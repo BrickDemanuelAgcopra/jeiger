@@ -85,6 +85,9 @@ const CYCLE_1: RpsRoomResolvedCycle = {
   reason: 'played',
   winner: 'challenger',
   resolvedAt: '2026-09-17T10:05:00.000Z',
+  // P84c's trash-talk line. Null is the shipped state and the only one this
+  // projection has an opinion about — it carries the field and draws nothing.
+  banter: null,
 };
 
 function project(

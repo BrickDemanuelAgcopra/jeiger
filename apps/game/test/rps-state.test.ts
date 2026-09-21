@@ -36,6 +36,7 @@ function view(overrides: Partial<RpsRoomView> = {}): RpsRoomView {
         reason: 'played',
         winner: 'challenger',
         resolvedAt: T0,
+        banter: null,
       },
     ],
     winner: null,
@@ -97,6 +98,56 @@ describe('RpsRoomState', () => {
     applyView(state, view(), new Date(T0));
     expect(state.cycles).toHaveLength(1);
     expect(state.challengee.connected).toBe(true);
+  });
+
+  describe('the trash-talk line (P84c)', () => {
+    const withBanter = (banter: string | null): RpsRoomView => {
+      const [cycle] = view().cycles;
+      if (cycle === undefined) throw new Error('the fixture has no resolved cycle');
+      return view({ cycles: [{ ...cycle, banter }] });
+    };
+
+    it('copies it onto a cycle that arrives with one', () => {
+      const state = new RpsRoomState();
+      applyView(state, withBanter('Rock, meet paper.'), new Date(T0));
+
+      expect(state.cycles[0]?.banter).toBe('Rock, meet paper.');
+    });
+
+    it('is the empty string when the view carries none', () => {
+      const state = new RpsRoomState();
+      applyView(state, view(), new Date(T0));
+
+      // Not `undefined`: a field a client reads before its first patch should
+      // read as "nothing" rather than as a runtime error in a 3D scene.
+      expect(state.cycles[0]?.banter).toBe('');
+    });
+
+    it('fills in a line that arrives after the cycle did', () => {
+      // The job writes it once the decision has committed, so the read that
+      // first showed the cycle may not have had it.
+      const state = new RpsRoomState();
+      applyView(state, view(), new Date(T0));
+      expect(state.cycles[0]?.banter).toBe('');
+
+      applyView(state, withBanter('Two of three.'), new Date(T0));
+      expect(state.cycles[0]?.banter).toBe('Two of three.');
+      expect(state.cycles).toHaveLength(1);
+    });
+
+    it('never replaces a line already on screen, or takes one away', () => {
+      const state = new RpsRoomState();
+      applyView(state, withBanter('Two of three.'), new Date(T0));
+
+      // A different line would be the room changing what two people already
+      // read; `null` is what an operator switching the feature off looks like,
+      // and that stops the *next* line rather than retracting this one.
+      applyView(state, withBanter('Something else entirely.'), new Date(T0));
+      expect(state.cycles[0]?.banter).toBe('Two of three.');
+
+      applyView(state, withBanter(null), new Date(T0));
+      expect(state.cycles[0]?.banter).toBe('Two of three.');
+    });
   });
 
   it('clears the window once the match is over', () => {

@@ -2,13 +2,19 @@
  * `/api/v1/me/profile` — the account's own profile (`PROF-1`, `PROF-2`,
  * `PROF-5`).
  *
- * **No `@Requires()` on any route here**, and the reason is the one
- * `/media`, `/me/notifications` and `/me/mfa` give: `FEATURE_KEYS` contains no
- * profile key, because feature map §29's entitlement matrix does not sell
- * "editing your own profile" as a plan capability. Inventing one would put a
- * product decision in code that no document states. What *is* gated — which
- * fields exist, which are offered here, how many of each may be chosen — is the
- * `profile_fields` catalogue and the region rules, enforced in the service.
+ * **No `@Requires()` on any route here but the two AI ones**, and the reason is
+ * the one `/media`, `/me/notifications` and `/me/mfa` give: `FEATURE_KEYS`
+ * contains no key for *editing your own profile*, because feature map §29's
+ * entitlement matrix does not sell it as a plan capability. Inventing one would
+ * put a product decision in code that no document states. What *is* gated —
+ * which fields exist, which are offered here, how many of each may be chosen —
+ * is the `profile_fields` catalogue and the region rules, enforced in the
+ * service.
+ *
+ * The exception is `PROF-4`'s AI half (P84c). §29 **does** sell "photo
+ * insights", so `POST /ai-guidance` and `POST /ai-photo-insights` carry
+ * `@Requires('photo.insights')` — the first gated routes this module has ever
+ * had. Being advised about a profile is a capability; having one is not.
  *
  * **The country comes from `request.geo`, never from a parameter.** The same
  * rule `/profile-fields` states: a caller who could name their own country
@@ -31,6 +37,7 @@ import {
   NotFoundException,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   Req,
@@ -52,20 +59,26 @@ import {
   fieldErrorsFromZod,
   isSensitiveProfileField,
   type ProfileCompletion,
+  type PhotoInsights,
   type ProfileFieldValueView,
+  type ProfileGuidance,
   type ProfilePreview,
   type ProfileView,
 } from '@jeiger/contracts';
 
 import { ValidationFailedException } from '../../common/exceptions/validation-failed.exception.js';
+import { AiThrottle } from '../../security/throttle-buckets.js';
+import { Requires } from '../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
+  PhotoInsightsResponse,
   ProfileCompletionResponse,
   ProfileFieldKeyParamDto,
   ProfileFieldValueResponse,
   ProfileFieldValueWriteDto,
   ProfileFieldVisibilityDto,
+  ProfileGuidanceResponse,
   ProfilePreviewQueryDto,
   ProfilePreviewResponse,
   ProfileResponse,
@@ -82,6 +95,7 @@ import {
   ProfileNotVisibleError,
   ProfileService,
 } from './profile.service.js';
+import { ProfileInsightsService } from './insights/profile-insights.service.js';
 import { ProfileStore } from './profile.store.js';
 import { ProfileEvents } from './profile.events.js';
 
@@ -100,6 +114,7 @@ export class MeProfileController {
     private readonly values: ProfileValueService,
     private readonly store: ProfileStore,
     private readonly events: ProfileEvents,
+    private readonly insights: ProfileInsightsService,
   ) {}
 
   @Get()
@@ -181,6 +196,65 @@ export class MeProfileController {
     } catch (error) {
       throw asHttp(error);
     }
+  }
+
+  /*
+   * ------------------------------------------------------------------------
+   * `PROF-4`'s AI half (P84c · ADR-098)
+   * ------------------------------------------------------------------------
+   *
+   * The **only two gated routes in this module**, which is why the header
+   * above says "no `@Requires()` on any route here" of the rest and not of
+   * these: §29's matrix does sell "photo insights", and `photo.insights` is
+   * what it sells. Editing your own profile is still not a plan capability;
+   * being given advice about it is.
+   *
+   * `POST`, although both read and write nothing. A vision call is billed per
+   * image, and a `GET` is what a browser prefetches, a crawler follows and a
+   * refresh repeats — three ways to pay a vendor twice for one question
+   * nobody asked twice. `GET /gifts/suggestions` is a `GET` because it is
+   * grounded in a recipient id and costs one text call; this is not.
+   */
+
+  @Post('ai-guidance')
+  @AiThrottle()
+  @Requires('photo.insights')
+  @ApiOperation({
+    summary: 'Advice on your own profile (PROF-4, "AI Profile Guidance").',
+    description:
+      'Each tip names an area of your profile — a completion element key — and carries the ' +
+      'platform’s own label for it. The model is shown your bio, your completion elements and ' +
+      'which catalogue fields are answered; it is never shown an answer’s value, a name, a ' +
+      'birthdate or a location. Every refusal is `available: false`: `photo.insights` is a ' +
+      'boolean, so nothing was spent and there is nothing to hand back.',
+  })
+  @ApiOkResponse({ type: ProfileGuidanceResponse })
+  @HttpCode(HttpStatus.OK)
+  async guidance(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+  ): Promise<ProfileGuidance> {
+    return this.insights.guidance(actorOf(principal, request));
+  }
+
+  @Post('ai-photo-insights')
+  @AiThrottle()
+  @Requires('photo.insights')
+  @ApiOperation({
+    summary: 'What a model makes of your photographs, and which one to lead with (PROF-4).',
+    description:
+      'Reads your own profile album — a downscaled, EXIF-stripped variant of each image, never ' +
+      'the original — and answers `best` plus a note per photo. It **writes nothing**: ' +
+      'reordering your gallery stays your own act through `/media`. `best` and `notes` fail ' +
+      'independently, and every refusal is `available: false`.',
+  })
+  @ApiOkResponse({ type: PhotoInsightsResponse })
+  @HttpCode(HttpStatus.OK)
+  async photoInsights(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+  ): Promise<PhotoInsights> {
+    return this.insights.photoInsights(actorOf(principal, request));
   }
 
   @Put('fields/:fieldKey')

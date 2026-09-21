@@ -7,7 +7,7 @@ RPS lifecycle, Colyseus integration, cycle timers, forfeits, result binding to c
 ## Status
 
 Built. P58 ships the domain (`game.service.ts`, the store, the append-only log), P60 the timers that talk
-to people, P61 the challenge lifecycle, P64 the read models below.
+to people, P61 the challenge lifecycle, P64 the read models below, P84c the optional trash-talk bot.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
@@ -16,6 +16,30 @@ to people, P61 the challenge lifecycle, P64 the read models below.
   Streams. They never import this module's repository and never read its tables.
 - Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6) and emits a domain event.
 - Product rules belong in the `config` table (PDD §21), never as constants here.
+
+## The trash-talk bot (P84c, `RPS-8`, `AI-1`; ADR-098)
+
+`banter/rps-banter.service.ts` writes one generated line per resolved cycle into
+`rps_cycles.banter`, and `GameService.roomView` decides whether to render it.
+
+**It is platform copy shown to both seats**, and that is the whole of why it is allowed to exist.
+PRD §12 q340 makes an emote an **id** so the room is not a free-text channel between two people who
+may be strangers matched for a date — but q340 is about _relaying_ what a player composed. Nobody
+composes this; JEIGER authors it, exactly as it authors `outcomeTextFor`'s "You lost the match on a
+forfeit". So it broadcasts, carries no seat, hangs off the cycle rather than the emote relay, and no
+client may send one.
+
+**The model is shown a scoreboard**: the cycle number, the two hands, how it ended, which _seat_ won
+and the score. No account, no name, no event title. A model never told a name cannot put one in a
+line two people are about to read.
+
+**It is P84b's job-and-a-column shape, and could not be anything else.** Nothing needing a
+connection runs while the game row's lock is held (this module's own rule, measured at P60), so the
+enqueue is an `afterCommit` effect and the model call happens in `api-worker` on the **`game-banter`
+queue** — its own, because `game-forfeit` decides matches and a job waiting on a vendor must never
+sit in front of a forfeit. The write is one conditional `UPDATE … WHERE banter IS NULL`, so a
+redelivery, a retry and two workers reduce to exactly one; a line two players have read is never
+replaced. `rps_trash_talk` is asked **twice** — by the writer and by the read — the ADR-097 §5 rule.
 
 ## The challenge lifecycle (P61)
 

@@ -41,6 +41,23 @@ and **nothing else**: the kill switch, the registry, `active` and the row's own 
 still run. For an unattended caller that `daily_limit` is counted against one shared bucket per
 prompt, which makes it the real cost ceiling (q592). A non-null key must still be catalogued.
 
+**P84c was the first caller that needed pixels, and it owns the `vision()` shape.** PDD §4 named
+vision from the start and P27 left it half-built: all three adapters accept `images` on `chat` and
+`AiService` never sent any, so the capability was configurable and reachable by nobody. `vision()`
+is **`run()` with pixels** rather than a third gateless method beside `embed` and `transcribe` —
+those two have no prompt row, and a vision call is a prompt with a template, guardrails, a
+`feature_key` and a `daily_limit`. So the two share one private `complete()`, and three things
+differ. The **capability is a parameter**, not read off the row: a row's capability picks the
+provider, so resolving whatever it said would let a mistyped config key send a deployment's
+photographs to the vendor it chose for chat; a row of the wrong capability is `unknown_prompt`.
+`ai.max_images_per_call` **refuses rather than truncating** (`too_long`), because the prompt text is
+what names the images (`I1`…`In`) and a shortened array asks a model about photographs it never
+received — zero switches vision off per capability. And **nothing about an image is scrubbed**:
+`scrubPii` reads text, a face is not something a regex removes, so what a model may be shown is
+wholly the caller's decision. Its bytes come from `MEDIA_PIXELS` (`modules/content`), which hands
+over a downscaled variant and never `original_key` — the original still carries its EXIF.
+P85's detectors should need nothing more.
+
 P84b also answered q112 for a queued call, without adding a queued `run()`: its callers are
 **BullMQ jobs that call the synchronous `run()` themselves**, so "where does the result go" is "into
 a column" and "who is told" is "nobody". That is why their `options.timeoutMs` is _longer_ than
@@ -128,6 +145,14 @@ Two sinks, because they answer two questions:
 | Cassandra `analytics_events` | what is the platform doing, at population level    | **No**              |
 | Postgres `ai_usage_daily`    | what has _this account_ used, and what did it cost | Yes                 |
 
+**The report slices four ways, and only one of them is bounded (P84c).** `AI_USAGE_DIMENSIONS` had
+named `day`, `prompt`, `model` and `user` since P27 and `UsageReportService` shipped three;
+`SLICE_KEYS` is now the one place a dimension becomes a key, so a fifth is a compile error rather
+than a column nobody built. `byUser` is capped at the costliest `USAGE_TOP_ACCOUNTS` with the
+remainder **summed** into `(other accounts)` — a column that does not add up to the total on the
+same screen is a dashboard nobody can reconcile against an invoice — and calls with no account go
+under `(platform)`, which on a deployment running the unattended prompts is most of the bill.
+
 P21 fixed the rule that `analytics_events` carries no `user_id` until P89 owns an erasure contributor
 for it, so it cannot answer the per-account question — and the daily aggregate, which can, gets a
 `DataRightsRegistry` contributor that **detaches rather than deletes** (the counters are the
@@ -159,9 +184,9 @@ console can say "no key" rather than "no such thing" — the `oauth.providers` r
 ## Config keys
 
 `ai.enabled`, `ai.providers`, `ai.models`, `ai.model_pricing`, `ai.max_input_tokens`,
-`ai.max_output_tokens`, `ai.timeout_ms`, `ai.default_daily_limit`, `ai.usage_retention_days`. Three
-have **no default** — which provider, which model, what it costs are purchasing decisions, not
-platform ones.
+`ai.max_output_tokens`, `ai.max_images_per_call`, `ai.timeout_ms`, `ai.default_daily_limit`,
+`ai.usage_retention_days`. Three have **no default** — which provider, which model, what it costs
+are purchasing decisions, not platform ones.
 
 Credentials are environment values (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_AI_API_KEY`) and
 never `config` rows.
@@ -176,9 +201,9 @@ never `config` rows.
 
 ## What is still deliberately left out
 
-Streaming (no caller yet), moderation detectors (P85), vision (P85: the adapters accept images and
-`AiService` never sends any), and text-to-speech (P99). RAG arrived with P83a and the vector store
-with P83b.
+Streaming (no caller yet), moderation detectors (P85) and text-to-speech (P99). RAG arrived with
+P83a, the vector store with P83b and **vision with P84c** — `run()` with pixels, whose shape P85
+inherits rather than redesigns.
 
 A **queued** `run()` is still absent, and P84b is why it may never be needed. P84a's three callers
 are synchronous, so a queue would have had to answer "where does the result go and who is told" for

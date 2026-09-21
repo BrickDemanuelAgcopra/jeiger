@@ -240,6 +240,17 @@ export const QUEUE_NAMES = [
    * no background work until now and will have more.
    */
   'services',
+  /**
+   * The RPS trash-talk bot (`RPS-8`, `AI-1`), P84c: one model call per resolved
+   * cycle, producing the one line both seats are shown.
+   *
+   * Emphatically **not** `game-forfeit`, which is where a cycle's deadline job
+   * lives. That queue decides matches; this one writes jokes, and a joke that
+   * waits `rps.trash_talk_timeout_ms` on a vendor must never sit in front of
+   * the forfeit that confirms somebody's event — the `business-digest`
+   * argument, sharpened by what the other queue does.
+   */
+  'game-banter',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

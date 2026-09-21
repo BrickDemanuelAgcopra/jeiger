@@ -8,6 +8,11 @@
  * |---|---|---|
  * | `game-standings` | `nightly` | `rps.stats_cron` — stats, boards, badges, scan, in that order |
  * | `game-standings` | `leaderboards` | on demand — the admin's rebuild |
+ * | `game-banter` | `cycle-banter` | on every resolved cycle — P84c's trash-talk line |
+ *
+ * `game-banter` is a second queue rather than a second job name, and
+ * `QUEUE_NAMES` carries the argument: every one of its jobs waits on a vendor,
+ * and a nightly aggregation is not something to queue a model call behind.
  *
  * The four steps run in order because each reads what the one before wrote:
  * a board ranks the statistics, the badges read the statistics, and the scan
@@ -25,12 +30,16 @@ import { UnrecoverableError, type Job } from 'bullmq';
 import { JeigerWorkerHost } from '../../infra/queue/base.processor.js';
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { RpsBanterService } from './banter/rps-banter.service.js';
 import { RpsCheatScanService, type CheatScanSummary } from './cheat/rps-cheat-scan.service.js';
 import { GameModule } from './game.module.js';
 import {
+  CYCLE_BANTER_JOB,
+  GAME_BANTER_QUEUE,
   GAME_STANDINGS_QUEUE,
   STANDINGS_LEADERBOARDS_JOB,
   STANDINGS_NIGHTLY_JOB,
+  type CycleBanterJob,
 } from './game.jobs.js';
 import {
   RpsStandingsService,
@@ -91,6 +100,40 @@ export class GameStandingsProcessor extends JeigerWorkerHost<unknown, unknown> {
   }
 }
 
+/**
+ * P84c's trash-talk line (`RPS-8`, `AI-1`).
+ *
+ * One job per resolved cycle, enqueued by `GameService` with `afterCommit` so
+ * no model call happens while the game row's lock is held. Every outcome but a
+ * thrown store or engine error is a **completion**: "AI is off", "the game has
+ * gone" and "the model wrote nothing usable" are all states in which there is
+ * simply no line, and retrying any of them would spend a vendor's money on a
+ * question already answered.
+ */
+@Injectable()
+@Processor(GAME_BANTER_QUEUE)
+export class GameBanterProcessor extends JeigerWorkerHost<CycleBanterJob, unknown> {
+  protected readonly queue = GAME_BANTER_QUEUE;
+
+  constructor(
+    queues: QueueService,
+    private readonly banter: RpsBanterService,
+  ) {
+    super(queues);
+  }
+
+  protected async handle(job: Job<CycleBanterJob>): Promise<unknown> {
+    if (job.name !== CYCLE_BANTER_JOB || job.data === undefined) {
+      // The P48 rule: a shared queue's worker fails a job name it does not know
+      // rather than completing it.
+      throw new UnrecoverableError(`the game-banter queue has no handler for job "${job.name}"`);
+    }
+    const outcome = await this.banter.write(job.data.gameId, job.data.cycleNo);
+    this.logger.debug(`banter ${job.data.gameId} cycle ${String(job.data.cycleNo)}: ${outcome}`);
+    return outcome;
+  }
+}
+
 @Injectable()
 export class GameJobsScheduler implements OnApplicationBootstrap {
   private readonly logger = new Logger(GameJobsScheduler.name);
@@ -131,7 +174,10 @@ export class GameJobsScheduler implements OnApplicationBootstrap {
   imports: [
     GameModule.forRoot({ processors: true }),
     BullModule.registerQueue({ name: GAME_STANDINGS_QUEUE }),
+    // Without this registration a `@Processor()` is not a BullMQ worker and
+    // every job waits for ever with nothing saying so (the P09 rule).
+    BullModule.registerQueue({ name: GAME_BANTER_QUEUE }),
   ],
-  providers: [GameStandingsProcessor, GameJobsScheduler],
+  providers: [GameStandingsProcessor, GameBanterProcessor, GameJobsScheduler],
 })
 export class GameJobsModule {}

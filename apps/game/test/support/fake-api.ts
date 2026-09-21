@@ -59,6 +59,8 @@ interface Cycle {
   pick: Record<RpsSeat, RpsHandKind | null>;
   resolution: RpsCycleResolution | null;
   resolvedAt: Date | null;
+  /** P84c's trash-talk line, written by a job after the cycle resolved. */
+  banter?: string | null;
 }
 
 interface Game {
@@ -228,6 +230,7 @@ export class FakeGameApi {
             reason: resolution.reason,
             winner: 'winner' in resolution ? resolution.winner : null,
             resolvedAt: (cycle.resolvedAt as Date).toISOString(),
+            banter: cycle.banter ?? null,
           };
         }),
       winner: game.winner,

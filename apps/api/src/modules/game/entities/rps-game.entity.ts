@@ -157,6 +157,22 @@ export class RpsCycleRow {
   @Column({ name: 'resolved_at', type: 'timestamptz', nullable: true })
   resolvedAt!: Date | null;
 
+  /**
+   * P84c's trash-talk line, or `null`.
+   *
+   * Platform copy about how this cycle ended, shown to **both** seats — never a
+   * message one player composed for the other, which is what `RpsRoomEmote`'s
+   * id-not-text rule exists to prevent (PRD §12 q340). Written once by a job
+   * after the cycle resolved, and never rewritten: a line two players have
+   * already read cannot become a different line.
+   */
+  @Column({ name: 'banter', type: 'text', nullable: true })
+  banter!: string | null;
+
+  /** Written with `banter`, so "not answered yet" and "declined" differ. */
+  @Column({ name: 'banter_at', type: 'timestamptz', nullable: true })
+  banterAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

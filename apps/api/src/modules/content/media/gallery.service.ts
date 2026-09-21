@@ -13,16 +13,19 @@
  * non-member without this file knowing what a group is.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   IMAGE_VARIANT_NAMES,
   type GalleryOrder,
   type MediaOwnerType,
+  type MediaVariant,
+  type MediaVariants,
   type MediaView,
 } from '@jeiger/contracts';
 
 import type { MediaCardsPort } from './media-cards.port.js';
 import type { MediaEvidenceFacts, MediaEvidencePort } from './media-evidence.port.js';
+import type { MediaPixels, MediaPixelsPort, MediaPixelsRequest } from './media-pixels.port.js';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -46,8 +49,32 @@ export interface GalleryRequest {
   readonly limit?: number | undefined;
 }
 
+/**
+ * The widest image variant at or below `maxWidth`, or the narrowest there is.
+ *
+ * "Or the narrowest" rather than "or nothing": the ladder clamps rather than
+ * upscales, so a small upload can have only a `thumb` — and a thumbnail is a
+ * worse image to ask a model about than a large one, but it is a far better one
+ * than no image at all, which would silently drop that photo out of a ranking
+ * of every photo somebody has.
+ */
+function pickVariant(
+  row: { readonly variants: MediaVariants },
+  maxWidth: number,
+): MediaVariant | undefined {
+  const ladder = IMAGE_VARIANT_NAMES.map((name) => (row.variants as MediaVariants)[name]).filter(
+    (variant): variant is MediaVariant => variant !== undefined,
+  );
+  if (ladder.length === 0) return undefined;
+
+  const ascending = ladder.toSorted((a, b) => a.width - b.width);
+  return ascending.findLast((variant) => variant.width <= maxWidth) ?? ascending[0];
+}
+
 @Injectable()
-export class GalleryService implements MediaCardsPort, MediaEvidencePort {
+export class GalleryService implements MediaCardsPort, MediaEvidencePort, MediaPixelsPort {
+  private readonly logger = new Logger(GalleryService.name);
+
   constructor(
     private readonly store: MediaStore,
     private readonly owners: MediaOwnerRegistry,
@@ -174,6 +201,57 @@ export class GalleryService implements MediaCardsPort, MediaEvidencePort {
       }),
     );
     return new Map(entries.filter((entry) => entry !== undefined));
+  }
+
+  /**
+   * `MEDIA_PIXELS` (P84c): one derived variant's bytes per item, for items this
+   * owner owns. See `media-pixels.port.ts` for why bytes rather than a URL and
+   * why a variant rather than `original_key`.
+   *
+   * Sequential rather than `Promise.all`: this is `request.maxBytes` of heap
+   * per item and a page of a profile's photographs at once, so the concurrency
+   * that makes `cardsFor` fast is the concurrency that would put a worker's
+   * memory in the hands of how many photos somebody uploaded.
+   */
+  async bytesFor(
+    ownerType: MediaOwnerType,
+    ownerId: string,
+    mediaIds: readonly string[],
+    request: MediaPixelsRequest,
+  ): Promise<Map<string, MediaPixels>> {
+    if (mediaIds.length === 0) return new Map();
+
+    const rows = (await this.store.byIds(mediaIds)).filter(
+      (row) =>
+        row.ownerType === ownerType &&
+        row.ownerId === ownerId &&
+        row.kind === 'image' &&
+        row.status !== 'rejected',
+    );
+
+    const found = new Map<string, MediaPixels>();
+    for (const row of rows) {
+      const variant = pickVariant(row, request.maxWidth);
+      if (variant === undefined) continue;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- see the docstring.
+        const data = await this.publication.bytesOf(variant, request.maxBytes);
+        found.set(row.id, {
+          mediaId: row.id,
+          data,
+          mimeType: variant.contentType,
+          width: variant.width,
+          height: variant.height,
+        });
+      } catch (error) {
+        // Over the ceiling, or gone from the store. Absent reads to the caller
+        // as "there is no picture here", which is a thing it already handles.
+        this.logger.warn(
+          `could not read pixels for media ${row.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    return found;
   }
 
   /** Turn a row into the wire shape, minting a URL per variant. */

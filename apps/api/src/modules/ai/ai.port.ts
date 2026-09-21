@@ -40,6 +40,23 @@
  * port: they are **BullMQ jobs that call `run()` themselves**, so the result
  * goes into a column and nobody is told — and they get retries, a dead-letter
  * queue and a queue of their own for free. PRD §12 q112.
+ *
+ * ## `vision()` is `run()` with pixels, and P84c owns its shape
+ *
+ * PDD §4 named vision from the start and P27 left it half-built: all three
+ * adapters accept `images` on `chat` and `AiService` never sent any, so the
+ * capability was reachable by nobody. P84c's Best Photo is its first caller and
+ * P85's detectors want the identical thing, so the shape is settled here rather
+ * than twice.
+ *
+ * It is deliberately **not** a third gateless method beside `embed` and
+ * `transcribe`. A vision call is a *prompt* — "which of these is the best
+ * profile photo, and why" — so it has a template to render, guardrails to
+ * apply, a daily limit and a `feature_key`, which is everything `run()`'s four
+ * gates already are. What it adds is the images, a ceiling on how many
+ * (`ai.max_images_per_call`) and the one rule a pixel cannot be given: the
+ * scrubber reads text, so **nothing about an image is redactable** and the
+ * decision about what a model may be shown belongs wholly to the caller.
  */
 
 import type {
@@ -116,6 +133,33 @@ export interface AiRunOptions {
    */
   readonly consume?: boolean | undefined;
 }
+
+/**
+ * One image a vision prompt is grounded in (P84c).
+ *
+ * **Bytes, not a URL.** A URL would make the vendor fetch it, which turns a
+ * private object into one reachable by whoever holds the link and puts JEIGER's
+ * signed-URL policy in a third party's retry loop. The adapters have taken
+ * bytes since P27 for that reason; this is the first thing to hand them any.
+ *
+ * **Order is the identity.** There is no id and no tag here, because a tag the
+ * model can cite has to be in the *prompt text* — "the images below are, in
+ * order, I1…In" — and a second copy of it on the wire would be a second place
+ * for the two to disagree. `AiService` passes the array to the adapter in the
+ * order it was given and does nothing else with it.
+ */
+export interface AiVisionImage {
+  readonly data: Buffer;
+  /** `image/png`, `image/jpeg` or `image/webp`. An adapter drops what it cannot send. */
+  readonly mimeType: string;
+}
+
+/*
+ * It is structurally `AiImage` from `providers/ai-provider.port.ts`, and it is
+ * declared separately on purpose: a caller injects `AI_ENGINE` and must not
+ * learn that a provider port exists, which is the same reason `AiRunResult`
+ * restates the usage shape rather than re-exporting the adapter's.
+ */
 
 /** A vector per input, in the order the inputs were given. */
 export interface AiEmbedResult {
@@ -210,6 +254,40 @@ export interface AiEnginePort {
   run(
     promptKey: string,
     variables: Readonly<Record<string, string>>,
+    context: AiCallContext,
+    options?: AiRunOptions,
+  ): Promise<AiRunResult>;
+
+  /**
+   * Run a registered **vision** prompt over images (P84c · `PROF-4`, and P85's
+   * detectors).
+   *
+   * `run()` with pixels: the same four gates in the same order, the same
+   * guardrails over the rendered text, the same usage row. Three things differ,
+   * and each is a decision rather than a detail.
+   *
+   * **The row's `capability` must be `vision`.** A key that resolves to a
+   * `chat` row refuses `unknown_prompt`, because "no vision prompt is
+   * registered under that key" is exactly true and the remedy is to write one.
+   * Resolving it anyway would send a deployment's images to whichever vendor it
+   * picked for *chat*, which is a data-processing decision made by a typo.
+   *
+   * **`ai.max_images_per_call` is a ceiling the caller may lower and never
+   * raise** — `timeoutMs`'s rule and `min(token_limit, ai.max_input_tokens)`'s.
+   * Images are the whole cost of a vision call, so an operator's number has to
+   * win over a module's.
+   *
+   * **Nothing about an image is scrubbed.** `scrubPii` reads text; a face, a
+   * street sign or a screenshot of an inbox is not something a regex removes.
+   * So what a model may be shown is settled entirely by the caller, and the two
+   * callers this port has both send a person their *own* pictures.
+   *
+   * @throws AiRefusedError for every gate, including a provider error.
+   */
+  vision(
+    promptKey: string,
+    variables: Readonly<Record<string, string>>,
+    images: readonly AiVisionImage[],
     context: AiCallContext,
     options?: AiRunOptions,
   ): Promise<AiRunResult>;

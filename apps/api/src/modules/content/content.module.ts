@@ -22,7 +22,7 @@
  * P22 gives it a second reason of the same shape: **`ContentSubjectRegistry`**,
  * which every module owning a reviewable or savable entity registers into.
  *
- * Five things are exported and no more, and every one of them is a narrow port
+ * Ten things are exported and no more, and every one of them is a narrow port
  * or a registry — never a store or a service:
  *
  * | Export | Asked by | Answers |
@@ -30,10 +30,13 @@
  * | `MediaOwnerRegistry` | the module that owns a gallery | who may upload, who may look |
  * | `MEDIA_LOOKUP` | P18, P20 | how many media an entity has, and which ids |
  * | `MEDIA_CARDS` | P23 | the renderable, approved-only view of several items |
+ * | `MEDIA_PIXELS` | P84c | one derived variant's **bytes**, for a vision call |
  * | `ContentSubjectRegistry` | the module that owns a reviewable entity | is it visible, may this person act as its owner |
  * | `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors | the rating a card shows, threshold applied |
  * | `REVIEW_EXCERPTS` | P84b's business digest | published review text, with no author in any form |
  * | `CONTENT_QUICK_ACTIONS` | P20's card actions | save this, rate this |
+ * | `MEDIA_EVIDENCE` | P70's review queue | one item's owner and state, and a signed URL |
+ * | `WISHLIST_GIFTS` | P76, P84a | what a public wishlist holds |
  *
  * A module that wants to *attach* media, *write* a review or *edit* a
  * collection does it over HTTP, never by injecting a service from here.
@@ -83,6 +86,7 @@ import { MediaController } from './media/media.controller.js';
 import { MediaDataRightsContributor } from './media/media-data-rights.contributor.js';
 import { MEDIA_CARDS } from './media/media-cards.port.js';
 import { MEDIA_EVIDENCE } from './media/media-evidence.port.js';
+import { MEDIA_PIXELS } from './media/media-pixels.port.js';
 import { MEDIA_LOOKUP } from './media/media-lookup.port.js';
 import { MediaEvents } from './media/media.events.js';
 import { MediaService } from './media/media.service.js';
@@ -282,6 +286,10 @@ export class ContentModule {
         // pending included, always signed. `media-evidence.port.ts` says why
         // neither port above could answer it.
         { provide: MEDIA_EVIDENCE, useExisting: GalleryService },
+        // P84c · `PROF-4`, `AI-1`. The bytes of a derived image variant, for a
+        // vision call. `media-pixels.port.ts` says why a URL handed to a vendor
+        // would be the wrong answer and why `original_key` never leaves here.
+        { provide: MEDIA_PIXELS, useExisting: GalleryService },
         { provide: VIDEO_PROBE, useClass: FfprobeVideoProbe },
         { provide: VIDEO_TRANSCODER, useClass: FfmpegVideoTranscoder },
         // P71 · `SOC-2`: voice notes.
@@ -334,6 +342,7 @@ export class ContentModule {
         MEDIA_LOOKUP,
         MEDIA_CARDS,
         MEDIA_EVIDENCE,
+        MEDIA_PIXELS,
         // P22's two seams. `ContentSubjectRegistry` is the one every module
         // that owns a reviewable or savable entity registers into; the other
         // two are narrow read/write ports, the `MEDIA_LOOKUP` shape. Nothing

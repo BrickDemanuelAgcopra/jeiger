@@ -19,10 +19,41 @@
  * one figure when that is `2` is showing a lie, and this is what lets it know.
  * Converting would need an FX rate, which is a `MON-*` decision this module
  * does not get to make.
+ *
+ * ## The four slices are `AI_USAGE_DIMENSIONS`, and P84c gave that constant a
+ * reader
+ *
+ * It had been declared in `contracts/src/ai.ts` since P27 and read by nothing:
+ * this service hard-coded three slices and the fourth, `user`, did not exist.
+ * `SLICE_KEYS` below is now the one place a dimension is turned into a key, so
+ * the catalogue and the report cannot drift, and a fifth dimension is a
+ * compile error here rather than a column nobody built.
+ *
+ * ## `byUser` is bounded, and the other three are not
+ *
+ * A window has as many days, prompts and models as a deployment has — tens,
+ * and every one of them belongs on a screen. It has as many **accounts** as
+ * used AI, which on a working platform is unbounded, so `byUser` is the top
+ * {@link USAGE_TOP_ACCOUNTS} by cost and everything below is summed into one
+ * {@link OTHER_ACCOUNTS_KEY} bucket.
+ *
+ * Summed rather than dropped, because a column of costs that does not add up to
+ * the total on the same screen is a dashboard nobody can reconcile against an
+ * invoice — `aggregateCounts`' `suppressed` bucket, for the same reason.
+ *
+ * Calls with **no account** — every job, the indexer, the trash-talk bot — are
+ * their own bucket rather than absent. On a deployment running P84b's and
+ * P84c's unattended prompts that is most of the bill, and a per-account view
+ * that silently omitted it would make the platform's own spend invisible.
  */
 
 import { Injectable } from '@nestjs/common';
-import type { AiUsageBucket, AiUsageRow, CurrencyCode } from '@jeiger/contracts';
+import {
+  type AiUsageBucket,
+  type AiUsageDimension,
+  type AiUsageRow,
+  type CurrencyCode,
+} from '@jeiger/contracts';
 
 import { bigintToNumber, type AiUsageDailyRow } from '../entities/ai.entity.js';
 import { toUsageRow, UsageStore } from './usage.store.js';
@@ -46,7 +77,51 @@ export interface UsageReport {
   readonly byDay: readonly AiUsageBucket[];
   readonly byPrompt: readonly AiUsageBucket[];
   readonly byModel: readonly AiUsageBucket[];
+  /**
+   * The costliest accounts, plus one bucket for everything below the cut and
+   * one for calls with no account at all. See the header for why it is the only
+   * bounded slice and why the remainder is summed rather than dropped.
+   */
+  readonly byUser: readonly AiUsageBucket[];
 }
+
+/**
+ * How many accounts `byUser` names before the rest are summed.
+ *
+ * A console page, not a product rule — the distinction `DEFAULT_LOG_LIMIT`
+ * already draws. Fifty is more names than anybody reads and few enough that
+ * the response stays a screen rather than a download.
+ */
+export const USAGE_TOP_ACCOUNTS = 50;
+
+/**
+ * The bucket every account below the cut is summed into.
+ *
+ * Not a uuid, so it can never collide with an account id, and parenthesised so
+ * a console rendering ids verbatim shows something a reader understands.
+ */
+export const OTHER_ACCOUNTS_KEY = '(other accounts)';
+
+/**
+ * The bucket for calls with no account: every job, the indexer, and every
+ * prompt whose `feature_key` is null.
+ */
+export const PLATFORM_ACCOUNT_KEY = '(platform)';
+
+/**
+ * One key per row, per dimension — the whole of what `AI_USAGE_DIMENSIONS`
+ * means, in the one place it means it.
+ *
+ * `satisfies` rather than a plain object, so adding a dimension to the
+ * catalogue and forgetting a slice is a type error here instead of a column
+ * that renders empty.
+ */
+export const SLICE_KEYS = {
+  day: (row) => dayOf(row),
+  prompt: (row) => row.promptKey,
+  model: (row) => row.model,
+  user: (row) => row.userId ?? PLATFORM_ACCOUNT_KEY,
+} satisfies Record<AiUsageDimension, (row: AiUsageDailyRow) => string>;
 
 /** One prompt's error record over the window. */
 export interface ErrorBucket extends AiUsageBucket {
@@ -58,7 +133,7 @@ export interface ErrorBucket extends AiUsageBucket {
 export class UsageReportService {
   constructor(private readonly store: UsageStore) {}
 
-  /** Usage and cost, sliced three ways. The console's main screen. */
+  /** Usage and cost, sliced four ways. The console's main screen. */
   async report(from: string, to: string): Promise<UsageReport> {
     const rows = await this.store.listBetween(from, to);
     const currencies = [...new Set(rows.map((row) => row.currency))].toSorted();
@@ -68,9 +143,10 @@ export class UsageReportService {
       to,
       totals: totalsOf(rows, currencies[0] ?? 'USD'),
       currencies,
-      byDay: bucketBy(rows, (row) => dayOf(row)),
-      byPrompt: bucketBy(rows, (row) => row.promptKey),
-      byModel: bucketBy(rows, (row) => row.model),
+      byDay: bucketBy(rows, SLICE_KEYS.day),
+      byPrompt: bucketBy(rows, SLICE_KEYS.prompt),
+      byModel: bucketBy(rows, SLICE_KEYS.model),
+      byUser: capped(bucketBy(rows, SLICE_KEYS.user), USAGE_TOP_ACCOUNTS),
     };
   }
 
@@ -166,4 +242,44 @@ function bucketBy(
   }
 
   return [...buckets.values()].toSorted((left, right) => right.costMicros - left.costMicros);
+}
+
+/**
+ * Keep the `limit` costliest buckets and sum the rest into one.
+ *
+ * The input is already sorted by cost descending, so this is a slice and a
+ * fold. The remainder bucket carries the *first* remaining bucket's currency,
+ * which is `bucketBy`'s rule and has the same caveat: `UsageReport.currencies`
+ * is what tells a console the total is indicative.
+ *
+ * A remainder of nothing produces no bucket, so a small deployment's report
+ * carries no puzzling empty row.
+ */
+function capped(buckets: readonly AiUsageBucket[], limit: number): AiUsageBucket[] {
+  if (buckets.length <= limit) return [...buckets];
+
+  const kept = buckets.slice(0, limit);
+  const rest = buckets.slice(limit);
+  const remainder = rest.reduce<AiUsageBucket>(
+    (total, bucket) => ({
+      key: OTHER_ACCOUNTS_KEY,
+      calls: total.calls + bucket.calls,
+      errors: total.errors + bucket.errors,
+      inputTokens: total.inputTokens + bucket.inputTokens,
+      outputTokens: total.outputTokens + bucket.outputTokens,
+      costMicros: total.costMicros + bucket.costMicros,
+      currency: total.currency,
+    }),
+    {
+      key: OTHER_ACCOUNTS_KEY,
+      calls: 0,
+      errors: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicros: 0,
+      currency: rest[0]?.currency ?? 'USD',
+    },
+  );
+
+  return [...kept, remainder];
 }

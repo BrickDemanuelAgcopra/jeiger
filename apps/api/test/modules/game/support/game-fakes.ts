@@ -115,6 +115,10 @@ export class FakeRpsGameStore {
       p2RevealNonce: null,
       result: null,
       resolvedAt: null,
+      // P84c. `null` rather than absent, because `roomView` asks whether any
+      // cycle has a line before it asks the flag, and `undefined !== null`.
+      banter: null,
+      banterAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
       ...cycle,
@@ -244,6 +248,10 @@ export function fakeGameConfig(values: Record<string, unknown> = {}) {
     'rps.double_no_pick': 'replay',
     'rps.outage_grace_minutes': 60,
     'rps.reminders': [10, 1],
+    // P84c: `RpsBanterService.renderable()` reads the kill switch, and this
+    // fake answers `undefined` for a key it has never heard of — which would
+    // make the read gate fail closed for the wrong reason.
+    'ai.enabled': true,
   };
   return {
     get: vi.fn(async (key: string) => ({ ...defaults, ...values })[key]),

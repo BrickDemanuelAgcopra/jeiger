@@ -53,6 +53,19 @@ export const RpsCycleState = schema(
     /** `challenger`, `challengee`, or `''` for none. */
     winner: t.string().default(''),
     resolvedAt: t.string().default(''),
+    /**
+     * P84c's trash-talk line, `''` for none.
+     *
+     * Platform copy about how this cycle ended, addressed to **both** seats —
+     * which is precisely why it belongs in the synced state rather than beside
+     * the `emote` relay: an emote is one player's, sent to the other, and this
+     * is nobody's and sent to both.
+     *
+     * It is the one field of a resolved cycle that may arrive **after** the
+     * cycle did. A job writes the line once the decision has committed, so a
+     * room that read the cycle first sees `''` and fills it in on a later read.
+     */
+    banter: t.string().default(''),
   },
   'RpsCycleState',
 );
@@ -98,6 +111,14 @@ export function seatStateOf(state: RpsRoomState, seat: RpsSeat): RpsSeatState {
  * else is overwritten from the view, so a room that missed an update is
  * corrected by the next read rather than by reasoning about what it missed.
  * Cycles are appended, never rewritten — a resolved cycle does not change.
+ *
+ * **`banter` is the one exception, and it is a one-way one** (P84c). The line
+ * is written by an `apps/api` job after the decision committed, so the read
+ * that first showed a cycle may not have had it yet; a later read fills it in.
+ * It is only ever written onto a cycle that has none, so a line two players are
+ * already reading can never change or disappear under them — including when an
+ * operator switches the feature off mid-match, which stops the *next* line
+ * rather than retracting this one.
  */
 export function applyView(state: RpsRoomState, view: RpsRoomView, syncedAt: Date): void {
   state.gameId = view.gameId;
@@ -117,9 +138,15 @@ export function applyView(state: RpsRoomState, view: RpsRoomView, syncedAt: Date
   state.challengee.committed = open?.challengee.committed ?? false;
   state.challengee.revealed = open?.challengee.revealed ?? false;
 
-  const known = new Set(state.cycles.map((cycle) => cycle.cycleNo));
+  const known = new Map(state.cycles.map((cycle) => [cycle.cycleNo, cycle]));
   for (const cycle of view.cycles) {
-    if (known.has(cycle.cycleNo)) continue;
+    const existing = known.get(cycle.cycleNo);
+    if (existing !== undefined) {
+      // See the header: a line that arrived late is filled in, and one already
+      // on screen is never replaced.
+      if (existing.banter === '' && cycle.banter !== null) existing.banter = cycle.banter;
+      continue;
+    }
     const row = new RpsCycleState();
     row.cycleNo = cycle.cycleNo;
     row.challengerPick = cycle.challengerPick ?? '';
@@ -128,6 +155,7 @@ export function applyView(state: RpsRoomState, view: RpsRoomView, syncedAt: Date
     row.reason = cycle.reason;
     row.winner = cycle.winner ?? '';
     row.resolvedAt = cycle.resolvedAt;
+    row.banter = cycle.banter ?? '';
     state.cycles.push(row);
   }
 

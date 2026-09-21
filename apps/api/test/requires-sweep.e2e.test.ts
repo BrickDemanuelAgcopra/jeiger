@@ -250,7 +250,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeMfaController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeNotificationPreferencesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeNotificationsController', handlers: 'all', reason: 'self-service' },
-  { controller: 'MeProfileController', handlers: 'all', reason: 'self-service' },
+  /*
+   * P84c narrowed this from `'all'`: `guidance` and `photoInsights` carry
+   * `@Requires('photo.insights')`, because §29's matrix does sell "photo
+   * insights" even though it sells nothing called "edit your own profile".
+   * Listing the rest by name is what makes a *third* AI route added here fail
+   * the sweep until somebody decides whether it is gated.
+   */
+  {
+    controller: 'MeProfileController',
+    handlers: ['update', 'putValue', 'setVisibility', 'removeValue'],
+    reason: 'self-service',
+  },
   { controller: 'MeSpotifyController', handlers: 'all', reason: 'self-service' },
   { controller: 'SessionsController', handlers: 'all', reason: 'self-service' },
   {

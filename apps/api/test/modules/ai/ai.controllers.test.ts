@@ -14,9 +14,16 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { AI_USAGE_DIMENSIONS } from '@jeiger/contracts';
 
 import { AiDataRightsContributor } from '../../../src/modules/ai/ai-data-rights.contributor.js';
-import { UsageReportService } from '../../../src/modules/ai/usage/usage-report.service.js';
+import {
+  OTHER_ACCOUNTS_KEY,
+  PLATFORM_ACCOUNT_KEY,
+  SLICE_KEYS,
+  USAGE_TOP_ACCOUNTS,
+  UsageReportService,
+} from '../../../src/modules/ai/usage/usage-report.service.js';
 import { UsageService } from '../../../src/modules/ai/usage/usage.service.js';
 import { ALICE, FakeAnalytics, FakeUsageStore } from './support/ai-fakes.js';
 
@@ -91,6 +98,68 @@ describe('UsageReportService', () => {
       'b.embed',
     ]);
     expect(report.byModel.map((bucket) => bucket.key).toSorted()).toEqual(['model-1', 'model-2']);
+  });
+
+  /*
+   * P84c gave `AI_USAGE_DIMENSIONS` its first reader. The three slices above
+   * had been hard-coded and the fourth — `user` — did not exist, so the
+   * catalogue named a column nobody had built.
+   */
+  describe('byUser (P84c)', () => {
+    it('slices by account, and keeps callers with none under their own key', async () => {
+      const report = await service.report('2026-09-01', '2026-09-30');
+
+      // `(platform)` is every job, the indexer and every prompt whose
+      // `feature_key` is null — which on a deployment running the unattended
+      // prompts is most of the bill, so omitting it would make the platform's
+      // own spend invisible.
+      expect(report.byUser.map((bucket) => bucket.key).toSorted()).toEqual([
+        PLATFORM_ACCOUNT_KEY,
+        ALICE,
+      ]);
+      expect(report.byUser.find((bucket) => bucket.key === ALICE)).toMatchObject({
+        calls: 2,
+        errors: 1,
+        costMicros: 13_500,
+      });
+    });
+
+    it('covers every catalogued dimension, so a fifth is a compile error not an empty column', () => {
+      expect(Object.keys(SLICE_KEYS).toSorted()).toEqual([...AI_USAGE_DIMENSIONS].toSorted());
+    });
+
+    it('names the costliest accounts and sums the rest, so the column still reconciles', async () => {
+      const many = new FakeUsageStore();
+      for (let index = 0; index < USAGE_TOP_ACCOUNTS + 20; index += 1) {
+        // Descending cost, so the cut falls in a known place.
+        // oxlint-disable-next-line no-await-in-loop -- a fixture, written in order.
+        await many.increment({
+          day: '2026-09-01',
+          userId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+          promptKey: 'a.summarise',
+          model: 'model-1',
+          inputTokens: 1,
+          outputTokens: 1,
+          costMicros: 1_000 - index,
+          currency: 'USD',
+          failed: false,
+        });
+      }
+      const report = await new UsageReportService(many as never).report('2026-09-01', '2026-09-30');
+
+      expect(report.byUser).toHaveLength(USAGE_TOP_ACCOUNTS + 1);
+      expect(report.byUser.at(-1)?.key).toBe(OTHER_ACCOUNTS_KEY);
+      // A column of costs that does not add up to the total on the same screen
+      // is a dashboard nobody can reconcile against an invoice.
+      const summed = report.byUser.reduce((total, bucket) => total + bucket.costMicros, 0);
+      expect(summed).toBe(report.totals.costMicros);
+    });
+
+    it('adds no remainder bucket when nothing was cut', async () => {
+      const report = await service.report('2026-09-01', '2026-09-30');
+
+      expect(report.byUser.map((bucket) => bucket.key)).not.toContain(OTHER_ACCOUNTS_KEY);
+    });
   });
 
   it('sorts buckets by cost, because that is what a cost console is read for', async () => {

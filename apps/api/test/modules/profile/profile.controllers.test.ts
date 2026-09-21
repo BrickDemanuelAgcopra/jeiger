@@ -38,6 +38,8 @@ import {
   ProfileValueService,
   RequiredFieldError,
 } from '../../../src/modules/profile/fields/profile-value.service.js';
+import { EntitlementResolver } from '../../../src/modules/entitlement/can/entitlement-resolver.service.js';
+import { ProfileInsightsService } from '../../../src/modules/profile/insights/profile-insights.service.js';
 import { MeProfileController } from '../../../src/modules/profile/me-profile.controller.js';
 import { ProfileEvents } from '../../../src/modules/profile/profile.events.js';
 import {
@@ -130,6 +132,14 @@ describe('the profile surfaces', () => {
     }),
   };
 
+  const insights = {
+    guidance: vi.fn(async () => ({
+      available: true,
+      tips: [{ area: 'bio', label: 'Bio', text: 'Say what you actually do at weekends.' }],
+    })),
+    photoInsights: vi.fn(async () => ({ available: false, best: null, notes: [] })),
+  };
+
   const badges = {
     allFor: vi.fn(async () => [BADGE]),
     grant: vi.fn(async () => BADGE),
@@ -148,6 +158,19 @@ describe('the profile surfaces', () => {
         { provide: BadgeService, useValue: badges },
         { provide: ProfileStore, useValue: { find: async () => ({ datingEnabled: true }) } },
         { provide: ProfileEvents, useValue: { publish: async () => undefined } },
+        /*
+         * P84c: `/me/profile/ai-guidance` and `/me/profile/ai-photo-insights`
+         * are this module's first `@Requires()` routes, so `RequiresGuard` and
+         * its resolver have to be resolvable. The resolver allows, because what
+         * this suite is about is the surfaces; whether `photo.insights` gates
+         * them is `requires-sweep.e2e.test.ts`'s claim and
+         * `profile-insights.test.ts`'s.
+         */
+        { provide: ProfileInsightsService, useValue: insights },
+        {
+          provide: EntitlementResolver,
+          useValue: { can: async () => ({ allowed: true }) },
+        },
       ],
     })
       .overrideGuard(RolesGuard)

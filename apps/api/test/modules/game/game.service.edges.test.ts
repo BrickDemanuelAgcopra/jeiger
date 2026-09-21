@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rpsCommitHash } from '@jeiger/contracts/crypto';
 
 import { GameEvents } from '../../../src/modules/game/game.events.js';
+import { RpsBanterService } from '../../../src/modules/game/banter/rps-banter.service.js';
 import { GameRefusedError, GameService } from '../../../src/modules/game/game.service.js';
 import { RpsGameLogService } from '../../../src/modules/game/rps-game-log.service.js';
 import { RpsGameStore } from '../../../src/modules/game/rps-game.store.js';
@@ -76,6 +77,19 @@ function build(options: { readonly lastHeartbeat?: Date | null } = {}) {
     redis as never,
     reminders,
     metrics as never,
+    /*
+     * The real banter service over the same fakes, for `RpsReminders`' reason:
+     * whether a resolved cycle's line is rendered is a decision this suite
+     * should see rather than a stub of one. `rps_trash_talk` answers **off**,
+     * which is the state a fresh deployment is in — `rps-banter.test.ts` is
+     * where the on path is driven.
+     */
+    new RpsBanterService(
+      store as unknown as RpsGameStore,
+      config as never,
+      { isOn: async (): Promise<boolean> => false } as never,
+      null,
+    ),
   );
   return { service, store, log, queues, events, binding, heartbeat, redis, metrics };
 }

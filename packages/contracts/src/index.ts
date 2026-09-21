@@ -65,6 +65,10 @@ export * from './account-data.js';
 export * from './profile.js';
 export * from './rps.js';
 export * from './rps-view-state.js';
+/* P84c · `AI-1`, `RPS-8`: the trash-talk bot's one line. Before `rps-room.js`,
+   which reads its bound — and a leaf with no imports of its own, so it can be,
+   which is the rule `ai-candidates.js` below exists to state. */
+export * from './rps-ai.js';
 export * from './rps-room.js';
 export * from './rps-wire.js';
 export * from './rps-projection.js';
@@ -118,6 +122,12 @@ export * from './gift-ai.js';
    a business's digest and a lead's summary, both computed by a job and read
    back out of a column. */
 export * from './derived-text.js';
+
+/* P84c · `AI-1`, `PROF-4`: what a model may say about somebody's own profile
+   and their own photographs. Reads `ai-candidates.js` and nothing else — the
+   trash-talk bot's half is `rps-ai.js`, exported beside the room's wire because
+   that is where its bound is read. */
+export * from './profile-ai.js';
 
 /* --- P56 · pure view logic shared by apps/web and apps/mobile ------------- */
 export * from './zoned-time.js';

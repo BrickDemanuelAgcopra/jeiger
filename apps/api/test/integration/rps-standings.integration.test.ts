@@ -38,6 +38,7 @@ import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migra
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CreateRpsTables1789003300000 } from '../../src/migrations/1789003300000-CreateRpsTables.js';
+import { RpsCycleBanter1789006620000 } from '../../src/migrations/1789006620000-RpsCycleBanter.js';
 import { CreateRpsStandings1789003600000 } from '../../src/migrations/1789003600000-CreateRpsStandings.js';
 import { RpsCheatScanService } from '../../src/modules/game/cheat/rps-cheat-scan.service.js';
 import { GameDataRightsContributor } from '../../src/modules/game/contributors/game-data-rights.js';
@@ -183,6 +184,10 @@ describe('RPS standings over the real stores', () => {
         ProposalRoundDecisions1789002900000,
         EventRecurrenceOnlineCalendar1789003100000,
         CreateRpsTables1789003300000,
+        // P84c's `rps_cycles.banter`. A suite that hand-lists its migrations
+        // drifts the first time another module adds a column to a table it
+        // borrows — which is what the P57 gate exists to catch.
+        RpsCycleBanter1789006620000,
         CreateRpsStandings1789003600000,
       ]) {
         await new Migration().up(runner);

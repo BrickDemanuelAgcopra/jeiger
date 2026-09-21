@@ -116,6 +116,18 @@ export class AiUsageReportResponse {
   @ApiProperty({ type: [AiUsageBucketResponse] }) byDay!: AiUsageBucketResponse[];
   @ApiProperty({ type: [AiUsageBucketResponse] }) byPrompt!: AiUsageBucketResponse[];
   @ApiProperty({ type: [AiUsageBucketResponse] }) byModel!: AiUsageBucketResponse[];
+
+  @ApiProperty({
+    type: [AiUsageBucketResponse],
+    description:
+      'The costliest accounts (P84c). The only **bounded** slice: `key` is an account id for ' +
+      'the top `USAGE_TOP_ACCOUNTS`, `(other accounts)` for everything below the cut summed ' +
+      'together, and `(platform)` for calls made with no account at all — every job, the ' +
+      'indexer, and every prompt whose `feature_key` is null, which on a deployment running ' +
+      'the unattended prompts is most of the bill. The remainder is summed rather than ' +
+      'dropped, so the column reconciles against `totals`.',
+  })
+  byUser!: AiUsageBucketResponse[];
 }
 
 export class AiErrorBucketResponse extends AiUsageBucketResponse {

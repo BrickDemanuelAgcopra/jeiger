@@ -262,6 +262,45 @@ export class StorageService implements OnApplicationBootstrap {
   }
 
   /**
+   * One object's bytes, in memory, with a hard ceiling (P84c).
+   *
+   * {@link getObjectToFile}'s opposite number, and the bound is why it is a
+   * second method rather than an option. That one exists because an upload may
+   * be half a gigabyte; this one exists because a *vision* call needs a handful
+   * of small derived images as `Buffer`s on their way to a vendor, and writing
+   * them to the pod's scratch space and reading them back would add two
+   * syscalls and a file the caller has to remember to unlink.
+   *
+   * **`maxBytes` is checked twice**, against the reported length and again
+   * while the chunks arrive. A `Content-Length` is what the store says, and
+   * trusting it alone would mean a mis-stated header could still fill a worker's
+   * heap — the one failure an in-memory read has that a streamed one does not.
+   */
+  async getObject(kind: BucketKind, key: string, maxBytes: number): Promise<Buffer> {
+    const response = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucketFor(kind), Key: assertValidObjectKey(key) }),
+    );
+    if (!response.Body) {
+      throw new Error(`Object "${key}" returned no body.`);
+    }
+    if ((response.ContentLength ?? 0) > maxBytes) {
+      throw new Error(`Object "${key}" is larger than the ${String(maxBytes)}-byte ceiling.`);
+    }
+
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of response.Body as Readable) {
+      const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+      total += part.length;
+      if (total > maxBytes) {
+        throw new Error(`Object "${key}" is larger than the ${String(maxBytes)}-byte ceiling.`);
+      }
+      chunks.push(part);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  /**
    * Delete one object by its exact key.
    *
    * Separate from {@link deletePrefix} rather than "a prefix with one match":

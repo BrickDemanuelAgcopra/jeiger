@@ -62,6 +62,7 @@ import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migra
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CreateRpsTables1789003300000 } from '../../src/migrations/1789003300000-CreateRpsTables.js';
+import { RpsCycleBanter1789006620000 } from '../../src/migrations/1789006620000-RpsCycleBanter.js';
 import { RpsNotificationCopy1789003400000 } from '../../src/migrations/1789003400000-RpsNotificationCopy.js';
 import { RpsChallengeInvitationCopy1789003500000 } from '../../src/migrations/1789003500000-RpsChallengeInvitationCopy.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
@@ -86,6 +87,7 @@ import { RpsChallengeListener } from '../../src/modules/game/challenge/rps-chall
 import { GameEvents } from '../../src/modules/game/game.events.js';
 import { GAME_FORFEIT_QUEUE } from '../../src/modules/game/game.jobs.js';
 import { GameMetrics } from '../../src/modules/game/game-metrics.js';
+import { RpsBanterService } from '../../src/modules/game/banter/rps-banter.service.js';
 import { GameService } from '../../src/modules/game/game.service.js';
 import { RpsReminders } from '../../src/modules/game/reminders/rps-reminders.service.js';
 import { RpsGameLogService } from '../../src/modules/game/rps-game-log.service.js';
@@ -285,6 +287,8 @@ function build(config: Record<string, unknown> = {}) {
     redis as never,
     reminders,
     metrics,
+    // P84c's trash-talk bot, off — the state a fresh deployment is in.
+    new RpsBanterService(gameStore, configStore, { isOn: async () => false } as never, null),
   );
 
   const challenges = new RpsChallengeListener(games, binding, port);
@@ -378,6 +382,10 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
         ProposalRoundDecisions1789002900000,
         EventRecurrenceOnlineCalendar1789003100000,
         CreateRpsTables1789003300000,
+        // P84c's `rps_cycles.banter`. A suite that hand-lists its migrations
+        // drifts the first time another module adds a column to a table it
+        // borrows — which is what the P57 gate exists to catch.
+        RpsCycleBanter1789006620000,
         RpsNotificationCopy1789003400000,
         RpsChallengeInvitationCopy1789003500000,
       ]) {

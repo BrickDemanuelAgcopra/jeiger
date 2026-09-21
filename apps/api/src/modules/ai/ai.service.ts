@@ -38,6 +38,23 @@
  * caller says the route holds the receipt; it changes who counts and nothing
  * about who is refused.
  *
+ * ## `vision()` is this same path with pixels (P84c)
+ *
+ * All four gates, the same guardrails over the rendered text, the same usage
+ * row — `run()` and `vision()` are two names for one private `complete()`. The
+ * capability is a **parameter** rather than a property of the row it finds,
+ * because the row's capability is what chooses the provider: resolving whatever
+ * the row happened to say would let a mistyped key send a deployment's
+ * photographs to the vendor it selected for chat. A row of the wrong capability
+ * is `unknown_prompt`.
+ *
+ * Two things pixels add. `ai.max_images_per_call` bounds them and **refuses**
+ * rather than truncating, because the prompt text is what names the images
+ * (`I1`…`In`) and a quietly shortened array would ask a model about photographs
+ * it never received. And **nothing about an image is scrubbed**: the guardrails
+ * read text, so what a model may be shown is the caller's decision from start
+ * to finish.
+ *
  * ## Usage is recorded whatever happens
  *
  * A call that reached a provider is recorded even when the provider failed —
@@ -71,6 +88,7 @@ import {
   type AiRunOptions,
   type AiRunResult,
   type AiTranscribeResult,
+  type AiVisionImage,
 } from './ai.port.js';
 import { GuardrailViolationError, GuardrailsService } from './guardrails/guardrails.service.js';
 import { guardrailsOf, PromptStore } from './prompts/prompt.store.js';
@@ -132,16 +150,53 @@ export class AiService implements AiEnginePort {
     context: AiCallContext,
     options: AiRunOptions = {},
   ): Promise<AiRunResult> {
+    return this.complete('chat', promptKey, variables, [], context, options);
+  }
+
+  /**
+   * `run()` with pixels (P84c). See `ai.port.ts` for the three rules that
+   * differ; everything else is the same four gates in the same order.
+   */
+  async vision(
+    promptKey: string,
+    variables: Readonly<Record<string, string>>,
+    images: readonly AiVisionImage[],
+    context: AiCallContext,
+    options: AiRunOptions = {},
+  ): Promise<AiRunResult> {
+    return this.complete('vision', promptKey, variables, images, context, options);
+  }
+
+  /**
+   * The one path `run()` and `vision()` share.
+   *
+   * `capability` is required rather than read off the row, and that is the
+   * decision this refactor carries. A prompt row's `capability` chooses the
+   * provider (`ai.providers[capability]`), so resolving whatever the row
+   * happened to say would let a mistyped key send a deployment's photographs to
+   * the vendor it picked for chat — a data-processing decision made by a typo.
+   * A row of the wrong capability is therefore `unknown_prompt`, which is
+   * literally true ("no vision prompt is registered under that key") and names
+   * the remedy.
+   */
+  private async complete(
+    capability: 'chat' | 'vision',
+    promptKey: string,
+    variables: Readonly<Record<string, string>>,
+    images: readonly AiVisionImage[],
+    context: AiCallContext,
+    options: AiRunOptions,
+  ): Promise<AiRunResult> {
     // Gate 1 — the kill switch.
     await this.assertEnabled(promptKey, context);
 
     // Gate 2 — the registry. Also supplies the feature key gate 3 needs.
     const row = await this.prompts.findActive(promptKey);
-    if (row === null) {
+    if (row === null || row.capability !== capability) {
       await this.refuse(promptKey, 'unknown_prompt', context);
       throw new AiRefusedError(
         'unknown_prompt',
-        `No active prompt is registered for "${promptKey}".`,
+        `No active ${capability} prompt is registered for "${promptKey}".`,
       );
     }
 
@@ -153,13 +208,52 @@ export class AiService implements AiEnginePort {
     await this.assertUnderDailyLimit(row.key, row.dailyLimit, context);
 
     const guardrails = guardrailsOf(row);
-    const [maxInput, maxOutput, ceiling] = await Promise.all([
+    const [maxInput, maxOutput, ceiling, maxImages] = await Promise.all([
       this.config.get('ai.max_input_tokens', scopeOf(context)),
       this.config.get('ai.max_output_tokens', scopeOf(context)),
       this.config.get('ai.timeout_ms'),
+      this.config.get('ai.max_images_per_call', scopeOf(context)),
     ]);
     // `transcribe`'s rule: the caller may lower the ceiling and never raise it.
     const timeoutMs = Math.min(options.timeoutMs ?? ceiling, ceiling);
+    /*
+     * The same rule for pixels, and here it is the whole cost of the call: a
+     * vision request is billed per image, so an operator lowering
+     * `ai.max_images_per_call` during a spend incident has to win over whatever
+     * number the caller's own config row holds.
+     *
+     * Over the ceiling **refuses**, and does not silently send the first N. The
+     * prompt text is what names the images — "the images below are, in order,
+     * I1…In" — so a call whose pixels were quietly truncated would be asking a
+     * model about photographs it was never shown, and every tag past the
+     * ceiling would resolve to a candidate that did not travel. That is the one
+     * failure ADR-096 §4's whole tag scheme exists to make impossible.
+     *
+     * `too_long` rather than a new reason: it is the input ceiling refusing,
+     * exactly as `min(token_limit, ai.max_input_tokens)` does below, and a
+     * caller's remedy is the same — send less.
+     *
+     * It sits **after** `can()`, beside the text ceiling and for the header's
+     * reason rather than by accident: both are configuration a caller can see
+     * in advance, and giving one of them its own earlier place in the order
+     * would be a second rule for one class of refusal. On the HTTP path
+     * `EntitlementInterceptor` releases the guard's receipt when the handler
+     * throws, which is what that trade rests on.
+     */
+    if (images.length > maxImages) {
+      await this.refuse(promptKey, 'too_long', context);
+      throw new AiRefusedError(
+        'too_long',
+        `A vision call may carry at most ${String(maxImages)} images; ${String(images.length)} were offered.`,
+      );
+    }
+    // A vision prompt with no pixels is a chat prompt that resolved the wrong
+    // provider — the caller has nothing to ask about, and the model would
+    // answer anyway.
+    if (capability === 'vision' && images.length === 0) {
+      await this.refuse(promptKey, 'guardrail', context);
+      throw new AiRefusedError('guardrail', 'A vision call needs at least one image.');
+    }
 
     // Render, then scrub, then bound. A missing variable is a hole in the
     // prompt, and a hole produces a plausible answer to the wrong question.
@@ -207,6 +301,11 @@ export class AiService implements AiEnginePort {
       const answer = await adapter.chat({
         model: resolved.model,
         messages: [{ role: 'user', content: guarded.text }],
+        // Every adapter folds these into the last user turn, in order. They are
+        // **not** scrubbed — `scrubPii` reads text, and a face is not something
+        // a regex removes — so what a model may be shown is settled entirely by
+        // the caller. `ai.port.ts` says so where a caller will read it.
+        ...(images.length === 0 ? {} : { images }),
         ...(system === undefined ? {} : { system }),
         maxOutputTokens: this.guardrails.outputCeiling(guardrails, maxOutput),
         ...(row.params.temperature == null ? {} : { temperature: row.params.temperature }),

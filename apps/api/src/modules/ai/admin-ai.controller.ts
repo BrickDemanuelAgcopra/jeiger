@@ -200,6 +200,7 @@ function toReportResponse(report: UsageReport): AiUsageReportResponse {
     byDay: report.byDay.map(toBucketResponse),
     byPrompt: report.byPrompt.map(toBucketResponse),
     byModel: report.byModel.map(toBucketResponse),
+    byUser: report.byUser.map(toBucketResponse),
   };
 }
 

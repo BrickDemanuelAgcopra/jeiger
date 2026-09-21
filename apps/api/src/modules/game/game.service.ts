@@ -70,9 +70,18 @@ import {
   type RpsBindingPort,
   type RpsBindingResult,
 } from '../costshare/binding/rps-binding.port.js';
+import { RpsBanterService } from './banter/rps-banter.service.js';
 import { RpsGameRow } from './entities/rps-game.entity.js';
 import { GameEvents } from './game.events.js';
-import { CYCLE_CLOSE_JOB, GAME_FORFEIT_QUEUE, type CycleCloseJob } from './game.jobs.js';
+import {
+  CYCLE_BANTER_JOB,
+  CYCLE_CLOSE_JOB,
+  GAME_BANTER_QUEUE,
+  GAME_FORFEIT_QUEUE,
+  banterKey,
+  type CycleBanterJob,
+  type CycleCloseJob,
+} from './game.jobs.js';
 import { GameHeartbeatService } from './outage/game-heartbeat.service.js';
 import { GameMetrics } from './game-metrics.js';
 import { RpsReminders } from './reminders/rps-reminders.service.js';
@@ -131,6 +140,7 @@ export class GameService {
     @InjectRedis('cache') private readonly redis: RedisKeyValue,
     private readonly reminders: RpsReminders,
     private readonly metrics: GameMetrics,
+    private readonly banter: RpsBanterService,
   ) {}
 
   /** Effects registered by the transaction that owns each manager. */
@@ -273,7 +283,24 @@ export class GameService {
   async roomView(gameId: string): Promise<RpsRoomView | undefined> {
     const game = await this.store.findById(gameId);
     if (game === null) return undefined;
-    return toRoomView(game, await this.store.cyclesOf(game.id));
+    const cycles = await this.store.cyclesOf(game.id);
+
+    /*
+     * P84c: the second of the two places the trash-talk flag is asked. The
+     * first is the job that writes a line; this is the read that renders one,
+     * and ADR-097 §5 is why both exist — a kill switch that left a machine's
+     * prose on two players' screens would not be one. It fails closed.
+     *
+     * Asked **only when there is a line to gate**, which is what keeps this
+     * free in the state a thousand rooms are in: with the feature off nothing
+     * has ever been written, so the ordinary poll costs the two reads above and
+     * nothing more. The gates are cached, but a cached read is still a Redis
+     * round trip per poll per room, and P59 measured what that scale does to a
+     * shared connection.
+     */
+    const banter =
+      cycles.some((cycle) => cycle.banter !== null) && (await this.banter.renderable());
+    return toRoomView(game, cycles, { banter });
   }
 
   /**
@@ -697,6 +724,23 @@ export class GameService {
     await this.store.resolveCycleRow({ gameId: game.id, cycleNo, resolution, at: now }, manager);
     await this.afterCommit(manager, async () => {
       this.metrics.cycleResolved(resolution.kind);
+    });
+    /*
+     * P84c's trash-talk line. `afterCommit` for this file's own rule — nothing
+     * that needs a connection runs while the lock is held — and because a
+     * rolled-back decision must generate nothing. Enqueued unconditionally:
+     * whether the feature is on is `RpsBanterService`'s question, asked in the
+     * worker where the flag can be re-read at the moment the line would be
+     * written, and an enqueue that read a flag here would have to read it under
+     * the lock as well.
+     */
+    await this.afterCommit(manager, async () => {
+      await this.queues.add<CycleBanterJob>(
+        GAME_BANTER_QUEUE,
+        CYCLE_BANTER_JOB,
+        { gameId: game.id, cycleNo },
+        { idempotencyKey: banterKey({ gameId: game.id, cycleNo }) },
+      );
     });
     await this.appendLog(game.id, manager, {
       kind: 'cycle_resolved',

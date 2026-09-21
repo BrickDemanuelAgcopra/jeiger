@@ -22,6 +22,7 @@ import { RpsRoomViewSchema, type RpsDoubleNoPickPolicy } from '@jeiger/contracts
 import { rpsCommitHash } from '@jeiger/contracts/crypto';
 
 import { GameEvents } from '../../../src/modules/game/game.events.js';
+import { RpsBanterService } from '../../../src/modules/game/banter/rps-banter.service.js';
 import { GameRefusedError, GameService } from '../../../src/modules/game/game.service.js';
 import { RpsGameLogService } from '../../../src/modules/game/rps-game-log.service.js';
 import { RpsGameStore } from '../../../src/modules/game/rps-game.store.js';
@@ -57,6 +58,8 @@ function build(
     readonly config?: Record<string, unknown>;
     readonly lastHeartbeat?: Date | null;
     readonly brokenRedis?: boolean;
+    /** P84c: whether `rps_trash_talk` is on. Off is what ships. */
+    readonly trashTalk?: boolean;
   } = {},
 ) {
   const store = new FakeRpsGameStore();
@@ -90,6 +93,19 @@ function build(
     redis as never,
     reminders,
     metrics as never,
+    /*
+     * The real banter service over the same fakes, for `RpsReminders`' reason:
+     * whether a resolved cycle's line is rendered is a decision this suite
+     * should see rather than a stub of one. `rps_trash_talk` answers **off**,
+     * which is the state a fresh deployment is in — `rps-banter.test.ts` is
+     * where the on path is driven.
+     */
+    new RpsBanterService(
+      store as unknown as RpsGameStore,
+      config as never,
+      { isOn: async (): Promise<boolean> => options.trashTalk === true } as never,
+      null,
+    ),
   );
 
   return { service, store, log, queues, events, binding, heartbeat, redis, reminders, metrics };
@@ -831,6 +847,50 @@ describe('what the Colyseus room is told (P59, ADR-067)', () => {
 
   it('is undefined for a game that does not exist', async () => {
     expect(await build().service.roomView(GAME_ID)).toBeUndefined();
+  });
+
+  /*
+   * P84c's read gate. The line survives in the column whatever the flag says —
+   * an incident control that destroyed a column would be irreversible — so
+   * what the switch changes is whether the room is told about it.
+   */
+  describe('the trash-talk line (P84c)', () => {
+    const resolved = (harness: ReturnType<typeof build>, banter: string | null) => {
+      harness.store.seed(gameRow({ state: 'InProgress', currentCycle: 2 }));
+      harness.store.seedCycle({
+        gameId: GAME_ID,
+        cycleNo: 1,
+        resolvedAt: T0,
+        result: { kind: 'played', reason: 'played', winner: 'challenger' },
+        banter,
+        banterAt: banter === null ? null : T0,
+      } as never);
+    };
+
+    it('is carried while the flag is on', async () => {
+      const harness = build({ trashTalk: true });
+      resolved(harness, 'Rock, meet paper.');
+
+      expect((await harness.service.roomView(GAME_ID))?.cycles[0]?.banter).toBe(
+        'Rock, meet paper.',
+      );
+    });
+
+    it('is withheld while the flag is off, whatever is stored', async () => {
+      const harness = build();
+      resolved(harness, 'Rock, meet paper.');
+
+      expect((await harness.service.roomView(GAME_ID))?.cycles[0]?.banter).toBeNull();
+      // The row survives: turning it back on brings the line back.
+      expect(harness.store.cycles[0]?.banter).toBe('Rock, meet paper.');
+    });
+
+    it('is null for a cycle nobody wrote one for', async () => {
+      const harness = build({ trashTalk: true });
+      resolved(harness, null);
+
+      expect((await harness.service.roomView(GAME_ID))?.cycles[0]?.banter).toBeNull();
+    });
   });
 });
 

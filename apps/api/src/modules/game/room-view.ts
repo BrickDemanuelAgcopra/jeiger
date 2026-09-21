@@ -14,6 +14,19 @@
  *
  * Nothing here decides anything: the resolution is copied off `result_json`,
  * which `GameService.decideCycle` wrote under the game's lock.
+ *
+ * ## `banter` is the one field a caller can withhold (P84c)
+ *
+ * The trash-talk line is a machine's prose on two players' screens, so
+ * ADR-097 §5's rule applies: it is written only while `rps_trash_talk` and
+ * `ai.enabled` are on, and it is **rendered** only while they are — a kill
+ * switch that left jokes on every arena would not be one. The row survives, so
+ * turning it back on brings the line back.
+ *
+ * The decision is the caller's (`GameService.roomView`) rather than this
+ * function's, for the reason every other line here gives: this is a pure
+ * projection of two rows, and a function that read a flag could not be called
+ * from a test without one.
  */
 
 import {
@@ -28,7 +41,11 @@ import {
 import type { RpsCycleRow, RpsGameRow } from './entities/rps-game.entity.js';
 import { RpsGameStore } from './rps-game.store.js';
 
-export function toRoomView(game: RpsGameRow, cycles: readonly RpsCycleRow[]): RpsRoomView {
+export function toRoomView(
+  game: RpsGameRow,
+  cycles: readonly RpsCycleRow[],
+  options: { readonly banter: boolean } = { banter: false },
+): RpsRoomView {
   const seatOfUser = (userId: string | null): RpsSeat | null =>
     userId === null ? null : (RpsGameStore.seatOf(game, userId) ?? null);
 
@@ -56,7 +73,7 @@ export function toRoomView(game: RpsGameRow, cycles: readonly RpsCycleRow[]): Rp
     cycles: cycles
       .filter((cycle) => cycle.resolvedAt !== null)
       .toSorted((a, b) => a.cycleNo - b.cycleNo)
-      .map(resolvedCycle),
+      .map((cycle) => resolvedCycle(cycle, options.banter)),
     winner: seatOfUser(game.winnerId),
     forfeitedBy: seatOfUser(game.forfeitedBy),
     fallbackReason: game.fallbackReason,
@@ -64,7 +81,7 @@ export function toRoomView(game: RpsGameRow, cycles: readonly RpsCycleRow[]): Rp
   };
 }
 
-function resolvedCycle(cycle: RpsCycleRow): RpsRoomResolvedCycle {
+function resolvedCycle(cycle: RpsCycleRow, banter: boolean): RpsRoomResolvedCycle {
   const result = (cycle.result ?? {}) as Record<string, unknown>;
   const picks = RpsGameStore.picksOf(cycle);
   const winner = RpsSeatSchema.safeParse(result['winner']);
@@ -79,5 +96,6 @@ function resolvedCycle(cycle: RpsCycleRow): RpsRoomResolvedCycle {
     winner: winner.success ? winner.data : null,
     // `resolvedAt` is non-null — the caller filtered on it.
     resolvedAt: (cycle.resolvedAt as Date).toISOString(),
+    banter: banter ? cycle.banter : null,
   };
 }

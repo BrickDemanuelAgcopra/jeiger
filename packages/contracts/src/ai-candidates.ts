@@ -52,5 +52,24 @@ export function reviewTag(index: number): string {
 /** The single tag a listing's own words are offered under (P84b). */
 export const LISTING_TAG = 'L1';
 
+/**
+ * `I<n>` for an image (P84c).
+ *
+ * Its own letter rather than `productTag`'s `P`, although the two never appear
+ * in one prompt: a reader of `ai_prompts` sees only the rendered template, and
+ * `P1` meaning "the first product" in one row and "the first photo" in another
+ * is the kind of overload that survives right up until somebody copies half a
+ * template.
+ *
+ * It is also the **only** identity a vision call's images have.
+ * `AiVisionImage` carries no tag, because the images travel as an ordered array
+ * and a second copy of the numbering on the wire would be a second place for
+ * the two to disagree — so the prompt says "the images below are, in order,
+ * I1…In" and the caller passes them in that order.
+ */
+export function imageTag(index: number): string {
+  return `I${index + 1}`;
+}
+
 /** How long a model's one-line reason may be before it is refused. */
 export const AI_REASON_MAX = 280;

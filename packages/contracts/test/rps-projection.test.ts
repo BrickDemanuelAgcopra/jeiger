@@ -96,6 +96,7 @@ const CYCLE_1: RpsRoomResolvedCycle = {
   reason: 'played',
   winner: 'challenger',
   resolvedAt: '2026-09-17T10:05:00.000Z',
+  banter: null,
 };
 
 function project(

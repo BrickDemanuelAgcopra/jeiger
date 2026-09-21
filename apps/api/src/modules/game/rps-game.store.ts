@@ -200,6 +200,43 @@ export class RpsGameStore {
       );
   }
 
+  /**
+   * Write the trash-talk line, **once** (P84c).
+   *
+   * One conditional `UPDATE`, and every clause in the `WHERE` is load-bearing.
+   * `banter IS NULL` is what makes a redelivered job, a retry and two workers
+   * reduce to "exactly one matched" — the P82a shape — and it is why the line
+   * two players are already reading can never become a different line.
+   * `resolved_at IS NOT NULL` keeps the prompt's grounding honest: the sentence
+   * is about how the cycle ended.
+   *
+   * No lock is taken. The game row's lock exists to serialise *decisions*, and
+   * this is not one: a conditional update over a column nothing else writes
+   * needs no more than the row lock PostgreSQL takes for it, and reaching for
+   * the game's would put a vendor-latency job in the queue behind every commit
+   * and every forfeit (P60's rule).
+   *
+   * Answers whether it wrote, which is what the job logs and the test asserts.
+   */
+  async writeBanter(
+    gameId: string,
+    cycleNo: number,
+    line: string,
+    at: Date,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const result = await this.cycles(manager)
+      .createQueryBuilder()
+      .update(RpsCycleRow)
+      .set({ banter: line, banterAt: at })
+      .where('game_id = :gameId', { gameId })
+      .andWhere('cycle_no = :cycleNo', { cycleNo })
+      .andWhere('banter IS NULL')
+      .andWhere('resolved_at IS NOT NULL')
+      .execute();
+    return (result.affected ?? 0) > 0;
+  }
+
   /** What each seat revealed in this cycle, as the domain reads it. */
   static picksOf(cycle: RpsCycleRow): {
     readonly challenger: RpsHandKind | null;

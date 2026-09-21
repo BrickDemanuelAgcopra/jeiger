@@ -31,6 +31,7 @@
 import { z } from 'zod';
 
 import { EntityIdSchema, IsoDateTimeSchema } from './primitives.js';
+import { RPS_BANTER_HARD_MAX } from './rps-ai.js';
 import { RpsSeatSchema } from './rps.js';
 import {
   RpsCycleReasonSchema,
@@ -121,6 +122,31 @@ export const RpsRoomResolvedCycleSchema = z
     /** `null` on a draw, a replay or a cancellation. */
     winner: RpsSeatSchema.nullable(),
     resolvedAt: IsoDateTimeSchema,
+    /**
+     * The trash-talk bot's one line about this cycle, or `null` (P84c).
+     *
+     * **Platform copy, addressed to both seats**, which is why it sits on the
+     * cycle rather than beside the emote relay: nobody composed it and it has
+     * no sender (`rps-ai.ts`). `null` is the ordinary state and is what every
+     * surface renders today — the feature is off, no prompt is registered, and
+     * a refusal leaves the column empty.
+     *
+     * It is the one field of a resolved cycle that can **arrive later**. The
+     * line is written by a job after the decision committed, so a room that
+     * read the cycle first sees `null` and fills it in on a later read; `null`
+     * never replaces a line that was already shown.
+     *
+     * **`.default(null)`, and it is not decoration.** This object is two
+     * things at once: the API's response, where `z.infer` keeps the field
+     * required so `toRoomView` cannot forget it; and the payload of the room's
+     * `cycle_resolved` **message**, which a client parses. During a rolling
+     * deploy a new client joins rooms still running the old build, and on a
+     * `.strict()` schema a missing field fails the **whole** parse — so the
+     * resolution sheet would silently stop appearing for the length of the
+     * deploy, over a line of decoration. `RpsRoomCycleSnapshotSchema` carries
+     * the same allowance for the same reason.
+     */
+    banter: z.string().min(1).max(RPS_BANTER_HARD_MAX).nullable().default(null),
   })
   .strict();
 export type RpsRoomResolvedCycle = z.infer<typeof RpsRoomResolvedCycleSchema>;
@@ -237,6 +263,19 @@ export const RpsRoomCycleSnapshotSchema = z.object({
   reason: emptyOr(RpsCycleReasonSchema),
   winner: emptyOr(RpsSeatSchema),
   resolvedAt: z.string(),
+  /**
+   * P84c's banter line, `null` when there is none.
+   *
+   * `.optional()` as well as `emptyOr`'s empty string, which the other fields
+   * are not: during a rolling deploy a client that knows this field is joining
+   * rooms that do not yet send it, and a required field would fail the **whole
+   * snapshot** and blank an arena over a line of decoration. Absent and empty
+   * are the same answer — there is no banter.
+   */
+  banter: z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value)),
 });
 export type RpsRoomCycleSnapshot = z.infer<typeof RpsRoomCycleSnapshotSchema>;
 

@@ -115,6 +115,22 @@ export class MediaPublicationService {
   }
 
   /**
+   * One variant's bytes (P84c, for `MEDIA_PIXELS`).
+   *
+   * Always the **private** bucket, whatever the row's publication state:
+   * `publish` copies rather than moves, so the private object is the one copy
+   * that exists for every item in every state. Reading the public one instead
+   * would work for an approved profile photo and silently fail for a pending
+   * one, which is exactly the item this is most often asked for.
+   *
+   * The ceiling is the caller's and is enforced by `StorageService.getObject`,
+   * which checks it against the chunks as well as the header.
+   */
+  async bytesOf(variant: MediaVariant, maxBytes: number): Promise<Buffer> {
+    return this.storage.getObject('private', variant.key, maxBytes);
+  }
+
+  /**
    * Turn stored variants into something a client can fetch.
    *
    * Exactly one of `url` / `signedUrl` is set per variant, and which one is the

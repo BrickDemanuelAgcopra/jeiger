@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  RPS_BANTER_HARD_MAX,
   RPS_GAME_STATES,
   RPS_ROOM_CLIENT_MESSAGES,
   RPS_ROOM_ROUTING_PARAM,
@@ -16,6 +17,7 @@ import {
   RPS_ROOM_TOKEN_TYPE,
   RpsRoomEmoteSchema,
   RpsRoomNudgeSchema,
+  RpsRoomResolvedCycleSchema,
   RpsRoomViewSchema,
   rpsRoomPhase,
   type RpsRoomView,
@@ -82,10 +84,53 @@ describe('RpsRoomViewSchema', () => {
           reason: 'played',
           winner: 'challenger',
           resolvedAt: '2026-09-17T10:05:00.000Z',
+          banter: null,
         },
       ],
     });
     expect(RpsRoomViewSchema.parse(decided).cycles[0]?.winner).toBe('challenger');
+  });
+
+  /*
+   * P84c. This object is two things at once: the API's response, and the
+   * payload of the room's `cycle_resolved` **message**. A client one release
+   * ahead of a room parses the second, and on a `.strict()` schema a missing
+   * field fails the *whole* parse — so the resolution sheet would stop
+   * appearing for the length of a rolling deploy, over a line of decoration.
+   */
+  it('reads a resolved cycle with no banter at all as having none', () => {
+    const decided = view({
+      cycles: [
+        {
+          cycleNo: 1,
+          challengerPick: 'rock',
+          challengeePick: 'scissors',
+          kind: 'played',
+          reason: 'played',
+          winner: 'challenger',
+          resolvedAt: '2026-09-17T10:05:00.000Z',
+        } as never,
+      ],
+    });
+
+    const parsed = RpsRoomResolvedCycleSchema.parse(decided.cycles[0]);
+    expect(parsed.banter).toBeNull();
+    expect(RpsRoomViewSchema.parse(decided).cycles[0]?.banter).toBeNull();
+  });
+
+  it('still refuses a banter line longer than the hard maximum', () => {
+    expect(
+      RpsRoomResolvedCycleSchema.safeParse({
+        cycleNo: 1,
+        challengerPick: 'rock',
+        challengeePick: 'scissors',
+        kind: 'played',
+        reason: 'played',
+        winner: 'challenger',
+        resolvedAt: '2026-09-17T10:05:00.000Z',
+        banter: 'x'.repeat(RPS_BANTER_HARD_MAX + 1),
+      }).success,
+    ).toBe(false);
   });
 });
 

@@ -26,6 +26,7 @@ fields/profile-value.service.ts         validate an answer, write it, refuse to 
 fields/profile-fields.controller.ts     GET /profile-fields — what a form renders from
 fields/admin-profile-fields.controller.ts /admin/profile-fields — read and edit, never create
 
+insights/profile-insights.service.ts    `PROF-4`'s AI half: guidance, photo feedback, Best Photo (P84c)
 privacy/profile-privacy.service.ts      who may see what — the one place the rule exists
 privacy/viewer-relation.registry.ts     `matches` (P65) and blocks (P24) arrive here
 completion/profile-completion.service.ts the rules engine over `profile.completion_weights`
@@ -88,13 +89,49 @@ truncating so a user with fifty top artists gets their top ten.
 **The age cache holds a birthdate, not an age.** So it is right the morning after a birthday, and the
 TTL is a plain hour. The cache fails open; the value fails closed; the guard never refuses.
 
-## Why `/me/profile` and `/me/mode/dating` carry no `@Requires()`
+## Why `/me/profile` and `/me/mode/dating` carry no `@Requires()` — except two routes
 
-`FEATURE_KEYS` contains no profile key, because feature map §29's entitlement matrix does not sell
-"editing your own profile" as a plan capability — the reason `/media`, `/me/notifications` and
-`/me/mfa` carry none either. Date Mode is the stronger case: `@Requires('dating.*')` runs the `mode`
-step, which asks whether Date Mode is on, so gating the toggle on the mode it sets would make the
-mode impossible to turn on.
+`FEATURE_KEYS` contains no key for **editing** your own profile, because feature map §29's
+entitlement matrix does not sell that as a plan capability — the reason `/media`,
+`/me/notifications` and `/me/mfa` carry none either. Date Mode is the stronger case:
+`@Requires('dating.*')` runs the `mode` step, which asks whether Date Mode is on, so gating the
+toggle on the mode it sets would make the mode impossible to turn on.
+
+**P84c added the two exceptions, and they are the first gated routes this module has ever had.**
+§29 _does_ sell "photo insights", so `POST /me/profile/ai-guidance` and
+`POST /me/profile/ai-photo-insights` carry `@Requires('photo.insights')`. Having a profile is not a
+capability; being advised about one is. Both are `POST` although they write nothing: a vision call
+is billed per image, and a `GET` is what a browser prefetches, a crawler follows and a refresh
+repeats.
+
+## `PROF-4`'s AI half (P84c, ADR-098)
+
+`insights/` is the third thing `PROF-4` names, after the completion percentage and the preview that
+P18 built. Feature map §2 gives guidance, photo feedback and Best Photo **one row** and §29 one
+cell, so they are one folder, one flag and one capability rather than three of each.
+
+**The subject is the person asking**, which is what makes sending any of this to a vendor
+defensible — and is not a licence to send all of it. The guidance prompt is shown each catalogue
+field's **key, label and whether it is answered**, never an answer's value: the four
+`SENSITIVE_PROFILE_FIELD_KEYS` are hidden by default because of what disclosing them costs, and
+"advise me on my profile" is not consent to send them somewhere else. The bio travels, because it
+is the thing being advised on and is already public. No display name, no birthdate, no location, no
+account id — asserted on `provider.lastPrompt`, because what decides it is the variables this
+service builds rather than the template an administrator writes.
+
+**Both pick from a list and neither writes.** A tip names a completion element key; a note names a
+photograph by the tag `imageTag` gave it. Anything else is dropped. Best Photo answers _which_ and
+stops: there is no primary-photo column, and adding one so a suggestion could apply itself would
+make a machine's opinion part of the profile's state (PRD §12 q594).
+
+**The flag is `can()`'s, not this service's.** `ai_photo_feedback` is the only AI flag with a real
+`gates` list, so `@Requires('photo.insights')` asks it at PDD §6 step 1 — and `PROF-4`'s _cohorts_
+are that flag's `beta` state plus `targeting.cohort`, which needed no code at all. `photo.insights`
+is a **boolean**, so the guard spends nothing and every failure is `available: false`.
+
+Photographs reach the model as bytes through `MEDIA_PIXELS`, which hands over a downscaled variant
+rather than `original_key` — the original still carries its EXIF, and a profile photograph's EXIF
+can hold the GPS fix of somebody's home.
 
 ## The five registries
 
@@ -113,10 +150,11 @@ another's tables and none imports another's repository.
 than a correction: `modules/content` could answer "the owner is the uploader" and could not answer
 "who else may see it".
 
-What this module _reaches for_ is three exported interfaces on `@Global()` modules —
+What this module _reaches for_ is four exported interfaces on `@Global()` modules —
 `LocationService` (a home location must be a real `locations` row), `CatalogService` (a
-catalogue-backed field's legal options) and `MEDIA_LOOKUP` (has this profile a photo; is this media
-id the answerer's own).
+catalogue-backed field's legal options), `MEDIA_LOOKUP` (has this profile a photo; is this media id
+the answerer's own) and, since P84c, `MEDIA_PIXELS` (`@Optional()`: the bytes of one derived image
+variant, for a vision call) beside `AI_ENGINE` itself.
 
 ## Boundary rules (CLAUDE.md, Backend)
 

@@ -12152,6 +12152,36 @@
       }
     }
   },
+  "/api/v1/me/profile/ai-guidance": {
+    "post": {
+      "operationId": "MeProfileController_guidance_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProfileGuidanceResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/profile/ai-photo-insights": {
+    "post": {
+      "operationId": "MeProfileController_photoInsights_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PhotoInsightsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/profile/completion": {
     "get": {
       "operationId": "MeProfileController_completion_v1",

@@ -63,6 +63,7 @@ import { TrustBadgeListener } from './badges/trust-badge.listener.js';
 import { VERIFICATION_BADGES } from './badges/verification-badges.port.js';
 import { VerificationBadgesService } from './badges/verification-badges.service.js';
 import { ProfileCompletionService } from './completion/profile-completion.service.js';
+import { ProfileInsightsService } from './insights/profile-insights.service.js';
 import { DatingModeService } from './dating-mode.service.js';
 import { Profile } from './entities/profile.entity.js';
 import { ProfileFieldValueRow } from './entities/profile-field-value.entity.js';
@@ -137,6 +138,9 @@ import { TravelService } from './travel/travel.service.js';
     ProfileFieldService,
     ProfileValueService,
     ProfileCompletionService,
+    // P84c · `PROF-4`'s AI half. Reads `AI_ENGINE` and `MEDIA_PIXELS`, both
+    // `@Optional()` so a composition root without them still boots.
+    ProfileInsightsService,
     ProfilePrivacyService,
     ViewerRelationRegistry,
     ProfileStatRegistry,

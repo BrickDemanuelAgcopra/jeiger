@@ -76,6 +76,7 @@ import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migra
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CreateRpsTables1789003300000 } from '../../src/migrations/1789003300000-CreateRpsTables.js';
+import { RpsCycleBanter1789006620000 } from '../../src/migrations/1789006620000-RpsCycleBanter.js';
 import { RpsBindingProvider } from '../../src/modules/costshare/binding/rps-binding.provider.js';
 import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
 import { EventStore } from '../../src/modules/event/event.store.js';
@@ -87,6 +88,7 @@ import {
   type CycleReminderJob,
 } from '../../src/modules/game/game.jobs.js';
 import { GameMetrics } from '../../src/modules/game/game-metrics.js';
+import { RpsBanterService } from '../../src/modules/game/banter/rps-banter.service.js';
 import { GameService } from '../../src/modules/game/game.service.js';
 import { RpsReminders } from '../../src/modules/game/reminders/rps-reminders.service.js';
 import { RpsGameLogService } from '../../src/modules/game/rps-game-log.service.js';
@@ -204,6 +206,12 @@ function build(config: Record<string, unknown> = {}): World {
     redis as never,
     reminders,
     metrics,
+    /*
+     * P84c's trash-talk bot, off — the state a fresh deployment is in. Real
+     * rather than a stub for `RpsReminders`' reason, so `roomView` runs the
+     * decision this suite would otherwise not see.
+     */
+    new RpsBanterService(store, configStore, { isOn: async () => false } as never, null),
   );
 
   return {
@@ -317,6 +325,10 @@ describe('the RPS domain', () => {
         ProposalRoundDecisions1789002900000,
         EventRecurrenceOnlineCalendar1789003100000,
         CreateRpsTables1789003300000,
+        // P84c's `rps_cycles.banter`. A suite that hand-lists its migrations
+        // drifts the first time another module adds a column to a table it
+        // borrows — which is what the P57 gate exists to catch.
+        RpsCycleBanter1789006620000,
       ]) {
         await new Migration().up(runner);
       }

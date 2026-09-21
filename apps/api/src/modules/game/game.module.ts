@@ -41,7 +41,7 @@ import { RpsCycleRow, RpsGameRow } from './entities/rps-game.entity.js';
 import { GameEvents } from './game.events.js';
 import { GameMetrics } from './game-metrics.js';
 import { GameForfeitProcessor } from './game-forfeit.processor.js';
-import { GAME_FORFEIT_QUEUE } from './game.jobs.js';
+import { GAME_BANTER_QUEUE, GAME_FORFEIT_QUEUE } from './game.jobs.js';
 import { GameService } from './game.service.js';
 import { GamesController } from './games.controller.js';
 import { GameInternalController } from './internal/game-internal.controller.js';
@@ -59,6 +59,7 @@ import {
   RpsLeaderboardRow,
   RpsPlayerStatsRow,
 } from './entities/rps-standings.entity.js';
+import { RpsBanterService } from './banter/rps-banter.service.js';
 import { RpsResultListener } from './standings/rps-result.listener.js';
 import { RpsStandingsService } from './standings/rps-standings.service.js';
 import { RpsStandingsStore } from './standings/rps-standings.store.js';
@@ -83,6 +84,14 @@ export class GameModule {
           RpsCheatReportRow,
         ]),
         ...(options.processors ? [BullModule.registerQueue({ name: GAME_FORFEIT_QUEUE })] : []),
+        /*
+         * P84c. Registered in **every** process, unlike `game-forfeit`: the
+         * enqueue happens in `api-core` when a cycle resolves, and
+         * `QueueService.add` needs the queue registered where it is called.
+         * The `@Processor()` that drains it lives in `GameJobsModule`, so only
+         * `api-worker` consumes.
+         */
+        BullModule.registerQueue({ name: GAME_BANTER_QUEUE }),
       ],
       controllers: [GamesController, GameInternalController, AdminGamesController],
       providers: [
@@ -107,9 +116,21 @@ export class GameModule {
         RpsCheatScanService,
         RpsResultListener,
         GameDataRightsContributor,
+        /*
+         * P84c · `RPS-8`, `AI-1`. In **every** process, not only the worker:
+         * `api-core` reads `renderable()` on the room-state route and
+         * `api-worker` calls `write()` from `GameBanterProcessor`, which is in
+         * `GameJobsModule` and resolves this same instance.
+         */
+        RpsBanterService,
         ...(options.processors ? [GameForfeitProcessor, OutageSweepScheduler] : []),
       ],
-      exports: [GameService, RpsStandingsService, RpsCheatScanService],
+      /*
+       * `RpsBanterService` is exported for `GameJobsModule`'s processor alone —
+       * the `RpsStandingsService` arrangement. No other module injects it: the
+       * read side is `GameService.roomView`, which asks it here.
+       */
+      exports: [GameService, RpsStandingsService, RpsCheatScanService, RpsBanterService],
     };
   }
 }

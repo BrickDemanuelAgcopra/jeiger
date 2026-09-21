@@ -15,7 +15,7 @@ P85's, and `COL-2`'s gift registry is P76's.
 
 ## What this module exports, and nothing else
 
-Five things, every one a registry or a narrow port — never a store, never a
+Seven things, every one a registry or a narrow port — never a store, never a
 service. A module that wants to _attach media_, _write a review_ or _edit a
 collection_ does it over HTTP.
 
@@ -27,6 +27,16 @@ collection_ does it over HTTP.
 | `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors                           | the rating a card shows, threshold already applied    |
 | `REVIEW_EXCERPTS`         | P84b's business digest                              | published review text, with **no author in any form** |
 | `CONTENT_QUICK_ACTIONS`   | P20's masonry card actions                          | save this, rate this                                  |
+| `MEDIA_PIXELS`            | P84c's Best Photo, P85's detectors                  | one derived image variant's **bytes**, for a model    |
+
+**`MEDIA_PIXELS` is bytes, not a URL, and a variant, not the original** (P84c, ADR-098). A signed
+URL handed to a _vendor_ would make the vendor fetch the object — turning a short-TTL bearer link
+for a private photograph into something a third party holds, retries, logs and may cache — and
+`media.public_owner_types` refuses `profile` precisely so these are never reachable without one of
+our signatures. It never hands over `original_key`: the pipeline strips EXIF on re-encode, so the
+original of a profile photograph may still carry the GPS fix of somebody's home. It filters to the
+owner the caller named, and a `rejected` item is absent, because reading moderation's removal back
+to a third party would undo it.
 
 ---
 

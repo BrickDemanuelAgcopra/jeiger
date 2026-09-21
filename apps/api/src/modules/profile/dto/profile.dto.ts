@@ -228,3 +228,65 @@ export class ProfilePreviewQueryDto {
   @IsIn(VIEWER_RELATIONS)
   as?: ViewerRelation;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * `PROF-4`'s AI half (P84c · ADR-098)
+ * ---------------------------------------------------------------------------
+ *
+ * `available` rather than a 503, because `photo.insights` is a **boolean**
+ * capability: `RequiresGuard` spends nothing, so there is no receipt a throw
+ * would have to hand back. The `gift.send` shape, stated on both responses so
+ * a reader of either one finds the argument.
+ */
+
+/** One piece of advice about one part of a profile. */
+export class ProfileGuidanceTipResponse {
+  @ApiProperty({ description: 'A completion element key: `bio`, `photo`, `field.interests`.' })
+  area!: string;
+
+  @ApiProperty({ description: "The platform's name for that area, never the model's wording." })
+  label!: string;
+
+  @ApiProperty() text!: string;
+}
+
+export class ProfileGuidanceResponse {
+  @ApiProperty({
+    description:
+      'False for every refusal alike — AI switched off, no registered prompt, the capability ' +
+      'refused, too slow, or an answer naming nothing this profile has. None of them is a ' +
+      'thing the reader could do differently.',
+  })
+  available!: boolean;
+
+  @ApiProperty({ type: [ProfileGuidanceTipResponse] }) tips!: ProfileGuidanceTipResponse[];
+}
+
+/** `PROF-4`'s "Best Photo": which one, and why. */
+export class BestPhotoResponse {
+  @ApiProperty({ format: 'uuid' }) mediaId!: string;
+  @ApiProperty() why!: string;
+}
+
+export class PhotoNoteResponse {
+  @ApiProperty({ format: 'uuid' }) mediaId!: string;
+  @ApiProperty() text!: string;
+}
+
+export class PhotoInsightsResponse {
+  @ApiProperty({ description: 'False for every refusal alike. See `ProfileGuidanceResponse`.' })
+  available!: boolean;
+
+  @ApiProperty({
+    type: BestPhotoResponse,
+    nullable: true,
+    description:
+      'Null where the model picked nothing this account owns, or picked one without saying ' +
+      'why. The notes can still be worth reading, so the two halves fail independently. ' +
+      'Nothing is written: reordering the gallery stays the owner’s own act.',
+  })
+  best!: BestPhotoResponse | null;
+
+  @ApiProperty({ type: [PhotoNoteResponse] }) notes!: PhotoNoteResponse[];
+}

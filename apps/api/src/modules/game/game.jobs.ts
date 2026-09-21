@@ -74,3 +74,32 @@ export const GAME_STANDINGS_QUEUE = 'game-standings' as const;
 export const STANDINGS_NIGHTLY_JOB = 'nightly';
 /** The admin's on-demand rebuild of every board (`permission.games.manage`). */
 export const STANDINGS_LEADERBOARDS_JOB = 'leaderboards';
+
+/*
+ * P84c · `RPS-8`, `AI-1`: the trash-talk bot. Its own queue, and the comment in
+ * `QUEUE_NAMES` says why it is not `game-forfeit` — that queue decides matches
+ * and this one waits on a vendor. Drained by `GameJobsModule` in `api-worker`.
+ */
+export const GAME_BANTER_QUEUE = 'game-banter' as const;
+
+/** A cycle has resolved; write the line both seats are shown. */
+export const CYCLE_BANTER_JOB = 'cycle-banter';
+
+export interface CycleBanterJob {
+  readonly gameId: string;
+  readonly cycleNo: number;
+}
+
+/**
+ * The idempotency key, and therefore the BullMQ job id.
+ *
+ * `(game, cycle)` and nothing more — unlike `reminderKey`, which carries the
+ * instant it was scheduled for. A reminder can be *rescheduled* when a window
+ * moves, and `QueueService.add` silently ignores an `add` whose id already
+ * exists (P82a), so a stale id there is a reschedule that never happens. A
+ * cycle resolves **once** and the line is about that resolution, so a second
+ * `add` under the same id is exactly the duplicate this is meant to collapse.
+ */
+export function banterKey(job: CycleBanterJob): string {
+  return `rps-banter:${job.gameId}:${String(job.cycleNo)}`;
+}

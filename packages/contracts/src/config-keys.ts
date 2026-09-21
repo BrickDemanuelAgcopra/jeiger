@@ -124,6 +124,7 @@ import {
   AiPromptKeySchema,
   AiProviderNameSchema,
 } from './ai.js';
+import { RPS_BANTER_HARD_MAX } from './rps-ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
@@ -2940,6 +2941,31 @@ const aiRuntimeKeys = [
       'Most tokens any AI call may generate. A prompt may lower this and never raise it.',
   }),
   define({
+    key: 'ai.max_images_per_call',
+    schema: z.int().min(0).max(64),
+    /*
+     * P84c. `ai.max_input_tokens`' sibling for the other thing a call can be
+     * too big in — and, unlike it, a **cost control rather than a bug
+     * guardrail**: a vision request is billed mostly per image, so this is the
+     * one number that decides what a photo-feedback call costs.
+     *
+     * Eight, because `PROF-2` gives a profile a media library of a handful of
+     * photographs and "look at all of them" is the question the feature asks.
+     * A caller may lower it (`profile.photo_insights_max`) and never raise it,
+     * the rule `timeoutMs` and `token_limit` both state.
+     *
+     * **Zero switches vision off** without touching `ai.enabled` or any flag —
+     * every vision call then refuses `too_long` before a vendor is reached,
+     * which is a per-capability incident control the kill switch is too blunt
+     * to give.
+     */
+    default: 8,
+    scope: 'plan',
+    source: 'Feature map §33 ("vision"), §2 ("Photo ranking model") — ADR-098 working default',
+    description:
+      'Most images any one vision call may carry. Over it refuses rather than truncating, because the prompt names the images it was promised. Zero refuses every vision call.',
+  }),
+  define({
     key: 'ai.timeout_ms',
     schema: z.int().min(1_000).max(600_000),
     /*
@@ -4885,6 +4911,98 @@ const profileKeys = [
       'Feature map §2 ("Member-since, RSVP count, review count … Visibility of activity stats")',
     description: 'Which contributed activity statistics a profile displays, in display order.',
   }),
+  /*
+   * P84c · `PROF-4`'s AI half and feature map §2's "Photo ranking model, AI
+   * feedback flags, guidance prompts, cohorts" (ADR-098).
+   *
+   * Of those four administrator controls, two already exist and need no key:
+   * the **flag** is `ai_photo_feedback` and the **cohorts** are its `beta`
+   * state plus `targeting.cohort` (ADR-015). So what is left here is the same
+   * three things every AI family holds — which prompt, how long a person waits,
+   * and how much is shown to the model.
+   *
+   * Both prompt keys ship **named but unregistered** (q586's posture): a fresh
+   * deployment refuses at `unknown_prompt`, before `can()` and before a vendor,
+   * and an administrator reading the key knows what to call the prompt they
+   * write. Both prompts should name `photo.insights` as their `feature_key` —
+   * unlike P84b's two, which name none, because these are triggered by a person
+   * with an account and §29 sells exactly this capability.
+   */
+  define({
+    key: 'profile.guidance_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'profile.guidance',
+    scope: 'global',
+    source: 'Feature map §2 ("guidance prompts"), §33; PRD PROF-4 — ADR-098',
+    description:
+      'The `ai_prompts` key that advises somebody on their own profile; must answer {"tips":[{"area":"<a completion element key it was offered>","text":…}]}. Ships unregistered, so no guidance is offered until an administrator writes one.',
+  }),
+  define({
+    key: 'profile.guidance_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    /*
+     * Twelve seconds. Between the drafter's ten and the planner's fifteen, and
+     * for the drafter's reason: somebody is looking at a spinner, and the
+     * answer is a handful of short sentences rather than a page of prose.
+     */
+    default: 12_000,
+    scope: 'global',
+    source: 'Feature map §2 ("guidance prompts") — no documented number; ADR-098 working default',
+    description:
+      'How long profile guidance waits for the model before it answers `available: false`.',
+  }),
+  define({
+    key: 'profile.photo_insights_prompt_key',
+    schema: AiPromptKeySchema,
+    // A **vision** prompt: `AiService.vision` refuses a row whose `capability`
+    // is anything else, because the row's capability is what picks the provider
+    // and a chat row here would send somebody's photographs to whichever vendor
+    // this deployment chose for text.
+    default: 'profile.photo_insights',
+    scope: 'global',
+    source: 'Feature map §2 ("Photo ranking model"), §33 ("photo feedback, Best Photo") — ADR-098',
+    description:
+      'The `ai_prompts` key, of capability `vision`, that reviews somebody’s own photographs; must answer {"best":"<a tag it was offered>","why":…,"notes":[{"photo":"<tag>","text":…}]}. Ships unregistered.',
+  }),
+  define({
+    key: 'profile.photo_insights_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    /*
+     * Twenty seconds, the longest synchronous bound in the codebase — and the
+     * reason is the images. A vision call over half a dozen photographs is
+     * genuinely slower than any text prompt, and a bound below what the work
+     * takes turns a working feature into an intermittent one that has already
+     * been paid for.
+     */
+    default: 20_000,
+    scope: 'global',
+    source:
+      'Feature map §2 ("Photo ranking model") — no documented number; ADR-098 working default',
+    description:
+      'How long photo feedback waits for the model before it answers `available: false`.',
+  }),
+  define({
+    key: 'profile.photo_insights_max',
+    schema: z.int().min(0).max(24),
+    /*
+     * The cost lever, and for a vision call it is nearly the whole cost: what
+     * one of these bills is mostly how many pictures went out.
+     *
+     * Six, because `PROF-2` gives a profile a handful of photographs and "rank
+     * all of mine" is the question the feature asks. It is bounded above by
+     * `ai.max_images_per_call`, which the engine refuses over rather than
+     * truncating — so raising this alone does not raise the spend.
+     *
+     * **Zero answers `available: false` without touching the flag**, which is
+     * how a deployment offers written guidance and not photo feedback.
+     */
+    default: 6,
+    scope: 'region',
+    source:
+      'Feature map §2 ("Photo ranking model") — no documented number; ADR-098 working default',
+    description:
+      'How many of somebody’s own photographs a Best Photo call shows the model. Zero offers no photo feedback at all. Bounded above by `ai.max_images_per_call`.',
+  }),
   define({
     key: 'spotify.integration',
     schema: SpotifyIntegrationSchema,
@@ -5993,6 +6111,61 @@ const rpsStandingsKeys = [
     source: 'ADR-072 working default',
     description:
       'How many days back the nightly cheat scan reads decided games. Findings are unique per game, player and kind, so an overlap files nothing twice.',
+  }),
+  /*
+   * P84c · the RPS trash-talk bot (feature map §33's "New:" row, ADR-098).
+   *
+   * §33 gives it one administrator control — "Prompt config, flags" — so what
+   * is here is which prompt, how long a worker waits, and how long a line may
+   * be. The flag is `rps_trash_talk` and it ships off.
+   *
+   * The prompt key ships **named but unregistered** (q586's posture) and its
+   * row should carry **no `feature_key`**: the line is written by a job with no
+   * account in the request, so a key would refuse every call at `can()`'s
+   * `plan` step rather than gate anything (q543, q592). `ai_prompts.daily_limit`
+   * is therefore the real cost ceiling, counted against one shared bucket.
+   */
+  define({
+    key: 'rps.trash_talk_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'rps.trash_talk',
+    scope: 'global',
+    source: 'Feature map §33 ("RPS trash-talk bot (optional)", "Prompt config, flags") — ADR-098',
+    description:
+      'The `ai_prompts` key that writes one line about a resolved cycle; must answer {"line":"…"}. It is shown the cycle number, the two hands, how the cycle ended, which seat won and the score — never a name, an account or an event. Ships unregistered, so no line is written until an administrator writes one.',
+  }),
+  define({
+    key: 'rps.trash_talk_timeout_ms',
+    schema: z.int().min(100).max(120_000),
+    /*
+     * Fifteen seconds, and a **worker's** bound rather than a person's — the
+     * P84b distinction, which is why the ceiling on this key is 120 s like the
+     * digest's and 30 s like nobody's. Nobody is holding a request open: the
+     * bound exists so one slow cycle does not occupy a worker slot.
+     */
+    default: 15_000,
+    scope: 'global',
+    source: 'Feature map §33 ("Prompt config") — no documented number; ADR-098 working default',
+    description:
+      'How long one trash-talk job waits for the model. A worker’s bound: nobody is waiting on it, and a cycle with no line renders exactly as it did before.',
+  }),
+  define({
+    key: 'rps.trash_talk_max_length',
+    schema: z.int().min(20).max(RPS_BANTER_HARD_MAX),
+    /*
+     * A hundred and forty characters — one line over an arena, and short enough
+     * that a phone in portrait does not wrap it into the scene. Bounded above
+     * by `RPS_BANTER_HARD_MAX`, which the schema states rather than restates.
+     *
+     * A longer answer is **refused**, never truncated: half a joke broadcast to
+     * two people is worse than the silence that is this feature's ordinary
+     * state.
+     */
+    default: 140,
+    scope: 'global',
+    source: 'Feature map §33 ("Prompt config") — no documented number; ADR-098 working default',
+    description:
+      'The longest line the bot may say. Sent to the model as a variable and enforced on the answer; a longer one is refused rather than cut.',
   }),
 ] as const;
 

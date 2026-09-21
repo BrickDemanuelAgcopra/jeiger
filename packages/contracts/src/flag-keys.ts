@@ -175,12 +175,32 @@ const featureMapExampleKeys = [
     source: 'Feature map §37 (named example); §2',
     gates: [],
   }),
+  /*
+   * P84c gave this flag its reader, and two things about it are worth writing
+   * down where the next AI flag is added.
+   *
+   * It is the **only** AI flag with a real `gates` list, so it is asked at
+   * `can()` step 1 by `@Requires('photo.insights')` and there is no
+   * `FlagsService.isOn()` anywhere — the opposite of `ai_event_planner`,
+   * `ai_business_digest` and the rest, which gate nothing and are read in a
+   * service (P82b). The difference is not a style choice: §29's matrix sells
+   * "photo insights" and sells no tier of the others, so this one has a key to
+   * gate and they would only have had a key that refused everybody at `plan`.
+   *
+   * It is also where `PROF-4`'s **cohorts** come from, and they needed no code:
+   * `beta` plus `targeting.cohort` is the flag system's own invite-list
+   * (ADR-015, `bee_pilot`), so "cohorts/experiments" in feature map §2 and §33
+   * is a flag state an administrator sets rather than a thing to build.
+   */
   define({
     key: 'ai_photo_feedback',
     description:
-      'AI photo feedback / Best Photo on the dating profile. Feature map §37 writes this key as ' +
-      '`ai_photo_feedback.US`; the region is `targeting.countries`, not part of the key — a ' +
-      'key per country cannot express a rollout and multiplies with every new market.',
+      'AI photo feedback, Best Photo and AI profile guidance — feature map §2 gives all three ' +
+      'one row and §29 one cell, so they are one flag. Off: both routes answer ' +
+      '`available: false`. Feature map §37 writes this key as `ai_photo_feedback.US`; the ' +
+      'region is `targeting.countries`, not part of the key — a key per country cannot express ' +
+      'a rollout and multiplies with every new market. `beta` plus `targeting.cohort` is how ' +
+      'it is offered to a pilot group.',
     source: 'Feature map §37 (named example, `ai_photo_feedback.US`); §2, §33; PRD PROF-4',
     gates: ['photo.insights'],
   }),
@@ -559,6 +579,29 @@ const sectionGatedKeys = [
       'The AI summary at the head of a quote-request thread in the business inbox. Off: no ' +
       'summary is written and `conversations.ai_summary` is not rendered.',
     source: 'PRD AI-1, INB-1; feature map §24 ("AI lead summary")',
+    gates: [],
+  }),
+  /*
+   * P84c · `AI-1`, `RPS-8`. The derived-text family's shape (asked twice, by
+   * the job that writes and by the read that renders) applied to a game.
+   *
+   * It gates nothing in `can()` for the usual reason — §29's matrix sells no
+   * tier of a joke — so it is read with `FlagsService.isOn()`. Its sibling
+   * `ai_photo_feedback` is the one AI flag that does gate a key, and the
+   * difference is exactly whether §29 sells the thing.
+   *
+   * The **other** thing this flag is not: it is not `RpsRoomEmote`'s cousin. An
+   * emote is relayed between two players and is an id for that reason (PRD §12
+   * q340); this is platform copy JEIGER authors and shows to both seats, the
+   * standing `outcomeTextFor` already has.
+   */
+  define({
+    key: 'rps_trash_talk',
+    description:
+      'The optional RPS trash-talk bot: one generated line about each resolved cycle, shown to ' +
+      'both players. Platform copy, never a message from one player to the other. Off: no line ' +
+      'is written and none is rendered, whatever is already stored.',
+    source: 'PRD AI-1, RPS-8; feature map §33 ("New: … RPS trash-talk bot (optional)")',
     gates: [],
   }),
 ] as const;

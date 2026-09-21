@@ -52,6 +52,7 @@ const resolvedCycle = (cycleNo: number) => ({
   reason: 'forfeit' as const,
   winner: 'challenger' as const,
   resolvedAt: new Date(T0 + 30 * 60_000 + 800).toISOString(),
+  banter: null,
 });
 
 /** A clock and a timer queue the test advances by hand. */
