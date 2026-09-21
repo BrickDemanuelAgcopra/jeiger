@@ -76,7 +76,11 @@ export class BusinessInboxController {
       { status: query.status, query: query.q, subjectType: query.subjectType },
       { limit: query.limit ?? DEFAULT_LIMIT, offset: query.offset ?? 0 },
     );
-    return { items: result.items.map(toThreadResponse), total: result.total };
+    const summaries = await this.inbox.summariesVisible();
+    return {
+      items: result.items.map((row) => toThreadResponse(row, summaries)),
+      total: result.total,
+    };
   }
 
   /**
@@ -96,7 +100,7 @@ export class BusinessInboxController {
     return this.run(async () => {
       const conversation = await this.inbox.thread(params.businessId, params.conversationId);
       await this.inbox.refreshTeam(conversation);
-      return toThreadResponse(conversation);
+      return toThreadResponse(conversation, await this.inbox.summariesVisible());
     });
   }
 
@@ -114,16 +118,15 @@ export class BusinessInboxController {
     @Param() params: BusinessThreadParamDto,
     @Body() body: SetThreadStatusDto,
   ): Promise<ConversationResponse> {
-    return this.run(async () =>
-      toThreadResponse(
-        await this.inbox.setStatus(
-          params.businessId,
-          params.conversationId,
-          body.status,
-          principal.id,
-        ),
-      ),
-    );
+    return this.run(async () => {
+      const conversation = await this.inbox.setStatus(
+        params.businessId,
+        params.conversationId,
+        body.status,
+        principal.id,
+      );
+      return toThreadResponse(conversation, await this.inbox.summariesVisible());
+    });
   }
 
   private async run<T>(work: () => Promise<T>): Promise<T> {
@@ -144,6 +147,10 @@ export class BusinessInboxController {
  * already answers. Filling it here would mean one Cassandra count per row per
  * team member, for a number the screen does not show.
  */
-function toThreadResponse(row: ConversationRow): ConversationResponse {
-  return { ...conversationFields(row), unreadCount: 0, participants: [] };
+function toThreadResponse(row: ConversationRow, aiSummary: boolean): ConversationResponse {
+  return {
+    ...conversationFields(row, aiSummary ? row.aiSummary : null),
+    unreadCount: 0,
+    participants: [],
+  };
 }

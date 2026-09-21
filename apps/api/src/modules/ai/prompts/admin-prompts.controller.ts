@@ -217,7 +217,7 @@ function toPromptResponse(prompt: AiPrompt): AiPromptResponse {
     model: prompt.model ?? null,
     params: { ...prompt.params },
     guardrails: { ...prompt.guardrails },
-    featureKey: prompt.featureKey,
+    featureKey: prompt.featureKey ?? null,
     planRequired: prompt.planRequired ?? null,
     dailyLimit: prompt.dailyLimit ?? null,
     tokenLimit: prompt.tokenLimit ?? null,

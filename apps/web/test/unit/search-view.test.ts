@@ -112,6 +112,8 @@ describe('the BIZ-6 extras', () => {
           venueCapacity: 24,
           claimed: true,
           verified: true,
+          // P84b: §9's popular offerings, empty until a business has a digest.
+          popularOfferings: [],
         },
       }),
       OPTIONS,
@@ -159,6 +161,7 @@ describe('the BIZ-6 extras', () => {
           openState: { state: 'open', closesAt: null, opensAt: null },
           venueCapable: false,
           venueCapacity: null,
+          popularOfferings: [],
           claimed: false,
           verified: false,
         },

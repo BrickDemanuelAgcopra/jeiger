@@ -42,6 +42,7 @@
 
 import { z } from 'zod';
 import { AdTrackingSchema } from './ad-tracking.js';
+import { BUSINESS_OFFERING_COUNT } from './derived-text.js';
 import { CoordinatesSchema } from './geo.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { OpenStateNameSchema } from './business-hours.js';
@@ -560,10 +561,19 @@ const CategoryRefSchema = z.object({ id: IdSchema, slug: z.string(), label: z.st
  * *field* is here now because the index has to carry it before the filter and
  * the sort can exist at all.
  *
- * `snippet` is `BIZ-6`'s "AI snippet" reduced to what P21 can honestly produce:
- * the highlighted fragments OpenSearch returns for the matched text. The
- * generated summary is `AI-1`/P84, and it will replace the contents of this
- * field rather than add a second one.
+ * `snippet` is `BIZ-6`'s "AI snippet". P21 could honestly produce only the
+ * highlighted fragments OpenSearch returns for the matched text; **P84b
+ * replaces those with the generated summary wherever there is one**, as this
+ * note always said it would, rather than adding a second field — a card
+ * showing both would be two summaries of the same business.
+ *
+ * The substitution is a *decoration* applied after the hit becomes a card, not
+ * an indexed field: `business_ai_digests` is rewritten by a job on its own
+ * schedule and a search document is not, so putting it in the index would mean
+ * a mapping change, a rebuild, and a summary that is stale between them. One
+ * batched read per page keeps `toResultCard` pure and the text current (the
+ * P55 rule — the owner answers through a narrow port and the caller decorates
+ * its page from it, one batch each).
  */
 export const SearchResultCardSchema = z
   .object({
@@ -572,7 +582,10 @@ export const SearchResultCardSchema = z
     slug: z.string(),
     name: z.string(),
     description: z.string().nullable(),
-    /** Matched fragments, in index order. Empty for a filter-only query. */
+    /**
+     * The business's generated summary when it has one, otherwise the matched
+     * fragments in index order. Empty for a filter-only query with no digest.
+     */
     snippet: z.array(z.string()).max(5),
 
     categories: z.array(CategoryRefSchema),
@@ -608,6 +621,17 @@ export const SearchResultCardSchema = z
         venueCapacity: z.int().nullable(),
         claimed: z.boolean(),
         verified: z.boolean(),
+        /**
+         * §9's "popular offerings": the names of this listing's own products
+         * that its reviewers keep mentioning, best first.
+         *
+         * Names rather than ids and no prices, because the card links to the
+         * listing and not to a checkout — and the names are the **platform's**,
+         * copied from `products.name`, never the model's rewording of them.
+         * Empty for every listing with no digest, which is every listing until
+         * an operator turns `ai_business_digest` on.
+         */
+        popularOfferings: z.array(z.string()).max(BUSINESS_OFFERING_COUNT),
       })
       .strict()
       .optional(),

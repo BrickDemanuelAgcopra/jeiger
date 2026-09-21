@@ -147,6 +147,8 @@ describe('venue bookings', () => {
         openSystemThread: async () => ({ conversationId: 'x', created: false }),
         postSystemLine: async () => undefined,
         businessTeam: async () => [],
+        // P84b · `INB-1`: on the port, written by `modules/services` alone.
+        setAiSummary: async () => undefined,
       },
       venues as never,
       { getPublic: async () => undefined } as never,

@@ -34,6 +34,7 @@ import {
 import { ScheduleResponse } from './dto/hours.dto.js';
 import type { BusinessRow } from './entities/business.entity.js';
 import { HoursService } from './hours/hours.service.js';
+import { BusinessDigestService } from './digest/business-digest.service.js';
 import { BusinessService } from './listing/business.service.js';
 import { PageQueryDto } from './page/business-page.dto.js';
 import {
@@ -60,6 +61,11 @@ export class BusinessesController {
     private readonly upgrades: PageUpgradesService,
     private readonly posts: BusinessPostService,
     private readonly portfolio: PortfolioService,
+    // P84b · `AI-1`, `BIZ-6`: the generated summary, the review highlights and
+    // the Popular Offerings. It answers `null` for a listing with no digest and
+    // for a deployment with AI switched off — the same shape, because neither
+    // is something a reader could act on.
+    private readonly digests: BusinessDigestService,
   ) {}
 
   /**
@@ -217,7 +223,7 @@ export class BusinessesController {
   private async project(row: BusinessRow): Promise<BusinessResponse> {
     const aggregate = await this.businesses.aggregate(row);
     const context: ConfigContext = await this.businesses.configContext(row.locationId);
-    const [badges, openState, timezone, venueBookable, upgrades] = await Promise.all([
+    const [badges, openState, timezone, venueBookable, upgrades, digest] = await Promise.all([
       this.badges.badgesOf(row, context),
       this.hours.openState(row),
       this.hours.timezoneOf(row),
@@ -226,6 +232,7 @@ export class BusinessesController {
       // never throwing — a page whose upgrades could not be resolved renders
       // none of them rather than failing to load.
       this.upgrades.upgradesFor(row),
+      this.digests.digestFor(row.id),
     ]);
 
     return {
@@ -273,6 +280,14 @@ export class BusinessesController {
       cta: upgrades.branding ? row.cta : null,
       slideshowMediaIds: upgrades.branding ? row.slideshowMediaIds : [],
       badges,
+      /*
+       * Beside `description` and `highlights`, never instead of them: the
+       * listing's own words are the business's and the digest is a machine's
+       * reading of what other people said about it, and a page that silently
+       * substituted one for the other would be putting a model's sentence
+       * where the owner's is meant to be.
+       */
+      digest,
       openState: openState as BusinessResponse['openState'],
       timezone,
       createdAt: row.createdAt.toISOString(),

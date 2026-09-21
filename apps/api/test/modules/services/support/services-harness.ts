@@ -101,7 +101,14 @@ export function servicesHarness(options: HarnessOptions = {}) {
     categories as never,
     audit as never,
   );
-  const router = new LeadRouter(store as never, announcer);
+  // P84b: the lead summary is enqueued after a thread opens. Recorded here
+  // and never drained — the job is `lead-summary.test.ts`'s.
+  const summaryJobs: { name: string; data: unknown }[] = [];
+  const router = new LeadRouter(store as never, announcer, {
+    add: async (_queue: string, name: string, data: unknown) => {
+      summaryJobs.push({ name, data });
+    },
+  } as never);
   const projects = new ProjectService(
     store as never,
     questionnaires,

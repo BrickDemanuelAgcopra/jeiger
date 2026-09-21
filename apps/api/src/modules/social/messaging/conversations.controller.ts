@@ -523,8 +523,21 @@ function toConversationResponse(view: ConversationView): ConversationResponse {
   };
 }
 
-function conversationFields(
+/**
+ * The shared half of a conversation's header.
+ *
+ * `aiSummary` is an **argument rather than a column read** (P84b). Two things
+ * decide it and neither belongs in a projection function: the lead summary is
+ * `INB-1`'s and lives in the *business* inbox, so the consumer's own view of
+ * the thread passes `null` — a machine's reading of somebody's words shown
+ * back to them is a different product from the one §24 describes; and where it
+ * is rendered, it is rendered only while `ai.enabled` and `ai_lead_summaries`
+ * are both on, because a paragraph a model wrote is exactly what an operator
+ * who turns AI off means to stop seeing.
+ */
+export function conversationFields(
   row: ConversationRow,
+  aiSummary: string | null = null,
 ): Omit<ConversationResponse, 'unreadCount' | 'participants'> {
   return {
     id: row.id,
@@ -534,7 +547,7 @@ function conversationFields(
     subjectId: row.subjectId,
     title: row.title,
     status: row.status,
-    aiSummary: row.aiSummary,
+    aiSummary,
     lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
     messageCount: row.messageCount,
   };
@@ -563,4 +576,3 @@ function toMessageResponse(message: Message): MessageResponse {
 }
 
 /** The inbox controller renders the same thread header; nothing else escapes. */
-export { conversationFields };

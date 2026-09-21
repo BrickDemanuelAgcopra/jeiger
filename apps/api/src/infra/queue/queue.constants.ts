@@ -220,6 +220,26 @@ export const QUEUE_NAMES = [
    * in front of work that is.
    */
   'business-post',
+  /**
+   * The business digest (`BIZ-6`, `AI-1`), P84b: one model call per listing
+   * producing its summary, its review highlights and its Popular Offerings,
+   * plus the nightly pass that rebuilds the stale ones and withdraws the ones
+   * whose reviews have gone.
+   *
+   * Its own queue for a reason none of the others has: **every job waits on a
+   * vendor**, for up to `business.ai_digest_timeout_ms`. On any shared queue
+   * one slow model call would sit in front of work somebody is waiting for.
+   */
+  'business-digest',
+  /**
+   * `INB-1`'s AI lead summary, P84b: the one line at the head of a quote
+   * request in the business inbox, written after the lead's thread opens.
+   *
+   * Here for `business-digest`'s reason — it waits on a vendor — and named
+   * after the module rather than the job, because `modules/services` has had
+   * no background work until now and will have more.
+   */
+  'services',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

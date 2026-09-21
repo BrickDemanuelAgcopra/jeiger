@@ -32,6 +32,21 @@ charging the allowance **twice** and releasing one, since `EntitlementIntercepto
 guard's receipt — so `AiRunOptions.consume: false` lets such a caller say the route holds it. It is not
 an ungating: `can()` still runs and still refuses at all six steps.
 
+**P84b was the first caller that runs for _nobody_, and it made `ai_prompts.feature_key`
+nullable.** A business digest and a lead summary are written by `api-worker` with no account in the
+request; `can()` resolves plans against an account, so a key named on such a row would not restrict
+the feature — it would refuse **every** call at the `plan` step (q543). `run()` now routes the row's
+key through the same `assertGateKey` that `embed()` and `transcribe()` use, and `null` skips gate 3
+and **nothing else**: the kill switch, the registry, `active` and the row's own `daily_limit` all
+still run. For an unattended caller that `daily_limit` is counted against one shared bucket per
+prompt, which makes it the real cost ceiling (q592). A non-null key must still be catalogued.
+
+P84b also answered q112 for a queued call, without adding a queued `run()`: its callers are
+**BullMQ jobs that call the synchronous `run()` themselves**, so "where does the result go" is "into
+a column" and "who is told" is "nobody". That is why their `options.timeoutMs` is _longer_ than
+P84a's (30 s and 20 s) — the bound stops one job occupying a worker slot rather than answering a
+person.
+
 **This module still ships no product feature of its own.** `ai_prompts` ships empty, and
 `ai.providers`, `ai.models` and `ai.model_pricing` have no catalogued default — so on a fresh
 deployment every call refuses at `unknown_prompt` or `no_provider` before a vendor is reached.
@@ -165,11 +180,14 @@ Streaming (no caller yet), moderation detectors (P85), vision (P85: the adapters
 `AiService` never sends any), and text-to-speech (P99). RAG arrived with P83a and the vector store
 with P83b.
 
-A **queued** `run()` is still absent, and P84a decided it should stay that way for now: its three
-callers are all synchronous, so a queue would have to answer "where does the result go and who is
-told" for a case whose answer is "back to the form". The first caller that is _not_ synchronous —
-P85's detectors, P99's receptionist — is the one that should design it. `run()` still blocks for up
-to `ai.timeout_ms`, and a synchronous handler still passes `options.timeoutMs`.
+A **queued** `run()` is still absent, and P84b is why it may never be needed. P84a's three callers
+are synchronous, so a queue would have had to answer "where does the result go and who is told" for
+a case whose answer is "back to the form". P84b's two callers are genuinely asynchronous and solved
+it without touching this module: they are **BullMQ jobs that call `run()` themselves**, which gives
+them retries, a dead-letter queue and a queue of their own for free. The bar for adding a queued
+variant here is therefore a caller that needs a result it cannot wait for _and_ has nowhere to put
+it — which P85's detectors and P99's receptionist should weigh against simply being jobs.
+`run()` still blocks for up to `ai.timeout_ms`, and every caller still passes `options.timeoutMs`.
 
 **`transcribe` arrived in P83b** (`SRCH-2`'s voice search) and is the same shape as `embed`: no
 prompt row, so no template, no guardrail configuration and no `feature_key` to read. Its one extra

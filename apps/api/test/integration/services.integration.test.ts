@@ -189,7 +189,7 @@ beforeEach(async () => {
     categories as never,
     new AuditService(dataSource),
   );
-  const router = new LeadRouter(store, announcer);
+  const router = new LeadRouter(store, announcer, recordingQueue() as never);
   projects = new ProjectService(
     store,
     questionnaires,
@@ -217,6 +217,21 @@ beforeEach(async () => {
   ).onModuleInit();
   erasure = registered[0]!;
 });
+
+/**
+ * `QueueService`, recording. P84b's lead summary is enqueued after a lead's
+ * thread opens, and nothing in this suite drains it — the job is
+ * `test/modules/services/lead-summary.test.ts`'s.
+ */
+function recordingQueue() {
+  const added: { queue: string; name: string; data: unknown }[] = [];
+  return {
+    added,
+    add: async (queue: string, name: string, data: unknown) => {
+      added.push({ queue, name, data });
+    },
+  };
+}
 
 describe('leads on the real tables', () => {
   it('delivers once per business under concurrent sends — the unique key is the last word', async () => {
@@ -361,7 +376,7 @@ describe('Nearby Jobs', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       return held;
     };
-    const router = new LeadRouter(slow, announcer);
+    const router = new LeadRouter(slow, announcer, recordingQueue() as never);
     const racing = new LeadService(
       slow,
       projects,

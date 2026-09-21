@@ -161,6 +161,9 @@ function buildInbox(config: Record<string, unknown> = {}, team: string[] = []) {
     new MessagingRulesService(fakeConfig(config)),
     limiter as never,
     events as never,
+    // P84b: whether `conversations.ai_summary` may be rendered at all.
+    fakeConfig() as never,
+    { isOn: async () => true } as never,
   );
   return { store, limiter, events, service };
 }

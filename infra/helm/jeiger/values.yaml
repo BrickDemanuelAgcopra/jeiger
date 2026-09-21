@@ -548,6 +548,9 @@ deployables:
       # P79 · `ADS-1`: the pacing-counter flush and the daily advertising invoices.
       - ads
       - billing
+      # P84b `AI-1`, `BIZ-6`: the business digest's rebuilds and nightly sweep.
+      # Its own queue because every job waits on a model provider.
+      - business-digest
       # P82 `PAGE-1`: a scheduled post's publish and expiry, the promotion
       # fan-out to a business's followers, and the bookkeeping sweep.
       - business-post
@@ -574,6 +577,8 @@ deployables:
       - quota
       # P81 · `RST-1`: reservation reminders, the waitlist claim window and the hold sweep.
       - restaurant
+      # P84b `AI-1`, `INB-1`: the AI lead summary at the head of a quote request.
+      - services
       # P77 · `CS-8`, `PAY-3`: settlement charges, retries, reminders, payouts and the sweep.
       - settlement
       # P70 · `VER-1`: the verification selfie compare.

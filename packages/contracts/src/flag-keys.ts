@@ -525,6 +525,42 @@ const sectionGatedKeys = [
     source: 'PRD AI-1, HOME-5; feature map §33 ("New: AI gift suggestions")',
     gates: [],
   }),
+  /*
+   * P84b · `AI-1`. The derived-text family, and its flags differ from every
+   * flag above in **when** they are asked.
+   *
+   * These two gate text a machine wrote and nobody requested. So each is asked
+   * twice: once by the job, which does not run with it off, and once by the
+   * read, which does not render with it off. A person's words are not withdrawn
+   * when a category is switched off (P83a's rule, and it is right) — but a
+   * paragraph a model wrote is exactly what an operator who turns AI off means
+   * to stop seeing, and a kill switch that leaves generated prose on every
+   * business page is not a kill switch. `ai.enabled` sits above both and does
+   * the same.
+   *
+   * Both gate nothing in `can()` and are read with `FlagsService.isOn()`
+   * (P82b), because §29's matrix sells no tier of either and a new feature key
+   * would refuse every account at `plan` rather than gate anything (q543).
+   */
+  define({
+    key: 'ai_business_digest',
+    description:
+      'A business’s generated summary, its review highlights and its Popular Offerings — on the ' +
+      'listing page and as the AI snippet on every result card. Off: no digest is written and ' +
+      'none is rendered, whatever is already stored.',
+    source:
+      'PRD AI-1, BIZ-6; feature map §33 ("business summaries, review highlights & insights, ' +
+      'Popular Offerings/dishes"); §9 (result card "AI snippet, popular offerings"); §5',
+    gates: [],
+  }),
+  define({
+    key: 'ai_lead_summaries',
+    description:
+      'The AI summary at the head of a quote-request thread in the business inbox. Off: no ' +
+      'summary is written and `conversations.ai_summary` is not rendered.',
+    source: 'PRD AI-1, INB-1; feature map §24 ("AI lead summary")',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

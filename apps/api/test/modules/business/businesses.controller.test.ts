@@ -70,6 +70,7 @@ const controllerWith = (parts: {
   upgrades?: Record<string, unknown>;
   posts?: Record<string, unknown>;
   portfolio?: Record<string, unknown>;
+  digests?: Record<string, unknown>;
 }): BusinessesController =>
   new BusinessesController(
     {
@@ -94,6 +95,9 @@ const controllerWith = (parts: {
     { upgradesFor: async () => NO_UPGRADES, ...parts.upgrades } as never,
     { listPublic: async () => ({ items: [], total: 0 }), ...parts.posts } as never,
     { listFor: async () => [], ...parts.portfolio } as never,
+    // P84b: `null` is what every listing answers until an operator turns
+    // `ai_business_digest` on, so it is what the default fixture says.
+    { digestFor: async () => null, ...parts.digests } as never,
   );
 
 describe('route ordering', () => {

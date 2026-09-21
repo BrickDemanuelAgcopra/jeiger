@@ -175,11 +175,22 @@ describe('the prompt registry’s shape', () => {
     featureKey: 'ai.assistant' as const,
   };
 
-  it('requires a feature key, because a prompt nothing can refuse is not gated', () => {
+  it('takes a feature key, and takes none for a prompt that runs for nobody', () => {
     expect(AiPromptInputSchema.safeParse(base).success).toBe(true);
-    expect(AiPromptInputSchema.safeParse({ capability: 'chat', template: 'x' }).success).toBe(
-      false,
-    );
+
+    /*
+     * P84b made this optional, and the reason is the opposite of a loosening.
+     * `AiService.run` asks `can()` with the row's key, and `can()` resolves
+     * plans against an *account*; a business digest and a lead summary are
+     * written by `api-worker` with no account in the request, so a key named
+     * on such a row would not restrict the feature — it would refuse every
+     * call at `can()`'s `plan` step (q543). `AiGateKey` wrote the argument one
+     * prompt earlier for `embed()`.
+     */
+    expect(AiPromptInputSchema.safeParse({ capability: 'chat', template: 'x' }).success).toBe(true);
+    expect(
+      AiPromptInputSchema.parse({ capability: 'chat', template: 'x' }).featureKey ?? null,
+    ).toBe(null);
   });
 
   it('refuses a feature key that is not catalogued', () => {

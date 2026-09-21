@@ -45,7 +45,9 @@ import {
   type BusinessThreadStatus,
 } from '@jeiger/contracts';
 
+import { ConfigStore } from '../../config/config-store.service.js';
 import { RbacService } from '../../config/rbac/rbac.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import type { SocialContext } from '../friends/friend.service.js';
 import { ConversationStore, type NewParticipant } from '../messaging/conversation.store.js';
 import { MessagingRulesService } from '../messaging/messaging-rules.service.js';
@@ -73,7 +75,45 @@ export class BusinessInboxService {
     private readonly rules: MessagingRulesService,
     private readonly limiter: SpamLimiterService,
     private readonly events: SocialEvents,
+    private readonly config: ConfigStore,
+    private readonly flags: FlagsService,
   ) {}
+
+  /**
+   * Whether `conversations.ai_summary` may be rendered at all (P84b · `INB-1`).
+   *
+   * Asked per request and with no country: an inbox is a shared screen and a
+   * summary that appeared for one team member and not another would be a bug
+   * three people report as three different bugs.
+   *
+   * Both gates fail **closed** — an unreadable `ai.enabled` is a kill switch
+   * that cannot be read during an incident, and `FlagsService` already
+   * resolves every failure to off. The text stays in the column: turning AI
+   * back on brings it back, and deleting it would make an operator's incident
+   * switch destructive.
+   */
+  async summariesVisible(): Promise<boolean> {
+    if (!(await this.flags.isOn('ai_lead_summaries', {}))) return false;
+    try {
+      return await this.config.get('ai.enabled');
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Write one thread's AI summary (P84b).
+   *
+   * The only writer is `modules/services`, through `BUSINESS_THREADS`: this
+   * module stores the column and knows nothing about what a lead is, and that
+   * module composes the sentence and knows nothing about conversations. The
+   * flag is **not** asked here — the caller has already asked it, and a second
+   * answer arriving a moment later would make "did it write?" depend on which
+   * of two reads won.
+   */
+  async setAiSummary(conversationId: string, summary: string | null): Promise<void> {
+    await this.store.setAiSummary(conversationId, summary);
+  }
 
   /**
    * Who may answer for this business, right now.

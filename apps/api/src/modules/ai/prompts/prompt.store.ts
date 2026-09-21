@@ -101,7 +101,7 @@ export class PromptStore {
         model: input.model ?? null,
         params: input.params,
         guardrailsJson: input.guardrails,
-        featureKey: input.featureKey,
+        featureKey: input.featureKey ?? null,
         planRequired: input.planRequired ?? null,
         dailyLimit: input.dailyLimit ?? null,
         tokenLimit: input.tokenLimit ?? null,

@@ -33,6 +33,7 @@ import { AppointmentService } from './appointments/appointment.service.js';
 import { BusinessServicesController } from './business-services.controller.js';
 import { SERVICES_ENTITIES } from './entities/services.entities.js';
 import { LeadRouter } from './leads/lead-router.service.js';
+import { LeadSummaryService } from './leads/lead-summary.service.js';
 import { LeadService } from './leads/lead.service.js';
 import { MeAppointmentsController, MeServiceProjectsController } from './me-services.controller.js';
 import { ProjectService } from './projects/project.service.js';
@@ -63,6 +64,10 @@ import { ServiceTargetsService } from './targets/service-targets.service.js';
     QuestionnaireService,
     ServiceSettingsService,
     LeadRouter,
+    // P84b · `AI-1`, `INB-1`. Provided here and driven by `ServicesJobsModule`,
+    // which `api-worker` alone imports: the vendor call belongs to the worker,
+    // and `api-core` only enqueues.
+    LeadSummaryService,
     ProjectService,
     LeadService,
     AppointmentProviderRegistry,
@@ -73,5 +78,9 @@ import { ServiceTargetsService } from './targets/service-targets.service.js';
     ServiceProjectMediaOwnerContributor,
     ServicesDataRightsContributor,
   ],
+  // The one export, for `ServicesJobsModule`. `ServicesModule` is a static
+  // module, so importing it there yields Nest's cached instance rather than a
+  // second graph — the `forRoot` hazard P64 records does not apply.
+  exports: [LeadSummaryService],
 })
 export class ServicesModule {}

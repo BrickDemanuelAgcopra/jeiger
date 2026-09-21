@@ -62,6 +62,7 @@ import { GeoModule } from './modules/geo/geo.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
+import { BusinessDigestJobsModule } from './modules/business/digest/business-digest-jobs.module.js';
 import { BusinessPostJobsModule } from './modules/business/posts/business-post-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -73,6 +74,7 @@ import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 import { AdsModule } from './modules/ads/ads.module.js';
+import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
@@ -164,6 +166,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * metadata and build the whole business graph twice (P64).
      */
     BusinessPostJobsModule,
+    /*
+     * P84b · `AI-1`, `BIZ-6`: the business digest's rebuild jobs and its
+     * nightly sweep. Here for `BusinessPostJobsModule`'s reason and one more —
+     * every job here waits on a vendor, and `api-core` is not the process that
+     * should be doing that. It imports nothing: `BusinessModule` is `@Global()`.
+     */
+    BusinessDigestJobsModule,
     /*
      * Here for the reason `ContentModule` is, and it is the same rule stated
      * one registry along: `BusinessModule` registers `BusinessSearchContributor`
@@ -343,6 +352,9 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * data-rights contributor must be in the process the erasure job runs in.
      */
     ServicesModule,
+    // P84b · `AI-1`, `INB-1`: the lead summary. Imports `ServicesModule`
+    // itself, which is static and therefore the same instance as the one above.
+    ServicesJobsModule,
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent

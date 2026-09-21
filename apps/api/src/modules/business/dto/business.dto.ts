@@ -38,7 +38,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import type { CustomCta, PageUpgrades } from '@jeiger/contracts';
+import type { BusinessDigest, CustomCta, PageUpgrades } from '@jeiger/contracts';
 import {
   BUSINESS_BADGES,
   BUSINESS_STATUSES,
@@ -445,6 +445,18 @@ export class BusinessResponse {
   @ApiProperty({ nullable: true }) cta!: CustomCta | null;
   @ApiProperty({ type: [String], format: 'uuid' }) slideshowMediaIds!: string[];
   @ApiProperty({ type: [String], enum: BUSINESS_BADGES }) badges!: string[];
+  @ApiProperty({
+    nullable: true,
+    type: Object,
+    description:
+      'P84b · feature map §33. The generated summary, the review highlights (each naming the ' +
+      'review it was taken from) and the Popular Offerings (each naming one of this listing’s ' +
+      'own products). `null` for a listing with no digest **and** for a deployment with ' +
+      '`ai.enabled` or the `ai_business_digest` flag off — one shape, because neither is ' +
+      'something a reader could act on. Beside `description` and `highlights`, never instead ' +
+      'of them: those are the business’s own words.',
+  })
+  digest!: BusinessDigest | null;
   @ApiProperty({ nullable: true, type: OpenStateResponse }) openState!: OpenStateResponse | null;
   @ApiProperty({ nullable: true, example: 'Europe/London' }) timezone!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;

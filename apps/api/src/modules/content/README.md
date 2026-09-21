@@ -19,13 +19,14 @@ Five things, every one a registry or a narrow port — never a store, never a
 service. A module that wants to _attach media_, _write a review_ or _edit a
 collection_ does it over HTTP.
 
-| Export                    | Asked by                                            | Answers                                            |
-| ------------------------- | --------------------------------------------------- | -------------------------------------------------- |
-| `MediaOwnerRegistry`      | the module that owns a gallery                      | who may upload, who may look                       |
-| `MEDIA_LOOKUP`            | P18, P20, and this module's reviews                 | how many media an entity has, and which ids        |
-| `ContentSubjectRegistry`  | the module that owns a reviewable or savable entity | is it visible, may this person act as its owner    |
-| `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors                           | the rating a card shows, threshold already applied |
-| `CONTENT_QUICK_ACTIONS`   | P20's masonry card actions                          | save this, rate this                               |
+| Export                    | Asked by                                            | Answers                                               |
+| ------------------------- | --------------------------------------------------- | ----------------------------------------------------- |
+| `MediaOwnerRegistry`      | the module that owns a gallery                      | who may upload, who may look                          |
+| `MEDIA_LOOKUP`            | P18, P20, and this module's reviews                 | how many media an entity has, and which ids           |
+| `ContentSubjectRegistry`  | the module that owns a reviewable or savable entity | is it visible, may this person act as its owner       |
+| `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors                           | the rating a card shows, threshold already applied    |
+| `REVIEW_EXCERPTS`         | P84b's business digest                              | published review text, with **no author in any form** |
+| `CONTENT_QUICK_ACTIONS`   | P20's masonry card actions                          | save this, rate this                                  |
 
 ---
 

@@ -60,9 +60,16 @@ export class AiPromptRow {
   @Column({ name: 'guardrails_json', type: 'jsonb', default: () => `'{}'::jsonb` })
   guardrailsJson!: Partial<AiGuardrails>;
 
-  /** The `can()` key that gates this prompt. The *enforceable* gate. */
-  @Column({ name: 'feature_key', type: 'text' })
-  featureKey!: FeatureKey;
+  /**
+   * The `can()` key that gates this prompt, or `null`.
+   *
+   * Nullable since P84b: a prompt run by `api-worker` for nobody has no plan
+   * to resolve against, and a key named anyway would refuse every call at
+   * `can()`'s `plan` step rather than gate anything. `AiPromptInputSchema`
+   * carries the whole argument.
+   */
+  @Column({ name: 'feature_key', type: 'text', nullable: true })
+  featureKey!: FeatureKey | null;
 
   /** Advisory. Nothing reads it — see the header. */
   @Column({ name: 'plan_required', type: 'uuid', nullable: true })

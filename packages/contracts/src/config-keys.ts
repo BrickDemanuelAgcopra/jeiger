@@ -3364,6 +3364,33 @@ const servicesKeys = [
     description:
       'How long the suggestion waits for the model before answering from the taxonomy instead.',
   }),
+  /*
+   * P84b · `AI-1`, `INB-1` — the lead summary (ADR-097).
+   *
+   * Feature map §24 lists "AI lead summary" in the unified inbox and gives the
+   * Super Admin "AI model" as its only control. It is written into
+   * `conversations.ai_summary`, a column P24 created for this and left empty.
+   */
+  define({
+    key: 'services.lead_summary_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'services.lead_summary',
+    scope: 'global',
+    source: 'Feature map §24 ("AI lead summary", "AI model"); PRD INB-1; P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key that summarises a quote request for the business inbox; must answer {"summary":"…"}. With no such prompt, a lead thread has no summary and the inbox renders without one.',
+  }),
+  define({
+    key: 'services.lead_summary_timeout_ms',
+    schema: z.int().min(100).max(120_000),
+    // A worker's bound, like the business digest's, and for the same reason:
+    // nobody is waiting on it. A lead thread gains its summary moments after
+    // it opens, or on the next delivery attempt.
+    default: 20_000,
+    scope: 'global',
+    source: 'Feature map §24 ("AI model") — no number documented; ADR-097 working default',
+    description: 'How long one lead-summary job waits for the model before it gives up.',
+  }),
 ] as const;
 
 /*
@@ -5249,6 +5276,118 @@ const businessKeys = [
     source: 'Feature map §25 ("URL policy") — ADR-027’s argument, ADR-090',
     description:
       'Schemes a sponsor’s link may use, and the hosts it may not point at. A blocked host blocks its subdomains too.',
+  }),
+  /*
+   * P84b · `AI-1`, `BIZ-6` — the business digest (ADR-097).
+   *
+   * Feature map §33 gives "business summaries, review highlights & insights,
+   * Popular Offerings/dishes" one administrator control, "Prompts", and §9
+   * gives the card "AI config". So: a prompt key, a bound, what the model is
+   * shown, and when it is rebuilt. Nothing here prices the feature — §29 sells
+   * no tier of it, which is why the prompt carries **no feature key** and the
+   * whole cost lever is `ai_prompts.daily_limit` plus the refresh rule.
+   */
+  define({
+    key: 'business.ai_digest_prompt_key',
+    schema: AiPromptKeySchema,
+    // Named but unregistered, like every prompt key since P71: `ai_prompts` is
+    // empty, so gate 2 refuses at `unknown_prompt` before anything is spent,
+    // and an administrator reading the key knows what to call the row.
+    default: 'business.digest',
+    scope: 'global',
+    source:
+      'Feature map §33 ("business summaries, review highlights…", "Prompts"); §9 ("AI config")',
+    description:
+      'The `ai_prompts` key that writes a business digest; must answer {"summary","summaryCitations","highlights":[{"text","source"}],"offerings":[{"product","why"}]} naming only the tags it was offered. With no such prompt, no business has a digest.',
+  }),
+  define({
+    key: 'business.ai_digest_timeout_ms',
+    schema: z.int().min(100).max(120_000),
+    /*
+     * Thirty seconds, which is *longer* than every P84a bound rather than
+     * shorter — and that is the whole difference between the two families.
+     * Nobody is holding an HTTP request open for this: it runs in
+     * `api-worker`, so the bound exists to stop one business's job occupying a
+     * worker slot, not to answer a person.
+     */
+    default: 30_000,
+    scope: 'global',
+    source: 'Feature map §33 ("Prompts") — no number documented; ADR-097 working default',
+    description: 'How long one business-digest job waits for the model before it gives up.',
+  }),
+  define({
+    key: 'business.ai_digest_grounding',
+    schema: z
+      .object({
+        reviews: z.int().min(0).max(200),
+        products: z.int().min(0).max(100),
+        excerpt: z.int().min(80).max(2_000),
+      })
+      .strict(),
+    /*
+     * The `qa.rag_grounding` shape and its argument: how much of the page the
+     * model is shown, bounded per line rather than per block. `reviews: 0`
+     * starves the digest — there is nothing to cite — which is a second,
+     * narrower switch than the flag and deliberately not the one to reach for.
+     */
+    default: { reviews: 40, products: 30, excerpt: 400 },
+    scope: 'region',
+    source: 'Feature map §33 ("Prompts") — mirrors qa.rag_grounding; ADR-097',
+    description:
+      'How many reviews and how many of the listing’s own products a business digest is grounded in, and how long each excerpt may be.',
+  }),
+  define({
+    key: 'business.ai_digest_refresh',
+    schema: z
+      .object({
+        minReviews: z.int().min(1).max(1_000),
+        minIntervalHours: z.int().min(1).max(8_760),
+        reviewDelta: z.int().min(1).max(1_000),
+      })
+      .strict(),
+    /*
+     * Five reviews before there is anything worth summarising, a week between
+     * rebuilds, and five reviews of movement to earn one. `minIntervalHours`
+     * is the real cost control: without it a popular listing would pay for a
+     * model call every time somebody wrote a sentence about it.
+     *
+     * `minReviews` also takes a digest **down** when moderation or an erasure
+     * drops a listing below it — see `businessDigestAction`.
+     */
+    default: { minReviews: 5, minIntervalHours: 168, reviewDelta: 5 },
+    scope: 'region',
+    source: 'Feature map §33 — no numbers documented; ADR-097 working defaults',
+    description:
+      'When a business digest is (re)written: the fewest reviews worth summarising, the shortest gap between rebuilds, and how much the review count must move to earn one.',
+  }),
+  define({
+    key: 'business.ai_digest_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Nightly, off-peak. `review.created` fires only on somebody's *first*
+    // review of an entity, so edits, deletions and moderation never enqueue
+    // anything — this is what carries them in.
+    default: '20 4 * * *',
+    scope: 'global',
+    source: 'ADR-097; mirrors business.post_sweep_cron',
+    description:
+      'When the business-digest sweep looks for listings whose reviews have moved (UTC).',
+  }),
+  define({
+    key: 'business.ai_digest_sweep_max',
+    schema: z.int().min(0).max(5_000),
+    /*
+     * A ceiling on a *vendor bill*, not on a database read: two hundred
+     * rebuilds is the most one night can cost, and the rest wait for the next.
+     * Zero switches the sweep off without touching the flag.
+     */
+    default: 200,
+    scope: 'global',
+    source: 'ADR-097 — no number documented; the business.post_sweep batch shape',
+    description: 'The most business digests one sweep rebuilds before it stops until tomorrow.',
   }),
 ] as const;
 

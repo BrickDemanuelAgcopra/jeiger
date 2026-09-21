@@ -96,6 +96,11 @@ export class BusinessThreadsService implements BusinessThreadsPort {
     return this.inbox.teamOf(businessId);
   }
 
+  /** `INB-1`'s AI lead summary (P84b). See the port for who decides what. */
+  async setAiSummary(conversationId: string, summary: string | null): Promise<void> {
+    await this.inbox.setAiSummary(conversationId, summary);
+  }
+
   /**
    * Best-effort: the booking is the record and the thread is where it is
    * shown, so a Cassandra hiccup costs a missing line rather than a refused

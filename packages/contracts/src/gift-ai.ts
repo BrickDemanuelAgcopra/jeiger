@@ -28,7 +28,7 @@
 
 import { z } from 'zod';
 
-import { AI_REASON_MAX, type AiCandidate } from './event-ai.js';
+import { AI_REASON_MAX, type AiCandidate } from './ai-candidates.js';
 import { IdSchema } from './primitives.js';
 
 /** One suggestion, resolved to a product the sender can actually gift. */

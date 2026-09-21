@@ -34,10 +34,30 @@ response metrics and the Guaranteed standing, appointments, and the service sugg
 - **Numbers are config rows**: `services.lead_rules`, `services.metrics_rules`, `services.guarantee_rules`
   (no default), `services.appointment_rules`, `services.suggest_*`, `quote.expiry_days`.
 
+## The AI lead summary (P84b · `AI-1`, `INB-1`; ADR-097)
+
+§24's "AI lead summary" fills `conversations.ai_summary`, the column P24 created for it and left empty.
+
+- **A job, not the delivery path.** `LeadRouter.ensureThread` enqueues after the thread commits and never
+  throws: the consumer who sent the project must not wait on a vendor to learn it went through, and a lead
+  with no summary is a lead.
+- **The grounding is the view the business already has** — `ProjectCore`'s fields, with the question
+  _labels_ rather than their keys. No name, no account, no coordinates (PRD §12 q526), and a photo count
+  rather than any media id.
+- **Free prose, and it says so.** Every other output in this family is picked from tags. A summary of a
+  project cannot be, and what makes it safe is that it sits beside its source, one click from the project.
+  It is still asked for as JSON — "Sure! Here is a summary:" is a refusal — bounded and never truncated.
+- **`BUSINESS_THREADS.setAiSummary` is a write port**: this module composes the sentence and knows nothing
+  about conversations, `modules/social` stores the column and knows nothing about leads. The flag is asked
+  here and deliberately not re-asked there.
+- **Written once**, when the thread opens. A project edited afterwards is not re-summarised (q590).
+
 ## Composition roots
 
-`app.module.ts` (routes, the listener) and `api-worker.module.ts` (the data-rights contributor must be where
-the erasure job runs). No queue.
+`app.module.ts` (routes, the listener), `api-worker.module.ts` (the data-rights contributor must be where
+the erasure job runs) and `ServicesJobsModule`, which `api-worker` alone imports and which imports
+**`ServicesModule` itself** — that is static, so Nest returns its cached instance and P64's `forRoot`
+hazard does not apply. One queue, `services`, and it earns its own because its job waits on a vendor.
 
 ## Boundary rules (CLAUDE.md, Backend)
 

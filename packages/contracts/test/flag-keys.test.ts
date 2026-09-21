@@ -68,6 +68,11 @@ const P83_FLAG_KEYS = ['business_qa', 'ai_business_qa'];
 // key — §29 sells `event.ai_generate` and `gift.send`, and a new key would
 // refuse everybody at the `plan` step rather than gate anything.
 const P84_FLAG_KEYS = ['ai_event_planner', 'ai_gift_suggestions'];
+// P84b · `AI-1`: the derived-text family. Two, and each is asked **twice** —
+// once by the job that writes and once by the read that renders — because a
+// paragraph a model wrote is exactly what an operator turning AI off means to
+// stop seeing, unlike a person's words (P83a's rule, which is about people).
+const P84B_FLAG_KEYS = ['ai_business_digest', 'ai_lead_summaries'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -75,7 +80,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two and P84a’s two, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two and P84b’s two, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -92,6 +97,7 @@ describe('FLAG_KEYS', () => {
         ...P81_FLAG_KEYS,
         ...P83_FLAG_KEYS,
         ...P84_FLAG_KEYS,
+        ...P84B_FLAG_KEYS,
       ].toSorted(),
     );
   });

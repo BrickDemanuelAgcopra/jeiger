@@ -32,6 +32,7 @@
  * | `MEDIA_CARDS` | P23 | the renderable, approved-only view of several items |
  * | `ContentSubjectRegistry` | the module that owns a reviewable entity | is it visible, may this person act as its owner |
  * | `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors | the rating a card shows, threshold applied |
+ * | `REVIEW_EXCERPTS` | P84b's business digest | published review text, with no author in any form |
  * | `CONTENT_QUICK_ACTIONS` | P20's card actions | save this, rate this |
  *
  * A module that wants to *attach* media, *write* a review or *edit* a
@@ -127,6 +128,8 @@ import {
 } from './reviews/entities/review-thread.entity.js';
 import { ReviewRow } from './reviews/entities/review.entity.js';
 import { REVIEW_AGGREGATE_LOOKUP } from './reviews/review-aggregate.port.js';
+import { REVIEW_EXCERPTS } from './reviews/review-excerpts.port.js';
+import { ReviewExcerptsSource } from './reviews/review-excerpts.source.js';
 import { ReviewAggregateService } from './reviews/review-aggregate.service.js';
 import { ReviewDataRightsContributor } from './reviews/review-data-rights.contributor.js';
 import { AdminQaController } from './qa/admin-qa.controller.js';
@@ -315,6 +318,10 @@ export class ContentModule {
         ReviewMediaOwnerContributor,
         QuickActionsService,
         { provide: REVIEW_AGGREGATE_LOOKUP, useExisting: ReviewAggregateService },
+        // P84b · `AI-1`: the words, for the business digest. Its own class
+        // rather than a second binding of `ReviewStore` — see the port.
+        ReviewExcerptsSource,
+        { provide: REVIEW_EXCERPTS, useExisting: ReviewExcerptsSource },
         { provide: CONTENT_QUICK_ACTIONS, useExisting: QuickActionsService },
         // P76 · `COL-2`: who a shared Wishlist item would be a gift to.
         WishlistGiftsService,
@@ -334,6 +341,7 @@ export class ContentModule {
         // does it over HTTP.
         ContentSubjectRegistry,
         REVIEW_AGGREGATE_LOOKUP,
+        REVIEW_EXCERPTS,
         CONTENT_QUICK_ACTIONS,
         WISHLIST_GIFTS,
       ],

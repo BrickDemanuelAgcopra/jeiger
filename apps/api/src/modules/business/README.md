@@ -209,6 +209,38 @@ it, and the work it shows.
 - **Reach is `FOLLOWER_AUDIENCE`** — a keyset read port on `modules/social`, one trigger per page, and
   push and inbox only until PRD §12 q247 lets the engine resolve an account's address.
 
+## The AI digest (P84b · `AI-1`, `BIZ-6`; ADR-097)
+
+`business_ai_digests` holds §33's "business summaries, review highlights & insights, Popular
+Offerings" and §9's result-card "AI snippet" — **one** model call per listing producing all three.
+
+- **A job writes it; a read renders it.** Computing on a page view would be a per-page-view vendor
+  bill nobody decided (P81a's rule), and indexing it would mean a mapping change, a rebuild, and a
+  summary stale between the job and the indexer. `BUSINESS_DIGESTS` answers a **page** of cards in
+  one batched read and applies its own gates, so `modules/search` cannot render a summary the kill
+  switch was supposed to have taken down.
+- **One call, three readings.** Three calls would cost three times as much for the same grounding
+  and could **disagree** on one page — a summary about tacos beside a Popular Offerings list of
+  pizzas. The three parts still fail independently.
+- **Nothing it names is invented.** An offering is a tag picked from this listing's own products and
+  keeps `products.name`; a highlight cites the review it came from; a summary citing nothing supplied
+  is refused. On a public card an invented dish reads exactly like a real one.
+- **Both gates are asked twice**, at the write and at the read. P83a's rule protects _people's_
+  words; a paragraph a model wrote is exactly what an operator turning AI off means to stop seeing.
+  The row is not deleted by the switch — a digest is deleted only when moderation drops its listing
+  below `business.ai_digest_refresh.minReviews`, because the text outlives its sources.
+- **The prompt carries no `feature_key`.** A nightly job has no account, so a key would refuse every
+  rebuild at `can()`'s `plan` step (q543). `ai_prompts.daily_limit`, the flag, `minIntervalHours` and
+  the sweep's ceiling are what bound the spend.
+- **The sweep is not optional.** `review.created` fires only on a person's _first_ review of an
+  entity, so an edit, a deletion and a moderator's removal reach a digest no other way. It takes the
+  oldest digests first and reads **this module's table only** — the counts come back from
+  `REVIEW_AGGREGATE_LOOKUP` a page at a time. Review _text_ comes from `REVIEW_EXCERPTS`, a second
+  narrow port on content that carries no author in any form and **throws** on an unreadable store.
+- **`BusinessDigestJobsModule` is imported by `api-worker` alone and imports nothing** — the
+  `BusinessPostJobsModule` arrangement, plus one more reason: every job here waits on a vendor, which
+  is why `business-digest` is its own queue.
+
 ## Boundary rules (CLAUDE.md, Backend)
 
 - Everything lives under this folder: entities, store, services, controllers, DTOs.

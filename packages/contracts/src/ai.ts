@@ -263,12 +263,25 @@ export const AiPromptInputSchema = z
     params: AiPromptParamsSchema.default({ stopSequences: [] }),
     guardrails: AiGuardrailsSchema.default(DEFAULT_GUARDRAILS),
     /**
-     * The `can()` key that gates this prompt — the enforceable gate.
+     * The `can()` key that gates this prompt, or `null`.
      *
-     * Required. A prompt with no feature key would be one nothing could refuse,
-     * which is the opposite of what a registry behind a kill switch is for.
+     * **`null` is a real answer and not a hole** — `AiGateKey`'s argument,
+     * which P83b wrote for `embed()` and P84b applies here because the first
+     * prompts that run for *nobody* arrived with it. A business digest and a
+     * lead summary are written by `api-worker` with no account in the request:
+     * there is no plan to resolve against, and naming a key anyway would not
+     * restrict the feature, it would refuse **every** call at `can()`'s `plan`
+     * step (q543). §29's matrix sells no tier of either.
+     *
+     * What gates a null-keyed prompt instead is everything else in the chain
+     * and it is not thin: `ai.enabled`, whether a provider is configured, the
+     * flag the caller asks before it enqueues, `ai_prompts.active`, and this
+     * row's own `daily_limit` — which for an unattended job is the *real* cost
+     * ceiling, since it is counted against one bucket rather than per account.
+     * A prompt a *person* triggers should still name a key, and the console
+     * says so.
      */
-    featureKey: FeatureKeySchema,
+    featureKey: FeatureKeySchema.nullish(),
     /**
      * **Advisory. Nothing enforces it.**
      *

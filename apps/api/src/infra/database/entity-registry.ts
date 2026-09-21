@@ -23,6 +23,7 @@ import {
   PortfolioAlbumRow,
   PortfolioItemRow,
 } from '../../modules/business/portfolio/portfolio.entities.js';
+import { BusinessDigestRow } from '../../modules/business/digest/business-digest.entity.js';
 import { BusinessPostRow } from '../../modules/business/posts/business-post.entity.js';
 import { SponsorRow } from '../../modules/group/sponsors/sponsor.entity.js';
 import {
@@ -298,6 +299,7 @@ export const ENTITIES = [
   ProductStatsDailyRow,
   // P82 · `PAGE-1`: business posts, the portfolio and sponsors.
   BusinessPostRow,
+  BusinessDigestRow,
   PortfolioAlbumRow,
   PortfolioItemRow,
   SponsorRow,

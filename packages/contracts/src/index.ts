@@ -102,11 +102,22 @@ export * from './admin-community.js';
    whose post vocabulary it reuses rather than restates. */
 export * from './qa.js';
 
-/* P84a · `AI-1`: what a model may answer about an event and about a gift, and
-   the tag scheme that stops it naming a thing nobody offered it. After
+/* The tag scheme all three AI families share (P84a, extracted at P84b). A leaf
+   module with no imports of its own, which is what lets `search.ts` and
+   `derived-text.js` read from it: the definitions started in `event-ai.js`,
+   whose own import of `cost-share.js` was then dragged into the middle of this
+   barrel's evaluation order by every file that wanted a tag. */
+export * from './ai-candidates.js';
+
+/* P84a · `AI-1`: what a model may answer about an event and about a gift. After
    `cost-share.js`, whose share checker the planner's split is validated by. */
 export * from './event-ai.js';
 export * from './gift-ai.js';
+
+/* P84b · `AI-1`, `BIZ-6`, `INB-1`: the text a model writes when nobody asked —
+   a business's digest and a lead's summary, both computed by a job and read
+   back out of a column. */
+export * from './derived-text.js';
 
 /* --- P56 · pure view logic shared by apps/web and apps/mobile ------------- */
 export * from './zoned-time.js';

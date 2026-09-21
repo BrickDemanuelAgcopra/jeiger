@@ -246,15 +246,20 @@ export class CreatePromptVersionDto {
   @IsObject()
   guardrails?: Record<string, unknown>;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      'The catalogued feature key `can()` is asked before this prompt runs. This is the ' +
-      'enforceable gate.',
+      'The catalogued feature key `can()` is asked before this prompt runs — the enforceable ' +
+      'gate. **Omit it only for a prompt no plan sells and no person triggers**: a background ' +
+      'job runs with no account, so a key would refuse every call at `can()`’s `plan` step ' +
+      'rather than gate anything. Such a prompt is still gated by `ai.enabled`, by `active`, by ' +
+      'the flag its caller asks and by `dailyLimit`, which is then counted against one shared ' +
+      'bucket and is the real cost ceiling.',
     example: 'ai.assistant',
   })
+  @IsOptional()
   @IsString()
   @MaxLength(120)
-  featureKey!: string;
+  featureKey?: string;
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -296,7 +301,7 @@ export class AiPromptResponse {
   @ApiProperty({ nullable: true }) model!: string | null;
   @ApiProperty({ type: Object }) params!: Record<string, unknown>;
   @ApiProperty({ type: Object }) guardrails!: Record<string, unknown>;
-  @ApiProperty() featureKey!: string;
+  @ApiProperty({ nullable: true }) featureKey!: string | null;
   @ApiProperty({ nullable: true, format: 'uuid' }) planRequired!: string | null;
   @ApiProperty({ nullable: true }) dailyLimit!: number | null;
   @ApiProperty({ nullable: true }) tokenLimit!: number | null;

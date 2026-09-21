@@ -230,6 +230,23 @@ export class ConversationStore {
     await this.conversationRepo(manager).update({ id: conversationId }, { status });
   }
 
+  /**
+   * `INB-1`'s AI lead summary (P84b).
+   *
+   * A plain update rather than a conditional one: the summary is derived text
+   * with no state machine behind it, so the last writer wins and both writers
+   * are the same job re-running. It is deliberately **not** cleared when the
+   * flag goes off — the read decides what is rendered, and a switch that
+   * destroyed a column would make an operator's incident control irreversible.
+   */
+  async setAiSummary(
+    conversationId: string,
+    aiSummary: string | null,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.conversationRepo(manager).update({ id: conversationId }, { aiSummary });
+  }
+
   /*
    * ------------------------------------------------------- participant state
    */

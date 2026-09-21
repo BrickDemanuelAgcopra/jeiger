@@ -101,6 +101,11 @@ export function toResultCard(hit: SearchHit, context: CardContext): SearchResult
             venueCapacity: num(source.venueCapacity),
             claimed: source.claimed === true,
             verified: source.verified === true,
+            // Empty here and filled by `decorateWithDigests` after the page is
+            // built: a digest is a business-module row a job rewrites on its
+            // own schedule, and this function's property is that a hit becomes
+            // a card with no second read of any store.
+            popularOfferings: [],
           },
         }
       : {}),

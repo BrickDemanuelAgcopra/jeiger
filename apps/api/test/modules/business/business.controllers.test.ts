@@ -96,6 +96,8 @@ function build() {
     { upgradesFor: async () => NO_UPGRADES } as never,
     { listPublic: async () => ({ items: [], total: 0 }) } as never,
     { listFor: async () => [] } as never,
+    // P84b: no digest, which is every listing until `ai_business_digest` is on.
+    { digestFor: async () => null } as never,
   );
   return { store, controller };
 }

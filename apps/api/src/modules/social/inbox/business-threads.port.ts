@@ -12,7 +12,13 @@
  *   subjectId)`, which `conversations_subject_key` makes unique, so a
  *   redelivered trigger gets the thread it already opened;
  * - **write a system line into it** — "the venue accepted", in order beside the
- *   conversation.
+ *   conversation;
+ * - **set its AI summary** (P84b) — one line at the head of a lead thread,
+ *   written by `modules/services` because composing it needs a project this
+ *   module has never heard of, and stored here because
+ *   `conversations.ai_summary` is this module's column. Neither half can do
+ *   the other's, which is the shape a write port exists for (P45's
+ *   `EVENT_NEGOTIATION`).
  *
  * Who is on the business side is *not* the caller's to say: it is everyone
  * holding `permission.inbox.manage` at the business's scope, resolved by
@@ -51,6 +57,15 @@ export interface BusinessThreadsPort {
    * they cannot open.
    */
   businessTeam(businessId: string): Promise<readonly string[]>;
+  /**
+   * `INB-1`'s AI lead summary, on the thread it is about.
+   *
+   * Replaces whatever is there; `null` removes it. The **caller** decides
+   * whether there should be one at all — the flag, the kill switch and
+   * whether a model answered usably are all questions this module cannot ask,
+   * and it does not re-ask them.
+   */
+  setAiSummary(conversationId: string, summary: string | null): Promise<void>;
 }
 
 export const BUSINESS_THREADS = Symbol.for('jeiger:social:business-threads');

@@ -32,11 +32,14 @@
  * passes to the adapter actually abandons it. The rule is `transcribe`'s: a
  * caller may lower `ai.timeout_ms` and never raise it.
  *
- * **There is still no queued variant, and P84 decided there should not be
- * one yet.** All three of its first callers are a person waiting on a draft,
- * so a queue would have to answer "where does the result go and who is told"
- * for a case whose answer is "back to the form they are looking at". PRD §12
- * q112.
+ * **There is still no queued variant, and P84b is why there may never need to
+ * be one.** P84a's three callers are a person waiting on a draft, so a queue
+ * would have had to answer "where does the result go and who is told" for a
+ * case whose answer is "back to the form they are looking at". P84b's two
+ * callers genuinely are asynchronous and answered it without touching this
+ * port: they are **BullMQ jobs that call `run()` themselves**, so the result
+ * goes into a column and nobody is told — and they get retries, a dead-letter
+ * queue and a queue of their own for free. PRD §12 q112.
  */
 
 import type {
@@ -137,26 +140,31 @@ export interface AiTranscribeResult {
 /**
  * The entitlement gate on a call that has no prompt row to carry one.
  *
- * `run()` reads its key off `ai_prompts.feature_key` and therefore always has
- * one. `embed()` and `transcribe()` do not, so the caller names it — and
- * **`null` is a real answer**, not a way round the gate.
+ * `embed()` and `transcribe()` have no prompt row, so the caller names the
+ * key — and **`null` is a real answer**, not a way round the gate. **Since
+ * P84b `run()` can answer `null` too**, because `ai_prompts.feature_key`
+ * became nullable: a business digest and a lead summary are written by
+ * `api-worker` with no account in the request, so there is no plan to resolve
+ * against at all.
  *
  * P83a's rule, now in the engine: a feature key is how a **plan** gates a
  * call, and §29's matrix sells no tier of semantic search, natural-language
- * search or voice search. Naming a key for them would not restrict anything;
- * it would refuse **every** account at `can()`'s `plan` step, including the
- * paying ones, because no plan grants a key no plan sells. And the indexer
- * embeds with no account at all, so there are no plans to resolve against in
- * the first place.
+ * search, voice search, a business summary or a lead summary. Naming a key for
+ * any of them would not restrict anything; it would refuse **every** account at
+ * `can()`'s `plan` step, including the paying ones, because no plan grants a
+ * key no plan sells. And the indexer embeds — and the two P84b jobs run — with
+ * no account at all, so there are no plans to resolve against in the first
+ * place.
  *
  * What gates a `null` call instead: `ai.enabled`, and whether a provider for
- * the capability is configured. **There is no daily cap on these two methods** —
- * `ai_prompts.daily_limit` is a property of a prompt row and they have none, so
- * a call is recorded in `ai_usage_daily` and never refused by it. For a call a
- * *person* triggers the bound is therefore on the route, where a reviewer can
- * check it: the session requirement and the throttle bucket. For the indexer it
- * is the corpus, which is finite, and the fingerprint that stops it re-embedding
- * what has not changed.
+ * the capability is configured. For `embed` and `transcribe` that is the whole
+ * list — **`ai_prompts.daily_limit` is a property of a prompt row and they have
+ * none**, so a call is recorded in `ai_usage_daily` and never refused by it,
+ * and the bound is the route (a session requirement and a throttle bucket) or,
+ * for the indexer, the corpus and the fingerprint that stops it re-embedding
+ * what has not changed. A **null-keyed `run()` does have that limit**, and for
+ * an unattended caller it is counted against one shared bucket per prompt —
+ * which makes it the real cost ceiling rather than a second-order one.
  */
 export type AiGateKey = string | null;
 
@@ -187,6 +195,12 @@ export interface AiEnginePort {
    * which model, which provider, which guardrails, which `can()` key, which
    * daily limit — comes from the `ai_prompts` row, so a caller supplies a key,
    * its variables and who is asking.
+   *
+   * **The row's `feature_key` may be `null`** (P84b), in which case `can()` is
+   * not asked at all and the gate is `ai.enabled`, the registry, `active`,
+   * `daily_limit` and whatever the caller checked before it got here. See
+   * {@link AiGateKey} for why that is the honest answer for a prompt that runs
+   * for nobody rather than a hole.
    *
    * @param options `timeoutMs` bounds the provider call below `ai.timeout_ms`;
    * `consume: false` says the caller's own route already spent the quota. See

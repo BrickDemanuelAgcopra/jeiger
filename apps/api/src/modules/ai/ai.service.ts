@@ -145,8 +145,9 @@ export class AiService implements AiEnginePort {
       );
     }
 
-    // Gate 3 — `can()`, all six PDD §6 steps.
-    await this.assertEntitled(promptKey, row.featureKey, context, options.consume ?? true);
+    // Gate 3 — `can()`, all six PDD §6 steps. A row with no feature key is a
+    // prompt nothing sells and nobody triggers; `assertGateKey` says why.
+    await this.assertGateKey(promptKey, row.featureKey, context, options.consume ?? true);
 
     // Gate 4 — the prompt's own daily ceiling.
     await this.assertUnderDailyLimit(row.key, row.dailyLimit, context);
@@ -452,25 +453,33 @@ export class AiService implements AiEnginePort {
   /* ---------------------------------------------------------------- gates */
 
   /**
-   * The entitlement gate on a call with no prompt row behind it.
+   * The entitlement gate, for `embed`/`transcribe` and — since P84b — for a
+   * prompt row whose `feature_key` is null.
    *
    * `null` skips `can()` — deliberately, and `AiGateKey` is where the argument
    * is written out. In short: §29 sells no tier of semantic, natural-language
-   * or voice search, so a key would refuse every account at the `plan` step
-   * rather than gate anything, and the indexer has no account to resolve
-   * against at all. A key that is *not* `null` must still be a catalogued one:
-   * a typo silently resolving to "no gate" is exactly the failure this rejects.
+   * or voice search, of a business summary or of a lead summary, so a key
+   * would refuse every account at the `plan` step rather than gate anything;
+   * and the indexer and the two P84b jobs have no account to resolve against
+   * at all. A key that is *not* `null` must still be a catalogued one: a typo
+   * silently resolving to "no gate" is exactly the failure this rejects.
+   *
+   * Note what does **not** change: gates 1, 2 and 4 all still run, so a null
+   * key is refused by the kill switch, by an unregistered or inactive prompt
+   * and by the row's own `daily_limit` — which for an unattended caller is
+   * counted against one shared bucket and is therefore the cost ceiling.
    */
   private async assertGateKey(
     promptKey: string,
     featureKey: AiGateKey,
     context: AiCallContext,
+    consume = true,
   ): Promise<void> {
     if (featureKey === null) return;
     if (!isFeatureKey(featureKey)) {
       throw new AiRefusedError('not_entitled', `"${featureKey}" is not a catalogued feature key.`);
     }
-    await this.assertEntitled(promptKey, featureKey, context);
+    await this.assertEntitled(promptKey, featureKey, context, consume);
   }
 
   private async assertEnabled(promptKey: string, context: AiCallContext): Promise<void> {

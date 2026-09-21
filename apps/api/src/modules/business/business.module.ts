@@ -117,6 +117,11 @@ import { ProductSearchContributor } from './search/product-search.contributor.js
 import { PRODUCT_FEED } from './products/product-feed.port.js';
 import { SERVICE_PROVIDERS } from './service-providers/service-providers.port.js';
 import { ServiceProvidersSource } from './service-providers/service-providers.source.js';
+import { BUSINESS_DIGESTS } from './digest/business-digest.port.js';
+import { BusinessDigestListener } from './digest/business-digest.listener.js';
+import { BusinessDigestRow } from './digest/business-digest.entity.js';
+import { BusinessDigestService } from './digest/business-digest.service.js';
+import { BusinessDigestStore } from './digest/business-digest.store.js';
 import { BUSINESS_QA } from './qa/business-qa.port.js';
 import { BusinessQaSource } from './qa/business-qa.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
@@ -217,6 +222,8 @@ export class BusinessModule {
           BusinessPostRow,
           PortfolioAlbumRow,
           PortfolioItemRow,
+          // P84b · `AI-1`, `BIZ-6`.
+          BusinessDigestRow,
         ]),
         // See the header: this is what registers BullModule's explorer, and the
         // explorer is what turns a `@Processor()` provider into a running worker.
@@ -350,6 +357,20 @@ export class BusinessModule {
         BusinessQaSource,
         { provide: BUSINESS_QA, useExisting: BusinessQaSource },
         /*
+         * P84b · `AI-1`, `BIZ-6`. The digest is written by `api-worker` and read
+         * by the listing page (in this module) and by `modules/search`, which
+         * decorates a page of result cards from `BUSINESS_DIGESTS` in one batch
+         * rather than indexing text a job rewrites on its own schedule.
+         *
+         * `BusinessDigestListener` lives here rather than in the jobs module
+         * because it only *enqueues*: `api-core` must be the process that hears
+         * `review.created`, and the vendor call belongs to the worker.
+         */
+        BusinessDigestStore,
+        BusinessDigestService,
+        BusinessDigestListener,
+        { provide: BUSINESS_DIGESTS, useExisting: BusinessDigestService },
+        /*
          * P82 · `PAGE-1`. The page upgrades are resolved on the *owner's* plan,
          * so `PageUpgradesService` is what the public projection asks; the posts
          * and the portfolio are ordinary module-owned rows.
@@ -384,6 +405,10 @@ export class BusinessModule {
         PRODUCT_FEED,
         SERVICE_PROVIDERS,
         BUSINESS_QA,
+        // P84b: the port `modules/search` decorates its cards from, and the
+        // service `BusinessDigestJobsModule` drives — which imports nothing.
+        BUSINESS_DIGESTS,
+        BusinessDigestService,
         /*
          * P82 · `PAGE-1`. Exported because `BusinessPostJobsModule` — imported
          * by `api-worker` alone — needs them, and it deliberately imports

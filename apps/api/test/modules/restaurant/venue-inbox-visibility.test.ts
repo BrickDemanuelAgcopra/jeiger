@@ -70,6 +70,10 @@ function threadsService(store: FakeConversationStore) {
     new MessagingRulesService({ get: async () => undefined } as never),
     new FakeSpamLimiter() as never,
     new FakeSocialEvents() as never,
+    // P84b: the two gates on rendering `conversations.ai_summary`. This suite
+    // is about who may *see* a thread, so they are simply on.
+    { get: async () => true } as never,
+    { isOn: async () => true } as never,
   );
   const lines: string[] = [];
   const messages = {

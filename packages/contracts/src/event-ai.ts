@@ -52,40 +52,8 @@ import {
   type CostShareInput,
   type CostShareParty,
 } from './cost-share.js';
+import { AI_REASON_MAX, type AiCandidate } from './ai-candidates.js';
 import { IdSchema } from './primitives.js';
-
-/*
- * ---------------------------------------------------------------------------
- * Candidates and tags
- * ---------------------------------------------------------------------------
- */
-
-/**
- * One thing a model may pick, and what it stands for.
- *
- * The `QaGroundingSource` shape, generalised: a tag the model can copy without
- * getting it wrong, beside the value the caller will actually use.
- */
-export interface AiCandidate<T> {
-  readonly tag: string;
-  readonly value: T;
-}
-
-/** The tag a party carries. The organizer's is a word; a guest's is `G<n>`. */
-export function partyTag(index: number): string {
-  return `G${index + 1}`;
-}
-
-/** `V<n>` for a venue, `P<n>` for a product — the tags the prompt renders. */
-export function venueTag(index: number): string {
-  return `V${index + 1}`;
-}
-export function productTag(index: number): string {
-  return `P${index + 1}`;
-}
-
-/** How long a model's one-line reason may be before it is refused. */
-export const AI_REASON_MAX = 280;
 
 /*
  * ---------------------------------------------------------------------------

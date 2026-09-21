@@ -143,6 +143,10 @@ function buildSendPath() {
     rules,
     limiter as never,
     events as never,
+    // P84b: whether `conversations.ai_summary` may be rendered. The kill
+    // switch and `ai_lead_summaries` both answer through these two.
+    fakeConfig() as never,
+    { isOn: async () => true } as never,
   );
   const conversations = new ConversationService(
     fakeDataSource(),

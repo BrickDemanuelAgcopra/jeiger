@@ -582,6 +582,9 @@ function inboxController(overrides: Record<string, unknown> = {}) {
     thread: vi.fn(async () => thread),
     refreshTeam: vi.fn(async () => {}),
     setStatus: vi.fn(async () => ({ ...thread, status: 'archived' })),
+    // P84b: whether `conversations.ai_summary` may be rendered at all. On here,
+    // so the fixtures exercise the path a deployment with the feature on takes.
+    summariesVisible: vi.fn(async () => true),
     ...overrides,
   };
   return { inbox, controller: new BusinessInboxController(inbox as never) };

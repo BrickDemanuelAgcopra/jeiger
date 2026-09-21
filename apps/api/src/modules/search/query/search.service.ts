@@ -100,6 +100,11 @@ import {
 } from './query-builder.js';
 import { NaturalLanguageQueryService } from './nl-query.service.js';
 import { QueryEmbeddingService } from './query-embedding.service.js';
+import {
+  BUSINESS_DIGESTS,
+  type BusinessDigestsPort,
+} from '../../business/digest/business-digest.port.js';
+import { decorateWithDigests } from './digest-decorator.js';
 import { toResultCard } from './result-card.presenter.js';
 
 /** A query the caller can fix — a 400 by the time it reaches the controller. */
@@ -198,6 +203,12 @@ export class SearchService {
      * what a logged-out search already does.
      */
     @Optional() private readonly affinity?: ViewerAffinityService,
+    /*
+     * P84b · `BIZ-6`. `@Optional()` again, and the same argument a third time:
+     * a graph built without `BusinessModule` serves cards with their matched
+     * fragments, which is what every card looked like before this existed.
+     */
+    @Optional() @Inject(BUSINESS_DIGESTS) private readonly digests?: BusinessDigestsPort,
   ) {}
 
   /**
@@ -360,7 +371,9 @@ export class SearchService {
       .filter((hit) => !sponsoredIds.has(hit.id))
       .map((hit) => toResultCard(hit, { point, sponsored: false, now }));
 
-    const items = [...sponsored, ...organic];
+    // `BIZ-6`'s AI snippet and §9's popular offerings, in one batched read for
+    // the whole page — never one per card. See `digest-decorator.ts`.
+    const items = await decorateWithDigests([...sponsored, ...organic], this.digests);
 
     // Never awaited: a search must not fail because a counter could not move.
     void this.analytics.record({

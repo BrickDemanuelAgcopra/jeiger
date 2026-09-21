@@ -176,6 +176,8 @@ function controllerWith(upgrades: Record<string, boolean>, listing = row()): Bus
     { upgradesFor: async () => upgrades } as never,
     { listPublic: async () => ({ items: [], total: 0 }) } as never,
     { listFor: async () => [] } as never,
+    // P84b: no digest, which is every listing until `ai_business_digest` is on.
+    { digestFor: async () => null } as never,
   );
 }
 

@@ -310,6 +310,27 @@ sponsors(id, scope group|network|global, scope_id NULL, name, logo_media_id, url
          --   Ships pending and shows nobody until approved; an edit to the name, logo or link returns an
          --   approved row to the queue. `network` is catalogued and unreachable until NET-1.
 
+business_ai_digests(business_id PK → businesses CASCADE, summary, highlights jsonb, offerings jsonb,
+                    prompt_key, prompt_version, model, source_review_count, generated_at)
+         -- P84b (`AI-1`, `BIZ-6`): §33's "business summaries, review highlights & insights, Popular
+         --   Offerings" as ONE model call and one row, written by `api-worker` and read back by the
+         --   listing page and by every result card (decorated onto a page through `BUSINESS_DIGESTS`,
+         --   one batched read, never indexed -- a digest and a search document are written on
+         --   different clocks). Each highlight names the review it came from; each offering names one
+         --   of this listing's own products and keeps `products.name`. A CHECK refuses a row with all
+         --   three parts empty. Replaced whole by each rebuild, deleted when the listing falls below
+         --   `business.ai_digest_refresh.minReviews`, and rendered only while `ai.enabled` and
+         --   `ai_business_digest` are both on. No erasure contributor: no author, no account. ADR-097.
+conversations + ai_summary                       -- P24's column, finally filled by P84b: `INB-1`'s AI
+         --   lead summary, written by `modules/services` through `BUSINESS_THREADS.setAiSummary` after
+         --   the lead's thread opens. Grounded on the project the business already sees (q526); shown
+         --   in the business inbox alone, never back to the consumer who wrote it.
+ai_prompts   + feature_key is now NULLABLE       -- P84b: the first prompts that run for *nobody*.
+         --   `can()` resolves plans against an account and a nightly job has none, so a key would
+         --   refuse every call at the `plan` step rather than gate anything (q543). NULL skips gate 3
+         --   and nothing else -- `ai.enabled`, the registry, `active`, the caller's flag and
+         --   `daily_limit` (one shared bucket for an unattended caller) all still run. ADR-097 §6.
+
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
 feature_flags(key, state, rollout_pct, targeting_json, updated_by)
@@ -1046,6 +1067,14 @@ Slack, `ticket` to Slack only.
 | `gift.suggest_prompt_key` | `gift.suggest` | The `ai_prompts` key that suggests gifts; must answer `{"suggestions":[{"product":"<tag>","why"}]}` naming only offered tags. Ships unregistered — P84a, ADR-096 |
 | `gift.suggest_timeout_ms` | 8000 | How long a gift suggestion waits for the model before answering `available: false` — P84a (working default) |
 | `gift.suggest_candidates` (region) | 24 | How many candidate products a gift suggestion shows the model, of which at most ten come back — P84a (working default) |
+| `business.ai_digest_prompt_key` | `business.digest` | The `ai_prompts` key that writes a business digest; must answer `{"summary","summaryCitations","highlights":[{"text","source"}],"offerings":[{"product","why"}]}` naming only offered tags. Ships unregistered, and carries **no `feature_key`** — a nightly job has no account, so a key would refuse every rebuild at `can()`'s `plan` step — P84b, ADR-097 (q592) |
+| `business.ai_digest_timeout_ms` | 30000 | How long one digest job waits for the model. *Longer* than every P84a bound, because nobody is holding an HTTP request open — P84b (working default) |
+| `business.ai_digest_grounding` (region) | `{ reviews: 40, products: 30, excerpt: 400 }` | How many reviews and how many of the listing's own products the digest is grounded in, and how long each excerpt may be. `qa.rag_grounding`'s shape and its per-line bound — P84b (working defaults) |
+| `business.ai_digest_refresh` (region) | `{ minReviews: 5, minIntervalHours: 168, reviewDelta: 5 }` | When a digest is (re)written, and when it is **withdrawn**: below `minReviews` an existing digest is deleted, because the text outlives its sources. `minIntervalHours` is the real cost control — P84b, ADR-097 (working defaults) |
+| `business.ai_digest_sweep_cron` | `20 4 * * *` | When the nightly pass looks for listings whose reviews have moved. Not optional: `review.created` fires only on a person's *first* review of an entity, so edits, deletions and moderator removals reach a digest no other way — P84b |
+| `business.ai_digest_sweep_max` | 200 | The most digests one sweep rebuilds. A ceiling on a **vendor bill**; zero switches the sweep off without touching the flag — P84b (working default) |
+| `services.lead_summary_prompt_key` | `services.lead_summary` | The `ai_prompts` key that summarises a quote request for the business inbox; must answer `{"summary":"…"}`. Ships unregistered, carries no `feature_key` — P84b, ADR-097 |
+| `services.lead_summary_timeout_ms` | 20000 | How long one lead-summary job waits for the model. A worker's bound, like the digest's — P84b (working default) |
 | `ranking.weights` (region) | **no default** | How much each of `SRCH-4`'s six terms counts (location, interest, date, popularity, quality, sponsorship). Unset: no `function_score` is built and results rank by relevance alone — P83c, ADR-093 (q571, q572) |
 | `ranking.scales` (region) | `{ locationScaleKm: 50, upcomingScaleDays: 30, recencyScaleDays: 90, popularityReference: 50 }` | The distance, the age and the count at which each ranking term has halved or reached a full mark. Inert while its term's weight is zero, which is why it may have a default where the weights may not — P83c (q571, working defaults) |
 | `recommendation.weights` (region) | **no default** | How much each term counts when ordering a **discovery shelf** — the same six terms and the same schema as `ranking.weights`, because §5 row 6 names one vocabulary for both. Unset: each shelf is its own pool in a stable daily shuffle, which is what its name promises and nothing more — P83e, ADR-094 (q574) |

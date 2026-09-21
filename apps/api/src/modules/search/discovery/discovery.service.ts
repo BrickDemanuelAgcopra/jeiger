@@ -29,7 +29,7 @@
  * `ViewerAffinityService` takes one layer down.
  */
 
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   DISCOVERY_SHELVES,
   PUBLIC_SEARCH_TYPES,
@@ -52,6 +52,11 @@ import {
 } from '../ranking/ranking-functions.js';
 import { EMPTY_VIEWER_AFFINITY } from '../ranking/viewer-affinity.registry.js';
 import { ViewerAffinityService, affinitySignature } from '../ranking/viewer-affinity.service.js';
+import {
+  BUSINESS_DIGESTS,
+  type BusinessDigestsPort,
+} from '../../business/digest/business-digest.port.js';
+import { decorateWithDigests } from '../query/digest-decorator.js';
 import { toResultCard } from '../query/result-card.presenter.js';
 import {
   buildShelfBody,
@@ -91,6 +96,8 @@ export class DiscoveryService {
      * with no affinity, which is exactly what a logged-out reader already gets.
      */
     @Optional() private readonly affinity?: ViewerAffinityService,
+    /** P84b · `BIZ-6`: the AI snippet and the popular offerings. Optional again. */
+    @Optional() @Inject(BUSINESS_DIGESTS) private readonly digests?: BusinessDigestsPort,
   ) {}
 
   async shelves(
@@ -115,19 +122,23 @@ export class DiscoveryService {
 
     try {
       const hits = await this.index.search(indexesFor(shelf, plan), buildShelfBody(shelf, plan));
+      const cards = hits.hits.map((hit) =>
+        toResultCard(hit, {
+          point: plan.point,
+          // `SRCH-5`'s labelling is a search concept: a shelf pins no
+          // editorial slot and runs no auction, so nothing on it is
+          // sponsored. `sponsorship` may still *weigh* a paid placement, the
+          // distinction ADR-093 §8 draws.
+          sponsored: false,
+          now: plan.now,
+        }),
+      );
       return {
         key: shelf,
-        items: hits.hits.map((hit) =>
-          toResultCard(hit, {
-            point: plan.point,
-            // `SRCH-5`'s labelling is a search concept: a shelf pins no
-            // editorial slot and runs no auction, so nothing on it is
-            // sponsored. `sponsorship` may still *weigh* a paid placement, the
-            // distinction ADR-093 §8 draws.
-            sponsored: false,
-            now: plan.now,
-          }),
-        ),
+        // P84b: one batched read **per shelf**, not per page — a shelf is
+        // drawn on its own and fails on its own, and threading one read
+        // through six concurrent draws would make them wait for each other.
+        items: await decorateWithDigests(cards, this.digests),
         unavailableReason,
       };
     } catch (error) {

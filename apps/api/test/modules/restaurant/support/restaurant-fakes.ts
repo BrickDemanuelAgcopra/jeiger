@@ -269,6 +269,12 @@ export class FakeThreads {
     this.lines.push({ conversationId, body });
   }
 
+  /** P84b · `INB-1`. Nothing in `modules/restaurant` writes one; the port has it. */
+  readonly summaries: { conversationId: string; summary: string | null }[] = [];
+  async setAiSummary(conversationId: string, summary: string | null): Promise<void> {
+    this.summaries.push({ conversationId, summary });
+  }
+
   async businessTeam(): Promise<readonly string[]> {
     return this.team;
   }
