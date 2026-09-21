@@ -96,7 +96,9 @@ import {
   UPLOAD_HARD_CEILING_BYTES,
   UPLOAD_MAX_FILES,
 } from './media/media.constants.js';
+import { MediaDetectorPass } from './media/moderation/media-detector.pass.js';
 import { MODERATION_PIPELINE } from './media/moderation/moderation.tokens.js';
+import { PERCEPTUAL_MATCH_LOOKUP } from './media/moderation/perceptual-match.port.js';
 import {
   REJECTED_HASH_LOOKUP,
   RulesOnlyModerationPass,
@@ -267,10 +269,24 @@ export class ContentModule {
         // P41 · TASK-041a. The `media` rows the staging product fixture points at.
         // Here rather than in `business`, because `media` is this module's table.
         MediaStagingSeedContributor,
-        { provide: MODERATION_PIPELINE, useClass: RulesOnlyModerationPass },
+        /*
+         * P85a · `MED-1`. The rebind `moderation.tokens.ts` was made a token
+         * for: "P85 replaces the implementation, and every caller must keep
+         * injecting the same thing."
+         *
+         * `RulesOnlyModerationPass` is still a provider and still runs — the
+         * detector pass composes it rather than replacing it, because a model
+         * is the wrong tool for "these are the bytes we banned last week".
+         */
+        RulesOnlyModerationPass,
+        { provide: MODERATION_PIPELINE, useClass: MediaDetectorPass },
         // The pipeline asks one question of the store and gets one answer, so
         // it cannot end up deciding from an uploader's history.
         { provide: REJECTED_HASH_LOOKUP, useExisting: MediaStore },
+        // P85a: and one more — "has a different account uploaded this exact
+        // picture?" `perceptual-match.port.ts` says why the answer is a
+        // boolean rather than the row that matched.
+        { provide: PERCEPTUAL_MATCH_LOOKUP, useExisting: MediaStore },
         // The only read another module gets: a count and a list of ids. P18's
         // completion engine asks whether a profile has a photo, and its value
         // validator asks whether a photo-prompt answer is the answerer's own.

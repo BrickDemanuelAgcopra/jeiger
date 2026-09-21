@@ -33,7 +33,13 @@
 
 import sharp, { type Metadata } from 'sharp';
 
-import type { MediaVariantName, MediaVariants } from '@jeiger/contracts';
+import {
+  dHashFromGreyscale,
+  PERCEPTUAL_HASH_HEIGHT,
+  PERCEPTUAL_HASH_WIDTH,
+  type MediaVariantName,
+  type MediaVariants,
+} from '@jeiger/contracts';
 
 import type { ImageFacts } from './media.types.js';
 
@@ -157,6 +163,41 @@ export async function renderImage(
   }
 
   return { facts, variants: rendered };
+}
+
+/**
+ * The perceptual hash of one image — P85a's `stolen_photo` signal (`MED-1`).
+ *
+ * `fit: 'fill'` rather than `inside` is the decision here. The hash has to
+ * describe the same 9×8 grid whatever the source aspect ratio, or the same
+ * photograph cropped from 4:3 to 16:9 would hash differently for a reason that
+ * is not about the picture. Squashing is exactly what is wanted.
+ *
+ * `.greyscale()` before the resize so the averaging happens on luminance rather
+ * than per channel, and `.rotate()` first for the reason every other path calls
+ * it: a phone photograph whose Orientation tag has not been applied is the same
+ * picture rotated, and must not be a different hash.
+ *
+ * Answers `null` rather than throwing when the image cannot be decoded. An
+ * undecodable image is already refused upstream by `inspectImage`; reaching
+ * here with one means something stranger, and losing one optional signal is not
+ * a reason to fail an upload.
+ */
+export async function perceptualHash(
+  source: Buffer,
+  maxInputPixels: number,
+): Promise<string | null> {
+  try {
+    const pixels = await sharp(source, { limitInputPixels: maxInputPixels })
+      .rotate()
+      .greyscale()
+      .resize(PERCEPTUAL_HASH_WIDTH, PERCEPTUAL_HASH_HEIGHT, { fit: 'fill' })
+      .raw()
+      .toBuffer();
+    return dHashFromGreyscale(Uint8Array.from(pixels));
+  } catch {
+    return null;
+  }
 }
 
 async function encodeOne(

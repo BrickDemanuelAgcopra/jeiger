@@ -31,9 +31,10 @@ export function mediaPrefix(ownerType: MediaOwnerType, ownerId: string, mediaId:
  * The uploaded bytes, exactly as they arrived.
  *
  * Private bucket only, always. It is moderation evidence — what an appeal
- * argues about and what P85's detectors re-read — and it is the one object that
- * has *not* been through the re-encode, so serving it would hand out whatever
- * was appended after the PNG header.
+ * argues about — and it is the one object that has *not* been through the
+ * re-encode, so serving it would hand out whatever was appended after the PNG
+ * header. For the same reason P85a's detectors are shown a **derived variant**
+ * rather than this: it still carries its EXIF (ADR-099).
  */
 export function originalKey(
   ownerType: MediaOwnerType,

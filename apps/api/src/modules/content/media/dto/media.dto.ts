@@ -34,6 +34,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -207,6 +208,16 @@ export class MediaDecisionDto {
   @IsString()
   @Length(1, 2_000)
   note?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Set or clear the blur (`MED-1`). Omitted keeps whatever the detectors concluded — ' +
+      'approving an item and deciding everybody may see it without being asked are separate ' +
+      'judgements, so an approval must not quietly clear a blur.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  sensitive?: boolean;
 }
 
 /* ----------------------------------------------------------------- responses */
@@ -263,6 +274,15 @@ export class MediaResponse {
 
   @ApiProperty({ enum: MEDIA_STATUSES })
   status!: MediaStatus;
+
+  @ApiProperty({
+    description:
+      'Whether a viewer should be shown this blurred until they ask to see it — the Private ' +
+      'Detector’s outcome (`MED-1`). Decided when the item was moderated and stored, so moving a ' +
+      'threshold never silently blurs or unblurs what is already uploaded. A sensitive item is ' +
+      'never promoted to the CDN, so its variants always arrive as short-TTL signed URLs.',
+  })
+  sensitive!: boolean;
 
   @ApiProperty({
     type: 'object',

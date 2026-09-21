@@ -336,6 +336,26 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'media_ai_moderation',
+    description:
+      'The media detectors: the Private Detector, weapon, QR-code and celebrity recognition and ' +
+      'dish labelling, run as one vision call over every uploaded image. Thresholds are ' +
+      '`moderation.thresholds` and `moderation.blur_thresholds`; the deterministic rules run ' +
+      'whether this is on or off.',
+    /*
+     * P85a · `MED-1`. `gates: []`, so no route carries it and the **pipeline**
+     * asks it with `isOn()` — P82b's rule: a flag with an empty gate list has
+     * nobody to ask it, and an upload is not a gated capability anybody buys.
+     *
+     * It is a third switch over a capability two config rows already disable,
+     * and it earns its place: an operator stopping JEIGER from sending
+     * everybody's photographs to a vendor should not have to work out that
+     * emptying two threshold maps is how you do it.
+     */
+    source: 'Feature map §17 row 4, §31 row 4, §33; PRD MED-1, TS-3',
+    gates: [],
+  }),
+  define({
     key: 'snooze_mode',
     description:
       'Snooze Mode: hide from candidates, pause match timers, keep chats, show matches an Away ' +

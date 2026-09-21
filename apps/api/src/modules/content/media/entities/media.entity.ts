@@ -5,7 +5,10 @@
  *
  *  - **`original_key`** — the private object the variants were derived from.
  *    Kept because a moderation appeal argues about the upload, not about a
- *    re-encode of it, and because P85's detectors will want the pixels.
+ *    re-encode of it. P17 also expected P85's detectors to read it; they do
+ *    **not**, and that is now a rule rather than an accident — the original
+ *    still carries the EXIF the pipeline strips, so what a detector is shown
+ *    is a derived variant (ADR-098, ADR-099).
  *  - **`content_hash`** — sha-256 of those bytes. What lets the rules-only pass
  *    refuse a re-upload of something already rejected, without storing the
  *    rejected file forever.
@@ -78,6 +81,26 @@ export class MediaRow {
 
   @Column({ type: 'text', default: 'pending' })
   status!: MediaStatus;
+
+  /**
+   * P85a · `MED-1`: whether a viewer sees this blurred until they ask.
+   *
+   * Stored rather than derived from `moderation_json` and the live thresholds,
+   * for `published`'s reason one field down — a derivation stops remembering
+   * what was actually decided the moment the configuration changes under it.
+   */
+  @Column({ type: 'boolean', default: false })
+  sensitive!: boolean;
+
+  /**
+   * P85a: dHash of a 9×8 greyscale thumbnail, images only, `null` otherwise.
+   *
+   * `content_hash` above answers "have we seen these exact bytes"; this answers
+   * "have we seen this picture", which survives a re-encode and is what the
+   * `stolen_photo` signal compares across owners.
+   */
+  @Column({ name: 'perceptual_hash', type: 'text', nullable: true })
+  perceptualHash!: string | null;
 
   @Column({ name: 'variants_json', type: 'jsonb', default: () => "'{}'::jsonb" })
   variants!: MediaVariants;

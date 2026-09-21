@@ -153,6 +153,12 @@ dating_visibility(user_id PK, snoozed_at NULL, snooze_until NULL, snooze_status_
   -- P71 (`dating`, ADR-079): Snooze (snooze_until NULL = indefinite, after snoozed_at; a status only on a
   --      snooze) and Incognito; read by the engine at read time and by the indexer's `'snooze'` contributor
 media.kind image|video|audio   -- P71: a voice note is an `audio` item (one AAC variant, no dimensions)
+media.sensitive, media.perceptual_hash
+  -- P85a (`content`, ADR-099): the Private Detector's blur, decided once when the item is moderated and
+  --      stored (re-deriving it from the live thresholds would blur and unblur everything already
+  --      uploaded whenever a number moved); and a 16-hex dHash of a 9x8 greyscale thumbnail, images only,
+  --      compared by EQUALITY against a DIFFERENT owner's items for the `stolen_photo` signal. A sensitive
+  --      item is never promoted to the public bucket, so the blur is not a convention a CDN URL defeats.
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -1094,4 +1100,9 @@ Slack, `ticket` to Slack only.
 | `media.max_voice_note_seconds` | 120 | Longest voice note; longer is rejected by the worker — P71 (q423) |
 | `media.max_audio_per_entity` | 5,000 | Voice notes one conversation may hold — P71 |
 | `media.audio_bitrate_kbps` | 64 | Mono AAC bitrate a voice note is transcoded to — P71 |
+| `moderation.thresholds` | **none** | Confidence at or above which each detector holds an item `pending` for a person. No default: a safety decision. Nothing is ever auto-rejected — P85a, ADR-099 |
+| `moderation.blur_thresholds` | **none** | Confidence at or above which each detector marks an item `sensitive`, so it is shown blurred until the viewer asks. The Private Detector. No default, for the reason above and because the number at which a platform hides people's photographs from each other is a product decision — P85a, ADR-099 (q610) |
+| `moderation.media_prompt_key` | `moderation.media_vision` | The `ai_prompts` **vision** key the detectors run, shipped **unregistered**; it answers `{"scores": {...}, "labels": [...]}`. With no prompt, no threshold and the `media_ai_moderation` flag off, nothing is sent to a vendor — P85a |
+| `moderation.media_timeout_ms` | 5,000 | How long an upload waits for the detectors before being held instead. Somebody is watching a progress bar, so far below `ai.timeout_ms` — P85a (working default) |
+| `moderation.media_vision_image` | `{ maxWidth: 1024, maxBytes: 4000000 }` | Which **derived** variant the detectors are shown. The original is never sent: it still carries the EXIF the pipeline strips on re-encode — P85a, ADR-098/099 (working defaults) |
 | `trust.location_spoof_rules` | `{ maxSpeedKmh: 1000, velocityMinDistanceKm: 50, ipDistanceKm: 500, weights: { impossibleVelocity: 2, ipCountryMismatch: 1, ipDistance: 1 }, flagAt: 2, fixRetentionHours: 24 }` | GPS vs IP vs velocity; a flag opens a T&S case — P70, ADR-078 (q412, working default) |

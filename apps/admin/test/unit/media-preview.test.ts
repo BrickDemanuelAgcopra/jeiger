@@ -35,6 +35,7 @@ function item(variants: MediaView['variants']): MediaView {
     ownerId: '22222222-2222-4222-8222-222222222222',
     kind: 'image',
     status: 'pending',
+    sensitive: false,
     variants,
     caption: null,
     label: null,

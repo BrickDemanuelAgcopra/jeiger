@@ -262,6 +262,11 @@ export class GalleryService implements MediaCardsPort, MediaEvidencePort, MediaP
       ownerId: row.ownerId,
       kind: row.kind,
       status: row.status,
+      // P85a: every surface that draws an item is told whether to blur it.
+      // A client cannot work this out — the signals are not on the wire, and
+      // deliberately so: `moderation_json` names what a detector concluded
+      // about somebody's photograph and is a moderator's to read.
+      sensitive: row.sensitive,
       variants: await this.publication.linksFor(row),
       caption: row.caption,
       label: row.label,

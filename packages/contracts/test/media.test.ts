@@ -267,6 +267,7 @@ describe('the wire shape of a row', () => {
       ownerId: ID,
       kind: 'image',
       status: 'approved',
+      sensitive: false,
       variants: {},
       caption: null,
       label: null,

@@ -95,6 +95,7 @@ export * from './settlements.js';
 export * from './share-date.js';
 export * from './verification.js';
 export * from './location-spoof.js';
+export * from './perceptual-hash.js';
 export * from './pii.js';
 export * from './ai.js';
 export * from './staging-accounts.js';

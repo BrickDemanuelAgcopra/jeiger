@@ -84,6 +84,7 @@ describe('CONFIG_KEYS', () => {
       'ai.models',
       'ai.prompt_pack_version',
       'moderation.thresholds',
+      'moderation.blur_thresholds',
       'ranking.weights',
       'recommendation.weights',
       'ads.weights',
@@ -230,6 +231,10 @@ describe('CONFIG_KEYS', () => {
       // control and neither states a period; a default here would start
       // deleting people's messages on a date this repository invented.
       'messaging.retention_days',
+      // P85a. The Private Detector's blur threshold. The number at which a
+      // platform starts hiding people's photographs from each other is a
+      // product decision, and with neither map set no model is asked at all.
+      'moderation.blur_thresholds',
       'moderation.thresholds',
       'ranking.weights',
       'recommendation.weights',

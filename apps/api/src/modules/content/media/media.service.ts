@@ -55,9 +55,11 @@ import type { Principal } from '../../identity/identity.types.js';
 import type { MediaRow } from './entities/media.entity.js';
 import {
   ImageDecodeError,
+  perceptualHash,
   renderImage,
   variantsRecord,
   type ImageFormat,
+  type RenderedVariant,
   type VariantSpec,
 } from './image-pipeline.js';
 import { MEDIA_QUEUE, TRANSCODE_JOB } from './media.constants.js';
@@ -70,7 +72,7 @@ import {
 } from './media-file.js';
 import { MediaStore } from './media.store.js';
 import { MODERATION_PIPELINE } from './moderation/moderation.tokens.js';
-import type { ModerationPipeline, ModerationSubject } from './media.types.js';
+import type { ModerationPipeline, ModerationPixels, ModerationSubject } from './media.types.js';
 import { MediaOwnerRegistry } from './owners/media-owner.registry.js';
 import { MediaPublicationService } from './publication.service.js';
 import { originalKey, variantKey } from './storage-keys.js';
@@ -249,6 +251,11 @@ export class MediaService {
       // what was uploaded and what a detector should judge.
       subjectWidth: rendered.facts.width,
       subjectHeight: rendered.facts.height,
+      // P85a. Computed from the source for the same reason, and in memory:
+      // the variants are right here, so a detector is never handed the
+      // original, which still carries its EXIF.
+      perceptualHash: await perceptualHash(source, options.maxInputPixels),
+      readVariant: async (maxWidth: number) => pickRendered(rendered.variants, maxWidth),
     });
   }
 
@@ -273,6 +280,9 @@ export class MediaService {
       ownerId: input.request.ownerId,
       kind: input.sniffed.kind,
       status: 'pending',
+      // P85a: both are decided after the transcode, against the poster frame.
+      sensitive: false,
+      perceptualHash: null,
       variants: {},
       caption: input.request.caption ?? null,
       label: input.request.label ?? null,
@@ -316,6 +326,8 @@ export class MediaService {
       readonly durationSeconds: number | null;
       readonly subjectWidth: number;
       readonly subjectHeight: number;
+      readonly perceptualHash: string | null;
+      readonly readVariant: ModerationSubject['readVariant'];
     },
   ): Promise<MediaRow> {
     const verdict = await this.moderate({
@@ -330,10 +342,22 @@ export class MediaService {
       durationSeconds: produced.durationSeconds,
       mime: input.sniffed.mime,
       readOriginal: async () => readFile(input.file.path),
+      readVariant: produced.readVariant,
+      perceptualHash: produced.perceptualHash,
     });
 
+    /*
+     * P85a: a sensitive item is never promoted to the public bucket.
+     *
+     * Without this the blur would be a convention a client honours, and a CDN
+     * URL — which is a stable, unsigned, shareable link — would defeat it
+     * entirely. Keeping the bytes behind a short-TTL signed URL is what makes
+     * "shown blurred until the viewer asks" a property of the platform rather
+     * than a request to the browser.
+     */
     const publishable =
       verdict.status === 'approved' &&
+      verdict.sensitive !== true &&
       (await this.publication.isPublicOwnerType(input.request.ownerType));
 
     const row = await this.store.insertAtEnd({
@@ -342,6 +366,8 @@ export class MediaService {
       ownerId: input.request.ownerId,
       kind: input.sniffed.kind,
       status: verdict.status,
+      sensitive: verdict.sensitive ?? false,
+      perceptualHash: produced.perceptualHash,
       variants: produced.variants,
       caption: input.request.caption ?? null,
       label: input.request.label ?? null,
@@ -387,6 +413,12 @@ export class MediaService {
         pipeline: this.moderation.name,
         decidedAt: new Date().toISOString(),
         signals: [...outcome.signals],
+        // Only written when true, so a verdict from a deployment with no
+        // detectors is byte for byte the shape P17 wrote.
+        ...(outcome.sensitive === true ? { sensitive: true } : {}),
+        ...(outcome.labels !== undefined && outcome.labels.length > 0
+          ? { labels: [...outcome.labels] }
+          : {}),
       };
     } catch (error) {
       this.logger.error(
@@ -415,21 +447,36 @@ export class MediaService {
     status: Extract<MediaStatus, 'approved' | 'rejected'>,
     moderatorId: string,
     note: string | undefined,
+    sensitive?: boolean,
   ): Promise<MediaRow> {
     const row = await this.store.require(mediaId);
+    /*
+     * P85a: omitting `sensitive` keeps whatever the detectors concluded.
+     *
+     * Approving an item and un-blurring it are separate judgements, so
+     * approving must not quietly clear a blur a detector set — a moderator who
+     * decides a photograph is allowed here has not thereby decided everybody
+     * should see it without being asked.
+     */
+    const nextSensitive = sensitive ?? row.sensitive;
     const verdict: ModerationVerdict = {
       status,
       pipeline: 'console',
       decidedAt: new Date().toISOString(),
       signals: [],
       decidedBy: moderatorId,
+      ...(nextSensitive ? { sensitive: true } : {}),
       ...(note === undefined ? {} : { note }),
     };
 
-    await this.store.applyDecision(mediaId, status, verdict);
-    const updated = { ...row, status, moderation: verdict };
+    await this.store.applyDecision(mediaId, status, verdict, nextSensitive);
+    const updated = { ...row, status, sensitive: nextSensitive, moderation: verdict };
 
-    if (status === 'approved' && (await this.publication.isPublicOwnerType(row.ownerType))) {
+    if (
+      status === 'approved' &&
+      !nextSensitive &&
+      (await this.publication.isPublicOwnerType(row.ownerType))
+    ) {
       await this.publishRow(updated);
     } else if (row.published) {
       await this.publication.unpublish(row);
@@ -621,6 +668,33 @@ interface IngestContext {
   readonly contentHash: string;
   readonly mediaId: string;
   readonly objectKey: string;
+}
+
+/**
+ * The variant a detector is shown, chosen from the ones just rendered (P85a).
+ *
+ * `MEDIA_PIXELS.pickVariant`'s rule, and deliberately not that port: at this
+ * point in the flow the row does not exist yet, so there is nothing for a
+ * port that reads rows to find — while the bytes themselves are right here in
+ * memory, already re-encoded and already stripped of their EXIF.
+ *
+ * Clamps rather than upscales: the widest rung at or below `maxWidth`, and
+ * failing that the narrowest there is. A small upload simply has fewer rungs.
+ */
+function pickRendered(
+  variants: readonly RenderedVariant[],
+  maxWidth: number,
+): ModerationPixels | null {
+  if (variants.length === 0) return null;
+  const ladder = variants.toSorted((left, right) => left.width - right.width);
+  const chosen = ladder.findLast((variant) => variant.width <= maxWidth) ?? ladder[0];
+  if (chosen === undefined) return null;
+  return {
+    data: chosen.body,
+    mimeType: chosen.contentType,
+    width: chosen.width,
+    height: chosen.height,
+  };
 }
 
 /** sha-256 of the uploaded bytes, streamed — the file may be half a gigabyte. */

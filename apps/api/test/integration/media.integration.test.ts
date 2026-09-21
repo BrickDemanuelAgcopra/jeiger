@@ -29,6 +29,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateMediaTables1789001000000 } from '../../src/migrations/1789001000000-CreateMediaTables.js';
 import { MediaAudioKind1789005500000 } from '../../src/migrations/1789005500000-MediaAudioKind.js';
+import { MediaDetectors1789006700000 } from '../../src/migrations/1789006700000-MediaDetectors.js';
 import { MediaReportRow } from '../../src/modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../src/modules/content/media/entities/media.entity.js';
 import { MediaStore, type NewMedia } from '../../src/modules/content/media/media.store.js';
@@ -54,6 +55,8 @@ function newMedia(overrides: Partial<NewMedia> = {}): NewMedia {
     ownerId: OWNER,
     kind: 'image',
     status: 'approved',
+    sensitive: false,
+    perceptualHash: null,
     variants: {
       thumb: {
         name: 'thumb',
@@ -101,6 +104,10 @@ describe('the media tables', () => {
     const runner = dataSource.createQueryRunner();
     try {
       await new CreateMediaTables1789001000000().up(runner);
+      // P85a. Hand-listed like the rest, and P57's warning applies: a suite
+      // that builds its schema from a subset of the migrations drifts the
+      // first time another one touches a table it borrows.
+      await new MediaDetectors1789006700000().up(runner);
     } finally {
       await runner.release();
     }
@@ -122,6 +129,10 @@ describe('the media tables', () => {
           { to_regclass: null },
         ]);
         await new CreateMediaTables1789001000000().up(runner);
+        // Dropping the table took P85a's columns with it, so they come back
+        // here too — otherwise every test after this one runs against a
+        // `media` two columns short of the entity.
+        await new MediaDetectors1789006700000().up(runner);
       } finally {
         await runner.release();
       }
@@ -173,6 +184,58 @@ describe('the media tables', () => {
       } finally {
         await runner.release();
       }
+    });
+
+    /*
+     * P85a · `MED-1`. The stolen-photo signal, which is the one detector with
+     * no model behind it — so it is also the only one this suite can prove end
+     * to end, against the real index and the real predicate.
+     */
+    describe('the perceptual hash (P85a)', () => {
+      const HASH = 'abcdef0123456789';
+
+      it('sees the same picture under a different owner', async () => {
+        await store.insertAtEnd(newMedia({ perceptualHash: HASH }));
+        await expect(store.hasForeignMatch(HASH, 'business', OTHER_OWNER)).resolves.toBe(true);
+      });
+
+      it('does not see an owner’s own picture', async () => {
+        // Re-posting your own work is not the thing being detected, and this
+        // is the condition the whole signal turns on.
+        await store.insertAtEnd(newMedia({ perceptualHash: HASH }));
+        await expect(store.hasForeignMatch(HASH, 'business', OWNER)).resolves.toBe(false);
+      });
+
+      it('does not see a rejected item', async () => {
+        // Content moderation has removed must not become an accusation
+        // against the next person who uploads something like it.
+        await store.insertAtEnd(
+          newMedia({ perceptualHash: HASH, status: 'rejected', published: false }),
+        );
+        await expect(store.hasForeignMatch(HASH, 'business', OTHER_OWNER)).resolves.toBe(false);
+      });
+
+      it('sees nothing when no row carries the hash', async () => {
+        await store.insertAtEnd(newMedia({ perceptualHash: null }));
+        await expect(store.hasForeignMatch(HASH, 'business', OTHER_OWNER)).resolves.toBe(false);
+      });
+
+      it('refuses a hash that is not the documented shape', async () => {
+        // Constructing the state the constraint refuses, rather than trusting
+        // that no seeded row happens to be in it (P57's rule).
+        await expect(
+          media.save(media.create({ ...newMedia({ perceptualHash: 'NOTAHASH' }) })),
+        ).rejects.toThrow(/perceptual_hash_shape_check/u);
+      });
+
+      it('defaults sensitive to false and stores it independently of status', async () => {
+        const row = await store.insertAtEnd(newMedia({ sensitive: true, status: 'pending' }));
+        const stored = await media.findOneByOrFail({ id: row.id });
+        expect(stored.sensitive).toBe(true);
+        // No CHECK ties the two together: all four combinations are meaningful.
+        const plain = await store.insertAtEnd(newMedia({ status: 'approved' }));
+        expect((await media.findOneByOrFail({ id: plain.id })).sensitive).toBe(false);
+      });
     });
 
     it('refuses to publish anything but an approved item', async () => {

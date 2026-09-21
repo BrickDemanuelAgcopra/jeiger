@@ -1,28 +1,32 @@
 /**
- * The moderation pipeline, until P85 gives it detectors (`MED-1`).
+ * The **deterministic half** of the moderation pipeline (`MED-1`).
  *
- * MED-1's second half is AI: food and dish classification, Menu Vision, the
- * Private Detector, weapon, QR-code and celebrity recognition. None of that
- * exists yet and none of it is invented here. What this class is instead is the
- * *deterministic* half — the rules that need no model and that would still be
- * worth running after P85 lands, because a model is not the right tool for
- * "this is the file we banned last week".
+ * Until P85a this was the whole of it. It is now the first stage of
+ * `MediaDetectorPass`, which runs it and only asks a model if it answered
+ * `approved` — exactly the outcome this header predicted: these rules "would
+ * still be worth running after P85 lands, because a model is not the right tool
+ * for 'this is the file we banned last week'".
+ *
+ * It is still bound as a provider in its own right, and it still decides alone
+ * on a deployment with no detectors configured, which is the shipped state.
  *
  * Two rules, and both are things a detector cannot do:
  *
  *  1. **A re-upload of rejected content is rejected.** Keyed on the sha-256 of
  *     the uploaded bytes, so it survives a rename, a different owner and a
  *     different account. It does *not* survive a re-encode, which is the honest
- *     limit of a hash and is exactly what P85's perceptual detectors are for.
+ *     limit of a hash — and is exactly the gap P85a's `stolen_photo` signal
+ *     closes, with a dHash that does survive one.
  *  2. **`moderation.media_review_required` holds everything.** The switch a
  *     deployment throws when it wants a human in front of every photo.
  *
- * Everything else is approved. That is a decision, not an omission: with no
- * detectors, the alternative is a queue that every upload enters and that
- * nobody has the staff to drain, which is a product that does not work rather
- * than a product that is safe. The moderation console still sees and can reject
- * anything, a report still routes to Trust & Safety, and the day P85 binds a
- * detector this class stops being the whole answer.
+ * Everything else is approved, and that remains a decision rather than an
+ * omission. With no detectors configured — which is what every one of P85a's
+ * thresholds shipping unset means — the alternative is a queue that every
+ * upload enters and that nobody has the staff to drain, which is a product that
+ * does not work rather than a product that is safe. The moderation console
+ * still sees and can reject anything, and a report still routes to Trust &
+ * Safety.
  */
 
 import { Inject, Injectable } from '@nestjs/common';

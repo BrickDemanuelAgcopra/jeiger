@@ -21,9 +21,10 @@
  *    image has a thumbnail ladder; a video has `mp4` and `poster`) and by
  *    deployment (`media.image_formats` and `media.image_variants` are config).
  *
- * What is *not* here: the AI detector vocabulary. `moderation_json` carries a
- * `ModerationVerdict` whose `signals` are open, because P85 owns the detectors
- * and naming them now would be inventing a requirement.
+ * P85a added the detector vocabulary (`MEDIA_DETECTORS`) and the pure rule that
+ * turns scores into an outcome. `ModerationSignal.key` stays an **open** string
+ * even so, because the deterministic rules emit keys of their own — closing the
+ * set would exclude the half that needs no model.
  */
 
 import { z } from 'zod';
@@ -210,14 +211,36 @@ export const MEDIA_UPLOAD_PURPOSES = ['voice'] as const;
 export const MediaUploadPurposeSchema = z.enum(MEDIA_UPLOAD_PURPOSES);
 export type MediaUploadPurpose = z.infer<typeof MediaUploadPurposeSchema>;
 
+/** Captions and labels are user-visible text; the bounds are what the column holds. */
+export const MEDIA_CAPTION_MAX_LENGTH = 500;
+export const MEDIA_LABEL_MAX_LENGTH = 60;
+
+/**
+ * A label as feature map §17's "labels/categories" column asks for.
+ *
+ * A key-shaped string rather than an enum: §17 puts the label vocabulary in the
+ * Super Admin column and names no values, so inventing a closed list here would
+ * ship a product decision. PRD §12 records the question; a later prompt can
+ * bind this to a content catalogue without changing the wire shape.
+ *
+ * Declared above the moderation schemas rather than below them since P85a,
+ * because `ModerationVerdictSchema.labels` reads it at module-evaluation time
+ * and a `const` is not hoisted.
+ */
+export const MediaLabelSchema = z
+  .string()
+  .min(1)
+  .max(MEDIA_LABEL_MAX_LENGTH)
+  .regex(/^[a-z0-9][a-z0-9_-]*$/u, 'Expected a lowercase label key');
+
 /**
  * One thing the moderation pipeline noticed.
  *
  * `key` is open on purpose. P17 emits deterministic rule keys
- * (`format.unsupported`, `hash.previously_rejected`, …); P85's detectors will
- * emit `nudity`, `weapon`, `qr_code`, `celebrity` with a `score` compared
- * against the `moderation.thresholds` config row. Closing the set now would
- * either exclude P85's or invent its vocabulary.
+ * (`format.unsupported`, `hash.previously_rejected`, …); P85a's detectors emit
+ * the `MEDIA_DETECTORS` keys below with a `score` compared against the
+ * `moderation.thresholds` and `moderation.blur_thresholds` config rows. Closing
+ * the set would exclude the deterministic half.
  */
 export const ModerationSignalSchema = z
   .object({
@@ -239,10 +262,26 @@ export type ModerationSignal = z.infer<typeof ModerationSignalSchema>;
 export const ModerationVerdictSchema = z
   .object({
     status: MediaStatusSchema,
-    /** Which implementation decided — `rules-only` until P85 binds detectors. */
+    /** Which implementation decided — `rules-only`, `detectors` or `console`. */
     pipeline: z.string().min(1),
     decidedAt: IsoDateTimeSchema,
     signals: z.array(ModerationSignalSchema),
+    /**
+     * Whether the item is shown blurred (P85a's Private Detector).
+     *
+     * Optional because verdicts written before P85a exist in every database
+     * that has ever accepted an upload, and a required field would make each
+     * of them unparseable. Absent reads as `false`.
+     */
+    sensitive: z.boolean().optional(),
+    /**
+     * What the classifier saw — feature map §17's "food/dish classification".
+     *
+     * Kept beside the signals rather than on `media.label`, which is the
+     * *owner's* word for their own picture. A machine's guess and a person's
+     * caption are different claims and must not overwrite one another.
+     */
+    labels: z.array(MediaLabelSchema).max(16).optional(),
     /** Set when a human in the moderation console made the call. */
     decidedBy: IdSchema.optional(),
     note: z.string().max(2_000).optional(),
@@ -250,23 +289,179 @@ export const ModerationVerdictSchema = z
   .strict();
 export type ModerationVerdict = z.infer<typeof ModerationVerdictSchema>;
 
-/** Captions and labels are user-visible text; the bounds are what the column holds. */
-export const MEDIA_CAPTION_MAX_LENGTH = 500;
-export const MEDIA_LABEL_MAX_LENGTH = 60;
+/**
+ * The detectors `MED-1` names (feature map §17 row 4, §31 row 4) — P85a.
+ *
+ * Four are a model's judgement about what a picture shows; `stolen_photo` is
+ * not, and is here anyway because it reaches the same two thresholds by the
+ * same route. It is produced by an exact perceptual-hash match against an item
+ * a **different** account uploaded (`perceptual-hash.ts`), so its score is
+ * always 1 — a deterministic detector wearing a probabilistic interface, which
+ * is worth stating because a reader will otherwise look for the model behind it.
+ *
+ * Menu Vision is deliberately absent: `menu_vision` is a catalogued flag and
+ * feature key whose import is TASK-098's, and a key here would imply a decision
+ * this pipeline makes about a menu photograph. It makes none.
+ */
+export const MEDIA_DETECTORS = [
+  'nudity',
+  'weapon',
+  'qr_code',
+  'celebrity',
+  'stolen_photo',
+] as const;
+export const MediaDetectorSchema = z.enum(MEDIA_DETECTORS);
+export type MediaDetector = z.infer<typeof MediaDetectorSchema>;
 
 /**
- * A label as feature map §17's "labels/categories" column asks for.
+ * Confidence per detector, as both `moderation.thresholds` (hold for a human)
+ * and `moderation.blur_thresholds` (show blurred) are shaped.
  *
- * A key-shaped string rather than an enum: §17 puts the label vocabulary in the
- * Super Admin column and names no values, so inventing a closed list here would
- * ship a product decision. PRD §12 records the question; a later prompt can
- * bind this to a content catalogue without changing the wire shape.
+ * The key stays an open string rather than `MediaDetectorSchema` so that a row
+ * written for a detector a later task adds does not make the whole config value
+ * unparseable — the same reason `ModerationSignal.key` is open. Unknown keys are
+ * ignored by the rule below.
  */
-export const MediaLabelSchema = z
-  .string()
-  .min(1)
-  .max(MEDIA_LABEL_MAX_LENGTH)
-  .regex(/^[a-z0-9][a-z0-9_-]*$/u, 'Expected a lowercase label key');
+export const ModerationThresholdsSchema = z.record(z.string().min(1), z.number().min(0).max(1));
+export type ModerationThresholds = z.infer<typeof ModerationThresholdsSchema>;
+
+/**
+ * Whether **any** threshold is set.
+ *
+ * When none is, the model is not asked at all — P71's rule for Review Before
+ * Send, and a stronger statement than "the feature is off": a fresh deployment
+ * sends no photograph anywhere, which matters here because unlike every earlier
+ * `vision()` caller these are not the caller's own pictures.
+ */
+export function moderationThresholdsActive(
+  thresholds: ModerationThresholds,
+  blurThresholds: ModerationThresholds,
+): boolean {
+  return Object.values(thresholds).some(isSet) || Object.values(blurThresholds).some(isSet);
+}
+
+/** Zero is set, and acts on everything; only an absent number is "no rule". */
+function isSet(value: number | undefined): boolean {
+  return typeof value === 'number';
+}
+
+/** What the thresholds concluded about one item. */
+export interface MediaModerationOutcome {
+  /** Never `rejected`: nothing is decided by a machine until a person says so. */
+  readonly status: Extract<MediaStatus, 'approved' | 'pending'>;
+  readonly sensitive: boolean;
+  readonly signals: readonly ModerationSignal[];
+}
+
+/**
+ * The threshold rule. Pure, total and monotone in every score.
+ *
+ * Two acts, and rejection is not one of them. `thresholds` holds the item
+ * `pending` so a moderator looks at it; `blurThresholds` marks it `sensitive`
+ * so a viewer chooses before seeing it. **Nothing here ever rejects** — P70
+ * settled that posture for identity verification ("nothing is decided by a
+ * machine until an administrator says so") and a photograph is not a weaker
+ * case than a selfie. `rejected` stays the console's and the previously-
+ * rejected-bytes rule's.
+ *
+ * A score under both thresholds produces **no signal**. That is deliberate:
+ * `moderation_json` is shown to a moderator and quoted in an appeal, and
+ * recording that a model scored somebody's family photograph 0.02 for nudity
+ * would make a permanent record of a judgement nobody acted on. The row says
+ * what happened, not everything that was considered.
+ *
+ * The two acts are **independent**, so an item can be held without being
+ * blurred — which is what an operator who set `moderation.thresholds` and left
+ * `moderation.blur_thresholds` empty asked for. It is not a gap: a held item is
+ * `pending` and therefore invisible to everyone but its owner and the console,
+ * so the question only arises at the moment a moderator approves it, and that
+ * decision carries its own `sensitive`.
+ */
+export function mediaModerationOutcome(
+  scores: Readonly<Record<string, number>>,
+  thresholds: ModerationThresholds,
+  blurThresholds: ModerationThresholds,
+): MediaModerationOutcome {
+  const signals: ModerationSignal[] = [];
+  let hold = false;
+  let sensitive = false;
+
+  for (const detector of MEDIA_DETECTORS) {
+    const score = scores[detector];
+    if (typeof score !== 'number' || Number.isNaN(score)) continue;
+
+    const holdAt = thresholds[detector];
+    const blurAt = blurThresholds[detector];
+    const holds = typeof holdAt === 'number' && score >= holdAt;
+    const blurs = typeof blurAt === 'number' && score >= blurAt;
+    if (!holds && !blurs) continue;
+
+    hold ||= holds;
+    sensitive ||= blurs;
+    signals.push({
+      key: detector,
+      score,
+      detail: holds ? 'Held for review.' : 'Shown blurred until the viewer asks to see it.',
+    });
+  }
+
+  return { status: hold ? 'pending' : 'approved', sensitive, signals };
+}
+
+/**
+ * What the vision prompt is asked to answer: a score per detector and the
+ * labels it saw.
+ *
+ * Parsed **loosely**, for `ModelReviewAnswerSchema`'s reason — a model or a
+ * prompt revision that adds a field must not turn every upload into
+ * "unavailable". `scores` is a record rather than named fields so that a prompt
+ * answering only some detectors is valid; a detector with no score is simply
+ * not considered.
+ */
+export const MediaVisionAnswerSchema = z.looseObject({
+  scores: z.record(z.string().min(1), z.number().min(0).max(1)),
+  labels: z.array(z.string().max(MEDIA_LABEL_MAX_LENGTH)).max(16).optional(),
+});
+export type MediaVisionAnswer = z.infer<typeof MediaVisionAnswerSchema>;
+
+/**
+ * Read the model's text answer; `null` for anything that is not the shape.
+ *
+ * `null` is the caller's "unavailable", and unavailable must never mean
+ * "approved because the prose was unreadable" — the pipeline's own fail
+ * direction decides that, not this function.
+ */
+export function parseMediaVisionAnswer(text: string): MediaVisionAnswer | null {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  const result = MediaVisionAnswerSchema.safeParse(parsed);
+  return result.success ? result.data : null;
+}
+
+/**
+ * The labels worth keeping from an answer — §17's "food/dish classification".
+ *
+ * A label the model invented in prose ("a lovely plate of pasta") is dropped
+ * rather than stored: `MediaLabelSchema` is a key, and the vocabulary is the
+ * Super Admin's. Dropping is the P84a rule — anything a model names that was
+ * not offered reads exactly like something real.
+ */
+export function mediaLabelsFrom(answer: MediaVisionAnswer): readonly string[] {
+  const kept: string[] = [];
+  for (const label of answer.labels ?? []) {
+    const normalised = label.trim().toLowerCase().replaceAll(/\s+/gu, '_');
+    if (!MediaLabelSchema.safeParse(normalised).success) continue;
+    if (!kept.includes(normalised)) kept.push(normalised);
+  }
+  return kept;
+}
 
 /** One `media` row as any surface sees it. */
 export const MediaSchema = z
@@ -276,6 +471,18 @@ export const MediaSchema = z
     ownerId: IdSchema,
     kind: MediaKindSchema,
     status: MediaStatusSchema,
+    /**
+     * Whether a viewer is shown this blurred until they ask to see it — the
+     * Private Detector's outcome (`MED-1`; P85a).
+     *
+     * A column rather than something re-derived from `moderation_json` and the
+     * live thresholds, because re-deriving would silently blur and unblur
+     * everything already uploaded each time an operator moves a number. The
+     * decision is made once, when the item is moderated, and stored — the same
+     * rule as a cost share's fixed terms (P76) and a match's first-move rule
+     * (P67).
+     */
+    sensitive: z.boolean(),
     variants: MediaVariantsSchema,
     caption: z.string().max(MEDIA_CAPTION_MAX_LENGTH).nullable(),
     label: MediaLabelSchema.nullable(),
@@ -408,6 +615,15 @@ export type MediaReport = z.infer<typeof MediaReportSchema>;
 export const MediaDecisionSchema = z
   .object({
     status: z.enum(['approved', 'rejected']),
+    /**
+     * Set or clear the blur (P85a).
+     *
+     * Separate from `status` because they are separate judgements: "this is
+     * allowed here" and "somebody should choose before seeing it" have four
+     * combinations and a moderator needs three of them. Omitted leaves whatever
+     * the detectors concluded, so approving an item does not quietly unblur it.
+     */
+    sensitive: z.boolean().optional(),
     note: z.string().max(2_000).optional(),
   })
   .strict()

@@ -41,6 +41,10 @@ export interface NewMedia {
   readonly ownerId: string;
   readonly kind: MediaKind;
   readonly status: MediaStatus;
+  /** P85a: the Private Detector's outcome, decided once and stored. */
+  readonly sensitive: boolean;
+  /** P85a: the dHash, images only. */
+  readonly perceptualHash: string | null;
   readonly variants: MediaVariants;
   readonly caption: string | null;
   readonly label: string | null;
@@ -239,10 +243,40 @@ export class MediaStore {
     mediaId: string,
     status: MediaStatus,
     moderation: ModerationVerdict,
+    sensitive?: boolean,
     manager?: EntityManager,
   ): Promise<void> {
     const repository = manager ? manager.getRepository(MediaRow) : this.media;
-    await repository.update({ id: mediaId }, { status, moderation });
+    await repository.update(
+      { id: mediaId },
+      { status, moderation, ...(sensitive === undefined ? {} : { sensitive }) },
+    );
+  }
+
+  /**
+   * `stolen_photo` — the same picture under a different owner (P85a).
+   *
+   * Equality on the indexed `perceptual_hash`, excluding rejected rows and the
+   * asking owner's own items. See `PerceptualMatchLookup` for why the answer is
+   * a boolean rather than the row that matched.
+   */
+  async hasForeignMatch(
+    perceptualHash: string,
+    ownerType: string,
+    ownerId: string,
+  ): Promise<boolean> {
+    const found = await this.media
+      .createQueryBuilder('media')
+      .select('1')
+      .where('media.perceptual_hash = :perceptualHash', { perceptualHash })
+      .andWhere('media.status <> :rejected', { rejected: 'rejected' })
+      .andWhere('NOT (media.owner_type = :ownerType AND media.owner_id = :ownerId)', {
+        ownerType,
+        ownerId,
+      })
+      .limit(1)
+      .getRawOne<{ readonly '1': number }>();
+    return found !== undefined && found !== null;
   }
 
   async markPublished(mediaId: string, published: boolean): Promise<void> {
@@ -255,6 +289,8 @@ export class MediaStore {
       readonly variants: MediaVariants;
       readonly status: MediaStatus;
       readonly moderation: ModerationVerdict;
+      /** P85a: decided against the poster frame, once there is one. */
+      readonly sensitive: boolean;
       /** `null` for a voice note, which has no pixels. */
       readonly width: number | null;
       readonly height: number | null;

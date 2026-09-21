@@ -9,9 +9,9 @@ Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, 
 ## Status
 
 **P17 opened this module with the media pipeline (`MED-1`); P22 added collections
-(`COL-1`) and reviews (`REV-1`).** Three of PDD §4's four areas. `QA-*` is P83's,
-`REV-2`'s recommendation and the AI detectors `MED-1`'s second sentence names are
-P85's, and `COL-2`'s gift registry is P76's.
+(`COL-1`) and reviews (`REV-1`); P85a bound the detectors `MED-1`'s second
+sentence names.** Three of PDD §4's four areas. `QA-*` is P83's, `REV-2`'s
+recommendation is P85c's, and `COL-2`'s gift registry is P76's.
 
 ## What this module exports, and nothing else
 
@@ -130,9 +130,17 @@ rows enforced in the service. (`/admin/media` carries `@AdminOnly()` **and**
 `@RequiresPermission('permission.content.moderate')`, which
 `test/admin-routes.e2e.test.ts` sweeps for.)
 
-**No detector vocabulary.** `ModerationSignal.key` is an open string and
-`MODERATION_PIPELINE` is a token. P85 rebinds it; naming its signals now would be
-inventing a requirement.
+**The detector vocabulary is `MEDIA_DETECTORS`, and `ModerationSignal.key` is
+still an open string** — because the deterministic rules emit keys of their own
+(`hash.previously_rejected`, `policy.review_required`) and closing the set would
+exclude them. `MODERATION_PIPELINE` is bound to `MediaDetectorPass` since P85a,
+which **composes** `RulesOnlyModerationPass` rather than replacing it.
+
+**Two acts, and rejection is not one of them.** `moderation.thresholds` holds an
+item `pending`; `moderation.blur_thresholds` marks it `sensitive`. Nothing in the
+pipeline ever rejects — that is P70's posture, and a property test in
+`@jeiger/contracts` asserts it for every input. `rejected` stays the console's and
+the previously-rejected-bytes rule's. ADR-099 carries the rest.
 
 **No label vocabulary, no ranking weights.** Feature map §17 assigns both to the
 Super Admin and names no value. PRD §12 questions 44–47 record them, and each
@@ -266,10 +274,10 @@ that is too narrow.
 | Ingest             | `media.service.ts`, `media-file.ts`, `image-pipeline.ts`, `storage-keys.ts`                                                                          |
 | Storage & delivery | `publication.service.ts`                                                                                                                             |
 | Read surface       | `gallery.service.ts`, `gallery.controller.ts`                                                                                                        |
-| Moderation         | `moderation/moderation.tokens.ts`, `moderation/rules-only.pass.ts`                                                                                   |
+| Moderation         | `moderation/moderation.tokens.ts`, `moderation/rules-only.pass.ts`, `moderation/media-detector.pass.ts`, `moderation/perceptual-match.port.ts`       |
 | Ownership          | `owners/media-owner.registry.ts`, `owners/profile-owner.contributor.ts`                                                                              |
 | Video              | `transcode/` (`ffmpeg.ts`, `video.probe.ts`, `video.transcoder.ts`, `transcode.service.ts`, `media.processor.ts`)                                    |
-| Data               | `media.store.ts`, `entities/`, `src/migrations/1789001000000-CreateMediaTables.ts`                                                                   |
+| Data               | `media.store.ts`, `entities/`, `src/migrations/1789001000000-CreateMediaTables.ts`, `src/migrations/1789006700000-MediaDetectors.ts`                 |
 | Rights & events    | `media-data-rights.contributor.ts`, `media.events.ts`                                                                                                |
 | HTTP               | `media.controller.ts`, `admin-media.controller.ts`, `dto/media.dto.ts`                                                                               |
 | The seam           | `subjects/content-subject.registry.ts`                                                                                                               |

@@ -48,6 +48,8 @@ const subject = (overrides: Partial<ModerationSubject> = {}): ModerationSubject 
   durationSeconds: null,
   mime: 'image/png',
   readOriginal: async () => Buffer.alloc(0),
+  readVariant: async () => null,
+  perceptualHash: null,
   ...overrides,
 });
 
@@ -116,6 +118,8 @@ function row(overrides: Partial<MediaRow> = {}): MediaRow {
     ownerId: USER,
     kind: 'image',
     status: 'pending',
+    sensitive: false,
+    perceptualHash: null,
     variants: {
       thumb: {
         name: 'thumb',
@@ -215,6 +219,65 @@ describe('a moderator’s decision', () => {
     expect(updated.published).toBe(true);
     expect(h.storage.keysIn('public')).toEqual([item.variants.thumb!.key]);
     expect(h.bus.published.at(-1)?.name).toBe('media.updated');
+  });
+
+  /*
+   * P85a · `MED-1`. The blur has to be a property of the platform rather than a
+   * request to the browser: a CDN URL is stable, unsigned and shareable, so an
+   * item the Private Detector blurred must not be on the CDN at all.
+   */
+  it('does not publish an approved item the detectors marked sensitive', async () => {
+    const h = harness(new AlwaysApprove());
+    const item = row({ sensitive: true });
+    h.store.rows.push(item);
+    await h.storage.putObject('private', item.variants.thumb!.key, Buffer.from('b'), 'image/webp');
+
+    const updated = await h.service.decide(item.id, 'approved', MODERATOR, undefined);
+
+    expect(updated.status).toBe('approved');
+    expect(updated.sensitive).toBe(true);
+    expect(updated.published).toBe(false);
+    expect(h.storage.keysIn('public')).toEqual([]);
+  });
+
+  it('takes a published item off the CDN when a moderator marks it sensitive', async () => {
+    const h = harness(new AlwaysApprove());
+    const item = row({ status: 'approved', published: true });
+    h.store.rows.push(item);
+    await h.storage.putObject('private', item.variants.thumb!.key, Buffer.from('b'), 'image/webp');
+    await h.storage.putObject('public', item.variants.thumb!.key, Buffer.from('b'), 'image/webp');
+
+    const updated = await h.service.decide(item.id, 'approved', MODERATOR, undefined, true);
+
+    expect(updated.sensitive).toBe(true);
+    expect(updated.published).toBe(false);
+    expect(h.storage.keysIn('public')).toEqual([]);
+  });
+
+  it('keeps the detectors’ blur when a moderator approves without saying otherwise', async () => {
+    // Approving an item and deciding everybody may see it unasked are separate
+    // judgements, so an approval must not quietly clear a blur.
+    const h = harness(new AlwaysApprove());
+    const item = row({ sensitive: true });
+    h.store.rows.push(item);
+    await h.storage.putObject('private', item.variants.thumb!.key, Buffer.from('b'), 'image/webp');
+
+    expect((await h.service.decide(item.id, 'approved', MODERATOR, undefined)).sensitive).toBe(
+      true,
+    );
+  });
+
+  it('publishes once a moderator clears the blur', async () => {
+    const h = harness(new AlwaysApprove());
+    const item = row({ sensitive: true });
+    h.store.rows.push(item);
+    await h.storage.putObject('private', item.variants.thumb!.key, Buffer.from('b'), 'image/webp');
+
+    const updated = await h.service.decide(item.id, 'approved', MODERATOR, undefined, false);
+
+    expect(updated.sensitive).toBe(false);
+    expect(updated.published).toBe(true);
+    expect(h.storage.keysIn('public')).toEqual([item.variants.thumb!.key]);
   });
 
   it('takes a rejected item off the CDN again', async () => {

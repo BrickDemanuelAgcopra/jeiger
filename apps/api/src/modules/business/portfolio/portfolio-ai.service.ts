@@ -15,9 +15,14 @@
  * honest state of a row §25 describes in two words and no document specifies
  * (PRD §12 q549).
  *
- * **Captions and titles go, photos do not.** `AI_ENGINE` has no vision method
- * (P85 adds detectors), so the model is shown the text a business wrote about
- * its own work and nothing else.
+ * **Captions and titles go, photos do not.** This was written when `AI_ENGINE`
+ * had no vision method; it has had one since P84c, and two callers since P85a,
+ * so the omission is now a **decision** rather than a limit. It stands: this
+ * service proposes an *order* for albums, which is a judgement about how a
+ * business presents its work rather than about what is in the pictures, and
+ * sending every photograph in a portfolio would be a per-image vendor bill
+ * nobody has asked for. The model is shown the text a business wrote about its
+ * own work and nothing else.
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';

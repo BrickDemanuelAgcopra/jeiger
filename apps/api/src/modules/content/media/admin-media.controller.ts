@@ -137,6 +137,7 @@ export class AdminMediaController {
         parsed.data.status,
         principal.id,
         parsed.data.note,
+        parsed.data.sensitive,
       );
 
       await this.audit.record({
@@ -147,8 +148,18 @@ export class AdminMediaController {
             : MEDIA_AUDIT_ACTIONS.reject,
         entityType: MEDIA_AUDIT_ENTITY_TYPE,
         entityId: params.id,
-        before: { status: before.status, published: before.published },
-        after: { status: row.status, published: row.published, note: parsed.data.note ?? null },
+        // P85a: the blur is part of the decision, so it is part of the receipt.
+        before: {
+          status: before.status,
+          published: before.published,
+          sensitive: before.sensitive,
+        },
+        after: {
+          status: row.status,
+          published: row.published,
+          sensitive: row.sensitive,
+          note: parsed.data.note ?? null,
+        },
       });
 
       return await this.gallery.view(row);

@@ -48,7 +48,7 @@ import { ADMIN_REASON_MIN_LENGTH } from './admin-users.js';
 import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
-import { MEDIA_OWNER_TYPES } from './media.js';
+import { MEDIA_OWNER_TYPES, ModerationThresholdsSchema } from './media.js';
 import { MessageReviewRulesSchema } from './chat-safety.js';
 import { GifProviderSchema, GifRatingSchema } from './messaging.js';
 import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js';
@@ -3027,12 +3027,74 @@ const aiRuntimeKeys = [
 const moderationAndWeightKeys = [
   define({
     key: 'moderation.thresholds',
-    schema: z.record(z.string().min(1), z.number().min(0).max(1)),
-    // No default: a detector threshold is a safety decision, and P85 owns the
-    // detectors it would key on.
+    schema: ModerationThresholdsSchema,
+    /*
+     * No default: a detector threshold is a safety decision, and P85a's
+     * detectors are what it keys on (`MEDIA_DETECTORS`).
+     *
+     * P85a gave the key its first reader and left its shape alone. Widening it
+     * into a banded object would have been the tidier design, but the key has
+     * been editable on AI ▸ Safety Models since P84d, so a long-lived
+     * deployment may already hold a row written as a flat map — and P75's
+     * lesson is that every test database is fresh, so only staging would ever
+     * have shown the break. The second band is a second key instead.
+     */
     scope: 'global',
     source: 'Feature map §38 ("moderation thresholds"); PRD TS-3, MED-1 — no documented value',
-    description: 'Confidence at or above which each moderation detector acts, keyed by detector.',
+    description:
+      'Confidence at or above which each moderation detector holds an item for a human, keyed by detector. Nothing is ever auto-rejected.',
+  }),
+  define({
+    key: 'moderation.blur_thresholds',
+    schema: ModerationThresholdsSchema,
+    /*
+     * No default, for `moderation.thresholds`' reason and one more: this is the
+     * Private Detector, and the number at which a platform starts hiding
+     * people's photographs from each other is exactly the kind of decision
+     * CLAUDE.md forbids shipping as code.
+     *
+     * Independent of `moderation.thresholds` rather than derived from it,
+     * because the two answer different questions — "should somebody look at
+     * this?" and "should a viewer choose before seeing it?" — and a deployment
+     * may reasonably want either without the other.
+     */
+    scope: 'global',
+    source:
+      'Feature map §17 row 4 ("Private Detector (nudity blur w/ view-anyway/delete/block/report)"), §31 row 4; PRD MED-1, TS-3 — no documented value',
+    description:
+      'Confidence at or above which each detector marks an item sensitive, so it is shown blurred until the viewer asks to see it.',
+  }),
+  define({
+    key: 'moderation.media_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'moderation.media_vision',
+    scope: 'global',
+    source: 'Feature map §17 row 4, §33 ("Vision/OCR models, thresholds") — P85a, ADR-099',
+    description:
+      'The `ai_prompts` vision key the media detectors run. Ships **unregistered**, so no model is asked until somebody writes the prompt in AI ▸ Models/Prompts. It must answer `{"scores": {"<detector>": 0..1}, "labels": [...]}`.',
+  }),
+  define({
+    key: 'moderation.media_timeout_ms',
+    schema: z.int().min(250).max(30_000),
+    default: 5_000,
+    scope: 'global',
+    source: 'ADR-099 working default — P85a',
+    description:
+      'How long an upload waits for the detectors before the item is held pending instead. Somebody is watching a progress bar, so this is far below `ai.timeout_ms`.',
+  }),
+  define({
+    key: 'moderation.media_vision_image',
+    schema: z
+      .object({
+        maxWidth: z.int().min(64).max(4_096),
+        maxBytes: z.int().min(10_000).max(20_000_000),
+      })
+      .strict(),
+    default: { maxWidth: 1_024, maxBytes: 4_000_000 },
+    scope: 'global',
+    source: 'ADR-098 (`profile.photo_insights_*` precedent), ADR-099 — P85a working defaults',
+    description:
+      'Which derived variant the detectors are shown. A vision call is billed per pixel, and the original is never sent — it still carries the EXIF the pipeline strips on re-encode.',
   }),
   define({
     key: 'moderation.media_review_required',

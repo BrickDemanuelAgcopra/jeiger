@@ -27,7 +27,7 @@
  * `rejected` is left alone — a redelivery must not undo a moderator's decision.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -191,12 +191,35 @@ export class TranscodeService {
       readOriginal: async () => {
         throw new Error('The moderation pipeline may not re-read a video original in-process.');
       },
+      /*
+       * P85a: a video is moderated on its **poster frame**.
+       *
+       * That is a real limit and it is stated rather than implied — one frame
+       * is looked at, not the timeline, so a clip that is innocuous a second in
+       * and not later passes. Frame sampling is a transcode-shaped problem
+       * (PRD §12), and the alternative available today was sending a detector
+       * nothing at all.
+       *
+       * `maxWidth` is ignored because there is exactly one poster; it is
+       * already a re-encoded WebP well inside any sane ceiling, and the caller
+       * checks its size against `maxBytes` regardless.
+       */
+      readVariant: async () => ({
+        data: await readFile(posterPath),
+        mimeType: 'image/webp',
+        width: result.poster.width,
+        height: result.poster.height,
+      }),
+      // Images only: a poster frame is a picture *of* a video, and matching it
+      // against somebody's photograph would be a different claim.
+      perceptualHash: null,
     });
 
     await this.store.applyTranscode(row.id, {
       variants,
       status: verdict.status,
       moderation: verdict,
+      sensitive: verdict.sensitive ?? false,
       width: result.mp4.width,
       height: result.mp4.height,
       durationSeconds: Math.round(facts.durationSeconds),
@@ -204,6 +227,7 @@ export class TranscodeService {
 
     if (
       verdict.status === 'approved' &&
+      verdict.sensitive !== true &&
       (await this.publication.isPublicOwnerType(row.ownerType))
     ) {
       await this.media.publishRow({ ...row, variants });
@@ -269,18 +293,24 @@ export class TranscodeService {
       readOriginal: async () => {
         throw new Error('The moderation pipeline may not re-read an audio original in-process.');
       },
+      // A voice note has no pixels. `null` is what every detector reads as
+      // "there is no picture here", which is exactly true.
+      readVariant: async () => null,
+      perceptualHash: null,
     });
 
     await this.store.applyTranscode(row.id, {
       variants,
       status: verdict.status,
       moderation: verdict,
+      sensitive: verdict.sensitive ?? false,
       width: null,
       height: null,
       durationSeconds: Math.max(1, Math.round(facts.durationSeconds)),
     });
     if (
       verdict.status === 'approved' &&
+      verdict.sensitive !== true &&
       (await this.publication.isPublicOwnerType(row.ownerType))
     ) {
       await this.media.publishRow({ ...row, variants });

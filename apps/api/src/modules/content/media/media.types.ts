@@ -128,22 +128,60 @@ export interface ModerationSubject {
   readonly durationSeconds: number | null;
   /** The sniffed type, so a pipeline can reason about the container. */
   readonly mime: string;
-  /** Reads the private original. P85's detectors need the pixels; P17 does not. */
+  /**
+   * Reads the private original.
+   *
+   * **A detector must not send this to a vendor.** The original is the file as
+   * it was uploaded, which means it still carries the EXIF the pipeline strips
+   * on re-encode — on a profile photograph that can be the GPS fix of
+   * somebody's home. ADR-098 settled the rule for `MEDIA_PIXELS` and it holds
+   * here: what leaves the building is a derived variant. Use `readVariant`.
+   *
+   * It remains for the deterministic half, which hashes bytes rather than
+   * showing them to anybody, and it **throws** on the video and audio paths
+   * where the original is no longer on disk.
+   */
   readonly readOriginal: () => Promise<Buffer>;
+  /**
+   * The widest derived variant at or below `maxWidth`, re-encoded and stripped
+   * — what a detector is allowed to send (P85a).
+   *
+   * `null` where there is nothing to show: audio, or an item whose variants
+   * could not be produced. For a video this is the **poster frame**, which is
+   * an honest limit worth stating — one frame is moderated, not the timeline.
+   */
+  readonly readVariant: (maxWidth: number) => Promise<ModerationPixels | null>;
+  /**
+   * The dHash of this item, for the `stolen_photo` signal; `null` for anything
+   * with no pixels.
+   */
+  readonly perceptualHash: string | null;
+}
+
+/** One derived image a detector may be shown. `AiVisionImage` plus its size. */
+export interface ModerationPixels {
+  readonly data: Buffer;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface ModerationOutcome {
   readonly status: MediaStatus;
   readonly signals: readonly ModerationSignal[];
+  /** P85a: whether the item is shown blurred. Absent reads as `false`. */
+  readonly sensitive?: boolean;
+  /** P85a: what the classifier saw — §17's "food/dish classification". */
+  readonly labels?: readonly string[];
 }
 
 /**
- * The seam P85 fills with AI detectors (`MED-1`: Private Detector, weapon, QR
- * and celebrity detection, food classification).
+ * The pipeline (`MED-1`).
  *
- * One method, because a pipeline is one decision. Bound to
- * `RulesOnlyModerationPass` until P85 rebinds the `MODERATION_PIPELINE` token,
- * which is the whole reason it is a token rather than a class.
+ * One method, because a pipeline is one decision. P85a rebound the
+ * `MODERATION_PIPELINE` token to `MediaDetectorPass`, which is the whole reason
+ * it was a token rather than a class; `RulesOnlyModerationPass` is now that
+ * pass's first stage rather than the binding.
  */
 export interface ModerationPipeline {
   /** Names the implementation, and is written into `moderation_json.pipeline`. */
