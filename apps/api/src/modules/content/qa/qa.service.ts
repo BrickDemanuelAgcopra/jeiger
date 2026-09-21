@@ -139,7 +139,7 @@ export class QaService {
      * Trust & Safety, and a composition root without `TrustModule` should
      * refuse to file rather than refuse to start.
      */
-    @Optional() @Inject(TRUST_REPORTS) private readonly reports: TrustReportsPort | null,
+    @Optional() @Inject(TRUST_REPORTS) private readonly reports: TrustReportsPort | null = null,
   ) {}
 
   /* ------------------------------------------------------------- the subject */

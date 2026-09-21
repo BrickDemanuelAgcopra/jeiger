@@ -73,7 +73,7 @@ export class QaPresenter {
      * never presents a question, so an absent lookup is simply "no display
      * names" rather than a composition root that will not start.
      */
-    @Optional() @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup | null,
+    @Optional() @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup | null = null,
   ) {}
 
   async present(

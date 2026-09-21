@@ -42,7 +42,7 @@ export class BusinessFollowTargetContributor implements OnModuleInit {
   constructor(
     @Optional()
     @Inject(FollowTargetRegistry)
-    private readonly registry: FollowTargetRegistry | null,
+    private readonly registry: FollowTargetRegistry | null = null,
     private readonly businesses: BusinessStore,
   ) {}
 

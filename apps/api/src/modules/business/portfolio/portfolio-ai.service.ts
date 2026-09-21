@@ -42,7 +42,7 @@ export class PortfolioAiService {
   constructor(
     private readonly config: ConfigStore,
     // The indexer has no `AiModule` and organises nothing.
-    @Optional() @Inject(AI_ENGINE) private readonly ai: AiEnginePort | null,
+    @Optional() @Inject(AI_ENGINE) private readonly ai: AiEnginePort | null = null,
   ) {}
 
   /**

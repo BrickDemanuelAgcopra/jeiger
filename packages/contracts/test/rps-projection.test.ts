@@ -243,6 +243,79 @@ describe('toViewState — the live phases', () => {
   });
 });
 
+describe('toViewState — the trash-talk line (AI-1, P84c)', () => {
+  const LINE = 'Rock again. Bold.';
+
+  it('is absent on every cycle that has none, which is the shipped state', () => {
+    const view = project('challenger', { announced: CYCLE_1 });
+    expect(view.lastCycleResult?.banter).toBeUndefined();
+    expect('banter' in (view.lastCycleResult ?? {})).toBe(false);
+  });
+
+  it('rides the announced cycle when the message already carried one', () => {
+    const view = project('challenger', { announced: { ...CYCLE_1, banter: LINE } });
+    expect(view.lastCycleResult?.banter).toBe(LINE);
+  });
+
+  it('is taken from the record when the announcement went out before it was written', () => {
+    // ADR-098: the line is written by a job *after* the decision committed, so
+    // the `cycle_resolved` message very often has none and the room fills one
+    // into its synced `cycles` a moment later. Reading only the message would
+    // mean the line never reached a reader at all.
+    const view = project('challenger', {
+      announced: CYCLE_1,
+      snapshot: snapshot({ cycles: [{ ...CYCLE_1, banter: LINE }] }),
+    });
+    expect(view.lastCycleResult?.banter).toBe(LINE);
+  });
+
+  it('never lets the record overwrite a line the announcement already carried', () => {
+    const view = project('challenger', {
+      announced: { ...CYCLE_1, banter: LINE },
+      snapshot: snapshot({ cycles: [{ ...CYCLE_1, banter: 'a different line' }] }),
+    });
+    expect(view.lastCycleResult?.banter).toBe(LINE);
+  });
+
+  it('matches the announced cycle by number, never by position', () => {
+    const view = project('challenger', {
+      announced: { ...CYCLE_1, cycleNo: 2 },
+      snapshot: snapshot({
+        cycles: [
+          { ...CYCLE_1, banter: 'about cycle one' },
+          { ...CYCLE_1, cycleNo: 2, banter: LINE },
+        ],
+      }),
+    });
+    expect(view.lastCycleResult?.banter).toBe(LINE);
+  });
+
+  it('is both seats’ line, because nobody composed it', () => {
+    const announced = { ...CYCLE_1, banter: LINE };
+    expect(project('challenger', { announced }).lastCycleResult?.banter).toBe(LINE);
+    expect(project('challengee', { announced }).lastCycleResult?.banter).toBe(LINE);
+  });
+
+  it('reaches the match sheet through the record, and stays on every history row', () => {
+    const finished = snapshot({
+      gameState: 'Finished',
+      phase: 'resolved',
+      cycleNo: 2,
+      opensAt: null,
+      closesAt: null,
+      challengerScore: 2,
+      winner: 'challenger',
+      cycles: [CYCLE_1, { ...CYCLE_1, cycleNo: 2, banter: LINE }],
+    });
+    const view = project('challenger', { snapshot: finished, game: game({ state: 'Finished' }) });
+    expect(view.lastCycleResult?.banter).toBe(LINE);
+    // The record keeps it; whether a chip or a history page says it out loud is
+    // the surface's call, and PRD §12 q595 says it does not.
+    expect(view.cycles?.[0]?.banter).toBeUndefined();
+    expect(view.cycles?.[1]?.banter).toBe(LINE);
+  });
+});
+
 describe('toViewState — the end of a match (RPS-5)', () => {
   it('Finished: the outcome is the room’s winner against my seat, the percentages the contract’s', () => {
     const finished = snapshot({

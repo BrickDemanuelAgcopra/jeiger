@@ -228,7 +228,28 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.recurring': { kind: 'boolean', audience: ['organizer'] },
   'event.ticketing': { kind: 'boolean', audience: ['organizer'] },
   'group.dues': { kind: 'boolean', audience: ['organizer'] },
-  'event.ai_generate': { kind: 'quota', audience: ['organizer'] },
+  /*
+   * P84e. `consumer` was missing, and it is `venue.book`'s bug above, second
+   * sighting — a route unreachable by construction rather than by a decision
+   * anybody made.
+   *
+   * §33's row says the Consumer column **uses** AI event generation, §11 lists
+   * "AI generation" among what a consumer creates with, and `apps/web`'s event
+   * form has drawn the description button behind `can('event.ai_generate')`
+   * since P52. But `EntitlementMatrixService` resolves a principal's plans by
+   * their `userType`, an organizer plan can only carry organizer-audience
+   * keys — and `PLAN_CATALOGUE` seeds **no organizer default plan** at all. So
+   * with `organizer` alone, every account that creates an event on the
+   * consumer site (`event.create.date` is consumer-only; `event.create.meetup`
+   * is both) was denied at `can()`'s `plan` step, for ever, whatever an
+   * administrator put in the matrix.
+   *
+   * Live since P84a wired the route and invisible until this task drove it in
+   * a browser: the form simply drew no button, which is what it is supposed to
+   * do when the capability is denied. `POST /events/:id/ai-plan` reuses the
+   * same key (PRD §12 q543's reasoning) and was unreachable with it.
+   */
+  'event.ai_generate': { kind: 'quota', audience: ['consumer', 'organizer'] },
   'registration.forms': { kind: 'boolean', audience: ['organizer'] },
   'network.create': { kind: 'boolean', audience: ['business', 'organizer'] },
 

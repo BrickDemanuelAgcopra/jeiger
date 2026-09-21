@@ -63,7 +63,7 @@ export class BusinessPostPromotionService {
     // Absent in the indexer, which has no `SocialModule` and promotes nothing.
     @Optional()
     @Inject(FOLLOWER_AUDIENCE)
-    private readonly followers: FollowerAudiencePort | null,
+    private readonly followers: FollowerAudiencePort | null = null,
   ) {}
 
   /**

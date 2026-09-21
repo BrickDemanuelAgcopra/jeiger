@@ -98,6 +98,28 @@ export default async function ThreadPage({
         description={t('subtitle')}
       />
 
+      {/*
+        `AI-1`/P84b's lead summary, above the thread it summarises (feature
+        map §33). It is the one thing on this page written *for* the reader
+        rather than by somebody — a précis of the request, for the person
+        deciding whether to quote — so it says so and sits before the messages
+        rather than among them.
+
+        `null` is every thread that is not a service lead, every deployment
+        with `ai_lead_summaries` or `ai.enabled` off, and every lead whose
+        model call refused; the API collapses all of them, because the reader
+        can act on none of them. A thread with none renders no panel at all,
+        rather than an empty one.
+      */}
+      {header.ok && header.data.aiSummary !== null ? (
+        <Panel title={t('aiSummary.title')}>
+          <p className="text-sm whitespace-pre-line" data-testid="lead-ai-summary">
+            {header.data.aiSummary}
+          </p>
+          <p className="type-caption mt-2 text-foreground-subtle">{t('aiSummary.body')}</p>
+        </Panel>
+      ) : null}
+
       {subjectType === BUSINESS_THREAD_SUBJECT_TYPES.venueBooking && subjectId !== null ? (
         <VenueRequestPanel businessId={businessId} bookingId={subjectId} mayDecide={mayDecide} />
       ) : null}

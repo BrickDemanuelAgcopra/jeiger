@@ -67,6 +67,9 @@ function listing(overrides: Partial<ApiBusiness> = {}): ApiBusiness {
     badges: [],
     openState: null,
     timezone: null,
+    // `AI-1`/P84b. `null` on every listing until an operator turns
+    // `ai_business_digest` on and a nightly job has run.
+    digest: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,

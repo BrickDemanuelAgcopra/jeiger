@@ -21,6 +21,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
+import { BusinessAiDigest } from '@/components/business/ai-digest';
 import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
 import { business, gallery, products } from '@/lib/server/business';
@@ -191,6 +192,16 @@ export default async function BusinessOverviewPage({
                   one here. */}
               <p className="whitespace-pre-line text-sm">{listing.description}</p>
             </section>
+          )}
+
+          {/*
+            `AI-1`/P84b's digest — beside the listing's own words and never
+            instead of them (feature map §33). `null` on every listing until an
+            operator turns `ai_business_digest` on, and `null` again the moment
+            they turn AI off, because the API resolves both to the same nothing.
+          */}
+          {listing.digest === null ? null : (
+            <BusinessAiDigest digest={listing.digest} reviewsHref={`${path}/reviews`} />
           )}
 
           {listing.specialties.length === 0 ? null : (

@@ -33,14 +33,27 @@ import 'server-only';
  * means nothing. The screen therefore offers four buttons and not five.
  */
 
-import type { Conversation, InboxSubjectFilter, Message } from '@jeiger/contracts';
+import { ConversationSchema, type InboxSubjectFilter, type Message } from '@jeiger/contracts';
+import { z } from 'zod';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
-export interface InboxPage {
-  readonly items: readonly Conversation[];
-  readonly total: number;
-}
+export type { Conversation } from '@jeiger/contracts';
+
+/**
+ * `.loose()`, because this console reads one narrow half of the wire.
+ *
+ * `ConversationSchema` is strict where it is defined — that is the wire's
+ * definition and a client that smuggled a field should be refused. Here it is a
+ * *reader*, and a field the API adds tomorrow must not turn this screen into
+ * "unavailable". What the parse is for is the other direction: a field that
+ * stops arriving, or arrives as the wrong thing, which is how `aiSummary` went
+ * three tasks without anybody noticing it was missing from the type.
+ */
+const ThreadSchema = ConversationSchema.loose();
+const InboxPageSchema = z.object({ items: z.array(ThreadSchema), total: z.int().min(0) }).loose();
+
+export type InboxPage = z.infer<typeof InboxPageSchema>;
 
 export async function inbox(
   businessId: string,
@@ -60,15 +73,16 @@ export async function inbox(
     limit: filter.limit ?? 30,
     offset: filter.offset ?? 0,
   });
-  return readApi<InboxPage>(`/businesses/${encodeURIComponent(businessId)}/inbox${query}`);
+  return readApi(`/businesses/${encodeURIComponent(businessId)}/inbox${query}`, InboxPageSchema);
 }
 
 export async function thread(
   businessId: string,
   conversationId: string,
-): Promise<ReadResult<Conversation>> {
-  return readApi<Conversation>(
+): Promise<ReadResult<z.infer<typeof ThreadSchema>>> {
+  return readApi(
     `/businesses/${encodeURIComponent(businessId)}/inbox/${encodeURIComponent(conversationId)}`,
+    ThreadSchema,
   );
 }
 

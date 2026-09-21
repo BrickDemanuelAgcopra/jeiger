@@ -61,6 +61,8 @@ export function toBusinessSummary(
   result: SearchResultView,
   options: ResultCardOptions,
 ): BusinessSummary {
+  const offerings = result.business?.popularOfferings ?? [];
+
   return {
     id: result.id,
     name: result.name,
@@ -83,14 +85,19 @@ export function toBusinessSummary(
     ...(openState(result, options) === undefined ? {} : { openState: openState(result, options)! }),
     ...(result.sponsored ? { sponsored: true } : {}),
     ...(result.badges.length === 0 ? {} : { badges: result.badges }),
-    // `BIZ-6`'s "AI snippet", which is OpenSearch's highlighted fragments until
-    // P84 replaces the contents of the field. Joined with an ellipsis because
-    // the fragments are not contiguous text.
+    // `BIZ-6`'s "AI snippet". P84b replaced the *contents* of this field with
+    // the listing's generated summary wherever there is one (PRD §12 q589), so
+    // what arrives is either one summary or the matched fragments — and the
+    // ellipsis joins the fragments, which are not contiguous text. A single
+    // element joins to itself, so the summary comes through whole.
     ...(result.snippet.length === 0
       ? result.description === null
         ? {}
         : { snippet: result.description }
       : { snippet: result.snippet.join(' … ') }),
+    // §9's "popular offerings" — empty for every listing with no digest, and
+    // the `business` block is absent for the four non-business types.
+    ...(offerings.length === 0 ? {} : { popularOfferings: offerings }),
   };
 }
 

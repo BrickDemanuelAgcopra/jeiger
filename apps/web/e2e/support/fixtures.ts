@@ -399,10 +399,25 @@ export async function makeVenue(
     await client.end();
   }
 
+  reindexBusinesses();
+}
+
+/**
+ * The operator's own rebuild of `business_index`.
+ *
+ * A row inserted by SQL emits no `business.updated` for the CDC consumer, so
+ * anything a spec seeds that way is invisible to search until this runs. It is
+ * `pnpm --filter api search:reindex business`, the same `ReindexService` the
+ * indexer runs, and it needs `pnpm --filter api build` to have happened.
+ *
+ * Factored out of `makeVenue` by P84e, which needs a listing in the index
+ * without making it a venue.
+ */
+export function reindexBusinesses(): void {
   execFileSync(process.execPath, ['--env-file-if-exists=.env', REINDEX_SCRIPT, 'business'], {
     cwd: API_DIR,
     stdio: 'pipe',
-    timeout: 120_000,
+    timeout: 180_000,
   });
 }
 
@@ -1394,6 +1409,191 @@ export async function costShareOf(eventId: string): Promise<{
         pct: row.share_pct === null ? null : Number(row.share_pct),
       })),
     };
+  } finally {
+    await client.end();
+  }
+}
+
+/* ---------------------------------------------------------- P84e · the AI surfaces */
+
+/**
+ * Write a config row at the global scope, and bust its cache.
+ *
+ * Exported for P84e, which has to turn `ai.enabled` off to prove the kill
+ * switch: the whole of feature map §33's last row is "disable AI globally",
+ * and a surface that kept rendering a paragraph a model wrote would not be
+ * behind one.
+ */
+export async function setConfig(key: string, value: unknown): Promise<void> {
+  await writeConfig(key, value);
+}
+
+/** That config row back to its catalogued default. */
+export async function clearConfig(key: string): Promise<void> {
+  await removeConfig(key);
+}
+
+/**
+ * A capability on the **consumer** default plan, for an account that holds it.
+ *
+ * `entitlements` ships empty, so on a fresh database every `@Requires()` denies
+ * with `reason: 'plan'` — that is the pipeline working. This is the general
+ * form of what `allowEventCreation` does for the four event keys.
+ */
+export async function grantConsumerCapability(
+  featureKey: string,
+  value: unknown,
+  userId: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'consumer' AND is_default
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [featureKey, JSON.stringify(value)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/**
+ * Take that cell away again, so the next run starts where a fresh database
+ * does — a cell left behind is not inert, it is a capability the next run's
+ * "this is refused" assertion will not meet.
+ *
+ * `userId` is optional because the usual caller is an `afterAll` that is
+ * deleting the accounts anyway; without one there is no resolved matrix left
+ * to invalidate.
+ */
+export async function revokeConsumerCapability(featureKey: string, userId?: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM entitlements
+         WHERE feature_key = $1
+           AND plan_id IN (SELECT id FROM plans WHERE audience = 'consumer' AND is_default)`,
+      [featureKey],
+    );
+  } finally {
+    await client.end();
+  }
+  if (userId !== undefined) await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/**
+ * `event.ai_generate` on the consumer default plan (P84e).
+ *
+ * It is a **quota**, so the cell is `{ "limit": n, "period": "monthly" }`; a
+ * bare number is ignored with a log line (P51).
+ *
+ * This looks like `grantConsumerCapability` and is kept separate because of
+ * what it took to get here. §29 sold the key to the **organizer** audience
+ * alone until this task, and there is no organizer default plan — so the only
+ * fixture that could have made the description button appear had to promote
+ * `users.user_type`, mint an active organizer plan with a price and subscribe
+ * the account to it. And it still would not have worked, because `uty` is a
+ * **claim on the access token**: an account promoted after it signed in keeps
+ * the audience it registered with until the token is refreshed. The key now
+ * carries `consumer`, which is what §33's Consumer column always said.
+ */
+export async function allowAiGeneration(userId: string): Promise<void> {
+  await grantConsumerCapability('event.ai_generate', { limit: 50, period: 'monthly' }, userId);
+  await grantConsumerCapability('event.create.meetup', true, userId);
+  await grantConsumerCapability('events.per_month', { limit: null, period: 'monthly' }, userId);
+}
+
+/** The three cells `allowAiGeneration` wrote, gone. */
+export async function revokeAiGeneration(userId?: string): Promise<void> {
+  for (const key of ['event.ai_generate', 'event.create.meetup', 'events.per_month']) {
+    // oxlint-disable-next-line no-await-in-loop -- three statements, in order
+    await revokeConsumerCapability(key, userId);
+  }
+}
+
+/**
+ * A business digest, as `api-worker`'s nightly job leaves one (P84b).
+ *
+ * Planted rather than generated, for the reason `apps/admin`'s AI spec
+ * records: this repository has no vendor credential, so no model can be asked
+ * and every generated-text feature answers its "nothing to show" branch. What
+ * the surfaces owe is that *stored* text renders, that it says a machine wrote
+ * it, and that the kill switch withdraws it — all three of which are about the
+ * read.
+ *
+ * `business_ai_digests_not_empty_check` refuses a digest with a null summary
+ * and two empty arrays, so a fixture that planted nothing would fail at the
+ * insert rather than leave a row the page ignores.
+ */
+export async function plantBusinessDigest(
+  businessId: string,
+  digest: {
+    readonly summary: string;
+    readonly highlights: readonly { readonly text: string; readonly reviewId: string }[];
+    readonly offerings: readonly {
+      readonly productId: string;
+      readonly name: string;
+      readonly why: string;
+    }[];
+  },
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO business_ai_digests
+         (business_id, summary, highlights, offerings, prompt_key, prompt_version, model,
+          source_review_count)
+       VALUES ($1, $2, $3::jsonb, $4::jsonb, 'business.digest', 1, 'e2e-fixture', 12)
+       ON CONFLICT (business_id) DO UPDATE
+          SET summary = EXCLUDED.summary,
+              highlights = EXCLUDED.highlights,
+              offerings = EXCLUDED.offerings,
+              generated_at = now()`,
+      [
+        businessId,
+        digest.summary,
+        JSON.stringify(digest.highlights),
+        JSON.stringify(digest.offerings),
+      ],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every digest for those listings, gone. */
+export async function cleanUpBusinessDigests(businessIds: readonly string[]): Promise<void> {
+  if (businessIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client
+      .query(`DELETE FROM business_ai_digests WHERE business_id = ANY($1::uuid[])`, [businessIds])
+      .catch(() => undefined);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The trash-talk bot's line on one resolved cycle (P84c).
+ *
+ * `rps_cycles_banter_resolved_check` refuses a line on a cycle that has not
+ * resolved and `rps_cycles_banter_shape_check` refuses one without its
+ * instant, so this writes both — the same conditional update the job makes,
+ * minus the model. The row count is returned so a spec can fail loudly rather
+ * than assert the absence of something it never planted.
+ */
+export async function plantBanter(gameId: string, cycleNo: number, line: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rowCount } = await client.query(
+      `UPDATE rps_cycles SET banter = $3, banter_at = now()
+        WHERE game_id = $1 AND cycle_no = $2 AND resolved_at IS NOT NULL`,
+      [gameId, cycleNo, line],
+    );
+    return rowCount ?? 0;
   } finally {
     await client.end();
   }

@@ -41,6 +41,7 @@ import {
   participantCapFor,
 } from '@jeiger/contracts';
 
+import { AiPlanner } from '@/components/events/ai-planner';
 import { CostShareForm } from '@/components/events/cost-share-form';
 import { DetailsForm } from '@/components/events/details-form';
 import { Section } from '@/components/events/event-fields';
@@ -128,6 +129,15 @@ export default async function EditEventPage({
   const missing = sendReadiness(event, participants, costShare);
   const timeZones = Intl.supportedValuesOf('timeZone');
 
+  const showPlanner = gates['event.ai_generate'] === 'allow' && editable && !negotiating;
+  // The names the cost-sharing table already uses, so a suggested split and the
+  // table underneath it name the same people. `null` for an event with no cost
+  // share, which is the planner's signal that there is no split to draw.
+  const partyNames =
+    costShare === null
+      ? null
+      : Object.fromEntries(costShare.rows.map((row) => [row.party, row.name]));
+
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -151,6 +161,7 @@ export default async function EditEventPage({
 
       <nav aria-label={t('edit.sectionsLabel')} className="flex flex-wrap gap-3 text-sm">
         {[
+          ...(showPlanner ? ['plan'] : []),
           'details',
           'venue',
           'theme',
@@ -162,6 +173,24 @@ export default async function EditEventPage({
           </a>
         ))}
       </nav>
+
+      {/*
+        §33's planner (P84a's route, P84e's surface). First, because it is the
+        thing somebody does *before* filling the sections in — and only while
+        those sections can still be changed: a plan the organizer cannot apply
+        is a suggestion with nowhere to go. `event.ai_generate` is the same
+        quota key the description button asks for, and it ships behind a flag
+        seeded off, so a fresh deployment shows neither.
+      */}
+      {showPlanner ? (
+        <Section
+          id="plan"
+          title={t('plan.sectionTitle')}
+          description={t('plan.sectionDescription')}
+        >
+          <AiPlanner csrf={csrf} eventId={event.id} partyNames={partyNames} />
+        </Section>
+      ) : null}
 
       <Section id="details" title={t('edit.sections.details')}>
         {editable ? (

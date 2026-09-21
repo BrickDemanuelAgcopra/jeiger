@@ -274,6 +274,10 @@
     "archive": "Archive",
     "reopen": "Move back to open",
     "summary": "Summary",
+    "aiSummary": {
+      "title": "What they asked for",
+      "body": "Summarised by AI from the request that opened this thread. Read the messages below before you quote."
+    },
     "statuses": {
       "new": "New",
       "open": "Open",

@@ -41,6 +41,7 @@
 import { z } from 'zod';
 
 import { EntityIdSchema, IsoDateTimeSchema, MoneySchema } from './primitives.js';
+import { RPS_BANTER_HARD_MAX } from './rps-ai.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -184,6 +185,27 @@ export const RpsCycleResultSchema = z
     opponentPick: RpsHandSchema.nullable(),
     outcome: RpsCycleOutcomeSchema,
     reason: RpsCycleReasonSchema,
+    /**
+     * The trash-talk bot's one line about this cycle, or `null` (`AI-1`/P84c).
+     *
+     * **It is the one field on this row that nobody played.** Every other
+     * field is a fact about two people's hands; this is platform copy shown to
+     * *both* seats, which is why a surface that renders it has to say so — a
+     * line attributed to the opponent would be a chat channel, and PDD §9's
+     * emote relay is an id precisely so the room never becomes one (PRD §12
+     * q340).
+     *
+     * `.optional()` as well as nullable, because `cycleResultFor` — the shared
+     * projector three processes run — knows nothing about it and must not have
+     * to. Absent and `null` are the same answer: there is no line, which is
+     * every cycle until an operator turns `rps_trash_talk` on and registers a
+     * prompt.
+     *
+     * Only the cycle a screen is **announcing** carries it as far as a reader:
+     * the record keeps it, but a joke about a hand played an hour ago told at
+     * the wrong moment is a lie about *when* (PRD §12 q595).
+     */
+    banter: z.string().min(1).max(RPS_BANTER_HARD_MAX).nullable().optional(),
   })
   .strict();
 export type RpsCycleResult = z.infer<typeof RpsCycleResultSchema>;

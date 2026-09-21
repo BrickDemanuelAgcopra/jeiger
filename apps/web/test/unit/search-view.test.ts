@@ -148,6 +148,52 @@ describe('the BIZ-6 extras', () => {
     expect(summary.snippet).toBe('A tiny izakaya.');
   });
 
+  it('carries the popular offerings a digest produced, in the order they arrived', () => {
+    // P84b picks them by tag from the listing's *own* products and keeps the
+    // platform's name for each, so the mapping must not reword or reorder.
+    const summary = toBusinessSummary(
+      result({
+        business: {
+          priceLevel: null,
+          openState: null,
+          venueCapable: false,
+          venueCapacity: null,
+          claimed: true,
+          verified: false,
+          popularOfferings: ['Tonkotsu ramen', 'Gyoza'],
+        },
+      }),
+      OPTIONS,
+    );
+
+    expect(summary.popularOfferings).toEqual(['Tonkotsu ramen', 'Gyoza']);
+  });
+
+  it('omits the offerings entirely for a listing with no digest, and for a non-business', () => {
+    // Every listing has none until an operator turns `ai_business_digest` on,
+    // and the four other entity types carry no `business` block at all — an
+    // empty array would make the card render an empty "Popular:" label.
+    const withoutDigest = toBusinessSummary(
+      result({
+        business: {
+          priceLevel: null,
+          openState: null,
+          venueCapable: false,
+          venueCapacity: null,
+          claimed: true,
+          verified: false,
+          popularOfferings: [],
+        },
+      }),
+      OPTIONS,
+    );
+
+    expect(withoutDigest.popularOfferings).toBeUndefined();
+    expect(
+      toBusinessSummary(result({ entityType: 'group' }), OPTIONS).popularOfferings,
+    ).toBeUndefined();
+  });
+
   it('formats the distance through the caller, because units are a locale decision', () => {
     expect(toBusinessSummary(result({ distanceKm: 0.8 }), OPTIONS).distance).toBe('0.8 km');
     expect(toBusinessSummary(result(), OPTIONS).distance).toBeUndefined();

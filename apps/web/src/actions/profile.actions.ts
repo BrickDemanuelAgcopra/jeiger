@@ -30,11 +30,18 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import type { z } from 'zod';
 import {
+  PHOTO_INSIGHTS_UNAVAILABLE,
+  PROFILE_GUIDANCE_UNAVAILABLE,
+  PhotoInsightsSchema,
   ProfileFieldValueWriteSchema,
+  ProfileGuidanceSchema,
   ProfileUpdateSchema,
+  type PhotoInsights,
   type ProfileFieldValueView,
   type ProfileFieldVisibility,
+  type ProfileGuidance,
   type ProfileView,
 } from '@jeiger/contracts';
 
@@ -438,4 +445,91 @@ export async function disconnectSpotify(
  */
 function pick(name: string, value: string | null | undefined): Record<string, unknown> {
   return value === undefined ? {} : { [name]: value };
+}
+
+/* ---------------------------------------------------------------------- AI */
+
+/**
+ * `POST /me/profile/ai-guidance` and `POST /me/profile/ai-photo-insights` —
+ * `PROF-4`'s guidance, photo feedback and Best Photo (P84c's routes, drawn by
+ * P84e).
+ *
+ * **Both are asked for, never read on page load**, which is why they are
+ * actions at all. Each calls a model synchronously — the photo one with
+ * *pixels*, billed per image — so reading either while rendering the preview
+ * would bill a vendor for every visit to somebody's own profile (P83b's rule).
+ *
+ * They are `POST` on the API for the same reason: a `GET` is what a browser
+ * prefetches.
+ *
+ * Every way the model can fail to help is one empty answer (`available:
+ * false`) rather than a throw: `photo.insights` is a **boolean** capability,
+ * so `RequiresGuard` spent nothing that only a throw could hand back — the
+ * opposite of the two event routes, and the asymmetry is the quota
+ * (ADR-096 §3).
+ *
+ * A **403 is not one of them**, and keeps `can()`'s step as the failure's
+ * `code`. On a fresh deployment the `ai_photo_feedback` flag ships off, so
+ * the step is `flag` and "not available here" is what almost everybody sees;
+ * once an operator turns it on it becomes `plan`, because no plan grants the
+ * key (PRD §12 q33) — and *that* is something the reader can act on, which is
+ * why the two are not one sentence (the P72 rule).
+ */
+export async function profileGuidance(
+  _previous: ActionResult<ProfileGuidance> | undefined,
+  form: FormData,
+): Promise<ActionResult<ProfileGuidance>> {
+  return askForInsights(
+    form,
+    '/me/profile/ai-guidance',
+    ProfileGuidanceSchema,
+    PROFILE_GUIDANCE_UNAVAILABLE,
+    'No tips could be written just now.',
+  );
+}
+
+export async function profilePhotoInsights(
+  _previous: ActionResult<PhotoInsights> | undefined,
+  form: FormData,
+): Promise<ActionResult<PhotoInsights>> {
+  return askForInsights(
+    form,
+    '/me/profile/ai-photo-insights',
+    PhotoInsightsSchema,
+    PHOTO_INSIGHTS_UNAVAILABLE,
+    'Your photos could not be looked at just now.',
+  );
+}
+
+async function askForInsights<T>(
+  form: FormData,
+  path: string,
+  schema: z.ZodType<T>,
+  unavailable: T,
+  fallback: string,
+): Promise<ActionResult<T>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  try {
+    const answered = await apiFetch<unknown>({
+      method: 'POST',
+      path,
+      accessToken: guarded.token,
+      forward: await forwardedFromHeaders(),
+    });
+    const parsed = schema.safeParse(answered);
+    return success(parsed.success ? parsed.data : unavailable);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) return success(unavailable);
+    // This module's `fromApi` keeps the envelope's `code` (`forbidden`), which
+    // every other profile write wants; a refusal here needs the **step**, so
+    // the one case that carries one is read directly.
+    if (error instanceof ApiError && error.status === 403) {
+      return failure(error.envelope.message || fallback, {
+        code: error.denyReason ?? error.code,
+      });
+    }
+    return fromApi(error, fallback);
+  }
 }

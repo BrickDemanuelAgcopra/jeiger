@@ -18,7 +18,10 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button, CompletionMeter } from '@jeiger/ui';
 
-import { preview } from '@/lib/server/profile';
+import { ProfileAiInsights, type InsightPhoto } from '@/components/profile/ai-insights';
+import { csrfToken } from '@/lib/server/csrf';
+import { toResolvedImage } from '@/lib/server/media';
+import { preview, profileMedia } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,10 +30,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
-  const [t, signedIn, view] = await Promise.all([
+  const [t, signedIn, view, csrf] = await Promise.all([
     getTranslations('profile.preview'),
     hasSessionCookie(),
     preview(),
+    csrfToken(),
   ]);
 
   if (!signedIn) {
@@ -57,6 +61,20 @@ export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
       </div>
     );
   }
+
+  /*
+   * The gallery, resolved here so the photo panel can put a thumbnail beside
+   * each note. It is the owner's own, which is the same set the API showed the
+   * model — a note about a photo this page could not name would be advice
+   * nobody could act on.
+   */
+  const photos: readonly InsightPhoto[] = (await profileMedia(view.userId)).flatMap((media) => {
+    const image = toResolvedImage(media);
+    if (image === undefined) return [];
+    return image.srcSet === undefined
+      ? [{ mediaId: media.id, url: image.url }]
+      : [{ mediaId: media.id, url: image.url, srcSet: image.srcSet }];
+  });
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -121,6 +139,15 @@ export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
           </dl>
         )}
       </section>
+
+      {/*
+        `PROF-4`'s guidance, photo feedback and Best Photo (P84c's routes,
+        P84e's surface). Beside the preview because both answer "how does this
+        look to somebody else?", which is what this page is for — and both are
+        buttons rather than reads, because each asks a model and the photo one
+        sends pixels.
+      */}
+      <ProfileAiInsights csrf={csrf} photos={photos} />
     </div>
   );
 }

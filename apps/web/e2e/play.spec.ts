@@ -43,15 +43,19 @@ import {
   DATABASE_REQUIRED,
   databaseIsLocal,
   disableFlag,
+  enableFlag,
   gameIdByEvent,
   linkParticipantToAccount,
   participantIdByName,
+  plantBanter,
   restoreDateEventMatchRule,
   userIdByDisplayName,
 } from './support/fixtures';
 
 const PREFIX = 'p62play';
 const INVITEE = 'Riley';
+/** P84c's trash-talk line, planted rather than generated — see the assertion. */
+const BANTER = 'Two for two. Somebody is reading the other one like a menu.';
 
 function shown(page: Page, testId: string) {
   return page.getByTestId(testId).filter({ visible: true });
@@ -152,17 +156,6 @@ async function commit(page: Page, hand: 'rock' | 'paper' | 'scissors'): Promise<
   await expect(page.getByTestId('rps-send-error')).toHaveCount(0);
 }
 
-/** Both players' sheets say what the server decided; both move on. */
-async function expectCycle(a: Page, b: Page, sentence: string): Promise<void> {
-  for (const page of [a, b]) {
-    await expect(page.getByRole('dialog')).toContainText(sentence, { timeout: 20_000 });
-  }
-  for (const page of [a, b]) {
-    await page.getByTestId('rps-next-cycle').click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  }
-}
-
 test.describe('the RPS arena (P62)', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -179,6 +172,7 @@ test.describe('the RPS arena (P62)', () => {
     await cleanUpAccounts(PREFIX);
     await disableFlag('date_events');
     await disableFlag('rps_challenge');
+    await disableFlag('rps_trash_talk');
     await restoreDateEventMatchRule();
   });
 
@@ -230,13 +224,51 @@ test.describe('the RPS arena (P62)', () => {
       timeout: 20_000,
     });
     await commit(invitee.page, 'scissors');
-    await expectCycle(organizer, invitee.page, 'Rock crushes scissors.');
+    for (const page of [organizer, invitee.page]) {
+      // oxlint-disable-next-line no-await-in-loop -- two pages, on purpose
+      await expect(page.getByRole('dialog')).toContainText('Rock crushes scissors.', {
+        timeout: 20_000,
+      });
+    }
+
+    /* --- P84e · the trash-talk line arrives *after* its cycle (AI-1) --------- */
+    /*
+     * Planted, not generated: this repository has no vendor credential, so
+     * `RpsBanterService` would answer `unavailable`. What the arena owes is the
+     * read — that a line stored against a cycle reaches the player watching it,
+     * attributed as the commentator's rather than as the opponent's (q340).
+     *
+     * The timing is the point and is the real one. A line may only exist on a
+     * **resolved** cycle (`rps_cycles_banter_resolved_check`), and the job that
+     * writes it runs after the decision commits — so the `cycle_resolved`
+     * message that opened this sheet went out before there was one. The room
+     * learns it on its next read and fills it into the cycle that has none
+     * (ADR-098's one one-way exception), and `toViewState` takes the announced
+     * cycle's line from the record when the announcement carried none.
+     *
+     * The organizer's commit in cycle 2 is what makes the room re-read: a move
+     * is a nudge (ADR-067). The invitee, whose sheet is still open on cycle 1,
+     * is the reader.
+     */
+    await enableFlag('rps_trash_talk');
+    expect(await plantBanter(gameId, 1, BANTER)).toBe(1);
+
+    await organizer.getByTestId('rps-next-cycle').click();
+    await expect(organizer.getByRole('dialog')).toHaveCount(0);
+
+    /* --- Cycle 2: the match is decided and bound (RPS-3, RPS-5) -------------- */
+    await commit(organizer, 'paper');
+
+    await expect(invitee.page.getByRole('dialog')).toContainText(BANTER, { timeout: 30_000 });
+    // Labelled, and shown to a seat that did not write it.
+    await expect(invitee.page.locator('[data-slot="rps-banter"]')).toContainText('commentary');
+
+    await invitee.page.getByTestId('rps-next-cycle').click();
+    await expect(invitee.page.getByRole('dialog')).toHaveCount(0);
     await expect(organizer.getByText('1 – 0')).toBeVisible();
     await expect(invitee.page.getByText('0 – 1')).toBeVisible();
 
-    /* --- Cycle 2: the match is decided and bound (RPS-3, RPS-5) -------------- */
     await commit(invitee.page, 'rock');
-    await commit(organizer, 'paper');
     await expect(organizer.getByRole('dialog')).toContainText(`The bill's on ${INVITEE}.`, {
       timeout: 20_000,
     });

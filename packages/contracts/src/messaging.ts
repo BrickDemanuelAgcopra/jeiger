@@ -34,6 +34,9 @@
 
 import { z } from 'zod';
 import { CatalogLocaleSchema } from './content-catalogs.js';
+// `derived-text.js` imports only `ai-candidates.js` and `primitives.js`, both
+// leaves — the barrel's evaluation order is unchanged (PRD §12, P84c's note).
+import { LEAD_SUMMARY_MAX } from './derived-text.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /*
@@ -316,6 +319,25 @@ export const ConversationSchema = z
     messageCount: z.int().min(0),
     participants: z.array(ConversationParticipantStateSchema),
     unreadCount: z.int().min(0),
+    /**
+     * `AI-1`/P84b — the generated summary of the request that opened this
+     * thread, for the business reading its inbox.
+     *
+     * **`null` for everybody else, and that is the rule rather than a
+     * default.** `conversationFields` takes it as an *argument*: only
+     * `GET /businesses/:businessId/inbox*`, behind
+     * `permission.inbox.manage`, passes the column through, and the consumer's
+     * own view of the same thread passes `null`. A summary is a machine's
+     * précis of what somebody wrote, written for the person deciding whether
+     * to quote — showing it back to its author would be telling them what a
+     * model made of their words.
+     *
+     * `null` is also every thread that is not a service lead, every
+     * deployment with `ai_lead_summaries` or `ai.enabled` off, and every lead
+     * whose model call refused. The column survives the switch, so turning AI
+     * back on brings the text back (`BusinessInboxService.summariesVisible`).
+     */
+    aiSummary: z.string().max(LEAD_SUMMARY_MAX).nullable(),
   })
   .strict();
 export type Conversation = z.infer<typeof ConversationSchema>;

@@ -399,6 +399,8 @@
       "label": "Search products, places, groups and people",
       "placeholder": "Search products, places, groups, people…",
       "submit": "Search",
+      "nlOff": "Ask a question instead",
+      "nlOn": "Back to keyword search",
       "suggestions": "Suggestions",
       "clearRecent": "Clear recent searches",
       "kind": {
@@ -520,6 +522,14 @@
     "about": "About",
     "specialties": "Specialties",
     "history": "History",
+    "digest": {
+      "heading": "What people say",
+      "highlightsHeading": "Mentioned again and again",
+      "quoted": "“{text}”",
+      "readReviews": "Read the reviews",
+      "offeringsHeading": "Popular here",
+      "attribution": "Summarised by AI from this listing’s reviews on {date}. The business did not write it."
+    },
     "yearsInBusiness": "{years} years in business",
     "noRatingYet": "No rating yet",
     "ratingLabel": "{value} out of {max}",
@@ -855,6 +865,7 @@
       "negotiating": "Invitations have gone out, so the venue, Theme, participants and cost terms are fixed.",
       "sectionsLabel": "Form sections",
       "sections": {
+        "plan": "Plan",
         "details": "Details",
         "venue": "Venue",
         "theme": "Theme",
@@ -921,6 +932,19 @@
         "saved": "Repeat rule saved.",
         "save": "Save repeat rule"
       }
+    },
+    "plan": {
+      "sectionTitle": "Plan it with AI",
+      "sectionDescription": "One ask suggests a venue, Theme products and a cost split. Nothing is saved — you choose what to keep.",
+      "prompt": "Anything else the planner should know (optional)",
+      "button": "Suggest a plan",
+      "nothingSaved": "Nothing below has been saved. Apply what you want in the sections underneath.",
+      "venueHeading": "Venue",
+      "themeHeading": "Theme products",
+      "splitHeading": "Cost split",
+      "chooseVenue": "Choose a venue",
+      "chooseTheme": "Choose Theme products",
+      "chooseSplit": "Set the cost split"
     },
     "venue": {
       "description": "Pick a registered venue. It receives a booking request and confirms availability.",
@@ -1406,6 +1430,21 @@
         "stranger": "somebody who is not connected to you"
       },
       "nothingYet": "There is nothing to preview yet. Fill in your profile and come back."
+    },
+    "insights": {
+      "heading": "How to improve this",
+      "advisory": "Suggestions from AI. Nothing here changes your profile — you decide what to act on.",
+      "guidanceButton": "Suggest improvements",
+      "photosButton": "Check my photos",
+      "bestPhoto": "Best photo:",
+      "noPhotos": "Add a photo first.",
+      "unavailable": "No suggestions are available right now.",
+      "denied": {
+        "plan": "These suggestions are part of a paid plan.",
+        "flag": "These suggestions are not available here yet.",
+        "geo": "These suggestions are not available in your region.",
+        "mode": "These suggestions need a mode that is switched off on your account."
+      }
     },
     "public": {
       "title": "Profile",
@@ -2192,6 +2231,19 @@
         "geo": "Gifting isn't available where you are.",
         "mode": "Gifting isn't available in your current mode.",
         "other": "You can't send gifts right now."
+      }
+    },
+    "ideas": {
+      "heading": "Gift ideas for {name}",
+      "button": "Suggest gift ideas",
+      "giftThis": "Gift {product}",
+      "from": "from {business}",
+      "unavailable": "No suggestions. Ideas come from what {name} has made public — a shared Wishlist or their interests.",
+      "denied": {
+        "plan": "Gift ideas are part of a paid plan.",
+        "flag": "Gift ideas are not available here yet.",
+        "geo": "Gift ideas are not available in your region.",
+        "mode": "Gift ideas need a mode that is switched off on your account."
       }
     },
     "sent": {

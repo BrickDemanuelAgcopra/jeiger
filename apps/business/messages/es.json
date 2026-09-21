@@ -274,6 +274,10 @@
     "archive": "Archivar",
     "reopen": "Devolver a abiertos",
     "summary": "Resumen",
+    "aiSummary": {
+      "title": "Lo que han pedido",
+      "body": "Resumen generado por IA a partir de la solicitud que abrió este hilo. Lee los mensajes antes de cotizar."
+    },
     "statuses": {
       "new": "Nuevo",
       "open": "Abierto",

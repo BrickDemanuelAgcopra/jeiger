@@ -1100,3 +1100,107 @@ async function redisDel(keys: readonly string[]): Promise<void> {
     redis.disconnect();
   }
 }
+
+/* ---------------------------------------------------------- P84e · the AI surfaces */
+
+/**
+ * A customer thread in the business inbox, carrying the AI lead summary
+ * (P84b · `INB-1`).
+ *
+ * The **summary** is planted, not generated, for the reason `apps/admin`'s AI
+ * spec records: this repository has no vendor credential, so no model can be
+ * asked. What the console owes is that a stored summary renders, that it says
+ * a machine wrote it, and that `ai_lead_summaries` and `ai.enabled` each
+ * withdraw it — all three of which are about the read.
+ *
+ * The **thread** is planted too, and that is a scope decision rather than a
+ * shortcut: the only other thread this suite makes comes from the whole
+ * venue-booking journey, and hanging an assertion about one column off it
+ * would make this test fail for that journey's reasons.
+ *
+ * `conversations_business_check` requires `kind = 'user_business'` beside a
+ * `business_id`, and `conversations_status_check` requires a status with it —
+ * two CHECKs that refuse a row this fixture could otherwise get subtly wrong.
+ */
+export async function plantInboxThread(options: {
+  readonly businessId: string;
+  readonly createdBy: string;
+  readonly title: string;
+  readonly aiSummary: string | null;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO conversations
+         (kind, business_id, title, status, ai_summary, created_by, last_message_at)
+       VALUES ('user_business', $1, $2, 'new', $3, $4, now())
+       RETURNING id`,
+      [options.businessId, options.title, options.aiSummary, options.createdBy],
+    );
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error('Could not plant an inbox thread');
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every planted thread for that listing, gone. */
+export async function cleanUpInboxThreads(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client
+      .query(`DELETE FROM conversations WHERE business_id = $1`, [businessId])
+      .catch(() => undefined);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Write a config row at the global scope, and bust its cache.
+ *
+ * Exported for P84e, which turns `ai.enabled` off to prove the kill switch.
+ * Answers what was there before, so a caller's `afterAll` restores **that**
+ * rather than guessing the catalogued default — `setFlagState`'s rule, and for
+ * the same reason.
+ */
+export async function setGlobalConfig(key: string, value: unknown): Promise<unknown> {
+  const client = await connect();
+  let previous: unknown;
+  try {
+    const before = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = $1 AND scope = 'global'`,
+      [key],
+    );
+    previous = before.rows[0]?.value_json;
+    await client.query(
+      `INSERT INTO config (key, scope, value_json, updated_by)
+       VALUES ($1, 'global', $2::jsonb, NULL)
+       ON CONFLICT (key, scope) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [key, JSON.stringify(value)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`config:v1:global:${key}`]);
+  return previous;
+}
+
+/** That config row back to what `setGlobalConfig` found, or gone if there was none. */
+export async function restoreGlobalConfig(key: string, previous: unknown): Promise<void> {
+  const client = await connect();
+  try {
+    if (previous === undefined) {
+      await client.query(`DELETE FROM config WHERE key = $1 AND scope = 'global'`, [key]);
+    } else {
+      await client.query(
+        `UPDATE config SET value_json = $2::jsonb WHERE key = $1 AND scope = 'global'`,
+        [key, JSON.stringify(previous)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel([`config:v1:global:${key}`]);
+}

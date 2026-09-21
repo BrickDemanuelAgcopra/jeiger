@@ -115,7 +115,7 @@ export class BusinessPostService {
     private readonly flags: FlagsService,
     // `api-core` schedules and `api-worker` drains; the indexer has neither and
     // never writes a post, so both are optional there (the P64 rule).
-    @Optional() @Inject(QueueService) private readonly queues: QueueService | null,
+    @Optional() @Inject(QueueService) private readonly queues: QueueService | null = null,
   ) {}
 
   /* ------------------------------------------------------------------- flag */

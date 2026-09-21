@@ -30,77 +30,102 @@ import 'server-only';
  * and a uuid differs per installation. `GET /taxonomy/attributes` is the only
  * thing that maps one to the other, it is `@Public()`, and it is identical for
  * every visitor — so it is cached for `hours` and the join costs nothing.
+ *
+ * ## The listing is parsed; the three sections beside it are not, yet
+ *
+ * `business()` had described its answer with a hand-written interface and a
+ * cast since P20, which is the shape P51 kept finding: a type nothing checks
+ * at runtime drifts silently, and the field that made it matter was `digest` —
+ * `BusinessResponse` has carried a generated summary since P84b and this app
+ * simply had nowhere to put it. So the listing read now parses, against
+ * `@jeiger/contracts`' own value schemas wherever one exists.
+ *
+ * The object is deliberately **not** `.strict()`. A contracts schema is strict
+ * because it is the wire's definition; this one is a *narrowing* read — thirty
+ * of `BusinessResponse`'s fields out of rather more — and a strict parse would
+ * turn every field the API adds into a listing page that 500s. Unknown keys
+ * are stripped; the ones below are checked.
+ *
+ * `schedule`, `products` and `gallery` still cast. Each already answers a
+ * missing section on any failure, so parsing them would change how drift
+ * presents rather than whether anybody notices it — worth doing, and not this
+ * task's.
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
 import {
+  BusinessDigestSchema,
+  CustomCtaSchema,
   isSupportedTimezone,
+  OpenStateNameSchema,
+  PageUpgradesSchema,
+  PriceLevelSchema,
   resolveBusinessActions,
   type AttributeGroupWithAttributes,
   type BusinessAction,
   type BusinessActionContext,
   type BusinessActionOutcome,
-  type CustomCta,
   type FeatureKey,
   type GateOutcome,
-  type OpenStateName,
-  type PageUpgrades,
 } from '@jeiger/contracts';
+import { z } from 'zod';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 
 /* --------------------------------------------------------------- the shapes */
 
 /** `OpenStateResponse` — the API's already-resolved answer. */
-export interface ApiOpenState {
-  readonly state: OpenStateName;
-  readonly closesAt?: string | null;
-  readonly opensAt?: string | null;
-  readonly label?: string | null;
-}
+const ApiOpenStateSchema = z.object({
+  state: OpenStateNameSchema,
+  closesAt: z.string().nullish(),
+  opensAt: z.string().nullish(),
+  label: z.string().nullish(),
+});
+export type ApiOpenState = z.infer<typeof ApiOpenStateSchema>;
 
-export interface ApiBusinessAddress {
-  readonly line1?: string | null;
-  readonly line2?: string | null;
-  readonly city?: string | null;
-  readonly region?: string | null;
-  readonly postalCode?: string | null;
-  readonly country?: string | null;
-}
+const ApiBusinessAddressSchema = z.object({
+  line1: z.string().nullish(),
+  line2: z.string().nullish(),
+  city: z.string().nullish(),
+  region: z.string().nullish(),
+  postalCode: z.string().nullish(),
+  country: z.string().nullish(),
+});
+export type ApiBusinessAddress = z.infer<typeof ApiBusinessAddressSchema>;
 
 /** `BusinessResponse`. Narrowed to what the consumer pages actually render. */
-export interface ApiBusiness {
-  readonly id: string;
-  readonly slug: string;
-  readonly name: string;
-  readonly description: string | null;
-  readonly specialties: readonly string[];
-  readonly history: string | null;
-  readonly address: ApiBusinessAddress | null;
-  readonly coordinates: { readonly latitude: number; readonly longitude: number } | null;
-  readonly locationId: string | null;
-  readonly phone: string | null;
-  readonly website: string | null;
-  readonly priceLevel: 1 | 2 | 3 | 4 | null;
-  readonly yearsInBusiness: number | null;
-  readonly categoryIds: readonly string[];
-  readonly primaryCategoryId: string | null;
-  readonly attributes: readonly { readonly attributeId: string; readonly value: unknown }[];
-  readonly highlights: readonly string[];
-  readonly venueCapable: boolean;
-  readonly venueCapacity: number | null;
+const ApiBusinessSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  specialties: z.array(z.string()),
+  history: z.string().nullable(),
+  address: ApiBusinessAddressSchema.nullable(),
+  coordinates: z.object({ latitude: z.number(), longitude: z.number() }).nullable(),
+  locationId: z.string().nullable(),
+  phone: z.string().nullable(),
+  website: z.string().nullable(),
+  priceLevel: PriceLevelSchema.nullable(),
+  yearsInBusiness: z.number().nullable(),
+  categoryIds: z.array(z.string()),
+  primaryCategoryId: z.string().nullable(),
+  attributes: z.array(z.object({ attributeId: z.string(), value: z.unknown() })),
+  highlights: z.array(z.string()),
+  venueCapable: z.boolean(),
+  venueCapacity: z.number().nullable(),
   /**
    * P44. Venue-capable *and* venue-eligible for its categories right now — the
    * API's `VenueService.isEligibleVenue`. What "Create Event here" renders from.
    */
-  readonly venueBookable: boolean;
-  readonly status: string;
-  readonly claimedAt: string | null;
-  readonly verifiedAt: string | null;
-  readonly licenseVerifiedAt: string | null;
-  readonly badges: readonly string[];
-  readonly openState: ApiOpenState | null;
-  readonly timezone: string | null;
+  venueBookable: z.boolean(),
+  status: z.string(),
+  claimedAt: z.string().nullable(),
+  verifiedAt: z.string().nullable(),
+  licenseVerifiedAt: z.string().nullable(),
+  badges: z.array(z.string()),
+  openState: ApiOpenStateSchema.nullable(),
+  timezone: z.string().nullable(),
   /**
    * P82 · §25 row 1. Which upgrades this page carries, resolved on the
    * **owner's** plan — a stranger reading the page bought nothing. The three
@@ -108,13 +133,25 @@ export interface ApiBusiness {
    * behind them are never cleared, so a plan bought again brings the logo back
    * (ADR-090 §2).
    */
-  readonly upgrades: PageUpgrades;
-  readonly logoMediaId: string | null;
-  readonly cta: CustomCta | null;
-  readonly slideshowMediaIds: readonly string[];
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
+  upgrades: PageUpgradesSchema,
+  logoMediaId: z.string().nullable(),
+  cta: CustomCtaSchema.nullable(),
+  slideshowMediaIds: z.array(z.string()),
+  /**
+   * `AI-1`/P84b's generated digest — a summary, the review highlights it could
+   * cite, and the listing's own products reviewers keep naming.
+   *
+   * `null` is the ordinary answer and means three different things the reader
+   * cannot act on and therefore is never told apart: this listing has no
+   * digest, `ai_business_digest` is off, or `ai.enabled` is off. The API
+   * collapses all three deliberately (`business.dto.ts`), and the page simply
+   * renders the sections it does have.
+   */
+  digest: BusinessDigestSchema.nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ApiBusiness = z.infer<typeof ApiBusinessSchema>;
 
 /** `ScheduleResponse` — the whole calendar, for the hours table. */
 export interface ApiSchedule {
@@ -185,14 +222,25 @@ export const ATTRIBUTE_CACHE_TAG = 'taxonomy-attributes';
  * the API refuses to parse — too long, the wrong shape — names no listing, and
  * the page a visitor should get for it is "not found" rather than an error
  * boundary. Letting it throw would turn a typed URL into a 500-shaped page.
+ *
+ * A shape this app does not recognise is neither of those and **throws**: a
+ * listing rendered from half a response is a page that lies about a business,
+ * and the error boundary is where somebody finds out.
  */
 export async function business(idOrSlug: string): Promise<ApiBusiness | null> {
+  let payload: unknown;
   try {
-    return await apiFetch<ApiBusiness>({ path: `/businesses/${encodeURIComponent(idOrSlug)}` });
+    payload = await apiFetch<unknown>({ path: `/businesses/${encodeURIComponent(idOrSlug)}` });
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
   }
+
+  const parsed = ApiBusinessSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error('The API answered GET /businesses/:idOrSlug with an unrecognised shape.');
+  }
+  return parsed.data;
 }
 
 /**

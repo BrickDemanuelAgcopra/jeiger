@@ -125,14 +125,21 @@ function resultFor(
   cycle: Pick<
     RpsRoomCycleSnapshot,
     'cycleNo' | 'challengerPick' | 'challengeePick' | 'kind' | 'winner' | 'reason'
-  >,
+  > &
+    Partial<Pick<RpsRoomCycleSnapshot, 'banter'>>,
 ): RpsCycleResult {
-  return cycleResultFor(seat, {
-    cycleNo: cycle.cycleNo,
-    challengerPick: cycle.challengerPick,
-    challengeePick: cycle.challengeePick,
-    resolution: toResolution(cycle),
-  });
+  return {
+    ...cycleResultFor(seat, {
+      cycleNo: cycle.cycleNo,
+      challengerPick: cycle.challengerPick,
+      challengeePick: cycle.challengeePick,
+      resolution: toResolution(cycle),
+    }),
+    // P84c's line rides alongside rather than through `cycleResultFor`: that
+    // function is the *outcome* projector `apps/api`, `apps/game` and both
+    // clients run, and a decoration has no business in it.
+    ...(cycle.banter == null ? {} : { banter: cycle.banter }),
+  };
 }
 
 function finalResultFor(
@@ -204,7 +211,20 @@ export function toViewState(input: ProjectionInput): RpsViewState {
     default: {
       if (announced !== null) {
         phase = 'cycle_result';
-        lastCycleResult = resultFor(seat, announced);
+        // The announcement decides *which* cycle and *when*; the record
+        // decides what the line is. P84c's banter is written by a job after
+        // the decision committed, so the `cycle_resolved` message that opened
+        // this sheet was very often sent before there was a line — and the
+        // room fills one into its synced `cycles` a moment later (ADR-098,
+        // "the one field of a resolved cycle that can arrive late"). Reading
+        // only the message would mean the line never reached a reader at all.
+        const recorded = live
+          ? snapshot.cycles.find((cycle) => cycle.cycleNo === announced.cycleNo)
+          : undefined;
+        lastCycleResult = resultFor(seat, {
+          ...announced,
+          banter: announced.banter ?? recorded?.banter ?? null,
+        });
         break;
       }
       const roomPhase = live ? snapshot.phase : undefined;

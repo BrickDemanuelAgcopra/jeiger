@@ -30,7 +30,19 @@ import 'server-only';
  * `src/actions/`, which checks CSRF, validates against the shared schema,
  * re-checks the session and *reports its failure to the operator* — because a
  * write that silently did nothing is the one failure a console must never have.
+ *
+ * ## A schema is optional, and a read that passes one is the read that keeps it
+ *
+ * Most reads here name a hand-written interface and cast, which is what P51
+ * kept finding: `Conversation` is a `.strict()` contracts schema that nothing
+ * in this app parsed with, so it went three tasks without `aiSummary` and
+ * nobody noticed. A caller that passes `schema` gets its answer checked; a
+ * shape this console does not recognise is `'unavailable'`, the same panel an
+ * outage draws, because an operator can do nothing about either and a half
+ * -rendered panel is the one outcome worth avoiding.
  */
+
+import type { z } from 'zod';
 
 import { readFailureMessage, type ReadFailure } from '@/lib/read-failure';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -44,25 +56,33 @@ export type ReadResult<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly reason: ReadFailure };
 
 /** The full result, for a screen that explains what it could not show. */
-export async function readApi<T>(path: string): Promise<ReadResult<T>> {
+export async function readApi<T>(path: string, schema?: z.ZodType<T>): Promise<ReadResult<T>> {
   const token = await accessToken();
   if (token === undefined) return { ok: false, reason: 'unauthenticated' };
 
+  let payload: unknown;
   try {
-    const data = await apiFetch<T>({
+    payload = await apiFetch<unknown>({
       path,
       accessToken: token,
       forward: await forwardedFromHeaders(),
     });
-    return { ok: true, data };
   } catch (error) {
     return { ok: false, reason: reasonOf(error) };
   }
+
+  if (schema === undefined) return { ok: true, data: payload as T };
+
+  const parsed = schema.safeParse(payload);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
 }
 
 /** The data or `undefined`, for a screen that does not distinguish the failures. */
-export async function readApiOrUndefined<T>(path: string): Promise<T | undefined> {
-  const result = await readApi<T>(path);
+export async function readApiOrUndefined<T>(
+  path: string,
+  schema?: z.ZodType<T>,
+): Promise<T | undefined> {
+  const result = await readApi<T>(path, schema);
   return result.ok ? result.data : undefined;
 }
 

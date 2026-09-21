@@ -41,14 +41,17 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
   CostShareFieldErrorSchema,
+  EventAiDraftSchema,
   EventCommentWriteSchema,
   EventParticipantWriteSchema,
+  EventPlanSuggestionSchema,
   EventTypeSchema,
   IdSchema,
   OrganizerEventSchema,
   RecurrenceRuleWriteSchema,
   RsvpResponseSchema,
   costShareSchemeSchema,
+  type EventPlanSuggestion,
   type FieldError,
 } from '@jeiger/contracts';
 
@@ -464,7 +467,7 @@ export async function generateDescription(
       body: { prompt },
       accessToken: guarded.token,
     });
-    const description = z.object({ description: z.string() }).safeParse(drafted);
+    const description = EventAiDraftSchema.safeParse(drafted);
     if (!description.success) return failure('No description came back.');
     return success({ description: description.data.description });
   } catch (error) {
@@ -481,6 +484,61 @@ export async function generateDescription(
       });
     }
     return fromApi(error, 'A description could not be written.');
+  }
+}
+
+/**
+ * `POST /events/:eventId/ai-plan` — §33's planner, live since P84a and drawn
+ * by nothing until now.
+ *
+ * **It suggests and writes nothing** (ADR-096 §6, PRD §12 q587). What comes
+ * back is three read-only sections the organizer applies themselves through
+ * the Venue, Theme and Cost sharing forms below it, each of which keeps its
+ * own row lock, its own `can()` check and its own refusal. An "apply this"
+ * button here would be a second path into three modules' rules, and the first
+ * thing to go wrong would be a venue bound with no `assertMayBookVenue`
+ * behind it.
+ *
+ * The refusal is `generateDescription`'s, for the same reason: this route is
+ * gated on the same quota key, so the guard has already spent a generation and
+ * only a throw gives it back.
+ */
+export async function suggestEventPlan(
+  _previous: ActionResult<EventPlanSuggestion> | undefined,
+  form: FormData,
+): Promise<ActionResult<EventPlanSuggestion>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const eventId = IdSchema.safeParse(field(form, 'eventId'));
+  if (!eventId.success) return failure('That event could not be found.');
+
+  const prompt = field(form, 'prompt');
+  if (prompt !== undefined && prompt.length > 2_000) {
+    return failure('That is longer than the planner accepts.');
+  }
+
+  try {
+    const planned = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId.data)}/ai-plan`,
+      // An empty box is no extra instruction rather than an empty one: the DTO
+      // takes `prompt` as optional and the event itself is the whole input.
+      body: prompt === undefined || prompt.length === 0 ? {} : { prompt },
+      accessToken: guarded.token,
+    });
+    const plan = EventPlanSuggestionSchema.safeParse(planned);
+    if (!plan.success) return failure('No plan came back.');
+    return success(plan.data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      return failure(
+        'No plan could be suggested just now. You can still choose a venue, products and a split yourself.',
+        { code: 'ai_unavailable' },
+      );
+    }
+    return fromApi(error, 'No plan could be suggested.');
   }
 }
 

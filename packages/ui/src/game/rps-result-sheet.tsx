@@ -86,6 +86,8 @@ export function RpsResultSheet({
           <span className="type-label text-foreground-subtle">
             {`${state.scores.me} – ${state.scores.opponent} · best of ${state.bestOf}`}
           </span>
+
+          <BanterLine line={state.lastCycleResult?.banter ?? null} />
         </div>
 
         {match && state.finalResult ? (
@@ -124,6 +126,30 @@ export function RpsResultSheet({
         ) : null}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/**
+ * The trash-talk bot's line about this cycle (`AI-1`/P84c).
+ *
+ * **Attributed, always.** Both seats are shown the same line and neither
+ * player wrote it, so it is labelled as the commentator's — a sentence
+ * appearing under an opponent's name in a game that deliberately relays emote
+ * *ids* rather than text (PRD §12 q340) would read as a message they sent.
+ *
+ * `null` is the ordinary state: the feature ships off, no prompt is registered
+ * on a fresh deployment, and a model that refused leaves the column empty. The
+ * line is never a fact about the result — the headline above it already said
+ * what happened — so it is `aria-hidden`-free but deliberately last.
+ */
+function BanterLine({ line }: { line: string | null }) {
+  if (line === null) return null;
+
+  return (
+    <p data-slot="rps-banter" className="max-w-prose text-center">
+      <span className="type-label text-foreground-subtle">commentary </span>
+      <span className="type-body-sm text-foreground-muted italic">{line}</span>
+    </p>
   );
 }
 

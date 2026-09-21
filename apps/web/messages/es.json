@@ -399,6 +399,8 @@
       "label": "Buscar productos, lugares, grupos y personas",
       "placeholder": "Busca productos, lugares, grupos, personas…",
       "submit": "Buscar",
+      "nlOff": "Hacer una pregunta en su lugar",
+      "nlOn": "Volver a la búsqueda por palabras",
       "suggestions": "Sugerencias",
       "clearRecent": "Borrar búsquedas recientes",
       "kind": {
@@ -520,6 +522,14 @@
     "about": "Acerca de",
     "specialties": "Especialidades",
     "history": "Historia",
+    "digest": {
+      "heading": "Lo que dice la gente",
+      "highlightsHeading": "Se menciona una y otra vez",
+      "quoted": "«{text}»",
+      "readReviews": "Leer las reseñas",
+      "offeringsHeading": "Popular aquí",
+      "attribution": "Resumen generado por IA a partir de las reseñas de este negocio el {date}. No lo escribió el negocio."
+    },
     "yearsInBusiness": "{years} años de actividad",
     "noRatingYet": "Aún sin valoración",
     "ratingLabel": "{value} de {max}",
@@ -855,6 +865,7 @@
       "negotiating": "Las invitaciones ya se enviaron, así que el espacio, el Tema, los participantes y el reparto están fijados.",
       "sectionsLabel": "Secciones del formulario",
       "sections": {
+        "plan": "Plan",
         "details": "Detalles",
         "venue": "Espacio",
         "theme": "Tema",
@@ -921,6 +932,19 @@
         "saved": "Regla de repetición guardada.",
         "save": "Guardar regla de repetición"
       }
+    },
+    "plan": {
+      "sectionTitle": "Plánialo con IA",
+      "sectionDescription": "Una petición sugiere un lugar, productos del Tema y un reparto de gastos. No se guarda nada: tú eliges qué conservar.",
+      "prompt": "Algo más que deba saber el planificador (opcional)",
+      "button": "Sugerir un plan",
+      "nothingSaved": "Nada de lo de abajo se ha guardado. Aplica lo que quieras en las secciones siguientes.",
+      "venueHeading": "Lugar",
+      "themeHeading": "Productos del Tema",
+      "splitHeading": "Reparto de gastos",
+      "chooseVenue": "Elegir un lugar",
+      "chooseTheme": "Elegir productos del Tema",
+      "chooseSplit": "Definir el reparto"
     },
     "venue": {
       "description": "Elige un espacio registrado. Recibe una solicitud de reserva y confirma la disponibilidad.",
@@ -1406,6 +1430,21 @@
         "stranger": "alguien que no está conectado contigo"
       },
       "nothingYet": "Todavía no hay nada que previsualizar. Rellena tu perfil y vuelve."
+    },
+    "insights": {
+      "heading": "Cómo mejorar esto",
+      "advisory": "Sugerencias de IA. Nada de esto cambia tu perfil: tú decides qué aplicar.",
+      "guidanceButton": "Sugerir mejoras",
+      "photosButton": "Revisar mis fotos",
+      "bestPhoto": "Mejor foto:",
+      "noPhotos": "Añade una foto primero.",
+      "unavailable": "No hay sugerencias disponibles ahora mismo.",
+      "denied": {
+        "plan": "Estas sugerencias forman parte de un plan de pago.",
+        "flag": "Estas sugerencias todavía no están disponibles aquí.",
+        "geo": "Estas sugerencias no están disponibles en tu región.",
+        "mode": "Estas sugerencias necesitan un modo que está desactivado en tu cuenta."
+      }
     },
     "public": {
       "title": "Perfil",
@@ -2192,6 +2231,19 @@
         "geo": "Regalar no está disponible donde estás.",
         "mode": "Regalar no está disponible en tu modo actual.",
         "other": "Ahora mismo no puedes enviar regalos."
+      }
+    },
+    "ideas": {
+      "heading": "Ideas de regalo para {name}",
+      "button": "Sugerir ideas de regalo",
+      "giftThis": "Regalar {product}",
+      "from": "de {business}",
+      "unavailable": "Sin sugerencias. Las ideas salen de lo que {name} ha hecho público: una lista de deseos compartida o sus intereses.",
+      "denied": {
+        "plan": "Las ideas de regalo forman parte de un plan de pago.",
+        "flag": "Las ideas de regalo todavía no están disponibles aquí.",
+        "geo": "Las ideas de regalo no están disponibles en tu región.",
+        "mode": "Las ideas de regalo necesitan un modo que está desactivado en tu cuenta."
       }
     },
     "sent": {

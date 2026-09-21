@@ -27,12 +27,15 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
+  GIFT_SUGGESTIONS_UNAVAILABLE,
   GiftCodeRevealSchema,
   GiftCreateRequestSchema,
   GiftPurchaseResultSchema,
+  GiftSuggestionsSchema,
   IdSchema,
   type GiftCodeReveal,
   type GiftPurchaseResult,
+  type GiftSuggestions,
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -186,4 +189,56 @@ export async function cancelGift(
     return fromApi(error, 'This gift could not be cancelled.');
   }
   redirect('/gifts/sent?cancelled=1');
+}
+
+/**
+ * `GET /gifts/suggestions` — §33's gift suggestions, live since P84a and
+ * drawn by nothing until now.
+ *
+ * **An action rather than a page read, and that is the whole design
+ * decision.** The route asks a model synchronously, so reading it while
+ * rendering somebody's profile would be one vendor call per *page view* —
+ * a cost nobody decided (P83b's rule). Pressing a button is somebody deciding.
+ *
+ * It is a read behind a Server Action, so it still carries CSRF and the
+ * session: the alternative is a public route handler that takes an account id,
+ * which is a list of "what does this person want" anybody could fetch.
+ *
+ * Every way the model can fail to help is **one empty answer**, `QaAiAnswer`'s
+ * posture: switched off, no prompt, nothing public about the recipient, no
+ * candidates, too slow, an unusable completion. None is something the viewer
+ * could do differently, and `gift.send` is a **boolean** capability, so
+ * nothing was spent that a throw would have to give back.
+ *
+ * A **403 is not one of them.** `can()` refused, and which step it refused at
+ * is the one thing here a reader can sometimes act on — `plan` means buy
+ * something, `flag`/`geo` mean not here, not yet. So the reason comes back as
+ * the failure's `code` and the panel words it (the P72 rule), rather than
+ * being collapsed into "no ideas" for somebody whose account simply does not
+ * carry the capability.
+ */
+export async function giftSuggestions(
+  _previous: ActionResult<GiftSuggestions> | undefined,
+  form: FormData,
+): Promise<ActionResult<GiftSuggestions>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const recipientUserId = IdSchema.safeParse(field(form, 'recipientUserId'));
+  if (!recipientUserId.success) return failure('That person could not be found.');
+
+  try {
+    const answered = await apiFetch<unknown>({
+      path: `/gifts/suggestions?${new URLSearchParams({ recipientUserId: recipientUserId.data }).toString()}`,
+      accessToken: guarded.token,
+      forward: await forwardedFromHeaders(),
+    });
+    const suggestions = GiftSuggestionsSchema.safeParse(answered);
+    return success(suggestions.success ? suggestions.data : GIFT_SUGGESTIONS_UNAVAILABLE);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      return success(GIFT_SUGGESTIONS_UNAVAILABLE);
+    }
+    return fromApi(error, 'No suggestions could be found.');
+  }
 }

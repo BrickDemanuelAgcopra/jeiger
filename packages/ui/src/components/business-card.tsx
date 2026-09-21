@@ -64,6 +64,17 @@ export interface BusinessSummary {
    * a second one, which is why it is one string and not a union.
    */
   snippet?: string;
+  /**
+   * §9's "popular offerings" — the names of this listing's own products that
+   * its reviewers keep mentioning, best first (`AI-1`/P84b).
+   *
+   * **The platform's names, never a model's rewording of them**: the card links
+   * to the listing, so a reader who goes looking for "Tonkotsu ramen" has to
+   * find that row on the menu. Absent or empty for every listing with no
+   * digest, which is every listing until an operator turns
+   * `ai_business_digest` on.
+   */
+  popularOfferings?: readonly string[];
 }
 
 export interface BusinessCardProps {
@@ -121,7 +132,10 @@ export function BusinessCard({
     sponsored,
     badges,
     snippet,
+    popularOfferings,
   } = business;
+
+  const offerings = popularOfferings ?? [];
 
   const meta = [
     category,
@@ -189,6 +203,19 @@ export function BusinessCard({
           // and a result list whose rows differ in height is a list nobody can
           // scan. The full text is on the detail page.
           <p className="type-caption mt-1 line-clamp-2 text-foreground-muted">{snippet}</p>
+        )}
+        {offerings.length === 0 ? null : (
+          // One truncated line rather than a row of chips: a card is 56 pixels
+          // tall and a list whose rows differ in height is a list nobody can
+          // scan. The label is a word, not an icon — "Popular" beside three
+          // dish names is the whole message.
+          <p
+            data-slot="popular-offerings"
+            className="type-caption mt-1 truncate text-foreground-muted"
+          >
+            <span className="text-foreground-subtle">Popular: </span>
+            {offerings.join(' · ')}
+          </p>
         )}
       </div>
 

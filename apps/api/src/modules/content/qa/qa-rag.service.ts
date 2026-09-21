@@ -80,7 +80,7 @@ export class QaRagService {
      * than a composition root that will not start — which
      * `composition-roots.test.ts` is what proves.
      */
-    @Optional() @Inject(AI_ENGINE) private readonly ai: AiEnginePort | null,
+    @Optional() @Inject(AI_ENGINE) private readonly ai: AiEnginePort | null = null,
     @Inject(BUSINESS_QA) private readonly businesses: BusinessQaPort,
   ) {}
 

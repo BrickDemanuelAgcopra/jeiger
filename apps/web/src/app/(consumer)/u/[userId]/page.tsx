@@ -18,6 +18,8 @@ import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button, CompletionMeter } from '@jeiger/ui';
 
+import { GiftIdeas } from '@/components/gifts/gift-ideas';
+import { csrfToken } from '@/lib/server/csrf';
 import { profile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -41,7 +43,7 @@ export default async function PublicProfilePage({
     redirect(`/login?next=${encodeURIComponent(`/u/${userId}`)}`);
   }
 
-  const view = await profile(userId);
+  const [view, csrf] = await Promise.all([profile(userId), csrfToken()]);
   // A blocked, deleted, privacy-restricted or non-existent account are all the
   // same 404 from the API, deliberately — telling them apart would confirm the
   // account exists.
@@ -84,6 +86,27 @@ export default async function PublicProfilePage({
       )}
 
       <CompletionMeter value={view.completionPct} label={t('completion')} size="sm" />
+
+      {/*
+        §33's gift suggestions (P84a's route, P84e's surface). Here rather than
+        in the gift checkout, because the checkout already knows which product
+        is being sent and this answers the question *before* one is chosen.
+
+        Asked for, never read on load: the route calls a model synchronously,
+        so a read here would bill a vendor for every visit to somebody's
+        profile. The capability behind it is the boolean `gift.send`, so a
+        refusal costs nothing and the panel simply says it has no ideas.
+
+        Not on your own profile. `viewerRelation` is echoed by the API for
+        exactly this kind of decision, and nobody buys themselves a present.
+      */}
+      {view.viewerRelation === 'self' ? null : (
+        <GiftIdeas
+          csrf={csrf}
+          recipientUserId={userId}
+          recipientName={view.displayName ?? t('noName')}
+        />
+      )}
 
       {/*
         Opening a conversation is `POST /conversations`, which needs a body and

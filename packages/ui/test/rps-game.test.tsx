@@ -381,6 +381,32 @@ describe('RpsResultSheet — a cycle', () => {
     render(<RpsResultSheet state={cycleDoubleNoPick} open />);
     expect(screen.getByRole('heading', { name: 'Nobody committed.' })).toBeInTheDocument();
   });
+
+  it('shows no commentary at all on a cycle with no line, which is every cycle today', () => {
+    // `rps_trash_talk` ships off and no prompt is registered on a fresh
+    // deployment, so the absent case is the one almost every reader sees.
+    // Queried off the document, not the render container: the sheet is a Radix
+    // dialog and lives in a portal, so a container query would pass whatever
+    // the component did.
+    render(<RpsResultSheet state={cycleResult} open />);
+    expect(document.body.querySelector('[data-slot="rps-banter"]')).toBeNull();
+  });
+
+  it('renders the bot’s line labelled as commentary, never as the opponent’s words', () => {
+    // PRD §12 q340: the room relays emote *ids* so it is not an unmoderated
+    // chat channel. A sentence under Ravi's name would undo that, so the line
+    // is attributed to the commentator and shown identically to both seats.
+    const withLine: RpsViewState = {
+      ...cycleResult,
+      lastCycleResult: { ...cycleResult.lastCycleResult!, banter: 'Paper again? Brave.' },
+    };
+    render(<RpsResultSheet state={withLine} open />);
+
+    const slot = document.body.querySelector('[data-slot="rps-banter"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.textContent).toBe('commentary Paper again? Brave.');
+    expect(screen.getByText('Paper again? Brave.')).toBeInTheDocument();
+  });
 });
 
 describe('RpsResultSheet — the match (RPS-5)', () => {
