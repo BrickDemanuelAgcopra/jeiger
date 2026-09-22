@@ -134,6 +134,40 @@ export class StatusTokenBodyDto {
   t!: string;
 }
 
+/* ---------------------------------------------------------------- surveys */
+
+/**
+ * The survey answer (P85d · `REV-3`).
+ *
+ * Only the token is checked here. The answer itself is a free-form object,
+ * parsed in the service with `GuestSurveyAnswerSchema` and then checked against
+ * **the template this survey was sent with** — a cross-row rule class-validator
+ * could not express, and one that must not be duplicated in a second vocabulary.
+ */
+export class SurveyAnswerBodyDto {
+  @ApiProperty({ description: 'The survey link’s token. Never logged.' })
+  @IsString()
+  @MaxLength(64)
+  t!: string;
+
+  @ApiProperty({
+    description:
+      'The answer: `{ ratings, nps, answers, comment }`, checked against the survey’s own template.',
+  })
+  @IsObject()
+  answer!: Record<string, unknown>;
+}
+
+export class SurveyListQueryDto extends RestaurantPageQueryDto {
+  @ApiPropertyOptional({
+    description: 'Only surveys somebody answered. Default: every survey sent.',
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  answered?: boolean;
+}
+
 /* --------------------------------------------------------------- settings */
 
 export class CancellationPolicyDto {

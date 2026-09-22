@@ -156,11 +156,14 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       reservationRowsOfUser: async () => [],
       waitlistRowsOfUser: async () => [],
     };
+    // P85d's surveys: nothing of this person's here either.
+    const surveys = { detachUser: async () => 0, surveysOfUser: async () => [] };
     const contributor = new RestaurantDataRightsContributor(
       registry as never,
       dataSource as never,
       store as never,
       restaurant as never,
+      surveys as never,
     );
     contributor.onModuleInit();
     expect(registry.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'restaurant' }));
@@ -177,6 +180,7 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       ],
       reservations: [],
       waitlistParties: [],
+      guestSurveys: [],
     });
 
     expect(await contributor.erase(MANAGER)).toEqual({

@@ -12,6 +12,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -39,7 +40,16 @@ export type RestaurantRejectReason =
   | 'waitlist_full'
   | 'already_waiting'
   | 'nobody_waiting'
-  | 'link_inactive';
+  | 'link_inactive'
+  /*
+   * P85d's survey link, in the order ADR-054 fixed and P46 wrote down: a token
+   * that is not ours (or is somebody else's) is the same 404 as none, a spent
+   * one is 409 and an expired one is 410. Reading never spends — only
+   * answering does — so a guest who follows their link twice sees the survey
+   * both times and is refused only on the second *answer*.
+   */
+  | 'survey_answered'
+  | 'survey_expired';
 
 export class RestaurantRejectedError extends Error {
   constructor(
@@ -74,6 +84,8 @@ export function mapRestaurantError(error: unknown): unknown {
     case 'unconfigured':
     case 'no_timezone':
       return new ServiceUnavailableException(body);
+    case 'survey_expired':
+      return new GoneException(body);
     default:
       return new ConflictException(body);
   }

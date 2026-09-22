@@ -2,7 +2,9 @@
  * The Restaurant Suite's tables — the only code that reads or writes
  * `reservation_settings`, `reservation_shifts`, `reservation_areas`,
  * `reservation_links`, `reservations`, `waitlist_parties` and
- * `restaurant_kiosks` (P81 · `RST-1`; ADR-089).
+ * `restaurant_kiosks` (P81 · `RST-1`; ADR-089). P85d's two survey tables have
+ * their own store beside this one (`surveys/survey.store.ts`), so `reservations`
+ * keeps exactly one reader.
  *
  * Three advisory locks, each protecting a question about several rows:
  *
@@ -489,6 +491,18 @@ export class RestaurantStore {
   }
 
   /** Holds that ran out and still say `held` — the sweep's page. */
+  /**
+   * The bookings behind a page of rows another part of the module is listing
+   * (P85d's survey dashboard): one query, never one per row.
+   */
+  async reservationsByIds(ids: readonly string[]): Promise<Map<string, ReservationRow>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.manager()
+      .getRepository(ReservationRow)
+      .find({ where: { id: In([...new Set(ids)]) } });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
   async lapsedHolds(now: Date, limit: number): Promise<string[]> {
     const rows = await this.manager().query<{ id: string }[]>(
       `SELECT id FROM reservations WHERE status = 'held' AND hold_expires_at <= $1

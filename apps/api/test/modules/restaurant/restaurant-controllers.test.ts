@@ -322,6 +322,20 @@ describe('§40’s Restaurants console', () => {
         estimatePromptKey: 'restaurant.wait_estimate',
         estimateTimeoutMs: 1500,
       },
+      // P85d: the survey's rules are explained on the same screen, behind
+      // their own flag and with no feature key at all.
+      survey: {
+        template: h.config['survey.template'],
+        delayMinutes: 120,
+        expiryHours: 168,
+        sentimentPromptKey: 'restaurant.survey_sentiment',
+        summaryPromptKey: 'restaurant.survey_summary',
+        aiTimeoutMs: 10_000,
+        summaryWindowDays: 30,
+        summaryMinResponses: 5,
+        summaryMinIntervalMinutes: 360,
+        flagKey: 'guest_survey',
+      },
       flagKey: 'restaurant',
       featureKeys: ['reservations', 'kiosk'],
       permission: 'permission.reservation.manage',

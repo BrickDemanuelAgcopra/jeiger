@@ -53,6 +53,7 @@ import { SETTLEMENT_COPY } from './settlement-copy.js';
 import { ADS_COPY } from './ads-copy.js';
 import { BUSINESS_PAGE_COPY } from './business-page-copy.js';
 import { RESTAURANT_COPY } from './restaurant-copy.js';
+import { SURVEY_COPY } from './survey-copy.js';
 import { SERVICES_COPY } from './services-copy.js';
 import { QA_COPY } from './qa-copy.js';
 
@@ -97,6 +98,8 @@ const SEEDED_COPY = {
   ...SERVICES_COPY,
   // P81 · the reservation and waitlist notices, including the SMS updates.
   ...RESTAURANT_COPY,
+  // P85d · `REV-3`: the guest experience survey, SMS and email.
+  ...SURVEY_COPY,
   // P82 · `PAGE-1`: the business post notice.
   ...BUSINESS_PAGE_COPY,
   // P83a · `QA-1`: the new-answer notice, to the asker and the followers.

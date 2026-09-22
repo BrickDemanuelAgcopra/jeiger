@@ -85,6 +85,10 @@ const P85A_FLAG_KEYS = ['media_ai_moderation'];
 // P85b · `TS-3`: the five text detectors, one switch for the whole model pass.
 // Its sibling above, and the same shape: no gates, asked by the service.
 const P85B_FLAG_KEYS = ['trust_detectors'];
+// P85d · `REV-3`: the guest experience survey. Gates nothing, for the reason
+// its catalogue entry gives — §29's matrix sells no tier of it — so the service
+// asks it, exactly as the two above do.
+const P85D_FLAG_KEYS = ['guest_survey'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -92,7 +96,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one and P85’s two, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one and P85’s three, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -113,6 +117,7 @@ describe('FLAG_KEYS', () => {
         ...P84C_FLAG_KEYS,
         ...P85A_FLAG_KEYS,
         ...P85B_FLAG_KEYS,
+        ...P85D_FLAG_KEYS,
       ].toSorted(),
     );
   });

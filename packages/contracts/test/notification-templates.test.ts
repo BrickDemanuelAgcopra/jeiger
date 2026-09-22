@@ -166,6 +166,8 @@ describe('placeholder and transactional flags', () => {
       'business.reservation_update',
       'business.waitlist_joined',
       'business.waitlist_update',
+      // P85d's guest experience survey fires from `modules/restaurant`.
+      'business.guest_survey',
       'business.submission_verify',
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',

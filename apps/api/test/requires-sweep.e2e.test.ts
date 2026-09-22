@@ -477,6 +477,16 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   /* A restaurant's kiosk, not a person. See `device` above. */
   { controller: 'KioskController', handlers: ['join', 'checkIn'], reason: 'device' },
   /*
+   * P85d · `REV-3`. The guest experience survey's answer: the guest may have no
+   * account, and what authorises the write is the texted single-use token
+   * (256 bits, hashed at rest, expiring), checked inside the handler. §29's
+   * matrix sells no tier of a survey at all, so neither door carries a feature
+   * key — the capability is the `guest_survey` flag, asked in the service
+   * because it gates none (P82b), and the venue's dashboard carries
+   * `permission.reservation.manage` instead.
+   */
+  { controller: 'SurveyController', handlers: 'all', reason: 'signed-callback' },
+  /*
    * P83a · `QA-1`. Feature map §29's entitlement matrix sells no Q&A tier:
    * asking, answering, voting, following and reporting are things every
    * account does, so a feature key here would be a row every plan grants (the

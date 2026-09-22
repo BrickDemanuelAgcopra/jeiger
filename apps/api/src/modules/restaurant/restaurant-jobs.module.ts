@@ -1,6 +1,8 @@
 /**
  * The `restaurant` worker (P81 · `RST-1`): reservation reminders, a notified
- * waitlist party's claim window, and the hold sweep.
+ * waitlist party's claim window, and the hold sweep — and, since P85d
+ * (`REV-3`), sending a completed visit's guest experience survey and labelling
+ * the answer somebody wrote.
  *
  * Imported by `api-worker.module.ts` alone — the `EventJobsModule`
  * arrangement: `RestaurantModule` is in every process that serves or erases,
@@ -26,17 +28,23 @@ import {
   RESTAURANT_QUEUE,
   RESTAURANT_SWEEP_JOB,
   RESTAURANT_SWEEP_SCHEDULER_ID,
+  SURVEY_ANALYSE_JOB,
+  SURVEY_SEND_JOB,
   WAITLIST_CLAIM_JOB,
   type ReservationReminderJob,
+  type SurveyAnalyseJob,
+  type SurveySendJob,
   type WaitlistClaimJob,
 } from './restaurant.jobs.js';
 import { ReservationService } from './reservations/reservation.service.js';
+import { SurveyService } from './surveys/survey.service.js';
 import { WaitlistService } from './waitlist/waitlist.service.js';
 
 /** Holds one sweep settles before it stops; the next run takes the rest. */
 const SWEEP_BATCH = 500;
 
-type RestaurantJob = ReservationReminderJob | WaitlistClaimJob | undefined;
+type RestaurantJob =
+  ReservationReminderJob | WaitlistClaimJob | SurveySendJob | SurveyAnalyseJob | undefined;
 
 @Injectable()
 @Processor(RESTAURANT_QUEUE)
@@ -48,6 +56,7 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
     queues: QueueService,
     private readonly reservations: ReservationService,
     private readonly waitlist: WaitlistService,
+    private readonly surveys: SurveyService,
   ) {
     super(queues);
   }
@@ -63,9 +72,25 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
       this.log.debug(`claim window ${job.id ?? '?'}: ${outcome}`);
       return;
     }
+    if (job.name === SURVEY_SEND_JOB && job.data !== undefined) {
+      const outcome = await this.surveys.send(job.data as SurveySendJob);
+      this.log.debug(`guest survey ${job.id ?? '?'}: ${outcome}`);
+      return;
+    }
+    if (job.name === SURVEY_ANALYSE_JOB && job.data !== undefined) {
+      const outcome = await this.surveys.analyse(job.data as SurveyAnalyseJob);
+      this.log.debug(`guest survey analysis ${job.id ?? '?'}: ${outcome}`);
+      return;
+    }
     if (job.name === RESTAURANT_SWEEP_JOB) {
-      const expired = await this.reservations.expireLapsedHolds(new Date(), SWEEP_BATCH);
-      this.log.log(`restaurant sweep: ${expired} lapsed hold(s) marked expired`);
+      const now = new Date();
+      const expired = await this.reservations.expireLapsedHolds(now, SWEEP_BATCH);
+      // The same run settles lapsed survey links: both are bookkeeping and
+      // neither is the correctness path, so a second schedule would buy nothing.
+      const surveys = await this.surveys.expireLapsedSurveys(now, SWEEP_BATCH);
+      this.log.log(
+        `restaurant sweep: ${expired} lapsed hold(s) and ${surveys} lapsed survey link(s) marked expired`,
+      );
       return;
     }
     throw new Error(`${RESTAURANT_QUEUE} received an unknown job name: ${job.name}`);

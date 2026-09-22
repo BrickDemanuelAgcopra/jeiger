@@ -36,7 +36,38 @@ export interface WaitlistClaimJob {
   readonly notifiedAt: string;
 }
 
-/** Marks lapsed holds expired (`reservation.sweep_cron`). Bookkeeping, never the correctness path. */
+/**
+ * Send one visit's guest experience survey (P85d · `REV-3`,
+ * `survey.delay_minutes` after the host closed the table).
+ */
+export const SURVEY_SEND_JOB = 'guest-survey-send';
+
+export interface SurveySendJob {
+  readonly reservationId: string;
+  /** ISO 8601 — the `closed_at` this send was scheduled for. */
+  readonly closedAt: string;
+}
+
+/**
+ * Label one answer's comment, and refresh the venue's written summary if it is
+ * due (P85d).
+ *
+ * Enqueued by the *answer*, not by a clock: a model call per answer is a cost
+ * the platform's own guests decide, while a call per dashboard view is a cost
+ * nobody decided (the `WaitEstimator` rule about public reads).
+ */
+export const SURVEY_ANALYSE_JOB = 'guest-survey-analyse';
+
+export interface SurveyAnalyseJob {
+  readonly surveyId: string;
+}
+
+/**
+ * Marks lapsed holds expired (`reservation.sweep_cron`). Bookkeeping, never the
+ * correctness path — and since P85d it settles lapsed **survey links** in the
+ * same run, for the same reason and with no second schedule: an expired link is
+ * already refused by its `expires_at`, so the sweep only makes the column agree.
+ */
 export const RESTAURANT_SWEEP_JOB = 'restaurant-sweep';
 export const RESTAURANT_SWEEP_SCHEDULER_ID = 'restaurant-sweep:v1';
 
@@ -47,4 +78,28 @@ export function reminderKey(job: ReservationReminderJob): string {
 
 export function claimKey(job: WaitlistClaimJob): string {
   return `waitlist-claim:${job.partyId}:${job.notifiedAt}`;
+}
+
+/**
+ * The survey send's key, carrying the `closed_at` it was scheduled for.
+ *
+ * A table completed, reopened and completed again schedules a *different* job
+ * and the first one finds a row that disagrees. Keying on the reservation alone
+ * would make the reschedule a silent no-op, because `QueueService.add` turns
+ * the key into BullMQ's job id and BullMQ ignores an `add` whose id exists
+ * (P82a, found the hard way).
+ */
+export function surveySendKey(job: SurveySendJob): string {
+  return `guest-survey-send:${job.reservationId}:${job.closedAt}`;
+}
+
+/**
+ * The analysis key: one survey, one analysis.
+ *
+ * There is no instant in it because there is nothing to disagree with — a
+ * survey is answered once, and a second `add` for the same survey is exactly
+ * the duplicate BullMQ should drop.
+ */
+export function surveyAnalyseKey(job: SurveyAnalyseJob): string {
+  return `guest-survey-analyse:${job.surveyId}`;
 }

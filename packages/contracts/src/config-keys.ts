@@ -58,6 +58,7 @@ import {
   ReservationBookingRulesSchema,
 } from './reservations.js';
 import { DEFAULT_WAIT_ESTIMATE_RULES, WaitEstimateRulesSchema } from './waitlist.js';
+import { DEFAULT_GUEST_SURVEY_TEMPLATE, GuestSurveyTemplateSchema } from './guest-surveys.js';
 import { RECURRENCE_COUNT_CEILING } from './event-recurrence.js';
 import {
   ONLINE_PROVIDER_DEFAULTS,
@@ -3610,6 +3611,117 @@ const restaurantKeys = [
     source:
       'Feature map §22 (AI wait estimate); P71 ("a synchronous caller bounds the wait itself")',
     description: 'How long joining waits for the model before quoting the heuristic instead.',
+  }),
+
+  /*
+   * -------------------------------------------------------------------------
+   * The guest experience survey (`REV-3`) — feature map §16 row 8 (P85d, ADR-102)
+   * -------------------------------------------------------------------------
+   *
+   * §16's Super Admin column is "Survey templates, question library, model
+   * settings", and its Business column is "View dashboard" — so the questions
+   * are **here**, resolved through the config ladder, and not a per-business
+   * setting. Both prompt keys ship pointing at prompts nobody has written, which
+   * is what keeps a guest's words inside the platform until an operator decides
+   * otherwise (PRD §12 q625).
+   */
+  define({
+    key: 'survey.template',
+    schema: GuestSurveyTemplateSchema,
+    default: DEFAULT_GUEST_SURVEY_TEMPLATE,
+    // A question a market may not ask — and the language it is asked in — is a
+    // regional decision, which is the same argument `messaging.review_rules`
+    // makes for its own scope.
+    scope: 'region',
+    source: 'Feature map §16 row 8 ("Survey templates, question library"); PRD REV-3 — ADR-102',
+    description:
+      'The survey a guest is asked after a visit: which of food/drinks/service/staff are rated, whether the Net Promoter question is asked, and the custom questions. Ships with the four aspects, the NPS question, and no custom questions.',
+  }),
+  define({
+    key: 'survey.delay_minutes',
+    schema: z
+      .int()
+      .min(0)
+      .max(60 * 24 * 7),
+    // Two hours: long enough that the table has turned over and the guest has
+    // left, short enough that the meal is still the thing they remember.
+    default: 120,
+    scope: 'global',
+    source: 'Feature map §16 row 8 ("SMS delivery") — ADR-102 working default (PRD §12 q624)',
+    description:
+      'How long after a visit is completed its survey is sent. Zero sends as soon as the host closes the table.',
+  }),
+  define({
+    key: 'survey.expiry_hours',
+    schema: z
+      .int()
+      .min(1)
+      .max(24 * 30),
+    default: 168,
+    scope: 'global',
+    source: 'ADR-054 token recipe — ADR-102 working default (PRD §12 q624)',
+    description: 'How long a survey link works after it is sent. After that it answers 410.',
+  }),
+  define({
+    key: 'survey.sentiment_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'restaurant.survey_sentiment',
+    scope: 'global',
+    source: 'Feature map §16 row 8 ("AI sentiment"), §33 — P85d, ADR-102',
+    description:
+      'The `ai_prompts` chat key one answer’s comment is labelled by. Ships **unregistered**, so no comment is sent to a model until somebody writes the prompt in AI ▸ Models/Prompts. It must answer `{"sentiment": "positive|neutral|negative", "score": 0..1}`.',
+  }),
+  define({
+    key: 'survey.summary_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'restaurant.survey_summary',
+    scope: 'global',
+    source: 'Feature map §16 row 8 ("AI … summary"), §33 — P85d, ADR-102',
+    description:
+      'The `ai_prompts` chat key the dashboard’s written summary runs. Ships **unregistered**. A summary quoting words no guest wrote is refused whole.',
+  }),
+  define({
+    key: 'survey.ai_timeout_ms',
+    schema: z.int().min(250).max(60_000),
+    // Nobody is waiting on a screen — this runs in `api-worker` — so it is well
+    // above the interactive bounds and still far below `ai.timeout_ms`.
+    default: 10_000,
+    scope: 'global',
+    source: 'ADR-102; the `trust.detector_timeout_ms` shape',
+    description:
+      'How long the survey’s sentiment and summary calls wait for a model before giving up and recording nothing.',
+  }),
+  define({
+    key: 'survey.summary_window_days',
+    schema: z.int().min(1).max(365),
+    default: 30,
+    scope: 'global',
+    source: 'ADR-102 working default (PRD §12 q624)',
+    description:
+      'How far back the dashboard’s figures and written summary reach. A summary older than this window is not shown.',
+  }),
+  define({
+    key: 'survey.summary_min_responses',
+    schema: z.int().min(1).max(1_000),
+    // Below this a "summary" would be the comments retyped — no aggregation to
+    // gain, and somebody's words sent to a vendor for nothing.
+    default: 5,
+    scope: 'global',
+    source: 'ADR-102 working default (PRD §12 q624)',
+    description:
+      'How many answered surveys a venue needs inside the window before a written summary is asked for at all.',
+  }),
+  define({
+    key: 'survey.summary_min_interval_minutes',
+    schema: z
+      .int()
+      .min(5)
+      .max(60 * 24 * 7),
+    default: 360,
+    scope: 'global',
+    source: 'ADR-102 — the cost ceiling on a model call nothing else bounds',
+    description:
+      'The shortest gap between two written summaries for one venue. Every answer asks; one inside the gap is a no-op.',
   }),
 ] as const;
 

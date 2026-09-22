@@ -465,6 +465,26 @@ const sectionGatedKeys = [
     gates: ['reservations', 'kiosk'],
   }),
   define({
+    key: 'guest_survey',
+    description:
+      'The guest experience survey (P85d): a visitor is texted a link after a completed visit, ' +
+      'and the venue reads the answers. Off: no survey is created or sent and the dashboard is ' +
+      'empty. A link already sent keeps working — turning this off stops new sends, it does not ' +
+      'strand a guest holding one.',
+    source:
+      'PRD REV-3; feature map §16 row 8; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    /*
+     * **No gated keys, so nobody asks it at `can()`.** §29's matrix sells no
+     * tier of a survey — the capability the guest exercises is answering, which
+     * every account (and every guest with no account) holds, and the venue's
+     * side is a read. Naming a feature key here would refuse *every* business at
+     * `can()`'s `plan` step rather than gate anything (P83a's rule, q543's
+     * shape). So the flag is asked in the service, the `AdServerService`
+     * precedent P82b wrote down.
+     */
+    gates: [],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

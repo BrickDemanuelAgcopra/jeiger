@@ -48,6 +48,15 @@ const CODE_BY_STATUS: ReadonlyMap<number, ErrorCode> = new Map([
   [HttpStatus.FORBIDDEN, 'forbidden'],
   [HttpStatus.NOT_FOUND, 'not_found'],
   [HttpStatus.CONFLICT, 'conflict'],
+  /*
+   * A credential or a window that will never work again: an expired invitation
+   * (P46), pay link (P77), gift code (P76), Q&A window (P83a) or survey link
+   * (P85d). Without this entry every one of them answered a 410 with
+   * `internal_error`, which told a client the platform had broken when it had
+   * in fact given a precise answer — found by running the survey's expiry path
+   * against a live `api-core` at P85d.
+   */
+  [HttpStatus.GONE, 'gone'],
   // A body over the parser's limit, or a Content-Type we do not accept: the
   // client sent something malformed, so it belongs with the other 4xx client
   // errors rather than looking like a fault of ours.

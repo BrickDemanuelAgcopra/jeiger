@@ -23,6 +23,15 @@
  * deleted (`removed`). Staff attribution — who saved the settings, made a
  * link, set up a kiosk — is forgotten and the row kept.
  *
+ * ## The guest experience survey (P85d)
+ *
+ * A survey is **about the restaurant**, answered by a guest — so deleting the
+ * row would silently revise a venue's published averages when somebody closes
+ * their account. What is personal is the account link, the free text and the
+ * label a model put on that text, so those go and the ratings stay, detached
+ * (`retained`), exactly as a reservation does. The answers are exported with
+ * what was asked, so `AUTH-6`'s copy says which survey each one answered.
+ *
  * ## Why this module has to be in `api-worker.module.ts`
  *
  * CLAUDE.md: "a module absent from `api-worker.module.ts` is a module whose rows
@@ -36,6 +45,7 @@ import { DataSource } from 'typeorm';
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { RestaurantStore } from './restaurant.store.js';
+import { SurveyStore, sentimentScoreOf } from './surveys/survey.store.js';
 import { VenueBookingStore } from './venue-booking.store.js';
 
 /** One decision the person took on a venue's behalf. */
@@ -71,10 +81,28 @@ export interface WaitlistPartyExport {
   readonly joinedAt: string;
 }
 
+/** One survey the person answered, with what it asked. */
+export interface GuestSurveyExport {
+  readonly surveyId: string;
+  readonly businessId: string;
+  readonly reservationId: string;
+  readonly status: string;
+  readonly sentAt: string;
+  readonly answeredAt: string | null;
+  readonly ratings: Record<string, number>;
+  readonly nps: number | null;
+  readonly answers: readonly { readonly questionId: string; readonly value: string | number }[];
+  readonly comment: string | null;
+  /** The label a model gave the comment, and the confidence it gave the label. */
+  readonly sentiment: string | null;
+  readonly sentimentScore: number | null;
+}
+
 export interface RestaurantExportSection {
   readonly venueBookingDecisions: VenueDecisionExport[];
   readonly reservations: ReservationExport[];
   readonly waitlistParties: WaitlistPartyExport[];
+  readonly guestSurveys: GuestSurveyExport[];
 }
 
 @Injectable()
@@ -84,6 +112,7 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly store: VenueBookingStore,
     private readonly restaurant: RestaurantStore,
+    private readonly surveys: SurveyStore,
   ) {}
 
   onModuleInit(): void {
@@ -100,16 +129,18 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
       const reservations = await this.restaurant.detachUser(userId, now, manager);
       const staff = await this.restaurant.forgetStaff(userId, manager);
       const parties = await this.restaurant.deletePartiesOfUser(userId, manager);
-      return { retained: decisions + reservations + staff, removed: parties };
+      const surveys = await this.surveys.detachUser(userId, manager);
+      return { retained: decisions + reservations + staff + surveys, removed: parties };
     });
     return { removed: { postgres: outcome.removed }, retained: { postgres: outcome.retained } };
   }
 
   async exportFor(userId: string): Promise<RestaurantExportSection> {
-    const [rows, reservations, parties] = await Promise.all([
+    const [rows, reservations, parties, surveys] = await Promise.all([
       this.store.decidedBy(userId),
       this.restaurant.reservationRowsOfUser(userId),
       this.restaurant.waitlistRowsOfUser(userId),
+      this.surveys.surveysOfUser(userId),
     ]);
     return {
       venueBookingDecisions: rows.map((row) => ({
@@ -140,6 +171,20 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
         guestName: row.guestName,
         note: row.note,
         joinedAt: row.joinedAt.toISOString(),
+      })),
+      guestSurveys: surveys.map((row) => ({
+        surveyId: row.id,
+        businessId: row.businessId,
+        reservationId: row.reservationId,
+        status: row.status,
+        sentAt: row.sentAt.toISOString(),
+        answeredAt: row.answeredAt?.toISOString() ?? null,
+        ratings: row.ratings as Record<string, number>,
+        nps: row.nps,
+        answers: row.answers,
+        comment: row.comment,
+        sentiment: row.sentiment,
+        sentimentScore: sentimentScoreOf(row),
       })),
     };
   }

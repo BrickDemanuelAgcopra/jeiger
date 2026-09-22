@@ -18,12 +18,14 @@
  * event bus and the config ladder.
  */
 
+import { DEFAULT_GUEST_SURVEY_TEMPLATE } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
+import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { RestaurantAnnouncer } from '../../src/modules/restaurant/restaurant.announcer.js';
 import { RestaurantDataRightsContributor } from '../../src/modules/restaurant/restaurant-data-rights.contributor.js';
 import { RestaurantRejectedError } from '../../src/modules/restaurant/restaurant.errors.js';
@@ -36,6 +38,9 @@ import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.e
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
 import { WaitEstimator } from '../../src/modules/restaurant/waitlist/wait-estimator.service.js';
+import { SurveyAnalyser } from '../../src/modules/restaurant/surveys/survey-analyser.service.js';
+import { SurveyService } from '../../src/modules/restaurant/surveys/survey.service.js';
+import { SurveyStore } from '../../src/modules/restaurant/surveys/survey.store.js';
 import { WaitlistService } from '../../src/modules/restaurant/waitlist/waitlist.service.js';
 
 const env = {
@@ -86,6 +91,16 @@ const CONFIG: Record<string, unknown> = {
   'waitlist.estimate_timeout_ms': 200,
   'notification.web_base_url': 'https://jeiger.test',
   'venue.request_on_send': false,
+  // P85d · `REV-3`.
+  'survey.template': DEFAULT_GUEST_SURVEY_TEMPLATE,
+  'survey.delay_minutes': 120,
+  'survey.expiry_hours': 168,
+  'survey.sentiment_prompt_key': 'restaurant.survey_sentiment',
+  'survey.summary_prompt_key': 'restaurant.survey_summary',
+  'survey.ai_timeout_ms': 200,
+  'survey.summary_window_days': 30,
+  'survey.summary_min_responses': 5,
+  'survey.summary_min_interval_minutes': 360,
 };
 
 let dataSource: DataSource;
@@ -96,6 +111,8 @@ let waitlist: WaitlistService;
 let availability: ReservationAvailabilityService;
 let venueBookings: VenueBookingService;
 let erasure: RestaurantDataRightsContributor;
+let surveyStore: SurveyStore;
+let surveys: SurveyService;
 let notifications: { trigger: ReturnType<typeof vi.fn> };
 /** Covers a venue declares beyond its areas, or null for "the areas are the room". */
 let venueCapacity: number | null;
@@ -178,6 +195,8 @@ function services(withStore: RestaurantStore) {
     cancelReminders: async () => undefined,
     scheduleClaimExpiry: async () => undefined,
     cancelClaimExpiry: async () => undefined,
+    scheduleSurvey: async () => true,
+    scheduleSurveyAnalysis: async () => undefined,
   };
   const inventory = new ReservationInventoryService(
     withStore,
@@ -234,6 +253,16 @@ function services(withStore: RestaurantStore) {
       { notify: async () => 0 } as never,
       { assignmentsAt: async () => [], can: async () => false } as never,
       withStore,
+    ),
+    surveys: new SurveyService(
+      surveyStore,
+      withStore,
+      { ...capabilities, surveyFlagOn: async () => true } as never,
+      announcer,
+      new SurveyAnalyser(config as never, null),
+      timers as never,
+      config as never,
+      vault as never,
     ),
   };
 }
@@ -322,7 +351,11 @@ beforeAll(async () => {
   await dataSource.initialize();
   await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
   const runner = dataSource.createQueryRunner();
-  for (const Migration of [CreateVenueBookings1789002600000, CreateRestaurantSuite1789006200000]) {
+  for (const Migration of [
+    CreateVenueBookings1789002600000,
+    CreateRestaurantSuite1789006200000,
+    CreateGuestSurveys1789007000000,
+  ]) {
     await new Migration().up(runner);
   }
   await runner.release();
@@ -335,21 +368,25 @@ afterAll(async () => {
 beforeEach(async () => {
   await dataSource.query(
     `TRUNCATE reservations, waitlist_parties, reservation_links, reservation_areas,
-              reservation_shifts, reservation_settings, restaurant_kiosks, venue_bookings CASCADE`,
+              reservation_shifts, reservation_settings, restaurant_kiosks, venue_bookings,
+              guest_surveys, guest_survey_summaries CASCADE`,
   );
   venueCapacity = null;
   store = new RestaurantStore(dataSource);
   bookings = new VenueBookingStore(dataSource);
+  surveyStore = new SurveyStore(dataSource);
   const built = services(store);
   reservations = built.reservations;
   waitlist = built.waitlist;
   availability = built.availability;
   venueBookings = built.venueBookings;
+  surveys = built.surveys;
   erasure = new RestaurantDataRightsContributor(
     { register: () => undefined } as never,
     dataSource,
     bookings,
     store,
+    surveyStore,
   );
 });
 
@@ -918,5 +955,135 @@ describe('a refusal is not a rollback', () => {
       [held.id],
     );
     expect(rows[0]?.status).toBe('expired');
+  });
+});
+
+describe('the guest experience survey (P85d · `REV-3`)', () => {
+  /** Book, confirm and work a table through to a completed visit. */
+  async function visit(): Promise<string> {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+    const held = await reservations.hold(caller(GUEST), BUSINESS, hold(), NOW);
+    await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+    for (const action of ['arrive', 'seat', 'complete'] as const) {
+      await reservations.hostAction(BUSINESS, held.id, action, null, HOST, at('21:00'));
+    }
+    return held.id;
+  }
+
+  function job(reservationId: string) {
+    return { reservationId, closedAt: at('21:00').toISOString() };
+  }
+
+  it('sends one survey per visit, and a redelivered job inserts nothing (the UNIQUE)', async () => {
+    const reservationId = await visit();
+    await expect(surveys.send(job(reservationId), at('23:00'))).resolves.toBe('sent');
+    await expect(surveys.send(job(reservationId), at('23:00'))).resolves.toBe('already');
+
+    const rows = await dataSource.query<{ count: string }[]>(
+      `SELECT count(*)::text AS count FROM guest_surveys WHERE reservation_id = $1`,
+      [reservationId],
+    );
+    expect(rows[0]?.count).toBe('1');
+    // One SMS, with the link; a second job texts nothing.
+    const sent = notifications.trigger.mock.calls.filter(
+      ([trigger]) => (trigger as { templateKey: string }).templateKey === 'business.guest_survey',
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it('records the answer, then refuses a second one and a lapsed link', async () => {
+    const reservationId = await visit();
+    await surveys.send(job(reservationId), at('21:30'));
+    const url = notifications.trigger.mock.calls
+      .map(([trigger]) => trigger as { templateKey: string; variables: Record<string, string> })
+      .findLast((trigger) => trigger.templateKey === 'business.guest_survey')?.variables[
+      'surveyUrl'
+    ] as string;
+    const token = new URL(url).searchParams.get('t') ?? '';
+
+    const answer = {
+      ratings: { food: 5, drinks: 4, service: 3, staff: 5 },
+      nps: 10,
+      answers: [],
+      comment: 'Lovely evening.',
+    };
+    await expect(surveys.answerByToken(token, answer, at('22:00'))).resolves.toMatchObject({
+      status: 'answered',
+    });
+    await expect(surveys.answerByToken(token, answer, at('22:00'))).rejects.toMatchObject({
+      reason: 'survey_answered',
+    });
+
+    const dashboard = await surveys.dashboardFor(BUSINESS, at('22:00'));
+    expect(dashboard.figures.responses).toBe(1);
+    expect(dashboard.figures.nps).toMatchObject({ promoters: 1, score: 100 });
+    expect(dashboard.figures.aspects.find((a) => a.aspect === 'service')?.average).toBe(3);
+    // No prompt is registered, so the comment is counted but never labelled.
+    expect(dashboard.figures.sentiment).toEqual({
+      positive: 0,
+      neutral: 0,
+      negative: 0,
+      unscored: 1,
+    });
+    expect(dashboard.summary).toBeNull();
+  });
+
+  it('refuses the three rows the schema refuses, in the database', async () => {
+    const reservationId = await visit();
+    await surveys.send(job(reservationId), at('21:30'));
+    const [row] = await dataSource.query<{ id: string }[]>(`SELECT id FROM guest_surveys`);
+    const id = row?.id as string;
+
+    // An unanswered survey may not carry answers.
+    await expect(
+      dataSource.query(`UPDATE guest_surveys SET nps = 8 WHERE id = $1`, [id]),
+    ).rejects.toThrow(/guest_surveys_unanswered_check/u);
+    // `answered` and `answered_at` are one fact.
+    await expect(
+      dataSource.query(`UPDATE guest_surveys SET status = 'answered' WHERE id = $1`, [id]),
+    ).rejects.toThrow(/guest_surveys_answered_check/u);
+    // A sentiment outside the catalogue, and one with nothing to be about.
+    await dataSource.query(
+      `UPDATE guest_surveys
+          SET status = 'answered', answered_at = now(), comment = 'ok' WHERE id = $1`,
+      [id],
+    );
+    await expect(
+      dataSource.query(`UPDATE guest_surveys SET sentiment = 'delighted' WHERE id = $1`, [id]),
+    ).rejects.toThrow(/guest_surveys_sentiment_check/u);
+    await expect(
+      dataSource.query(
+        `UPDATE guest_surveys SET sentiment = 'positive', comment = NULL WHERE id = $1`,
+        [id],
+      ),
+    ).rejects.toThrow(/guest_surveys_sentiment_comment_check/u);
+  });
+
+  it('takes its survey with the booking it was about', async () => {
+    const reservationId = await visit();
+    await surveys.send(job(reservationId), at('21:30'));
+    await dataSource.query(`DELETE FROM reservations WHERE id = $1`, [reservationId]);
+    const rows = await dataSource.query<{ count: string }[]>(
+      `SELECT count(*)::text AS count FROM guest_surveys`,
+    );
+    expect(rows[0]?.count).toBe('0');
+  });
+
+  it('erasure keeps the venue’s ratings and takes the guest’s words', async () => {
+    const reservationId = await visit();
+    await surveys.send(job(reservationId), at('21:30'));
+    await dataSource.query(
+      `UPDATE guest_surveys
+          SET status = 'answered', answered_at = now(), ratings = '{"food": 5}'::jsonb,
+              nps = 9, comment = 'Wonderful.', sentiment = 'positive', sentiment_score = 0.9`,
+    );
+
+    await erasure.erase(GUEST);
+    const rows = await dataSource.query<
+      { user_id: string | null; comment: string | null; sentiment: string | null; nps: number }[]
+    >(`SELECT user_id, comment, sentiment, nps FROM guest_surveys`);
+    expect(rows[0]).toMatchObject({ user_id: null, comment: null, sentiment: null, nps: 9 });
   });
 });

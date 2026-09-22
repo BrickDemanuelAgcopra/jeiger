@@ -53,6 +53,26 @@ export class RestaurantCapabilities {
     }
   }
 
+  /**
+   * Is the guest experience survey on for this venue's market? (P85d · `REV-3`.)
+   *
+   * Its own flag rather than `restaurant`'s, because an operator stopping
+   * surveys must not have to stop reservations to do it — and **no feature
+   * key**: §29's matrix sells no tier of a survey, so `gates` is empty and the
+   * question is asked here, which is the arrangement P82b wrote down for a flag
+   * nobody asks at `can()`.
+   *
+   * Fails **closed**, as `flagOn` does: an unreadable flag stops a message
+   * going out rather than sending one nobody decided to send.
+   */
+  async surveyFlagOn(context: FlagContext): Promise<boolean> {
+    try {
+      return await this.flags.isOn('guest_survey', context);
+    } catch {
+      return false;
+    }
+  }
+
   async facts(businessId: string): Promise<ServiceProviderFacts | undefined> {
     return (await this.providers.describe([businessId])).get(businessId);
   }

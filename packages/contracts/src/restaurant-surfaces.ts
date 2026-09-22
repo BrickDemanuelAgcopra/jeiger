@@ -81,6 +81,25 @@ export function waitlistStatusPath(token?: string): string {
     : `/waitlist/status?t=${encodeURIComponent(token)}`;
 }
 
+/**
+ * The guest experience survey a visitor is texted after their meal (P85d ·
+ * `REV-3`).
+ *
+ * `waitlistStatusPath`'s shape and for its reason: the token is the whole
+ * credential, so it rides as `?t=` — the one query parameter already in the
+ * API's `SENSITIVE_KEYS`, which is what keeps it out of pino and OTel. Called
+ * with no token it is the bare route, which is what the page uses to build its
+ * own form action.
+ *
+ * There is deliberately **no signed-in twin**. A survey is answered by whoever
+ * ate the meal, who is often not the account that booked the table, so the link
+ * is the identity for everybody and the notification has no push channel to
+ * need a path-only deep link for (ADR-102 §4).
+ */
+export function surveyAnswerPath(token?: string): string {
+  return token === undefined ? '/survey' : `/survey?t=${encodeURIComponent(token)}`;
+}
+
 /** Where a booking link's ten-character code lands a guest. */
 export function bookingLinkPath(code: string): string {
   return `/book/${encodeURIComponent(code)}`;

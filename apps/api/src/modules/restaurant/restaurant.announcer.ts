@@ -2,7 +2,7 @@
  * Everything the Restaurant Suite tells anyone after a decision commits (P81 ·
  * `RST-1`): `reservation.updated`, `waitlist.updated`, and the guest's notices
  * — confirmation, reminders, changes, "you joined", "you're next", "your table
- * is ready", "you left the line".
+ * is ready", "you left the line" — and, since P85d, "how was your visit?".
  *
  * **Best-effort, after commit** (the `VenueBookingService` rule): the row is
  * the record, and a host told "seating failed" when it did not would seat
@@ -25,6 +25,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   reservationPath,
+  surveyAnswerPath,
   waitlistPartyPath,
   waitlistStatusPath,
   type ReservationSource,
@@ -278,7 +279,50 @@ export class RestaurantAnnouncer {
     );
   }
 
+  /* ------------------------------------------------------- the guest survey */
+
+  /**
+   * "How was your visit?", by the link the guest was texted (P85d · `REV-3`).
+   *
+   * The link **is** the credential, so it rides as an absolute
+   * `{{{surveyUrl}}}` in the SMS and email bodies and there is no push or inbox
+   * copy to put a token in an `inbox_items` row (the settlement rule,
+   * inverted). The idempotency key is the survey's id: a survey is sent once,
+   * and a redelivered job that finds the row already there never gets here.
+   *
+   * **This one is not best-effort**, unlike every other notice in this file,
+   * and the difference is that here the message *is* the act. A host told
+   * "seating failed" when it did not would seat again; a survey whose text was
+   * never enqueued is a row holding a link nobody will ever be given, and
+   * nothing would ever notice. So it raises, and `SurveyService` undoes the row
+   * it had just written so the job's retry starts clean.
+   */
+  async surveyInvite(
+    row: Pick<ReservationFacts, 'startsAt'>,
+    surveyId: string,
+    businessName: string,
+    contact: GuestContact,
+    token: string,
+  ): Promise<void> {
+    await this.notify(
+      'business.guest_survey',
+      contact,
+      `guest-survey:${surveyId}`,
+      {
+        businessName,
+        visitedAt: row.startsAt.toISOString(),
+        surveyUrl: await this.surveyUrl(token),
+      },
+      'raise',
+    );
+  }
+
   /* ----------------------------------------------------------------- links */
+
+  /** The survey page. Absolute, because the only way in is the link itself. */
+  async surveyUrl(token: string): Promise<string> {
+    return `${await this.webBaseUrl()}${surveyAnswerPath(token)}`;
+  }
 
   /**
    * An account's reservation page; nothing for a guest with no account to sign
@@ -311,6 +355,7 @@ export class RestaurantAnnouncer {
     contact: GuestContact,
     idempotencyKey: string,
     variables: Record<string, string>,
+    onFailure: 'swallow' | 'raise' = 'swallow',
   ): Promise<void> {
     const recipient = {
       ...(contact.userId === null ? {} : { userId: contact.userId }),
@@ -318,14 +363,19 @@ export class RestaurantAnnouncer {
       ...(contact.email === null ? {} : { email: contact.email }),
     };
     if (Object.keys(recipient).length === 0) return;
-    await this.safely(`${templateKey} (${idempotencyKey})`, async () => {
+    const send = async (): Promise<void> => {
       await this.notifications.trigger({
         templateKey,
         recipients: [recipient],
         variables,
         idempotencyKey,
       });
-    });
+    };
+    if (onFailure === 'raise') {
+      await send();
+      return;
+    }
+    await this.safely(`${templateKey} (${idempotencyKey})`, send);
   }
 
   private async safely(what: string, work: () => Promise<unknown>): Promise<void> {

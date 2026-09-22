@@ -34,6 +34,7 @@ import { SETTLEMENT_COPY } from '../../../src/modules/notification/seed/settleme
 import { ADS_COPY } from '../../../src/modules/notification/seed/ads-copy.js';
 import { BUSINESS_PAGE_COPY } from '../../../src/modules/notification/seed/business-page-copy.js';
 import { QA_COPY } from '../../../src/modules/notification/seed/qa-copy.js';
+import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
 import { VENUE_COPY } from '../../../src/modules/notification/seed/venue-copy.js';
@@ -163,6 +164,8 @@ describe('the Account copy', () => {
       ...BUSINESS_PAGE_COPY,
       // P83a · the new-answer notice the asker and the followers get.
       ...QA_COPY,
+      // P85d · the guest experience survey, texted and emailed.
+      ...SURVEY_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

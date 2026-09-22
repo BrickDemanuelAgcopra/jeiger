@@ -66,6 +66,7 @@ import type { ServiceProviderFacts } from '../../business/service-providers/serv
 import { CARD_HOLDS, type CardHoldsPort } from '../../commerce/card-holds/card-holds.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
+import { openGuestContact } from '../guest-contact.js';
 import type { ReservationRow } from '../entities/restaurant.entities.js';
 import {
   RestaurantAnnouncer,
@@ -676,6 +677,19 @@ export class ReservationService {
         row.status,
       );
     }
+    /*
+     * P85d · `REV-3`: a completed visit asks its guest how it went.
+     *
+     * Scheduled here rather than by a listener on `reservation.updated`,
+     * because this is the module that owns both halves — a consumer would be
+     * one more blocking read parked on the shared `streams` connection (q432)
+     * for a decision that never leaves this file. Everything the survey
+     * depends on is re-checked when the job runs; this only starts the clock,
+     * after the transaction, and never fails the host action.
+     */
+    if (action === 'complete' && row.closedAt !== null && row.closedAt !== undefined) {
+      await this.timers.scheduleSurvey({ id: row.id, closedAt: row.closedAt });
+    }
     await this.announcer.reservationChanged(row, CHANGE_OF[action], actor);
     return (await this.businessViews(businessId, [row], facts))[0] as BusinessReservation;
   }
@@ -948,30 +962,17 @@ export class ReservationService {
     return row;
   }
 
-  /** The guest's own contact, opened for their notices. A damaged envelope sends nothing to it. */
+  /**
+   * The guest's own contact, opened for their notices. A damaged envelope sends
+   * nothing to that channel.
+   *
+   * The opening itself lives in `guest-contact.ts` since P85d, because the
+   * guest experience survey reaches the same guest through the same two
+   * columns and a second copy of "which AAD, and what on failure" could decide
+   * differently.
+   */
   private contactOf(row: ReservationRow): GuestContact {
-    return {
-      userId: row.userId,
-      phone: this.openQuietly('reservations.guest_phone', row.guestPhoneEncrypted, row.id),
-      email: this.openQuietly('reservations.guest_email', row.guestEmailEncrypted, row.id),
-    };
-  }
-
-  private openQuietly(
-    field: 'reservations.guest_phone' | 'reservations.guest_email',
-    envelope: Buffer | null,
-    id: string,
-  ): string | null {
-    if (envelope === null) return null;
-    try {
-      return this.vault.open(field, envelope);
-    } catch (error) {
-      this.logger.error(
-        `could not open ${field} on reservation ${id}: ` +
-          (error instanceof Error ? error.message : 'unknown error'),
-      );
-      return null;
-    }
+    return openGuestContact(this.vault, row, this.logger);
   }
 
   private async guestView(

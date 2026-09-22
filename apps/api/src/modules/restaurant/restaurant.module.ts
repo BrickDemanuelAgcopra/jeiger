@@ -3,6 +3,10 @@
  * (PDD §4 `restaurant`: "Reservations, waitlist, Guest Manager, kiosk, menus,
  * **venue bookings**"; §8.5).
  *
+ * P85d adds the guest experience survey (`REV-3`; ADR-102): two more tables,
+ * a store and a service of their own, the guest's public link and the venue's
+ * dashboard read. Its sending and analysis jobs run on the `restaurant` queue.
+ *
  * P81 adds reservations, the remote waitlist and kiosk basics (`RST-1`;
  * ADR-089): seven tables of its own, the guest's, the dashboard's, the kiosk's
  * and the Super Admin's routes, and the `restaurant` queue — whose worker,
@@ -22,9 +26,9 @@
  * defines the port, the module with the rows answers it, and neither imports
  * the other.
  *
- * `ReservationService` and `WaitlistService` are exported for one importer,
- * `RestaurantJobsModule` (the `DatingModule`/`MatchService` arrangement);
- * no other module injects them.
+ * `ReservationService`, `WaitlistService` and `SurveyService` are exported for
+ * one importer, `RestaurantJobsModule` (the `DatingModule`/`MatchService`
+ * arrangement); no other module injects them.
  *
  * ## What it reaches for
  *
@@ -74,6 +78,10 @@ import { ReservationInventoryService } from './reservations/reservation-inventor
 import { ReservationPartnerRegistry } from './reservations/reservation-partners.js';
 import { ReservationSettingsService } from './reservations/reservation-settings.service.js';
 import { ReservationService } from './reservations/reservation.service.js';
+import { SurveyAnalyser } from './surveys/survey-analyser.service.js';
+import { SurveyStore } from './surveys/survey.store.js';
+import { SurveyService } from './surveys/survey.service.js';
+import { BusinessSurveysController, SurveyController } from './surveys/survey.controller.js';
 import { WaitEstimator } from './waitlist/wait-estimator.service.js';
 import { WaitlistService } from './waitlist/waitlist.service.js';
 
@@ -111,6 +119,9 @@ import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
     BusinessWaitlistController,
     BusinessKiosksController,
     KioskController,
+    // P85d · `REV-3`: the guest's texted link, and the venue's dashboard.
+    SurveyController,
+    BusinessSurveysController,
     AdminRestaurantController,
   ],
   providers: [
@@ -128,6 +139,10 @@ import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
     WaitlistService,
     KioskService,
     KioskGuard,
+    // P85d · `REV-3`: the guest experience survey.
+    SurveyStore,
+    SurveyAnalyser,
+    SurveyService,
 
     VenueBookingStore,
     VenueBookingEvents,
@@ -148,6 +163,7 @@ import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
     // For `RestaurantJobsModule` alone (see the header).
     ReservationService,
     WaitlistService,
+    SurveyService,
   ],
 })
 export class RestaurantModule {}

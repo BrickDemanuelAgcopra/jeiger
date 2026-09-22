@@ -16,6 +16,7 @@
 import { z } from 'zod';
 
 import { ReservationStatusSchema, type ReservationBookingRules } from './reservations.js';
+import type { SurveyRulesView } from './guest-surveys.js';
 import { PhoneNumberSchema } from './identity.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
@@ -392,6 +393,8 @@ export interface RestaurantRulesView {
     readonly estimatePromptKey: string;
     readonly estimateTimeoutMs: number;
   };
+  /** P85d · `REV-3`: the survey's own rules, behind its own flag. */
+  readonly survey: SurveyRulesView;
   readonly flagKey: 'restaurant';
   readonly featureKeys: readonly ['reservations', 'kiosk'];
   readonly permission: 'permission.reservation.manage';

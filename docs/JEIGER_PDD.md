@@ -285,6 +285,17 @@ waitlist_parties(id, business_id, user_id, source app|kiosk|host,
                  -- one live entry per account and per number (two partial unique indexes)
 restaurant_kiosks(id, business_id, name, locale, token_hash UNIQUE, active, created_by, last_seen_at, revoked_at)
 
+-- P85d · `REV-3` (ADR-102): the guest experience survey. Feature map §16 row 8.
+guest_surveys(id, business_id, reservation_id UNIQUE REFERENCES reservations ON DELETE CASCADE,
+              user_id, status sent|answered|expired, token_hash UNIQUE, template jsonb,
+              sent_at, expires_at, answered_at, ratings jsonb, nps, answers jsonb, comment,
+              sentiment positive|neutral|negative, sentiment_score, analysed_at)
+              -- no contact column: the guest is reached through the reservation's own sealed
+              --   phone/address. `template` is the survey **as asked**, frozen at send.
+              -- a row that is not `answered` carries no answers (CHECK)
+guest_survey_summaries(business_id PK, window_days, responses, summary, prompt_key, prompt_version,
+                       computed_at)   -- one written paragraph per venue, replaced whole; null by default
+
 -- P82 · `PAGE-1` (ADR-090): what a business buys for its page, publishes on it and shows of its work,
 --       plus a group's branding and its sponsors. No foreign key leaves the module.
 businesses + logo_media_id, cta_json {action,label}, slideshow_media_ids uuid[]
@@ -1033,6 +1044,11 @@ Slack, `ticket` to Slack only.
 | `waitlist.status_link_hours` | 12 | How long a no-account party's status link works after it joined — P81 (q540) |
 | `waitlist.estimate_rules` | `{ defaultMinutesPerParty: 10, lookbackMinutes: 120, minSamples: 3, maxMinutes: 240 }` | The fallback wait estimate: the pace assumed with too little history, the lookback, the samples needed and the ceiling — P81 (q539) |
 | `waitlist.estimate_prompt_key` / `waitlist.estimate_timeout_ms` | `restaurant.wait_estimate` / 1500 | The wait-estimate prompt (answers `{"minutes": n}`) and the wait before the heuristic answers — P81 (q539) |
+| `survey.template` (region) | four aspects, NPS on, no custom questions | The guest experience survey as asked — §16's Super Admin column is the template and the question library, so it is a row and not a per-business setting — P85d, ADR-102 |
+| `survey.delay_minutes` / `survey.expiry_hours` | 120 / 168 | How long after a visit closes the survey is texted, and how long the link works — P85d (q624) |
+| `survey.sentiment_prompt_key` / `survey.summary_prompt_key` | `restaurant.survey_sentiment` / `restaurant.survey_summary` | Both ship **unregistered**: no guest's words reach a model until somebody writes the prompt — P85d (q625) |
+| `survey.ai_timeout_ms` | 10000 | The bound on each survey model call; it runs in `api-worker`, so it is well above the interactive bounds — P85d |
+| `survey.summary_window_days` / `survey.summary_min_responses` / `survey.summary_min_interval_minutes` | 30 / 5 / 360 | How far back the figures reach, how many answers a written summary needs, and the shortest gap between two of them — P85d (q624) |
 | `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
 | `dating.candidate_pool_size` | 500 | Nearest eligible people retrieved and ranked per viewer before the ordering is cached — P65 |
 | `dating.candidate_cache_seconds` | 300 | How long a viewer's ranked ordering is cached in Redis — P65 |

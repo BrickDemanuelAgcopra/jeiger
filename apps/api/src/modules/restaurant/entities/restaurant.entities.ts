@@ -17,6 +17,11 @@ import {
 } from 'typeorm';
 import type {
   BookingLinkSource,
+  GuestSurveyStatus,
+  GuestSurveyTemplate,
+  Sentiment,
+  SurveyAspect,
+  SurveyQuestionAnswer,
   CancellationPolicy,
   PartyDurationRule,
   ReservationCanceller,
@@ -368,6 +373,111 @@ export class RestaurantKioskRow {
   revokedAt!: Date | null;
 }
 
+/**
+ * One guest experience survey per completed visit (P85d · `REV-3`; migration
+ * `1789007000000-CreateGuestSurveys`).
+ *
+ * No contact columns: the guest is reached through the reservation's own sealed
+ * phone and address, so this row never holds a second copy of a number. The
+ * token is the only credential and only its SHA-256 is here.
+ */
+@Entity({ name: 'guest_surveys' })
+export class GuestSurveyRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'business_id', type: 'uuid' })
+  businessId!: string;
+
+  @Column({ name: 'reservation_id', type: 'uuid', unique: true })
+  reservationId!: string;
+
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  userId!: string | null;
+
+  @Column({ type: 'text', default: 'sent' })
+  status!: GuestSurveyStatus;
+
+  @Column({ name: 'token_hash', type: 'text', unique: true })
+  tokenHash!: string;
+
+  /** The survey **as it was asked** — never re-read from config for an existing row. */
+  @Column({ type: 'jsonb' })
+  template!: GuestSurveyTemplate;
+
+  @CreateDateColumn({ name: 'sent_at', type: 'timestamptz' })
+  sentAt!: Date;
+
+  @Column({ name: 'expires_at', type: 'timestamptz' })
+  expiresAt!: Date;
+
+  @Column({ name: 'answered_at', type: 'timestamptz', nullable: true })
+  answeredAt!: Date | null;
+
+  @Column({ type: 'jsonb', default: () => `'{}'::jsonb` })
+  ratings!: Partial<Record<SurveyAspect, number>>;
+
+  @Column({ type: 'int', nullable: true })
+  nps!: number | null;
+
+  @Column({ type: 'jsonb', default: () => `'[]'::jsonb` })
+  answers!: SurveyQuestionAnswer[];
+
+  @Column({ type: 'text', nullable: true })
+  comment!: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  sentiment!: Sentiment | null;
+
+  /*
+   * `numeric` comes back from `pg` as a string; the store is what turns it into
+   * a number, exactly as `reviews.recommendation_score` is handled.
+   */
+  @Column({ name: 'sentiment_score', type: 'numeric', precision: 4, scale: 3, nullable: true })
+  sentimentScore!: string | null;
+
+  @Column({ name: 'analysed_at', type: 'timestamptz', nullable: true })
+  analysedAt!: Date | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+/** A venue's written summary of its recent comments — one row, replaced whole. */
+@Entity({ name: 'guest_survey_summaries' })
+export class GuestSurveySummaryRow {
+  @PrimaryColumn({ name: 'business_id', type: 'uuid' })
+  businessId!: string;
+
+  @Column({ name: 'window_days', type: 'int' })
+  windowDays!: number;
+
+  @Column({ type: 'int' })
+  responses!: number;
+
+  /** `null` is the shipped state: the summary prompt is unregistered. */
+  @Column({ type: 'text', nullable: true })
+  summary!: string | null;
+
+  @Column({ name: 'prompt_key', type: 'text', nullable: true })
+  promptKey!: string | null;
+
+  @Column({ name: 'prompt_version', type: 'int', nullable: true })
+  promptVersion!: number | null;
+
+  @Column({ name: 'computed_at', type: 'timestamptz' })
+  computedAt!: Date;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
 export const RESTAURANT_SUITE_ENTITIES = [
   ReservationSettingsRow,
   ReservationShiftRow,
@@ -376,4 +486,6 @@ export const RESTAURANT_SUITE_ENTITIES = [
   ReservationRow,
   WaitlistPartyRow,
   RestaurantKioskRow,
+  GuestSurveyRow,
+  GuestSurveySummaryRow,
 ];

@@ -22,6 +22,15 @@ export const ERROR_CODES = [
   'forbidden',
   'not_found',
   'conflict',
+  /*
+   * 410. Distinct from `conflict` because the remedy is different and a client
+   * needs to tell them apart: a conflict is something to try differently, while
+   * `gone` is a credential or a window that will never work again — an expired
+   * invitation, pay link, gift code or survey link. Added at P85d, which found
+   * that `CODE_BY_STATUS` had no 410 entry at all, so five flows had been
+   * answering a 410 with `internal_error` since P19.
+   */
+  'gone',
   'rate_limited',
   'payment_required',
   'idempotency_conflict',

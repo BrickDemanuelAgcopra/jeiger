@@ -1151,6 +1151,35 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   embedded** had required `updatedAt` since P22 while no mapper sent it (P51, fourth sighting), and a
   `@Global()` module must **export** a service before its own worker-only jobs module can inject it —
   `test/composition-roots.test.ts` is what says so.
+- **Reading a document's columns literally, and a link that is the identity (`modules/restaurant/surveys`,
+  TASK-085d).** When a feature map row gives a Business column that says only "View dashboard", that is a
+  **screen you do not build**: the questions become a config row (`survey.template`, region-scoped, edited
+  in Central Settings) and the obvious guess — a per-business editor with a table, a service and a gate —
+  is a requirement nobody wrote. §29's matrix selling no tier means **no feature key** (a key no plan
+  grants refuses everybody at `plan`, q543's fourth sighting): the capability is a flag whose `gates` list
+  is empty, asked **in the service** (P82b) at the acts that decide something — the send and the venue's
+  read — and **never on the route a guest already holds a link for**, because turning a capability off
+  stops new sends rather than stranding somebody. A **mailed bearer link that is the whole identity**
+  follows ADR-054 with one addition: **reading never spends it**, so a forged token is 404, an _expired_
+  one still reads and says so, and only the answer is 409/409-family — re-checked under the row lock. A
+  notification carrying such a token has **no push and no inbox channel**: the two things a push could
+  carry are a token in an `inbox_items` row and a deep link to a signed-in page that often cannot exist.
+  A **rule that decides what a survey asked** is frozen on the row at send (P67), so editing the template
+  never re-tallies answers under questions nobody saw. **Two model calls run in the worker, never on a
+  read path**, behind four switches of which three ship closed, told the words and the numbers and nothing
+  about the person; a **summary quoting words nobody wrote is refused whole** (P85b's evidence rule applied
+  to a paragraph). Figures are a pure contracts function, recomputed never incremented, **`null` rather
+  than `0`** before anybody answers, with **no minimum cohort** when the figures are about the _business_
+  rather than about people, and a commentless response counted **silent, not neutral**. A send is made
+  idempotent by a **UNIQUE on the parent** rather than a lock; its delayed job carries the instant it was
+  scheduled for (P82a); and an expiry that only makes a column agree rides an **existing** sweep rather
+  than earning a cron. And a **vocabulary behind a CHECK must be its own constraint** in the plain
+  `col IN (${list(X)})` form — `check-catalogues.test.ts` watches only that shape, so folding it into a
+  compound rule silently leaves the catalogue unwatched. And **run the flow against a live
+  `api-core`**, which is the third prompt running where that found something no gate could: the
+  survey's expiry answered `410` with `"code": "internal_error"`, because `CODE_BY_STATUS` maps eight
+  statuses and never had `GONE` — so every expired invitation, gift code, pay link and Q&A window has
+  told its client the platform broke, since P19 (q628).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

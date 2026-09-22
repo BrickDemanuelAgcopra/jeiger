@@ -1,6 +1,7 @@
 /**
  * Scheduling and cancelling the Restaurant Suite's delayed jobs (P81 ·
- * `RST-1`): a reservation's reminders and a notified party's claim window.
+ * `RST-1`): a reservation's reminders, a notified party's claim window and —
+ * since P85d (`REV-3`) — a completed visit's guest experience survey.
  *
  * Called **after commit** and never allowed to fail the act that called it: a
  * booking whose reminder could not be queued is still a booking. Removal is
@@ -15,10 +16,16 @@ import { ConfigStore } from '../config/config-store.service.js';
 import {
   RESERVATION_REMINDER_JOB,
   RESTAURANT_QUEUE,
+  SURVEY_ANALYSE_JOB,
+  SURVEY_SEND_JOB,
   WAITLIST_CLAIM_JOB,
   claimKey,
   reminderKey,
+  surveyAnalyseKey,
+  surveySendKey,
   type ReservationReminderJob,
+  type SurveyAnalyseJob,
+  type SurveySendJob,
   type WaitlistClaimJob,
 } from './restaurant.jobs.js';
 
@@ -109,6 +116,54 @@ export class RestaurantTimers {
     } catch (error) {
       this.logger.error(
         `could not schedule the claim window for waitlist party ${party.id}: ${messageOf(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Ask for this visit's survey, `survey.delay_minutes` after the host closed
+   * the table.
+   *
+   * Scheduled unconditionally — the flag, the contact and whether a survey
+   * already exists are all re-checked when the job runs, because an hour or two
+   * passes in between and any of the three can change. Nothing here is allowed
+   * to fail the host action that called it: a visit whose survey could not be
+   * queued is still a completed visit.
+   */
+  async scheduleSurvey(
+    reservation: { readonly id: string; readonly closedAt: Date },
+    now = new Date(),
+  ): Promise<boolean> {
+    try {
+      const delayMinutes = await this.config.get('survey.delay_minutes');
+      const job: SurveySendJob = {
+        reservationId: reservation.id,
+        closedAt: reservation.closedAt.toISOString(),
+      };
+      const due = reservation.closedAt.getTime() + delayMinutes * MS_PER_MINUTE;
+      await this.queues.add(RESTAURANT_QUEUE, SURVEY_SEND_JOB, job, {
+        delay: Math.max(0, due - now.getTime()),
+        idempotencyKey: surveySendKey(job),
+      });
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `could not schedule the guest survey for reservation ${reservation.id}: ${messageOf(error)}`,
+      );
+      return false;
+    }
+  }
+
+  /** Label the comment just written, and refresh the venue's summary if it is due. */
+  async scheduleSurveyAnalysis(surveyId: string): Promise<void> {
+    const job: SurveyAnalyseJob = { surveyId };
+    try {
+      await this.queues.add(RESTAURANT_QUEUE, SURVEY_ANALYSE_JOB, job, {
+        idempotencyKey: surveyAnalyseKey(job),
+      });
+    } catch (error) {
+      this.logger.error(
+        `could not schedule the analysis of survey ${surveyId}: ${messageOf(error)}`,
       );
     }
   }

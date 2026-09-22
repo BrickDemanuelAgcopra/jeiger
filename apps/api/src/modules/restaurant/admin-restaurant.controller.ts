@@ -52,7 +52,8 @@ export class AdminRestaurantController {
     summary: 'The booking, reminder, waitlist and estimate rules, as resolved.',
     description:
       'Explained, not edited here: each is a config row in Central Settings; `reservations` and ' +
-      '`kiosk` are granted by plans, behind the `restaurant` flag.',
+      '`kiosk` are granted by plans, behind the `restaurant` flag. The guest experience survey ' +
+      'has its own flag (`guest_survey`) and no plan sells a tier of it.',
   })
   @ApiOkResponse({ description: 'Every figure through the config ladder.' })
   async rules(): Promise<RestaurantRulesView> {
@@ -70,6 +71,15 @@ export class AdminRestaurantController {
       estimateRules,
       estimatePromptKey,
       estimateTimeoutMs,
+      surveyTemplate,
+      surveyDelayMinutes,
+      surveyExpiryHours,
+      sentimentPromptKey,
+      summaryPromptKey,
+      surveyAiTimeoutMs,
+      summaryWindowDays,
+      summaryMinResponses,
+      summaryMinIntervalMinutes,
     ] = await Promise.all([
       this.config.get('reservation.booking_rules'),
       this.config.get('reservation.hold_minutes'),
@@ -84,6 +94,17 @@ export class AdminRestaurantController {
       this.config.get('waitlist.estimate_rules'),
       this.config.get('waitlist.estimate_prompt_key'),
       this.config.get('waitlist.estimate_timeout_ms'),
+      // P85d · `REV-3`: the survey is explained here and edited in Central
+      // Settings, as everything else on this screen is.
+      this.config.get('survey.template'),
+      this.config.get('survey.delay_minutes'),
+      this.config.get('survey.expiry_hours'),
+      this.config.get('survey.sentiment_prompt_key'),
+      this.config.get('survey.summary_prompt_key'),
+      this.config.get('survey.ai_timeout_ms'),
+      this.config.get('survey.summary_window_days'),
+      this.config.get('survey.summary_min_responses'),
+      this.config.get('survey.summary_min_interval_minutes'),
     ]);
     return {
       bookingRules,
@@ -100,6 +121,18 @@ export class AdminRestaurantController {
         estimateRules,
         estimatePromptKey,
         estimateTimeoutMs,
+      },
+      survey: {
+        template: surveyTemplate,
+        delayMinutes: surveyDelayMinutes,
+        expiryHours: surveyExpiryHours,
+        sentimentPromptKey,
+        summaryPromptKey,
+        aiTimeoutMs: surveyAiTimeoutMs,
+        summaryWindowDays,
+        summaryMinResponses,
+        summaryMinIntervalMinutes,
+        flagKey: 'guest_survey',
       },
       flagKey: 'restaurant',
       featureKeys: ['reservations', 'kiosk'],

@@ -603,6 +603,26 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P85d · `REV-3`. The guest experience survey, feature map §16 row 8, whose
+   * Consumer column is one word: "Answer".
+   *
+   * **SMS and email only.** The row names SMS delivery, and the link *is* the
+   * credential — so there is no push or inbox copy, which would either have to
+   * carry the token into an `inbox_items` row (the settlement copy's rule,
+   * inverted) or deep-link to a signed-in page that does not exist, because the
+   * person who ate the meal is often not the account that booked the table.
+   */
+  define({
+    key: 'business.guest_survey',
+    category: 'business',
+    description: 'A guest is asked how their visit was, by the link they were texted.',
+    source: 'Feature map §16 row 8 ("SMS delivery"), §32; PRD REV-3',
+    channels: ['sms', 'email'],
+    variables: ['businessName', 'visitedAt', 'surveyUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'business.ad_threshold',
     category: 'business',

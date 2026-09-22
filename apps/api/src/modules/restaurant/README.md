@@ -1,13 +1,14 @@
 # `restaurant` module
 
 **PRD areas:** `RST-*` · **Opened by:** P44 · TASK-044 (`RST-4`, with `EVT-4` and `INB-1` routing)
-· **Reservations, waitlist and kiosk:** P81 · TASK-081a (`RST-1`) · **Rest of the suite:** P97 (Guest
-Manager, the full kiosk), P98 (menus) · **Source of truth:** PDD §4, §8.5, §8.7 · **Decision records:**
-ADR-052, ADR-089
+· **Reservations, waitlist and kiosk:** P81 · TASK-081a (`RST-1`) · **Guest experience survey:** P85d ·
+TASK-085d (`REV-3`) · **Rest of the suite:** P97 (Guest Manager, the full kiosk), P98 (menus) ·
+**Source of truth:** PDD §4, §8.5, §8.7 · **Decision records:** ADR-052, ADR-089, ADR-102
 
-Reservations, the remote waitlist and kiosk basics (P81), and — from P44 — **venue event bookings**: a
-Meetup or Date Event's request to hold its slot at a registered venue, routed into the venue's inbox.
-Both draw on one room, under one lock.
+Reservations, the remote waitlist and kiosk basics (P81), the **guest experience survey** a completed
+visit is texted (P85d), and — from P44 — **venue event bookings**: a Meetup or Date Event's request to
+hold its slot at a registered venue, routed into the venue's inbox. The bookings and the reservations
+draw on one room, under one lock.
 
 ## Layout
 
@@ -27,6 +28,11 @@ Both draw on one room, under one lock.
 | `restaurant-jobs.module.ts`               | Its worker — imported by `api-worker` alone                                                      |
 | `restaurant.announcer.ts`                 | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit             |
 | `venue-booking.*`                         | P44: the request at the trigger, the three decisions, withdrawal, reconciliation                 |
+| `surveys/survey.store.ts`                 | The only reader of `guest_surveys` and `guest_survey_summaries`; the summary lock                |
+| `surveys/survey.service.ts`               | Send, read by the link, answer once, the figures, the venue's dashboard                          |
+| `surveys/survey-analyser.service.ts`      | The comment's sentiment and the venue's paragraph, or nothing                                    |
+| `surveys/survey.controller.ts`            | The guest's `@Public()` link, and the venue's dashboard read                                     |
+| `guest-contact.ts`                        | Opening a booking's sealed phone and address — the notices' and the survey's                     |
 | `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line              |
 
 ## Rules this module holds
@@ -51,6 +57,32 @@ Both draw on one room, under one lock.
   message** — only the hash is stored, so the newest SMS is the one that works.
 - **A kiosk is a device, not a person**: a token on `x-jeiger-kiosk-token`, `@Public()` to the JWT guard,
   `KioskGuard` the whole of its authentication, and `can('kiosk')` re-asked per request.
+
+### The guest experience survey (P85d)
+
+- **The questions are a config row, not a business setting.** Feature map §16's Business column is
+  "View dashboard" and nothing else, so `survey.template` (region-scoped) is the survey and there is
+  no per-business editor to build. It is **frozen onto the row** when a survey is sent, so editing the
+  template never changes what an already-sent survey asked (P67).
+- **No feature key, and a flag that gates none.** §29's matrix sells no tier of a survey, so a key
+  would refuse every account at `can()`'s `plan` step (P83a, q543). The capability is the
+  `guest_survey` flag, asked in the service — at the **send** and on the venue's **dashboard**, and
+  never on the guest's routes: turning it off stops new sends, it does not strand somebody holding a
+  link they were texted an hour ago.
+- **The link is the identity and reading never spends it.** ADR-054's token, `?t=`, `@Public()` plus
+  the token-guessing bucket. Forged 404; an expired link still reads and says `expired`; only the
+  **answer** is 409 `survey_answered` or 410 `survey_expired`, both re-checked under the row lock.
+- **SMS and email only.** No push and no inbox: a token in an `inbox_items` row is what
+  `settlement-copy.ts` exists to avoid, and a path-only deep link needs a signed-in page that does not
+  exist, because whoever ate the meal is often not the account that booked.
+- **The figures are arithmetic and `null` is not `0`.** `summariseSurveys` in `@jeiger/contracts`,
+  recomputed from the rows. No minimum cohort (these are figures about the _restaurant_), and a
+  response with no comment is silent rather than neutral.
+- **Two model calls, in `api-worker`, behind four switches of which three ship closed.** Everything
+  that can go wrong records nothing; a summary quoting words no guest wrote is refused **whole**.
+- **The send is idempotent by `reservation_id` UNIQUE**, its job carries the `closed_at` it was
+  scheduled for, and expiry rides the existing hold sweep — bookkeeping, since an expired link is
+  already refused by its date.
 
 ### Venue bookings (P44)
 
@@ -82,6 +114,6 @@ the indexer.
 ## Boundary rules (CLAUDE.md, Backend)
 
 - Other modules reach this one through `VENUE_OCCUPANCY`, `VENUE_BOOKING_FACTS`, `venue.booking.updated`,
-  `reservation.updated` or `waitlist.updated`; nothing reads its tables. `ReservationService` and
-  `WaitlistService` are exported for `RestaurantJobsModule` alone.
+  `reservation.updated` or `waitlist.updated`; nothing reads its tables. `ReservationService`,
+  `WaitlistService` and `SurveyService` are exported for `RestaurantJobsModule` alone.
 - Product rules belong in the `config` table (PDD §21), never as constants here.

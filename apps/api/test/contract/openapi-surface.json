@@ -7122,6 +7122,43 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/surveys": {
+    "get": {
+      "operationId": "BusinessSurveysController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:answered?:boolean",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/surveys/summary": {
+    "get": {
+      "operationId": "BusinessSurveysController_summary_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/team": {
     "get": {
       "operationId": "BusinessTeamController_list_v1",
@@ -14031,6 +14068,31 @@
         "200": "application/json:DateShareViewResponse",
         "404": "application/json:ErrorResponseDto",
         "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/surveys": {
+    "get": {
+      "operationId": "SurveyController_view_v1",
+      "security": [],
+      "parameters": [
+        "query:t!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/surveys/answer": {
+    "post": {
+      "operationId": "SurveyController_submit_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:SurveyAnswerBodyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
       }
     }
   },

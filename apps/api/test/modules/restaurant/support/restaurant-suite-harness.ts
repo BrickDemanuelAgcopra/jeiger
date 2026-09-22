@@ -1,6 +1,6 @@
 /**
- * An in-memory Restaurant Suite (P81 · `RST-1`): the seven tables as maps, and
- * every seam outside the module as a small fake.
+ * An in-memory Restaurant Suite (P81 · `RST-1`, extended for P85d's survey):
+ * the tables as maps, and every seam outside the module as a small fake.
  *
  * The **engine is real** — `ReservationInventoryService`, `reservationFit` and
  * `waitlistLine` are the shipped code — and so are the services under test. What
@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_GUEST_SURVEY_TEMPLATE,
   DEFAULT_RESERVATION_SETTINGS,
   NOTIFICATION_TEMPLATES,
   HOLDING_RESERVATION_STATUSES,
@@ -41,7 +42,13 @@ import type {
   RestaurantKioskRow,
   WaitlistPartyRow,
 } from '../../../../src/modules/restaurant/entities/restaurant.entities.js';
+import type {
+  GuestSurveyRow,
+  GuestSurveySummaryRow,
+} from '../../../../src/modules/restaurant/entities/restaurant.entities.js';
 import { KioskService } from '../../../../src/modules/restaurant/kiosk/kiosk.service.js';
+import { SurveyAnalyser } from '../../../../src/modules/restaurant/surveys/survey-analyser.service.js';
+import { SurveyService } from '../../../../src/modules/restaurant/surveys/survey.service.js';
 import { RestaurantAnnouncer } from '../../../../src/modules/restaurant/restaurant.announcer.js';
 import { RestaurantCapabilities } from '../../../../src/modules/restaurant/restaurant-capabilities.service.js';
 import { ReservationAvailabilityService } from '../../../../src/modules/restaurant/reservations/reservation-availability.service.js';
@@ -87,6 +94,8 @@ export interface HarnessOptions {
   readonly timezone?: string | null;
   readonly allows?: Partial<Record<'reservations' | 'kiosk', boolean>>;
   readonly flagOn?: boolean;
+  /** P85d: the `guest_survey` flag, separate from `restaurant`'s. */
+  readonly surveyFlagOn?: boolean;
   readonly worksBook?: boolean;
   readonly venueCeiling?: number | null;
   readonly config?: Record<string, unknown>;
@@ -120,6 +129,17 @@ const DEFAULT_CONFIG: Record<string, unknown> = {
   'waitlist.estimate_prompt_key': 'restaurant.wait_estimate',
   'waitlist.estimate_timeout_ms': 1500,
   'notification.web_base_url': 'https://jeiger.test',
+  // P85d · `REV-3`. The flag is separately `surveyFlagOn` on the capabilities
+  // fake, so a test can have reservations on and surveys off.
+  'survey.template': DEFAULT_GUEST_SURVEY_TEMPLATE,
+  'survey.delay_minutes': 120,
+  'survey.expiry_hours': 168,
+  'survey.sentiment_prompt_key': 'restaurant.survey_sentiment',
+  'survey.summary_prompt_key': 'restaurant.survey_summary',
+  'survey.ai_timeout_ms': 10_000,
+  'survey.summary_window_days': 30,
+  'survey.summary_min_responses': 5,
+  'survey.summary_min_interval_minutes': 360,
 };
 
 /** The seven tables, as maps. Only the methods the services call. */
@@ -302,6 +322,15 @@ export class FakeRestaurantStore {
       [...this.reservations.values()].find(
         (row) => row.businessId === businessId && row.code === code,
       ) ?? null
+    );
+  }
+
+  async reservationsByIds(ids: readonly string[]): Promise<Map<string, ReservationRow>> {
+    return new Map(
+      ids.flatMap((id) => {
+        const row = this.reservations.get(id);
+        return row === undefined ? [] : [[id, row] as const];
+      }),
     );
   }
 
@@ -521,6 +550,10 @@ export interface Harness {
   readonly kiosks: KioskService;
   readonly estimator: WaitEstimator;
   readonly partners: ReservationPartnerRegistry;
+  /** P85d · `REV-3`. */
+  readonly surveys: SurveyService;
+  readonly surveyStore: FakeSurveyStore;
+  readonly capabilities: RestaurantCapabilities;
   readonly notifications: { trigger: ReturnType<typeof vi.fn> };
   readonly bus: { publish: ReturnType<typeof vi.fn> };
   readonly queue: { add: ReturnType<typeof vi.fn>; removed: string[] };
@@ -529,6 +562,8 @@ export interface Harness {
     cancelReminders: ReturnType<typeof vi.fn>;
     scheduleClaimExpiry: ReturnType<typeof vi.fn>;
     cancelClaimExpiry: ReturnType<typeof vi.fn>;
+    scheduleSurvey: ReturnType<typeof vi.fn>;
+    scheduleSurveyAnalysis: ReturnType<typeof vi.fn>;
   };
   readonly cards: { describe: ReturnType<typeof vi.fn> };
   readonly ai: { isEnabled: ReturnType<typeof vi.fn>; run: ReturnType<typeof vi.fn> };
@@ -538,6 +573,152 @@ export interface Harness {
   sent(): { key: string; variables: Record<string, unknown>; recipients: unknown[] }[];
   /** Every domain event published, as `[name, payload]`. */
   published(): { name: string; payload: Record<string, unknown> }[];
+}
+
+/**
+ * P85d's two survey tables, as maps.
+ *
+ * Only the three behaviours the service's correctness rests on are modelled:
+ * `insertSurvey` answers `null` on a second row for one reservation (the
+ * `reservation_id` UNIQUE that makes the send idempotent), the token lookup is
+ * by hash, and `answeredSince` is newest first inside the window.
+ */
+export class FakeSurveyStore {
+  readonly surveys = new Map<string, GuestSurveyRow>();
+  readonly summaries = new Map<string, GuestSurveySummaryRow>();
+  readonly locks: string[] = [];
+
+  async transaction<T>(work: (manager: unknown) => Promise<T>): Promise<T> {
+    return work({});
+  }
+
+  async lockSurveySummary(businessId: string): Promise<void> {
+    this.locks.push(`survey-summary:${businessId}`);
+  }
+
+  async insertSurvey(survey: Record<string, unknown>): Promise<GuestSurveyRow | null> {
+    const reservationId = survey['reservationId'] as string;
+    const clash = [...this.surveys.values()].some((row) => row.reservationId === reservationId);
+    if (clash) return null;
+    const row = {
+      id: randomUUID(),
+      status: 'sent',
+      answeredAt: null,
+      ratings: {},
+      nps: null,
+      answers: [],
+      comment: null,
+      sentiment: null,
+      sentimentScore: null,
+      analysedAt: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...survey,
+    } as unknown as GuestSurveyRow;
+    this.surveys.set(row.id, row);
+    return row;
+  }
+
+  async findByTokenHash(hash: string): Promise<GuestSurveyRow | null> {
+    return [...this.surveys.values()].find((row) => row.tokenHash === hash) ?? null;
+  }
+
+  async findSurvey(id: string): Promise<GuestSurveyRow | null> {
+    return this.surveys.get(id) ?? null;
+  }
+
+  async lockSurvey(id: string): Promise<GuestSurveyRow | null> {
+    this.locks.push(`survey:${id}`);
+    return this.surveys.get(id) ?? null;
+  }
+
+  async recordAnswer(id: string, write: Record<string, unknown>): Promise<void> {
+    const row = this.surveys.get(id);
+    if (row !== undefined) Object.assign(row, { status: 'answered' }, write);
+  }
+
+  async recordSentiment(id: string, write: Record<string, unknown>): Promise<void> {
+    const row = this.surveys.get(id);
+    if (row === undefined) return;
+    const score = write['score'] as number | null;
+    Object.assign(row, {
+      sentiment: write['sentiment'],
+      sentimentScore: score === null ? null : score.toFixed(3),
+      analysedAt: write['analysedAt'],
+    });
+  }
+
+  async answeredSince(businessId: string, since: Date, limit: number): Promise<GuestSurveyRow[]> {
+    return [...this.surveys.values()]
+      .filter((row) => row.businessId === businessId && row.status === 'answered')
+      .filter((row) => (row.answeredAt?.getTime() ?? 0) >= since.getTime())
+      .toSorted(
+        (left, right) => (right.answeredAt?.getTime() ?? 0) - (left.answeredAt?.getTime() ?? 0),
+      )
+      .slice(0, limit);
+  }
+
+  async sentSince(businessId: string, since: Date): Promise<number> {
+    return [...this.surveys.values()].filter(
+      (row) => row.businessId === businessId && row.sentAt.getTime() >= since.getTime(),
+    ).length;
+  }
+
+  async listSurveys(
+    businessId: string,
+    page: { limit: number; offset: number },
+    answeredOnly: boolean,
+  ): Promise<{ items: GuestSurveyRow[]; total: number }> {
+    const all = [...this.surveys.values()]
+      .filter((row) => row.businessId === businessId)
+      .filter((row) => !answeredOnly || row.status === 'answered')
+      .toSorted((left, right) => right.sentAt.getTime() - left.sentAt.getTime());
+    return { items: all.slice(page.offset, page.offset + page.limit), total: all.length };
+  }
+
+  async lapsedSurveys(now: Date, limit: number): Promise<string[]> {
+    return [...this.surveys.values()]
+      .filter((row) => row.status === 'sent' && row.expiresAt.getTime() <= now.getTime())
+      .slice(0, limit)
+      .map((row) => row.id);
+  }
+
+  async deleteSurvey(id: string): Promise<void> {
+    this.surveys.delete(id);
+  }
+
+  async markExpired(id: string): Promise<void> {
+    const row = this.surveys.get(id);
+    if (row !== undefined) row.status = 'expired';
+  }
+
+  async summaryOf(businessId: string): Promise<GuestSurveySummaryRow | null> {
+    return this.summaries.get(businessId) ?? null;
+  }
+
+  async putSummary(write: Record<string, unknown>): Promise<void> {
+    const businessId = write['businessId'] as string;
+    this.summaries.set(businessId, {
+      ...this.summaries.get(businessId),
+      ...write,
+      createdAt: NOW,
+      updatedAt: NOW,
+    } as GuestSurveySummaryRow);
+  }
+
+  async surveysOfUser(userId: string): Promise<GuestSurveyRow[]> {
+    return [...this.surveys.values()].filter((row) => row.userId === userId);
+  }
+
+  async detachUser(userId: string): Promise<number> {
+    let detached = 0;
+    for (const row of this.surveys.values()) {
+      if (row.userId !== userId) continue;
+      Object.assign(row, { userId: null, comment: null, sentiment: null, sentimentScore: null });
+      detached += 1;
+    }
+    return detached;
+  }
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -665,6 +846,8 @@ export function harness(options: HarnessOptions = {}): Harness {
     cancelReminders: vi.fn(async () => undefined),
     scheduleClaimExpiry: vi.fn(async () => undefined),
     cancelClaimExpiry: vi.fn(async () => undefined),
+    scheduleSurvey: vi.fn(async () => true),
+    scheduleSurveyAnalysis: vi.fn(async () => undefined),
   };
   const cards = { describe: vi.fn(async () => null as unknown) };
   const ai = { isEnabled: vi.fn(async () => false), run: vi.fn(async () => ({ text: '' })) };
@@ -683,6 +866,7 @@ export function harness(options: HarnessOptions = {}): Harness {
       facts.published ? (options.allows?.[key] ?? true) : false,
     ),
     worksBook: vi.fn(async () => options.worksBook ?? false),
+    surveyFlagOn: vi.fn(async () => options.surveyFlagOn ?? true),
   } as unknown as RestaurantCapabilities;
 
   const venueBookings = {
@@ -741,6 +925,19 @@ export function harness(options: HarnessOptions = {}): Harness {
   const availability = new ReservationAvailabilityService(inventory, capabilities);
   const kiosks = new KioskService(store as never, capabilities, waitlist, reservations);
 
+  const surveyStore = new FakeSurveyStore();
+  const analyser = new SurveyAnalyser(configStore as never, ai as never);
+  const surveys = new SurveyService(
+    surveyStore as never,
+    store as never,
+    capabilities,
+    announcer,
+    analyser,
+    timers as never,
+    configStore as never,
+    vault as never,
+  );
+
   return {
     store,
     reservations,
@@ -750,6 +947,9 @@ export function harness(options: HarnessOptions = {}): Harness {
     kiosks,
     estimator,
     partners,
+    surveys,
+    surveyStore,
+    capabilities,
     notifications,
     bus,
     queue,

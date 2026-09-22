@@ -10,6 +10,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   HttpException,
   HttpStatus,
   InternalServerErrorException,
@@ -43,6 +44,13 @@ describe('toErrorResponse', () => {
     [new ForbiddenException(), HttpStatus.FORBIDDEN, 'forbidden'],
     [new NotFoundException(), HttpStatus.NOT_FOUND, 'not_found'],
     [new ConflictException(), HttpStatus.CONFLICT, 'conflict'],
+    /*
+     * P85d. Five flows have produced a 410 since P19 — an expired invitation,
+     * pay link, gift code, Q&A window or survey link — and every one of them
+     * answered `internal_error`, because the map had no entry. Found by running
+     * the survey's expiry path against a live `api-core`, not by any suite.
+     */
+    [new GoneException(), HttpStatus.GONE, 'gone'],
     // Nest ships no PaymentRequiredException; entitlement denials will raise
     // this shape directly (PDD §6, `deny('plan', upgradePath)`).
     [
