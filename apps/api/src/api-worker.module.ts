@@ -64,6 +64,7 @@ import { NotificationModule } from './modules/notification/notification.module.j
 import { BusinessModule } from './modules/business/business.module.js';
 import { BusinessDigestJobsModule } from './modules/business/digest/business-digest-jobs.module.js';
 import { BusinessPostJobsModule } from './modules/business/posts/business-post-jobs.module.js';
+import { ContentJobsModule } from './modules/content/content-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventJobsModule } from './modules/event/event-jobs.module.js';
@@ -173,6 +174,15 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * should be doing that. It imports nothing: `BusinessModule` is `@Global()`.
      */
     BusinessDigestJobsModule,
+    /*
+     * P85c · `REV-2`, `REV-3`: the nightly reviewer-recognition pass and the
+     * Review of the Day pick. Here for `BusinessPostJobsModule`'s reason —
+     * `ContentModule` is in `api-core` and the indexer too. It imports nothing:
+     * `ContentModule` is `@Global()` and provides the two services it injects,
+     * so importing `forRoot(...)` here would build the whole content graph
+     * twice (P64, and `test/composition-roots.test.ts`).
+     */
+    ContentJobsModule,
     /*
      * Here for the reason `ContentModule` is, and it is the same rule stated
      * one registry along: `BusinessModule` registers `BusinessSearchContributor`

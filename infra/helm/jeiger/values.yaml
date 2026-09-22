@@ -581,6 +581,9 @@ deployables:
       - quota
       # P81 · `RST-1`: reservation reminders, the waitlist claim window and the hold sweep.
       - restaurant
+      # P85c · `REV-2`, `REV-3`: the nightly reviewer-recognition pass and the
+      # Review of the Day pick.
+      - review-recognition
       # P84b `AI-1`, `INB-1`: the AI lead summary at the head of a quote request.
       - services
       # P77 · `CS-8`, `PAY-3`: settlement charges, retries, reminders, payouts and the sweep.

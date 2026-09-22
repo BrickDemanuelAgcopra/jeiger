@@ -3,7 +3,8 @@
    concurrent UPDATEs against rows the same transaction already holds locks on,
    which is a deadlock rather than a speed-up. */
 /**
- * Every query against the six `review*` tables.
+ * Every query against the seven `review*` tables (P85c added
+ * `review_of_the_day`).
  *
  * One class, so they have one reader — which is what makes "no module reads
  * another module's tables" checkable by looking at the imports of one file, and
@@ -35,14 +36,19 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager, type ObjectLiteral, type Repository } from 'typeorm';
 import {
+  EMPTY_REVIEWER_STATS,
   emptyHistogram,
+  type PolicyFindingKind,
   type ReviewEntityType,
   type ReviewFeedbackKind,
+  type ReviewOfTheDayCandidate,
   type ReviewSort,
   type ReviewStatus,
+  type ReviewerStats,
 } from '@jeiger/contracts';
 
 import { ReviewAggregateRow } from './entities/review-aggregate.entity.js';
+import { ReviewOfTheDayRow } from './entities/review-of-the-day.entity.js';
 import { ReviewReportRow } from './entities/review-report.entity.js';
 import {
   ReviewFeedbackRow,
@@ -534,6 +540,251 @@ export class ReviewStore {
       },
       touched: [...touched.values()],
     };
+  }
+
+  /* ------------------------------------------- P85c · recommendation record */
+
+  /**
+   * Write the recommendation a detector decided — **only where no
+   * administrator has**.
+   *
+   * The `WHERE recommendation_decided_by IS NULL` is the whole rule and it is
+   * a condition on the `UPDATE` rather than a read followed by a write, so two
+   * concurrent scans and a moderator's decision cannot interleave into an
+   * overwrite. `EARNED_BADGES` refuses the same way, and P70's verification
+   * upsert is the shape.
+   *
+   * Answers whether the row moved, so a caller knows to rebuild the aggregate.
+   */
+  async setDetectedRecommendation(
+    reviewId: string,
+    verdict: {
+      readonly recommended: boolean;
+      readonly kind: PolicyFindingKind | null;
+      readonly score: number | null;
+    },
+    manager: EntityManager,
+  ): Promise<boolean> {
+    const before = await this.findById(reviewId, manager);
+    if (before === null) return false;
+
+    // A CTE, because `UPDATE … RETURNING` through `manager.query` answers
+    // `[rows, affected]` (P50's rule, and P58 found it again).
+    //
+    // The read above decides only whether the *aggregate* needs rebuilding; it
+    // is the `WHERE` below that decides whether the row may be written at all,
+    // so a moderator deciding between the two loses nothing.
+    const rows = (await manager.query(
+      `WITH moved AS (
+         UPDATE reviews
+            SET recommended = $2,
+                recommendation_kind = $3,
+                recommendation_score = $4,
+                updated_at = now()
+          WHERE id = $1 AND recommendation_decided_by IS NULL
+          RETURNING id
+       )
+       SELECT id FROM moved`,
+      [reviewId, verdict.recommended, verdict.kind, verdict.score],
+    )) as readonly { id: string }[];
+
+    return rows.length > 0 && before.recommended !== verdict.recommended;
+  }
+
+  /** A moderator's decision. Sets `recommendation_decided_by`, which the engine then never touches. */
+  async setModeratedRecommendation(
+    reviewId: string,
+    recommended: boolean,
+    actorId: string,
+    manager: EntityManager,
+  ): Promise<ReviewRow> {
+    await manager.getRepository(ReviewRow).update(
+      { id: reviewId },
+      {
+        recommended,
+        recommendationDecidedBy: actorId,
+        recommendationDecidedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    );
+    return this.require(reviewId, manager);
+  }
+
+  /* -------------------------------------------------- P85c · recognition */
+
+  /**
+   * Everyone who has written a published review since `since`, plus everyone
+   * already holding one of the engine's badges.
+   *
+   * The second half is what makes a lapse noticeable: an account that stopped
+   * writing would otherwise never be looked at again and would keep its tier
+   * for ever. `OrganizerReputationService.recomputeAll` unions its population
+   * the same way, for the same reason.
+   *
+   * **It is unbounded, and that is the known cost of the design.** Every
+   * account that published a review inside `review.elite_criteria.windowDays`
+   * is scored, one query each — organizers are few and reviewers are not, so
+   * this is the one place the P50 shape does not carry across unchanged. It
+   * cannot be narrowed to "whose figures moved": a review ageing *out* of the
+   * window moves a figure without anybody touching a row. Bounding it means
+   * either a shorter window or a watermark column, and both are decisions
+   * nobody has taken (PRD §12 q620).
+   */
+  async reviewerIdsSince(since: Date, badgeKeys: readonly string[]): Promise<readonly string[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT DISTINCT user_id AS id
+         FROM reviews
+        WHERE status = 'published' AND created_at >= $1
+        UNION
+       SELECT DISTINCT user_id AS id
+         FROM user_badges
+        WHERE status = 'active' AND badge_key = ANY($2::text[])`,
+      [since, [...badgeKeys]],
+    )) as readonly { id: string }[];
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * One reviewer's figures — the windowed activity and the lifetime
+   * first-to-review count, in one statement so they cannot disagree about
+   * which rows exist.
+   *
+   * "First to review" is `NOT EXISTS (an earlier published review of the same
+   * entity)` rather than a stored flag: a flag would have to be maintained when
+   * the earliest review is deleted, and the correct answer would then depend on
+   * whether that maintenance ran.
+   */
+  async reviewerStats(userId: string, since: Date): Promise<ReviewerStats> {
+    const rows = (await this.dataSource.query(
+      `SELECT
+         count(*) FILTER (WHERE r.created_at >= $2)::int                            AS reviews,
+         count(*) FILTER (WHERE r.created_at >= $2
+                            AND cardinality(r.media_ids) > 0)::int                  AS with_photos,
+         COALESCE(sum(r.helpful_count) FILTER (WHERE r.created_at >= $2), 0)::int   AS helpful_votes,
+         count(*) FILTER (WHERE r.created_at >= $2
+                            AND NOT r.recommended)::int                             AS not_recommended,
+         count(*) FILTER (WHERE NOT EXISTS (
+                            SELECT 1 FROM reviews e
+                             WHERE e.entity_type = r.entity_type
+                               AND e.entity_id = r.entity_id
+                               AND e.status = 'published'
+                               AND (e.created_at, e.id) < (r.created_at, r.id)))::int
+                                                                                    AS first_to_review
+         FROM reviews r
+        WHERE r.user_id = $1 AND r.status = 'published'`,
+      [userId, since],
+    )) as readonly {
+      reviews: number;
+      with_photos: number;
+      helpful_votes: number;
+      not_recommended: number;
+      first_to_review: number;
+    }[];
+
+    const row = rows[0];
+    /* c8 ignore next -- an aggregate over zero rows still returns one row. */
+    if (row === undefined) return EMPTY_REVIEWER_STATS;
+    return {
+      recent: {
+        reviews: row.reviews,
+        withPhotos: row.with_photos,
+        helpfulVotes: row.helpful_votes,
+        notRecommended: row.not_recommended,
+      },
+      firstToReviewEver: row.first_to_review,
+    };
+  }
+
+  /* ----------------------------------------------- P85c · review of the day */
+
+  /**
+   * The eligible pool for one day, newest first and bounded.
+   *
+   * The `WHERE` is `reviewOfTheDayEligible` written in SQL — the pool is a
+   * filter and filtering is what an index is for — and the pure function is
+   * applied **again** to whatever comes back, so it always has the last word
+   * (P81a's "offered and accepted are one function", arranged so they cannot
+   * drift). `published` and `recommended` are here and not in the function:
+   * they are not tunable and nothing else is ever selected.
+   *
+   * A review already picked on some earlier day is excluded; the UNIQUE index
+   * on `review_of_the_day.review_id` is the backstop.
+   */
+  async reviewOfTheDayCandidates(
+    rules: {
+      readonly since: Date;
+      readonly minLength: number;
+      readonly minRating: number;
+      readonly minHelpfulVotes: number;
+      readonly requireMedia: boolean;
+    },
+    limit: number,
+  ): Promise<readonly ReviewOfTheDayCandidate[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT r.id, r.rating, length(r.text) AS text_length, r.helpful_count,
+              cardinality(r.media_ids) > 0 AS has_media, r.created_at
+         FROM reviews r
+        WHERE r.status = 'published'
+          AND r.recommended
+          AND r.text IS NOT NULL
+          AND r.created_at >= $1
+          AND length(r.text) >= $2
+          AND r.rating >= $3
+          AND r.helpful_count >= $4
+          AND ($5::boolean IS NOT TRUE OR cardinality(r.media_ids) > 0)
+          AND NOT EXISTS (SELECT 1 FROM review_of_the_day d WHERE d.review_id = r.id)
+        ORDER BY r.created_at DESC
+        LIMIT $6`,
+      [
+        rules.since,
+        rules.minLength,
+        rules.minRating,
+        rules.minHelpfulVotes,
+        rules.requireMedia,
+        limit,
+      ],
+    )) as readonly {
+      id: string;
+      rating: number;
+      text_length: number;
+      helpful_count: number;
+      has_media: boolean;
+      created_at: Date;
+    }[];
+
+    return rows.map((row) => ({
+      reviewId: row.id,
+      rating: row.rating,
+      textLength: row.text_length,
+      helpfulVotes: row.helpful_count,
+      hasMedia: row.has_media,
+      createdAt: row.created_at,
+    }));
+  }
+
+  /**
+   * Record the day's pick, or leave the one that is already there.
+   *
+   * `ON CONFLICT DO NOTHING` on the day **and** on the review, so a second run
+   * of the job — a redelivery, a manual rebuild, two workers — is a no-op
+   * rather than a different review at teatime. Answers the row that stands.
+   */
+  async saveReviewOfTheDay(
+    day: string,
+    reviewId: string,
+    score: number | null,
+  ): Promise<ReviewOfTheDayRow | null> {
+    await this.dataSource.query(
+      `INSERT INTO review_of_the_day (picked_for, review_id, score, picked_at)
+       VALUES ($1::date, $2, $3, now())
+       ON CONFLICT DO NOTHING`,
+      [day, reviewId, score],
+    );
+    return this.reviewOfTheDay(day);
+  }
+
+  async reviewOfTheDay(day: string): Promise<ReviewOfTheDayRow | null> {
+    return this.repository(ReviewOfTheDayRow).findOne({ where: { pickedFor: day } });
   }
 
   /* ------------------------------------------------------------- internals */

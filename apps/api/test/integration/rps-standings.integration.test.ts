@@ -148,7 +148,11 @@ function build(profiles?: { hidden?: string[]; regions?: Record<string, string> 
               }),
             ),
         };
-  const badges = { setEarned: vi.fn(async () => 'granted' as const) };
+  const badges = {
+    setEarned: vi.fn(async () => 'granted' as const),
+    // P85c added the port's one read; this engine has no hysteresis and never asks.
+    heldAmong: vi.fn(async () => []),
+  };
   const standings = new RpsStandingsService(
     store,
     games,

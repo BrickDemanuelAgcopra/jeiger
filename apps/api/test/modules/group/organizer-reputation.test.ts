@@ -239,7 +239,10 @@ function reputationWorld() {
     },
     organizerIds: async () => [ORGANIZER],
   });
-  const badges = { setEarned: vi.fn(async () => 'unchanged' as const) };
+  const badges = {
+    setEarned: vi.fn(async () => 'unchanged' as const),
+    heldAmong: vi.fn(async () => []),
+  };
   const audit = { record: vi.fn(async () => undefined) };
   const service = new OrganizerReputationService(
     insights as never,

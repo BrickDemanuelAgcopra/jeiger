@@ -8,6 +8,7 @@
 import { vi } from 'vitest';
 import type {
   AdminRpsResultFilter,
+  BadgeKey,
   LeaderboardPeriod,
   RpsGameOutcomeRecord,
   RpsPlayerStats,
@@ -294,6 +295,11 @@ export class FakeEarnedBadges {
     }
     return 'unchanged' as const;
   });
+
+  /** P85c's read. The RPS engine has no hysteresis and never asks. */
+  heldAmong = vi.fn(async (userId: string, badgeKeys: readonly BadgeKey[]) =>
+    badgeKeys.filter((key) => this.held.has(`${userId}:${key}`)),
+  );
 }
 
 /** `TRUST_DETECTIONS` as a record of what was filed. */

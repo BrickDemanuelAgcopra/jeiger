@@ -42,11 +42,13 @@
  *
  * ## What is deliberately not here
  *
- * **No recommendation algorithm.** `recommended` defaults true and nothing in
- * P22 sets it false; `REV-2`'s fake-review detection is P85's, and inventing a
- * heuristic now would be a threshold no document states. **No Review of the
- * Day**, for the same reason. **No moderation model** — `review.review_required`
- * is a posture switch, not a classifier.
+ * **No recommendation algorithm here.** P85c added one, and it is deliberately
+ * not in this class: `ReviewRecommendationService` reads the findings
+ * {@link ReviewService.scanText} already asked for and decides
+ * `reviews.recommended` in its own transaction, after the write. **No Review of
+ * the Day** either — `ReviewOfTheDayService` picks it nightly and this class
+ * never looks at it. **No moderation model** — `review.review_required` is a
+ * posture switch, not a classifier.
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
@@ -71,6 +73,7 @@ import { CatalogService } from '../../taxonomy/catalogs/catalog.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../media/media-lookup.port.js';
 import { POLICY_SCAN, type PolicyScanPort } from '../../trust/policy/policy-scan.port.js';
 import { ContentSubjectRegistry } from '../subjects/content-subject.registry.js';
+import { ReviewRecommendationService } from './recognition/review-recommendation.service.js';
 import { ReviewAggregateService } from './review-aggregate.service.js';
 import { ReviewEvents } from './review.events.js';
 import { ReviewNotFoundError, ReviewStore, type FeedbackTally } from './review.store.js';
@@ -141,6 +144,12 @@ export class ReviewService {
      * would make it fail to boot for a feature it never runs.
      */
     @Optional() @Inject(POLICY_SCAN) private readonly policy: PolicyScanPort | undefined,
+    /*
+     * P85c · `REV-2`. The second reader of the same findings, and `content`'s
+     * own decision rather than `trust`'s. `@Optional()` for the reason above:
+     * the indexer has no `POLICY_SCAN`, so it never scans and never needs this.
+     */
+    @Optional() private readonly recommendation?: ReviewRecommendationService,
   ) {}
 
   /* --------------------------------------------------------------- reading */
@@ -343,7 +352,7 @@ export class ReviewService {
      * which is `moderation.media_review_required`'s decision and not this
      * one's.
      */
-    await this.scanText(reviewId, text, country);
+    await this.scanText(reviewId, entityType, entityId, text, country);
 
     const view = await this.mine(entityType, entityId, principal);
     /* c8 ignore next -- the row was just written. */
@@ -370,27 +379,39 @@ export class ReviewService {
    * The findings are not stored on the review row. A business's reviews have no
    * approval queue to annotate — `review.review_required` sends them to the
    * media-style moderation queue, which reads `status` — so the act that
-   * matters here is the **case**, which `trust.detector_thresholds` opens and
-   * which a moderator sees beside every other report about that review.
-   * TASK-085c is what reads the same finding to write `reviews.recommended`.
+   * matters in `modules/trust` is the **case**, which
+   * `trust.detector_thresholds` opens and which a moderator sees beside every
+   * other report about that review.
+   *
+   * **P85c reads the same findings** and hands them to
+   * `ReviewRecommendationService`, which is `content`'s own decision about
+   * `reviews.recommended` — one scan, two readers, and no second model call.
+   * That service never throws and writes nothing while
+   * `review.recommendation_thresholds` is unset, which is the shipped state.
    */
   private async scanText(
     reviewId: string | null,
+    entityType: ReviewEntityType,
+    entityId: string,
     text: string | null,
     country: string | undefined,
   ): Promise<void> {
     if (this.policy === undefined || reviewId === null) return;
     if (text === null || text.trim().length === 0) return;
 
+    const context = country === undefined ? {} : { region: country };
     try {
-      await this.policy.scan(
+      const result = await this.policy.scan(
         {
           surface: 'review',
           fields: { text },
           subject: { entityType: 'review', entityId: reviewId },
         },
-        country === undefined ? {} : { region: country },
+        context,
       );
+      if (this.recommendation !== undefined) {
+        await this.recommendation.applyScan({ reviewId, entityType, entityId }, result, context);
+      }
     } catch (error) {
       this.logger.warn(
         `the policy scan of review ${reviewId} could not run: ${error instanceof Error ? error.message : String(error)}`,

@@ -139,6 +139,7 @@ import {
   ReviewReplyRow,
   ReviewVoteRow,
 } from '../../modules/content/reviews/entities/review-thread.entity.js';
+import { ReviewOfTheDayRow } from '../../modules/content/reviews/entities/review-of-the-day.entity.js';
 import { ReviewRow } from '../../modules/content/reviews/entities/review.entity.js';
 import {
   BusinessAnswerRow,
@@ -285,6 +286,7 @@ export const ENTITIES = [
   ReviewFeedbackRow,
   ReviewReportRow,
   ReviewAggregateRow,
+  ReviewOfTheDayRow,
   BusinessRow,
   BusinessCategoryRow,
   BusinessAttributeValueRow,

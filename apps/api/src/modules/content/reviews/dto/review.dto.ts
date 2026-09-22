@@ -330,12 +330,94 @@ export class ReviewResponse {
   })
   replies!: ReviewReplyResponse[];
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  /**
+   * P85c. `ReviewSchema` has required this since P22 and no mapper sent it, so
+   * every client parsing a review with the contracts schema was parsing a shape
+   * the API does not answer — P51's rule, found by the first thing that wanted
+   * to embed `ReviewSchema` in another response. Sent, rather than dropped from
+   * the schema: a moderated or re-recommended review changes `updated_at` and
+   * nothing else, so it is the only field that says the row moved.
+   */
+  @ApiProperty({ format: 'date-time' }) updatedAt!: string;
   @ApiProperty({ format: 'date-time', nullable: true, type: String }) editedAt!: string | null;
 }
 
 export class ReviewListResponse {
   @ApiProperty({ type: [ReviewResponse] }) items!: ReviewResponse[];
   @ApiProperty({ description: 'Matching reviews, before the page limit.' }) total!: number;
+}
+
+/**
+ * `REV-2`'s recommendation record — **the moderation queue's, never the
+ * consumer surface's** (P85c).
+ *
+ * `recommended` itself is public: feature map §16 gives a reader the split, and
+ * `?recommended=` has filtered on it since P22. *Why* is not. "A model scored
+ * this 0.91 for fake_review" is an accusation, and publishing it beside
+ * somebody's name would make the detector's mistakes public before a moderator
+ * has looked at one.
+ */
+export class ReviewRecommendationResponse {
+  @ApiProperty() recommended!: boolean;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'The policy-finding kind that decided it, or null.',
+  })
+  kind!: string | null;
+  @ApiProperty({ nullable: true, type: Number }) score!: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'uuid',
+    description:
+      'The administrator who decided by hand. Non-null means the detector may never move this row again.',
+  })
+  decidedBy!: string | null;
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' }) decidedAt!: string | null;
+}
+
+/** A queue row: the review, plus the record of how its recommendation was decided. */
+export class AdminReviewResponse extends ReviewResponse {
+  @ApiProperty({ type: ReviewRecommendationResponse })
+  recommendation!: ReviewRecommendationResponse;
+}
+
+export class AdminReviewListResponse {
+  @ApiProperty({ type: [AdminReviewResponse] }) items!: AdminReviewResponse[];
+  @ApiProperty({ description: 'Matching reviews, before the page limit.' }) total!: number;
+}
+
+/**
+ * A moderator's decision on one review's recommendation.
+ *
+ * The reason is `AdminReasonSchema`'s ten characters, as every other admin
+ * decision in this repository is: the row it writes is what an author is owed
+ * if they ask why, and "spam" is not an answer.
+ */
+export class SetRecommendationDto {
+  @ApiProperty({ description: 'Whether this review is recommended.' })
+  @IsBoolean()
+  recommended!: boolean;
+
+  @ApiProperty({ minLength: 10, maxLength: 500 })
+  @IsString()
+  @Length(10, 500)
+  reason!: string;
+}
+
+/** `REV-2`'s Review of the Day. */
+export class ReviewOfTheDayResponse {
+  @ApiProperty({ description: 'The UTC day it was picked for, YYYY-MM-DD.' }) day!: string;
+  @ApiProperty({ type: ReviewResponse }) review!: ReviewResponse;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'The weighted score, or null when the seeded draw decided — which is the shipped state, because every review.review_of_the_day weight is zero.',
+  })
+  score!: number | null;
+  @ApiProperty({ format: 'date-time' }) pickedAt!: string;
 }
 
 export class VisibleAggregateResponse {

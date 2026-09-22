@@ -38,8 +38,10 @@ import {
   type CollectionVisibility,
   type ReviewEntityType,
   type ReviewFeedbackKind,
+  type ReviewOfTheDayCandidate,
   type ReviewSort,
   type ReviewStatus,
+  type ReviewerStats,
 } from '@jeiger/contracts';
 
 import type {
@@ -55,6 +57,7 @@ import type {
 import type { CollectionRow } from '../../../../src/modules/content/collections/entities/collection.entity.js';
 import { CollectionNotFoundError } from '../../../../src/modules/content/collections/collection.store.js';
 import type { ReviewAggregateRow } from '../../../../src/modules/content/reviews/entities/review-aggregate.entity.js';
+import type { ReviewOfTheDayRow } from '../../../../src/modules/content/reviews/entities/review-of-the-day.entity.js';
 import type {
   ReviewFeedbackRow,
   ReviewReplyRow,
@@ -556,6 +559,10 @@ export function reviewRow(overrides: Partial<ReviewRow> = {}): ReviewRow {
     mediaIds: [],
     status: 'published',
     recommended: true,
+    recommendationKind: null,
+    recommendationScore: null,
+    recommendationDecidedBy: null,
+    recommendationDecidedAt: null,
     helpfulCount: 0,
     moderationNote: null,
     moderatedBy: null,
@@ -576,6 +583,138 @@ export class FakeReviewStore {
   readonly reports: { reviewId: string; replyId: string | null; reporterId: string }[] = [];
   /** How many times the aggregate was rebuilt — the "in the same transaction" assertion. */
   recomputes = 0;
+
+  /* ------------------------------------------------- P85c · recommendation */
+
+  /** Emulates the real `WHERE recommendation_decided_by IS NULL`. */
+  async setDetectedRecommendation(
+    reviewId: string,
+    verdict: {
+      readonly recommended: boolean;
+      readonly kind: string | null;
+      readonly score: number | null;
+    },
+  ): Promise<boolean> {
+    const row = this.reviews.get(reviewId);
+    if (row === undefined || row.recommendationDecidedBy !== null) return false;
+    const moved = row.recommended !== verdict.recommended;
+    row.recommended = verdict.recommended;
+    row.recommendationKind = verdict.kind as ReviewRow['recommendationKind'];
+    row.recommendationScore = verdict.score === null ? null : String(verdict.score);
+    return moved;
+  }
+
+  async setModeratedRecommendation(
+    reviewId: string,
+    recommended: boolean,
+    actorId: string,
+  ): Promise<ReviewRow> {
+    const row = await this.require(reviewId);
+    row.recommended = recommended;
+    row.recommendationDecidedBy = actorId;
+    row.recommendationDecidedAt = new Date();
+    return row;
+  }
+
+  /* --------------------------------------------------- P85c · recognition */
+
+  /** The union the real query answers: recent authors ∪ badge holders. */
+  badgeHolders: string[] = [];
+
+  async reviewerIdsSince(since: Date): Promise<readonly string[]> {
+    const authors = [...this.reviews.values()]
+      .filter((row) => row.status === 'published' && row.createdAt >= since)
+      .map((row) => row.userId);
+    return [...new Set([...authors, ...this.badgeHolders])];
+  }
+
+  async reviewerStats(userId: string, since: Date): Promise<ReviewerStats> {
+    const own = [...this.reviews.values()].filter(
+      (row) => row.userId === userId && row.status === 'published',
+    );
+    const recent = own.filter((row) => row.createdAt >= since);
+    const firstToReviewEver = own.filter(
+      (row) =>
+        ![...this.reviews.values()].some(
+          (other) =>
+            other.entityType === row.entityType &&
+            other.entityId === row.entityId &&
+            other.status === 'published' &&
+            (other.createdAt < row.createdAt ||
+              (other.createdAt.getTime() === row.createdAt.getTime() && other.id < row.id)),
+        ),
+    ).length;
+    return {
+      recent: {
+        reviews: recent.length,
+        withPhotos: recent.filter((row) => row.mediaIds.length > 0).length,
+        helpfulVotes: recent.reduce((sum, row) => sum + row.helpfulCount, 0),
+        notRecommended: recent.filter((row) => !row.recommended).length,
+      },
+      firstToReviewEver,
+    };
+  }
+
+  /* ---------------------------------------------- P85c · review of the day */
+
+  readonly picks = new Map<string, ReviewOfTheDayRow>();
+
+  async reviewOfTheDayCandidates(
+    rules: {
+      readonly since: Date;
+      readonly minLength: number;
+      readonly minRating: number;
+      readonly minHelpfulVotes: number;
+      readonly requireMedia: boolean;
+    },
+    limit: number,
+  ): Promise<readonly ReviewOfTheDayCandidate[]> {
+    const alreadyPicked = new Set([...this.picks.values()].map((row) => row.reviewId));
+    return [...this.reviews.values()]
+      .filter(
+        (row) =>
+          row.status === 'published' &&
+          row.recommended &&
+          row.text !== null &&
+          row.createdAt >= rules.since &&
+          row.text.length >= rules.minLength &&
+          row.rating >= rules.minRating &&
+          row.helpfulCount >= rules.minHelpfulVotes &&
+          (!rules.requireMedia || row.mediaIds.length > 0) &&
+          !alreadyPicked.has(row.id),
+      )
+      .toSorted((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
+      .slice(0, limit)
+      .map((row) => ({
+        reviewId: row.id,
+        rating: row.rating,
+        textLength: row.text?.length ?? 0,
+        helpfulVotes: row.helpfulCount,
+        hasMedia: row.mediaIds.length > 0,
+        createdAt: row.createdAt,
+      }));
+  }
+
+  async saveReviewOfTheDay(
+    day: string,
+    reviewId: string,
+    score: number | null,
+  ): Promise<ReviewOfTheDayRow | null> {
+    const taken = [...this.picks.values()].some((row) => row.reviewId === reviewId);
+    if (!this.picks.has(day) && !taken) {
+      this.picks.set(day, {
+        pickedFor: day,
+        reviewId,
+        score: score === null ? null : String(score),
+        pickedAt: new Date('2026-09-21T04:40:00.000Z'),
+      });
+    }
+    return this.picks.get(day) ?? null;
+  }
+
+  async reviewOfTheDay(day: string): Promise<ReviewOfTheDayRow | null> {
+    return this.picks.get(day) ?? null;
+  }
 
   put(row: ReviewRow): ReviewRow {
     this.reviews.set(row.id, row);

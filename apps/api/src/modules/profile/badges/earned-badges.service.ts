@@ -48,4 +48,13 @@ export class EarnedBadgesService implements EarnedBadgesPort {
     await this.events.publish({ userId, change: 'badge', subjectKey: badgeKey });
     return earned ? 'granted' : 'revoked';
   }
+
+  async heldAmong(userId: string, badgeKeys: readonly BadgeKey[]): Promise<readonly BadgeKey[]> {
+    if (badgeKeys.length === 0) return [];
+    const wanted = new Set<string>(badgeKeys);
+    const rows = await this.store.badges(userId);
+    return rows
+      .filter((row) => row.status === 'active' && wanted.has(row.badgeKey))
+      .map((row) => row.badgeKey as BadgeKey);
+  }
 }

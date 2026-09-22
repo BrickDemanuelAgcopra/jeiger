@@ -1127,6 +1127,30 @@ false` a reader could act on. Send the model public text and nothing about a per
   every case decision **derives** a verdict on the detections that opened it — after the commit, never
   able to fail it — a person's explicit mark overrules a derived one and never the reverse (a `WHERE` on
   the upsert, not a read-then-write), and a rate nobody has judged is **`null`, never zero**.
+- **One finding two modules read, and three rules that ship differently (`modules/content/reviews`,
+  TASK-085c).** When a module needs a judgement another module already made, read **the answer it
+  already computed** rather than the row it wrote: `ReviewService.scanText` had the `PolicyScanResult`
+  in hand, so `reviews.recommended` is decided from it — `trust` decides whether a **case** opens,
+  `content` decides how its own row displays, and the per-day `ON CONFLICT DO NOTHING` that makes
+  `trust_detections` a good queue record would have made a second edit look like a clean scan. A rule
+  whose number decides **against** somebody ships with **no config row at all** (`moderation.thresholds`'
+  posture, third sighting), and an unset key is read through a `try`/`catch` as "no rule", never as an
+  outage; a rule that only **grants** may ship working numbers, and does, because both earlier badge
+  engines do — with hysteresis, because a badge that flickers night to night is worse than none. **A
+  person's decision outranks a machine's as a condition on the write** (`WHERE
+recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a machine turned
+  somebody down goes on the **admin** response and the `AUTH-6` export but never the public one — a
+  score beside a name is an accusation. A **pool and an order stay apart** (P83e again): the pool is
+  what the feature's name promises, every weight ships zero, and with nothing weighted the pick is a
+  **seeded draw reporting a null score**, so no console can claim a ranking nobody configured; the row
+  stores the **key, never a copy**, has no cursor, and gains **no `region` parameter** that would always
+  fall back. A registry-shaped engine reads what the account already holds through **one narrow read
+  added to the port it already calls** (`EARNED_BADGES.heldAmong`) rather than a table of booleans
+  `user_badges` already holds, and its population is _actors in the window_ **∪ _current holders_**, or
+  nothing ever lapses. Two things only building it found: a `.strict()` wire schema **nobody had ever
+  embedded** had required `updatedAt` since P22 while no mapper sent it (P51, fourth sighting), and a
+  `@Global()` module must **export** a service before its own worker-only jobs module can inject it —
+  `test/composition-roots.test.ts` is what says so.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

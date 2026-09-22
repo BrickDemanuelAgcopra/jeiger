@@ -38,6 +38,11 @@ describe('the badge catalogue', () => {
     expect([...BADGE_KEYS].toSorted()).toEqual([
       'elite_black',
       'elite_gold',
+      // P85c · `REV-3`: feature map §16's "first-to-review". Its two siblings
+      // in that row — "check-in badges" and "achievements" — are deliberately
+      // absent (PRD §12 q621): nothing checks in, and nothing names an
+      // achievement.
+      'first_to_review',
       'id_verified',
       'meetup_plus',
       'photo_verified',

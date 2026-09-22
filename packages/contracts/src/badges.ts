@@ -78,6 +78,25 @@ export const BADGES = [
     awardedBy: 'earned',
     source: 'Feature map §16 ("Elite (Gold/Black)")',
   }),
+  /*
+   * `REV-3` (P85c). The third `earned` recognition, and the only one of §16's
+   * list whose rule is a *fact* rather than a threshold: you either wrote the
+   * first review of something or you did not. `review.elite_criteria` decides
+   * the two tiers above; nothing decides this one, which is why it has no
+   * numbers anywhere.
+   *
+   * §16 also names "check-in badges" and "achievements". Neither is here:
+   * there is no consumer check-in in the platform (PRD §12 q621) and
+   * "achievements" names no achievement, and this catalogue's own rule is that
+   * a vocabulary is easier to grow than to shrink once granted.
+   */
+  badge({
+    key: 'first_to_review',
+    label: 'First to review',
+    description: 'Wrote the first review of a business, product, event or group.',
+    awardedBy: 'earned',
+    source: 'Feature map §16 ("first-to-review"), §40 ("Users ▸ Elite/Recognitions"); REV-3',
+  }),
   badge({
     key: 'meetup_plus',
     label: 'Meetup+',

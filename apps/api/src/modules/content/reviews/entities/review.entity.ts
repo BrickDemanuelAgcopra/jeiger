@@ -4,7 +4,7 @@
  * The P22 prompt writes the row as
  * `reviews(entity_type business|product|event|group, entity_id, user_id,
  * rating 1–5, text, media[], status, recommended bool default true,
- * helpful_count)`. Every column of that is here; four additions are deliberate.
+ * helpful_count)`. Every column of that is here; five additions are deliberate.
  *
  * 1. **`editedAt`.** Feature map §16 gives the author edit and delete, and a
  *    reader is entitled to know that the four-star review they are reading used
@@ -24,6 +24,12 @@
  *    `review.min_length` applies only when there are words to measure. See
  *    `packages/contracts/src/reviews.ts`.
  *
+ * 5. **The four `recommendation_*` columns** (P85c). `recommended` says what
+ *    was decided; these say **who** and **why**. `recommendationDecidedBy` is
+ *    the administrator's override, and the detector writes
+ *    `WHERE recommendation_decided_by IS NULL` — the `EARNED_BADGES` rule, for
+ *    reviews.
+ *
  * `mediaIds` holds media ids in display order. The *ownership* of those rows is
  * `(owner_type, owner_id) = ('review', reviews.id)` in `media` — this column is
  * the selection and the ordering, and `ReviewService` proves every id in it
@@ -38,7 +44,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { ReviewEntityType, ReviewStatus } from '@jeiger/contracts';
+import type { PolicyFindingKind, ReviewEntityType, ReviewStatus } from '@jeiger/contracts';
 
 @Entity({ name: 'reviews' })
 /** One review per person per entity — the cardinality decision, as an index. */
@@ -78,11 +84,36 @@ export class ReviewRow {
   /**
    * `REV-2`'s recommended/not-recommended split, default **true**.
    *
-   * P85 owns the fake-review detector that may set it false. Until then every
-   * review is recommended, which is the honest state: nothing has assessed it.
+   * P85c's `ReviewRecommendationService` is what may set it false, from the
+   * same fake-review finding P85b's detector files a case on. A review nothing
+   * has assessed — which is every review while
+   * `review.recommendation_thresholds` is empty — is recommended, which is the
+   * honest state.
    */
   @Column({ type: 'boolean', default: true })
   recommended!: boolean;
+
+  /** The policy-finding kind that decided it, when a detector did (P85c). */
+  @Column({ name: 'recommendation_kind', type: 'text', nullable: true })
+  recommendationKind!: PolicyFindingKind | null;
+
+  /**
+   * That finding's confidence. `numeric` reaches TypeORM as a string, so the
+   * store parses it — the `detection.score` arrangement.
+   */
+  @Column({ name: 'recommendation_score', type: 'numeric', precision: 4, scale: 3, nullable: true })
+  recommendationScore!: string | null;
+
+  /**
+   * The administrator who decided by hand. Non-null is what makes this row
+   * untouchable by the detector and the nightly pass — both write
+   * `WHERE recommendation_decided_by IS NULL`.
+   */
+  @Column({ name: 'recommendation_decided_by', type: 'uuid', nullable: true })
+  recommendationDecidedBy!: string | null;
+
+  @Column({ name: 'recommendation_decided_at', type: 'timestamptz', nullable: true })
+  recommendationDecidedAt!: Date | null;
 
   /** Maintained from `review_votes` in the same transaction, so it is recomputable. */
   @Column({ name: 'helpful_count', type: 'int', default: 0 })

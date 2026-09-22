@@ -50,7 +50,10 @@ import { CreateProductTables1789001300000 } from '../../src/migrations/178900130
 import { CreateSearchTables1789001400000 } from '../../src/migrations/1789001400000-CreateSearchTables.js';
 import { CreateCollectionsAndReviews1789001500000 } from '../../src/migrations/1789001500000-CreateCollectionsAndReviews.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
+import { CreateReviewRecognition1789006900000 } from '../../src/migrations/1789006900000-CreateReviewRecognition.js';
 import { CollectionStore } from '../../src/modules/content/collections/collection.store.js';
+import { ReviewAggregateService } from '../../src/modules/content/reviews/review-aggregate.service.js';
+import { ReviewRecommendationService } from '../../src/modules/content/reviews/recognition/review-recommendation.service.js';
 import { ReviewStore } from '../../src/modules/content/reviews/review.store.js';
 
 const env = {
@@ -68,6 +71,8 @@ const OTHER = '22222222-2222-4222-8222-222222222222';
 const THIRD = '33333333-3333-4333-8333-333333333333';
 const BUSINESS = '55555555-5555-4555-8555-555555555555';
 const PRODUCT = '66666666-6666-4666-8666-666666666666';
+/** A third reviewable entity, for P85c's first-to-review and pool assertions. */
+const OTHER_ENTITY = '77777777-7777-4777-8777-777777777777';
 const SCALE = 5;
 
 /** The message of a constraint violation, or `''` when the write succeeded. */
@@ -119,6 +124,11 @@ describe('collections and reviews', () => {
       await new CreateProductTables1789001300000().up(runner);
       await new CreateSearchTables1789001400000().up(runner);
       await new CreateCollectionsAndReviews1789001500000().up(runner);
+      // P85c · `REV-2`, `REV-3`: the four `recommendation_*` columns the
+      // `ReviewRow` entity now declares and the `review_of_the_day` table — a
+      // suite that maps the entity needs the columns whether or not it reads
+      // them (the P69 rule).
+      await new CreateReviewRecognition1789006900000().up(runner);
     } finally {
       await runner.release();
     }
@@ -126,7 +136,7 @@ describe('collections and reviews', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE collections, review_aggregates, reviews, collection_editorial_slots CASCADE',
+      'TRUNCATE collections, review_aggregates, review_of_the_day, reviews, collection_editorial_slots CASCADE',
     );
     await dataSource.query('DELETE FROM locations');
 
@@ -1293,6 +1303,199 @@ describe('collections and reviews', () => {
       expect(await reviews.feedbackTally('business', BUSINESS)).toEqual([
         { kind: 'liked', key: 'good-cake', count: 2 },
       ]);
+    });
+  });
+
+  /* ------------------------------------------------ P85c · REV-2 and REV-3 */
+
+  describe('recommendation, recognition and the day’s review', () => {
+    /** Just enough `ConfigStore` for the two services constructed below. */
+    const config = {
+      get: async (key: string) => {
+        if (key === 'review.rating_scale_max') return SCALE;
+        if (key === 'review.min_reviews_for_display') return 1;
+        if (key === 'review.recommendation_thresholds') return { fake_review: 0.8 };
+        throw new Error(`the integration suite has no value for ${key}`);
+      },
+    } as never;
+
+    async function write(
+      userId: string,
+      over: {
+        rating?: number;
+        text?: string | null;
+        entityId?: string;
+        helpful?: number;
+        media?: boolean;
+        createdAt?: Date;
+      } = {},
+    ) {
+      const row = await dataSource.transaction(async (manager) =>
+        reviews.create(
+          {
+            entityType: 'business',
+            entityId: over.entityId ?? BUSINESS,
+            userId,
+            rating: over.rating ?? 5,
+            text: over.text ?? 'A long and genuinely useful review of this bakery.',
+            mediaIds: [],
+            status: 'published',
+          },
+          manager,
+        ),
+      );
+      if (over.helpful !== undefined) {
+        await dataSource.query('UPDATE reviews SET helpful_count = $2 WHERE id = $1', [
+          row.id,
+          over.helpful,
+        ]);
+      }
+      if (over.media === true) {
+        await dataSource.query(
+          'UPDATE reviews SET media_ids = ARRAY[gen_random_uuid()] WHERE id = $1',
+          [row.id],
+        );
+      }
+      if (over.createdAt !== undefined) {
+        await dataSource.query('UPDATE reviews SET created_at = $2 WHERE id = $1', [
+          row.id,
+          over.createdAt,
+        ]);
+      }
+      return row;
+    }
+
+    it('refuses a score with no kind, and a decided_at with no decider', async () => {
+      const row = await write(OWNER);
+
+      expect(
+        await refusal(() =>
+          dataSource.query('UPDATE reviews SET recommendation_score = 0.9 WHERE id = $1', [row.id]),
+        ),
+      ).toContain('reviews_recommendation_score_check');
+
+      expect(
+        await refusal(() =>
+          dataSource.query('UPDATE reviews SET recommendation_decided_at = now() WHERE id = $1', [
+            row.id,
+          ]),
+        ),
+      ).toContain('reviews_recommendation_decided_check');
+
+      // A *recommended* review carrying a finding is legal, and deliberately:
+      // that is a moderator putting back what a detector turned down, and a
+      // CHECK written as an equivalence would refuse it (the P82b rule).
+      expect(
+        await refusal(() =>
+          dataSource.query(
+            `UPDATE reviews
+                SET recommended = true, recommendation_kind = 'fake_review',
+                    recommendation_score = 0.91,
+                    recommendation_decided_by = $2, recommendation_decided_at = now()
+              WHERE id = $1`,
+            [row.id, OTHER],
+          ),
+        ),
+      ).toBe('');
+    });
+
+    it('refuses a finding kind that is not catalogued', async () => {
+      const row = await write(OWNER);
+      expect(
+        await refusal(() =>
+          dataSource.query("UPDATE reviews SET recommendation_kind = 'self_harm' WHERE id = $1", [
+            row.id,
+          ]),
+        ),
+      ).toContain('reviews_recommendation_kind_check');
+    });
+
+    it('writes the detector’s verdict, and never over an administrator’s', async () => {
+      const row = await write(OWNER);
+      const service = new ReviewRecommendationService(
+        dataSource,
+        reviews,
+        new ReviewAggregateService(reviews, config),
+        config,
+      );
+      const subject = { reviewId: row.id, entityType: 'business' as const, entityId: BUSINESS };
+
+      await service.applyScan(subject, {
+        findings: [{ kind: 'fake_review', field: 'text', excerpt: 'buy', confidence: 0.91 }],
+        score: 0.91,
+      });
+      expect(await reviews.aggregate('business', BUSINESS)).toMatchObject({
+        reviewCount: 1,
+        recommendedCount: 0,
+      });
+
+      // The moderator puts it back, which takes the row out of the detector's
+      // reach for good — the `WHERE recommendation_decided_by IS NULL`.
+      await dataSource.transaction(async (manager) =>
+        reviews.setModeratedRecommendation(row.id, true, OTHER, manager),
+      );
+      await service.applyScan(subject, {
+        findings: [{ kind: 'fake_review', field: 'text', excerpt: 'buy', confidence: 1 }],
+        score: 1,
+      });
+
+      const after = await reviews.require(row.id);
+      expect(after.recommended).toBe(true);
+      expect(after.recommendationDecidedBy).toBe(OTHER);
+    });
+
+    it('answers the reviewer figures from one scan of the rows', async () => {
+      const since = new Date(Date.now() - 86_400_000);
+      await write(OWNER, { entityId: BUSINESS, helpful: 4, media: true });
+      await write(OWNER, { entityId: PRODUCT, helpful: 1 });
+      // Somebody else got there first on a third entity, so OWNER's review of
+      // it is not a first-to-review.
+      await write(OTHER, { entityId: OTHER_ENTITY, createdAt: new Date(Date.now() - 3_600_000) });
+      await write(OWNER, { entityId: OTHER_ENTITY });
+
+      expect(await reviews.reviewerStats(OWNER, since)).toEqual({
+        recent: { reviews: 3, withPhotos: 1, helpfulVotes: 5, notRecommended: 0 },
+        firstToReviewEver: 2,
+      });
+
+      // The population is recent authors ∪ badge holders.
+      const ids = await reviews.reviewerIdsSince(since, ['elite_gold']);
+      expect([...ids].toSorted()).toEqual([OTHER, OWNER].toSorted());
+    });
+
+    it('offers only what the pool allows, and never the same review twice', async () => {
+      const pool = {
+        since: new Date(Date.now() - 30 * 86_400_000),
+        minLength: 10,
+        minRating: 4,
+        minHelpfulVotes: 0,
+        requireMedia: false,
+      };
+      const good = await write(OWNER, { helpful: 2 });
+      await write(OTHER, { entityId: PRODUCT, rating: 2 });
+      await write(THIRD, { entityId: OTHER_ENTITY, text: 'Short.' });
+
+      expect((await reviews.reviewOfTheDayCandidates(pool, 50)).map((row) => row.reviewId)).toEqual(
+        [good.id],
+      );
+
+      expect(await reviews.saveReviewOfTheDay('2026-09-21', good.id, null)).toMatchObject({
+        reviewId: good.id,
+        score: null,
+      });
+      // The UNIQUE on `review_id` is the "never twice" rule: a second day
+      // cannot take the same review, and the pool query has already dropped it.
+      expect(await reviews.saveReviewOfTheDay('2026-09-22', good.id, null)).toBeNull();
+      expect(await reviews.reviewOfTheDayCandidates(pool, 50)).toEqual([]);
+    });
+
+    it('takes the day’s pick with the review when the review goes', async () => {
+      const row = await write(OWNER);
+      await reviews.saveReviewOfTheDay('2026-09-21', row.id, null);
+
+      await dataSource.transaction(async (manager) => reviews.delete(row.id, manager));
+
+      expect(await reviews.reviewOfTheDay('2026-09-21')).toBeNull();
     });
   });
 });

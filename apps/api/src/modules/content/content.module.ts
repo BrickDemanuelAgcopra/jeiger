@@ -136,6 +136,10 @@ import { ReviewRow } from './reviews/entities/review.entity.js';
 import { REVIEW_AGGREGATE_LOOKUP } from './reviews/review-aggregate.port.js';
 import { REVIEW_EXCERPTS } from './reviews/review-excerpts.port.js';
 import { ReviewExcerptsSource } from './reviews/review-excerpts.source.js';
+import { ReviewOfTheDayRow } from './reviews/entities/review-of-the-day.entity.js';
+import { ReviewOfTheDayService } from './reviews/recognition/review-of-the-day.service.js';
+import { ReviewRecognitionService } from './reviews/recognition/review-recognition.service.js';
+import { ReviewRecommendationService } from './reviews/recognition/review-recommendation.service.js';
 import { ReviewAggregateService } from './reviews/review-aggregate.service.js';
 import { ReviewDataRightsContributor } from './reviews/review-data-rights.contributor.js';
 import { AdminQaController } from './qa/admin-qa.controller.js';
@@ -207,6 +211,7 @@ export class ContentModule {
           ReviewFeedbackRow,
           ReviewReportRow,
           ReviewAggregateRow,
+          ReviewOfTheDayRow,
           BusinessQuestionRow,
           BusinessAnswerRow,
           BusinessAnswerVoteRow,
@@ -327,6 +332,19 @@ export class ContentModule {
         ReviewAggregateService,
         ReviewService,
         ReviewDataRightsContributor,
+        /*
+         * P85c · `REV-2`, `REV-3`. Three services, all in every process that
+         * runs the graph rather than in `ContentJobsModule`:
+         * `ReviewRecommendationService` is called by `ReviewService.write`,
+         * `ReviewOfTheDayService.today` answers a public route, and
+         * `ReviewRecognitionService` is here so the worker's module can inject
+         * it without a second `ContentModule` instance (the P64 lesson that
+         * `test/composition-roots.test.ts` exists for). Only the `@Processor()`
+         * is worker-only.
+         */
+        ReviewRecommendationService,
+        ReviewRecognitionService,
+        ReviewOfTheDayService,
         // P83a · `QA-1`. `QaEnforcementListener` carries
         // `@OnDomainEvent('trust.action')` and is the *only* way a reported Q&A
         // post comes down — there is no business-side queue (PRD §12 q558) — so
@@ -369,6 +387,18 @@ export class ContentModule {
         REVIEW_EXCERPTS,
         CONTENT_QUICK_ACTIONS,
         WISHLIST_GIFTS,
+        /*
+         * P85c. The two exceptions to "never a store or a service", and they
+         * leave this module for exactly one consumer: `ContentJobsModule`,
+         * which `api-worker` alone imports and which cannot inject a provider
+         * a `@Global()` module does not export. `GroupModule` exports
+         * `OrganizerReputationService` for `GroupJobsModule` on the same terms.
+         * No *module* may inject either — the rule above still holds for
+         * everything that is not this repository's own worker split, and
+         * `test/composition-roots.test.ts` is what made these two necessary.
+         */
+        ReviewRecognitionService,
+        ReviewOfTheDayService,
       ],
     };
   }

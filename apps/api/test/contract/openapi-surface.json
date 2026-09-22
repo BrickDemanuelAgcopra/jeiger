@@ -3515,7 +3515,7 @@
       ],
       "requestBody": null,
       "responses": {
-        "200": "application/json:ReviewListResponse",
+        "200": "application/json:AdminReviewListResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -3533,6 +3533,24 @@
       "requestBody": "application/json:ModerateReviewDto!",
       "responses": {
         "200": "application/json:ReviewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/reviews/{reviewId}/recommendation": {
+    "post": {
+      "operationId": "AdminReviewsController_recommendation_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reviewId!:string"
+      ],
+      "requestBody": "application/json:SetRecommendationDto!",
+      "responses": {
+        "200": "application/json:AdminReviewResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
@@ -13867,6 +13885,17 @@
         "200": "application/json:ReviewReplyResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/reviews/review-of-the-day": {
+    "get": {
+      "operationId": "ReviewsController_dayReview_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ReviewOfTheDayResponse"
       }
     }
   },

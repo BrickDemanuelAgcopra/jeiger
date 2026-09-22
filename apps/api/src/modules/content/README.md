@@ -2,7 +2,8 @@
 
 **PRD areas:** `REV-*, MED-*, COL-*, QA-*` · **Implemented by:** P17 (media), P22 (collections, reviews) ·
 **Source of truth:** PDD §4 · **Decisions:** [ADR-024](../../../../../docs/adr/ADR-024-media-pipeline-and-moderation.md),
-[ADR-029](../../../../../docs/adr/ADR-029-collections-and-reviews.md)
+[ADR-029](../../../../../docs/adr/ADR-029-collections-and-reviews.md),
+[ADR-101](../../../../../docs/adr/ADR-101-review-recommendation-and-recognition.md)
 
 Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio.
 
@@ -10,8 +11,11 @@ Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, 
 
 **P17 opened this module with the media pipeline (`MED-1`); P22 added collections
 (`COL-1`) and reviews (`REV-1`); P85a bound the detectors `MED-1`'s second
-sentence names.** Three of PDD §4's four areas. `QA-*` is P83's, `REV-2`'s
-recommendation is P85c's, and `COL-2`'s gift registry is P76's.
+sentence names; P85c built `REV-2`'s recommendation and `REV-3`'s recognition
+engine.** Three of PDD §4's four areas. `QA-*` is P83's and `COL-2`'s gift
+registry is P76's. Every P85c surface — the moderation queue's recommendation
+panel, Review of the Day on a page, `Users ▸ Elite/Recognitions` — is
+TASK-085e's; the API answers all three today and nothing renders them.
 
 ## What this module exports, and nothing else
 
@@ -232,6 +236,42 @@ honest**.
 **The aggregate is rebuilt, never incremented**, in the same transaction as the
 write that moved it. An increment would be wrong the first time a transaction
 retried or a moderator removed a review, and wrong in a way nothing detects.
+
+### Recommendation, recognition and the day's review (`REV-2`, `REV-3`; P85c)
+
+**One scan, two readers.** `ReviewService.scanText` asks `POLICY_SCAN` once;
+`modules/trust` decides whether a **case** opens and
+`ReviewRecommendationService` decides `reviews.recommended` — `content`'s own
+column. Nothing extra is sent to a vendor and no second model call is made.
+A not-recommended review is still **published, readable and counted**: what
+changes is `recommended_count` and the Review of the Day pool.
+
+**Nothing is de-recommended until somebody writes a number.**
+`review.recommendation_thresholds` ships with **no row at all** and an unset key
+reads as "no kind has a rule", never as an outage.
+
+**A person's decision outranks the machine's**, as a condition on the write:
+`POST /admin/reviews/:id/recommendation` sets `recommendation_decided_by`, and
+the detector path writes `WHERE recommendation_decided_by IS NULL`. The finding
+and its confidence are on the **admin** response and the `AUTH-6` export, never
+on the consumer one.
+
+**The recognition engine is `OrganizerReputationService`'s shape.** Nightly on
+`review.recognition_cron` (`ContentJobsModule`, `api-worker` alone): gather the
+figures, ask `recognitionBadges` in `@jeiger/contracts`, set all three keys
+**both ways** through `EARNED_BADGES`. The population is every reviewer inside
+`review.elite_criteria.windowDays` **∪ every current holder**, so a tier can
+lapse. The two Elite tiers are exclusive; `first_to_review` is a fact and has no
+threshold. "Check-in badges" and "achievements" are §16 rows with nothing behind
+them (PRD §12 q621) and are deliberately not badge keys.
+
+**Review of the Day is a pool and an order.** `review.review_of_the_day`'s five
+conditions are the pool; its four weights order inside it and cannot reach
+outside. Every weight is zero, so the pick is a seeded draw with a **null
+score** — which is how a reader is told the review was chosen, not ranked. The
+row stores the **review id**, never a copy, so an edited review is what the next
+reader sees and a removed one stops being the day's review. The job picks;
+`GET /reviews/review-of-the-day` answers `null` until it has.
 
 ### Making your entity reviewable or savable (P42, P43)
 

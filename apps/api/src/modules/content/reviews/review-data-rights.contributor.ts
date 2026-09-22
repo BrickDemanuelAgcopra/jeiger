@@ -92,6 +92,20 @@ export class ReviewDataRightsContributor implements OnModuleInit {
         mediaIds: review.mediaIds,
         status: review.status,
         recommended: review.recommended,
+        /*
+         * P85c. `AUTH-6` is "everything the platform holds about you", and a
+         * machine's judgement that your review does not count is squarely
+         * that — the whole reason a not-recommended review is a *record* and
+         * not just a boolean. The moderator's id is not exported: it is
+         * somebody else's personal data on somebody else's subject-access
+         * request, which is the rule `moderated_by` already follows here.
+         */
+        recommendation: {
+          kind: review.recommendationKind,
+          score: review.recommendationScore === null ? null : Number(review.recommendationScore),
+          decidedByAdministrator: review.recommendationDecidedBy !== null,
+          decidedAt: review.recommendationDecidedAt?.toISOString() ?? null,
+        },
         helpfulCount: review.helpfulCount,
         createdAt: review.createdAt.toISOString(),
         editedAt: review.editedAt?.toISOString() ?? null,

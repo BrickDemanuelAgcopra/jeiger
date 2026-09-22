@@ -73,6 +73,7 @@ import {
   ReviewEntityParamDto,
   ReviewIdParamDto,
   ReviewListResponse,
+  ReviewOfTheDayResponse,
   ReviewQueryDto,
   ReviewReplyResponse,
   ReviewResponse,
@@ -83,14 +84,53 @@ import {
   WriteReviewDto,
 } from './dto/review.dto.js';
 import type { ReviewReplyRow } from './entities/review-thread.entity.js';
+import { ReviewOfTheDayService } from './recognition/review-of-the-day.service.js';
 import { ReviewRejectedError, ReviewService, type ReviewView } from './review.service.js';
 
 @ApiTags('reviews')
 @Controller({ path: 'reviews', version: '1' })
 export class ReviewsController {
-  constructor(private readonly reviews: ReviewService) {}
+  constructor(
+    private readonly reviews: ReviewService,
+    private readonly reviewOfTheDay: ReviewOfTheDayService,
+  ) {}
 
   /* --------------------------------------------------------------- reading */
+
+  /**
+   * `REV-2`'s Review of the Day (P85c).
+   *
+   * **Declared before `:entityType/:entityId`** — a literal beside a
+   * parameterised route goes first, and `test/route-order.e2e.test.ts` asserts
+   * it (P54, and P82b found the same thing across two controllers). One segment
+   * against that route's two means it could not in fact be shadowed, which is
+   * exactly the reasoning that stops being true the day somebody adds a
+   * one-segment pattern.
+   *
+   * `null` rather than a 404: there is no Review of the Day on a deployment
+   * whose nightly pass has not run yet, or on a day nothing was eligible, and
+   * a section a page does not render is not an error.
+   */
+  @Get('review-of-the-day')
+  @Public()
+  @ApiOperation({
+    summary: 'The day’s review, or null.',
+    description:
+      'Picked nightly by review.recognition_cron from the review.review_of_the_day pool. ' +
+      'score is null when the seeded draw decided, which is the shipped state — a null score ' +
+      'means the review was chosen, not that it was ranked first.',
+  })
+  @ApiOkResponse({ type: ReviewOfTheDayResponse, description: 'Null when nothing is picked.' })
+  async dayReview(): Promise<ReviewOfTheDayResponse | null> {
+    const picked = await this.reviewOfTheDay.today();
+    if (picked === null) return null;
+    return {
+      day: picked.day,
+      review: toReviewResponse(picked.review),
+      score: picked.score,
+      pickedAt: picked.pickedAt.toISOString(),
+    };
+  }
 
   @Get(':entityType/:entityId')
   @Public()
@@ -389,6 +429,7 @@ export function toReviewResponse(view: ReviewView): ReviewResponse {
     feedback: view.feedback.map((tag) => ({ kind: tag.kind, key: tag.key })),
     replies: view.replies.map(toReplyResponse),
     createdAt: review.createdAt.toISOString(),
+    updatedAt: review.updatedAt.toISOString(),
     editedAt: review.editedAt?.toISOString() ?? null,
   };
 }

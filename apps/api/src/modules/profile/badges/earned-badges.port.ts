@@ -30,6 +30,23 @@ export interface EarnedBadgesPort {
     earned: boolean,
     reason: string,
   ): Promise<EarnedBadgeOutcome>;
+
+  /**
+   * Which of these badges the account holds right now (P85c).
+   *
+   * A rule with **hysteresis** needs its own last answer: `review.elite_criteria`
+   * earns a tier at one threshold and keeps it at a lower one, so
+   * `recognitionBadges` cannot decide without knowing what is held. P50's engine
+   * reads that from its own `organizer_reputation` row and P64's has no
+   * hysteresis to apply, so neither needed this — but a table holding three
+   * booleans that `user_badges` already holds would be a second answer to one
+   * question.
+   *
+   * A read, and narrowed to the keys the caller owns: this is not a way to
+   * enumerate somebody's badges, which is `BadgeService.activeFor`'s job on the
+   * profile's own surface. `VerificationBadgesPort.holds` is the same shape.
+   */
+  heldAmong(userId: string, badgeKeys: readonly BadgeKey[]): Promise<readonly BadgeKey[]>;
 }
 
 export const EARNED_BADGES = Symbol.for('jeiger:profile:earned-badges');

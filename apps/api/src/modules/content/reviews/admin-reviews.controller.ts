@@ -1,8 +1,9 @@
 /**
  * The review moderation queue — feature map §16's Super Admin column, §31.
  *
- * Three things and no more: read the queue, act on one review, and see the raw
- * aggregate behind an entity's displayed rating.
+ * Four things and no more: read the queue, act on one review, decide its
+ * recommendation (P85c), and see the raw aggregate behind an entity's
+ * displayed rating.
  *
  * The third is the one worth explaining. Everywhere else the display threshold
  * is applied before a caller sees anything — `REVIEW_AGGREGATE_LOOKUP` has no
@@ -36,12 +37,14 @@ import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import {
   AdminAggregateResponse,
+  AdminReviewListResponse,
   AdminReviewQueryDto,
+  AdminReviewResponse,
   ModerateReviewDto,
   ReviewEntityParamDto,
   ReviewIdParamDto,
-  ReviewListResponse,
   ReviewResponse,
+  SetRecommendationDto,
 } from './dto/review.dto.js';
 import { ReviewAggregateService } from './review-aggregate.service.js';
 import { ReviewService } from './review.service.js';
@@ -72,8 +75,8 @@ export class AdminReviewsController {
   @RequiresPermission('permission.review.moderate')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reviews by status, oldest first.' })
-  @ApiOkResponse({ type: ReviewListResponse })
-  async list(@Query() query: AdminReviewQueryDto): Promise<ReviewListResponse> {
+  @ApiOkResponse({ type: AdminReviewListResponse })
+  async list(@Query() query: AdminReviewQueryDto): Promise<AdminReviewListResponse> {
     const rows = await this.store.listByStatus(
       query.status ?? 'pending',
       query.limit ?? 50,
@@ -153,6 +156,74 @@ export class AdminReviewsController {
       return toAdminReviewResponse(after);
     });
   }
+
+  /**
+   * `REV-2` · P85c — a moderator's decision on one review's recommendation.
+   *
+   * Separate from `moderate` because the two answer different questions and
+   * the same person does not always answer both: `moderate` decides whether a
+   * review is **published**, this decides whether it is **recommended**. A
+   * review can be published and not recommended, which is the entire point of
+   * the split; folding them into one call would make "put this back on the
+   * recommended list" look like a publication decision in `admin_audit`.
+   *
+   * It writes `recommendation_decided_by`, which is what takes the row out of
+   * the detector's reach for good — so the audit row is the only record of who
+   * settled it, and it is written inside the same transaction as the change.
+   */
+  @Post(':reviewId/recommendation')
+  @RequiresPermission('permission.review.moderate')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Decide whether a review is recommended, overruling the detector for good.',
+  })
+  @ApiOkResponse({ type: AdminReviewResponse })
+  async recommendation(
+    @CurrentUser() principal: Principal,
+    @Param() params: ReviewIdParamDto,
+    @Body() body: SetRecommendationDto,
+  ): Promise<AdminReviewResponse> {
+    return this.dataSource.transaction(async (manager) => {
+      const before = await this.store.findById(params.reviewId, manager);
+      if (before === null) throw new NotFoundException('No such review.');
+
+      const after = await this.store.setModeratedRecommendation(
+        params.reviewId,
+        body.recommended,
+        principal.id,
+        manager,
+      );
+      // In the same transaction as the row: `recommended_count` is
+      // `count(*) FILTER (WHERE recommended)`, so the tally and the row it
+      // counts commit or roll back together.
+      await this.aggregates.recompute(after.entityType, after.entityId, manager);
+
+      await this.audit.record(
+        {
+          actorId: principal.id,
+          action: 'review.recommendation',
+          entityType: 'review',
+          entityId: after.id,
+          before: {
+            recommended: before.recommended,
+            recommendationKind: before.recommendationKind,
+            recommendationDecidedBy: before.recommendationDecidedBy,
+          },
+          after: {
+            recommended: after.recommended,
+            recommendationKind: after.recommendationKind,
+            recommendationDecidedBy: after.recommendationDecidedBy,
+            // `AuditRecord` has no `reason` field — it lives in `after`, as
+            // `BadgeService`'s grant and revoke rows do.
+            reason: body.reason,
+          },
+        },
+        manager,
+      );
+
+      return toAdminReviewResponse(after);
+    });
+  }
 }
 
 /**
@@ -163,8 +234,15 @@ export class AdminReviewsController {
  * `votedHelpful` is false because a moderator is not voting, and `replies` and
  * `feedback` are empty because the queue does not load them.
  */
-export function toAdminReviewResponse(review: ReviewRow): ReviewResponse {
+export function toAdminReviewResponse(review: ReviewRow): AdminReviewResponse {
   return {
+    recommendation: {
+      recommended: review.recommended,
+      kind: review.recommendationKind,
+      score: review.recommendationScore === null ? null : Number(review.recommendationScore),
+      decidedBy: review.recommendationDecidedBy,
+      decidedAt: review.recommendationDecidedAt?.toISOString() ?? null,
+    },
     id: review.id,
     entityType: review.entityType,
     entityId: review.entityId,
@@ -179,6 +257,7 @@ export function toAdminReviewResponse(review: ReviewRow): ReviewResponse {
     feedback: [],
     replies: [],
     createdAt: review.createdAt.toISOString(),
+    updatedAt: review.updatedAt.toISOString(),
     editedAt: review.editedAt?.toISOString() ?? null,
   };
 }

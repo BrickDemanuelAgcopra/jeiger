@@ -263,6 +263,16 @@ export const QUEUE_NAMES = [
    * comparison vendor's outage must not fill this queue with retries.
    */
   'trust-detection',
+  /**
+   * `REV-3`'s recognition engine and `REV-2`'s Review of the Day (P85c).
+   *
+   * Two steps on one schedule (`review.recognition_cron`), the
+   * `group-insights` arrangement: recompute every recent reviewer's Elite and
+   * first-to-review badges through `EARNED_BADGES`, then pick the day's review.
+   * Its own queue for `game-standings`' reason — a pass that walks every
+   * reviewer must not sit in front of work somebody is waiting on.
+   */
+  'review-recognition',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

@@ -29,6 +29,7 @@
   "BADGE_KEYS": [
     "elite_gold",
     "elite_black",
+    "first_to_review",
     "meetup_plus",
     "super_organizer",
     "photo_verified",
@@ -364,5 +365,16 @@
   ],
   "WALLET_LOT_SOURCES": ["grant", "purchase", "adjustment"],
   "WEBHOOK_PROVIDERS": ["stripe", "apple", "google"],
-  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"]
+  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"],
+  "POLICY_FINDING_KINDS": [
+    "contact_details",
+    "external_link",
+    "prohibited_term",
+    "repeated_submission",
+    "spam",
+    "scam",
+    "hate_harassment",
+    "fake_profile",
+    "fake_review"
+  ]
 }

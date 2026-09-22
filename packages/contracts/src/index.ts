@@ -56,6 +56,7 @@ export * from './social.js';
 export * from './messaging.js';
 export * from './chat-safety.js';
 export * from './reviews.js';
+export * from './review-recognition.js';
 export * from './media.js';
 export * from './profile-fields.js';
 export * from './profile-values.js';

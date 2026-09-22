@@ -108,6 +108,11 @@ import {
   ReputationScoringSchema,
   SuperOrganizerCriteriaSchema,
 } from './organizer-reputation.js';
+import {
+  ReviewEliteCriteriaSchema,
+  ReviewOfTheDayRulesSchema,
+  ReviewRecommendationThresholdsSchema,
+} from './review-recognition.js';
 import { CaseRoutingRulesSchema } from './trust.js';
 import {
   DEFAULT_PHOTO_VERIFICATION_RULES,
@@ -6731,7 +6736,128 @@ const chatExtrasKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * P85c · `REV-2`, `REV-3` — recommendation, recognition and Review of the Day
+ * ---------------------------------------------------------------------------
+ *
+ * Here rather than beside the other `review.` rows because two of them need
+ * `CronPatternSchema`, which this file defines further down. The split that
+ * matters is not where they live but which of them ships with a number.
+ *
+ * **`review.recommendation_thresholds` ships empty**, and the `reviewKeys`
+ * block above already said it would: "the two things P22 refused to default are
+ * the feedback vocabulary and the recommendation algorithm (`REV-2`, P85)".
+ * Rule 2 of this file's header allows a documented working default where a
+ * document states no number; it does not allow one where the number decides
+ * *against* somebody. `moderation.thresholds` and `trust.detector_thresholds`
+ * are the two precedents, and this is the third — a machine deciding that what
+ * a person wrote does not count is a policy decision an operator makes.
+ *
+ * **`review.elite_criteria` ships with numbers**, because the two badge engines
+ * before it do: `group.super_organizer_criteria` and `rps.badge_thresholds`
+ * both carry working defaults with hysteresis, and awarding somebody a badge
+ * harms nobody. PRD §12 q620 records that the programme's real numbers are a
+ * business decision nobody has taken.
+ *
+ * **`review.review_of_the_day` ships a pool and no order** — P83e's rule, which
+ * this is the second application of: the pool is what the feature's name
+ * promises and has defaults, the weights are an invented ordering and are all
+ * zero, which makes the pick a seeded draw from the eligible reviews.
+ */
+const reviewRecognitionKeys = [
+  define({
+    key: 'review.recommendation_thresholds',
+    schema: ReviewRecommendationThresholdsSchema,
+    /*
+     * No default. An empty map is the shipped state either way, but the
+     * difference is visible in `/admin/config`: a key with no row has never
+     * been decided, and a key seeded `{}` looks like somebody decided nothing
+     * should ever be de-recommended. The first is true.
+     */
+    scope: 'region',
+    source:
+      'Feature map §16 ("Recommendation algorithm, risk scoring"); REV-2; PRD §12 q620 — no number documented, and none invented (ADR-101 §2)',
+    description:
+      'Confidence per policy-finding kind at which a review stops being recommended. Empty — the shipped state — recommends every review however a detector scored it.',
+  }),
+  define({
+    key: 'review.elite_criteria',
+    schema: ReviewEliteCriteriaSchema,
+    /*
+     * A year's window; twenty reviews to be Elite and fifteen to stay, fifty
+     * for Elite Black and forty to stay — `group.super_organizer_criteria`'s
+     * ten points of hysteresis, in reviews. The quality conditions are
+     * deliberately mild: a quarter of the reviews carrying a photo, one
+     * helpful vote per two reviews, and no more than two the recommendation
+     * rule turned down (which is nobody at all while that rule is unset).
+     */
+    default: {
+      windowDays: 365,
+      gold: {
+        minReviews: 20,
+        keepReviews: 15,
+        minWithPhotos: 5,
+        minHelpfulVotes: 10,
+        maxNotRecommended: 2,
+      },
+      black: {
+        minReviews: 50,
+        keepReviews: 40,
+        minWithPhotos: 15,
+        minHelpfulVotes: 40,
+        maxNotRecommended: 2,
+      },
+    },
+    scope: 'global',
+    source:
+      'Feature map §16 ("Elite (Gold/Black)", "Rule engine, thresholds"); REV-3; PRD §12 q620 — ADR-101 working default',
+    description:
+      'When the two Elite tiers are earned and kept. The tiers are exclusive: Elite Black replaces Elite rather than stacking with it.',
+  }),
+  define({
+    key: 'review.review_of_the_day',
+    schema: ReviewOfTheDayRulesSchema,
+    /*
+     * The pool: a recommended, published review from the last month, with at
+     * least a paragraph of words and four stars. The order: nothing, so the
+     * day's pick is a seeded draw from that pool. A weight here is an ordering
+     * nobody has stated — P83e's argument, and `ranking.weights`' before it.
+     */
+    default: {
+      lookbackDays: 30,
+      minLength: 200,
+      minRating: 4,
+      minHelpfulVotes: 0,
+      requireMedia: false,
+      weights: { helpful: 0, length: 0, recency: 0, rating: 0 },
+    },
+    scope: 'global',
+    source:
+      'Feature map §16 ("Review of the Day", "selection logic"); REV-2; PRD §12 q622 — ADR-101 (pool defaulted, order not)',
+    description:
+      'Which reviews may be Review of the Day, and how the day’s pick is ordered inside that pool. Every weight zero — the shipped state — draws on a seed of the day.',
+  }),
+  define({
+    key: 'review.recognition_cron',
+    schema: CronPatternSchema,
+    /*
+     * 04:40 UTC — after `group.reputation_cron` (05:30 is later, but these do
+     * not read each other) and away from the 03:15/04:20/05:00 cluster the
+     * other nightly passes sit in. The two steps it runs are independent;
+     * recognition first, because Review of the Day reads `recommended` and
+     * recognition does not read the day's pick.
+     */
+    default: '40 4 * * *',
+    scope: 'global',
+    source: 'Feature map §16 ("Rule engine") — ADR-101 working default',
+    description:
+      'When the nightly pass recomputes reviewer recognitions and picks the Review of the Day.',
+  }),
+] as const;
+
 export const CONFIG_KEYS = [
+  ...reviewRecognitionKeys,
   ...verificationKeys,
   ...rpsKeys,
   ...rpsStandingsKeys,

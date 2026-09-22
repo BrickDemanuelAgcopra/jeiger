@@ -59,10 +59,23 @@ const reviewRow = (over: Record<string, unknown> = {}): Record<string, unknown> 
   recommended: true,
   helpfulCount: 2,
   moderationNote: null,
+  recommendationKind: null,
+  recommendationScore: null,
+  recommendationDecidedBy: null,
+  recommendationDecidedAt: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   editedAt: null,
   ...over,
 });
+
+/**
+ * `ReviewOfTheDayService` for the routes that are not about it (P85c).
+ *
+ * Its own route is covered in `review-recognition.test.ts`, where the service
+ * is real and the store is a fake; here it only has to exist.
+ */
+const dayReviewStub = () => ({ today: async () => null }) as never;
 
 const view = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   review: reviewRow(),
@@ -116,12 +129,15 @@ const adminHarness = (parts: {
 describe('the public read and its viewer', () => {
   it('passes null for a logged-out reader', async () => {
     const viewers: unknown[] = [];
-    const controller = new ReviewsController({
-      list: async (_type: unknown, _id: unknown, who: unknown) => {
-        viewers.push(who);
-        return { items: [], total: 0 };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        list: async (_type: unknown, _id: unknown, who: unknown) => {
+          viewers.push(who);
+          return { items: [], total: 0 };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     await controller.list(ENTITY, {} as never, {} as never);
 
@@ -132,12 +148,15 @@ describe('the public read and its viewer', () => {
     // `JwtAuthGuard` still attaches one on a `@Public()` route, and it is the
     // only thing that makes a private reply visible to the reviewer.
     const viewers: unknown[] = [];
-    const controller = new ReviewsController({
-      list: async (_type: unknown, _id: unknown, who: unknown) => {
-        viewers.push(who);
-        return { items: [], total: 0 };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        list: async (_type: unknown, _id: unknown, who: unknown) => {
+          viewers.push(who);
+          return { items: [], total: 0 };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     await controller.list(ENTITY, {} as never, { user: ACTOR } as never);
 
@@ -149,12 +168,15 @@ describe('the public read and its viewer', () => {
     // `.strict()` schema refuses `{ sort: undefined }`, so without the prune
     // every unfiltered list would be a 400.
     const parsed: unknown[] = [];
-    const controller = new ReviewsController({
-      list: async (_type: unknown, _id: unknown, _who: unknown, query: unknown) => {
-        parsed.push(query);
-        return { items: [view()], total: 1 };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        list: async (_type: unknown, _id: unknown, _who: unknown, query: unknown) => {
+          parsed.push(query);
+          return { items: [view()], total: 1 };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     const page = await controller.list(
       ENTITY,
@@ -174,12 +196,15 @@ describe('the public read and its viewer', () => {
 
   it('passes the filters it was given through the schema', async () => {
     const parsed: unknown[] = [];
-    const controller = new ReviewsController({
-      list: async (_type: unknown, _id: unknown, _who: unknown, query: unknown) => {
-        parsed.push(query);
-        return { items: [], total: 0 };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        list: async (_type: unknown, _id: unknown, _who: unknown, query: unknown) => {
+          parsed.push(query);
+          return { items: [], total: 0 };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     await controller.list(
       ENTITY,
@@ -193,12 +218,15 @@ describe('the public read and its viewer', () => {
   it('refuses a rating window that cannot match anything', async () => {
     // The pairing `class-validator` cannot state: each bound is valid alone.
     let listed = false;
-    const controller = new ReviewsController({
-      list: async () => {
-        listed = true;
-        return { items: [], total: 0 };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        list: async () => {
+          listed = true;
+          return { items: [], total: 0 };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     await expect(
       controller.list(ENTITY, { minRating: 5, maxRating: 2 } as never, {} as never),
@@ -207,29 +235,32 @@ describe('the public read and its viewer', () => {
   });
 
   it('projects a review with its replies, tags and vote state', async () => {
-    const controller = new ReviewsController({
-      list: async () => ({
-        items: [
-          view({
-            review: reviewRow({ editedAt: new Date('2026-02-02T00:00:00.000Z') }),
-            votedHelpful: true,
-            feedback: [{ kind: 'tag', key: 'quiet', extra: 'dropped' }],
-            replies: [
-              {
-                id: 'rp1',
-                reviewId: 'rv1',
-                authorId: 'u2',
-                visibility: 'public',
-                body: 'Thanks!',
-                createdAt: new Date('2026-01-03T00:00:00.000Z'),
-                editedAt: null,
-              },
-            ],
-          }),
-        ],
-        total: 1,
-      }),
-    } as never);
+    const controller = new ReviewsController(
+      {
+        list: async () => ({
+          items: [
+            view({
+              review: reviewRow({ editedAt: new Date('2026-02-02T00:00:00.000Z') }),
+              votedHelpful: true,
+              feedback: [{ kind: 'tag', key: 'quiet', extra: 'dropped' }],
+              replies: [
+                {
+                  id: 'rp1',
+                  reviewId: 'rv1',
+                  authorId: 'u2',
+                  visibility: 'public',
+                  body: 'Thanks!',
+                  createdAt: new Date('2026-01-03T00:00:00.000Z'),
+                  editedAt: null,
+                },
+              ],
+            }),
+          ],
+          total: 1,
+        }),
+      } as never,
+      dayReviewStub(),
+    );
 
     const page = await controller.list(ENTITY, {} as never, {} as never);
 
@@ -252,15 +283,18 @@ describe('the public read and its viewer', () => {
   });
 
   it('projects the summary’s aggregate and tallies, dropping anything else', async () => {
-    const controller = new ReviewsController({
-      summaryFor: async (_type: unknown, _id: unknown, who: unknown) => {
-        expect(who).toBeNull();
-        return {
-          aggregate: { rating: null, reviewCount: 2 },
-          feedback: [{ kind: 'tag', key: 'quiet', count: 2, internal: 'dropped' }],
-        };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        summaryFor: async (_type: unknown, _id: unknown, who: unknown) => {
+          expect(who).toBeNull();
+          return {
+            aggregate: { rating: null, reviewCount: 2 },
+            feedback: [{ kind: 'tag', key: 'quiet', count: 2, internal: 'dropped' }],
+          };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     const summary = await controller.summary(ENTITY, {} as never);
 
@@ -271,25 +305,31 @@ describe('the public read and its viewer', () => {
 
 describe('my own review', () => {
   it('answers null rather than a 404 when there is none', async () => {
-    const controller = new ReviewsController({ mine: async () => null } as never);
+    const controller = new ReviewsController({ mine: async () => null } as never, dayReviewStub());
 
     expect(await controller.mine(ACTOR, ENTITY)).toBeNull();
   });
 
   it('projects it when there is one', async () => {
-    const controller = new ReviewsController({ mine: async () => view() } as never);
+    const controller = new ReviewsController(
+      { mine: async () => view() } as never,
+      dayReviewStub(),
+    );
 
     expect((await controller.mine(ACTOR, ENTITY))?.id).toBe('rv1');
   });
 
   it('writes with only the fields the body carried', async () => {
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      write: async (...args: unknown[]) => {
-        calls.push(args);
-        return view();
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        write: async (...args: unknown[]) => {
+          calls.push(args);
+          return view();
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     // P85b: the fourth argument is the request, read only for `geo.country`.
     await controller.write(ACTOR, ENTITY, { rating: 5 } as never, {} as never);
@@ -324,11 +364,14 @@ describe('my own review', () => {
 
   it('returns nothing from a delete', async () => {
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      remove: async (...args: unknown[]) => {
-        calls.push(args);
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        remove: async (...args: unknown[]) => {
+          calls.push(args);
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     expect(await controller.remove(ACTOR, { reviewId: 'rv1' } as never)).toBeUndefined();
     expect(calls[0]).toEqual(['rv1', ACTOR]);
@@ -338,12 +381,15 @@ describe('my own review', () => {
 describe('voting, replying and reporting', () => {
   it('answers only the count from a vote, in both directions', async () => {
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      vote: async (...args: unknown[]) => {
-        calls.push(args);
-        return args[2] === true ? 3 : 2;
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        vote: async (...args: unknown[]) => {
+          calls.push(args);
+          return args[2] === true ? 3 : 2;
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     expect(
       await controller.vote(ACTOR, { reviewId: 'rv1' } as never, { helpful: true } as never),
@@ -356,20 +402,23 @@ describe('voting, replying and reporting', () => {
 
   it('passes the visibility and body of a reply, and projects the row', async () => {
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      reply: async (...args: unknown[]) => {
-        calls.push(args);
-        return {
-          id: 'rp1',
-          reviewId: 'rv1',
-          authorId: ACTOR.id,
-          visibility: 'private',
-          body: 'Sorry about that.',
-          createdAt: new Date('2026-03-03T00:00:00.000Z'),
-          editedAt: new Date('2026-03-04T00:00:00.000Z'),
-        };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        reply: async (...args: unknown[]) => {
+          calls.push(args);
+          return {
+            id: 'rp1',
+            reviewId: 'rv1',
+            authorId: ACTOR.id,
+            visibility: 'private',
+            body: 'Sorry about that.',
+            createdAt: new Date('2026-03-03T00:00:00.000Z'),
+            editedAt: new Date('2026-03-04T00:00:00.000Z'),
+          };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     const reply = await controller.reply(
       ACTOR,
@@ -391,20 +440,23 @@ describe('voting, replying and reporting', () => {
     // The audience cannot change: a private note the owner could later publish
     // would be a promise broken after the fact.
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      editReply: async (...args: unknown[]) => {
-        calls.push(args);
-        return {
-          id: 'rp1',
-          reviewId: 'rv1',
-          authorId: ACTOR.id,
-          visibility: 'public',
-          body: 'Fixed.',
-          createdAt: new Date('2026-03-03T00:00:00.000Z'),
-          editedAt: null,
-        };
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        editReply: async (...args: unknown[]) => {
+          calls.push(args);
+          return {
+            id: 'rp1',
+            reviewId: 'rv1',
+            authorId: ACTOR.id,
+            visibility: 'public',
+            body: 'Fixed.',
+            createdAt: new Date('2026-03-03T00:00:00.000Z'),
+            editedAt: null,
+          };
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     await controller.editReply(
       ACTOR,
@@ -420,11 +472,14 @@ describe('voting, replying and reporting', () => {
 
   it('deletes a reply and returns nothing', async () => {
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      deleteReply: async (...args: unknown[]) => {
-        calls.push(args);
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        deleteReply: async (...args: unknown[]) => {
+          calls.push(args);
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     expect(await controller.deleteReply(ACTOR, { replyId: 'rp1' } as never)).toBeUndefined();
     expect(calls[0]).toEqual(['rp1', ACTOR]);
@@ -432,11 +487,14 @@ describe('voting, replying and reporting', () => {
 
   it('omits an absent replyId and detail from a report', async () => {
     const calls: unknown[][] = [];
-    const controller = new ReviewsController({
-      report: async (...args: unknown[]) => {
-        calls.push(args);
-      },
-    } as never);
+    const controller = new ReviewsController(
+      {
+        report: async (...args: unknown[]) => {
+          calls.push(args);
+        },
+      } as never,
+      dayReviewStub(),
+    );
 
     await controller.report(ACTOR, { reviewId: 'rv1' } as never, { reason: 'spam' } as never);
     await controller.report(
@@ -456,11 +514,14 @@ describe('voting, replying and reporting', () => {
 
 describe('translate()', () => {
   const run = async (error: Error): Promise<unknown> =>
-    new ReviewsController({
-      mine: async () => {
-        throw error;
-      },
-    } as never).mine(ACTOR, ENTITY);
+    new ReviewsController(
+      {
+        mine: async () => {
+          throw error;
+        },
+      } as never,
+      dayReviewStub(),
+    ).mine(ACTOR, ENTITY);
 
   it('maps not_found to 404 and forbidden to 403', async () => {
     await expect(run(new ReviewRejectedError('not_found', 'gone'))).rejects.toBeInstanceOf(

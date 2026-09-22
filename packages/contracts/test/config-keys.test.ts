@@ -238,6 +238,13 @@ describe('CONFIG_KEYS', () => {
       'moderation.thresholds',
       'ranking.weights',
       'recommendation.weights',
+      // P85c. The confidence at which a machine decides that what somebody
+      // wrote does not count. `moderation.thresholds`' argument and
+      // `trust.detector_thresholds`' — a negative judgement about a person's
+      // words is a policy decision, and the `review.` block above has said
+      // since P22 that this is the one review rule it would not default
+      // (PRD §12 q620). Empty, every review stays recommended.
+      'review.recommendation_thresholds',
       // P80. Feature map §21 names a "Guaranteed program" and "guarantee rules"
       // and states no threshold; nobody is Guaranteed until they are written
       // (PRD §12 q524).
