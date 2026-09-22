@@ -277,6 +277,55 @@ export class CaseStore {
     return row === undefined ? 0 : Number(row.count);
   }
 
+  /**
+   * How many cases about one entity a moderator **actioned** since a moment
+   * (P85b).
+   *
+   * The Deception Detector's `prior_cases` signal, and `actioned` specifically:
+   * a case that was opened is somebody's complaint, and a case that was
+   * dismissed is a complaint a person looked at and rejected. Counting either
+   * would make the detector score somebody for having been reported, which is
+   * the thing an automated detector must never learn to do.
+   */
+  async countActionedAbout(
+    entityType: CaseEntityType,
+    entityId: string,
+    since: Date,
+  ): Promise<number> {
+    return this.repo()
+      .createQueryBuilder('c')
+      .where(
+        `c.entity_type = :entityType AND c.entity_id = :entityId
+           AND c.status = 'actioned' AND c.resolved_at >= :since`,
+        { entityType, entityId, since },
+      )
+      .getCount();
+  }
+
+  /**
+   * Accounts with a case opened or decided since a moment (P85b).
+   *
+   * The second of the nightly deception scan's three candidate sources. A case
+   * rather than a report because a *detector* opens cases with no report at all
+   * — P70's spoof check does exactly that — so an account this module has
+   * plainly heard about could otherwise never be scored.
+   */
+  async caseSubjectsSince(
+    entityType: CaseEntityType,
+    since: Date,
+    limit: number,
+  ): Promise<string[]> {
+    const rows: { entity_id: string }[] = await this.repo().query(
+      `SELECT DISTINCT c.entity_id
+         FROM cases c
+        WHERE c.entity_type = $1
+          AND (c.created_at >= $2 OR c.resolved_at >= $2)
+        LIMIT $3`,
+      [entityType, since, limit],
+    );
+    return rows.map((row) => row.entity_id);
+  }
+
   async setAppeal(
     id: string,
     fields: {

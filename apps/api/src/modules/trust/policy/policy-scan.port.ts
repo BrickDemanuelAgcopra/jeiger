@@ -16,7 +16,7 @@
  * can supply four lines instead of a config store.
  */
 
-import type { ConfigContext, PolicyScanResult } from '@jeiger/contracts';
+import type { CaseEntityType, ConfigContext, PolicyScanResult } from '@jeiger/contracts';
 
 export const POLICY_SCAN = Symbol('POLICY_SCAN');
 
@@ -26,6 +26,32 @@ export interface PolicyScanSubject {
   readonly surface: string;
   /** Field name → the text somebody typed. */
   readonly fields: Readonly<Record<string, string | null | undefined>>;
+  /**
+   * The row this text belongs to, when it has one (P85b · `TS-3`).
+   *
+   * **Optional, and its absence is load-bearing.** A group submission is
+   * scanned *before* the row exists — `GroupApprovalService.submit` calls this
+   * and then inserts — so there is nothing for a case to be about, and a scan
+   * with no subject can annotate a queue and can never open one. That is not a
+   * gap: an item in an approval queue is already in front of a reviewer, which
+   * is what a case would have achieved.
+   *
+   * A caller that *does* supply one — a review, a profile — gets the second
+   * act: a score past `trust.detector_thresholds` opens a Trust & Safety case
+   * through `TRUST_DETECTIONS`, once per detector per day.
+   *
+   * It also narrows *which* detectors are asked at all: `fake_review` is a
+   * meaningless question about a group description, and a detector the subject
+   * does not allow is never sent, never scored and never rendered
+   * (`TRUST_DETECTOR_SUBJECTS`). With no subject, only the detectors that apply
+   * to everything are asked.
+   */
+  readonly subject?:
+    | {
+        readonly entityType: CaseEntityType;
+        readonly entityId: string;
+      }
+    | undefined;
 }
 
 export interface PolicyScanPort {

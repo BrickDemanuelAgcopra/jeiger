@@ -1091,6 +1091,42 @@ false` a reader could act on. Send the model public text and nothing about a per
   suite already at the ceiling breaks a _different_ spec with a 429 that looks like a navigation
   timeout; and a failure blamed on your branch is **proved** by checking out the earlier source and
   running it (the reindex script fails identically on both).
+- **A machine that judges a person, and a threshold that can be measured (`modules/trust/detections`,
+  TASK-085b).** A detector's two acts are **annotate a queue** and **open a case**, and enforcement is
+  neither: state that as a type the outcome has nowhere to put an action in, plus a **grep sweep** over
+  the folder for `EnforcementService`, `RESTRICTIONS` and the `trust.action` event (P58's "by the absence
+  of a code path"), because an absence is what a later prompt removes by accident. Both deciding keys
+  ship with **no default**, and the "is anything configured?" question is asked **before the model is
+  reached** and **narrowed by the subject**, so the shipped state is "no text left the building" rather
+  than "the answer was discarded". Count the switches that ship **closed** and say so — `ai.enabled`
+  defaults to `true` (ADR-034's kill-switch argument), so "four off-switches, all off" is one door too
+  many and P85a's header already said it. **The set of detectors a scorer may consider is an argument,
+  never a default**: one detector's subjects overlapping another's is enough for a prompt's answer to
+  file under the wrong model _and_ consume the per-day row the real detector needed — a comment saying
+  "that cannot reach here" is not the guard, the argument is. **An excerpt is cut from the original**:
+  slicing the string you normalised to search returns the needle by definition, so the quotation a
+  moderator reads becomes the model's re-typing rather than what the author wrote — keep an index map.
+  And when a candidate list is one source while the header names three, the missing ones are usually
+  where the feature earns its keep (a detector opens a case with no report, so "reported accounts" is
+  the one population a detector-driven scan must not be limited to). A new detector composes into the seam the deterministic rules already
+  fill (`{provide: POLICY_SCAN, useExisting: PolicyDetectorPass}`) — the rules run first and their
+  findings stand, and no caller changes. A **detector may not speak about a subject its catalogue row
+  does not list**, applied twice (the prompt is only told the ones that apply, and the outcome drops the
+  rest); a scan whose subject **does not exist yet** annotates and can never file, because there is
+  nothing for a case to be about. A model's **quotation is located in the text and dropped when it is not
+  there**, keeping the finding — an invented quote reads exactly like a real one to the moderator
+  deciding the case. The finding is **recorded before the case and once per UTC day**, carries the
+  threshold that was in force rather than only the score, carries **no text**, and a failed filing leaves
+  a row that says so. A rule that is **arithmetic rather than a prompt** is a pure contracts function
+  normalised into the same 0…1 threshold map, with working weights and **no deciding number**, versioned
+  in a table with `ai_prompts`' two indexes and shipped **empty** so the catalogued weights score and the
+  row records `model_version NULL`. Facts about an account come from a port that answers **numbers, never
+  rows** and never an IP in any form, and **a fact that cannot be read raises nothing**. Score only the
+  people the module has already heard about — "is this complaint part of a pattern?" is a question a
+  machine may ask; "who looks suspicious?" is not. And because a threshold nobody can measure is a guess,
+  every case decision **derives** a verdict on the detections that opened it — after the commit, never
+  able to fail it — a person's explicit mark overrules a derived one and never the reverse (a `WHERE` on
+  the upsert, not a read-then-write), and a rate nobody has judged is **`null`, never zero**.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

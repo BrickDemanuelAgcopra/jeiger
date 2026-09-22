@@ -226,6 +226,41 @@ export class PersonVerificationStore {
       .update({ id: findingId }, { caseId });
   }
 
+  /**
+   * How many spoof findings this account has since a day (P85b).
+   *
+   * The Deception Detector's `location_flagged` signal. A count rather than the
+   * rows, because the score needs "has this happened" and a scoring job has no
+   * business holding somebody's coordinates — which the row does not carry
+   * either (P70 stores signals and two distances, never a point).
+   */
+  async countFindingsSince(userId: string, sinceDay: string): Promise<number> {
+    return this.dataSource
+      .getRepository(LocationSpoofFindingRow)
+      .createQueryBuilder('f')
+      .where('f.user_id = :userId AND f.finding_day >= :sinceDay', { userId, sinceDay })
+      .getCount();
+  }
+
+  /**
+   * Accounts with a spoof finding since a day (P85b).
+   *
+   * The third of the nightly deception scan's candidate sources. A spoof
+   * finding is the platform noticing something on its own, with nobody
+   * complaining, and it is a `location_flagged` signal — so an account that has
+   * one must be reachable by the scan that weighs it.
+   */
+  async usersWithFindingsSince(sinceDay: string, limit: number): Promise<string[]> {
+    const rows: { user_id: string }[] = await this.dataSource.query(
+      `SELECT DISTINCT f.user_id
+         FROM location_spoof_findings f
+        WHERE f.finding_day >= $1
+        LIMIT $2`,
+      [sinceDay, limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
   async findingsFor(userId: string): Promise<LocationSpoofFindingRow[]> {
     return this.dataSource
       .getRepository(LocationSpoofFindingRow)

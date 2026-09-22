@@ -243,6 +243,12 @@ describe('CONFIG_KEYS', () => {
       // (PRD §12 q524).
       'services.guarantee_rules',
       'tax.default_rate_bps',
+      // P85b. The two numbers that decide what an automated detector *does*.
+      // Opening a case about somebody on a machine's say-so is the decision
+      // CLAUDE.md forbids shipping as code, and with neither map set no text
+      // is sent to a model at all.
+      'trust.detector_flag_thresholds',
+      'trust.detector_thresholds',
     ]);
   });
 

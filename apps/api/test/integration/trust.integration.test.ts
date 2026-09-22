@@ -36,6 +36,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreateTrustTables1789001800000 } from '../../src/migrations/1789001800000-CreateTrustTables.js';
+import { CreateTrustDetections1789006800000 } from '../../src/migrations/1789006800000-CreateTrustDetections.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { AdminAudit } from '../../src/modules/config/entities/admin-audit.entity.js';
 import { CaseRoutingService } from '../../src/modules/trust/cases/case-routing.service.js';
@@ -49,6 +50,16 @@ import { RestrictionService } from '../../src/modules/trust/enforcement/restrict
 import { RestrictionStore } from '../../src/modules/trust/enforcement/restriction.store.js';
 import { ReportReasonService } from '../../src/modules/trust/reasons/report-reason.service.js';
 import { ReportService } from '../../src/modules/trust/reports/report.service.js';
+import { DetectionFeedbackService } from '../../src/modules/trust/detections/detection-feedback.service.js';
+import {
+  DetectionStore,
+  type NewDetection,
+} from '../../src/modules/trust/detections/detection.store.js';
+import {
+  DetectionFeedbackRow,
+  DetectionModelRow,
+  TrustDetectionRow,
+} from '../../src/modules/trust/detections/detection.entity.js';
 import { ReportStore } from '../../src/modules/trust/reports/report.store.js';
 import {
   fakeConfig,
@@ -78,6 +89,7 @@ let reportService: ReportService;
 let caseService: CaseService;
 let enforcement: EnforcementService;
 let events: FakeTrustEvents;
+let detections: DetectionStore;
 
 const config = fakeConfig();
 const catalog = new FakeCatalog();
@@ -94,12 +106,18 @@ beforeAll(async () => {
   for (const Migration of [
     CreateConfigAndAdminAudit1789000000000,
     CreateTrustTables1789001800000,
+    CreateTrustDetections1789006800000,
   ]) {
     await new Migration().up(runner);
   }
   await runner.release();
 
   cases = new CaseStore(dataSource.getRepository(CaseRow));
+  detections = new DetectionStore(
+    dataSource.getRepository(TrustDetectionRow),
+    dataSource.getRepository(DetectionModelRow),
+    dataSource.getRepository(DetectionFeedbackRow),
+  );
   reports = new ReportStore(dataSource.getRepository(ReportRow));
   restrictionStore = new RestrictionStore(dataSource.getRepository(UserRestrictionRow));
   restrictions = new RestrictionService(restrictionStore);
@@ -130,6 +148,9 @@ beforeAll(async () => {
     rbac as never,
     audit,
     config,
+    // P85b · `TS-3`: the real one, over the real tables, so the "a dismissal
+    // records a false positive" claim below is about the shipped path.
+    new DetectionFeedbackService(detections),
   );
 }, 300_000);
 
@@ -138,7 +159,9 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await dataSource.query('TRUNCATE cases, reports, user_restrictions CASCADE');
+  await dataSource.query(
+    'TRUNCATE cases, reports, user_restrictions, trust_detections, detection_models CASCADE',
+  );
   // `admin_audit` has no DELETE and no TRUNCATE — that is the point of the
   // table — so the assertions below count rows added *during* each test.
   events.published.length = 0;
@@ -506,5 +529,262 @@ describe('evidence and notes', () => {
     const row = await cases.findOpenFor('media', PHOTO);
     expect(row?.evidenceJson).toHaveLength(1);
     expect(row?.evidenceJson[0]).toMatchObject({ kind: 'url', addedBy: BOB });
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * P85b · `TS-3` — the database properties the detector record depends on
+ * ---------------------------------------------------------------------------
+ *
+ * The unit suite proves the thresholds against a mocked model. What only a real
+ * PostgreSQL can prove is the record beneath them, and each of these is a
+ * constraint rather than a convention:
+ *
+ * 1. **One finding per detector per subject per UTC day**,
+ *    `trust_detections_unique` — what stops fifty edits becoming fifty cases,
+ *    and what makes "file only a row this call inserted" mean anything.
+ * 2. **A moderator's verdict replaces a derived one and never the reverse**,
+ *    which is a `WHERE` on an upsert rather than a read-then-write.
+ * 3. **One active model version per key**,
+ *    `detection_models_one_active_per_key` — the `ai_prompts` arrangement.
+ * 4. **A case decision becomes feedback**, through the real `CaseService` and
+ *    the real tables, which is the loop that makes a threshold tunable.
+ */
+
+describe('the detector record (P85b)', () => {
+  const REVIEW = 'a5a5a5a5-8585-4585-8585-858585858585';
+  const CASE_A = 'b5b5b5b5-8585-4585-8585-858585858585';
+  const CASE_B = 'c5c5c5c5-8585-4585-8585-858585858585';
+  const TODAY = '2026-09-21';
+
+  const finding = (overrides: Partial<NewDetection> = {}): NewDetection => ({
+    detector: 'spam',
+    entityType: 'review',
+    entityId: REVIEW,
+    foundOn: TODAY,
+    score: 0.9,
+    threshold: 0.5,
+    detail: 'Scored 0.90 against a threshold of 0.50 on review.',
+    surface: 'review',
+    modelKey: 'trust.detectors',
+    modelVersion: 1,
+    ...overrides,
+  });
+
+  it('records one finding per detector per subject per day', async () => {
+    const first = await detections.record(finding());
+    const second = await detections.record(finding());
+    expect(first).not.toBeNull();
+    // The second insert is a no-op, so only the first is ever filed.
+    expect(second).toBeNull();
+
+    // A different detector, and the next day, are both new findings.
+    expect(await detections.record(finding({ detector: 'scam' }))).not.toBeNull();
+    expect(await detections.record(finding({ foundOn: '2026-09-22' }))).not.toBeNull();
+  });
+
+  it('keeps the score as an exact decimal rather than a float', async () => {
+    const id = (await detections.record(finding({ score: 0.815, threshold: 0.8 }))) ?? '';
+    const row = await detections.findById(id);
+    expect(Number(row?.score)).toBe(0.815);
+    expect(Number(row?.threshold)).toBe(0.8);
+  });
+
+  it('attaches a case once and never overwrites an earlier one', async () => {
+    const id = (await detections.record(finding())) ?? '';
+    await detections.attachCase(id, CASE_A);
+    await detections.attachCase(id, CASE_B);
+    expect((await detections.findById(id))?.caseId).toBe(CASE_A);
+  });
+
+  it('refuses a score outside 0…1, and a model key with no version', async () => {
+    await expect(detections.record(finding({ score: 1.5 }))).rejects.toThrow();
+    await expect(
+      dataSource.query(
+        'INSERT INTO trust_detections ' +
+          '(detector, entity_type, entity_id, found_on, score, threshold, detail, model_key) ' +
+          "VALUES ('spam','review',$1,$2,0.5,0.5,'x','trust.detectors')",
+        [REVIEW, TODAY],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('lets a moderator overrule a derived verdict, and never the reverse', async () => {
+    const id = (await detections.record(finding())) ?? '';
+
+    await detections.recordFeedback({
+      detectionId: id,
+      verdict: 'true_positive',
+      source: 'case_decision',
+      actorId: null,
+      note: null,
+    });
+    await detections.recordFeedback({
+      detectionId: id,
+      verdict: 'false_positive',
+      source: 'moderator',
+      actorId: MODERATOR,
+      note: 'The reviewer was quoting somebody else.',
+    });
+    expect(await detections.feedbackFor(id)).toMatchObject({
+      verdict: 'false_positive',
+      source: 'moderator',
+    });
+
+    // A later case decision must not silently reverse the person's answer.
+    await detections.recordFeedback({
+      detectionId: id,
+      verdict: 'true_positive',
+      source: 'case_decision',
+      actorId: null,
+      note: null,
+    });
+    expect(await detections.feedbackFor(id)).toMatchObject({
+      verdict: 'false_positive',
+      source: 'moderator',
+    });
+  });
+
+  it('turns a dismissal into a false positive through the real case service', async () => {
+    await reportService.file(BOB, { entityType: 'media', entityId: PHOTO, reason: 'nudity' });
+    const caseId = (await cases.findOpenFor('media', PHOTO))?.id ?? '';
+    const id = (await detections.record(finding({ entityType: 'media', entityId: PHOTO }))) ?? '';
+    await detections.attachCase(id, caseId);
+
+    await caseService.decide(MODERATOR, caseId, {
+      action: 'ignore',
+      reason: 'Nothing wrong with this photograph.',
+    });
+
+    expect(await detections.feedbackFor(id)).toMatchObject({
+      verdict: 'false_positive',
+      source: 'case_decision',
+      actorId: null,
+    });
+  });
+
+  /*
+   * The console's own read, against the real join.
+   *
+   * `DetectionStore.list` maps `detection_feedback` onto each row with
+   * `leftJoinAndMapOne`, and its filters are the four the console offers. None
+   * of that is exercised by a unit test, and "the first caller is what finds
+   * out whether the query works" is the P83d lesson — a hand-written ON
+   * condition over a snake_case column is exactly the kind of thing that
+   * typechecks and returns nothing.
+   */
+  it('lists findings with their verdict, and filters the four ways the console does', async () => {
+    const spam = (await detections.record(finding())) ?? '';
+    const scam = (await detections.record(finding({ detector: 'scam' }))) ?? '';
+    await detections.attachCase(scam, CASE_A);
+    await detections.recordFeedback({
+      detectionId: spam,
+      verdict: 'false_positive',
+      source: 'moderator',
+      actorId: MODERATOR,
+      note: 'Quoting somebody else.',
+    });
+
+    const all = await detections.list({ limit: 25, offset: 0 });
+    expect(all.total).toBe(2);
+    expect(all.rows.find((row) => row.detection.id === spam)?.feedback).toMatchObject({
+      verdict: 'false_positive',
+      source: 'moderator',
+    });
+    expect(all.rows.find((row) => row.detection.id === scam)?.feedback).toBeNull();
+
+    expect((await detections.list({ detectors: ['scam'], limit: 25, offset: 0 })).total).toBe(1);
+    expect(
+      (await detections.list({ filed: true, limit: 25, offset: 0 })).rows[0]?.detection.id,
+    ).toBe(scam);
+    expect(
+      (await detections.list({ filed: false, limit: 25, offset: 0 })).rows[0]?.detection.id,
+    ).toBe(spam);
+    expect(
+      (await detections.list({ verdict: 'false_positive', limit: 25, offset: 0 })).rows[0]
+        ?.detection.id,
+    ).toBe(spam);
+    expect(
+      (await detections.list({ entityType: 'review', entityId: REVIEW, limit: 25, offset: 0 }))
+        .total,
+    ).toBe(2);
+    expect(
+      (await detections.list({ entityType: 'user', entityId: ALICE, limit: 25, offset: 0 })).total,
+    ).toBe(0);
+  });
+
+  it('tallies per detector, and counts nothing where nobody has judged', async () => {
+    await detections.record(finding());
+    await detections.record(finding({ detector: 'scam' }));
+    const judged = (await detections.record(finding({ detector: 'hate_harassment' }))) ?? '';
+    await detections.recordFeedback({
+      detectionId: judged,
+      verdict: 'false_positive',
+      source: 'moderator',
+      actorId: MODERATOR,
+      note: null,
+    });
+
+    const tally = await detections.tally(new Date('2020-01-01'));
+    expect(tally.find((row) => row.detector === 'spam')).toMatchObject({
+      detections: 1,
+      falsePositives: 0,
+      truePositives: 0,
+    });
+    expect(tally.find((row) => row.detector === 'hate_harassment')).toMatchObject({
+      detections: 1,
+      falsePositives: 1,
+    });
+  });
+
+  it('holds one active model version per key, whichever order they are written', async () => {
+    const first = await dataSource.transaction(async (manager) =>
+      detections.createVersion(manager, 'deception', { weights: {} }, 'first', MODERATOR),
+    );
+    const second = await dataSource.transaction(async (manager) =>
+      detections.createVersion(manager, 'deception', { weights: {} }, 'second', MODERATOR),
+    );
+    expect(first.version).toBe(1);
+    expect(second.version).toBe(2);
+    // A new version is inactive: drafting and deploying are two decisions.
+    expect(first.active).toBe(false);
+    expect(await detections.activeModel('deception')).toBeNull();
+
+    await dataSource.transaction(async (manager) => detections.activate(manager, first.id));
+    expect((await detections.activeModel('deception'))?.version).toBe(1);
+
+    await dataSource.transaction(async (manager) => detections.activate(manager, second.id));
+    expect((await detections.activeModel('deception'))?.version).toBe(2);
+
+    // The partial unique index is what guarantees it, not the service's care.
+    const active: { count: string }[] = await dataSource.query(
+      "SELECT count(*) FROM detection_models WHERE key = 'deception' AND active",
+    );
+    expect(Number(active[0]?.count)).toBe(1);
+  });
+
+  it('deletes an unfiled finding on erasure and keeps one that opened a case', async () => {
+    const unfiled =
+      (await detections.record(finding({ entityType: 'user', entityId: ALICE }))) ?? '';
+    const filed =
+      (await detections.record(
+        finding({ entityType: 'user', entityId: ALICE, detector: 'deception' }),
+      )) ?? '';
+    await detections.attachCase(filed, CASE_A);
+    await detections.recordFeedback({
+      detectionId: unfiled,
+      verdict: 'true_positive',
+      source: 'moderator',
+      actorId: MODERATOR,
+      note: null,
+    });
+
+    expect(await detections.eraseUnfiledFor(ALICE)).toBe(1);
+    expect(await detections.findById(unfiled)).toBeNull();
+    expect(await detections.findById(filed)).not.toBeNull();
+    expect(await detections.filedCountFor(ALICE)).toBe(1);
+    // The feedback went with the row it belonged to, by cascade.
+    expect(await detections.feedbackFor(unfiled)).toBeNull();
   });
 });

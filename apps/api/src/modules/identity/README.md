@@ -15,7 +15,7 @@ module's tables. The RBAC engine that decides _who may call it_ is `config`'s;
 the two meet at `@RequiresPermission()` on the controller and at `RbacService`'s
 exported port, never at a join.
 
-## The exported surface is two ports
+## The exported surface is two services…
 
 ```ts
 IdentityService.authenticate(bearerToken): Promise<Principal>
@@ -39,6 +39,21 @@ Nothing outside this folder reads `users`, `user_credentials`, `user_sessions`,
 `refresh_tokens`, `user_devices`, `user_tokens` or `user_identities`
 (CLAUDE.md, Backend). `Principal.phoneVerified` exists for exactly that reason:
 the `profile` module gates Date Mode on it and must not read `users`.
+
+### …plus four closed ports, each added by the prompt that needed it
+
+| Port               | Added | Answers                                                                                                              |
+| ------------------ | ----- | -------------------------------------------------------------------------------------------------------------------- |
+| `CONTACT_VAULT`    | P43   | seal and open one named PII column, closed over its `ContactField` list                                              |
+| `CREDENTIAL_VAULT` | P49   | the same, for a third-party OAuth credential, one AAD per column                                                     |
+| `ROOM_TOKENS`      | P58   | a short-TTL room JWT `apps/game` can verify and not mint                                                             |
+| `ACCOUNT_SIGNALS`  | P85b  | the device and account **numbers** `TS-3`'s Deception Detector counts — never a row, and **never an IP in any form** |
+
+Each is closed over what it may answer, for one reason: a port that handed back
+the rows would be the join CLAUDE.md forbids, wearing an interface. The newest
+is the sharpest case — `ACCOUNT_SIGNALS` answers "how many of this account's
+devices are also somebody else's", which is a signal, where the list would be a
+way to enumerate a stranger's devices from another module.
 
 ## Nine things worth knowing before changing anything here
 

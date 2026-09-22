@@ -55,6 +55,7 @@ import { RbacService } from '../../config/rbac/rbac.service.js';
 import { CaseRow } from '../entities/case.entity.js';
 import { ReportRow } from '../entities/report.entity.js';
 import { EnforcementService, type EnforcementRequest } from '../enforcement/enforcement.service.js';
+import { DetectionFeedbackService } from '../detections/detection-feedback.service.js';
 import { ReportStore } from '../reports/report.store.js';
 import { CaseStore, type CaseQuery } from './case.store.js';
 
@@ -86,6 +87,9 @@ export class CaseService {
     private readonly rbac: RbacService,
     private readonly audit: AuditService,
     private readonly config: ConfigStore,
+    // P85b · `TS-3`. A decision is also feedback about the detector that opened
+    // the case, when one did. Called after the commit; never able to fail it.
+    private readonly feedback: DetectionFeedbackService,
   ) {}
 
   /**
@@ -256,7 +260,7 @@ export class CaseService {
      */
     this.assertTransition(caseRow, 'actioned');
 
-    const { record } = await this.dataSource.transaction(async (manager) => {
+    const { record, dismisses } = await this.dataSource.transaction(async (manager) => {
       const outcome = await this.enforcement.apply(actorId, caseRow, request, manager, context);
       const status: CaseStatus = outcome.dismisses ? 'dismissed' : 'actioned';
 
@@ -267,6 +271,15 @@ export class CaseService {
 
     // After the commit — see the header and `EnforcementService.announce`.
     await this.enforcement.announce(caseRow, [record]);
+    /*
+     * P85b · `TS-3`. A decision on a case a detector opened is feedback about
+     * that detector: dismissed means it was wrong, actioned means it was right.
+     * Outside the transaction and never able to fail it — a detector's
+     * bookkeeping must not be able to roll back a suspension — and a no-op
+     * costing one indexed read for every case the detectors had nothing to do
+     * with.
+     */
+    await this.feedback.fromCaseDecision(id, dismisses ? 'dismissed' : 'actioned');
     await this.enforcement.notifySubject(
       caseRow,
       record,

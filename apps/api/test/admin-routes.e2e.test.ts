@@ -126,6 +126,10 @@ describe('the admin surface', () => {
         'AdminRestrictionsController',
         'AdminModerationQueuesController',
         'AdminSupportController',
+        // P85b · `TS-3`. What the detectors found, the false-positive record
+        // and the Deception Detector's model versions. It cannot act: deciding
+        // a case stays `AdminCasesController`'s, behind that desk's permission.
+        'AdminDetectionsController',
         // P26 · §40's Monetization ├ Fee Schedule, and §28's finance console:
         // the fee engine, the revenue read models and the promo codes.
         'AdminFeesController',

@@ -108,6 +108,45 @@ export class ReportStore {
   }
 
   /**
+   * How many reports were filed **about** one entity since a moment (P85b).
+   *
+   * The Deception Detector's `reports_received` signal. Reports rather than
+   * cases because several reports collapse onto one case
+   * (`cases_open_entity_unique`), and "five people complained" is a different
+   * fact from "there is one open case".
+   */
+  async countAbout(entityType: CaseEntityType, entityId: string, since: Date): Promise<number> {
+    return this.reports
+      .createQueryBuilder('r')
+      .where('r.entity_type = :entityType AND r.entity_id = :entityId AND r.created_at >= :since', {
+        entityType,
+        entityId,
+        since,
+      })
+      .getCount();
+  }
+
+  /**
+   * Accounts somebody reported since a moment — the nightly deception scan's
+   * candidate list (P85b).
+   *
+   * There is no "every account" query here and there should not be: `users` is
+   * `modules/identity`'s and scoring the whole platform nightly is a table scan
+   * that grows for ever. An account this module has heard nothing about has no
+   * behaviour to score.
+   */
+  async reportedUsersSince(since: Date, limit: number): Promise<string[]> {
+    const rows: { entity_id: string }[] = await this.reports.query(
+      `SELECT DISTINCT r.entity_id
+         FROM reports r
+        WHERE r.entity_type = 'user' AND r.created_at >= $1
+        LIMIT $2`,
+      [since, limit],
+    );
+    return rows.map((row) => row.entity_id);
+  }
+
+  /**
    * Close every reporter's own row when the case is decided.
    *
    * They learn the outcome as `actioned` or `dismissed` and nothing finer: the

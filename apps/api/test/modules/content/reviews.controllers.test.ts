@@ -291,21 +291,35 @@ describe('my own review', () => {
       },
     } as never);
 
-    await controller.write(ACTOR, ENTITY, { rating: 5 } as never);
-    await controller.write(ACTOR, ENTITY, {
-      rating: 3,
-      text: 'fine',
-      mediaIds: ['m1'],
-      feedback: [{ kind: 'tag', key: 'quiet' }],
-    } as never);
+    // P85b: the fourth argument is the request, read only for `geo.country`.
+    await controller.write(ACTOR, ENTITY, { rating: 5 } as never, {} as never);
+    await controller.write(
+      ACTOR,
+      ENTITY,
+      {
+        rating: 3,
+        text: 'fine',
+        mediaIds: ['m1'],
+        feedback: [{ kind: 'tag', key: 'quiet' }],
+      } as never,
+      { geo: { country: 'DE' } } as never,
+    );
 
-    expect(calls[0]).toEqual(['business', 'b1', ACTOR, { rating: 5 }]);
+    expect(calls[0]).toEqual(['business', 'b1', ACTOR, { rating: 5 }, undefined]);
     expect(calls[1]?.[3]).toEqual({
       rating: 3,
       text: 'fine',
       mediaIds: ['m1'],
       feedback: [{ kind: 'tag', key: 'quiet' }],
     });
+    /*
+     * P85b · `TS-3`. The writer's country reaches the policy scan, and comes
+     * from `request.geo` rather than the body — a scan with no country resolves
+     * `trust_detectors` **off**, so a deployment with a `countries` targeting
+     * would otherwise stop scanning reviews everywhere while still scanning
+     * profiles.
+     */
+    expect(calls[1]?.[4]).toBe('DE');
   });
 
   it('returns nothing from a delete', async () => {

@@ -847,12 +847,27 @@ export type Case = z.infer<typeof CaseSchema>;
  * already answered by `business.duplicate_thresholds` in the module that owns
  * the submissions. They are named here so P85 and P42 have a vocabulary to emit
  * under rather than inventing one.
+ *
+ * **P85b added the five text detectors** ({@link TEXT_TRUST_DETECTORS}) as the
+ * second producer P25 predicted. `repeated_submission` is still unproduced and
+ * still for its original reason: duplicate detection exists in both modules
+ * that own a submission queue (`business.duplicate_thresholds`,
+ * `group.duplicate_thresholds`), each writes its own `duplicate_of_id` and
+ * `duplicate_score` columns, and a weaker second answer here would be a second
+ * answer to one question.
  */
 export const POLICY_FINDING_KINDS = [
   'contact_details',
   'external_link',
   'prohibited_term',
   'repeated_submission',
+  // P85b · `TS-3`. Scored by a model rather than matched by a rule; the
+  // `confidence` field is what tells the two apart on a mixed list.
+  'spam',
+  'scam',
+  'hate_harassment',
+  'fake_profile',
+  'fake_review',
 ] as const;
 export const PolicyFindingKindSchema = z.enum(POLICY_FINDING_KINDS);
 export type PolicyFindingKind = z.infer<typeof PolicyFindingKindSchema>;

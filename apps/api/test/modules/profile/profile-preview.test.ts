@@ -74,6 +74,8 @@ async function harness(options: { matched?: boolean } = {}) {
     fakeLocations(),
     fakeConfig(),
     new ProfileEvents(new FakeEventBus() as never),
+    // P85b: no policy scan in this suite — the detectors are their own file.
+    undefined,
   );
 
   await store.ensure(USER);

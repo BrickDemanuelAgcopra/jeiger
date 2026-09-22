@@ -131,6 +131,8 @@
   "COUPON_DURATIONS": ["once", "repeating", "forever"],
   "COUPON_KINDS": ["pct", "fixed"],
   "DATING_LIKE_SIGNALS": ["superswipe", "note"],
+  "DETECTION_FEEDBACK_SOURCES": ["case_decision", "moderator"],
+  "DETECTION_VERDICTS": ["false_positive", "true_positive"],
   "DISPUTE_STATUSES": [
     "warning_needs_response",
     "warning_under_review",
@@ -326,6 +328,14 @@
     "adjustment"
   ],
   "TRANSITION_ACTOR_KINDS": ["organizer", "participant", "system"],
+  "TRUST_DETECTORS": [
+    "spam",
+    "scam",
+    "hate_harassment",
+    "fake_profile",
+    "fake_review",
+    "deception"
+  ],
   "USER_REPORT_REASONS": [
     "spam",
     "harassment",

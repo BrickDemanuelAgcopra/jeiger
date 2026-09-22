@@ -251,6 +251,18 @@ export const QUEUE_NAMES = [
    * argument, sharpened by what the other queue does.
    */
   'game-banter',
+  /**
+   * The Deception Detector's nightly pass (`TS-3`), P85b: re-score the accounts
+   * `modules/trust` has heard something about inside
+   * `trust.deception_lookback_days`, and file a case for the ones over
+   * `trust.detector_thresholds.deception`.
+   *
+   * Its own queue rather than a job name on `verification`, for the reason
+   * `game-standings` has one: a nightly aggregation that walks thousands of
+   * accounts must not sit in front of a selfie somebody is waiting on, and a
+   * comparison vendor's outage must not fill this queue with retries.
+   */
+  'trust-detection',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

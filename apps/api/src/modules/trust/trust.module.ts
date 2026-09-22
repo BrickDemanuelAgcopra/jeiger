@@ -3,13 +3,15 @@
  * support console (PDD §4 `trust`, `TS-1`, `TS-2`).
  *
  * **Opened by P25 with everything `TS-1` and `TS-2` name as P0.** `TS-3`'s
- * automated detection — spam, fake profiles, the Deception Detector, the
- * Private Detector — is P85 and is not stubbed here; the seam it will fill is
- * `PolicyScanService`, which today is rules-only for the reason
- * `rules-only.pass.ts` gives about media. `VER-1`'s selfie and ID
- * verification, which PDD §4 also files under this module, is P70's
- * `verification/` folder, and `GEO-3`'s location spoof check is its
- * `location/` folder (ADR-078).
+ * automated detection arrived in three pieces: `GEO-3`'s location spoof check
+ * at P70 (`location/`, ADR-078), the Private Detector and the media family at
+ * P85a (`modules/content`, ADR-099), and the account- and text-level
+ * detectors — spam, scam, hate/harassment, fake profiles, fake reviews and the
+ * Deception Detector — at **P85b** (`detections/`, ADR-100). The seam P25
+ * predicted was `PolicyScanService`, and that is exactly where they went:
+ * `POLICY_SCAN` now resolves to a pass that runs the rules first and adds the
+ * model above them. `VER-1`'s selfie and ID verification, which PDD §4 also
+ * files under this module, is P70's `verification/` folder.
  *
  * `@Global()`, and for one reason that matters and one that follows from it:
  * **`RESTRICTIONS`**. Feature map §31's "restrict messaging" and "freeze
@@ -23,7 +25,7 @@
  * | Export | Asked by | Answers |
  * | --- | --- | --- |
  * | `RESTRICTIONS` | `social` (P25), `commerce` (P26) | is this account restricted from messaging / charging |
- * | `POLICY_SCAN` | `business` submissions, `group` approvals (P42) | what should a reviewer look harder at |
+ * | `POLICY_SCAN` | `group` approvals (P42), `content` reviews and `profile` (P85b) | what should a reviewer look harder at — the deterministic rules **and** `TS-3`'s detectors |
  * | `ModerationQueueRegistry` | the module that owns an approval queue | claims `business_submissions` and, later, `group_approvals` |
  * | `SupportConsoleRegistry` | any module with a §38 support panel | claims `account`, `devices`, `subscription`, … |
  *
@@ -53,14 +55,19 @@
  * which is the right failure: a support console with a silently missing
  * conversation viewer is worse than one that will not start.
  *
- * ## No `forRoot()`, and no processors
+ * ## Still no `forRoot()`, and the background work lives next door
  *
- * Unlike every other module opened since P09 there is nothing to split between
- * `api-core` and `api-worker`, because there is **no background work**.
- * Restriction expiry is a predicate in the read query rather than a sweep, and
- * an appeal window is measured against `resolved_at` rather than enforced by a
- * job. A scheduler here would be a thing that could fall behind, and the two
- * facts it would maintain are both cheaper to compute than to store.
+ * P25 wrote here that there is **no background work**, because restriction
+ * expiry is a predicate in the read query rather than a sweep and an appeal
+ * window is measured against `resolved_at` rather than enforced by a job. Both
+ * are still true.
+ *
+ * Two things since then genuinely are periodic — P70's photo compare and
+ * P85b's nightly deception scan — and neither made this module dynamic.
+ * `trust-jobs.module.ts` holds their processors and is imported by
+ * `api-worker` alone, which keeps the rule the original note was protecting:
+ * a process that serves requests must not also be draining queues it never
+ * declared.
  */
 
 import { Global, Module } from '@nestjs/common';
@@ -83,6 +90,14 @@ import { RESTRICTIONS } from './enforcement/restriction.port.js';
 import { RestrictionService } from './enforcement/restriction.service.js';
 import { RestrictionStore } from './enforcement/restriction.store.js';
 import { POLICY_SCAN } from './policy/policy-scan.port.js';
+import { AdminDetectionsController } from './detections/admin-detections.controller.js';
+import { DeceptionService } from './detections/deception.service.js';
+import { DetectionConsoleService } from './detections/detection-console.service.js';
+import { DetectionFeedbackService } from './detections/detection-feedback.service.js';
+import { TRUST_DETECTION_ENTITIES } from './detections/detection.entity.js';
+import { DetectionStore } from './detections/detection.store.js';
+import { PolicyDetectorPass } from './detections/policy-detector.pass.js';
+import { TextDetectorService } from './detections/text-detector.service.js';
 import { PolicyScanService } from './policy/policy-scan.service.js';
 import { AdminModerationQueuesController } from './queues/admin-queues.controller.js';
 import { ModerationQueueRegistry } from './queues/moderation-queue.registry.js';
@@ -123,6 +138,7 @@ import { VeriffWebhookController } from './verification/veriff-webhook.controlle
       ReportRow,
       UserRestrictionRow,
       ...TRUST_VERIFICATION_ENTITIES,
+      ...TRUST_DETECTION_ENTITIES,
     ]),
   ],
   controllers: [
@@ -138,6 +154,8 @@ import { VeriffWebhookController } from './verification/veriff-webhook.controlle
     AdminVerificationController,
     VeriffWebhookController,
     MeLocationController,
+    // P85b · `TS-3`. Reads, the feedback record and the model versions. Never an action.
+    AdminDetectionsController,
   ],
   providers: [
     // Stores.
@@ -170,7 +188,15 @@ import { VeriffWebhookController } from './verification/veriff-webhook.controlle
     TrustSupportContributor,
 
     { provide: RESTRICTIONS, useExisting: RestrictionService },
-    { provide: POLICY_SCAN, useExisting: PolicyScanService },
+    /*
+     * P85b · `TS-3`. `POLICY_SCAN` now resolves to the **composing** pass:
+     * `PolicyScanService` still runs first and its findings still stand, and
+     * `PolicyDetectorPass` adds the five model-scored detectors above it. Not
+     * one existing caller changed — the token is the same one `modules/group`
+     * has injected since P42 — which is the whole point of the rebind and the
+     * shape `MODERATION_PIPELINE` took at P85a.
+     */
+    { provide: POLICY_SCAN, useExisting: PolicyDetectorPass },
     // P50. Event comments and group discussions file here and keep their own queue.
     TrustReportsProvider,
     { provide: TRUST_REPORTS, useExisting: TrustReportsProvider },
@@ -191,6 +217,17 @@ import { VeriffWebhookController } from './verification/veriff-webhook.controlle
     VerificationDataRightsContributor,
     // P70 · `GEO-3`. A reported GPS fix, checked for spoofing.
     LocationFixService,
+    /*
+     * P85b · `TS-3`. The five text detectors behind `POLICY_SCAN`, the
+     * Deception Detector behind the nightly job in `TrustJobsModule`, the
+     * per-day finding record and the false-positive feedback.
+     */
+    DetectionStore,
+    TextDetectorService,
+    PolicyDetectorPass,
+    DeceptionService,
+    DetectionFeedbackService,
+    DetectionConsoleService,
   ],
   exports: [
     // The four seams P25 shipped, and P50's fifth.
@@ -198,8 +235,9 @@ import { VeriffWebhookController } from './verification/veriff-webhook.controlle
     TRUST_REPORTS,
     TRUST_DETECTIONS,
     POLICY_SCAN,
-    // P70: for `TrustJobsModule`'s processor, which lives in its own module.
+    // P70, P85b: for `TrustJobsModule`'s two processors, which live in their own module.
     PersonVerificationService,
+    DeceptionService,
     ModerationQueueRegistry,
     SupportConsoleRegistry,
   ],

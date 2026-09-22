@@ -49,7 +49,7 @@
  * is a posture switch, not a classifier.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
@@ -69,6 +69,7 @@ import type { Principal } from '../../identity/identity.types.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import { CatalogService } from '../../taxonomy/catalogs/catalog.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../media/media-lookup.port.js';
+import { POLICY_SCAN, type PolicyScanPort } from '../../trust/policy/policy-scan.port.js';
 import { ContentSubjectRegistry } from '../subjects/content-subject.registry.js';
 import { ReviewAggregateService } from './review-aggregate.service.js';
 import { ReviewEvents } from './review.events.js';
@@ -132,6 +133,14 @@ export class ReviewService {
     private readonly notifications: NotificationsService,
     private readonly events: ReviewEvents,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
+    /*
+     * P85b · `TS-3`. `fake_review` is the detector §31 row 4 names for exactly
+     * this row, and a review is where `scam` and `hate_harassment` are read by
+     * strangers. `@Optional()` for `GroupApprovalService`'s reason: the indexer
+     * builds review documents and has no `TrustModule`, and a required port
+     * would make it fail to boot for a feature it never runs.
+     */
+    @Optional() @Inject(POLICY_SCAN) private readonly policy: PolicyScanPort | undefined,
   ) {}
 
   /* --------------------------------------------------------------- reading */
@@ -230,6 +239,8 @@ export class ReviewService {
     entityId: string,
     principal: Principal,
     input: ReviewWriteInput,
+    /** Where the writer is, for the policy scan's rules. `request.geo`, never a parameter. */
+    country?: string | undefined,
   ): Promise<ReviewView> {
     await this.requireVisible(entityType, entityId, principal);
     await this.assertNotOwner(entityType, entityId, principal);
@@ -261,6 +272,9 @@ export class ReviewService {
     }
     const feedback = await this.validateFeedback(entityType, input.feedback ?? []);
 
+    /** The row id on both paths, for the scan below; `created` only on a create. */
+    let reviewId: string | null = null;
+
     const created = await this.dataSource.transaction(async (manager) => {
       const existing = await this.store.findByAuthor(entityType, entityId, principal.id, manager);
 
@@ -284,6 +298,7 @@ export class ReviewService {
         );
         await this.store.setFeedback(existing.id, feedback, manager);
         await this.aggregates.recompute(entityType, entityId, manager);
+        reviewId = existing.id;
         return null;
       }
 
@@ -308,6 +323,7 @@ export class ReviewService {
 
       await this.store.setFeedback(review.id, feedback, manager);
       await this.aggregates.recompute(entityType, entityId, manager);
+      reviewId = review.id;
       return review;
     });
 
@@ -316,10 +332,70 @@ export class ReviewService {
       await this.announceNewReview(created, principal);
     }
 
+    /*
+     * The scan runs **after the write**, on both the create and the edit path.
+     *
+     * After, because the detectors need the review's id to open a case about
+     * it — a scan with no subject can annotate and never file
+     * (`PolicyScanSubject.subject`) — and because a review that failed to save
+     * because a detector was unwell would be the blocking scan this design
+     * refuses to be. The row is `published` or `pending` by then either way,
+     * which is `moderation.media_review_required`'s decision and not this
+     * one's.
+     */
+    await this.scanText(reviewId, text, country);
+
     const view = await this.mine(entityType, entityId, principal);
     /* c8 ignore next -- the row was just written. */
     if (view === null) throw notFound(entityId);
     return view;
+  }
+
+  /**
+   * Hand the review's text to `POLICY_SCAN` (P85b · `TS-3`).
+   *
+   * The id and the text come **out of the transaction that wrote them** rather
+   * than from a second read: a review write must not cost an extra `SELECT` on
+   * every submission for a feature that is off by default.
+   *
+   * The country is the **writer's**, from `request.geo`. Without it a
+   * `countries` targeting on `trust_detectors` would resolve the flag off for
+   * every review — so a deployment excluding one jurisdiction would silently
+   * stop scanning reviews everywhere, while still scanning profiles.
+   *
+   * Never throws: the scan's own contract is that it answers no findings rather
+   * than failing, and this catch is the second belt — a review somebody spent
+   * five minutes writing must not 500 because a detector did.
+   *
+   * The findings are not stored on the review row. A business's reviews have no
+   * approval queue to annotate — `review.review_required` sends them to the
+   * media-style moderation queue, which reads `status` — so the act that
+   * matters here is the **case**, which `trust.detector_thresholds` opens and
+   * which a moderator sees beside every other report about that review.
+   * TASK-085c is what reads the same finding to write `reviews.recommended`.
+   */
+  private async scanText(
+    reviewId: string | null,
+    text: string | null,
+    country: string | undefined,
+  ): Promise<void> {
+    if (this.policy === undefined || reviewId === null) return;
+    if (text === null || text.trim().length === 0) return;
+
+    try {
+      await this.policy.scan(
+        {
+          surface: 'review',
+          fields: { text },
+          subject: { entityType: 'review', entityId: reviewId },
+        },
+        country === undefined ? {} : { region: country },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `the policy scan of review ${reviewId} could not run: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**

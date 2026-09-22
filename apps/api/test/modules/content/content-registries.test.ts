@@ -152,6 +152,8 @@ describe('ContentSubjectRegistry', () => {
       new FakeNotifications() as never,
       new FakeReviewEvents() as never,
       new FakeMediaLookup() as never,
+      // P85b: no policy scan in this suite — the detectors are their own file.
+      undefined,
     );
 
     await expect(service.write('event', BUSINESS, author, { rating: 4 })).resolves.toBeDefined();
@@ -194,6 +196,8 @@ describe('ContentSubjectRegistry', () => {
       new FakeNotifications() as never,
       new FakeReviewEvents() as never,
       new FakeMediaLookup() as never,
+      // P85b: no policy scan in this suite — the detectors are their own file.
+      undefined,
     );
 
     await expect(
@@ -249,6 +253,8 @@ function buildQuickActions(configOverrides: Record<string, unknown> = {}) {
     new FakeNotifications() as never,
     new FakeReviewEvents() as never,
     new FakeMediaLookup() as never,
+    // P85b: no policy scan in this suite — the detectors are their own file.
+    undefined,
   );
 
   const actions = new QuickActionsService(collections, collectionStore as never, reviews);

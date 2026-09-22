@@ -252,6 +252,8 @@ async function profileService() {
     fakeLocations(),
     fakeConfig(),
     new ProfileEvents(events as never),
+    // P85b: no policy scan in this suite — the detectors are their own file.
+    undefined,
   );
 
   return { store, profiles, events };

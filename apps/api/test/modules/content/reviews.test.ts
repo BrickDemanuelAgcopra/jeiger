@@ -76,6 +76,8 @@ function build(configOverrides: Record<string, unknown> = {}) {
     notifications as never,
     events as never,
     media as never,
+    // P85b: no policy scan in this suite — the detectors are their own file.
+    undefined,
   );
 
   return { store, registry, business, aggregates, catalog, notifications, events, media, service };

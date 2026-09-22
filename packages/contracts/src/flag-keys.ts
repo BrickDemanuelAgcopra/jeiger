@@ -356,6 +356,28 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'trust_detectors',
+    description:
+      'The five text detectors: spam, scam/financial solicitation, hate/harassment, fake ' +
+      'profiles and fake reviews, run as one model call over what somebody typed. Thresholds ' +
+      'are `trust.detector_thresholds` and `trust.detector_flag_thresholds`; the deterministic ' +
+      'policy scan runs whether this is on or off, and the Deception Detector needs no model.',
+    /*
+     * P85b · `TS-3`. `gates: []`, so the **scan** asks it with `isOn()` —
+     * P82b's rule, and `media_ai_moderation`'s precedent: a flag with an empty
+     * gate list has nobody to ask it, and submitting a review is not a gated
+     * capability anybody buys.
+     *
+     * Asked with a context that has a country and no account, so a `countries`
+     * targeting works and a `rollout` percentage never matches. That is the
+     * honest shape for a switch over whether a vendor sees what people wrote:
+     * a per-account rollout of a detector would mean the same sentence is
+     * judged for some people and not others.
+     */
+    source: 'Feature map §31 row 4, §33; PRD TS-3',
+    gates: [],
+  }),
+  define({
     key: 'snooze_mode',
     description:
       'Snooze Mode: hide from candidates, pause match timers, keep chats, show matches an Away ' +

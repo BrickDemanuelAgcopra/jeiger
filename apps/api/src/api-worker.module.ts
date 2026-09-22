@@ -246,9 +246,11 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `TrustDataRightsContributor` holds `reports`, `user_restrictions` and the
      * reporter pointer on `cases`.
      *
-     * It takes no `forRoot()` flag: its one queue (P70's `verification`, the
-     * selfie compare) is drained by `TrustJobsModule` below, the
-     * `EventJobsModule` arrangement.
+     * It takes no `forRoot()` flag: its two queues — P70's `verification`
+     * (the selfie compare) and P85b's `trust-detection` (the Deception
+     * Detector's nightly pass) — are drained by `TrustJobsModule` below, the
+     * `EventJobsModule` arrangement. P85b also added `trust_detections` to the
+     * erasure contributor, which is why this paragraph's rule matters again.
      */
     TrustModule,
     TrustJobsModule,

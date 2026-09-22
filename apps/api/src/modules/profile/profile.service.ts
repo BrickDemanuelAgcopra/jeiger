@@ -29,7 +29,7 @@
  * city does not exist" is something a form can show on the control that sent it.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   checkDisplayName,
   DEFAULT_PROFILE_PRIVACY,
@@ -48,6 +48,7 @@ import {
 
 import { ConfigStore } from '../config/config-store.service.js';
 import { LocationService } from '../geo/locations/location.service.js';
+import { POLICY_SCAN, type PolicyScanPort } from '../trust/policy/policy-scan.port.js';
 import { BadgeService } from './badges/badge.service.js';
 import { ProfileCompletionService } from './completion/profile-completion.service.js';
 import type { Profile } from './entities/profile.entity.js';
@@ -97,7 +98,17 @@ export class ProfileService {
     private readonly locations: LocationService,
     private readonly config: ConfigStore,
     private readonly events: ProfileEvents,
+    /*
+     * P85b · `TS-3`. `fake_profile` is the detector §31 row 4 names for exactly
+     * these two fields, and a bio is where `scam` reaches strangers.
+     * `@Optional()` because the indexer builds people documents and has no
+     * `TrustModule`; a required port would make it fail to boot for a feature
+     * it never runs.
+     */
+    @Optional() @Inject(POLICY_SCAN) private readonly policy: PolicyScanPort | undefined,
   ) {}
+
+  private readonly logger = new Logger(ProfileService.name);
 
   /* --------------------------------------------------------------- read */
 
@@ -213,8 +224,48 @@ export class ProfileService {
     await this.store.upsert(actor.userId, patch);
     await this.recompute(actor);
     await this.events.publish({ userId: actor.userId, change: 'profile' });
+    await this.scanText(actor, patch);
 
     return this.read(actor);
+  }
+
+  /**
+   * Hand a changed name or bio to `POLICY_SCAN` (P85b · `TS-3`).
+   *
+   * **Only when one of the two actually changed.** A privacy toggle, a language
+   * or a home location is not text anybody wrote about anybody, and scanning on
+   * every `PATCH /me/profile` would send the same bio to a vendor every time
+   * somebody flipped a switch — a per-edit bill nobody decided on.
+   *
+   * After the write, because the detectors need an id to open a case about (a
+   * scan with no subject annotates and never files), and never throwing,
+   * because a profile edit that failed for a detector would be the blocking
+   * scan this design refuses to be.
+   */
+  private async scanText(actor: ProfileActor, patch: ProfileColumnPatch): Promise<void> {
+    if (this.policy === undefined) return;
+    if (patch.displayName === undefined && patch.bio === undefined) return;
+
+    const fields = {
+      ...(patch.displayName === undefined ? {} : { displayName: patch.displayName }),
+      ...(patch.bio === undefined ? {} : { bio: patch.bio }),
+    };
+    if (Object.values(fields).every((value) => value === null)) return;
+
+    try {
+      await this.policy.scan(
+        {
+          surface: 'profile',
+          fields,
+          subject: { entityType: 'user', entityId: actor.userId },
+        },
+        actor.country === undefined ? {} : { region: actor.country },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `the policy scan of ${actor.userId}'s profile could not run: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**

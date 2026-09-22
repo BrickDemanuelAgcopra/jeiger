@@ -1,7 +1,7 @@
 /**
  * What Trust & Safety erases and exports for one person (`AUTH-6`, `TS-1`).
  *
- * Three kinds of row carry an account id and they do **not** all mean the same
+ * Four kinds of row carry an account id and they do **not** all mean the same
  * thing when that person asks to be forgotten. Getting this split wrong in
  * either direction is a serious failure, so each is argued:
  *
@@ -22,7 +22,14 @@
  *    "delete my account" a way to erase a ban and come back clean, which is the
  *    single most obvious abuse of a data-rights endpoint.
  *
- *    What is deleted from it is the *reporter* pointer: `cases.reporter_id` is
+ * 4. **Detections about them — split** (P85b). A `trust_detections` row that
+ *    opened a case is part of the record of that decision and is kept with it,
+ *    for reason 3. One that opened **no** case is a machine's unacted guess
+ *    about somebody who has asked to be forgotten, and there is nothing to
+ *    weigh against deleting it, so it goes. Its `detection_feedback` follows by
+ *    cascade.
+ *
+ *    What is deleted from case 3 is the *reporter* pointer: `cases.reporter_id` is
  *    nulled where it names this person, for reason 1. The case, its evidence
  *    and its actions stay, keyed by an `entity_id` that no longer resolves to
  *    anybody — which is what makes it a record of a decision rather than a
@@ -49,6 +56,7 @@ import { CaseStore } from './cases/case.store.js';
 import { CaseRow } from './entities/case.entity.js';
 import { RestrictionStore } from './enforcement/restriction.store.js';
 import { ReportStore } from './reports/report.store.js';
+import { DetectionStore } from './detections/detection.store.js';
 
 /** How many cases an export carries. An export is a document, not a database. */
 const EXPORT_LIMIT = 500;
@@ -61,6 +69,7 @@ export class TrustDataRightsContributor implements OnModuleInit {
     private readonly cases: CaseStore,
     private readonly reports: ReportStore,
     private readonly restrictions: RestrictionStore,
+    private readonly detections: DetectionStore,
   ) {}
 
   onModuleInit(): void {
@@ -75,6 +84,9 @@ export class TrustDataRightsContributor implements OnModuleInit {
     return this.dataSource.transaction(async (manager) => {
       const reports = await this.reports.deleteBy(userId, manager);
       const restrictions = await this.restrictions.deleteFor(userId, manager);
+      // P85b. Unfiled findings go; the ones that opened a case stay with it.
+      const detections = await this.detections.eraseUnfiledFor(userId, manager);
+      const detectionsKept = await this.detections.filedCountFor(userId, manager);
 
       // The pointer, not the case. See reason 3 in the header.
       const anonymised = await manager
@@ -85,8 +97,11 @@ export class TrustDataRightsContributor implements OnModuleInit {
         .execute();
 
       return {
-        removed: { reports, user_restrictions: restrictions },
-        retained: { cases_reporter_anonymised: anonymised.affected ?? 0 },
+        removed: { reports, user_restrictions: restrictions, trust_detections: detections },
+        retained: {
+          cases_reporter_anonymised: anonymised.affected ?? 0,
+          trust_detections_filed: detectionsKept,
+        },
       };
     });
   }

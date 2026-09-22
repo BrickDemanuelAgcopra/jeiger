@@ -60,6 +60,8 @@ function build(config: Record<string, unknown> = {}) {
     fakeLocations(),
     fakeConfig(config as never),
     new ProfileEvents(bus as never),
+    // P85b: no policy scan in this suite — the detectors are their own file.
+    undefined,
   );
 
   return { store, profiles, bus, stats };
@@ -212,6 +214,8 @@ describe('`profile.updated`', () => {
       fakeLocations(),
       fakeConfig(),
       events,
+      // P85b: no policy scan in this suite — the detectors are their own file.
+      undefined,
     );
 
     // The write is committed by the time the event runs, so the API's answer is

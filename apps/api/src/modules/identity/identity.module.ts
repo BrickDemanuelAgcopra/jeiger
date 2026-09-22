@@ -94,6 +94,8 @@ import { BlindIndex } from './crypto/blind-index.js';
 import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
 import { CREDENTIAL_VAULT } from './crypto/credential-vault.port.js';
 import { ROOM_TOKENS } from './tokens/room-token.port.js';
+import { ACCOUNT_SIGNALS } from './account/account-signals.port.js';
+import { AccountSignalsProvider } from './account/account-signals.provider.js';
 import { RoomTokenService } from './tokens/room-token.service.js';
 import { CredentialVaultService } from './crypto/credential-vault.service.js';
 import { ContactVaultService } from './crypto/contact-vault.service.js';
@@ -224,6 +226,13 @@ export class IdentityModule {
         // identity service and the signing key is this module's.
         RoomTokenService,
         { provide: ROOM_TOKENS, useExisting: RoomTokenService },
+        /*
+         * P85b · `TS-3`. Device and account facts for the Deception Detector,
+         * closed over its answers: numbers, never rows, and never an IP address
+         * in any form.
+         */
+        AccountSignalsProvider,
+        { provide: ACCOUNT_SIGNALS, useExisting: AccountSignalsProvider },
         RequestFingerprint,
         PasswordHasher,
         AccessTokenService,
@@ -308,7 +317,14 @@ export class IdentityModule {
 
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [IdentityService, CaptchaService, CONTACT_VAULT, CREDENTIAL_VAULT, ROOM_TOKENS],
+      exports: [
+        IdentityService,
+        CaptchaService,
+        CONTACT_VAULT,
+        CREDENTIAL_VAULT,
+        ROOM_TOKENS,
+        ACCOUNT_SIGNALS,
+      ],
     };
   }
 }

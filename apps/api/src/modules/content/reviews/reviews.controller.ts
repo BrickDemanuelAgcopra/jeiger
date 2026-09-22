@@ -302,15 +302,30 @@ export class ReviewsController {
     @CurrentUser() principal: Principal,
     @Param() params: ReviewEntityParamDto,
     @Body() body: WriteReviewDto,
+    @Req() request: RequestWithPrincipal,
   ): Promise<ReviewResponse> {
     return translate(async () =>
       toReviewResponse(
-        await this.reviews.write(params.entityType, params.entityId, principal, {
-          rating: body.rating,
-          ...(body.text === undefined ? {} : { text: body.text }),
-          ...(body.mediaIds === undefined ? {} : { mediaIds: body.mediaIds }),
-          ...(body.feedback === undefined ? {} : { feedback: body.feedback }),
-        }),
+        await this.reviews.write(
+          params.entityType,
+          params.entityId,
+          principal,
+          {
+            rating: body.rating,
+            ...(body.text === undefined ? {} : { text: body.text }),
+            ...(body.mediaIds === undefined ? {} : { mediaIds: body.mediaIds }),
+            ...(body.feedback === undefined ? {} : { feedback: body.feedback }),
+          },
+          /*
+           * P85b · `TS-3`. Where the *writer* is, from `request.geo` and never
+           * from a parameter — the rule `/me/profile` states. It is what lets a
+           * `countries` targeting on `trust_detectors` mean anything here: a
+           * scan with no country resolves that flag **off**, so without this a
+           * deployment that excluded one jurisdiction would silently stop
+           * scanning reviews everywhere while still scanning profiles.
+           */
+          (request as { geo?: { country?: string } }).geo?.country,
+        ),
       ),
     );
   }

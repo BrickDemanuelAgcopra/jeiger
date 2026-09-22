@@ -112,6 +112,7 @@ import { UserRestrictionRow } from '../../modules/trust/entities/user-restrictio
 import { TravelCityRow } from '../../modules/geo/travel/travel-city.entity.js';
 import { ProfileTravelRow } from '../../modules/profile/travel/profile-travel.entity.js';
 import { TRUST_VERIFICATION_ENTITIES } from '../../modules/trust/verification/person-verification.entity.js';
+import { TRUST_DETECTION_ENTITIES } from '../../modules/trust/detections/detection.entity.js';
 import { ConversationParticipantRow } from '../../modules/social/entities/conversation-participant.entity.js';
 import { ConversationRow } from '../../modules/social/entities/conversation.entity.js';
 import { FollowRow } from '../../modules/social/entities/follow.entity.js';
@@ -363,6 +364,8 @@ export const ENTITIES = [
   UserRestrictionRow,
   // P70 · `VER-1`, `GEO-3`: person verification attempts and location spoof findings.
   ...TRUST_VERIFICATION_ENTITIES,
+  // P85b · `TS-3`: what a detector found, the model that found it, and the verdict.
+  ...TRUST_DETECTION_ENTITIES,
   // P70 · `GEO-3`: the Travel Mode catalogue (geo) and a dater's destination (profile).
   TravelCityRow,
   ProfileTravelRow,

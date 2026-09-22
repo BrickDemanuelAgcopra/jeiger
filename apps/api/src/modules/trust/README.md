@@ -1,6 +1,6 @@
 # `trust` module
 
-**PRD areas:** `TS-1`, `TS-2`, `VER-1` (P70), `GEO-3`/`TS-3` location spoofing (P70; the rest of `TS-3` is P85) · **Implemented by:** P25 · TASK-025, P70 · TASK-070
+**PRD areas:** `TS-1`, `TS-2`, `VER-1` (P70), `TS-3` (`GEO-3` location spoofing P70; the account and text detectors P85b) · **Implemented by:** P25 · TASK-025, P70 · TASK-070, P85b · TASK-085b
 **Source of truth:** PDD §4, §5.2 `cases`, §6 step 3 · Feature map §31, §35, §38 · ADR-032
 
 Reports, cases, enforcement, restrictions, appeals, the moderation board and the
@@ -8,30 +8,33 @@ customer support console.
 
 ## What is here
 
-| Folder          | What it owns                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------- |
-| `reports/`      | `POST /reports` — one intake for all seventeen entity types §31 lists — and the `reports` table |
-| `reasons/`      | `report_reasons` per entity type, read from the `catalog_items` catalogue P16 shipped empty     |
-| `cases/`        | the `cases` table, the queue, routing, assignment, tiered review and the decision               |
-| `enforcement/`  | the thirteen actions of §31 row 3, `user_restrictions`, and the PDD §6 step 3 hook              |
-| `appeals/`      | the appeal state machine, the subject's half and the reviewer's                                 |
-| `queues/`       | `ModerationQueueRegistry` — the approval queues that are **not** cases                          |
-| `policy/`       | the rules-only policy scan (`TS-3`'s detectors are P85)                                         |
-| `support/`      | `SupportConsoleRegistry` and feature map §38's dossier                                          |
-| `verification/` | P70 · `VER-1`: selfie and ID attempts, the review queue, the Veriff adapter and webhook         |
-| `location/`     | P70 · `GEO-3`: a reported GPS fix checked for spoofing, filed as a case once a day              |
+| Folder          | What it owns                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `reports/`      | `POST /reports` — one intake for all seventeen entity types §31 lists — and the `reports` table     |
+| `reasons/`      | `report_reasons` per entity type, read from the `catalog_items` catalogue P16 shipped empty         |
+| `cases/`        | the `cases` table, the queue, routing, assignment, tiered review and the decision                   |
+| `enforcement/`  | the thirteen actions of §31 row 3, `user_restrictions`, and the PDD §6 step 3 hook                  |
+| `appeals/`      | the appeal state machine, the subject's half and the reviewer's                                     |
+| `queues/`       | `ModerationQueueRegistry` — the approval queues that are **not** cases                              |
+| `policy/`       | the deterministic half of the policy scan — contact details, links, prohibited terms                |
+| `support/`      | `SupportConsoleRegistry` and feature map §38's dossier                                              |
+| `verification/` | P70 · `VER-1`: selfie and ID attempts, the review queue, the Veriff adapter and webhook             |
+| `location/`     | P70 · `GEO-3`: a reported GPS fix checked for spoofing, filed as a case once a day                  |
+| `detections/`   | P85b · `TS-3`: the five text detectors, the Deception Detector, the finding record and the feedback |
 
 ## What it exports, and to whom
 
-Five seams and no more (P50 added `TRUST_REPORTS`). Never a store, never a service.
+Six seams and no more (P50 added `TRUST_REPORTS`, P64 `TRUST_DETECTIONS`).
+Never a store, never a service.
 
-| Export                    | Asked by                                        | Answers                                                                                                                 |
-| ------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `RESTRICTIONS`            | `social` (P25), `commerce` (P26)                | is this account restricted from messaging / from being charged                                                          |
-| `POLICY_SCAN`             | `business` submissions, `group` approvals (P42) | what should a reviewer look harder at                                                                                   |
-| `ModerationQueueRegistry` | the module that owns an approval queue          | claims `business_submissions`; P42 claims `group_approvals`                                                             |
-| `SupportConsoleRegistry`  | any module with a §38 support panel             | claims `moderation`, `appeals` here; `account`/`devices`/… in `identity`; `subscription`/`entitlement` in `entitlement` |
-| `TRUST_REPORTS`           | `event` comments, `group` discussions (P50)     | file a report on a person's behalf through `ReportService.file`, answering the case id for the owner's own queue        |
+| Export                    | Asked by                                                        | Answers                                                                                                                 |
+| ------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `RESTRICTIONS`            | `social` (P25), `commerce` (P26)                                | is this account restricted from messaging / from being charged                                                          |
+| `POLICY_SCAN`             | `group` approvals (P42), `content` reviews and `profile` (P85b) | what should a reviewer look harder at — the deterministic rules **and** `TS-3`’s detectors                              |
+| `ModerationQueueRegistry` | the module that owns an approval queue                          | claims `business_submissions`; P42 claims `group_approvals`                                                             |
+| `SupportConsoleRegistry`  | any module with a §38 support panel                             | claims `moderation`, `appeals` here; `account`/`devices`/… in `identity`; `subscription`/`entitlement` in `entitlement` |
+| `TRUST_REPORTS`           | `event` comments, `group` discussions (P50)                     | file a report on a person's behalf through `ReportService.file`, answering the case id for the owner's own queue        |
+| `TRUST_DETECTIONS`        | `game`'s cheat scan (P64), this module's own detectors (P85b)   | open or attach a case with **no reporter** — a finding a rule produced, never a decision                                |
 
 A module that wants to _report_ something does it over HTTP. A module that wants
 to _enforce_ something does not: enforcement is a moderator's decision on a
@@ -42,6 +45,7 @@ case, and there is no service call for it.
 | Injected                                        | From                         | Why                                                                                                                                                          |
 | ----------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SUPPORT_CONVERSATIONS`                         | `social`                     | §38's restricted conversation viewer. `social` owns `conversations` and `messages`; this module owns the permission, the mandatory reason and the audit row. |
+| `ACCOUNT_SIGNALS`                               | `identity` (P85b)            | device and account **numbers** for the Deception Detector — never a row, and never an IP in any form                                                         |
 | `CatalogService`                                | `taxonomy` (`@Global()`)     | the `report_reasons` catalogue                                                                                                                               |
 | `ConfigStore`, `AuditService`, `RbacService`    | `config` (`@Global()`)       | product rules, the immutable audit, the permission questions                                                                                                 |
 | `NotificationsService`                          | `notification` (`@Global()`) | `reviews_content.moderation_result`                                                                                                                          |
@@ -49,9 +53,10 @@ case, and there is no service call for it.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Everything lives under this folder. Other modules reach it through the four
+- Everything lives under this folder. Other modules reach it through the six
   exported seams or through the `trust.action` domain event.
-- **Nothing outside reads `cases`, `reports` or `user_restrictions`.**
+- **Nothing outside reads `cases`, `reports`, `user_restrictions`,
+  `trust_detections`, `detection_models` or `detection_feedback`.**
 - Product rules are `config` rows (`trust.*`, catalogued in
   `packages/contracts/src/config-keys.ts`), never constants here.
 
@@ -102,19 +107,60 @@ trust-jobs.module.ts                         the `verification` queue's processo
   announces nothing.
 - The support console's `verification` panel (identity's) reads the two badges through the same port.
 
+## Automated detection (P85b · `TS-3`, ADR-100)
+
+```
+detections/text-detector.service.ts      one prompt, five detectors, four independent off-switches
+detections/policy-detector.pass.ts       POLICY_SCAN, composing PolicyScanService — not one caller changed
+detections/deception.service.ts          behaviour + device risk, over ACCOUNT_SIGNALS and this module's own rows
+detections/detection.store.ts            trust_detections, detection_models, detection_feedback
+detections/detection-feedback.service.ts a case decision becomes a verdict; a moderator's overrules it
+detections/detection-console.service.ts  the findings, the tally, the model versions
+detections/admin-detections.controller.ts /admin/trust/detections — reads and measures; it cannot act
+detections/detection.jobs.ts             the `trust-detection` queue; its processor is trust-jobs.module.ts
+```
+
+- **Two acts, and enforcement is not one of them.** `trust.detector_thresholds`
+  opens a case; `trust.detector_flag_thresholds` annotates a queue item. Both
+  ship with **no default**, so a fresh deployment sends no text to a vendor —
+  and `detectors-never-enforce.test.ts` greps the folder for anything that could
+  take a `TS-2` action.
+- **A finding is recorded before the case is opened, and once a day**
+  (`trust_detections_unique`), so a filing that failed leaves a row with
+  `case_id NULL` rather than a finding that vanished. `location_spoof_findings`
+  and `rps_cheat_reports` again.
+- **A scan with no subject annotates and never files.** A group submission is
+  scanned before the row exists, and an item in an approval queue is already in
+  front of a reviewer — which is what a case would have achieved.
+- **The Deception Detector is arithmetic, not a model.** `deceptionRisk` in
+  `@jeiger/contracts`, versioned by a `detection_models` row with `ai_prompts`'
+  two indexes. With no version written the catalogued weights score, and the
+  finding records `model_version NULL`.
+- **It scores only accounts this module has heard about** — the union of a
+  report, a case (a detector opens one with no report at all) and a P70 spoof
+  finding. There is no "every account" query and there must not be: `users` is
+  `identity`'s. So the detector answers "is what we already noticed part of a
+  pattern?", never "who looks suspicious?".
+- **Duplicate listings and groups are not here.** P19 and P42 built them with
+  their own thresholds and their own `duplicate_of_id` columns; a weaker second
+  answer here would be a second answer to one question, so
+  `repeated_submission` is still an unproduced `POLICY_FINDING_KINDS` entry.
+
 ## What is deliberately not here
 
-| Not here                                                                         | Where             | Why                                                                                                 |
-| -------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------- |
-| `TS-3` automated detection                                                       | P85               | The seam is `PolicyScanService`, rules-only today — the posture `rules-only.pass.ts` took for media |
-| The four older report tables                                                     | their own modules | Converging them is a data migration across four modules; PRD §12 question 89                        |
-| Consumers for `cancel_event`, `suspend_group`, `close_group`, `refund_attendees` | P42, P43, P77     | Recorded and published today; `delivered: false` says so                                            |
-| A group-approval queue contributor                                               | P42               | `ModerationQueueRegistry` is here and unclaimed for it                                              |
+| Not here                                                                         | Where             | Why                                                                           |
+| -------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------- |
+| The Private Detector and the media family                                        | P85a              | Pixels rather than text: `MODERATION_PIPELINE` in `modules/content` (ADR-099) |
+| The four older report tables                                                     | their own modules | Converging them is a data migration across four modules; PRD §12 question 89  |
+| Consumers for `cancel_event`, `suspend_group`, `close_group`, `refund_attendees` | P42, P43, P77     | Recorded and published today; `delivered: false` says so                      |
+| A group-approval queue contributor                                               | P42               | `ModerationQueueRegistry` is here and unclaimed for it                        |
 
 ## Deployables
 
-`api-core`, `api-worker` and **not** `indexer`. No `forRoot()`: there is no
-background work, because restriction expiry is a predicate in the read query and
-an appeal window is measured against `resolved_at`. The two cross-module
+`api-core`, `api-worker` and **not** `indexer`. Still no `forRoot()`: restriction
+expiry is a predicate in the read query and an appeal window is measured against
+`resolved_at`, so the module itself has no background work. The two things that
+genuinely are periodic — P70's photo compare and P85b's nightly deception scan —
+live in `trust-jobs.module.ts`, which `api-worker` imports alone. The two cross-module
 contributors that would otherwise fail to resolve in `indexer` inject their
 registries `@Optional()`.

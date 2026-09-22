@@ -95,6 +95,10 @@ export * from './settlements.js';
 export * from './share-date.js';
 export * from './verification.js';
 export * from './location-spoof.js';
+/* P85b · `TS-3`: the automated detectors' pure rules. After `trust.js`, whose
+   `POLICY_FINDING_KINDS` the five text detectors are constrained to, and after
+   `location-spoof.js`, which is the same row's detector that was built first. */
+export * from './trust-detectors.js';
 export * from './perceptual-hash.js';
 export * from './pii.js';
 export * from './ai.js';

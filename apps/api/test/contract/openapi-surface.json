@@ -4287,6 +4287,116 @@
       }
     }
   },
+  "/api/v1/admin/trust/detections": {
+    "get": {
+      "operationId": "AdminDetectionsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:detector?:string[]",
+        "query:entityId?:string",
+        "query:entityType?:string",
+        "query:filed?:boolean",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:verdict?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DetectionPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/trust/detections/{detectionId}/feedback": {
+    "post": {
+      "operationId": "AdminDetectionsController_feedback_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:detectionId!:string"
+      ],
+      "requestBody": "application/json:DetectionFeedbackDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/trust/detections/dashboard": {
+    "get": {
+      "operationId": "AdminDetectionsController_dashboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:days?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DetectorDashboardResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/trust/detections/models/{key}": {
+    "get": {
+      "operationId": "AdminDetectionsController_modelHistory_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DetectionModelHistoryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/trust/detections/models/{key}/versions": {
+    "post": {
+      "operationId": "AdminDetectionsController_createModelVersion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:DetectionModelVersionDto!",
+      "responses": {
+        "201": "application/json:DetectionModelResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/trust/detections/models/versions/{id}/activate": {
+    "post": {
+      "operationId": "AdminDetectionsController_activateModel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DetectionModelResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/users": {
     "get": {
       "operationId": "AdminUsersController_search_v1",

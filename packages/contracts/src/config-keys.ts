@@ -119,6 +119,10 @@ import {
 } from './verification.js';
 import { DEFAULT_LOCATION_SPOOF_RULES, LocationSpoofRulesSchema } from './location-spoof.js';
 import {
+  DEFAULT_TRUST_DETECTOR_REASONS,
+  TrustDetectorThresholdsSchema,
+} from './trust-detectors.js';
+import {
   AiCapabilitySchema,
   AiModelPricingSchema,
   AiPromptKeySchema,
@@ -3634,6 +3638,127 @@ const trustKeys = [
       'Feature map §4 (Travel Mode: "spoof detection"), §31; PRD GEO-3, TS-3; P70 prompt ("GPS vs IP vs velocity → T&S flag") — ADR-078 working default, PRD §12 q412',
     description:
       'Signals and weights for a reported GPS fix: an impossible speed since the previous fix, a country other than the connection’s, and a distance from the connection’s point. A fix whose weights reach flagAt opens a Trust & Safety case.',
+  }),
+  /*
+   * P85b · `TS-3` ("Automated detection … with tunable thresholds"), ADR-100.
+   *
+   * Eight keys, and the shape is `moderation.*`'s from P85a because the
+   * argument is the same one, sharpened: these detectors read **what people
+   * wrote to each other and about each other**. So the two that decide have no
+   * default and the six that describe *how* do, and a fresh deployment sends
+   * nothing to a vendor whatever anybody has enabled.
+   */
+  define({
+    key: 'trust.detector_thresholds',
+    schema: TrustDetectorThresholdsSchema,
+    /*
+     * No default. This is the number at which the platform opens a Trust &
+     * Safety case about somebody on a machine's say-so, which is exactly the
+     * kind of decision CLAUDE.md forbids shipping as code — and it is
+     * `moderation.thresholds`' argument one step further along, because a case
+     * has a subject who can be actioned where a held photograph does not.
+     *
+     * A key with no default makes `ConfigStore.get` refuse rather than invent,
+     * and the detectors read that refusal as "no detector acts". The five text
+     * detectors are then never asked at all (`trustDetectorsActive`), so this
+     * is also what keeps somebody's review out of a vendor's logs.
+     */
+    scope: 'global',
+    source:
+      'Feature map §31 row 4 ("Model config, thresholds"), §38; PRD TS-3 ("with tunable thresholds") — no documented value',
+    description:
+      'Confidence at or above which each detector opens a Trust & Safety case, keyed by detector. Nothing is ever enforced automatically — a case is a moderator’s to decide.',
+  }),
+  define({
+    key: 'trust.detector_flag_thresholds',
+    schema: TrustDetectorThresholdsSchema,
+    /*
+     * No default, and independent of the key above rather than derived from
+     * it — `moderation.blur_thresholds`' arrangement. The two answer different
+     * questions: "should somebody open a case about this account?" and "should
+     * the reviewer already looking at this queue item look harder?". A
+     * deployment may reasonably want either without the other, and a submission
+     * queue is the cheaper place to start.
+     */
+    scope: 'global',
+    source:
+      'Feature map §31 row 4, row 5 ("Queues with policy scan"); PRD TS-3 — no documented value',
+    description:
+      'Confidence at or above which each detector annotates a queue item as a policy finding, without opening a case.',
+  }),
+  define({
+    key: 'trust.detector_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'trust.detectors',
+    scope: 'global',
+    source: 'Feature map §31 row 4, §33 ("Model config, thresholds") — P85b, ADR-100',
+    description:
+      'The `ai_prompts` chat key the five text detectors run as one call. Ships **unregistered**, so no model is asked until somebody writes the prompt in AI ▸ Models/Prompts. It must answer `{"scores": {"<detector>": 0..1}, "evidence": {"<detector>": "<verbatim quotation>"}}`.',
+  }),
+  define({
+    key: 'trust.detector_timeout_ms',
+    schema: z.int().min(250).max(30_000),
+    // Somebody is waiting on a submit button, so this is far below
+    // `ai.timeout_ms`, exactly as `moderation.media_timeout_ms` is.
+    default: 4_000,
+    scope: 'global',
+    source: 'ADR-100 working default — mirrors moderation.media_timeout_ms (P85a)',
+    description:
+      'How long a submission waits for the text detectors before it is written with no findings. A scan that timed out never blocks.',
+  }),
+  define({
+    key: 'trust.detector_max_chars',
+    schema: z.int().min(200).max(50_000),
+    /*
+     * A ceiling on what *leaves the building*, not on what a model can read: a
+     * bio is capped by `profile.bio_max_length` and a review by
+     * `review.max_length`, and this is the one number that bounds all of them
+     * at once whatever a later caller hands over. Four thousand characters is a
+     * long review and several bios.
+     */
+    default: 4_000,
+    scope: 'global',
+    source: 'ADR-100 §6 — no documented value; bounds a per-call vendor bill',
+    description:
+      'The most text, across all of a submission’s fields, that is sent to the detector model in one call. A field past the ceiling is truncated, and the truncation is logged.',
+  }),
+  define({
+    key: 'trust.detector_reasons',
+    schema: z.record(z.string().min(1).max(64), z.string().min(1).max(64)),
+    default: DEFAULT_TRUST_DETECTOR_REASONS,
+    scope: 'global',
+    source:
+      'Feature map §31 row 1 ("Report-reason CMS"); mirrors rps.cheat_report_reason (P64) — P85b',
+    description:
+      'The `report_reasons` key each detector opens its case under. `trust.routing_rules` matches on the reason, so this is how a detector’s cases are routed to a particular desk.',
+  }),
+  define({
+    key: 'trust.deception_scan_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Nightly, well away from the other aggregation passes.
+    default: '25 3 * * *',
+    scope: 'global',
+    source: 'ADR-100 working default — mirrors rps.stats_cron (P64)',
+    description: 'When the Deception Detector re-scores recently active accounts (UTC).',
+  }),
+  define({
+    key: 'trust.deception_lookback_days',
+    schema: z.int().min(1).max(365),
+    /*
+     * Thirty days is the window the *facts* are counted over — reports
+     * received, cases actioned, spoof findings — and therefore also how far
+     * back the nightly scan looks for an account worth scoring at all. Longer
+     * would make a score that never falls; shorter would miss a slow campaign.
+     */
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §31 row 4 ("behavior/device risk scoring") — ADR-100 working default',
+    description:
+      'The window the Deception Detector counts reports, actioned cases and location findings over, and how far back the nightly scan looks for accounts to score — the union of the three.',
   }),
   define({
     key: 'trust.routing_rules',

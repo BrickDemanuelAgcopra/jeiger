@@ -63,6 +63,9 @@ function build(options: { role?: string; config?: Record<string, unknown> } = {}
     rbac as never,
     audit as never,
     config,
+    // P85b: a decision is also feedback on the detector that opened the case.
+    // A fake, because this suite is about the case machine and not about it.
+    { fromCaseDecision: async () => undefined } as never,
   );
 
   return { service, cases, reports, audit, rbac, events, enforcement };
