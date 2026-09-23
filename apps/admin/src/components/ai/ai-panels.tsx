@@ -327,18 +327,35 @@ export function AiConsoleRules({
  * has never been used" — the one thing a console must never say by accident.
  * Used inside a screen that also has something real to show, which is why it is
  * a panel and not a whole page.
+ *
+ * ## Why `question` exists, added at P85e
+ *
+ * Some of §33 is not a later task: it is a row of a feature map and **no
+ * document says what it would do**. Response-quality badges are the case that
+ * forced this — `ServiceMetrics.qualityScore` is `null` and PRD §12 q526 says
+ * so, and there is no task in `Pending_Tasks.md` that owns writing a scorer.
+ * Naming the nearest plausible task would be worse than naming nothing: an
+ * operator would go and read that task and not find it there.
+ *
+ * So a panel names a task, an open question, or both — and the union type is
+ * what stops a future edit shipping one that names neither, which would render
+ * "Not built yet." and defeat the whole rule.
  */
 export function PlannedPanel({
   title,
   task,
+  question,
   children,
 }: {
   readonly title: string;
-  readonly task: string;
   readonly children: React.ReactNode;
-}): React.JSX.Element {
+} & (
+  | { readonly task: string; readonly question?: string }
+  | { readonly task?: undefined; readonly question: string }
+)): React.JSX.Element {
+  const owner = [task, question].filter((part) => part !== undefined).join(', ');
   return (
-    <Panel title={title} description={`Not built yet — ${task}.`}>
+    <Panel title={title} description={`Not built yet — ${owner}.`}>
       <p className="text-sm text-foreground-muted">{children}</p>
     </Panel>
   );

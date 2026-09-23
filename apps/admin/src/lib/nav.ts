@@ -76,10 +76,21 @@ export const BUILT_TASKS: readonly NavTask[] = [
   // P84d · the whole AI section. `TASK-084` for that reason a third time: §40
   // catalogued the node under that name before the task was split into a…f.
   'TASK-084',
+  /*
+   * P85e · Trust & Safety ▸ Spam/Fraud/Deception and Restaurants ▸ Surveys.
+   * `TASK-085` for the same reason as the three above: the two nodes named the
+   * task before it was split into a…f, and `nav.test.ts` holds every task here
+   * to `TASK-\d{3}`.
+   *
+   * Users ▸ Elite/Recognitions is **not** in this list and does not need to
+   * be: it has been `built` under P31's scaffold task since the beginning,
+   * because a cohort page existed. What P85e changed is what that page shows.
+   */
+  'TASK-085',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-074' satisfies NavTask;
+export const THIS_TASK = 'TASK-085' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -392,7 +403,20 @@ const SECTIONS: readonly SectionSource[] = [
       'Tables/Floor Plans',
       'Kiosks',
       'Menus/Ordering',
-      'Surveys',
+      /*
+       * P85e · `REV-3`. The one child of this section whose feature exists:
+       * the survey's rules are nine `survey.*` config rows and its capability
+       * is one flag, so the console is complete while the six beside it are
+       * still waiting on TASK-095, TASK-097 and TASK-098.
+       *
+       * A child built inside an unbuilt section is the established pattern
+       * rather than an exception — Money has five (P76, P77) and Enterprise &
+       * Networks one (P82b), because a section is the document's grouping and
+       * a prompt's scope is a feature. Waiting for TASK-095 would leave a
+       * finished feature with no console at all, which is what `plannedIn`
+       * exists to avoid in the other direction.
+       */
+      { label: 'Surveys', task: 'TASK-085' },
     ],
   },
   {

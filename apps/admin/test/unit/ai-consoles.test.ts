@@ -25,6 +25,8 @@
  * {@link ELSEWHERE} is what makes both testable, in both directions.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONFIG_KEYS, FEATURE_KEYS, FLAG_KEYS } from '@jeiger/contracts';
 
@@ -107,11 +109,46 @@ describe('AI_CONSOLES', () => {
       ],
     };
     for (const [key, path] of Object.entries(ELSEWHERE)) {
+      if (path in PREFIX_OWNERS) continue;
       const owned = owners[path];
       expect(owned, `${path} is not a console this test knows`).toBeDefined();
       expect(owned?.includes(key), `${path} does not claim ${key}`).toBe(true);
     }
   });
+
+  /**
+   * A screen whose editor is a **prefix** rather than a key list.
+   *
+   * P85e's eight `trust.detector_*` / `trust.deception_*` rows are explained on
+   * AI ▸ Safety Models and edited at Trust & Safety ▸ Rules, which passes
+   * `prefixes={['trust.']}` to `SettingsScreen`. There is no `keys` array to
+   * compare against, so the check reads the shipped page and asserts the prefix
+   * is really there — which is stronger than a restatement would be, because a
+   * page that stopped passing that prefix would silently leave eight rows with
+   * no editor anywhere while this table went on claiming one.
+   */
+  const PREFIX_OWNERS: Readonly<Record<string, string>> = {
+    '/trust-safety/rules': 'trust.',
+  };
+
+  it.each(Object.entries(PREFIX_OWNERS))(
+    '%s really edits the family it is said to own',
+    (path, prefix) => {
+      const page = readFileSync(
+        resolve(import.meta.dirname, '../../src/app/(admin)', `.${path}`, 'page.tsx'),
+        'utf8',
+      );
+      expect(page, `${path} does not pass prefixes={['${prefix}']}`).toContain(
+        `prefixes={['${prefix}']}`,
+      );
+
+      const claimed = Object.entries(ELSEWHERE)
+        .filter(([, owner]) => owner === path)
+        .map(([key]) => key);
+      expect(claimed.length, `${path} is named by no ELSEWHERE row`).toBeGreaterThan(0);
+      expect(claimed.filter((key) => !key.startsWith(prefix))).toEqual([]);
+    },
+  );
 
   it('has one entry per built AI nav child, plus the landing', () => {
     const section = NAV_SECTIONS.find((entry) => entry.label === 'AI');

@@ -31,8 +31,13 @@ privacy/profile-privacy.service.ts      who may see what — the one place the r
 privacy/viewer-relation.registry.ts     `matches` (P65) and blocks (P24) arrive here
 completion/profile-completion.service.ts the rules engine over `profile.completion_weights`
 stats/profile-stat.registry.ts          member-since (identity), RSVP count (P48), review count (P22)
-badges/badge.service.ts                 grant and revoke, audited inside the transaction
-badges/admin-badges.controller.ts       /admin/users/:id/badges — feature map §40's Recognitions
+badges/badge.service.ts                 grant and revoke, audited inside the transaction;
+                                        tally() and holders() are the console's two reads
+badges/admin-badges.controller.ts       /admin/users/:id/badges — one account's badges
+badges/admin-badge-holders.controller.ts /admin/badges — the catalogue with counts, and
+                                        /admin/badges/:badgeKey/holders. Its own controller
+                                        because the subject is a badge rather than an account
+                                        (P85e); both read, at permission.user.read
 spotify/                                connect, read the top artists once, store no token
 media/profile-media-owner.contributor.ts the `profile` gallery's owner rules (taken back from P17)
 age/profile-age.service.ts + .guard.ts  `request.ageYears`, for PDD §6 step 2

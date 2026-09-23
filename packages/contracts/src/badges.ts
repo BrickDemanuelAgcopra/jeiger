@@ -212,3 +212,57 @@ export type BadgeGrant = z.infer<typeof BadgeGrantSchema>;
 
 export const BadgeRevokeSchema = z.object({ reason: AdminReasonSchema }).strict();
 export type BadgeRevoke = z.infer<typeof BadgeRevokeSchema>;
+
+/*
+ * The console's two reads (P85e · TASK-085e, feature map §40 Users ▸
+ * Elite/Recognitions).
+ *
+ * `admin-badges.controller.ts` has said since P18 that there is "no 'everyone
+ * who holds Elite' route here — that is a list §40 files under Users, and P31
+ * builds the console that needs it". P31 filed the cohort as a `plannedIn`
+ * sentence instead, because no endpoint answered the query. These are that
+ * endpoint's shapes.
+ *
+ * **A tally is the landing and a page of holders is the drill-down**, rather
+ * than one list of every badge ever granted: §16 names ten recognitions and
+ * the question an operator arrives with is "how many people hold Elite", not
+ * "what happened to `user_badges` this week". The tally counts `active` and
+ * `revoked` separately because a revocation keeps its row — a single count
+ * would quietly include people the platform took the badge away from.
+ */
+
+/** How many accounts hold one catalogued badge, and how many once did. */
+export const BadgeTallySchema = z
+  .object({
+    badgeKey: BadgeKeySchema,
+    label: z.string(),
+    /** Where the badge is *expected* to come from — `BADGES`' own field. */
+    awardedBy: BadgeSourceSchema,
+    active: z.int().nonnegative(),
+    revoked: z.int().nonnegative(),
+  })
+  .strict();
+export type BadgeTally = z.infer<typeof BadgeTallySchema>;
+
+/**
+ * One holder.
+ *
+ * `displayName` is `profiles.display_name` — the row `user_badges` cascades
+ * from, so this is the owning module answering about its own table rather than
+ * a join across a module boundary. It is nullable because a profile may have
+ * none, and the console falls back to the id rather than inventing a name.
+ *
+ * No address and no number: those are `identity`'s encrypted column pair and
+ * there is no way to look an account up by them but the blind index, which is
+ * exactly why `/users` has a search box and not a browse.
+ */
+export const BadgeHolderSchema = AdminUserBadgeSchema.extend({
+  userId: IdSchema,
+  displayName: z.string().nullable(),
+}).strict();
+export type BadgeHolder = z.infer<typeof BadgeHolderSchema>;
+
+export const BadgeHolderPageSchema = z
+  .object({ items: z.array(BadgeHolderSchema), total: z.int().nonnegative() })
+  .strict();
+export type BadgeHolderPage = z.infer<typeof BadgeHolderPageSchema>;

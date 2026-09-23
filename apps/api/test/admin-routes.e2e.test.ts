@@ -100,6 +100,11 @@ describe('the admin surface', () => {
         'AdminMediaController',
         // P18 · Users ▸ Elite/Recognitions.
         'AdminBadgesController',
+        // P85e · the list side of §40's Users ▸ Elite/Recognitions. Its own
+        // controller because its subject is a badge, where `AdminBadges`' is an
+        // account — and both of its routes read, so both are
+        // `permission.user.read` and the derived Read-only Auditor holds them.
+        'AdminBadgeHoldersController',
         // P19 · feature map §40's Businesses section: listings and the closure
         // and report queues, the §8 submission queue, VER-2's review queue, and
         // the holiday templates the hours engine applies.

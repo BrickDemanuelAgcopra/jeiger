@@ -1408,3 +1408,171 @@ export async function activePromptVersion(key: string): Promise<number | undefin
     await client.end();
   }
 }
+
+/* ----------------------------------------- automated detection (P85e) */
+
+/*
+ * A finding, planted the way the nightly scan writes one.
+ *
+ * The console reads and measures and cannot act, so there is no route that
+ * produces a detection on demand — the detectors only run behind three switches
+ * that ship closed, and turning them on would mean sending text to a vendor
+ * this suite has no credential for. Planting the row is what receiving the scan
+ * achieves, exactly as `plantInvitationLink` stands in for the mailbox.
+ */
+export async function plantDetection(input: {
+  readonly detector: string;
+  readonly entityType: string;
+  readonly entityId: string;
+  readonly score: number;
+  readonly threshold: number;
+  readonly detail: string;
+  readonly caseId?: string | null;
+  readonly foundOn?: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO trust_detections
+         (detector, entity_type, entity_id, found_on, score, threshold, detail, case_id)
+       VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8)
+       ON CONFLICT (detector, entity_type, entity_id, found_on) DO UPDATE
+         SET score = EXCLUDED.score, threshold = EXCLUDED.threshold, detail = EXCLUDED.detail
+       RETURNING id`,
+      [
+        input.detector,
+        input.entityType,
+        input.entityId,
+        input.foundOn ?? new Date().toISOString().slice(0, 10),
+        input.score,
+        input.threshold,
+        input.detail,
+        input.caseId ?? null,
+      ],
+    );
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error('The detection was not planted.');
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** What a person said about a finding, read from the table rather than the screen. */
+export async function detectionVerdict(
+  detectionId: string,
+): Promise<{ verdict: string; source: string; note: string | null } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ verdict: string; source: string; note: string | null }>(
+      `SELECT verdict, source, note FROM detection_feedback WHERE detection_id = $1`,
+      [detectionId],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpDetections(entityId: string): Promise<void> {
+  const client = await connect();
+  try {
+    // `detection_feedback` cascades from the detection.
+    await client.query(`DELETE FROM trust_detections WHERE entity_id = $1`, [entityId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The version of a detector's parameters that is scoring, if any. */
+export async function activeDetectionModel(
+  key: string,
+): Promise<{ version: number; params: unknown } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ version: number; params_json: unknown }>(
+      `SELECT version, params_json FROM detection_models WHERE key = $1 AND active`,
+      [key],
+    );
+    const row = rows[0];
+    return row === undefined ? undefined : { version: row.version, params: row.params_json };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function detectionModelVersions(key: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM detection_models WHERE key = $1`,
+      [key],
+    );
+    return Number(rows[0]?.count ?? '0');
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpDetectionModels(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM detection_models WHERE key = $1`, [key]);
+  } finally {
+    await client.end();
+  }
+}
+
+/* ----------------------------------------------- recognitions (P85e) */
+
+/**
+ * A badge held by an account, with `granted_by` saying who decided.
+ *
+ * `null` is a rule engine's grant and a uuid is an operator's, and the
+ * difference is the whole of "an administrator outranks the engine" — so the
+ * fixture takes it rather than assuming.
+ */
+export async function plantBadge(input: {
+  readonly userId: string;
+  readonly badgeKey: string;
+  readonly reason: string;
+  readonly grantedBy?: string | null;
+  readonly revoked?: boolean;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    // `user_badges` cascades from `profiles`, which is created lazily on an
+    // account's first write — so a seeded account may not have one yet.
+    await client.query(
+      `INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+      [input.userId],
+    );
+    await client.query(
+      `INSERT INTO user_badges (user_id, badge_key, status, reason, granted_by, granted_at, revoked_at, revoked_by)
+       VALUES ($1, $2, $3, $4, $5, now(), $6, $7)
+       ON CONFLICT (user_id, badge_key) DO UPDATE
+         SET status = EXCLUDED.status, reason = EXCLUDED.reason, granted_by = EXCLUDED.granted_by,
+             revoked_at = EXCLUDED.revoked_at, revoked_by = EXCLUDED.revoked_by`,
+      [
+        input.userId,
+        input.badgeKey,
+        input.revoked === true ? 'revoked' : 'active',
+        input.reason,
+        input.grantedBy ?? null,
+        input.revoked === true ? new Date() : null,
+        input.revoked === true ? (input.grantedBy ?? null) : null,
+      ],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpBadges(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM user_badges WHERE user_id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}

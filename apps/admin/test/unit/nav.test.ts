@@ -180,9 +180,45 @@ describe('the §40 catalogue', () => {
       '/content/talk': 'TASK-088',
       '/content/comments': 'TASK-050',
       '/subscriptions/lifetime-plans': 'TASK-092',
-      '/trust-safety/spam-fraud-deception': 'TASK-085',
+      /*
+       * `/trust-safety/spam-fraud-deception` left this map at P85e: the nine
+       * detectors exist and `/admin/trust/detections` answers six routes, so
+       * the node is built rather than promised.
+       */
       '/notifications/campaigns': 'TASK-088',
       '/system/experiments': 'TASK-105',
+    });
+  });
+
+  it('names every built child of a section that is not itself built', () => {
+    /*
+     * The mirror of the assertion above: a child whose *feature* shipped ahead
+     * of its section's console. Written at P85e for Restaurants ▸ Surveys, and
+     * the first thing it established is that this is **not** unusual — Money
+     * has five and Enterprise & Networks one, because a section is a document's
+     * grouping and a prompt's scope is a feature.
+     *
+     * It is worth pinning for the reason its sibling above is: a child with a
+     * `task:` its six neighbours lack looks like an oversight to whoever reads
+     * `nav.ts` next, and "tidying" it would unbuild a finished console. The
+     * list only ever grows by somebody deciding it should.
+     */
+    const builtOrphans = NAV_SECTIONS.filter((section) => !section.built).flatMap((section) =>
+      section.children.filter((child) => child.built).map((child) => [child.path, child.task]),
+    );
+
+    expect(Object.fromEntries(builtOrphans)).toEqual({
+      // P76, P77 · Money's section is TASK-095's; these five shipped with their
+      // features.
+      '/money/gifts': 'TASK-076',
+      '/money/cost-share-settlements': 'TASK-077',
+      '/money/refunds': 'TASK-077',
+      '/money/payouts': 'TASK-077',
+      '/money/disputes': 'TASK-077',
+      // P82b · sponsors, ahead of Enterprise & Networks (TASK-101).
+      '/enterprise-networks/sponsors': 'TASK-082',
+      // P85e · the survey's rules, ahead of Restaurants (TASK-095).
+      '/restaurants/surveys': 'TASK-085',
     });
   });
 

@@ -228,6 +228,65 @@ export class ProfileStore {
   }
 
   /**
+   * How many accounts hold each badge, and how many once did (P85e).
+   *
+   * Grouped in the database rather than counted per key, because §16 names ten
+   * recognitions and ten round trips to render one table is ten chances for the
+   * page to be slower than the question deserves. The catalogue's keys are
+   * filled in by the caller — a key nobody holds must still be a row, or the
+   * console would show a shorter list every time a badge fell out of use.
+   */
+  async badgeCounts(): Promise<{ badgeKey: string; status: string; count: number }[]> {
+    const rows = await this.repository(UserBadgeRow)
+      .createQueryBuilder('badge')
+      .select('badge.badge_key', 'badgeKey')
+      .addSelect('badge.status', 'status')
+      .addSelect('count(*)::int', 'count')
+      .groupBy('badge.badge_key')
+      .addGroupBy('badge.status')
+      .getRawMany<{ badgeKey: string; status: string; count: number }>();
+    return rows;
+  }
+
+  /**
+   * One page of the accounts holding a badge, newest grant first.
+   *
+   * `profiles` is joined here and nowhere else in this file, and it is a join
+   * inside the aggregate rather than across a module boundary: `user_badges`
+   * cascades from that row. `identity` is not consulted at all — an address and
+   * a number are its encrypted column pair, and a list of them is precisely what
+   * the blind index exists to make impossible.
+   */
+  async badgeHolders(
+    badgeKey: BadgeKey,
+    status: 'active' | 'revoked' | undefined,
+    page: { limit: number; offset: number },
+  ): Promise<{ rows: (UserBadgeRow & { displayName: string | null })[]; total: number }> {
+    const query = this.repository(UserBadgeRow)
+      .createQueryBuilder('badge')
+      .where('badge.badge_key = :badgeKey', { badgeKey });
+    if (status !== undefined) query.andWhere('badge.status = :status', { status });
+
+    const total = await query.getCount();
+    const rows = await query
+      .leftJoin(Profile, 'profile', 'profile.user_id = badge.user_id')
+      .addSelect('profile.display_name', 'displayName')
+      .orderBy('badge.granted_at', 'DESC')
+      .addOrderBy('badge.user_id', 'ASC')
+      .limit(page.limit)
+      .offset(page.offset)
+      .getRawAndEntities<{ displayName: string | null }>();
+
+    return {
+      rows: rows.entities.map((entity, index) => ({
+        ...entity,
+        displayName: rows.raw[index]?.displayName ?? null,
+      })),
+      total,
+    };
+  }
+
+  /**
    * One repository, from the caller's transaction when there is one.
    *
    * Every method takes an optional `EntityManager` so a badge grant and its

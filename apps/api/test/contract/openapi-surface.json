@@ -667,6 +667,41 @@
       }
     }
   },
+  "/api/v1/admin/badges": {
+    "get": {
+      "operationId": "AdminBadgeHoldersController_tally_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BadgeTallyResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/badges/{badgeKey}/holders": {
+    "get": {
+      "operationId": "AdminBadgeHoldersController_holders_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:badgeKey!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BadgeHolderPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/business-posts": {
     "get": {
       "operationId": "AdminBusinessPostsController_queue_v1",

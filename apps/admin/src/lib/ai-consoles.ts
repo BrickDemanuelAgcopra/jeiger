@@ -129,15 +129,32 @@ export const AI_CONSOLES = {
   /*
    * Review-Before-Send's two rows live on Dating ▸ Matching Rules (q446), so
    * what is left here is the moderation family — which no screen claimed.
-   * The detectors themselves are TASK-085's.
+   *
+   * P85e added the media detectors' four rows. They belong here and not on
+   * Profiles ▸ Media, which edits `media.*` — that screen is about what an
+   * upload *is* (sizes, variants, poster frames) and these are about what a
+   * model is asked and what its answer does, which is this screen's subject and
+   * already `moderation.thresholds`' home.
+   *
+   * The **text** detectors' rows are deliberately absent and are in
+   * {@link ELSEWHERE} instead: `trust.*` is edited under one prefix at Trust &
+   * Safety ▸ Rules, and claiming eight of that family here would leave the rest
+   * of it with two editors and no way to tell which one an operator should
+   * trust. `blur_thresholds` is a second key rather than a wider one for the
+   * reason ADR-099 gives: holding an item for a person and hiding it until
+   * somebody asks are separate judgements.
    */
   'safety-models': {
     keys: [
       'moderation.thresholds',
+      'moderation.blur_thresholds',
+      'moderation.media_prompt_key',
+      'moderation.media_timeout_ms',
+      'moderation.media_vision_image',
       'moderation.media_review_required',
       'moderation.prohibited_terms',
     ],
-    flags: ['review_before_send'],
+    flags: ['review_before_send', 'media_ai_moderation', 'trust_detectors'],
     grants: [],
   },
   /*
@@ -187,6 +204,24 @@ export const ELSEWHERE = {
   'qa.rag_grounding': '/content/q-a',
   'messaging.review_rules': '/dating/matching-rules',
   'messaging.review_prompt_key': '/dating/matching-rules',
+  /*
+   * P85e · the five text detectors and the Deception Detector. Trust & Safety ▸
+   * Rules edits the whole `trust.` family through a prefix, and a prefix cannot
+   * be half-owned: taking these eight would leave the other `trust.*` rows on a
+   * screen that no longer shows all of them, which is worse than the split.
+   *
+   * The *findings* they produce, and the per-detector false-positive rate that
+   * makes a threshold tunable at all, are at T&S ▸ Spam/Fraud/Deception — the
+   * console this page links to, and which itself edits nothing.
+   */
+  'trust.detector_thresholds': '/trust-safety/rules',
+  'trust.detector_flag_thresholds': '/trust-safety/rules',
+  'trust.detector_prompt_key': '/trust-safety/rules',
+  'trust.detector_timeout_ms': '/trust-safety/rules',
+  'trust.detector_max_chars': '/trust-safety/rules',
+  'trust.detector_reasons': '/trust-safety/rules',
+  'trust.deception_scan_cron': '/trust-safety/rules',
+  'trust.deception_lookback_days': '/trust-safety/rules',
 } as const satisfies Readonly<Record<string, string>>;
 
 /** Where a rule this section explains is actually edited. `RULE_EDITORS`' shape. */
@@ -221,7 +256,7 @@ export const CAPABILITY_BLURB: Readonly<Record<string, string>> = {
   chat: 'Every generated sentence on the platform: descriptions, summaries, highlights, guidance, banter.',
   embed: 'Vectors for semantic search. Read by the indexer, not by a person.',
   vision:
-    'Prompts sent with photographs. Photo feedback and Best Photo are its only callers today.',
+    'Prompts sent with photographs. Two callers: photo feedback on a person’s own pictures, and the media detectors on every upload.',
   transcribe: 'Speech to text. Voice search today; the receptionist (TASK-099) later.',
   speak: 'Text to speech. Nothing calls it yet.',
 };

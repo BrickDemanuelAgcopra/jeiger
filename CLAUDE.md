@@ -1180,6 +1180,31 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   survey's expiry answered `410` with `"code": "internal_error"`, because `CODE_BY_STATUS` maps eight
   statuses and never had `GONE` — so every expired invitation, gift code, pay link and Q&A window has
   told its client the platform broke, since P19 (q628).
+- **Consoles over features that ship switched off, and the refresh nobody had measured (`apps/admin`,
+  TASK-085e).** A **`PlannedPanel` naming a task is read as a promise, and nobody checks it** against
+  `Pending_Tasks.md`: two of P84d's three were wrong a prompt later, so a panel now names a task **or an open
+  question** (`PlannedPanel`'s `question`), because sending an operator to read a task that does not own a
+  feature is worse than naming nothing. A console over a feature whose deciding numbers ship **unset** must say
+  **"nothing is being asked"** rather than show an empty table — "the platform is quiet" and "no threshold
+  exists" have different remedies — and must render an unmeasured rate as **blank, never zero**, which is the
+  most misleading number such a screen can show. A screen that **reads several modules' rows and decides
+  nothing** draws none of the owning desk's verbs and links to it instead (asserted by sweeping the page for
+  them), and its **pure vocabulary** — labels, the readers that narrow a hand-edited query to "no filter", the
+  href a redirect lands on — goes in a non-`server-only` module so a test can hold it to the shipped catalogue
+  in **both** directions. A config **prefix cannot be half-owned**: rows edited under one (`trust.`, `review.`)
+  stay with that screen and are _explained_ elsewhere through `ELSEWHERE`, whose test reads the owning page and
+  asserts the prefix is really there. A console **built inside an unbuilt section** is the established pattern
+  (Money has five, Enterprise one), pinned by its own `nav.test.ts` assertion so nobody tidies it away. **A UI
+  read the API cannot answer is a narrow read on the owner** — `/admin/badges` and `…/:badgeKey/holders`
+  existed as a sentence in a controller header since P18 and as a `plannedIn` since P31 — and a list about
+  people answers **numbers and a display name**, never an address. And two things only a browser found.
+  **`revalidatePath` and `redirect` each do nothing alone** on a dynamic page whose action returns to the URL
+  it is already on: the first has no cache entry to expire, the second is a navigation the router serves from
+  its cached segment — so an action whose write the current page must show does **both** (P83d's rule,
+  sharpened; where the destination differs, the navigation alone suffices). And **a `.strict()` response schema
+  nobody parses with has already drifted**, for the fifth time: P85c's widened `GET /admin/reviews` had been
+  failing this console's parse since the day it shipped, rendering "could not be read" where the queue should
+  be, because a read that degrades to a notice never throws (q630).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

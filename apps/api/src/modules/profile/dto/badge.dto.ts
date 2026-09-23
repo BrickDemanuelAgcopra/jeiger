@@ -12,12 +12,15 @@ import {
   ADMIN_REASON_MAX_LENGTH,
   ADMIN_REASON_MIN_LENGTH,
   BADGE_KEYS,
+  BADGE_SOURCES,
   BADGE_STATUSES,
   type BadgeKey,
+  type BadgeSource,
   type BadgeStatus,
 } from '@jeiger/contracts';
-import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsString, IsUUID, Length } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 
 export class BadgeUserIdParamDto {
   @ApiProperty({ format: 'uuid' })
@@ -58,4 +61,85 @@ export class AdminUserBadgeResponse {
   @ApiProperty({ format: 'uuid', nullable: true }) grantedBy!: string | null;
   @ApiProperty({ format: 'uuid', nullable: true }) revokedBy!: string | null;
   @ApiProperty() reason!: string;
+}
+
+/* ------------------------------------------------- the holders list (P85e) */
+
+/**
+ * The badge whose holders to list.
+ *
+ * `@IsIn(BADGE_KEYS)` rather than a free string, so an uncatalogued key is a
+ * 400 naming the parameter rather than an empty page that reads as "nobody
+ * holds this" — the same mistake an empty moderation table makes.
+ */
+export class BadgeKeyParamDto {
+  @ApiProperty({ enum: BADGE_KEYS })
+  @IsIn(BADGE_KEYS)
+  badgeKey!: BadgeKey;
+}
+
+/**
+ * A query parameter arrives as a string; `@IsInt()` would refuse every one.
+ *
+ * Declared above the class that uses it, not below: a decorator runs when the
+ * class is defined, so a `const` underneath it is still in its temporal dead
+ * zone and the module throws on import.
+ */
+const toInt = ({ value }: { value: unknown }): unknown =>
+  value === undefined ? value : Number(value);
+
+export class BadgeHoldersQueryDto {
+  @ApiPropertyOptional({
+    enum: BADGE_STATUSES,
+    description: 'Omitted: everybody who has ever held it, revocations included.',
+  })
+  @IsOptional()
+  @IsIn(BADGE_STATUSES)
+  status?: BadgeStatus;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 50 })
+  @IsOptional()
+  @Transform(toInt)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0, default: 0 })
+  @IsOptional()
+  @Transform(toInt)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+export class BadgeTallyResponse {
+  @ApiProperty({ enum: BADGE_KEYS }) badgeKey!: BadgeKey;
+  @ApiProperty() label!: string;
+  @ApiProperty({
+    enum: BADGE_SOURCES,
+    description:
+      'Where the badge is expected to come from. `admin` is a hand grant; `earned` is a rule engine; `plan` follows a subscription; `verification` follows a review.',
+  })
+  awardedBy!: BadgeSource;
+  @ApiProperty({ description: 'Accounts holding it now.' }) active!: number;
+  @ApiProperty({ description: 'Accounts whose row is a revocation. The row is kept.' })
+  revoked!: number;
+}
+
+export class BadgeHolderResponse extends AdminUserBadgeResponse {
+  @ApiProperty({ format: 'uuid' }) userId!: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      '`profiles.display_name`. Null where the account has never written one — the console shows the id instead. No address and no number: those are `identity`’s encrypted pair and there is no way to browse them.',
+  })
+  displayName!: string | null;
+}
+
+export class BadgeHolderPageResponse {
+  @ApiProperty({ type: [BadgeHolderResponse] }) items!: BadgeHolderResponse[];
+  @ApiProperty() total!: number;
 }

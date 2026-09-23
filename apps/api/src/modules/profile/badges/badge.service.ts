@@ -9,13 +9,22 @@
  * what `record(..., manager)` here is: a grant that committed without its audit
  * row would be a badge nobody can explain.
  *
- * **Nothing is awarded automatically.** §16's Super Admin column asks for a
- * "Rule engine, thresholds, approve/revoke" and this is the second half only.
- * `BadgeDefinition.awardedBy` records where each badge is *expected* to come
- * from — `earned` for the recognitions (P22), `plan` for Meetup+ (P26),
- * `verification` for the two identity badges (P70) — so those prompts claim
- * their rows rather than inventing a second table. Until then an operator
- * grants them by hand, which is what the console is for.
+ * **This service awards nothing automatically, and three engines now do.**
+ * §16's Super Admin column asks for a "Rule engine, thresholds,
+ * approve/revoke"; this is the approve/revoke half. `BadgeDefinition.awardedBy`
+ * records where each badge is *expected* to come from, and the prompts that
+ * claimed those rows have landed: the organizer reputation pass (P50), the RPS
+ * standings job (P64) and the reviewer recognition pass (P85c) all write
+ * through `EARNED_BADGES`, Meetup+ follows a subscription (P26) and the two
+ * identity badges follow a review (P70).
+ *
+ * They coexist with this service on one rule: **an administrator's decision
+ * outranks an engine's**, enforced by every engine writing through a port that
+ * never sets `granted_by` or `revoked_by`. So a badge granted here stays
+ * granted and one revoked here stays revoked, whatever tonight's pass
+ * concludes — which is what `awardedBy` is for on the console (P85e): it tells
+ * an operator whether the remedy for a wrong badge is this form or a
+ * threshold.
  *
  * **A revocation keeps the row.** `status = 'revoked'` with a reason and a
  * timestamp, because "did this account ever hold Elite?" is the question an
@@ -27,9 +36,13 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  BADGES,
   badgeDefinition,
   type AdminUserBadge,
+  type BadgeHolderPage,
   type BadgeKey,
+  type BadgeStatus,
+  type BadgeTally,
   type UserBadge,
 } from '@jeiger/contracts';
 
@@ -71,6 +84,52 @@ export class BadgeService {
   async allFor(userId: string): Promise<AdminUserBadge[]> {
     const rows = await this.store.badges(userId);
     return rows.map((row) => toAdminBadge(row));
+  }
+
+  /**
+   * How many accounts hold each catalogued badge (P85e).
+   *
+   * Driven by `BADGES` rather than by the rows, so a badge nobody holds is a
+   * zero rather than a missing line: "how many people are Elite Black" has the
+   * answer `0` and not silence, and a recognition that has fallen out of use
+   * does not disappear from the console that manages it.
+   *
+   * An uncatalogued `badge_key` is dropped. The column is `text` and the
+   * service only ever writes a catalogued key, so a row with one is a database
+   * somebody has edited by hand — counting it under a label this build does not
+   * have would be inventing a recognition.
+   */
+  async tally(): Promise<BadgeTally[]> {
+    const counts = await this.store.badgeCounts();
+    const active = new Map<string, number>();
+    const revoked = new Map<string, number>();
+    for (const row of counts) {
+      (row.status === 'revoked' ? revoked : active).set(row.badgeKey, row.count);
+    }
+    return BADGES.map((entry) => ({
+      badgeKey: entry.key,
+      label: entry.label,
+      awardedBy: entry.awardedBy,
+      active: active.get(entry.key) ?? 0,
+      revoked: revoked.get(entry.key) ?? 0,
+    }));
+  }
+
+  /** One page of the accounts holding a badge, newest grant first (P85e). */
+  async holders(
+    badgeKey: BadgeKey,
+    status: BadgeStatus | undefined,
+    page: { limit: number; offset: number },
+  ): Promise<BadgeHolderPage> {
+    const { rows, total } = await this.store.badgeHolders(badgeKey, status, page);
+    return {
+      items: rows.map((row) => ({
+        ...toAdminBadge(row),
+        userId: row.userId,
+        displayName: row.displayName,
+      })),
+      total,
+    };
   }
 
   /** Grant, or restore a revoked badge. Idempotent on an already-held one. */

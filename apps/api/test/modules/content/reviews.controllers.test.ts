@@ -34,6 +34,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { AdminReviewSchema, ReviewSchema } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { Principal } from '../../../src/modules/identity/identity.types.js';
@@ -553,6 +554,107 @@ describe('translate()', () => {
     );
     const boom = new TypeError('nope');
     await expect(run(boom)).rejects.toBe(boom);
+  });
+});
+
+describe('what the queue actually answers, parsed with the shipped schema', () => {
+  /*
+   * P85e, found by building the first caller of this route.
+   *
+   * P85c widened `GET /admin/reviews` from `ReviewResponse` to
+   * `AdminReviewResponse` — the review plus its `recommendation` — and wrote no
+   * wire schema for the result. `apps/admin` parses this queue with
+   * `ReviewSchema`, which is `.strict()`, so **from the moment P85c shipped,
+   * every request to Content ▸ Reviews failed to parse** and the console
+   * rendered "could not be read" where the queue should be. Nothing caught it:
+   * the API's own tests assert fields, and a strict schema nobody parses with
+   * is a schema nobody finds out has drifted (P51, fifth sighting).
+   *
+   * These use real uuids rather than the file's `b1`/`r1` fixture, because the
+   * assertion is about **one** key and a fixture that also fails three id
+   * formats would pass this test for the wrong reason — which is what the first
+   * draft of it did.
+   */
+  const IDS = {
+    id: '11111111-1111-4111-8111-111111111111',
+    entityId: '22222222-2222-4222-8222-222222222222',
+    userId: '33333333-3333-4333-8333-333333333333',
+  };
+
+  /**
+   * The keys a strict parse refused, and nothing else.
+   *
+   * Zod 4 reports an unknown key as one `unrecognized_keys` issue with an
+   * **empty `path`** and the offending names in `keys` — so reading `path`
+   * here (the first draft) reported `['']` and said nothing about which field
+   * broke it.
+   */
+  const refusedKeys = (result: {
+    error?: { issues: readonly { code: string; keys?: readonly PropertyKey[] }[] };
+  }): string[] =>
+    (result.error?.issues ?? [])
+      .filter((issue) => issue.code === 'unrecognized_keys')
+      .flatMap((issue) => (issue.keys ?? []).map(String));
+
+  /**
+   * The keys a strict parse found **missing**.
+   *
+   * The opposite failure from {@link refusedKeys} and a different issue shape:
+   * an absent field is an ordinary path-carrying issue, not an
+   * `unrecognized_keys` one. Both are asserted below, because "the admin
+   * response has one field more" and "the consumer response has one field
+   * fewer" are the two halves of the same claim.
+   */
+  const missingKeys = (result: {
+    error?: { issues: readonly { code: string; path: readonly PropertyKey[] }[] };
+  }): string[] =>
+    (result.error?.issues ?? [])
+      .filter((issue) => issue.code !== 'unrecognized_keys')
+      .map((issue) => issue.path.map(String).join('.'));
+
+  it('sends a row that AdminReviewSchema accepts', async () => {
+    const { controller } = adminHarness({
+      store: { listByStatus: async () => [reviewRow(IDS)] },
+    });
+
+    const page = await controller.list({} as never);
+
+    const parsed = AdminReviewSchema.safeParse(page.items[0]);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+  });
+
+  it('sends a row the consumer ReviewSchema refuses, and refuses it over exactly one key', async () => {
+    const { controller } = adminHarness({
+      store: { listByStatus: async () => [reviewRow(IDS)] },
+    });
+
+    const page = await controller.list({} as never);
+
+    // The finding kind and the confidence that turned a review down are
+    // admin-only: a score beside somebody's name is an accusation, and
+    // `.strict()` is what keeps it off the consumer response. Asserting *which*
+    // key is refused is what stops this passing because of an unrelated break.
+    const refused = ReviewSchema.safeParse(page.items[0]);
+    expect(refused.success).toBe(false);
+    expect(refusedKeys(refused)).toEqual(['recommendation']);
+    expect(page.items[0]).toHaveProperty('recommendation');
+  });
+
+  it('sends the consumer shape from the public read, which AdminReviewSchema then refuses', async () => {
+    const controller = new ReviewsController(
+      { list: async () => ({ items: [view({ review: reviewRow(IDS) })], total: 1 }) } as never,
+      dayReviewStub(),
+    );
+
+    const page = await controller.list(ENTITY, {} as never, {} as never);
+
+    const accepted = ReviewSchema.safeParse(page.items[0]);
+    expect(accepted.success, JSON.stringify(accepted.error?.issues)).toBe(true);
+    // The mirror: a reader who parsed the public route with the admin schema
+    // would be asking for a field the consumer response must never carry.
+    const refused = AdminReviewSchema.safeParse(page.items[0]);
+    expect(refused.success).toBe(false);
+    expect(missingKeys(refused)).toEqual(['recommendation']);
   });
 });
 

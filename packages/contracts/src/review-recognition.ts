@@ -540,3 +540,27 @@ export const ReviewRecommendationSchema = z
   })
   .strict();
 export type ReviewRecommendation = z.infer<typeof ReviewRecommendationSchema>;
+
+/**
+ * A review as the **moderation queue** reads it (P85e).
+ *
+ * P85c added `recommendation` to `GET /admin/reviews` and to the two admin
+ * decision routes, and wrote no wire schema for the result. `apps/admin` parses
+ * that queue with `ReviewSchema`, which is `.strict()` — so from the moment
+ * P85c shipped, every request to Content ▸ Reviews failed to parse and the
+ * screen rendered "could not be read" instead of the queue.
+ *
+ * That is P51's rule for the fifth time, and the pattern is now unmistakable:
+ * **a `.strict()` schema that nothing parses with has already drifted**, and
+ * the only thing that finds it is being its first reader. The remedy is the
+ * same one P85c applied to `updatedAt` — one definition, here, rather than a
+ * shape restated in whichever app happens to read it next.
+ *
+ * The recommendation is admin-only on purpose: the finding kind and the
+ * confidence that turned a review down never ride the consumer response,
+ * because a score beside somebody's name is an accusation.
+ */
+export const AdminReviewSchema = ReviewSchema.extend({
+  recommendation: ReviewRecommendationSchema,
+}).strict();
+export type AdminReview = z.infer<typeof AdminReviewSchema>;

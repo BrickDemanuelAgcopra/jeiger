@@ -94,6 +94,7 @@ export default async function ReviewsPage({
                   key={review.id}
                   review={review}
                   canModerate={canModerate}
+                  status={status}
                   csrfField={<CsrfField />}
                 />
               ))}

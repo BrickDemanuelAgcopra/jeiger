@@ -78,6 +78,15 @@ const PAGES = [
   '/dating/travel-snooze-incognito',
   '/dating/share-date',
   '/trust-safety/verification',
+  /*
+   * P85e · the detection console is the new screen most likely to need a
+   * directive the policy does not grant: per-row client forms and a JSON
+   * textarea. The other two are read-mostly and are here because a page
+   * nobody swept is a page whose first violation ships.
+   */
+  '/trust-safety/spam-fraud-deception',
+  '/restaurants/surveys',
+  '/users/elite-recognitions',
 ];
 
 let admin: StaffAccount | undefined;

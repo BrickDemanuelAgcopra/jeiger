@@ -72,6 +72,16 @@ export interface UserCohort {
   readonly plannedIn: string;
 }
 
+/*
+ * Six, not seven. **Elite/Recognitions has its own page** since P85e: it was
+ * the one cohort whose `plannedIn` named a task that has now landed, and
+ * `/admin/badges` answers the query the rest still lack. Next resolves a static
+ * segment before a dynamic one, so `users/elite-recognitions/page.tsx` takes
+ * that slug and this table is exactly the cohorts that are still sentences.
+ *
+ * Leaving the row here would have left a sentence nothing can reach, which is
+ * the quieter half of the same mistake as a nav node claiming to be built.
+ */
 export const USER_COHORTS: readonly UserCohort[] = [
   {
     slug: 'consumers',
@@ -97,13 +107,6 @@ export const USER_COHORTS: readonly UserCohort[] = [
     label: 'Plus/Premium',
     criterion: 'Accounts with an active paid subscription — feature map §29, `subscriptions`.',
     plannedIn: 'TASK-089',
-  },
-  {
-    slug: 'elite-recognitions',
-    label: 'Elite/Recognitions',
-    criterion:
-      'Accounts holding a recognition badge — feature map §30, the `badges` module (`REV-3`).',
-    plannedIn: 'TASK-085',
   },
   {
     slug: 'verification',

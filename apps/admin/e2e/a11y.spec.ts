@@ -103,6 +103,11 @@ const PAGES = [
   // has yet to build, which is why it is here rather than beside a sibling.
   ['/content/business-posts', 'the business post queue'],
   ['/enterprise-networks/sponsors', 'the sponsor approval queue'],
+  // P85e: the survey rules (a definition list, a table, the config editor)
+  // and the recognitions list (two tables, one of them keyed on a query).
+  ['/restaurants/surveys', 'the guest-survey rules'],
+  ['/users/elite-recognitions', 'the recognitions catalogue'],
+  ['/users/elite-recognitions?badge=elite_gold', 'the holders of one recognition'],
   ['/subscriptions', 'subscriptions'],
   ['/subscriptions/plans', 'the plan builder'],
   ['/subscriptions/entitlements', 'the entitlement matrix'],
@@ -116,6 +121,13 @@ const PAGES = [
   ['/trust-safety/appeals', 'appeals'],
   ['/trust-safety/rules', 'the trust rules'],
   ['/trust-safety/history', 'the moderation history'],
+  /*
+   * P85e: the detection console. Two tables, a filter nav of links, and —
+   * for an operator holding `permission.case.manage` — per-row button pairs
+   * and a JSON textarea with its own label and error region.
+   */
+  ['/trust-safety/spam-fraud-deception', 'the automated detections'],
+  ['/trust-safety/spam-fraud-deception?detector=deception&filed=false', 'the filtered detections'],
   // P74: the person-verification queue (tabs, a table of badges, a rules panel).
   ['/trust-safety/verification', 'the person-verification queue'],
   ['/trust-safety/verification?queue=underage', 'the under-age escalations'],
@@ -205,6 +217,33 @@ test.afterAll(async () => {
   await cleanUpAccounts(PREFIX);
 });
 
+/*
+ * Both sweeps below walk {@link PAGES}, so their budget is **derived from its
+ * length** rather than written as a number.
+ *
+ * P85e added five screens and both tests began timing out in `page.goto` — at
+ * ninety-five pages the `h1` sweep fitted inside Playwright's thirty-second
+ * default and at a hundred it did not, which reads as "the console hangs"
+ * rather than as "the list got longer". A constant here is a tripwire for
+ * whoever adds the next page, and they will be debugging the wrong thing.
+ *
+ * The per-page figures are deliberately generous: this runs against a
+ * standalone build talking to a live API, and a slow answer should fail the
+ * assertion it is about rather than the sweep it is inside.
+ */
+const AXE_MS_PER_PAGE = 4_000;
+const NAVIGATION_MS_PER_PAGE = 1_500;
+
+/** A navigation plus a full axe analysis, per page. */
+function axeBudget(): number {
+  return Math.max(180_000, PAGES.length * AXE_MS_PER_PAGE);
+}
+
+/** A navigation and one assertion, per page. */
+function navigationBudget(): number {
+  return Math.max(60_000, PAGES.length * NAVIGATION_MS_PER_PAGE);
+}
+
 test.describe('signed out', () => {
   test('the sign-in page has no axe violations', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'networkidle' });
@@ -224,8 +263,7 @@ test.describe('signed in', () => {
   });
 
   test('every console screen has no axe violations', async ({ page }) => {
-    // Fifteen navigations, each followed by a full axe analysis.
-    test.setTimeout(180_000);
+    test.setTimeout(axeBudget());
     await useSession(page, session);
 
     for (const [route, name] of PAGES) {
@@ -243,6 +281,7 @@ test.describe('signed in', () => {
   test('every screen has exactly one h1', async ({ page }) => {
     // axe cannot check this: several `<h1>`s is valid HTML and a broken
     // document outline, which is how a screen-reader user loses their place.
+    test.setTimeout(navigationBudget());
     await useSession(page, session);
 
     for (const [route, name] of PAGES) {

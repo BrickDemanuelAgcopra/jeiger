@@ -28,7 +28,11 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import type { Route } from 'next';
+import { redirect } from 'next/navigation';
 import {
+  ADMIN_REASON_MAX_LENGTH,
+  ADMIN_REASON_MIN_LENGTH,
   CollectionEditorialSlotCreateSchema,
   MediaDecisionSchema,
   ReviewStatusSchema,
@@ -89,6 +93,83 @@ export async function moderateReviewAction(
   } catch (error) {
     return apiFailure(error, 'That review could not be moderated.');
   }
+}
+
+/* ------------------------------------------------- recommendation (P85e) */
+
+/**
+ * Recommend a review, or stop recommending it (`REV-2`).
+ *
+ * ## This is not enforcement, and the difference is the whole feature
+ *
+ * A review that stops being recommended stays **published, readable and
+ * counted**. What moves is `recommended_count` and whether it can be Review of
+ * the Day. `moderateReviewAction` above takes somebody's words down; this one
+ * says the platform is not vouching for them. Two verbs on one row, and a
+ * console that ran them together would make every de-recommendation look like a
+ * removal to whoever reads the audit log later.
+ *
+ * ## A person's decision outranks the machine's, permanently
+ *
+ * `review.recommendation_thresholds` lets a detector's confidence set this
+ * column — but both the nightly pass and the scan write
+ * `WHERE recommendation_decided_by IS NULL`, so the moment an operator submits
+ * this form the row is theirs and no engine touches it again. That is the same
+ * rule `EARNED_BADGES` states for badges and P70 states for verification, and
+ * it is why the reason is required at `AdminReasonSchema`'s ten characters:
+ * the row it writes is what an author is owed if they ask why.
+ *
+ * ## It revalidates **and** redirects, because neither alone refreshes the row
+ *
+ * `revalidatePath` alone does nothing on a dynamic page (P83d) and a redirect
+ * alone does nothing when the destination is the page you are already on — the
+ * router serves its cached segment. The whole point of this decision is that
+ * the row should now read differently, so it does both. `detections.actions.ts`
+ * has the finding and the run that produced it.
+ *
+ * The destination is rebuilt from `REVIEW_STATUSES` and never from a path the
+ * form supplied.
+ */
+export async function setRecommendationAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const guard = await authorise(form, 'permission.review.moderate');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('reviewId') ?? '');
+  if (id.length === 0) return failure('That review could not be identified.');
+
+  const parsed = z
+    .object({
+      recommended: z.enum(['true', 'false']).transform((value) => value === 'true'),
+      reason: z.string().trim().min(ADMIN_REASON_MIN_LENGTH).max(ADMIN_REASON_MAX_LENGTH),
+    })
+    .safeParse({ recommended: form.get('recommended'), reason: text(form, 'reason') });
+  if (!parsed.success) {
+    return fromZod(
+      parsed.error,
+      'Say why, in at least ten characters — this is what an author is owed.',
+    );
+  }
+
+  try {
+    await apiFetch({
+      method: 'POST',
+      path: `/admin/reviews/${encodeURIComponent(id)}/recommendation`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error, 'That decision could not be recorded.');
+  }
+
+  revalidatePath('/content/reviews');
+  const status = ReviewStatusSchema.safeParse(form.get('status'));
+  redirect(
+    (status.success ? `/content/reviews?status=${status.data}` : '/content/reviews') as Route,
+  );
 }
 
 /* ------------------------------------------------------------------ media */

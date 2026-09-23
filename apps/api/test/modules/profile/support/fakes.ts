@@ -331,6 +331,44 @@ export class FakeProfileStore {
     });
     return true;
   }
+
+  /* --------------------------------------------- the holders list (P85e) */
+
+  async badgeCounts(): Promise<{ badgeKey: string; status: string; count: number }[]> {
+    const counts = new Map<string, number>();
+    for (const forUser of this.userBadges.values()) {
+      for (const row of forUser.values()) {
+        const key = `${String(row['badgeKey'])}\u0000${String(row['status'])}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+    return [...counts].map(([key, count]) => {
+      const [badgeKey, status] = key.split('\u0000');
+      return { badgeKey: badgeKey ?? '', status: status ?? '', count };
+    });
+  }
+
+  async badgeHolders(
+    badgeKey: string,
+    status: string | undefined,
+    page: { limit: number; offset: number },
+  ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+    const matching = [...this.userBadges.entries()]
+      .flatMap(([userId, forUser]): Record<string, unknown>[] => {
+        const row = forUser.get(badgeKey);
+        return row === undefined
+          ? []
+          : [{ ...row, userId, displayName: this.profiles.get(userId)?.['displayName'] ?? null }];
+      })
+      .filter((row) => status === undefined || row['status'] === status)
+      // Newest grant first, as the store's ORDER BY does.
+      .toSorted((a, b) => Number(b['grantedAt'] as Date) - Number(a['grantedAt'] as Date));
+
+    return {
+      rows: matching.slice(page.offset, page.offset + page.limit),
+      total: matching.length,
+    };
+  }
 }
 
 /** A `DataSource` whose `transaction` just runs the work. Enough for the audit. */

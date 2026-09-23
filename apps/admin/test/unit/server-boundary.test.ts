@@ -190,6 +190,14 @@ describe("'use server' modules", () => {
         'actions/consumables.actions.ts',
         'actions/content.actions.ts',
         'actions/dating.actions.ts',
+        /*
+         * P85e · T&S ▸ Spam/Fraud/Deception's two writes. Kept apart from
+         * `trust.actions.ts` on purpose: everything in that file takes an
+         * action against somebody, and nothing in this one can — which is the
+         * claim `detectors-never-enforce.test.ts` makes on the API side, held
+         * here by the file boundary.
+         */
+        'actions/detections.actions.ts',
         'actions/feed.actions.ts',
         'actions/flags.actions.ts',
         // P64 · the Games console's one write, the leaderboard rebuild.

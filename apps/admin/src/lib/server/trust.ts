@@ -25,14 +25,20 @@ import 'server-only';
 import {
   CaseQueueSchema,
   CaseSchema,
+  DetectionModelSchema,
   ENFORCEMENT_ACTIONS,
+  TrustDetectionSchema,
+  TrustDetectorSchema,
   type CaseQueue,
   type CaseStatus,
+  type DetectionVerdict,
   type EnforcementAction,
   type ReportState,
+  type TrustDetector,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
+import { DETECTION_PAGE_SIZE, DETECTION_WINDOW_DAYS } from '@/lib/detections-console';
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
 /**
@@ -177,6 +183,119 @@ export async function restrictionsFor(userId: string): Promise<ReadResult<Restri
 
 /** The thirteen actions, for a screen that explains the ladder. */
 export { ENFORCEMENT_ACTIONS };
+
+/* ------------------------------------------------- automated detection (P85e) */
+
+/*
+ * `/admin/trust/detections` — feature map §31 row 4's "Model config,
+ * thresholds, feedback dashboards, ML admin", and §40's T&S ▸
+ * Spam/Fraud/Deception.
+ *
+ * Parsed with the contracts schemas rather than cast. `TrustDetectionSchema`
+ * and `DetectionModelSchema` are `.strict()` and, until this module, nothing
+ * had ever parsed with either — which is the state P51 named and P85c found
+ * again in `ReviewSchema`: a strict schema nobody parses with has already
+ * drifted, and the only way to find out is to be its first reader.
+ *
+ * The console **reads and measures and cannot act**. There is no case decision
+ * here and no enforcement: a detection is a case waiting to be opened, and
+ * opening it is the Moderation Queue's, behind that desk's own permission. The
+ * two writes this module's actions perform are saying a detector was wrong, and
+ * versioning the weights it scores with.
+ */
+
+const DetectorTallySchema = z
+  .object({
+    detector: TrustDetectorSchema,
+    detections: z.number(),
+    filed: z.number(),
+    falsePositives: z.number(),
+    truePositives: z.number(),
+    /**
+     * `null` where nobody has judged a finding.
+     *
+     * Kept nullable all the way to the screen rather than coerced to `0`,
+     * because the two say opposite things: `0` is "this detector has never been
+     * wrong" and `null` is "nobody has checked". An unmeasured detector
+     * reporting a reassuring zero is the failure the API's own comment names.
+     */
+    falsePositiveRate: z.number().nullable(),
+  })
+  .strict();
+
+export type DetectorTally = z.infer<typeof DetectorTallySchema>;
+
+const DetectorDashboardSchema = z
+  .object({
+    detectors: z.array(DetectorTallySchema),
+    days: z.number(),
+    /** The live `trust.detector_thresholds`, so counts sit beside their numbers. */
+    thresholds: z.record(z.string(), z.number()),
+    flagThresholds: z.record(z.string(), z.number()),
+  })
+  .strict();
+
+export type DetectorDashboard = z.infer<typeof DetectorDashboardSchema>;
+
+export async function detectorDashboard(
+  days: number = DETECTION_WINDOW_DAYS,
+): Promise<ReadResult<DetectorDashboard>> {
+  return parsed(
+    await readApi<unknown>(`/admin/trust/detections/dashboard${queryString({ days })}`),
+    DetectorDashboardSchema,
+  );
+}
+
+export interface DetectionListQuery {
+  readonly detector?: TrustDetector | undefined;
+  readonly filed?: boolean | undefined;
+  readonly verdict?: DetectionVerdict | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+const DetectionPageSchema = z
+  .object({ items: z.array(TrustDetectionSchema), total: z.number() })
+  .strict();
+
+export type DetectionPage = z.infer<typeof DetectionPageSchema>;
+
+export async function listDetections(
+  query: DetectionListQuery = {},
+): Promise<ReadResult<DetectionPage>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/trust/detections${queryString({
+        detector: query.detector,
+        filed: query.filed === undefined ? undefined : String(query.filed),
+        verdict: query.verdict,
+        limit: query.limit ?? DETECTION_PAGE_SIZE,
+        offset: query.offset ?? 0,
+      })}`,
+    ),
+    DetectionPageSchema,
+  );
+}
+
+const DetectionModelHistorySchema = z
+  .object({
+    key: z.string(),
+    versions: z.array(DetectionModelSchema),
+    /** The parameters in force while no version is active — the catalogued default. */
+    catalogued: z.unknown(),
+  })
+  .strict();
+
+export type DetectionModelHistory = z.infer<typeof DetectionModelHistorySchema>;
+
+export async function detectionModelHistory(
+  key: string,
+): Promise<ReadResult<DetectionModelHistory>> {
+  return parsed(
+    await readApi<unknown>(`/admin/trust/detections/models/${encodeURIComponent(key)}`),
+    DetectionModelHistorySchema,
+  );
+}
 
 function parsed<T>(result: ReadResult<unknown>, schema: z.ZodType<T>): ReadResult<T> {
   if (!result.ok) return result;

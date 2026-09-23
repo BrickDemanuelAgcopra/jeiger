@@ -25,13 +25,13 @@ import 'server-only';
  */
 
 import {
+  AdminReviewSchema,
   MediaViewSchema,
-  ReviewSchema,
   CollectionEditorialSlotSchema,
+  type AdminReview,
   type CollectionEditorialSlot,
   type MediaStatus,
   type MediaView,
-  type Review,
   type ReviewEntityType,
   type ReviewStatus,
   type VisibleAggregate,
@@ -40,7 +40,7 @@ import { z } from 'zod';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
-export type { CollectionEditorialSlot, MediaView, Review };
+export type { AdminReview, CollectionEditorialSlot, MediaView };
 
 /* ---------------------------------------------------------------- reviews */
 
@@ -67,9 +67,23 @@ export const REVIEW_PAGE_SIZE = 50;
  * count over `reviews` for every render of a moderation page would be a
  * sequential scan for a number nobody acts on.
  */
+/*
+ * `AdminReviewSchema`, not `ReviewSchema` (P85e).
+ *
+ * P85c widened this route to carry each row's `recommendation` — the finding
+ * kind, the confidence and who decided — and `ReviewSchema` is `.strict()`, so
+ * this parse refused **every** response from the day that shipped and Content ▸
+ * Reviews rendered "could not be read" where the queue should be. Nothing
+ * caught it, because a strict schema nobody parses with is a schema nobody
+ * discovers has drifted (P51, fifth sighting), and because a read that degrades
+ * to a notice never throws.
+ *
+ * The schema itself now lives in `@jeiger/contracts` rather than being restated
+ * here, so the next app to read this queue reads the same definition.
+ */
 export async function listReviews(
   query: ReviewQuery = {},
-): Promise<ReadResult<{ items: Review[]; total: number }>> {
+): Promise<ReadResult<{ items: AdminReview[]; total: number }>> {
   return parsed(
     await readApi<unknown>(
       `/admin/reviews${queryString({
@@ -79,7 +93,7 @@ export async function listReviews(
         offset: query.offset ?? 0,
       })}`,
     ),
-    z.object({ items: z.array(ReviewSchema), total: z.number() }),
+    z.object({ items: z.array(AdminReviewSchema), total: z.number() }),
   );
 }
 

@@ -1,12 +1,25 @@
 /**
- * AI ▸ Vision (`AI-1`, feature map §22, §33, §40 · P84d).
+ * AI ▸ Vision (`AI-1`, feature map §22, §33, §40 · P84d, P85e).
  *
  * P55's rule says a child whose feature is a later task names that task rather
- * than rendering an empty table. This child is **half** built, so it does both:
- * P84c gave `AiEnginePort` a `vision()` and photo feedback is its one caller,
- * which means there is a real capability to report and a real ceiling to show;
- * Menu Vision, photo recognition and the response-quality badges are TASK-085's
- * and are named rather than drawn.
+ * than rendering an empty table. This child is **half** built, so it does both.
+ *
+ * ## What P85e changed here, and why it is mostly a correction
+ *
+ * P84d wrote that "Menu Vision, photo recognition and the response-quality
+ * badges are TASK-085's". Two thirds of that was wrong, and the kind of wrong a
+ * console is uniquely good at hiding: a panel naming a task is read by an
+ * operator as a promise, and nobody checks a promise against `Pending_Tasks.md`.
+ *
+ * - **Menu Vision is TASK-098's.** Its flag and its feature key have been
+ *   catalogued and seeded off since P08, and `MEDIA_DETECTORS` deliberately
+ *   does not list it — this pipeline makes no decision about a menu photograph.
+ * - **Photo recognition arrived**, as P85a's media detectors: nudity, weapon,
+ *   QR code, celebrity and the dish labels, one `vision()` call per item. So
+ *   that panel is no longer a promise; it is a second caller, and it is drawn.
+ * - **Response-quality badges belong to nobody.** `ServiceMetrics.qualityScore`
+ *   is `null` and no document says what would set it, so the panel names PRD
+ *   §12 q526 rather than a task that does not own it.
  *
  * ## The two rules a reviewer should not have to go and find
  *
@@ -51,7 +64,7 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
     <>
       <PageHeader
         title="Vision"
-        description="Prompts sent with photographs. One caller today — profile photo feedback — and the vendor rules every later one will inherit."
+        description="Prompts sent with photographs. Two callers: a person asking about their own pictures, and the detectors that look at everybody's."
       />
 
       <CapabilityPanel status={status} only={['vision']} />
@@ -77,38 +90,56 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
             <strong>Nothing about an image is scrubbed.</strong>{' '}
             <span className="font-mono">scrubPii</span> reads text, so the guardrails that redact a
             phone number out of a prompt do nothing at all to a photograph of one. What a model is
-            shown is the caller&rsquo;s decision, and the only caller today sends the owner&rsquo;s
-            own photographs back to them.
+            shown is wholly the caller&rsquo;s decision &mdash; which mattered little while the one
+            caller sent a person their own pictures, and matters a great deal now that the detectors
+            send everybody&rsquo;s.
           </li>
         </ul>
       </Panel>
 
       <Panel
-        title="The one caller"
-        description="Profile photo feedback and Best Photo, behind photo.insights."
+        title="The two callers"
+        description="One sends a person their own photographs back. The other sends everybody's."
       >
-        <p className="text-sm text-foreground-muted">
-          Configured at{' '}
-          <EditorLink href="/ai/profile-photo-guidance">AI ▸ Profile/Photo Guidance</EditorLink>,
-          where its prompt, its timeout and its own image ceiling live. It is a person asking about
-          their own photographs, which is what makes sending them defensible at all.
-        </p>
+        <ul className="space-y-3 text-sm text-foreground-muted">
+          <li>
+            <strong className="text-foreground">Profile photo feedback and Best Photo</strong>,
+            behind <Key>photo.insights</Key>, configured at{' '}
+            <EditorLink href="/ai/profile-photo-guidance">AI ▸ Profile/Photo Guidance</EditorLink>.
+            A person asking about their own photographs, which is what makes sending them defensible
+            at all.
+          </li>
+          <li>
+            <strong className="text-foreground">The media detectors</strong> — the Private Detector,
+            weapon, QR code and celebrity recognition, plus the dish labels — one call per uploaded
+            item, configured at <EditorLink href="/ai/safety-models">AI ▸ Safety Models</EditorLink>
+            . This one is different in kind: the pictures are <em>everybody&rsquo;s uploads</em>,
+            including photographs of people who have no JEIGER account and have agreed to nothing,
+            which is why it ships behind four independent switches rather than one.
+          </li>
+        </ul>
       </Panel>
 
-      <PlannedPanel title="Menu Vision" task="TASK-085">
+      <PlannedPanel title="Menu Vision" task="TASK-098">
         Importing a restaurant menu from a photograph. <Key>menu_vision</Key> is catalogued and
         seeded off, and §29 sells the cell below, so the capability can be priced and staged before
-        the feature exists — but nothing reads either yet.
+        the feature exists — but nothing reads either yet, and it is deliberately not one of the
+        media detectors: this pipeline makes no decision about a menu photograph.
       </PlannedPanel>
 
-      <PlannedPanel
-        title="Photo recognition, moderation and response-quality badges"
-        task="TASK-085"
-      >
-        The media detectors — Private Detector, the deception checks and the review-quality scorer —
-        are TASK-085&rsquo;s, and will be the second caller of{' '}
-        <span className="font-mono">vision()</span>. Their thresholds will appear at{' '}
-        <EditorLink href="/ai/safety-models">AI ▸ Safety Models</EditorLink> rather than here.
+      <PlannedPanel title="Response-quality badges" question="PRD §12 q526">
+        A score for how well a business answers the people who write to it.{' '}
+        <span className="font-mono">ServiceMetrics.qualityScore</span> is{' '}
+        <span className="font-mono">null</span> and no document says what would set it — not which
+        signals, not the scale, not what a badge would say. There is no task here to name, and
+        naming the nearest plausible one would send an operator to read a task that does not own it.
+      </PlannedPanel>
+
+      <PlannedPanel title="Photo recognition for a Request-a-Quote project" question="PRD §12 q526">
+        Feature map §21&rsquo;s &ldquo;AI photo recognition&rdquo; would read the photographs on a
+        project and suggest a category. It is a different question from moderation — what is in this
+        picture, rather than may it be shown — and a project&rsquo;s photographs are read by no
+        model today.
       </PlannedPanel>
 
       <AiConsoleRules
@@ -118,8 +149,11 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
         canEdit={can(session, 'permission.config.edit')}
         grantNote={
           <p className="text-sm text-foreground-muted">
-            Sold and unread. <Key>photo.insights</Key>, the capability that <em>is</em> read, is
-            priced on AI ▸ Profile/Photo Guidance.
+            Sold and unread — <Key>menu_vision</Key> gates TASK-098&rsquo;s import and nothing reads
+            it yet. <Key>photo.insights</Key>, the capability that <em>is</em> read, is priced on AI
+            ▸ Profile/Photo Guidance; the media detectors are priced by nobody, because §29 sells no
+            tier of moderation and a feature key invented for it would refuse every account at{' '}
+            <span className="font-mono">can()</span>&rsquo;s plan step.
           </p>
         }
       />

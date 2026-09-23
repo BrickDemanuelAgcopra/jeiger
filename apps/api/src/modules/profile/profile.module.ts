@@ -55,6 +55,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ProfileAgeGuard } from './age/profile-age.guard.js';
 import { ProfileAgeService } from './age/profile-age.service.js';
+import { AdminBadgeHoldersController } from './badges/admin-badge-holders.controller.js';
 import { AdminBadgesController } from './badges/admin-badges.controller.js';
 import { BadgeService } from './badges/badge.service.js';
 import { EARNED_BADGES } from './badges/earned-badges.port.js';
@@ -130,6 +131,7 @@ import { TravelService } from './travel/travel.service.js';
     ProfileFieldsController,
     AdminProfileFieldsController,
     AdminBadgesController,
+    AdminBadgeHoldersController,
   ],
   providers: [
     ProfileStore,

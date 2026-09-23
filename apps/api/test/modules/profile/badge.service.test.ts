@@ -13,6 +13,12 @@
  *    no operator id, and no revoked badges.
  */
 
+import {
+  BADGE_KEYS,
+  BadgeHolderPageSchema,
+  BadgeTallySchema,
+  badgeDefinition,
+} from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -23,6 +29,7 @@ import { ProfileEvents } from '../../../src/modules/profile/profile.events.js';
 import { PROFILE_AUDIT_ACTIONS } from '../../../src/modules/profile/profile.constants.js';
 import {
   ADMIN,
+  OTHER,
   FakeAudit,
   FakeEventBus,
   FakeProfileStore,
@@ -182,5 +189,138 @@ describe('what a profile shows', () => {
     const all = await badges.allFor(USER);
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({ status: 'revoked', reason: OTHER_REASON, revokedBy: ADMIN });
+  });
+});
+
+/* ------------------------------------------------ the holders list (P85e) */
+
+describe('the tally §40’s Users ▸ Elite/Recognitions reads', () => {
+  it('has a row for every catalogued badge, including the ones nobody holds', async () => {
+    /*
+     * Driven by the catalogue rather than by the rows, and that is the whole
+     * point: "how many people are Elite Black" must answer `0` rather than go
+     * missing, and a recognition that has fallen out of use must not vanish
+     * from the console that manages it.
+     */
+    const { badges } = build();
+    const tally = await badges.tally();
+
+    expect(tally.map((entry) => entry.badgeKey).toSorted()).toEqual([...BADGE_KEYS].toSorted());
+    expect(tally.every((entry) => entry.active === 0 && entry.revoked === 0)).toBe(true);
+  });
+
+  it('counts held and revoked separately, because a revocation keeps its row', async () => {
+    const { badges } = build();
+    await badges.grant(USER, 'elite_gold', REASON, ADMIN);
+    await badges.grant(OTHER, 'elite_gold', REASON, ADMIN);
+    await badges.revoke(OTHER, 'elite_gold', OTHER_REASON, ADMIN);
+
+    const elite = (await badges.tally()).find((entry) => entry.badgeKey === 'elite_gold');
+
+    // One count would quietly include somebody the platform took the badge
+    // away from, which is the opposite of what the number is asked for.
+    expect(elite).toMatchObject({ active: 1, revoked: 1, label: 'Elite', awardedBy: 'earned' });
+  });
+
+  it('carries the catalogue’s own label and source, never the row’s', async () => {
+    const { badges } = build();
+    const tally = await badges.tally();
+
+    for (const entry of tally) {
+      const definition = badgeDefinition(entry.badgeKey);
+      expect(entry.label).toBe(definition?.label);
+      expect(entry.awardedBy).toBe(definition?.awardedBy);
+    }
+  });
+
+  it('parses as the shape the console reads', async () => {
+    const { badges } = build();
+    await badges.grant(USER, 'first_to_review', REASON, ADMIN);
+
+    for (const entry of await badges.tally()) {
+      const parsed = BadgeTallySchema.safeParse(entry);
+      expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+    }
+  });
+});
+
+describe('the holders of one badge', () => {
+  it('lists the accounts holding it, with the profile’s display name', async () => {
+    const { store, badges } = build();
+    await badges.grant(USER, 'elite_gold', REASON, ADMIN);
+    await store.upsert(USER, { displayName: 'Ada' });
+
+    const page = await badges.holders('elite_gold', undefined, { limit: 50, offset: 0 });
+
+    expect(page.total).toBe(1);
+    expect(page.items[0]).toMatchObject({
+      userId: USER,
+      displayName: 'Ada',
+      badgeKey: 'elite_gold',
+      status: 'active',
+      grantedBy: ADMIN,
+      reason: REASON,
+    });
+  });
+
+  it('answers a null display name rather than inventing one', async () => {
+    // The profile row is created lazily and `display_name` is nullable, so the
+    // console falls back to the id. No address and no number is ever on this
+    // response: those are `identity`'s encrypted pair.
+    const { badges } = build();
+    await badges.grant(USER, 'elite_gold', REASON, ADMIN);
+
+    const page = await badges.holders('elite_gold', undefined, { limit: 50, offset: 0 });
+
+    expect(page.items[0]?.displayName).toBeNull();
+    expect(page.items[0]).not.toHaveProperty('email');
+    expect(page.items[0]).not.toHaveProperty('phone');
+  });
+
+  it('includes a revoked holder by default, and narrows on request', async () => {
+    /*
+     * "Did this account ever hold Elite?" is the question an appeal asks, which
+     * is why the row is kept and why the unnarrowed list shows it.
+     */
+    const { badges } = build();
+    await badges.grant(USER, 'elite_gold', REASON, ADMIN);
+    await badges.grant(OTHER, 'elite_gold', REASON, ADMIN);
+    await badges.revoke(OTHER, 'elite_gold', OTHER_REASON, ADMIN);
+
+    const all = await badges.holders('elite_gold', undefined, { limit: 50, offset: 0 });
+    expect(all.total).toBe(2);
+
+    const held = await badges.holders('elite_gold', 'active', { limit: 50, offset: 0 });
+    expect(held.total).toBe(1);
+    expect(held.items[0]?.userId).toBe(USER);
+
+    const gone = await badges.holders('elite_gold', 'revoked', { limit: 50, offset: 0 });
+    expect(gone.items[0]).toMatchObject({ userId: OTHER, reason: OTHER_REASON });
+  });
+
+  it('answers an empty page rather than an error for a badge nobody holds', async () => {
+    const { badges } = build();
+    const page = await badges.holders('elite_black', undefined, { limit: 50, offset: 0 });
+    expect(page).toEqual({ items: [], total: 0 });
+  });
+
+  it('pages, and the total counts every match rather than the page', async () => {
+    const { badges } = build();
+    await badges.grant(USER, 'elite_gold', REASON, ADMIN);
+    await badges.grant(OTHER, 'elite_gold', REASON, ADMIN);
+
+    const page = await badges.holders('elite_gold', undefined, { limit: 1, offset: 0 });
+
+    expect(page.items).toHaveLength(1);
+    expect(page.total).toBe(2);
+  });
+
+  it('parses as the shape the console reads', async () => {
+    const { badges } = build();
+    await badges.grant(USER, 'elite_gold', REASON, ADMIN);
+
+    const page = await badges.holders('elite_gold', undefined, { limit: 50, offset: 0 });
+    const parsed = BadgeHolderPageSchema.safeParse(page);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
   });
 });
