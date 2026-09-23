@@ -97,6 +97,15 @@ const PUBLIC_PREFIXES: readonly string[] = [
    */
   '/share',
   /*
+   * A guest experience survey (P85f · `REV-3`). `/survey?t=` is opened from a
+   * text message by whoever ate the meal, who is very often **not** the
+   * account that booked the table — a party of four has one reservation and
+   * four opinions. So unlike an invitation there is no signed-in twin to fall
+   * back to, and a redirect to `/login` would send the survey to the wrong
+   * person. `/survey/thanks` is under the same prefix and carries no token.
+   */
+  '/survey',
+  /*
    * A pay link (P77 · `CS-8`). The page reads the share **without a session** —
    * the mailed token is the identity — because a participant invited by
    * address has no account to sign in with. Deliberately not claimed by the

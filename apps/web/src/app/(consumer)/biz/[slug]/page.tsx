@@ -26,7 +26,7 @@ import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
 import { business, gallery, products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages, toResolvedImage } from '@/lib/server/media';
+import { cachedImages, drawableUnasked, toResolvedImage } from '@/lib/server/media';
 import { absoluteUrl } from '@/lib/server/site';
 
 /**
@@ -114,7 +114,9 @@ export default async function BusinessOverviewPage({
   ]);
 
   const photoUrls = photos
-    .map((photo) => toResolvedImage(photo)?.url)
+    // §25's slideshow advances on its own, so a covered photograph would be
+    // shown to somebody who never chose to look at it (q633).
+    .map((photo) => drawableUnasked(toResolvedImage(photo))?.url)
     .filter((url): url is string => url !== undefined);
 
   return (

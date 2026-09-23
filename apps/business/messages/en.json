@@ -867,7 +867,8 @@
       "shifts": "Shifts",
       "areas": "Seating areas",
       "links": "Booking links",
-      "kiosks": "Kiosks"
+      "kiosks": "Kiosks",
+      "surveys": "Surveys"
     },
     "notAccepting": "You are not taking bookings",
     "notAcceptingBody": "Guests cannot book a table until you turn bookings on and set up at least one seating area.",
@@ -1110,6 +1111,54 @@
       "neverSeen": "Never",
       "kioskUrl": "Kiosk address",
       "kioskUrlHint": "On the tablet, open {path} on this site and enter the token."
+    },
+    "surveys": {
+      "subtitle": "How guests said their visit went. Read-only: every answer is the guest’s own.",
+      "figuresTitle": "Recent answers",
+      "figuresHint": "{sent, plural, =0 {No surveys sent in the last {days} days} one {# survey sent in the last {days} days} other {# surveys sent in the last {days} days}}",
+      "noResponses": "Nobody has answered yet. Figures appear once a guest does.",
+      "notMeasured": "Not measured",
+      "responses": "{count, plural, one {# answer} other {# answers}}",
+      "aspectsTitle": "Averages",
+      "aspects": {
+        "food": "Food",
+        "drinks": "Drinks",
+        "service": "Service",
+        "staff": "Staff"
+      },
+      "npsTitle": "Would they recommend you?",
+      "npsScore": "Score",
+      "npsShort": "NPS",
+      "promoters": "Promoters",
+      "passives": "Passives",
+      "detractors": "Detractors",
+      "sentimentTitle": "What the comments sounded like",
+      "positive": "Positive",
+      "neutral": "Neutral",
+      "negative": "Negative",
+      "unscored": "No comment",
+      "questionsTitle": "Other questions",
+      "summaryTitle": "Written summary",
+      "summaryNoResponses": "There is nothing to summarise yet. A summary is written once enough guests have answered.",
+      "summaryUnconfigured": "No written summary is being produced. JEIGER has not been set up to write one; the figures above are complete without it.",
+      "summaryComputed": "Written {when}",
+      "listTitle": "Answers",
+      "listHint": "Every survey sent, newest first — including the ones nobody answered.",
+      "listEmpty": "No surveys have been sent yet.",
+      "partySize": "{count, plural, one {# guest} other {# guests}}",
+      "status": {
+        "sent": "Sent",
+        "answered": "Answered",
+        "expired": "Closed"
+      },
+      "noComment": "No comment",
+      "rowNoAnswers": "Not answered",
+      "rulesTitle": "What guests are asked",
+      "rulesAspects": "Ratings for: {aspects}",
+      "rulesNpsOn": "Guests are asked how likely they are to recommend you.",
+      "rulesNpsOff": "Guests are not asked how likely they are to recommend you.",
+      "rulesQuestions": "{count, plural, =0 {No other questions} one {# other question} other {# other questions}}",
+      "rulesWhere": "These questions are set for the whole platform and cannot be changed here."
     }
   },
   "kiosk": {

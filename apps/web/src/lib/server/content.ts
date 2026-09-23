@@ -24,6 +24,7 @@ import 'server-only';
  * shape: a batch read.
  */
 
+import { ReviewOfTheDaySchema, type ReviewOfTheDay } from '@jeiger/contracts';
 import type {
   CaseEntityType,
   CollectionEntityType,
@@ -352,4 +353,59 @@ export interface ApiReportReason {
   readonly description: string | null;
   readonly position: number;
   readonly requiresNote: boolean;
+}
+
+/* ------------------------------------------------- review of the day (REV-2) */
+
+/**
+ * The day's review, or `null` (`REV-2`, feature map §16 row 4; P85c's route).
+ *
+ * `GET /reviews/review-of-the-day` is `@Public()` and answers **no pick with a
+ * 200**, never a 404 — the route's own Swagger says why: there is no Review of
+ * the Day on a deployment whose nightly pass has not run, or on a day when
+ * nothing was eligible, and a section a page does not render is not an error.
+ *
+ * ## "It answers `null`" is true of the handler and **not of the wire**
+ *
+ * Nest serialises a handler that returns `null` as an **empty body**, not as
+ * the four characters `null`. `readJson` therefore hands this `undefined`,
+ * and a first draft that tested `payload === null` fell through to the parse,
+ * threw "a shape this app does not recognise", and error-boundaried the
+ * **landing page** — on every deployment whose nightly pass had not run,
+ * which is every fresh one. Found by asking the running API for it
+ * (`status=200 len=0`), which is the only place it was visible: the route's
+ * own tests assert the handler's return value, and a schema nothing parsed
+ * with had nothing to say.
+ *
+ * So both are "no pick", and only a shape the app does not recognise is a
+ * problem.
+ *
+ * **Parsed, not cast.** This app is `ReviewOfTheDaySchema`'s first reader, and
+ * that schema's own file records what happens to a `.strict()` shape nothing
+ * parses with (P51, five sightings). Parsing is what keeps the two honest.
+ *
+ * `score` is deliberately not exposed to any caller: it is `null` whenever the
+ * seeded draw decided — the shipped state, because every
+ * `review.review_of_the_day` weight is zero — and a surface that printed a
+ * number would be claiming a ranking nobody configured.
+ */
+export async function reviewOfTheDay(): Promise<ReviewOfTheDay | null> {
+  try {
+    const payload = await apiFetch<unknown>({ path: '/reviews/review-of-the-day' });
+    if (payload === null || payload === undefined) return null;
+
+    const parsed = ReviewOfTheDaySchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(
+        'The API answered GET /reviews/review-of-the-day with a shape this app does not recognise.',
+      );
+    }
+    return parsed.data;
+  } catch (error) {
+    // A band on the home page is not worth an error boundary. Anything other
+    // than a shape mismatch — an outage, a blip — is "no Review of the Day
+    // today", which is a state this page already renders.
+    if (error instanceof ApiError) return null;
+    throw error;
+  }
 }

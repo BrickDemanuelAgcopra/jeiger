@@ -67,6 +67,14 @@ export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
    * each note. It is the owner's own, which is the same set the API showed the
    * model — a note about a photo this page could not name would be advice
    * nobody could act on.
+   *
+   * **Not covered, and that is deliberate** (`MED-1`, P85f). The owner's
+   * library at `/profile` draws the Private Detector's cover, because it is a
+   * grid somebody browses and may well be open on a shared screen. This is
+   * not that: every thumbnail here exists to say *which* photograph a piece of
+   * advice is about, the panel is opened by a button its owner presses about
+   * their own pictures, and a covered one would turn "this one is too dark"
+   * into advice about a grey square.
    */
   const photos: readonly InsightPhoto[] = (await profileMedia(view.userId)).flatMap((media) => {
     const image = toResolvedImage(media);

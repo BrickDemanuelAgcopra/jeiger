@@ -24,7 +24,20 @@ export interface PersonCard {
   /** The server's own badge labels. */
   readonly badges: readonly string[];
   readonly verified: boolean;
-  readonly photo: { readonly url: string; readonly srcSet: string } | null;
+  /**
+   * The first approved photograph of their gallery.
+   *
+   * `sensitive` and `previewUrl` ride with it (`MED-1`, P85a): a card that
+   * carried only the URL would draw a covered photograph uncovered, and the
+   * decision is the server's — nothing here may re-derive it.
+   */
+  readonly photo: {
+    readonly mediaId: string;
+    readonly url: string;
+    readonly srcSet: string;
+    readonly sensitive: boolean;
+    readonly previewUrl: string;
+  } | null;
   readonly distanceKm: number | null;
   /** Outside the viewer's filters, shown because they ran out ("show others"). */
   readonly relaxed: boolean;

@@ -557,6 +557,37 @@ describe('translate()', () => {
   });
 });
 
+/**
+ * The keys a strict parse refused, and nothing else.
+ *
+ * Zod 4 reports an unknown key as one `unrecognized_keys` issue with an
+ * **empty `path`** and the offending names in `keys` — so reading `path`
+ * here (the first draft) reported `['']` and said nothing about which field
+ * broke it.
+ */
+const refusedKeys = (result: {
+  error?: { issues: readonly { code: string; keys?: readonly PropertyKey[] }[] };
+}): string[] =>
+  (result.error?.issues ?? [])
+    .filter((issue) => issue.code === 'unrecognized_keys')
+    .flatMap((issue) => (issue.keys ?? []).map(String));
+
+/**
+ * The keys a strict parse found **missing**.
+ *
+ * The opposite failure from {@link refusedKeys} and a different issue shape:
+ * an absent field is an ordinary path-carrying issue, not an
+ * `unrecognized_keys` one. Both are asserted below, because "the admin
+ * response has one field more" and "the consumer response has one field
+ * fewer" are the two halves of the same claim.
+ */
+const missingKeys = (result: {
+  error?: { issues: readonly { code: string; path: readonly PropertyKey[] }[] };
+}): string[] =>
+  (result.error?.issues ?? [])
+    .filter((issue) => issue.code !== 'unrecognized_keys')
+    .map((issue) => issue.path.map(String).join('.'));
+
 describe('what the queue actually answers, parsed with the shipped schema', () => {
   /*
    * P85e, found by building the first caller of this route.
@@ -580,37 +611,6 @@ describe('what the queue actually answers, parsed with the shipped schema', () =
     entityId: '22222222-2222-4222-8222-222222222222',
     userId: '33333333-3333-4333-8333-333333333333',
   };
-
-  /**
-   * The keys a strict parse refused, and nothing else.
-   *
-   * Zod 4 reports an unknown key as one `unrecognized_keys` issue with an
-   * **empty `path`** and the offending names in `keys` — so reading `path`
-   * here (the first draft) reported `['']` and said nothing about which field
-   * broke it.
-   */
-  const refusedKeys = (result: {
-    error?: { issues: readonly { code: string; keys?: readonly PropertyKey[] }[] };
-  }): string[] =>
-    (result.error?.issues ?? [])
-      .filter((issue) => issue.code === 'unrecognized_keys')
-      .flatMap((issue) => (issue.keys ?? []).map(String));
-
-  /**
-   * The keys a strict parse found **missing**.
-   *
-   * The opposite failure from {@link refusedKeys} and a different issue shape:
-   * an absent field is an ordinary path-carrying issue, not an
-   * `unrecognized_keys` one. Both are asserted below, because "the admin
-   * response has one field more" and "the consumer response has one field
-   * fewer" are the two halves of the same claim.
-   */
-  const missingKeys = (result: {
-    error?: { issues: readonly { code: string; path: readonly PropertyKey[] }[] };
-  }): string[] =>
-    (result.error?.issues ?? [])
-      .filter((issue) => issue.code !== 'unrecognized_keys')
-      .map((issue) => issue.path.map(String).join('.'));
 
   it('sends a row that AdminReviewSchema accepts', async () => {
     const { controller } = adminHarness({

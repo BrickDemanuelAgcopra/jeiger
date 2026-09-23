@@ -100,7 +100,15 @@ function toLibraryItem(media: MediaView, position: number, fallback: string): Me
     url: image?.url,
     ...(image === undefined
       ? {}
-      : { width: image.width, height: image.height, srcSet: image.srcSet }),
+      : {
+          width: image.width,
+          height: image.height,
+          srcSet: image.srcSet,
+          // `MED-1`, P85a: covered in its owner's own library too. They know
+          // what they uploaded; the screen they are sitting at may be shared.
+          sensitive: image.sensitive,
+          previewUrl: image.previewUrl,
+        }),
     status:
       media.status === 'approved'
         ? 'approved'

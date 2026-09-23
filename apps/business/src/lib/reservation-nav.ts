@@ -47,6 +47,14 @@ export interface ReservationTab {
 export const RESERVATION_TABS: readonly ReservationTab[] = [
   { segment: '', messageKey: 'reservations.tabs.book' },
   { segment: 'waitlist', messageKey: 'reservations.tabs.waitlist' },
+  /*
+   * P85f · `REV-3`. The guest experience survey's dashboard, here rather than
+   * as a sidebar node of its own for the reason this catalogue exists: it asks
+   * `permission.reservation.manage`, it is about the visits in the book beside
+   * it, and one person works all of it in one shift. It is **read-only** —
+   * §16 row 8's Business column is "View dashboard" and nothing else.
+   */
+  { segment: 'surveys', messageKey: 'reservations.tabs.surveys' },
   { segment: 'settings', messageKey: 'reservations.tabs.settings' },
   { segment: 'shifts', messageKey: 'reservations.tabs.shifts' },
   { segment: 'areas', messageKey: 'reservations.tabs.areas' },

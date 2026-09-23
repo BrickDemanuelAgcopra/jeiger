@@ -1598,3 +1598,215 @@ export async function plantBanter(gameId: string, cycleNo: number, line: string)
     await client.end();
   }
 }
+
+/* ------------------------------------------- guest surveys and the blur (P85f) */
+
+/**
+ * A completed visit and the survey it was texted a link to (`REV-3`).
+ *
+ * Stands in for the mailbox, the way `plantInvitationLink` does: the real
+ * token is minted by `SurveyService.send` and exists in plaintext only in the
+ * SMS it is rendered into, so this mints one the same way — 32 random bytes,
+ * base64url, only the SHA-256 stored — and hands the plaintext back.
+ *
+ * The reservation goes in with SQL rather than through the booking flow.
+ * `apps/business`'s own reservations spec drives that flow and asserts it; a
+ * survey spec that re-drove it would be testing somebody else's criterion and
+ * would have four more ways to fail for a reason that is not about surveys.
+ */
+export async function plantGuestSurvey(options: {
+  readonly prefix: string;
+  readonly businessId: string;
+  readonly guestName: string;
+  readonly partySize?: number;
+  /** An `expires_at` in the past. The read still answers; the answer is 410. */
+  readonly expired?: boolean;
+  /** Already answered, so the read says so and a second answer is 409. */
+  readonly answered?: boolean;
+  /** What the survey asked. Frozen on the row at send, as the real one is. */
+  readonly template?: unknown;
+}): Promise<{
+  readonly token: string;
+  readonly surveyId: string;
+  readonly reservationId: string;
+  readonly code: string;
+}> {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token, 'utf8').digest('hex');
+  // Six characters, matching `reservations_code_key`'s shape, unique per run.
+  const code = randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
+  const template = options.template ?? {
+    aspects: ['food', 'drinks', 'service', 'staff'],
+    askNps: true,
+    questions: [],
+  };
+
+  const client = await connect();
+  try {
+    const visitedAt = new Date(Date.now() - 3 * 60 * 60 * 1_000);
+    const { rows: reservation } = await client.query<{ id: string }>(
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at,
+                                 party_size, guest_name, policy, closed_at)
+       VALUES ($1, $2, 'completed', 'host', $3, $4, $5, $6, $7::jsonb, $4)
+       RETURNING id`,
+      [
+        options.businessId,
+        `${code}`,
+        visitedAt.toISOString(),
+        new Date(visitedAt.getTime() + 90 * 60 * 1_000).toISOString(),
+        options.partySize ?? 2,
+        options.guestName,
+        JSON.stringify({
+          freeCancelMinutes: 0,
+          lateCancelFeeMinorPerPerson: 0,
+          noShowFeeMinorPerPerson: 0,
+          currency: null,
+          cardRequired: 'never',
+          cardRequiredFromParty: null,
+        }),
+      ],
+    );
+    const reservationId = reservation[0]?.id ?? '';
+
+    const expiresAt =
+      options.expired === true
+        ? new Date(Date.now() - 60 * 60 * 1_000)
+        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000);
+    /*
+     * `guest_surveys_expiry_check` is `expires_at > sent_at`, so an expired
+     * row needs a `sent_at` older still — which is what a real one looks like
+     * anyway: sent after the visit, lapsed a week later.
+     */
+    const sentAt = new Date(expiresAt.getTime() - 24 * 60 * 60 * 1_000);
+
+    const { rows: survey } = await client.query<{ id: string }>(
+      `INSERT INTO guest_surveys (business_id, reservation_id, status, token_hash, template,
+                                  sent_at, expires_at, answered_at, ratings, nps, answers, comment)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11::jsonb, $12)
+       RETURNING id`,
+      options.answered === true
+        ? [
+            options.businessId,
+            reservationId,
+            'answered',
+            hash,
+            JSON.stringify(template),
+            sentAt.toISOString(),
+            expiresAt.toISOString(),
+            new Date().toISOString(),
+            JSON.stringify({ food: 5, service: 4 }),
+            9,
+            JSON.stringify([]),
+            `${options.prefix} the risotto was the best thing on the table`,
+          ]
+        : [
+            options.businessId,
+            reservationId,
+            'sent',
+            hash,
+            JSON.stringify(template),
+            sentAt.toISOString(),
+            expiresAt.toISOString(),
+            null,
+            JSON.stringify({}),
+            null,
+            JSON.stringify([]),
+            null,
+          ],
+    );
+
+    return { token, surveyId: survey[0]?.id ?? '', reservationId, code };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every survey and reservation a run planted, gone. Cascades from the booking. */
+export async function cleanUpGuestSurveys(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM reservations WHERE business_id = $1`, [businessId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Mark a listing's photographs `sensitive`, the way the Private Detector would
+ * (`MED-1`, P85a).
+ *
+ * **`published` goes false with it**, because that is what the pipeline does
+ * and it is the half that matters: a sensitive item is never promoted to the
+ * public bucket, so its variants arrive as short-TTL signed URLs and the cover
+ * is a property of the platform rather than a convention a client honours.
+ * Leaving `published` true would seed a state the API cannot produce and would
+ * make the spec pass for the wrong reason.
+ *
+ * Returns the ids, so a spec can put them back.
+ */
+export async function markMediaSensitive(
+  ownerType: string,
+  ownerId: string,
+): Promise<readonly string[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE media SET sensitive = true, published = false
+        WHERE owner_type = $1 AND owner_id = $2 AND status = 'approved'
+        RETURNING id`,
+      [ownerType, ownerId],
+    );
+    return rows.map((row) => row.id);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put them back, so the next suite sees the listing it expects. */
+export async function clearMediaSensitive(mediaIds: readonly string[]): Promise<void> {
+  if (mediaIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE media SET sensitive = false, published = true WHERE id = ANY($1::uuid[])`,
+      [mediaIds],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Whether a report reached `media_reports` — the assertion a UI cannot make. */
+export async function mediaReportCount(mediaId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM media_reports WHERE media_id = $1`,
+      [mediaId],
+    );
+    return Number(rows[0]?.count ?? '0');
+  } finally {
+    await client.end();
+  }
+}
+
+/** The answers a survey row actually stored — the assertion a thank-you page cannot make. */
+export async function guestSurveyRow(surveyId: string): Promise<{
+  readonly status: string;
+  readonly ratings: Record<string, number>;
+  readonly nps: number | null;
+  readonly comment: string | null;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      ratings: Record<string, number>;
+      nps: number | null;
+      comment: string | null;
+    }>(`SELECT status, ratings, nps, comment FROM guest_surveys WHERE id = $1`, [surveyId]);
+    return rows[0] ?? null;
+  } finally {
+    await client.end();
+  }
+}

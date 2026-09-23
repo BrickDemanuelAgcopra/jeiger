@@ -29,6 +29,7 @@ import { PersonCardView } from '@/components/dating/person-card-view';
 import { UpgradeNotice } from '@/components/dating/upgrade-notice';
 import { creditsOf } from '@/lib/dating-view';
 import { csrfToken } from '@/lib/server/csrf';
+import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import {
   candidates,
   isRefused,
@@ -80,6 +81,24 @@ export default async function DatingDeckPage(): Promise<React.JSX.Element> {
 
   const first = page.items[0];
   const [card] = first === undefined ? [] : await personCards([first]);
+  /*
+   * The cover's controls, when the card's photograph is covered (`MED-1`).
+   * `ownerUserId` is the candidate: a `profile` item belongs to an account, so
+   * **block** has somebody on the other end of it here — which is what makes
+   * this the surface where all four of §17 row 4's affordances are true.
+   */
+  const photoSafety = await photoSafetyByKey(
+    card?.photo == null
+      ? []
+      : [
+          {
+            key: card.userId,
+            mediaId: card.photo.mediaId,
+            sensitive: card.photo.sensitive,
+            ownerUserId: card.userId,
+          },
+        ],
+  );
   const quota = status === null || isRefused(status) ? null : status.likes;
   const back = status === null || isRefused(status) ? null : status.backtrack;
 
@@ -106,7 +125,7 @@ export default async function DatingDeckPage(): Promise<React.JSX.Element> {
           {t('empty')}
         </p>
       ) : (
-        <PersonCardView person={card}>
+        <PersonCardView person={card} photoSafety={photoSafety.get(card.userId)}>
           <PersonActions
             userId={card.userId}
             name={card.name ?? t('someone')}

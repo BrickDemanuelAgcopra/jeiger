@@ -51,6 +51,26 @@ export interface ResolvedImage {
   /** Height ÷ width, so a card can reserve the space before the bytes arrive. */
   readonly aspect: number;
   /**
+   * The Private Detector's answer (`MED-1`; P85a): draw this covered until the
+   * viewer asks to see it.
+   *
+   * Carried here rather than looked up per surface, because every surface that
+   * draws a photograph has to honour it and one that forgot would be the hole
+   * in the feature. It is the server's decision — `media.sensitive`, written
+   * once when the item was moderated — and nothing in this app may re-derive
+   * it: the scores are deliberately not on the wire.
+   */
+  readonly sensitive: boolean;
+  /**
+   * The **narrowest** rung, which is what a cover draws blurred.
+   *
+   * A cover that blurred {@link url} would have downloaded the full-size
+   * picture, decoded it, and put it one devtools toggle away from a viewer who
+   * has not asked to see it. The thumbnail is a few hundred bytes and carries
+   * the shape rather than the content.
+   */
+  readonly previewUrl: string;
+  /**
    * Every rung, as a `srcset`.
    *
    * The whole ladder rather than one chosen size, because the *caller* knows
@@ -78,6 +98,14 @@ interface MediaVariantPayload {
 interface MediaPayload {
   readonly id: string;
   readonly status: string;
+  /**
+   * `MediaSchema.sensitive`, required on the wire since P85a.
+   *
+   * Optional here and **absent reads as sensitive**, because this module does
+   * not parse: an API that stopped sending the field would otherwise publish
+   * every held photograph unasked. A safety control fails towards covering.
+   */
+  readonly sensitive?: boolean;
   readonly variants: Record<string, MediaVariantPayload>;
 }
 
@@ -139,12 +167,66 @@ export async function cachedImages(
  */
 export function toResolvedImage(media: {
   readonly status: string;
+  /** Required, so a caller that has a `MediaView` in hand cannot drop it. */
+  readonly sensitive: boolean;
   readonly variants: Record<string, MediaVariantPayload>;
 }): ResolvedImage | undefined {
-  return pickVariant({ id: '', status: media.status, variants: media.variants });
+  return pickVariant({
+    id: '',
+    status: media.status,
+    sensitive: media.sensitive,
+    variants: media.variants,
+  });
 }
 
-/** The first image of each of several entities, keyed by the id the caller gave. */
+/**
+ * An image a surface may draw **unasked** — a covered one is not one
+ * (`MED-1`, P85a; PRD §12 q633).
+ *
+ * The Private Detector's cover is a sentence, a button and room for three
+ * more. A gallery tile, a review's photo strip, a dating card and somebody's
+ * own library all have that room and draw the cover. A listing's banner, a
+ * logo, a slideshow, a collection thumbnail and a search result do not — so
+ * they draw nothing, and the entity renders the placeholder it already has for
+ * one with no picture.
+ *
+ * Dropping is the safe direction and it is never *wrong*: it shows less than
+ * it could. Drawing the photograph unasked is the one thing the feature exists
+ * to prevent, and a grey rectangle with no control in it is a cover nobody can
+ * act on. Which of the two a surface wants is the surface's decision, which is
+ * why this is a helper rather than a rule inside the reader.
+ */
+export function drawableUnasked(image: ResolvedImage | undefined): ResolvedImage | undefined {
+  return image === undefined || image.sensitive ? undefined : image;
+}
+
+/**
+ * The same rule over a map of them, for a surface that resolved a page's worth
+ * at once (an album, a post's photo strip, a row of sponsor logos).
+ *
+ * `cachedImages` itself stays faithful, because one of its callers — a review's
+ * photographs — **does** draw the cover, and a reader that dropped for
+ * everybody would have quietly taken the feature away from the surface that
+ * has it.
+ */
+export function drawableUnaskedAll(
+  images: ReadonlyMap<string, ResolvedImage>,
+): Map<string, ResolvedImage> {
+  return new Map([...images].filter(([, image]) => !image.sensitive));
+}
+
+/**
+ * The first image of each of several entities, keyed by the id the caller gave.
+ *
+ * **A sensitive item is left out** (`MED-1`, P85a). A card, a cover, a logo and
+ * a search thumbnail have nowhere to put a "View anyway" control and no room
+ * for the sentence that would have to go with it, so the honest answer is the
+ * placeholder the caller already draws for an entity with no picture — not a
+ * photograph somebody is shown before they have been asked.
+ *
+ * A gallery is the other case and keeps them: it reads whole `MediaView`s
+ * through {@link toResolvedImage}, and covering them is what the cover is for.
+ */
 export async function cardImages(
   entities: readonly { readonly id: string; readonly imageIds: readonly string[] }[],
 ): Promise<Map<string, ResolvedImage>> {
@@ -157,7 +239,8 @@ export async function cardImages(
   const byEntity = new Map<string, ResolvedImage>();
   for (const entry of firsts) {
     const image = images.get(entry.mediaId);
-    if (image !== undefined) byEntity.set(entry.id, image);
+    const drawable = drawableUnasked(image);
+    if (drawable !== undefined) byEntity.set(entry.id, drawable);
   }
   return byEntity;
 }
@@ -197,12 +280,16 @@ function pickVariant(media: MediaPayload): ResolvedImage | undefined {
   // card image", which every caller already handles.
   const widest = rungs.at(-1);
   if (widest === undefined) return undefined;
+  // `IMAGE_VARIANT_NAMES` is ascending, so the first rung is the narrowest.
+  const narrowest = rungs[0] ?? widest;
 
   return {
     url: widest.url,
     width: widest.width,
     height: widest.height,
     aspect: widest.height / widest.width,
+    sensitive: media.sensitive !== false,
+    previewUrl: narrowest.url,
     srcSet: rungs.map((rung) => `${rung.url} ${rung.width}w`).join(', '),
   };
 }

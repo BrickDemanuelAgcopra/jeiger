@@ -83,6 +83,14 @@ const PAGES = [
   ['/account/email/example-token-value-0123456789', 'confirm email change'],
   ['/i/11111111-2222-4333-8444-555555555555', 'invitation link without a token'],
   ['/play/11111111-2222-4333-8444-555555555555', 'play link, signed out'],
+  /*
+   * P85f's survey pages. `/survey` with no token renders the "not valid"
+   * sentence — which is what somebody who mistyped a texted link sees, and is
+   * therefore a real state rather than a stub — and the thank-you page reads
+   * nothing at all.
+   */
+  ['/survey', 'survey link with no token'],
+  ['/survey/thanks', 'survey thank you'],
 ] as const;
 
 /** WCAG 2.1 A and AA. Not `best-practice` — see the header. */

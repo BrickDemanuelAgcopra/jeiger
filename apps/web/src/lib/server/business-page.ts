@@ -37,7 +37,7 @@ import { cachedPublicFlags } from '@/lib/server/cached';
 import { myFlagsOf } from '@/lib/server/flags';
 import { gateAll } from '@/lib/server/can';
 import { publishedPortfolio, publishedPosts } from '@/lib/server/business-page-content';
-import { cachedImage, type ResolvedImage } from '@/lib/server/media';
+import { cachedImage, drawableUnasked, type ResolvedImage } from '@/lib/server/media';
 import { reviewSummary, type ApiReviewSummary } from '@/lib/server/content';
 import { hasSessionCookie } from '@/lib/server/session';
 import { categoryLabels } from '@/lib/server/taxonomy';
@@ -149,7 +149,10 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
    * true across the layout and the page inside it.
    */
   const [logo, posts, portfolio] = await Promise.all([
-    listing.logoMediaId === null ? undefined : cachedImage(listing.logoMediaId),
+    // §25's logo sits in the header with no room for a cover's controls (q633).
+    listing.logoMediaId === null
+      ? undefined
+      : cachedImage(listing.logoMediaId).then(drawableUnasked),
     publishedPosts(slug, { limit: 1 }),
     publishedPortfolio(slug),
   ]);

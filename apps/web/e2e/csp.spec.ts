@@ -59,6 +59,9 @@ const ROUTES = [
   '/account/email/example-token-value-0123456789',
   '/i/11111111-2222-4333-8444-555555555555',
   '/play/11111111-2222-4333-8444-555555555555',
+  // P85f: opened from a text message, which is squarely 'a link from outside'.
+  '/survey',
+  '/survey/thanks',
   // A 404 still renders a full document, with the same scripts and the same
   // policy, and is the page most likely to be forgotten.
   '/this-route-does-not-exist',

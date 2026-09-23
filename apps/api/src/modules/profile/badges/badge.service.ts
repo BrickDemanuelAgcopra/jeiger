@@ -123,11 +123,14 @@ export class BadgeService {
   ): Promise<BadgeHolderPage> {
     const { rows, total } = await this.store.badgeHolders(badgeKey, status, page);
     return {
-      items: rows.map((row) => ({
-        ...toAdminBadge(row),
-        userId: row.userId,
-        displayName: row.displayName,
-      })),
+      // `Object.assign` onto the fresh object `toAdminBadge` already built,
+      // rather than spreading it into a second one per row (`no-map-spread`).
+      items: rows.map((row) =>
+        Object.assign(toAdminBadge(row), {
+          userId: row.userId,
+          displayName: row.displayName,
+        }),
+      ),
       total,
     };
   }

@@ -39,11 +39,14 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
+import type { ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
 
 import { Gate } from '@/components/can/gate';
 import { FeedSections } from '@/components/feed/feed-sections';
 import { MasonryFeed } from '@/components/feed/masonry-feed';
+import { ReviewOfTheDayBand } from '@/components/reviews/review-of-the-day';
 import { can } from '@/lib/server/can';
+import { reviewOfTheDay } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import {
   cardAvailability,
@@ -54,14 +57,29 @@ import {
 import { hasSessionCookie } from '@/lib/server/session';
 
 export default async function HomePage(): Promise<React.JSX.Element> {
-  const [t, signedIn, csrf, page] = await Promise.all([
+  const [t, signedIn, csrf, page, dayReview] = await Promise.all([
     getTranslations('home'),
     hasSessionCookie(),
     csrfToken(),
     masonryPage(),
+    /*
+     * `REV-2`'s Review of the Day (P85c's route, P85f's surface).
+     *
+     * Read **before** the flag branch and rendered on both sides of it, for
+     * the reason the branch exists at all: `masonry_home_v2` ships off, like
+     * every flag, so a band that only appeared above the grid would be
+     * invisible on a fresh deployment. It is public, so a signed-out visitor
+     * sees it too.
+     *
+     * `null` is the ordinary state until the nightly pass has run, and it is
+     * a section this page leaves out rather than an error.
+     */
+    reviewOfTheDay(),
   ]);
 
-  if (page === FEED_DISABLED) return <PreMasonryHome signedIn={signedIn} />;
+  if (page === FEED_DISABLED) {
+    return <PreMasonryHome signedIn={signedIn} dayReview={dayReview} />;
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -77,6 +95,8 @@ export default async function HomePage(): Promise<React.JSX.Element> {
           </p>
         )}
       </div>
+
+      {dayReview === null ? null : <ReviewOfTheDayBand pick={dayReview} />}
 
       {/* Position 0 is above the grid. Empty until P90 registers a provider. */}
       <FeedSections sections={page.sections} position={0} />
@@ -112,8 +132,10 @@ export default async function HomePage(): Promise<React.JSX.Element> {
  */
 async function PreMasonryHome({
   signedIn,
+  dayReview,
 }: {
   readonly signedIn: boolean;
+  readonly dayReview: ReviewOfTheDayPick | null;
 }): Promise<React.JSX.Element> {
   const [t, nav] = await Promise.all([getTranslations('home'), getTranslations('nav')]);
 
@@ -150,6 +172,8 @@ async function PreMasonryHome({
           </div>
         )}
       </section>
+
+      {dayReview === null ? null : <ReviewOfTheDayBand pick={dayReview} />}
 
       <section
         aria-labelledby="feed-heading"

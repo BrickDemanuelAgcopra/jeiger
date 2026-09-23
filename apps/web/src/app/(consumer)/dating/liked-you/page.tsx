@@ -24,6 +24,7 @@ import { PersonActions } from '@/components/dating/person-actions';
 import { PersonCardView } from '@/components/dating/person-card-view';
 import { UpgradeNotice } from '@/components/dating/upgrade-notice';
 import { csrfToken } from '@/lib/server/csrf';
+import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { isRefused, likedYou, personCards } from '@/lib/server/dating';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -99,6 +100,20 @@ export default async function LikedYouPage({
     page.items.map((item) => ({ userId: item.userId, distanceKm: item.distanceKm })),
   );
   const byId = new Map(page.items.map((item) => [item.userId, item]));
+  const photoSafety = await photoSafetyByKey(
+    cards.flatMap((entry) =>
+      entry.photo === null
+        ? []
+        : [
+            {
+              key: entry.userId,
+              mediaId: entry.photo.mediaId,
+              sensitive: entry.photo.sensitive,
+              ownerUserId: entry.userId,
+            },
+          ],
+    ),
+  );
 
   return (
     <>
@@ -160,7 +175,7 @@ export default async function LikedYouPage({
             const item = byId.get(card.userId);
             return (
               <li key={card.userId}>
-                <PersonCardView person={card}>
+                <PersonCardView person={card} photoSafety={photoSafety.get(card.userId)}>
                   {item?.signal === undefined || item.signal === null ? null : (
                     <p className="type-caption font-semibold">{t(`signal.${item.signal}`)}</p>
                   )}

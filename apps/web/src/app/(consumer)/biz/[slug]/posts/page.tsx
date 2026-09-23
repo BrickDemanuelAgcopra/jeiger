@@ -17,7 +17,7 @@ import { getTranslations } from 'next-intl/server';
 import { BusinessPostCard } from '@/components/business/business-posts';
 import { publishedPosts } from '@/lib/server/business-page-content';
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages } from '@/lib/server/media';
+import { cachedImages, drawableUnaskedAll } from '@/lib/server/media';
 
 /** One screenful. `business.posts_max_live` defaults to 50. */
 const PAGE_SIZE = 20;
@@ -52,7 +52,10 @@ export default async function BusinessPostsPage({
    * are de-duplicated because a business that reuses a photo across posts is
    * the ordinary case.
    */
-  const images = await cachedImages([...new Set(posts.flatMap((post) => post.mediaIds))]);
+  // §25's posts are a feed of cards; a covered photograph is not drawn (q633).
+  const images = drawableUnaskedAll(
+    await cachedImages([...new Set(posts.flatMap((post) => post.mediaIds))]),
+  );
 
   return (
     <section className="flex flex-col gap-4" aria-label={t('title')}>

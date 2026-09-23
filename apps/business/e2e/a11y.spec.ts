@@ -53,6 +53,7 @@ const SECTIONS = [
   // different set of controls.
   ['/reservations', 'the reservations book'],
   ['/reservations/waitlist', 'the waitlist queue'],
+  ['/reservations/surveys', 'the guest surveys dashboard'],
   ['/reservations/settings', 'the booking terms'],
   ['/reservations/shifts', 'the shifts'],
   ['/reservations/areas', 'the seating areas'],

@@ -9,15 +9,26 @@
 
 import { useTranslations } from 'next-intl';
 
+import { SensitivePhoto, type PhotoSafety } from '@/components/media/sensitive-photo';
 import type { PersonCard } from '@/lib/dating-view';
 
 export function PersonCardView({
   person,
   headingLevel = 'h2',
+  photoSafety,
   children,
 }: {
   readonly person: PersonCard;
   readonly headingLevel?: 'h2' | 'h3';
+  /**
+   * What a viewer may do about a covered photograph (`MED-1`, P85a).
+   *
+   * This is the one surface in `apps/web` where **block** is a true control:
+   * a candidate's photographs are `ownerType: 'profile'`, so the owner is an
+   * account and there is somebody on the other end of it. Absent when the
+   * photograph is not covered — the cover is what the controls belong to.
+   */
+  readonly photoSafety?: PhotoSafety | undefined;
   /** The actions under the card. */
   readonly children?: React.ReactNode;
 }): React.JSX.Element {
@@ -37,13 +48,20 @@ export function PersonCardView({
           {t('noPhoto')}
         </div>
       ) : (
-        <img
-          src={person.photo.url}
-          srcSet={person.photo.srcSet}
-          sizes="(min-width: 640px) 28rem, 100vw"
-          alt={t('photoOf', { name })}
-          className="aspect-[4/5] w-full rounded-xl object-cover"
-        />
+        <SensitivePhoto
+          sensitive={person.photo.sensitive}
+          previewUrl={person.photo.previewUrl}
+          safety={photoSafety}
+          className="aspect-[4/5] w-full rounded-xl"
+        >
+          <img
+            src={person.photo.url}
+            srcSet={person.photo.srcSet}
+            sizes="(min-width: 640px) 28rem, 100vw"
+            alt={t('photoOf', { name })}
+            className="aspect-[4/5] w-full rounded-xl object-cover"
+          />
+        </SensitivePhoto>
       )}
 
       <div className="flex flex-wrap items-baseline gap-2">

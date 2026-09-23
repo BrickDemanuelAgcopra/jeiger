@@ -29,7 +29,12 @@ import { formatMoney } from '@jeiger/ui';
 import { RemoveEntryButton } from '@/components/collections/remove-entry-button';
 import { apiFetch } from '@/lib/server/api-client';
 import { business, gallery } from '@/lib/server/business';
-import { cachedImage, toResolvedImage, type ResolvedImage } from '@/lib/server/media';
+import {
+  cachedImage,
+  drawableUnasked,
+  toResolvedImage,
+  type ResolvedImage,
+} from '@/lib/server/media';
 import type { ApiCollectionItem } from '@/lib/server/content';
 
 export interface CollectionEntriesProps {
@@ -174,7 +179,8 @@ async function resolveBusiness(
 
   const photos = await gallery('business', listing.id, { order: 'position', limit: 1 });
   // The gallery carries its variants; a second read would be the same bytes.
-  const image = photos[0] === undefined ? undefined : toResolvedImage(photos[0]);
+  // A saved-item thumbnail is a tile in a grid of tiles (q633).
+  const image = drawableUnasked(photos[0] === undefined ? undefined : toResolvedImage(photos[0]));
   const city = listing.address?.city;
 
   return {
@@ -199,7 +205,9 @@ async function resolveProduct(item: ApiCollectionItem, locale: string): Promise<
   const product = await apiFetch<ProductPayload>({ path: `/products/${item.entityId}` });
   const [listing, image] = await Promise.all([
     business(product.businessId),
-    product.images[0] === undefined ? undefined : cachedImage(product.images[0]),
+    product.images[0] === undefined
+      ? undefined
+      : cachedImage(product.images[0]).then(drawableUnasked),
   ]);
 
   if (listing === null) return { item, title: product.name };

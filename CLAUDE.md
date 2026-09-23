@@ -1205,6 +1205,40 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   nobody parses with has already drifted**, for the fifth time: P85c's widened `GET /admin/reviews` had been
   failing this console's parse since the day it shipped, rendering "could not be read" where the queue should
   be, because a read that degrades to a notice never throws (q630).
+- **A cover that is a cover, a link that is the identity, and a screen with no verb on it (`apps/web`,
+  `apps/business`, TASK-085f).** A **cover over a picture is not a blur over it**: blurring the real `<img>`
+  downloads it, decodes it and leaves it one devtools toggle away, so the covered state renders the ladder's
+  **narrowest** rung and the real picture is **not in the document** until somebody asks — the assertion an
+  e2e can make, and the one "it looks blurred" cannot. The server's decision (`media.sensitive`) rides on the
+  one type every surface draws a photograph through (`ResolvedImage`), required so a caller that drops it
+  cannot compile, and **absent reads as covered**: this reader does not parse, and a safety control fails
+  towards covering. Each of the row's other three affordances is drawn **only where it is true** — report
+  everywhere (the `media` reason catalogue, not the review one), **block** only where the owner is an account
+  (`ownerType: 'profile'`), **delete** only where the surface knows the viewer may, because the wire does not
+  say (P54 again) — and a surface with nowhere to put any of them (a card, a cover, a search thumbnail)
+  **drops** the item rather than drawing it unasked (q633). A cover's controls render in **both** states:
+  somebody who does not want to look is the person most likely to want to report. A covered tile is **not**
+  the button that opens the lightbox — a button inside a button is invalid HTML, and opening the viewer on a
+  picture nobody asked to see is the thing the cover exists to prevent. Reveal state is held by the **gallery**
+  so the grid and the viewer agree, and written down nowhere (q634).
+  A **mailed link with no signed-in twin** (a party of four has one reservation and four opinions) is read
+  signed out, `noindex` + `referrer: no-referrer`, its three ends three sentences and never `notFound()`; its
+  form is built from the **row's frozen template** and the action re-reads that template **from the API**
+  rather than trusting one the browser sent — reading never spends the token, so the extra round trip is
+  free. One module owns the control names, the `FormData` reader and the API's own `field` paths
+  (`ratings.<aspect>`, `nps`, `answers.<id>`), because a form and a reader that disagree lose an answer
+  silently; it is proved against `validateSurveyAnswer` rather than against string literals. An **empty
+  control is no answer, never a zero.**
+  A dashboard §16 gives the Business column **"View dashboard"** and nothing else is a screen with **no verb
+  on it** — asserted by sweeping the page for `button` and `form` — and every unmeasured figure is a dash and
+  a sentence, never `0.0`. Two reasons for an absent paragraph get two sentences: "not enough answers yet" is
+  something waiting fixes, "nothing is being produced" is a configuration decision, and saying the first for
+  the second invites a venue to wait for something that is never coming.
+  And the one only a live API could show: **a route that "answers `null`" answers an empty body.** Nest
+  serialises a `null` return as `200` with zero bytes, `readJson` turns that into `undefined`, and a reader
+  testing `=== null` falls through to its schema parse and error-boundaries the landing page (q632). Ask the
+  running API what a route actually sends — `curl -w 'status=%{http_code} len=%{size_download}'` — before
+  believing a handler's return type.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -766,6 +766,15 @@
       "uploadFailed": "no se pudo subir",
       "submit": "Publicar reseña",
       "update": "Actualizar reseña"
+    },
+    "ofTheDay": {
+      "heading": "Reseña del día",
+      "readMore": {
+        "business": "Ver el negocio",
+        "event": "Ver el evento",
+        "group": "Ver el grupo",
+        "product": "Ver el producto"
+      }
     }
   },
   "collections": {
@@ -2583,6 +2592,63 @@
         "review": "De una reseña",
         "answer": "De una respuesta anterior"
       }
+    }
+  },
+  "media": {
+    "sensitive": {
+      "notice": "Esta foto puede ser sensible.",
+      "reveal": "Ver de todos modos",
+      "hidden": "Una foto que puede ser sensible. Elige Ver de todos modos para verla.",
+      "report": "Denunciar",
+      "block": "Bloquear",
+      "blocked": "Bloqueado. No volveréis a veros.",
+      "delete": "Eliminar",
+      "reported": "Gracias. Un moderador lo revisará.",
+      "reportReason": "Motivo",
+      "reportDetail": "Algo más que debamos saber",
+      "sendReport": "Enviar denuncia",
+      "cancel": "Cancelar"
+    }
+  },
+  "surveys": {
+    "title": "¿Qué tal tu visita?",
+    "heading": "¿Qué tal tu visita a {business}?",
+    "visit": "{when} · {partySize, plural, one {# comensal} other {# comensales}}",
+    "intro": "Tarda alrededor de un minuto y solo lo ve el restaurante.",
+    "states": {
+      "not_found": {
+        "heading": "Este enlace de encuesta no es válido",
+        "body": "Puede que el enlace se haya escrito mal o que pertenezca a una encuesta que ya no existe."
+      },
+      "expired": {
+        "heading": "Esta encuesta se ha cerrado",
+        "body": "Gracias de todos modos: {business} ya no recoge respuestas de esta visita."
+      },
+      "answered": {
+        "heading": "Ya has respondido",
+        "body": "Gracias. {business} tiene tus respuestas de esta visita."
+      }
+    },
+    "form": {
+      "aspects": {
+        "food": "La comida",
+        "drinks": "Las bebidas",
+        "service": "El servicio",
+        "staff": "El personal"
+      },
+      "ratingLow": "Mala",
+      "ratingHigh": "Excelente",
+      "nps": "¿Qué probabilidad hay de que nos recomiendes?",
+      "npsLow": "Nada probable",
+      "npsHigh": "Muy probable",
+      "noAnswer": "Sin respuesta",
+      "comment": "¿Algo más que quieras contarnos?",
+      "commentHint": "Opcional. El restaurante lo lee.",
+      "send": "Enviar"
+    },
+    "thanks": {
+      "heading": "Gracias",
+      "body": "Tus respuestas han llegado al restaurante."
     }
   }
 }

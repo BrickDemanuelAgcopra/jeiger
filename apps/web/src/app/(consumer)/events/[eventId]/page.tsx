@@ -73,7 +73,14 @@ import {
   rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
-import { cachedImage, cachedImages, cardImages, toResolvedImage } from '@/lib/server/media';
+import {
+  cachedImage,
+  cachedImages,
+  cardImages,
+  drawableUnasked,
+  toResolvedImage,
+} from '@/lib/server/media';
+import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { hasSessionCookie } from '@/lib/server/session';
 import { absoluteUrl } from '@/lib/server/site';
 import { topics } from '@/lib/server/taxonomy';
@@ -134,7 +141,11 @@ export default async function EventPage({
     mine,
     reasons,
   ] = await Promise.all([
-    event.coverMediaId === null ? Promise.resolve(undefined) : cachedImage(event.coverMediaId),
+    // The cover, unless it is covered — an event page's banner has nowhere to
+    // put the controls a cover needs (q633). The album below draws its own.
+    event.coverMediaId === null
+      ? Promise.resolve(undefined)
+      : cachedImage(event.coverMediaId).then(drawableUnasked),
     cardImages(theme.map((product) => ({ id: product.id, imageIds: product.images }))),
     organizer ? eventParticipants(event.id) : Promise.resolve([]),
     organizer && event.venueBusinessId !== null
@@ -197,9 +208,19 @@ export default async function EventPage({
             width: image.width,
             height: image.height,
             caption: item.caption,
+            sensitive: image.sensitive,
+            previewUrl: image.previewUrl,
           };
     })
     .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
+  /*
+   * The cover's controls on an event album (`MED-1`, P85a). Report only: an
+   * album's items hang off the **event**, so there is no account to block, and
+   * whether this viewer may delete one is a question the wire does not answer.
+   */
+  const photoSafety = await photoSafetyByKey(
+    photoList.map((photo) => ({ key: photo.id, mediaId: photo.id, sensitive: photo.sensitive })),
+  );
 
   return (
     <article className="flex max-w-3xl flex-col gap-8" aria-labelledby="event-title">
@@ -516,7 +537,9 @@ export default async function EventPage({
           <p className="text-sm text-foreground-muted">
             {t('page.photos.count', { n: event.album?.photoCount ?? photoList.length })}
           </p>
-          {photoList.length === 0 ? null : <PhotoGallery photos={photoList} headingLevel={3} />}
+          {photoList.length === 0 ? null : (
+            <PhotoGallery photos={photoList} headingLevel={3} safety={photoSafety} />
+          )}
           {event.album?.canContribute === true ? <PhotoUpload eventId={event.id} /> : null}
         </section>
       ) : null}

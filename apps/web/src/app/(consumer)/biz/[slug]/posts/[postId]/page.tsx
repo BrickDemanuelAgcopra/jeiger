@@ -28,7 +28,7 @@ import { getTranslations } from 'next-intl/server';
 import { BusinessPostCard } from '@/components/business/business-posts';
 import { publishedPost } from '@/lib/server/business-page-content';
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages } from '@/lib/server/media';
+import { cachedImages, drawableUnaskedAll } from '@/lib/server/media';
 
 export async function generateMetadata({
   params,
@@ -60,7 +60,9 @@ export default async function BusinessPostPage({
     publishedPost(slug, postId),
   ]);
 
-  const images = post === null ? new Map() : await cachedImages([...new Set(post.mediaIds)]);
+  // The same rule as the feed this post came from (q633).
+  const images =
+    post === null ? new Map() : drawableUnaskedAll(await cachedImages([...new Set(post.mediaIds)]));
 
   return (
     <section className="flex flex-col gap-4">

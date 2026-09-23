@@ -197,6 +197,11 @@ export interface ApiMedia {
   readonly id: string;
   readonly kind: string;
   readonly status: string;
+  /**
+   * The Private Detector's answer (`MED-1`, P85a). Required, so a gallery
+   * cannot draw a covered photograph by forgetting to carry the field.
+   */
+  readonly sensitive: boolean;
   readonly caption: string | null;
   readonly label: string | null;
   readonly variants: Record<

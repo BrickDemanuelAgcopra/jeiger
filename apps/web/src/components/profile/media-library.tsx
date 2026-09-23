@@ -38,6 +38,7 @@ export interface MediaLibraryProps {
  */
 export function MediaLibrary({ userId, items, csrf }: MediaLibraryProps): React.JSX.Element {
   const t = useTranslations('profile.media');
+  const cover = useTranslations('media.sensitive');
   const [order, setOrder] = useState<readonly MediaLibraryItem[]>(items);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -134,6 +135,9 @@ export function MediaLibrary({ userId, items, csrf }: MediaLibraryProps): React.
           pending: t('pending'),
           rejected: t('rejected'),
           empty: t('empty'),
+          sensitiveNotice: cover('notice'),
+          sensitiveReveal: cover('reveal'),
+          sensitiveHidden: cover('hidden'),
         }}
         uploader={
           <div className="flex flex-col gap-1.5">

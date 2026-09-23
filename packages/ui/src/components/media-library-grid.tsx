@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 import { IconButton } from './icon-button.js';
+import { SensitiveCover } from './sensitive-cover.js';
 
 export interface MediaLibraryItem {
   readonly id: string;
@@ -15,6 +16,18 @@ export interface MediaLibraryItem {
   readonly status: 'pending' | 'approved' | 'rejected';
   /** What it is, for the alt text. The caller supplies something honest. */
   readonly alt: string;
+  /**
+   * The Private Detector covered this one (`MED-1`, P85a).
+   *
+   * Covered **in its owner's own library too**, and that is deliberate: this
+   * grid is often open on a shared screen, and the owner already knows what
+   * they uploaded. They are also the one person here who can act on it — the
+   * remove control beside it is `DELETE /media/:id`, which is §17 row 4's
+   * "delete".
+   */
+  readonly sensitive?: boolean | undefined;
+  /** The narrowest rung, which is what the cover draws blurred. */
+  readonly previewUrl?: string | undefined;
 }
 
 export interface MediaLibraryGridProps {
@@ -32,6 +45,10 @@ export interface MediaLibraryGridProps {
     readonly pending: string;
     readonly rejected: string;
     readonly empty: string;
+    /** The cover's three strings (`MED-1`). Absent leaves every item uncovered. */
+    readonly sensitiveNotice?: string;
+    readonly sensitiveReveal?: string;
+    readonly sensitiveHidden?: string;
   };
   /** An upload control, rendered by the caller after the last item. */
   uploader?: ReactNode;
@@ -79,6 +96,22 @@ export function MediaLibraryGrid({
 }: MediaLibraryGridProps): React.JSX.Element {
   const statusId = useId();
   const [announcement, setAnnouncement] = useState('');
+  /*
+   * Which covered items the owner has asked to see. This page view only —
+   * there is no reveal route and nothing writes it down (P85f).
+   */
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+
+  const coverLabels =
+    labels.sensitiveNotice === undefined ||
+    labels.sensitiveReveal === undefined ||
+    labels.sensitiveHidden === undefined
+      ? undefined
+      : {
+          notice: labels.sensitiveNotice,
+          reveal: labels.sensitiveReveal,
+          hidden: labels.sensitiveHidden,
+        };
 
   const move = (index: number, delta: number): void => {
     const target = index + delta;
@@ -117,7 +150,21 @@ export function MediaLibraryGrid({
             className="relative flex flex-col gap-2 overflow-hidden rounded-lg border border-border bg-surface p-2"
           >
             <div className="relative aspect-square overflow-hidden rounded-md bg-surface-muted">
-              {item.url === undefined ? null : (
+              {item.url === undefined ? null : item.sensitive === true &&
+                coverLabels !== undefined &&
+                !revealed.has(item.id) ? (
+                <SensitiveCover
+                  revealed={false}
+                  onReveal={() => {
+                    setRevealed((current) => new Set(current).add(item.id));
+                  }}
+                  previewUrl={item.previewUrl}
+                  className="h-full w-full"
+                  labels={coverLabels}
+                >
+                  {null}
+                </SensitiveCover>
+              ) : (
                 <img
                   alt={item.alt}
                   src={item.url}

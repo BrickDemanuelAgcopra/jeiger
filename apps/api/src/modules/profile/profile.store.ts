@@ -278,10 +278,12 @@ export class ProfileStore {
       .getRawAndEntities<{ displayName: string | null }>();
 
     return {
-      rows: rows.entities.map((entity, index) => ({
-        ...entity,
-        displayName: rows.raw[index]?.displayName ?? null,
-      })),
+      // The entity is this query's own object and nothing else holds it, so
+      // the display name is assigned onto it rather than spread into a copy
+      // (`no-map-spread`).
+      rows: rows.entities.map((entity, index) =>
+        Object.assign(entity, { displayName: rows.raw[index]?.displayName ?? null }),
+      ),
       total,
     };
   }

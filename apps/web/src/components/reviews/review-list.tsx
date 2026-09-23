@@ -30,6 +30,7 @@ import { REVIEW_SORTS, type ReviewSort } from '@jeiger/contracts';
 import { ReviewCard } from '@/components/reviews/review-card';
 import type { ApiReportReason, ApiReview, ApiReviewSummary } from '@/lib/server/content';
 import type { ResolvedImage } from '@/lib/server/media';
+import { photoSafetyByKey } from '@/lib/server/photo-safety';
 
 export interface ReviewListProps {
   readonly csrf: string;
@@ -61,6 +62,32 @@ export async function ReviewList({
   locale,
 }: ReviewListProps): Promise<React.JSX.Element> {
   const t = await getTranslations('reviews');
+
+  /*
+   * The controls under a covered review photograph (`MED-1`, P85a).
+   *
+   * Report and — on the viewer's own review — delete. No block: these items
+   * hang off a **review**, and while the review names its author, blocking
+   * somebody from under a photograph on a restaurant's page is a control
+   * nobody asked for; §19's own surfaces are where a block belongs.
+   *
+   * `reportReasons` above is the catalogue for a **review**. A photo report
+   * takes the `media` one, which `photoSafetyByKey` reads — and only when a
+   * covered photograph is actually on the page.
+   */
+  const photoSafety = await photoSafetyByKey(
+    reviews.flatMap((review) =>
+      review.mediaIds
+        .filter((id) => images.get(id)?.sensitive === true)
+        .map((id) => ({
+          key: id,
+          mediaId: id,
+          sensitive: true,
+          canDelete: review.id === myReviewId,
+          returnTo: basePath,
+        })),
+    ),
+  );
 
   return (
     <section aria-labelledby="reviews-heading" className="flex flex-col gap-4">
@@ -134,6 +161,7 @@ export async function ReviewList({
                 mine={review.id === myReviewId}
                 returnTo={basePath}
                 locale={locale}
+                photoSafety={photoSafety}
               />
             </li>
           ))}

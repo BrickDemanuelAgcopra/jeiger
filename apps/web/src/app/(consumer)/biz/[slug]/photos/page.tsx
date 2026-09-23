@@ -14,6 +14,7 @@ import { PhotoGallery } from '@/components/business/photo-gallery';
 import { gallery } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { toResolvedImage } from '@/lib/server/media';
+import { photoSafetyByKey } from '@/lib/server/photo-safety';
 
 export async function generateMetadata({
   params,
@@ -61,6 +62,8 @@ export default async function BusinessPhotosPage({
             width: image.width,
             height: image.height,
             caption: item.caption,
+            sensitive: image.sensitive,
+            previewUrl: image.previewUrl,
           };
     })
     .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
@@ -69,5 +72,17 @@ export default async function BusinessPhotosPage({
     return <p className="text-sm text-foreground-muted">{t('none')}</p>;
   }
 
-  return <PhotoGallery photos={photos} headingLevel={2} />;
+  /*
+   * Report, and only report (`MED-1`, feature map §17 rows 3 and 4).
+   *
+   * These items hang off a **business**, so there is no account to block, and
+   * nothing on the wire says whether this viewer may delete one — on somebody
+   * else's listing they almost never may. A control that answered 403 would be
+   * worse than its absence (P54), so the gallery draws the one that works.
+   */
+  const safety = await photoSafetyByKey(
+    photos.map((photo) => ({ key: photo.id, mediaId: photo.id, sensitive: photo.sensitive })),
+  );
+
+  return <PhotoGallery photos={photos} headingLevel={2} safety={safety} />;
 }

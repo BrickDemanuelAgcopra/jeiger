@@ -27,7 +27,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { directionsHref } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { gallery } from '@/lib/server/business';
-import { toResolvedImage } from '@/lib/server/media';
+import { drawableUnasked, toResolvedImage } from '@/lib/server/media';
 import { publicSiteUrl } from '@/lib/server/site';
 import { BusinessTabs } from '@/components/business/business-tabs';
 
@@ -52,7 +52,12 @@ export default async function BusinessLayout({
   // `order=position` is "the owner's arrangement and what a slideshow follows".
   // The gallery already carries its variants, so there is nothing more to ask.
   const cover = await gallery('business', business.id, { order: 'position', limit: 1 });
-  const coverImage = cover[0] === undefined ? undefined : toResolvedImage(cover[0]);
+  // A covered photograph is not a banner: there is nowhere on it to put a
+  // "View anyway" and three controls, and drawing it unasked is the thing the
+  // Private Detector exists to prevent. The listing renders no banner (q633).
+  const coverImage = drawableUnasked(
+    cover[0] === undefined ? undefined : toResolvedImage(cover[0]),
+  );
 
   /*
    * Where Save puts things: `COL-1`'s "Want to go", created at registration.

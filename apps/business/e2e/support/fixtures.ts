@@ -1204,3 +1204,111 @@ export async function restoreGlobalConfig(key: string, previous: unknown): Promi
   }
   await redisDel([`config:v1:global:${key}`]);
 }
+
+/* ----------------------------------------------- guest surveys (P85f · REV-3) */
+
+/**
+ * A completed visit and the survey it produced.
+ *
+ * Inserted with SQL rather than driven through the booking flow and the
+ * delayed job: `reservations.spec.ts` drives the flow and asserts it, and
+ * `survey.delay_minutes` is two hours, so a spec that waited for the real
+ * sender would be testing BullMQ's clock. What this stands in for is the job
+ * having run — which is exactly what `plantInvitationLink` stands in for on
+ * the other side of the house.
+ *
+ * `answered` gives the dashboard something to count. Left off, the row is a
+ * survey that was sent and never answered, which is the other half of the
+ * figure a venue needs ("we texted forty people and nine replied").
+ */
+export async function plantGuestSurvey(options: {
+  readonly businessId: string;
+  readonly guestName: string;
+  readonly partySize?: number;
+  readonly answered?: boolean;
+  readonly ratings?: Readonly<Record<string, number>>;
+  readonly nps?: number | null;
+  readonly comment?: string | null;
+}): Promise<{ readonly surveyId: string; readonly reservationId: string; readonly code: string }> {
+  /*
+   * The token is minted and thrown away: this dashboard never reads one, and
+   * `guest_surveys.token_hash` is `NOT NULL UNIQUE`, so what the row needs is
+   * a hash nothing else has. The *consumer* spec is where a plaintext token
+   * matters, and it keeps its own.
+   */
+  const hash = createHash('sha256')
+    .update(randomBytes(32).toString('base64url'), 'utf8')
+    .digest('hex');
+  const code = randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
+
+  const client = await connect();
+  try {
+    const visitedAt = new Date(Date.now() - 3 * 60 * 60 * 1_000);
+    const { rows: reservation } = await client.query<{ id: string }>(
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at,
+                                 party_size, guest_name, policy, closed_at)
+       VALUES ($1, $2, 'completed', 'host', $3, $4, $5, $6, $7::jsonb, $4)
+       RETURNING id`,
+      [
+        options.businessId,
+        code,
+        visitedAt.toISOString(),
+        new Date(visitedAt.getTime() + 90 * 60 * 1_000).toISOString(),
+        options.partySize ?? 2,
+        options.guestName,
+        JSON.stringify({
+          freeCancelMinutes: 0,
+          lateCancelFeeMinorPerPerson: 0,
+          noShowFeeMinorPerPerson: 0,
+          currency: null,
+          cardRequired: 'never',
+          cardRequiredFromParty: null,
+        }),
+      ],
+    );
+    const reservationId = reservation[0]?.id ?? '';
+
+    const sentAt = new Date(Date.now() - 2 * 60 * 60 * 1_000);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000);
+    const answered = options.answered === true;
+
+    const { rows: survey } = await client.query<{ id: string }>(
+      `INSERT INTO guest_surveys (business_id, reservation_id, status, token_hash, template,
+                                  sent_at, expires_at, answered_at, ratings, nps, answers, comment)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, '[]'::jsonb, $11)
+       RETURNING id`,
+      [
+        options.businessId,
+        reservationId,
+        answered ? 'answered' : 'sent',
+        hash,
+        JSON.stringify({
+          aspects: ['food', 'drinks', 'service', 'staff'],
+          askNps: true,
+          questions: [],
+        }),
+        sentAt.toISOString(),
+        expiresAt.toISOString(),
+        answered ? new Date().toISOString() : null,
+        JSON.stringify(answered ? (options.ratings ?? { food: 5, service: 4 }) : {}),
+        answered ? (options.nps ?? 9) : null,
+        answered ? (options.comment ?? null) : null,
+      ],
+    );
+
+    return { surveyId: survey[0]?.id ?? '', reservationId, code };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every planted visit and its survey, gone. The survey cascades from the booking. */
+export async function cleanUpGuestSurveys(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM guest_surveys WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM reservations WHERE business_id = $1`, [businessId]);
+  } finally {
+    await client.end();
+  }
+}

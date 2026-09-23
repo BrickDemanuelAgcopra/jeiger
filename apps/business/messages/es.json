@@ -867,7 +867,8 @@
       "shifts": "Turnos",
       "areas": "Zonas",
       "links": "Enlaces de reserva",
-      "kiosks": "Quioscos"
+      "kiosks": "Quioscos",
+      "surveys": "Encuestas"
     },
     "notAccepting": "No estás aceptando reservas",
     "notAcceptingBody": "Los clientes no pueden reservar hasta que actives las reservas y crees al menos una zona.",
@@ -1110,6 +1111,54 @@
       "neverSeen": "Nunca",
       "kioskUrl": "Dirección del quiosco",
       "kioskUrlHint": "En la tableta, abre {path} en este sitio e introduce el código."
+    },
+    "surveys": {
+      "subtitle": "Cómo dijeron los comensales que fue su visita. Solo lectura: cada respuesta es suya.",
+      "figuresTitle": "Respuestas recientes",
+      "figuresHint": "{sent, plural, =0 {No se han enviado encuestas en los últimos {days} días} one {# encuesta enviada en los últimos {days} días} other {# encuestas enviadas en los últimos {days} días}}",
+      "noResponses": "Todavía no ha respondido nadie. Las cifras aparecen cuando alguien lo haga.",
+      "notMeasured": "Sin medir",
+      "responses": "{count, plural, one {# respuesta} other {# respuestas}}",
+      "aspectsTitle": "Medias",
+      "aspects": {
+        "food": "Comida",
+        "drinks": "Bebidas",
+        "service": "Servicio",
+        "staff": "Personal"
+      },
+      "npsTitle": "¿Te recomendarían?",
+      "npsScore": "Puntuación",
+      "npsShort": "NPS",
+      "promoters": "Promotores",
+      "passives": "Pasivos",
+      "detractors": "Detractores",
+      "sentimentTitle": "Cómo sonaron los comentarios",
+      "positive": "Positivo",
+      "neutral": "Neutro",
+      "negative": "Negativo",
+      "unscored": "Sin comentario",
+      "questionsTitle": "Otras preguntas",
+      "summaryTitle": "Resumen escrito",
+      "summaryNoResponses": "Todavía no hay nada que resumir. El resumen se escribe cuando hayan respondido suficientes comensales.",
+      "summaryUnconfigured": "No se está produciendo ningún resumen escrito. JEIGER no está configurado para escribirlo; las cifras de arriba están completas sin él.",
+      "summaryComputed": "Escrito el {when}",
+      "listTitle": "Respuestas",
+      "listHint": "Todas las encuestas enviadas, las más recientes primero, incluidas las que nadie respondió.",
+      "listEmpty": "Todavía no se ha enviado ninguna encuesta.",
+      "partySize": "{count, plural, one {# comensal} other {# comensales}}",
+      "status": {
+        "sent": "Enviada",
+        "answered": "Respondida",
+        "expired": "Cerrada"
+      },
+      "noComment": "Sin comentario",
+      "rowNoAnswers": "Sin responder",
+      "rulesTitle": "Qué se pregunta a los comensales",
+      "rulesAspects": "Valoraciones de: {aspects}",
+      "rulesNpsOn": "Se pregunta a los comensales qué probabilidad hay de que te recomienden.",
+      "rulesNpsOff": "No se pregunta a los comensales qué probabilidad hay de que te recomienden.",
+      "rulesQuestions": "{count, plural, =0 {Ninguna otra pregunta} one {# pregunta más} other {# preguntas más}}",
+      "rulesWhere": "Estas preguntas se definen para toda la plataforma y no se pueden cambiar aquí."
     }
   },
   "kiosk": {

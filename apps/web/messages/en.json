@@ -766,6 +766,15 @@
       "uploadFailed": "could not be uploaded",
       "submit": "Post review",
       "update": "Update review"
+    },
+    "ofTheDay": {
+      "heading": "Review of the Day",
+      "readMore": {
+        "business": "See the listing",
+        "event": "See the event",
+        "group": "See the group",
+        "product": "See the product"
+      }
     }
   },
   "collections": {
@@ -2583,6 +2592,63 @@
         "review": "From a review",
         "answer": "From an earlier answer"
       }
+    }
+  },
+  "media": {
+    "sensitive": {
+      "notice": "This photo may be sensitive.",
+      "reveal": "View anyway",
+      "hidden": "A photo that may be sensitive. Choose View anyway to see it.",
+      "report": "Report",
+      "block": "Block",
+      "blocked": "Blocked. You will not see each other again.",
+      "delete": "Delete",
+      "reported": "Thank you. A moderator will look at this.",
+      "reportReason": "Reason",
+      "reportDetail": "Anything else we should know",
+      "sendReport": "Send report",
+      "cancel": "Cancel"
+    }
+  },
+  "surveys": {
+    "title": "How was your visit?",
+    "heading": "How was your visit to {business}?",
+    "visit": "{when} · {partySize, plural, one {# guest} other {# guests}}",
+    "intro": "It takes about a minute, and only the restaurant sees it.",
+    "states": {
+      "not_found": {
+        "heading": "This survey link is not valid",
+        "body": "The link may have been mistyped, or it may belong to a survey that no longer exists."
+      },
+      "expired": {
+        "heading": "This survey has closed",
+        "body": "Thank you all the same — {business} is no longer collecting answers for this visit."
+      },
+      "answered": {
+        "heading": "You have already answered",
+        "body": "Thank you. {business} has your answers for this visit."
+      }
+    },
+    "form": {
+      "aspects": {
+        "food": "The food",
+        "drinks": "The drinks",
+        "service": "The service",
+        "staff": "The staff"
+      },
+      "ratingLow": "Poor",
+      "ratingHigh": "Excellent",
+      "nps": "How likely are you to recommend us?",
+      "npsLow": "Not at all likely",
+      "npsHigh": "Extremely likely",
+      "noAnswer": "No answer",
+      "comment": "Anything else you would like to say?",
+      "commentHint": "Optional. The restaurant reads this.",
+      "send": "Send"
+    },
+    "thanks": {
+      "heading": "Thank you",
+      "body": "Your answers have gone to the restaurant."
     }
   }
 }

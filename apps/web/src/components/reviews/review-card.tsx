@@ -35,6 +35,7 @@ import { replyToReview, reportReview, voteHelpful } from '@/actions/review.actio
 import type { ActionResult } from '@/actions/action-result';
 import type { ApiReportReason, ApiReview } from '@/lib/server/content';
 import type { ResolvedImage } from '@/lib/server/media';
+import { SensitivePhoto, type PhotoSafety } from '@/components/media/sensitive-photo';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 
 export interface ReviewCardProps {
@@ -51,6 +52,8 @@ export interface ReviewCardProps {
   /** The path to re-render after a write. */
   readonly returnTo: string;
   readonly locale: string;
+  /** What a covered photograph's controls need, by media id (`MED-1`, P85a). */
+  readonly photoSafety?: ReadonlyMap<string, PhotoSafety>;
 }
 
 export function ReviewCard({
@@ -62,6 +65,7 @@ export function ReviewCard({
   mine,
   returnTo,
   locale,
+  photoSafety,
 }: ReviewCardProps): React.JSX.Element {
   const t = useTranslations('reviews');
   const [reporting, setReporting] = useState(false);
@@ -76,8 +80,11 @@ export function ReviewCard({
   const voted = voteResult?.ok === true ? true : review.votedHelpful;
 
   const photos = review.mediaIds
-    .map((id) => images.get(id))
-    .filter((image): image is ResolvedImage => image !== undefined);
+    .map((id) => {
+      const image = images.get(id);
+      return image === undefined ? undefined : { id, image };
+    })
+    .filter((entry): entry is { id: string; image: ResolvedImage } => entry !== undefined);
 
   return (
     <article className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0">
@@ -108,20 +115,27 @@ export function ReviewCard({
 
       {photos.length === 0 ? null : (
         <ul className="flex flex-wrap gap-2">
-          {photos.map((photo, index) => (
-            <li key={review.mediaIds[index]}>
-              <img
-                src={photo.url}
-                srcSet={photo.srcSet}
-                // A fixed 96-pixel square; `2x` covers a dense display.
-                sizes="96px"
-                alt=""
-                width={photo.width}
-                height={photo.height}
-                loading="lazy"
-                decoding="async"
-                className="size-24 rounded-md object-cover"
-              />
+          {photos.map((photo) => (
+            <li key={photo.id}>
+              <SensitivePhoto
+                sensitive={photo.image.sensitive}
+                previewUrl={photo.image.previewUrl}
+                safety={photoSafety?.get(photo.id)}
+                className="size-24 rounded-md"
+              >
+                <img
+                  src={photo.image.url}
+                  srcSet={photo.image.srcSet}
+                  // A fixed 96-pixel square; `2x` covers a dense display.
+                  sizes="96px"
+                  alt=""
+                  width={photo.image.width}
+                  height={photo.image.height}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-24 rounded-md object-cover"
+                />
+              </SensitivePhoto>
             </li>
           ))}
         </ul>

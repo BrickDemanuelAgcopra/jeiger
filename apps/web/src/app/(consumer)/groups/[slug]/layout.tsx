@@ -25,7 +25,7 @@ import { Badge } from '@jeiger/ui';
 
 import { GroupTabs } from '@/components/groups/group-tabs';
 import { loadGroupPage } from '@/lib/server/groups';
-import { cachedImage, cachedImages } from '@/lib/server/media';
+import { cachedImage, cachedImages, drawableUnasked, drawableUnaskedAll } from '@/lib/server/media';
 
 export async function generateMetadata({
   params,
@@ -70,8 +70,10 @@ export default async function GroupLayout({
    * there is nothing here to decide; the fields are present or they are not.
    */
   const [logo, sponsorLogos] = await Promise.all([
-    group.logoMediaId === null ? undefined : cachedImage(group.logoMediaId),
-    cachedImages(group.sponsors.map((sponsor) => sponsor.logoMediaId)),
+    // A logo is drawn beside a name with no room for anything else (q633).
+    group.logoMediaId === null ? undefined : cachedImage(group.logoMediaId).then(drawableUnasked),
+    // Sponsor logos, same as the group's own (q633).
+    cachedImages(group.sponsors.map((sponsor) => sponsor.logoMediaId)).then(drawableUnaskedAll),
   ]);
 
   return (

@@ -27,7 +27,7 @@ import { getTranslations } from 'next-intl/server';
 import { formatMoney } from '@jeiger/ui';
 
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages } from '@/lib/server/media';
+import { cachedImages, drawableUnaskedAll } from '@/lib/server/media';
 
 export async function generateMetadata({
   params,
@@ -54,9 +54,14 @@ export default async function BusinessPortfolioPage({
 
   // Every photo of every album in one pass, de-duplicated: a before/after set
   // often reuses the same shot across two albums.
-  const images = await cachedImages([
-    ...new Set(albums.flatMap((album) => album.items.map((item) => item.mediaId))),
-  ]);
+  // A portfolio album is a grid of thumbnails with a caption; there is no
+  // room in one for a cover's controls, so a covered photograph is not
+  // drawn at all (q633).
+  const images = drawableUnaskedAll(
+    await cachedImages([
+      ...new Set(albums.flatMap((album) => album.items.map((item) => item.mediaId))),
+    ]),
+  );
 
   return (
     <section className="flex flex-col gap-6" aria-label={t('title')}>

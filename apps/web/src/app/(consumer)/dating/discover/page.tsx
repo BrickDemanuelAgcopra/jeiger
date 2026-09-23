@@ -17,6 +17,7 @@ import { PersonActions } from '@/components/dating/person-actions';
 import { PersonCardView } from '@/components/dating/person-card-view';
 import { creditsOf } from '@/lib/dating-view';
 import { csrfToken } from '@/lib/server/csrf';
+import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { discover, isRefused, personCards, wallet } from '@/lib/server/dating';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -52,6 +53,20 @@ export default async function DiscoverPage(): Promise<React.JSX.Element> {
   const view = walletView === null || isRefused(walletView) ? null : walletView;
   const credits = { superswipe: creditsOf(view, 'superswipe'), note: creditsOf(view, 'note') };
   const cards = await personCards(set.items);
+  const photoSafety = await photoSafetyByKey(
+    cards.flatMap((entry) =>
+      entry.photo === null
+        ? []
+        : [
+            {
+              key: entry.userId,
+              mediaId: entry.photo.mediaId,
+              sensitive: entry.photo.sensitive,
+              ownerUserId: entry.userId,
+            },
+          ],
+    ),
+  );
   const open = new Map(set.items.map((item) => [item.userId, item.open]));
 
   return (
@@ -68,7 +83,7 @@ export default async function DiscoverPage(): Promise<React.JSX.Element> {
         <ul className="grid gap-4 sm:grid-cols-2" aria-label={t('listLabel')}>
           {cards.map((card) => (
             <li key={card.userId}>
-              <PersonCardView person={card}>
+              <PersonCardView person={card} photoSafety={photoSafety.get(card.userId)}>
                 {open.get(card.userId) === true ? (
                   <PersonActions
                     userId={card.userId}

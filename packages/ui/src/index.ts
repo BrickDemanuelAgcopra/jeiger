@@ -163,6 +163,11 @@ export {
   type MediaLibraryGridProps,
   type MediaLibraryItem,
 } from './components/media-library-grid.js';
+export {
+  SensitiveCover,
+  type SensitiveCoverLabels,
+  type SensitiveCoverProps,
+} from './components/sensitive-cover.js';
 export { AppHeader, type AppHeaderProps, type NavItem } from './components/app-header.js';
 export { SearchBar, type SearchBarProps } from './components/search-bar.js';
 export { FilterBar, type FilterBarProps, type FilterOption } from './components/filter-bar.js';

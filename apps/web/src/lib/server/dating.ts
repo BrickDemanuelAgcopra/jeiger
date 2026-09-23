@@ -250,8 +250,11 @@ export async function personCards(
       if (view === null) return null;
       const photo = media
         .filter((item) => item.kind === 'image' && item.status === 'approved')
-        .map((item) => toResolvedImage(item))
-        .find((image) => image !== undefined);
+        .flatMap((item) => {
+          const image = toResolvedImage(item);
+          return image === undefined ? [] : [{ mediaId: item.id, image }];
+        })
+        .at(0);
       const openingMoves = view.fields.find((entry) => entry.fieldKey === 'opening_moves')?.value;
       return {
         userId: person.userId,
@@ -261,7 +264,16 @@ export async function personCards(
         verified: view.badges.some((badge) =>
           ['photo_verified', 'id_verified'].includes(badge.badgeKey),
         ),
-        photo: photo === undefined ? null : { url: photo.url, srcSet: photo.srcSet },
+        photo:
+          photo === undefined
+            ? null
+            : {
+                mediaId: photo.mediaId,
+                url: photo.image.url,
+                srcSet: photo.image.srcSet,
+                sensitive: photo.image.sensitive,
+                previewUrl: photo.image.previewUrl,
+              },
         distanceKm: person.distanceKm ?? null,
         relaxed: person.relaxed ?? false,
         openingMoves: openingMovesOf(openingMoves),
