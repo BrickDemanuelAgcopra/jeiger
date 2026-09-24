@@ -63,6 +63,14 @@ export class ProfilePrivacyDto {
   @IsOptional()
   @IsBoolean()
   hideFromLeaderboard?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'May anybody hand out a link to this profile (PROF-6)? Yours, not the sharer’s. Ships on.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowProfileSharing?: boolean;
 }
 
 export class ProfileUpdateDto {

@@ -3411,6 +3411,21 @@
       }
     }
   },
+  "/api/v1/admin/profile/recommendations": {
+    "get": {
+      "operationId": "AdminRecommendationController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminRecommendationRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/qa/answers/{answerId}/remove": {
     "post": {
       "operationId": "AdminQaController_removeAnswer_v1",
@@ -13225,6 +13240,35 @@
       }
     }
   },
+  "/api/v1/me/recommendations": {
+    "get": {
+      "operationId": "MyRecommendationsController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProfileRecommendationResponse[]",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/recommendations/{id}": {
+    "delete": {
+      "operationId": "MyRecommendationsController_revoke_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProfileRecommendationResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/reservations": {
     "get": {
       "operationId": "MeReservationsController_list_v1",
@@ -14220,6 +14264,23 @@
       }
     }
   },
+  "/api/v1/profiles/{userId}/recommendations": {
+    "post": {
+      "operationId": "ProfileRecommendationController_mint_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "201": "application/json:ProfileRecommendationCreatedResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/qa/answers/{answerId}": {
     "delete": {
       "operationId": "QaThreadController_removeAnswer_v1",
@@ -14389,6 +14450,42 @@
         "200": "application/json:QaReportResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/recommendations": {
+    "get": {
+      "operationId": "RecommendationLinkController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProfileRecommendationViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/recommendations/accept": {
+    "post": {
+      "operationId": "RecommendationLinkController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AcceptRecommendationDto!",
+      "responses": {
+        "200": "application/json:ProfileRecommendationAcceptedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
       }
     }
   },

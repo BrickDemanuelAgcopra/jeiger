@@ -59,6 +59,14 @@ const REQUIRED_DASHBOARDS = [
   'jeiger-event-funnel.json',
   // P75: feature map §34 "Dating funnels" (PRD ANA-1's dating slice).
   'jeiger-dating-funnel.json',
+  /*
+   * P87d: feature map §2 row 22's "referral analytics" (`PROF-6`). Its own
+   * dashboard rather than a row on the dating one, which is §34's and is about
+   * a different thing — and PDD §17's table gained the row to match, because a
+   * dashboard this list requires and that document does not name is a dashboard
+   * nobody agreed to keep.
+   */
+  'jeiger-profile.json',
   'jeiger-commerce.json',
   'jeiger-data-stores.json',
   'jeiger-notifications.json',

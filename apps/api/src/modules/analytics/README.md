@@ -13,6 +13,13 @@ which writes PDD §17's Event funnel to the `jeiger.event.funnel{step, event_typ
 `event_funnel.<step>` row in one call. It lives here because `event` (created) and `costshare`
 (every other step) both produce steps. Like every row here it carries no `user_id` (ADR-055 §7).
 
+**That "both produce steps" is the placement rule, and it cuts both ways.** `DatingFunnelRecorder`
+(P75) is here because `dating` and `trust` each produce steps. P87d's `ReferralRecorder` is **not**:
+every one of `PROF-6`'s four steps comes from `ProfileRecommendationService`, so it lives in
+`modules/profile` with its one producer and writes through `AnalyticsEventsService` like anything
+else. If `modules/identity` ever attributes a registration to a link (PRD §12 q675) it moves here,
+and its callers do not change.
+
 P21 opened it rather than P89, for one reason: `SRCH-5` requires search analytics, PDD §5.1 already
 names `analytics_events` as where events go, and a `search` module that wrote this table directly
 would be exactly the cross-module table read CLAUDE.md forbids. Putting the seam in cost one file;

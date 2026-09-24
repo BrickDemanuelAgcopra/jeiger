@@ -247,6 +247,20 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventDatingCodeController', handlers: 'all', reason: 'universal' },
   { controller: 'InstantMatchController', handlers: 'all', reason: 'universal' },
   /*
+   * P87d · `PROF-6`. Recommending a profile: §29's matrix sells no tier of it
+   * either (q543, eighth sighting), so the capability is the
+   * `profile_recommendations` flag, asked by `ProfileRecommendationService` at
+   * the two acts that begin something — minting a link and accepting one.
+   *
+   * `MyRecommendationsController.revoke` asks **neither**, and that is the
+   * point: turning a capability off must stop new introductions, not strip
+   * somebody of the ability to withdraw one they already made (P69's rule for
+   * the Share Date revoke, restated).
+   */
+  { controller: 'ProfileRecommendationController', handlers: 'all', reason: 'universal' },
+  { controller: 'MyRecommendationsController', handlers: 'all', reason: 'universal' },
+  { controller: 'RecommendationLinkController', handlers: 'all', reason: 'universal' },
+  /*
    * P83b · `SRCH-2`. Voice search: feature map §5 row 3 gives the consumer
    * "Use" and §29's matrix sells no tier of it, so a feature key would refuse
    * every account at `can()`'s `plan` step rather than gate anything — P83a's

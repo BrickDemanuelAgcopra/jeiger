@@ -75,6 +75,8 @@ export const METER_NAMES = {
   event: 'jeiger.event',
   /** P75: the dating funnel. */
   dating: 'jeiger.dating',
+  /** P87d: `PROF-6`'s referral steps. */
+  profile: 'jeiger.profile',
   /** P09's, restated here so the registry is complete rather than partial. */
   notification: 'jeiger.notification',
   /** P60: the authoritative half of PDD §17's Game row. `apps/game` meters as `jeiger-game`. */
@@ -269,6 +271,23 @@ export const METRICS = {
    */
   datingFunnel: {
     name: 'jeiger.dating.funnel',
+    kind: 'counter',
+    unit: '',
+    attributes: ['step'],
+  },
+
+  /**
+   * Feature map §2 row 22's "referral analytics" (P87d · `PROF-6`): a profile
+   * recommended, its link opened, accepted or turned off.
+   *
+   * `step` is `REFERRAL_STEPS`, closed in `@jeiger/contracts`; no account id
+   * and no recommendation id, ever — the same steps land in `analytics_events`
+   * (`referral.<step>`) where the row carries the recommendation and nothing
+   * about a person, and the figures a console reports are recomputed from
+   * `profile_recommendations` rather than read off this counter.
+   */
+  referralFunnel: {
+    name: 'jeiger.profile.referrals',
     kind: 'counter',
     unit: '',
     attributes: ['step'],

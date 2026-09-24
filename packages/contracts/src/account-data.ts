@@ -516,6 +516,33 @@ export const ProfileExportSectionSchema = z
       .strict()
       .nullable()
       .optional(),
+    /**
+     * P87d · `PROF-6`. The recommendation links this account **sent**, and
+     * what became of each.
+     *
+     * Only the ones it sent. A link somebody else minted about this person is
+     * not a fact this person can point at — they were never told about it —
+     * and listing it would disclose a third party's act to them. Erasure
+     * removes all three roles; the export answers the one that is theirs.
+     *
+     * No token in any form: only the SHA-256 was ever stored, and a hash is
+     * not something a subject-access request is asking for. Optional so an
+     * export built before P87d still reads.
+     */
+    recommendations: z
+      .array(
+        z
+          .object({
+            subjectUserId: z.string(),
+            createdAt: IsoDateTimeSchema,
+            expiresAt: IsoDateTimeSchema,
+            openedAt: IsoDateTimeSchema.nullable(),
+            acceptedAt: IsoDateTimeSchema.nullable(),
+            revokedAt: IsoDateTimeSchema.nullable(),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict()
   .nullable();

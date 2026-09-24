@@ -175,6 +175,22 @@ export const ProfilePrivacySchema = z
      * a person to strangers without their taking part in anything.
      */
     hideFromLeaderboard: z.boolean(),
+    /**
+     * `PROF-6`'s sharing flag (P87d): may somebody else hand out a link to
+     * this profile?
+     *
+     * An `allow` among four `hide`s, and the name is the decision. The others
+     * withdraw something already happening to content the person wrote; this
+     * one governs an act a **third party** performs — so the question it
+     * answers is "may they", not "is mine shown", and a screen that asked
+     * "hide my profile from recommendations?" would be asking something else.
+     *
+     * It is the *subject's* setting, which also makes sharing your own
+     * profile your own switch: `POST /profiles/:userId/recommendations` asks
+     * it of whoever the link is about, and that is the same person when you
+     * share yourself.
+     */
+    allowProfileSharing: z.boolean(),
   })
   .strict();
 export type ProfilePrivacy = z.infer<typeof ProfilePrivacySchema>;
@@ -188,6 +204,15 @@ export type ProfilePrivacy = z.infer<typeof ProfilePrivacySchema>;
  * would deliver a product where no first message is possible until every user
  * changes a setting. The three that hide things ship hiding nothing, because
  * they hide content the user has to have written first.
+ *
+ * `allowProfileSharing: true` is the second exception and the argument is the
+ * same shape (P87d). A recommendation link discloses nothing a signed-in
+ * account could not already read — `GET /profiles/:userId` needs a session and
+ * the link's own read answers two display names — so shipping it off would
+ * withhold no disclosure, and would deliver a feature that works for nobody
+ * until every user changes a setting. What keeps `PROF-6` closed on a fresh
+ * install is the `profile_recommendations` flag, which ships off; this row is
+ * how one person opts out of something the platform is otherwise doing.
  */
 export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = Object.freeze({
   hideGroups: false,
@@ -195,6 +220,7 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = Object.freeze({
   dmControl: 'anyone',
   hideStats: false,
   hideFromLeaderboard: false,
+  allowProfileSharing: true,
 });
 
 /**

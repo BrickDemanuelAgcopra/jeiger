@@ -100,6 +100,10 @@ import {
 } from './dating.js';
 import { DEFAULT_INSTANT_MATCH_RULES, InstantMatchRulesSchema } from './instant-match.js';
 import {
+  DEFAULT_PROFILE_RECOMMENDATION_RULES,
+  ProfileRecommendationRulesSchema,
+} from './profile-recommendation.js';
+import {
   COMMENT_DEPTH_CEILING,
   COMMUNITY_BODY_CEILING,
   COMMUNITY_TITLE_CEILING,
@@ -5498,6 +5502,34 @@ const profileKeys = [
     source:
       'Feature map §2 ("Member-since, RSVP count, review count … Visibility of activity stats")',
     description: 'Which contributed activity statistics a profile displays, in display order.',
+  }),
+  define({
+    key: 'profile.recommendation_rules',
+    schema: ProfileRecommendationRulesSchema,
+    /*
+     * P87d · `PROF-6`. Feature map §2 row 22's Super Admin column is "Sharing
+     * flag, **deep-link security**, referral analytics"; the middle of those
+     * three is a link's lifetime and how many of them one account may have
+     * outstanding, and no document gives a number for either (PRD §12 q673).
+     *
+     * A working default rather than none, because both numbers are
+     * *restrictions*: with no row a link would never expire and an account
+     * could mint without bound, which is wider than anything an administrator
+     * would have chosen. `dating.instant_match_rules`' posture, and the
+     * opposite of `moderation.thresholds`', which decides *against* somebody.
+     *
+     * `global` rather than `region`: a link's lifetime is not a fact about a
+     * market. What a market decides is whether `PROF-6` runs there at all, and
+     * that is the `profile_recommendations` flag's country targeting.
+     */
+    default: DEFAULT_PROFILE_RECOMMENDATION_RULES,
+    scope: 'global',
+    source:
+      'Feature map §2 row 22 ("deep-link security") — no documented lifetime and no documented ' +
+      'cap (PRD §12 q673)',
+    description:
+      'Recommend-a-profile links: how many hours one lives, and how many unaccepted links one ' +
+      'account may have open at a time.',
   }),
   /*
    * P84c · `PROF-4`'s AI half and feature map §2's "Photo ranking model, AI

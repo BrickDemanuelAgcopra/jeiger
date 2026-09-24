@@ -201,3 +201,47 @@ failed read, so an indexer redelivers rather than indexing a hollow document (AD
 _count_ (`MATCH_RULE_INPUT_FIELD_KEYS`) — plus Date Mode and the country, **whatever their visibility**: the
 birthdate argument again (compared, never shown). `orientation` is a sensitive field and leaves this module
 only as the input to a boolean the dating module stores as "who moves first" (ADR-075 §2).
+
+## `PROF-6` — recommend a profile (P87d, ADR-109)
+
+`recommend/` is one table, three narrow controllers and one recorder. The whole design is in
+**two acts**:
+
+- **Reading never spends.** `GET /recommendations?t=` answers two display names and an expiry and
+  **no account id**, and is idempotent: a messaging app's link preview, a double tap, a backgrounded
+  browser and a retry are all ordinary, and a design where any of them burns the link is a design
+  where the feature fails at random. It is not `@Public()` either — a profile is signed-in only on
+  purpose (PRD §12 q51), so a landing page showing a stranger a photograph and a bio would undo that
+  decision by the back door. That is also what makes the link honestly "app-only" (§2): the web page
+  has nothing to draw but an invitation to open the app.
+- **Accepting spends it**, and is the only thing that says whose profile it is. The refusal order is
+  asked again under the row's own lock, where `UPDATE … WHERE accepted_at IS NULL AND revoked_at IS
+NULL` is the single-use guarantee. Accepting again from the **same** account answers the same
+  profile with `accepted: false`; from anybody else it is 409.
+
+Four rules worth carrying to the next thing that looks like this:
+
+- **Minting does not rotate.** Every other bearer credential here replaces the last on each mint
+  (ADR-054). A recommendation is a message to a _particular friend_, so a second mint is a second
+  link — otherwise the first recipient is told "the person who sent this turned it off" about
+  something that never happened. `profile.recommendation_rules` (`expiryHours`, `maxLive`, `global`,
+  a working default because both are restrictions) bounds it instead; the cap is counted under the
+  sender's advisory lock (PRD §12 q673, q674).
+- **The sharing flag is the subject's**, `privacy_json.allowProfileSharing` — the only `allow` among
+  four `hide`s, because it governs an act a _third party_ performs. It ships `true`; what keeps
+  `PROF-6` closed on a fresh install is the `profile_recommendations` flag, whose country targeting
+  is also how a market decides whether the feature runs there. **Only a decision refuses**: an
+  account with no `profiles` row has said nothing, and the shipped default answers.
+- **A link is not for the people it is about.** The sender and the subject are refused at the accept
+  (`409 recommendation_own_link`), backed by a CHECK — Alice tapping her own link to see what it
+  looks like must not burn it.
+- **`ReferralRecorder` lives here, not in `modules/analytics`.** The placement rule both existing
+  recorders were written under is that a recorder moves there once _two_ modules produce its steps;
+  every one of `REFERRAL_STEPS` is produced by `ProfileRecommendationService`. The console's figures
+  are **recomputed from the rows**, never read off the counter, and an unmeasured acceptance rate is
+  `null` rather than zero.
+
+Never read `profile_recommendations` from another module. `AUTH-6` deletes a link in all three roles
+(sender, subject, accepter) and **deletes rather than detaches**: `accepted_at` and `accepted_by` are
+paired by a CHECK, so nulling the second would make a spent link unspent again — P87c's lesson on
+`event_dating_codes`, applied before it could bite twice.

@@ -1,0 +1,222 @@
+{
+  "uid": "jeiger-profile",
+  "title": "JEIGER / Profile referrals",
+  "description": "Feature map §2 row 22's “referral analytics” (`PROF-6`, P87d): a profile recommended → its link opened → accepted, and the links a sender turned off. From `jeiger.profile.referrals{step}` (`ReferralRecorder`, which lives in `modules/profile` because one service produces every step). `opened` is **first reads only** — a link two people looked at counts once — and the acceptance rate below is over links *recommended* in the window, so a link minted just before it depresses the ratio rather than being excluded. The Super Admin console at /profiles answers the same question over rows rather than over a counter; this is the one that moves by the hour.",
+  "tags": ["jeiger", "pdd-17", "profile"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "type": "custom",
+        "label": "Environment",
+        "query": "staging,prod",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "prod|staging",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Recommended → opened → accepted (feature map §2 row 22)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": [],
+      "description": "Section: Recommended → opened → accepted (feature map §2 row 22)"
+    },
+    {
+      "type": "bargauge",
+      "title": "Referral funnel in the selected range",
+      "description": "The three steps of a recommendation, as `ReferralRecorder` records them. `recommended` is a link minted; `opened` is its **first** read, so the gap between it and `recommended` is links nobody has looked at yet; `accepted` is the answer that spent it and disclosed whose profile it names. A link can be opened without being accepted and cannot be accepted without existing, so the three only ever narrow.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_profile_referrals_total{step=~\"recommended|opened|accepted\",k8s_namespace_name=~\"$env\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "nobody recommended a profile in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Recommended → opened",
+      "description": "First reads per link minted. Below one because a link somebody has not looked at yet is indistinguishable from one they never will — the expiry is what eventually settles that, and it is a column rather than a step.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_profile_referrals_total{step=\"opened\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_profile_referrals_total{step=\"recommended\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "noValue": "nothing recommended"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Recommended → accepted",
+      "description": "Acceptances per link minted — the figure the Super Admin console prints, computed here over the counter instead of over the rows. A link is single-use, so this cannot exceed one however many people are sent it.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_profile_referrals_total{step=\"accepted\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_profile_referrals_total{step=\"recommended\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "noValue": "nothing recommended"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Referral steps per hour",
+      "description": "Every step, including `revoked` — a sender turning off a link they sent. A rise in `revoked` without a rise in `recommended` is somebody withdrawing links in bulk, which is worth looking at; a rise in both is the feature being used.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_profile_referrals_total{k8s_namespace_name=~\"$env\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          },
+          "noValue": "no referral activity in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

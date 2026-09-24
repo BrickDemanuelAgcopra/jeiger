@@ -35,7 +35,9 @@ import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
+import { CreateProfileRecommendations1789007600000 } from '../../src/migrations/1789007600000-CreateProfileRecommendations.js';
 import { ProfileDataRightsContributor } from '../../src/modules/profile/profile-data-rights.contributor.js';
+import { ProfileRecommendationStore } from '../../src/modules/profile/recommend/profile-recommendation.store.js';
 import { ProfileStore } from '../../src/modules/profile/profile.store.js';
 
 const env = {
@@ -80,6 +82,10 @@ describe('the profile module', () => {
       await new CreateProfileTables1789001100000().up(runner);
       // P70 · `GEO-3`: the profile contributor erases the Travel Mode destination too.
       await new CreateProfileTravel1789005100000().up(runner);
+      // P87d · `PROF-6`: and the recommendation links it sent, was named by and
+      // accepted. A suite that hand-lists migrations drifts the moment another
+      // prompt gives its contributor a fifth table (P86c).
+      await new CreateProfileRecommendations1789007600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -344,7 +350,11 @@ describe('the profile module', () => {
   describe('erasure and export (AUTH-6)', () => {
     it('removes rows from all three tables and reports each count', async () => {
       const registry = new DataRightsRegistry();
-      new ProfileDataRightsContributor(dataSource, registry).onModuleInit();
+      new ProfileDataRightsContributor(
+        dataSource,
+        registry,
+        new ProfileRecommendationStore(dataSource),
+      ).onModuleInit();
 
       await store.putValue({
         userId: USER,
@@ -378,7 +388,11 @@ describe('the profile module', () => {
 
     it('exports the answers by their catalogue key, and the badges', async () => {
       const registry = new DataRightsRegistry();
-      new ProfileDataRightsContributor(dataSource, registry).onModuleInit();
+      new ProfileDataRightsContributor(
+        dataSource,
+        registry,
+        new ProfileRecommendationStore(dataSource),
+      ).onModuleInit();
 
       await store.upsert(USER, { displayName: 'Ada', language: 'en' });
       await store.putValue({
@@ -415,7 +429,11 @@ describe('the profile module', () => {
 
     it('exports `null` for an account that never wrote a profile', async () => {
       const registry = new DataRightsRegistry();
-      new ProfileDataRightsContributor(dataSource, registry).onModuleInit();
+      new ProfileDataRightsContributor(
+        dataSource,
+        registry,
+        new ProfileRecommendationStore(dataSource),
+      ).onModuleInit();
 
       const [section] = await registry.exportAll(OTHER);
       expect(section?.data).toBeNull();

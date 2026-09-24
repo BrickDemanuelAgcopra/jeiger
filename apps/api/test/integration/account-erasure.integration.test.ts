@@ -49,6 +49,7 @@ import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
+import { CreateProfileRecommendations1789007600000 } from '../../src/migrations/1789007600000-CreateProfileRecommendations.js';
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateDeviceTokens1789002300000 } from '../../src/migrations/1789002300000-CreateDeviceTokens.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
@@ -63,6 +64,7 @@ import { NotificationPreferenceRow } from '../../src/modules/notification/entiti
 import { NotificationDataRightsContributor } from '../../src/modules/notification/notification-data-rights.contributor.js';
 import { Profile } from '../../src/modules/profile/entities/profile.entity.js';
 import { ProfileDataRightsContributor } from '../../src/modules/profile/profile-data-rights.contributor.js';
+import { ProfileRecommendationStore } from '../../src/modules/profile/recommend/profile-recommendation.store.js';
 import { AccountExportService } from '../../src/modules/identity/account/account-export.service.js';
 import { DataRequestService } from '../../src/modules/identity/account/data-request.service.js';
 import { DeletionService } from '../../src/modules/identity/account/deletion.service.js';
@@ -249,6 +251,8 @@ describe('account erasure across every store (AUTH-6)', () => {
       // P70 · `GEO-3`: the profile contributor erases a dater's Travel Mode
       // destination — the same lesson, the next table.
       await new CreateProfileTravel1789005100000().up(runner);
+      // P87d · `PROF-6`: and the recommendation links, in all three roles.
+      await new CreateProfileRecommendations1789007600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -290,8 +294,13 @@ describe('account erasure across every store (AUTH-6)', () => {
     ).onModuleInit();
     // P18 widened this contributor to three tables, so it takes the
     // `DataSource` rather than one repository — which is what lets it delete the
-    // children before the parent.
-    new ProfileDataRightsContributor(dataSource, registry).onModuleInit();
+    // children before the parent. P87d added a fifth table with a store of its
+    // own (`PROF-6`'s links), so it takes that as well.
+    new ProfileDataRightsContributor(
+      dataSource,
+      registry,
+      new ProfileRecommendationStore(dataSource),
+    ).onModuleInit();
 
     const totp = new TotpService(dataSource.getRepository(UserTotp), cipher);
     const passkeys = new PasskeyService(

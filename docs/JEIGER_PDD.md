@@ -113,7 +113,19 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 
 ```sql
 users(id, email, phone, status, country, created_at, deleted_at, restore_until)
-profiles(user_id PK, display_name, bio, home_location_id, language, dating_enabled, completion_pct)
+profiles(user_id PK, display_name, bio, home_location_id, language, dating_enabled, completion_pct,
+  privacy_json)
+  -- P87d: `privacy_json.allowProfileSharing` (default true) is `PROF-6`'s sharing flag — the **subject's**
+  --       decision about whether anybody may hand out a link to their profile, an `allow` among four `hide`s
+  --       because it governs an act a third party performs
+profile_recommendations(id, subject_user_id, sender_user_id, token_hash UNIQUE, expires_at, opened_at NULL,
+  accepted_at NULL, accepted_by NULL, revoked_at NULL, created_at, updated_at)
+  -- P87d (`PROF-6`): one single-use link recommending one profile. ADR-054's credential — SHA-256 only —
+  --       but **not** ADR-054's rotation: a recommendation is a message to a particular friend, so a second
+  --       mint is a second link (PRD §12 q674) and the cap and the expiry bound it instead. Reading stamps
+  --       `opened_at` and spends nothing; accepting is the answer and is what discloses `subject_user_id`.
+  --       (accepted_at IS NULL) = (accepted_by IS NULL); accepted_at and revoked_at are exclusive;
+  --       accepted_by is neither party. No FK into `users`; erasure removes all three roles
 dating_preferences(user_id PK, age_min, age_max, distance_km, verified_only, languages[], similar_interests,
   show_others_when_exhausted, advanced_json)   -- P65: the §15 filters; gender is the profile's own answer
 dating_swipes(actor_id, target_id, action like|pass, created_at, undone_at NULL, PK(actor_id, target_id))
@@ -950,6 +962,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 | Game | active rooms, reconnects, forfeits, cycle resolution latency, outage fallbacks |
 | Event funnel | created → sent → accepted → confirmed, counter-proposal rounds, expiry rate |
 | Dating funnel | likes (SuperSwipes, Notes) → matches → first move, match lifecycle, photo/ID verification rates, Date Events from matches, RPS endings |
+| Profile referrals | **P87d:** `PROF-6`'s recommended → opened → accepted, and links their sender turned off (`jeiger.profile.referrals{step}`). Its own dashboard rather than a row on Dating, which is §34's and about a different thing; `opened` is first reads only |
 | Commerce | PaymentIntent success/failure, settlement lag, payout status, revenue by stream |
 | Data stores | Postgres replication lag, Cassandra compaction/latency, Redis memory, OpenSearch query latency |
 | Alerts | SLO burn-rate alerts (99.9% API), queue age > 5 min, game timer job failures, webhook failures, replication lag, disk |
@@ -1009,7 +1022,14 @@ the authoritative half of §9.2's design. **Commerce's settlement lag and payout
 `stage=paid_out`) and `jeiger.settlement.payouts{outcome=paid|failed|held}`; revenue by stream stays P89's. **Dating funnel is live since P75**: `jeiger.dating.funnel{step}` (`DATING_FUNNEL_STEPS`) and an
 `analytics_events` row per step (`dating_funnel.<step>`), recorded by `DatingFunnelRecorder` from
 `DatingEvents` (swipes, matches) and the verification service — the feature map's calls and A/B
-results have no producer yet and so no panel. **Event funnel is live since P47**: every step of §8's machines is one
+results have no producer yet and so no panel. **Referral steps are live since P87d**:
+`jeiger.profile.referrals{step}` (`REFERRAL_STEPS`: `recommended`, `opened`, `accepted`, `revoked`)
+and an `analytics_events` row per step (`referral.<step>`), recorded by `ReferralRecorder` — which
+lives in `modules/profile` rather than here, because the placement rule both recorders above were
+written under is that a recorder moves to `analytics` once **two** modules produce its steps, and
+`ProfileRecommendationService` produces all four. `opened` is first reads only, and the figures a
+console prints are recomputed from `profile_recommendations` rather than read off the counter
+(PRD §12 q675, q676). **Event funnel is live since P47**: every step of §8's machines is one
 increment of `jeiger.event.funnel{step, event_type}` and one `analytics_events` row
 (`event_funnel.<step>`), recorded by `EventFunnelRecorder`, and the dashboard carries
 PRD §9's sent → confirmed and counter-proposals-resolved-without-expiry ratios (ADR-055 §7).
@@ -1190,6 +1210,7 @@ Slack, `ticket` to Slack only.
 | `match.expiring_notice_hours` | — (no default; no notice until set) | Hours before the deadline the "expiring match" notice is sent, per person — P67 (PRD §12 q383) |
 | `dating.mode_off_effects.pauseMatchTimers` / `.chatsWritable` | true / false | Date Mode off pauses running windows; a paused match refuses sends unless writable — enacted by P67 (ADR-018, PRD §12 q21, q385) |
 | `dating.instant_match_rules` (region) | `{ eventTypes: RSVP_EVENT_TYPES, opensBeforeMinutes: 60, closesAfterMinutes: 1440 }` | §11's "event access rules": which kinds Instant Match runs at and the window around one. A **working** default, because every field is a restriction and no row would be none; the `instant_match` flag is what ships off. The two offsets are `RSVP-3`'s scanner window, the only one any document states around an event — P87c, ADR-108 (PRD §12 q671) |
+| `profile.recommendation_rules` (global) | `{ expiryHours: 168, maxLive: 25 }` | `PROF-6`'s "deep-link security": how long a recommendation link lives and how many unaccepted ones one account may hold. A **working** default because both are restrictions; the `profile_recommendations` flag is what ships off, and its country targeting is how a market decides whether the feature runs there — P87d, ADR-109 (PRD §12 q673) |
 | `dating.spotlight_minutes` | — (no default; Spotlights refused until set) | One Spotlight window, in minutes; region-scoped — P68, ADR-076 (PRD §12 q390) |
 | `dating.spotlight_multiplier` | — (no default; Spotlights refused until set) | A live Spotlight scores `(1 + score) × multiplier`; region-scoped — P68 (q390) |
 | `discover.compatibility_weights` | every term 0 (a seeded daily draw) | The six ranking terms for Discover's Recommended set — P68, ADR-076 (q391) |

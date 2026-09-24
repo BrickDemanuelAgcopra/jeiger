@@ -78,6 +78,7 @@ export * from './badges.js';
 export * from './mfa.js';
 export * from './account-data.js';
 export * from './profile.js';
+export * from './profile-recommendation.js';
 export * from './rps.js';
 export * from './rps-view-state.js';
 /* P84c · `AI-1`, `RPS-8`: the trash-talk bot's one line. Before `rps-room.js`,

@@ -132,16 +132,19 @@ describe('checkDisplayName', () => {
 
 describe('the shipped privacy defaults', () => {
   it('hides what a user has to have written first, and leaves messaging open', () => {
-    // Four of the five ship hiding nothing because they hide *content* (or, for
+    // Four of the six ship hiding nothing because they hide *content* (or, for
     // P64's leaderboard opt-out, a listing that needs a played game first); the
     // fifth ships `anyone` because SOC-1 and the dating surfaces are built on
-    // a first message being possible.
+    // a first message being possible, and the sixth ships `true` because
+    // P87d's link discloses nothing a signed-in account could not already read
+    // — what keeps `PROF-6` closed on a fresh install is its flag.
     expect(DEFAULT_PROFILE_PRIVACY).toEqual({
       hideGroups: false,
       hideInterests: false,
       dmControl: 'anyone',
       hideStats: false,
       hideFromLeaderboard: false,
+      allowProfileSharing: true,
     });
     expect(DM_CONTROLS).toContain(DEFAULT_PROFILE_PRIVACY.dmControl);
   });

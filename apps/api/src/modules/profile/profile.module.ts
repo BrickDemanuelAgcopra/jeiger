@@ -96,6 +96,16 @@ import { LEADERBOARD_PROFILES } from './privacy/leaderboard-profiles.port.js';
 import { LeaderboardProfilesService } from './privacy/leaderboard-profiles.service.js';
 import { LeaderboardVisibilityRegistry } from './privacy/leaderboard-visibility.registry.js';
 import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
+import { AdminRecommendationController } from './recommend/admin-recommendation.controller.js';
+import { ProfileRecommendationRow } from './recommend/profile-recommendation.entity.js';
+import { ProfileRecommendationService } from './recommend/profile-recommendation.service.js';
+import { ProfileRecommendationStore } from './recommend/profile-recommendation.store.js';
+import {
+  MyRecommendationsController,
+  ProfileRecommendationController,
+  RecommendationLinkController,
+} from './recommend/recommendation.controller.js';
+import { ReferralRecorder } from './recommend/referral.recorder.js';
 import { ProfileEvents } from './profile.events.js';
 import { ProfileService } from './profile.service.js';
 import { ProfileStore } from './profile.store.js';
@@ -119,6 +129,8 @@ import { TravelService } from './travel/travel.service.js';
       ProfileFieldValueRow,
       UserBadgeRow,
       ProfileTravelRow,
+      // P87d · `PROF-6`.
+      ProfileRecommendationRow,
     ]),
   ],
   controllers: [
@@ -132,6 +144,16 @@ import { TravelService } from './travel/travel.service.js';
     AdminProfileFieldsController,
     AdminBadgesController,
     AdminBadgeHoldersController,
+    /*
+     * P87d · `PROF-6`. Three narrow prefixes rather than one under
+     * `profiles/:userId`, so nothing can shadow `ProfilesController`'s own
+     * route (P54/P82b) — and `ProfilesController` is declared above them,
+     * which `route-shadowing.e2e.test.ts` holds.
+     */
+    ProfileRecommendationController,
+    MyRecommendationsController,
+    RecommendationLinkController,
+    AdminRecommendationController,
   ],
   providers: [
     ProfileStore,
@@ -221,6 +243,11 @@ import { TravelService } from './travel/travel.service.js';
     VerificationModeHook,
     ProfileDataRightsContributor,
     ProfileMediaOwnerContributor,
+    // P87d · `PROF-6`. `ReferralRecorder` reads the `@Global()`
+    // `AnalyticsEventsService`, so nothing is imported for it.
+    ProfileRecommendationStore,
+    ProfileRecommendationService,
+    ReferralRecorder,
     // Bound to a token so a unit test supplies a fake without a network, and so
     // the service's rules — the cap, the refusal, the fact that no token is
     // stored — are testable against a Spotify that does not exist.

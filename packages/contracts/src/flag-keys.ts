@@ -750,6 +750,33 @@ const sectionGatedKeys = [
     source: 'PRD EVT-10; feature map §11 row 14 ("Instant Match at events via QR")',
     gates: [],
   }),
+  /*
+   * P87d · `PROF-6`. §29's entitlement matrix sells **no tier** of
+   * recommending a profile, so it gets no feature key: one that no plan grants
+   * would refuse every account at `can()`'s `plan` step rather than gate
+   * anything (PRD §12 q543, eighth sighting). `gates` is therefore empty the
+   * way `instant_match`'s and `qr_checkin`'s are, and the flag is asked with
+   * `FlagsService.isOn()` in `ProfileRecommendationService` (P82b's rule: a
+   * flag with an empty `gates` list has nobody to ask it).
+   *
+   * It is asked at the two acts that **begin** something — minting a link and
+   * accepting one — and at neither the read nor the revoke, so switching it
+   * off stops new introductions rather than stranding a link somebody is
+   * already holding or preventing its sender from turning it off.
+   *
+   * Its country targeting is what a market uses to decide whether `PROF-6`
+   * runs there. `profile.recommendation_rules` is deliberately `global` for
+   * that reason (ADR-109 §3).
+   */
+  define({
+    key: 'profile_recommendations',
+    description:
+      'Recommend a profile to a friend: a single-use, expiring deep link that names an account ' +
+      'only once its recipient accepts it. Off: no link can be minted and no link can be ' +
+      'accepted; links already accepted stand and a sender can still revoke what they sent.',
+    source: 'PRD PROF-6; feature map §2 row 22 ("Recommend profile to a friend, sharing flag")',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

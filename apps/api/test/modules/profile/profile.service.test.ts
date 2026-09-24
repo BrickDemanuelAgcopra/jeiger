@@ -16,6 +16,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { DEFAULT_PROFILE_PRIVACY } from '@jeiger/contracts';
+
+import { ProfilePrivacyDto } from '../../../src/modules/profile/dto/profile.dto.js';
 
 import { BadgeService } from '../../../src/modules/profile/badges/badge.service.js';
 import { ProfileCompletionService } from '../../../src/modules/profile/completion/profile-completion.service.js';
@@ -83,6 +88,9 @@ describe('reading a profile nobody has written', () => {
       dmControl: 'anyone',
       hideStats: false,
       hideFromLeaderboard: false,
+      // P87d · `PROF-6`: an `allow` among the `hide`s, shipped on. What keeps
+      // the feature closed on a fresh install is its flag, not this.
+      allowProfileSharing: true,
     });
   });
 });
@@ -170,13 +178,14 @@ describe('the privacy block', () => {
     const own = await profiles.update(actor, { privacy: { dmControl: 'matches' } });
 
     // Both changes survive: a client sending one switch must not silently reset
-    // the other four to the platform defaults.
+    // the other five to the platform defaults.
     expect(own.privacy).toEqual({
       hideGroups: false,
       hideInterests: false,
       dmControl: 'matches',
       hideStats: true,
       hideFromLeaderboard: false,
+      allowProfileSharing: true,
     });
   });
 });
@@ -246,5 +255,60 @@ describe('the statistics', () => {
     // statements, and only one of them is true today.
     const { profiles } = build();
     expect((await profiles.read(actor)).stats).toEqual([]);
+  });
+});
+
+/**
+ * The two halves of the privacy block must agree (P87d).
+ *
+ * `ProfilePrivacySchema` is what the service stores and `ProfilePrivacyDto` is
+ * what the global `ValidationPipe` admits — and `forbidNonWhitelisted` means a
+ * setting present in the first and missing from the second is a setting
+ * **nobody can ever write**. The write answers 400, the value stays at its
+ * default, and every read and every rule test keeps passing, because the rule
+ * itself is right.
+ *
+ * That is exactly what shipped for `allowProfileSharing` until the feature was
+ * walked against a live `api-core`: `PATCH /me/profile` refused the one field
+ * the whole of `PROF-6`'s sharing flag consists of. No unit test, no typecheck
+ * and no contract digest models "what does the pipe do with this key", so this
+ * runs the pipe's own options over the real DTO.
+ *
+ * The first attempt at this sweep compared `Object.keys(plainToInstance(...))`
+ * and passed with the property removed, because `plainToInstance` copies
+ * unknown keys — `forbidNonWhitelisted` is what refuses them, and only
+ * `validate` applies it. Mutation-checking the test is what caught that.
+ */
+describe('the privacy DTO and the privacy schema', () => {
+  /** The pipe's own options, from `main.ts`. */
+  const PIPE = { whitelist: true, forbidNonWhitelisted: true } as const;
+
+  it('admits every setting the schema defines', async () => {
+    const body = Object.fromEntries(
+      Object.entries(DEFAULT_PROFILE_PRIVACY).map(([key, value]) => [key, value]),
+    );
+    const errors = await validate(plainToInstance(ProfilePrivacyDto, body), PIPE);
+    expect(errors).toEqual([]);
+  });
+
+  it('admits each setting on its own, so one missing decorator names itself', async () => {
+    // Separately rather than together, because the failure message is the
+    // point: "allowProfileSharing is in the schema and not in the DTO" is a
+    // sentence somebody can act on, and one aggregate error is not.
+    const refused = (
+      await Promise.all(
+        Object.entries(DEFAULT_PROFILE_PRIVACY).map(async ([key, value]) => {
+          const errors = await validate(plainToInstance(ProfilePrivacyDto, { [key]: value }), PIPE);
+          return errors.length === 0 ? null : key;
+        }),
+      )
+    ).filter((key) => key !== null);
+
+    expect(refused, 'these are in ProfilePrivacySchema and not in ProfilePrivacyDto').toEqual([]);
+  });
+
+  it('still refuses a key neither half has', async () => {
+    const errors = await validate(plainToInstance(ProfilePrivacyDto, { notASetting: true }), PIPE);
+    expect(errors).not.toEqual([]);
   });
 });

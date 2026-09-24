@@ -129,6 +129,7 @@ import { ReportRow } from '../../modules/trust/entities/report.entity.js';
 import { UserRestrictionRow } from '../../modules/trust/entities/user-restriction.entity.js';
 import { TravelCityRow } from '../../modules/geo/travel/travel-city.entity.js';
 import { ProfileTravelRow } from '../../modules/profile/travel/profile-travel.entity.js';
+import { ProfileRecommendationRow } from '../../modules/profile/recommend/profile-recommendation.entity.js';
 import { TRUST_VERIFICATION_ENTITIES } from '../../modules/trust/verification/person-verification.entity.js';
 import { TRUST_DETECTION_ENTITIES } from '../../modules/trust/detections/detection.entity.js';
 import { ConversationParticipantRow } from '../../modules/social/entities/conversation-participant.entity.js';
@@ -405,6 +406,8 @@ export const ENTITIES = [
   // P70 · `GEO-3`: the Travel Mode catalogue (geo) and a dater's destination (profile).
   TravelCityRow,
   ProfileTravelRow,
+  // P87d · `PROF-6`: one single-use link recommending one profile.
+  ProfileRecommendationRow,
   // P26 · `PAY-1`, `PLAN-3`, `MON-1`. `fee_schedule` belongs to
   // `modules/monetization`; the other eleven to `modules/commerce`.
   FeeScheduleRowEntity,

@@ -95,6 +95,11 @@ describe('the admin surface', () => {
         'AdminCollectionsController',
         'AdminCatalogsController',
         'AdminProfileFieldsController',
+        // P87d · `PROF-6`. §40's Profiles page explains the sharing flag, the
+        // link rules and the referral figures and edits none of them, so its
+        // one route reads `permission.catalog.read` — the key that node
+        // already asks for, and the one the derived Read-only Auditor holds.
+        'AdminRecommendationController',
         'AdminReviewsController',
         // P17 · the media moderation queue.
         'AdminMediaController',

@@ -20,7 +20,12 @@ import 'server-only';
  * that reason, and the same reason `lib/server/audit.ts` parses its page.
  */
 
-import { ProfileFieldSchema, type ProfileField } from '@jeiger/contracts';
+import {
+  AdminRecommendationRulesSchema,
+  ProfileFieldSchema,
+  type AdminRecommendationRules,
+  type ProfileField,
+} from '@jeiger/contracts';
 
 import { readApi, type ReadResult } from '@/lib/server/read';
 
@@ -49,6 +54,23 @@ export async function getProfileField(id: string): Promise<ReadResult<ProfileFie
   if (!result.ok) return result;
 
   const parsed = ProfileFieldSchema.safeParse(result.data);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
+}
+
+/**
+ * `PROF-6` explained: the flag, the link rules and the referral figures
+ * (P87d · feature map §2 row 22's Super Admin column).
+ *
+ * Parsed with the contracts wire schema, the `dating.ts` arrangement — a
+ * `.strict()` schema nothing parses with has already drifted, which P51 wrote
+ * down and P85e caught for the fifth time. A drifted shape reads here as
+ * "unavailable" rather than drawing a wrong figure.
+ */
+export async function recommendationRules(): Promise<ReadResult<AdminRecommendationRules>> {
+  const result = await readApi<unknown>('/admin/profile/recommendations');
+  if (!result.ok) return result;
+
+  const parsed = AdminRecommendationRulesSchema.safeParse(result.data);
   return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
 }
 

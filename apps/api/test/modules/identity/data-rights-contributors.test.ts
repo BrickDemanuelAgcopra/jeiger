@@ -195,12 +195,19 @@ const buildProfile = (profile: Record<string, unknown> | null) => {
     getRepository: (entity: { name: string }) => repository(entity.name),
   };
 
-  new ProfileDataRightsContributor(dataSource as never, registry).onModuleInit();
+  new ProfileDataRightsContributor(
+    dataSource as never,
+    registry,
+    // `PROF-6`'s links (P87d): this fake has no `profile_recommendations`, and
+    // a store built on it would answer nothing — which is what the two stubs
+    // say, so the assertions below stay about the four tables they are about.
+    { eraseFor: async () => 0, exportFor: async () => [] } as never,
+  ).onModuleInit();
   return { registry, deletes };
 };
 
 describe('ProfileDataRightsContributor', () => {
-  it('deletes all four of its tables explicitly rather than relying on the cascade', async () => {
+  it('deletes all five of its tables explicitly rather than relying on the cascade', async () => {
     const { registry, deletes } = buildProfile({ datingEnabled: true, datingChangedAt: null });
     const [result] = await registry.eraseAll(USER);
 
@@ -215,6 +222,11 @@ describe('ProfileDataRightsContributor', () => {
       profile_field_values: 0,
       user_badges: 0,
       profile_travel: 0,
+      // P87d · `PROF-6`: the links this account sent, was named by and accepted.
+      // The stub above answers zero; the real deletion is
+      // `profile-recommendations.integration.test.ts`, where the point is that
+      // a spent link is *deleted* rather than detached.
+      profile_recommendations: 0,
       profiles: 1,
     });
   });
