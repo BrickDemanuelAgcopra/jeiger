@@ -177,6 +177,10 @@
         "title": "Profile privacy",
         "detail": "Who can see what, and who can message you."
       },
+      "recommendations": {
+        "title": "Recommendation links",
+        "detail": "Profiles you've handed to a friend, and what became of each."
+      },
       "danger": {
         "title": "Delete your account",
         "detail": "With 28 days to change your mind."
@@ -1210,7 +1214,8 @@
       },
       "queue": "Waitlist",
       "door": "Door",
-      "manageTickets": "Tickets"
+      "manageTickets": "Tickets",
+      "boost": "Boost"
     },
     "mine": {
       "heading": "My events",
@@ -1550,6 +1555,78 @@
       },
       "open": "Open RSVPs",
       "notOpen": "This event is not taking RSVPs yet."
+    },
+    "boost": {
+      "title": "Boost this event",
+      "subtitle": "Put {event} in front of more people on JEIGER.",
+      "untitled": "this event",
+      "unavailable": "Event Boost isn't available here yet.",
+      "organizerOnly": "Only the person who organizes this event can boost it — buying a boost spends money, which is a different thing from editing the event.",
+      "yoursHeading": "Your boosts for this event",
+      "none": "You haven't boosted this event.",
+      "count": "{counted, plural, =1 {1 boost running or waiting} other {# boosts running or waiting}}.",
+      "cancel": "Cancel",
+      "cancelled": "That boost was cancelled. A boost that hadn't gone live yet is refunded in full.",
+      "bought": "Thank you — your boost is being reviewed. It starts running once it's approved.",
+      "packageHeading": "Choose a package",
+      "packageHint": "You pay once, now. The boost runs for the package's days from the moment it's approved.",
+      "priceFor": "{price} for {days} days",
+      "notPriced": "Not on sale where you are.",
+      "noPackages": "There are no boost packages on sale where you are.",
+      "noStripe": "Boosts can't be paid for on this site yet.",
+      "creativeHeading": "What people will see",
+      "headline": "Headline",
+      "body": "A line more (optional)",
+      "bodyHint": "Up to 140 characters.",
+      "cta": "Button",
+      "ctas": {
+        "learn_more": "Learn more",
+        "view": "View",
+        "book": "Book",
+        "message": "Message",
+        "shop": "Shop"
+      },
+      "audienceHeading": "Who sees it",
+      "audienceHint": "Leave both alone to reach everybody. Narrowing here makes the audience smaller, including people whose place or interests JEIGER doesn't know.",
+      "nearEvent": "Only people near the event",
+      "nearEventHint": "People JEIGER can't place won't be shown it at all.",
+      "noPlace": "This event has no place set, so it can't be aimed at one.",
+      "interests": "Only people interested in",
+      "noInterests": "This event has no topics, so it can't be aimed at an interest.",
+      "buy": "Continue to payment",
+      "buyFor": "Continue to payment · {price}",
+      "reviewNote": "Every boost is reviewed before it runs.",
+      "payHeading": "Pay",
+      "pay": "Pay {total}",
+      "payFailed": "The payment didn't go through. Nothing was charged; try again.",
+      "statuses": {
+        "draft": "Draft",
+        "awaiting_payment": "Awaiting payment",
+        "in_review": "In review",
+        "rejected": "Rejected",
+        "active": "Running",
+        "paused": "Paused",
+        "suspended": "Suspended",
+        "completed": "Finished",
+        "cancelled": "Cancelled"
+      },
+      "refused": {
+        "boost_unavailable": "Event Boost isn't available here.",
+        "not_found": "That package no longer exists.",
+        "package_inactive": "That package isn't on sale any more.",
+        "placement_not_sold": "That package isn't one you can buy for an event.",
+        "not_sold_here": "That package isn't sold where you are.",
+        "subject_not_owned": "Only the person who organizes this event can boost it.",
+        "subject_not_live": "Only a published event that is still to come can be boosted.",
+        "image_not_owned": "A boost uses the event's own cover picture; it carries no separate image.",
+        "flag": "Event Boost isn't available here.",
+        "geo": "Event Boost isn't available in your region.",
+        "mode": "Event Boost isn't available in this mode.",
+        "plan": "Your plan doesn't include this.",
+        "role": "You can't do that here.",
+        "quota": "You've reached the limit for now.",
+        "service_unavailable": "Nothing was charged. JEIGER couldn't take the payment just now — try again in a moment."
+      }
     }
   },
   "messages": {
@@ -1773,6 +1850,62 @@
         "member_since": "Member since",
         "review_count": "Reviews",
         "rsvp_count": "Events attended"
+      }
+    },
+    "recommend": {
+      "button": "Recommend to a friend",
+      "hint": "Makes a single-use link you can send to one person. {name} decides whether their profile may be shared.",
+      "hintMine": "Makes a single-use link to your own profile you can send to one person.",
+      "ready": "Here is your link to {name}'s profile.",
+      "readyMine": "Here is your link to your own profile.",
+      "linkLabel": "Your recommendation link",
+      "copy": "Copy link",
+      "copied": "Copied.",
+      "once": "This link is shown once and works once. Make another for another friend — the first keeps working.",
+      "sentLink": "Links you've sent",
+      "refused": {
+        "sharing_off": "This profile can't be recommended — they've turned that off.",
+        "too_many_live": "You have too many recommendation links open. Let some expire first.",
+        "flag": "Recommending a profile isn't available here.",
+        "geo": "Recommending a profile isn't available in your region.",
+        "mode": "Recommending a profile isn't available in this mode.",
+        "plan": "Your plan doesn't include this.",
+        "role": "You can't do that here.",
+        "quota": "You've reached the limit for now."
+      }
+    },
+    "recommendation": {
+      "heading": "A profile somebody sent you",
+      "someone": "Someone",
+      "body": "{from} thinks you should meet {about}.",
+      "single": "This link works once. Opening it doesn't use it up — answering it does.",
+      "already": "You've already answered this link. Opening the profile again is fine.",
+      "accept": "See {name}'s profile",
+      "signIn": "Sign in",
+      "ends": {
+        "signed_out": "Your session has ended. Sign in and the link will still work.",
+        "recommendation_not_found": "This link does not work.",
+        "recommendation_revoked": "The person who sent this link turned it off.",
+        "recommendation_expired": "This link has expired.",
+        "recommendation_used": "Somebody has already opened this link.",
+        "recommendation_own_link": "This link is not for you — it is one you are part of."
+      }
+    },
+    "sentRecommendations": {
+      "title": "Recommendation links",
+      "backToSettings": "Back to settings",
+      "intro": "Each link works once and is never shown again after it's made. Turn one off if you'd rather it didn't work.",
+      "none": "You haven't sent any.",
+      "someone": "Someone",
+      "expires": "Expires {when}",
+      "revoke": "Turn off",
+      "revoked": "That link no longer works.",
+      "states": {
+        "sent": "Sent",
+        "opened": "Opened",
+        "accepted": "Accepted",
+        "revoked": "Turned off",
+        "expired": "Expired"
       }
     }
   },

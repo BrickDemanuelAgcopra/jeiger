@@ -1393,6 +1393,41 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   in a barrel every test imports is enough to break it — when a failure looks like somebody else's,
   stash and re-run against the committed build, and remember that one passing run is luck rather
   than evidence.
+- **A screen over a service-asked flag, an entity whose primary key is not unique, and a 503 that
+  is indistinguishable from a crash (`apps/web` Boost and Recommend, `apps/admin` Advertising,
+  TASK-087e).** A capability gated **in the service** (P82b) leaves its read routes ungated, so a
+  screen that only read the catalogue would draw a whole purchase form and refuse the submit: it
+  asks `GET /flags/evaluate` for itself (`myFlagsOf`, session **and** edge headers, because a
+  country-targeted flag resolves off for a request from nowhere), requires **every** flag the
+  service requires, and lets the flag decide what to _draw_ while the write decides what _happens_
+  — the two disagree for the cache's lifetime and the panel words that window. A rule a second
+  surface will apply moves to contracts **before** the second copy exists, and one that restates an
+  owner's SQL must be **the owner's predicate, not a plausible paraphrase**: `liveBoostCount` counts
+  four statuses and "not terminal" is a fifth and a sixth (`rejected`, `suspended`) — the first
+  draft was wrong that way. A refusal carrying a **number the app cannot read**
+  (`ads.organizer_boosts_max`) is left **unworded** so the API's own sentence shows; a **5xx**,
+  conversely, arrives with no message and no reason at all — `AllExceptionsFilter` strips both on
+  purpose, so a module's deliberate `ServiceUnavailableException` reads as "an unexpected error
+  occurred" and is logged as unhandled (q680) — and the honest thing a surface can do is word the
+  **status** ("nothing was charged"). Three things only a live `api-core` and a real browser found.
+  **An entity whose `@PrimaryColumn` is not unique in its table is silently deduplicated by
+  TypeORM's identity map**: `ad_package_prices` keys on `(package_id, country)` with a nullable
+  `country`, so a package priced in two markets answered **one** price and the buyer's own market
+  was charged the global one — money, shipped at P79, invisible because every test priced a package
+  once (q681; read raw rows through `manager.query` and construct the two-price state in a test).
+  A **key added to a catalogue is not added to the console that explains it** unless somebody does
+  it (`ads.organizer_boosts_max` was missing from `EXPLAINED_KEYS`). And a **bearer link whose route
+  needs a session** is the one that is _not_ public: the proxy carries the recipient through sign-in
+  and back with the link unspent (reading never spends it), a **401 is the session rather than the
+  link** and gets its own sentence, and the token now rides `/login?next=` — so that page sets
+  `referrer: no-referrer` (q683). When a pending line names a surface an earlier decision has
+  already refused — a group editor may not spend the organizer's money (q660) and the group console
+  has no per-event screen (q657) — **build nothing and record why** (q682) rather than inventing a
+  console no document names. A console for a catalogue that **ships empty** goes in even inside an
+  unbuilt section (the Money precedent, pinned by `nav.test.ts`'s `builtOrphans`), because a feature
+  nobody can turn on is a feature nobody has; it asks the **read** permission its routes ask, draws
+  its forms on the **mutating** one, and reuses the sibling console's price-line parser rather than
+  a second copy of one format.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

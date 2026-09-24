@@ -880,3 +880,97 @@ describe('an organizer’s Event Boost (EVT-10)', () => {
     expect(await store.promotedSubjectIds('event', [ORGANIZED_EVENT], SERVED_AT)).toEqual([]);
   });
 });
+
+/*
+ * P87e · PRD §12 q681. Every test above prices a package **once**, and so did
+ * every walk — which is why nothing saw this until the Boosts/Spotlights
+ * console created a package with a global price and a country price.
+ *
+ * `ad_package_prices` has no single-column key: the logical key is
+ * `(package_id, country)` and `country` is null for the global row, so
+ * `AdPackagePriceRow` declares `package_id` alone as its `@PrimaryColumn`.
+ * TypeORM's identity map deduplicates a `find` by the declared primary key, so
+ * `withPrices` answered exactly **one** price per package, whichever the
+ * driver returned first — and `packagePriceFor` then resolved the buyer's
+ * country against a list with at most one entry in it. That is money: a market
+ * with its own price was charged the global one, or told the package is not
+ * sold there.
+ */
+describe('a package priced in more than one market (q681)', () => {
+  async function twoPricePackage() {
+    return store.transaction((manager) =>
+      store.savePackage(
+        manager,
+        null,
+        {
+          code: `boost-multi-${randomUUID().slice(0, 8)}`,
+          kind: 'event_boost',
+          name: 'Boost, priced in two markets',
+          durationDays: 7,
+          active: true,
+          prices: [
+            { country: null, currency: 'USD', amountMinor: 2500 },
+            { country: 'GB', currency: 'GBP', amountMinor: 1999 },
+          ],
+        },
+        ADMIN,
+      ),
+    );
+  }
+
+  it('keeps every price the write stored, on the list and on the read', async () => {
+    const packageId = await twoPricePackage();
+
+    // The table itself, so the assertion below is about the *read* rather than
+    // about whether the write happened.
+    const stored = (await dataSource.query(
+      `SELECT country, currency, amount_minor FROM ad_package_prices WHERE package_id = $1`,
+      [packageId],
+    )) as Record<string, unknown>[];
+    expect(stored).toHaveLength(2);
+
+    const found = await store.findPackage(packageId);
+    expect(found?.prices).toHaveLength(2);
+
+    const listed = (await store.listPackages(true)).find((item) => item.row.id === packageId);
+    expect(listed?.prices).toHaveLength(2);
+    expect(
+      listed?.prices.map((price) => [price.country, price.currency, Number(price.amountMinor)]),
+    ).toEqual([
+      [null, 'USD', 2500],
+      ['GB', 'GBP', 1999],
+    ]);
+  });
+
+  it('charges the buyer’s own country’s price rather than the global one', async () => {
+    const packageId = await twoPricePackage();
+    const bought = await promotions.purchaseAsOrganizer({
+      buyerId: ORGANIZER,
+      flags: {},
+      country: 'GB',
+      request: {
+        packageId,
+        eventId: ORGANIZED_EVENT,
+        creative: { headline: 'Come along on Saturday', cta: 'view' },
+      },
+    });
+    // 1999 GBP, not 2500 USD. With the deduplicated read this was whichever
+    // row came back first — so the test is the fix, and the fix is the test.
+    expect(bought).toMatchObject({ amountMinor: 1999, currency: 'GBP' });
+  });
+
+  it('falls back to the global price for a market with none of its own', async () => {
+    const packageId = await twoPricePackage();
+    const bought = await promotions.purchaseAsOrganizer({
+      buyerId: ORGANIZER,
+      flags: {},
+      country: 'FR',
+      request: {
+        packageId,
+        eventId: ORGANIZED_EVENT,
+        creative: { headline: 'Come along on Saturday', cta: 'view' },
+      },
+    });
+    expect(bought).toMatchObject({ amountMinor: 2500, currency: 'USD' });
+  });
+});

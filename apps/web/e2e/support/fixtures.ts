@@ -365,6 +365,123 @@ export async function clearFeedOrderCache(): Promise<void> {
   await redisDelMatching('masonry_order:*');
 }
 
+/* --------------------------------------------------------- promotions (P87e) */
+
+/**
+ * A promotion package on sale, so `/events/:id/boost` has something to offer
+ * (`EVT-10`; P87e).
+ *
+ * `ad_packages` ships **empty** on purpose — what a boost costs is a
+ * commercial decision — so a spec that wants the Boost form has to put one on
+ * sale, exactly as an operator would on Advertising ▸ Boosts/Spotlights.
+ *
+ * Two prices, deliberately: a global one and a country one. A package priced
+ * once cannot catch PRD §12 q681, where the read deduplicated the rows and
+ * answered with exactly one of them — which is what a single-priced fixture
+ * hid for two prompts.
+ */
+export async function plantAdPackage(options: {
+  readonly code: string;
+  readonly durationDays?: number;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO ad_packages (code, kind, name, description, duration_days, active)
+       VALUES ($1, 'event_boost', $2, 'Seen first in search.', $3, true)
+       ON CONFLICT (code) DO UPDATE SET active = true
+       RETURNING id`,
+      [options.code, `Boost · ${options.code}`, options.durationDays ?? 7],
+    );
+    const id = rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO ad_package_prices (package_id, country, currency, amount_minor)
+       VALUES ($1, NULL, 'USD', 2500), ($1, 'GB', 'GBP', 1999)
+       ON CONFLICT (package_id, country) DO UPDATE SET amount_minor = EXCLUDED.amount_minor`,
+      [id],
+    );
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take a seeded package and everything bought from it away again. */
+export async function cleanUpAdPackages(codePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM ad_campaign_transitions
+        WHERE campaign_id IN (
+          SELECT id FROM ad_campaigns WHERE package_id IN (SELECT id FROM ad_packages WHERE code LIKE $1)
+        )`,
+      [`${codePrefix}%`],
+    );
+    await client.query(
+      `DELETE FROM ad_campaigns WHERE package_id IN (SELECT id FROM ad_packages WHERE code LIKE $1)`,
+      [`${codePrefix}%`],
+    );
+    await client.query(`DELETE FROM ad_packages WHERE code LIKE $1`, [`${codePrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Give an account a `profiles` row (P87e).
+ *
+ * **`GET /profiles/:userId` answers 404 for an account that has never edited
+ * its profile**, because `profiles` rows are created lazily and
+ * `ProfileService.preview` treats a missing row as "no such profile, or it is
+ * not visible to you" — the same answer it gives for a block and for an id
+ * that is not an account at all (PRD §12 q684). So `/u/:userId` is the app's
+ * not-found page for every fresh account, and any spec whose subject is a
+ * person has to seed what registration does not write.
+ *
+ * `seedDaters`' own insert, minus the dating half: the display name is copied
+ * off `users` because registration writes it there and `PROFILE_NAMES` reads
+ * it here (q678).
+ */
+export async function seedProfileRow(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO profiles (user_id, display_name)
+       SELECT id, display_name FROM users WHERE id = $1
+       ON CONFLICT (user_id) DO UPDATE
+          SET display_name = COALESCE(profiles.display_name, EXCLUDED.display_name)`,
+      [userId],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** The recommendation links one account has sent, so a spec can assert on the row. */
+export async function recommendationsFrom(
+  senderUserId: string,
+): Promise<{ id: string; acceptedAt: Date | null; revokedAt: Date | null }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      accepted_at: Date | null;
+      revoked_at: Date | null;
+    }>(
+      `SELECT id, accepted_at, revoked_at FROM profile_recommendations
+        WHERE sender_user_id = $1 ORDER BY created_at ASC`,
+      [senderUserId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      acceptedAt: row.accepted_at,
+      revokedAt: row.revoked_at,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------------------------------------ events */
 
 /**

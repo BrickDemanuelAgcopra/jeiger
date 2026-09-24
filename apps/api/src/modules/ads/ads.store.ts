@@ -498,14 +498,45 @@ export class AdsStore {
     return packageId;
   }
 
+  /**
+   * Every package's prices — read as **raw rows, never through the repository**
+   * (P87e).
+   *
+   * `ad_package_prices` has no single-column key: its logical key is
+   * `(package_id, country)` and `country` is null for the global price, which
+   * is why `AdPackagePriceRow` declares `package_id` alone as its
+   * `@PrimaryColumn` (a TypeORM primary may not be null). TypeORM's identity
+   * map deduplicates a `find` by **the declared primary key**, so a package
+   * with a global price and a country price came back with exactly *one* of
+   * them, whichever the driver returned first.
+   *
+   * Every earlier test and every earlier walk priced a package once, so
+   * nothing saw it until the Boosts/Spotlights console created a package with
+   * two prices and the answer disagreed with the table (PRD §12 q681). It was
+   * not cosmetic: `packagePriceFor` resolves the buyer's country against this
+   * list, so a market with its own price was charged the global one — or told
+   * the package is not sold there, when it is.
+   */
   private async withPrices(
     rows: AdPackageRow[],
     manager?: EntityManager,
   ): Promise<{ readonly row: AdPackageRow; readonly prices: AdPackagePriceRow[] }[]> {
     if (rows.length === 0) return [];
-    const prices = await (manager ?? this.dataSource.manager)
-      .getRepository(AdPackagePriceRow)
-      .findBy({ packageId: In(rows.map((row) => row.id)) });
+    const raw = await (manager ?? this.dataSource.manager).query<
+      { package_id: string; country: string | null; currency: string; amount_minor: string }[]
+    >(
+      `SELECT package_id, country, currency, amount_minor
+         FROM ad_package_prices
+        WHERE package_id = ANY($1::uuid[])
+        ORDER BY country NULLS FIRST`,
+      [rows.map((row) => row.id)],
+    );
+    const prices = raw.map((price) => ({
+      packageId: price.package_id,
+      country: price.country,
+      currency: price.currency,
+      amountMinor: price.amount_minor,
+    })) satisfies AdPackagePriceRow[];
     return rows.map((row) => ({
       row,
       prices: prices.filter((price) => price.packageId === row.id),

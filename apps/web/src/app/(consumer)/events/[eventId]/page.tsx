@@ -85,10 +85,12 @@ import {
   toResolvedImage,
 } from '@/lib/server/media';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
+import { myProfile } from '@/lib/server/profile';
 import { isRefused as ticketsRefused, ticketTiers } from '@/lib/server/tickets';
 import { hasSessionCookie } from '@/lib/server/session';
 import { absoluteUrl } from '@/lib/server/site';
 import { topics } from '@/lib/server/taxonomy';
+import { boostHref } from '@/lib/boost-view';
 import { buyTicketsHref, manageTicketsHref } from '@/lib/ticket-view';
 
 export async function generateMetadata({
@@ -148,6 +150,7 @@ export default async function EventPage({
     reasons,
     queueEntry,
     tiers,
+    viewer,
   ] = await Promise.all([
     // The cover, unless it is covered — an event page's banner has nowhere to
     // put the controls a cover needs (q633). The album below draws its own.
@@ -182,6 +185,15 @@ export default async function EventPage({
     // organizer's own answer, never inferred from whether a tier exists).
     !costShareKind && published && signedIn ? myWaitlistEntry(event.id) : Promise.resolve(null),
     published && event.isPaid ? ticketTiers(event.id) : Promise.resolve(null),
+    /*
+     * P87e · `EVT-10` — who is reading, but only where it decides something.
+     * The Boost is the **organizer's alone** (`assertOrganizerOwned`, PRD §12
+     * q660), and `organizer` above is the wider "may edit" — the organizer
+     * *or* `permission.event.edit` at the group. So the button needs an
+     * identity, and asking for one on every view of a public event page would
+     * be a request per reader for a control almost nobody is drawn.
+     */
+    organizer && published ? myProfile() : Promise.resolve(null),
   ]);
 
   const replies = new Map(
@@ -193,6 +205,8 @@ export default async function EventPage({
   );
   const reviewImages = await cachedImages(reviewPage.items.flatMap((review) => review.mediaIds));
 
+  /** The Boost is the organizer's own purchase, not an editor's (PRD §12 q660). */
+  const isTheOrganizer = viewer !== null && event.organizerUserId === viewer.userId;
   const state: EventState | null = organizer ? event.state : (costShare?.state ?? null);
   /*
    * P72 · `DATE-6` Share Date: offered to the two daters of a confirmed Date
@@ -317,6 +331,16 @@ export default async function EventPage({
                 </Button>
               ) : null}
             </>
+          ) : null}
+          {/*
+            P87e · `EVT-10` — the organizer's Event Boost. Drawn for the
+            organizer alone, because that is who `PromotionService` admits;
+            an editor who follows a stale link is told so on the screen.
+          */}
+          {isTheOrganizer && published ? (
+            <Button asChild size="sm" variant="secondary">
+              <Link href={boostHref(event.id) as Route}>{t('page.boost')}</Link>
+            </Button>
           ) : null}
           {/* P77 · CS-8: once confirmed, the event's money — every line for the organizer, your own otherwise. */}
           {((organizer || costShare !== null) &&

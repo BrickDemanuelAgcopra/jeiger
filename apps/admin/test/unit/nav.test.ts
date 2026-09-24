@@ -219,6 +219,13 @@ describe('the §40 catalogue', () => {
       '/enterprise-networks/sponsors': 'TASK-082',
       // P85e · the survey's rules, ahead of Restaurants (TASK-095).
       '/restaurants/surveys': 'TASK-085',
+      /*
+       * P87e · `EVT-10`'s Event Boost — the packages it is bought from and the
+       * boosts themselves, ahead of the rest of Advertising (TASK-095). Its
+       * permission is `permission.ad.read` rather than the section's
+       * `…manage`, which is asserted below.
+       */
+      '/advertising/boosts-spotlights': 'TASK-087',
     });
   });
 

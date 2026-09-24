@@ -26,6 +26,13 @@ const SECTIONS = [
   { href: '/settings/notifications', key: 'notifications' },
   { href: '/settings/privacy', key: 'privacy' },
   { href: '/profile/privacy', key: 'profilePrivacy' },
+  /*
+   * P87e · `PROF-6` — the links this account has sent. Here rather than on the
+   * profile, because a recommendation does not rotate (PRD §12 q674): an
+   * account accumulates them, and withdrawing one is a settings act rather
+   * than something to do from somebody else's page.
+   */
+  { href: '/settings/recommendations', key: 'recommendations' },
   { href: '/settings/danger', key: 'danger' },
 ] as const;
 

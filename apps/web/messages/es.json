@@ -177,6 +177,10 @@
         "title": "Privacidad del perfil",
         "detail": "Quién ve qué y quién puede escribirte."
       },
+      "recommendations": {
+        "title": "Enlaces de recomendación",
+        "detail": "Perfiles que has compartido con alguien y qué fue de cada uno."
+      },
       "danger": {
         "title": "Eliminar tu cuenta",
         "detail": "Con 28 días para cambiar de opinión."
@@ -1210,7 +1214,8 @@
       },
       "queue": "Lista de espera",
       "door": "Puerta",
-      "manageTickets": "Entradas"
+      "manageTickets": "Entradas",
+      "boost": "Impulsar"
     },
     "mine": {
       "heading": "Mis eventos",
@@ -1550,6 +1555,78 @@
       },
       "open": "Abrir confirmaciones",
       "notOpen": "Este evento aún no admite confirmaciones de asistencia."
+    },
+    "boost": {
+      "title": "Impulsa este evento",
+      "subtitle": "Muestra {event} a más gente en JEIGER.",
+      "untitled": "este evento",
+      "unavailable": "El impulso de eventos aún no está disponible aquí.",
+      "organizerOnly": "Solo quien organiza este evento puede impulsarlo: comprar un impulso gasta dinero, que no es lo mismo que editar el evento.",
+      "yoursHeading": "Tus impulsos para este evento",
+      "none": "No has impulsado este evento.",
+      "count": "{counted, plural, =1 {1 impulso activo o en espera} other {# impulsos activos o en espera}}.",
+      "cancel": "Cancelar",
+      "cancelled": "Ese impulso se canceló. Un impulso que aún no se había publicado se reembolsa por completo.",
+      "bought": "Gracias: tu impulso está en revisión. Empezará a publicarse en cuanto se apruebe.",
+      "packageHeading": "Elige un paquete",
+      "packageHint": "Pagas una sola vez, ahora. El impulso dura los días del paquete desde que se aprueba.",
+      "priceFor": "{price} por {days} días",
+      "notPriced": "No está a la venta donde estás.",
+      "noPackages": "No hay paquetes de impulso a la venta donde estás.",
+      "noStripe": "Los impulsos aún no se pueden pagar en este sitio.",
+      "creativeHeading": "Lo que verá la gente",
+      "headline": "Titular",
+      "body": "Una línea más (opcional)",
+      "bodyHint": "Hasta 140 caracteres.",
+      "cta": "Botón",
+      "ctas": {
+        "learn_more": "Más información",
+        "view": "Ver",
+        "book": "Reservar",
+        "message": "Enviar mensaje",
+        "shop": "Comprar"
+      },
+      "audienceHeading": "Quién lo ve",
+      "audienceHint": "Deja ambos sin tocar para llegar a todo el mundo. Acotar aquí reduce el público, incluida la gente cuyo lugar o intereses JEIGER no conoce.",
+      "nearEvent": "Solo gente cerca del evento",
+      "nearEventHint": "A quien JEIGER no puede ubicar no se le mostrará en absoluto.",
+      "noPlace": "Este evento no tiene lugar definido, así que no se puede dirigir a uno.",
+      "interests": "Solo gente interesada en",
+      "noInterests": "Este evento no tiene temas, así que no se puede dirigir a un interés.",
+      "buy": "Continuar al pago",
+      "buyFor": "Continuar al pago · {price}",
+      "reviewNote": "Todos los impulsos se revisan antes de publicarse.",
+      "payHeading": "Pagar",
+      "pay": "Pagar {total}",
+      "payFailed": "El pago no se completó. No se cobró nada; inténtalo de nuevo.",
+      "statuses": {
+        "draft": "Borrador",
+        "awaiting_payment": "Pendiente de pago",
+        "in_review": "En revisión",
+        "rejected": "Rechazado",
+        "active": "Activo",
+        "paused": "En pausa",
+        "suspended": "Suspendido",
+        "completed": "Finalizado",
+        "cancelled": "Cancelado"
+      },
+      "refused": {
+        "boost_unavailable": "El impulso de eventos no está disponible aquí.",
+        "not_found": "Ese paquete ya no existe.",
+        "package_inactive": "Ese paquete ya no está a la venta.",
+        "placement_not_sold": "Ese paquete no es uno que puedas comprar para un evento.",
+        "not_sold_here": "Ese paquete no se vende donde estás.",
+        "subject_not_owned": "Solo quien organiza este evento puede impulsarlo.",
+        "subject_not_live": "Solo se puede impulsar un evento publicado que aún no ha pasado.",
+        "image_not_owned": "Un impulso usa la portada del propio evento; no lleva otra imagen.",
+        "flag": "El impulso de eventos no está disponible aquí.",
+        "geo": "El impulso de eventos no está disponible en tu región.",
+        "mode": "El impulso de eventos no está disponible en este modo.",
+        "plan": "Tu plan no incluye esto.",
+        "role": "No puedes hacer eso aquí.",
+        "quota": "Has alcanzado el límite por ahora.",
+        "service_unavailable": "No se cobró nada. JEIGER no pudo procesar el pago en este momento: inténtalo de nuevo en un momento."
+      }
     }
   },
   "messages": {
@@ -1773,6 +1850,62 @@
         "member_since": "Miembro desde",
         "review_count": "Reseñas",
         "rsvp_count": "Eventos asistidos"
+      }
+    },
+    "recommend": {
+      "button": "Recomendar a alguien",
+      "hint": "Crea un enlace de un solo uso para enviar a una persona. {name} decide si su perfil puede compartirse.",
+      "hintMine": "Crea un enlace de un solo uso a tu propio perfil para enviar a una persona.",
+      "ready": "Aquí tienes tu enlace al perfil de {name}.",
+      "readyMine": "Aquí tienes tu enlace a tu propio perfil.",
+      "linkLabel": "Tu enlace de recomendación",
+      "copy": "Copiar enlace",
+      "copied": "Copiado.",
+      "once": "Este enlace se muestra una vez y funciona una vez. Crea otro para otra persona: el primero sigue funcionando.",
+      "sentLink": "Enlaces que has enviado",
+      "refused": {
+        "sharing_off": "Este perfil no se puede recomendar: lo han desactivado.",
+        "too_many_live": "Tienes demasiados enlaces de recomendación abiertos. Deja que caduquen algunos.",
+        "flag": "Recomendar un perfil no está disponible aquí.",
+        "geo": "Recomendar un perfil no está disponible en tu región.",
+        "mode": "Recomendar un perfil no está disponible en este modo.",
+        "plan": "Tu plan no incluye esto.",
+        "role": "No puedes hacer eso aquí.",
+        "quota": "Has alcanzado el límite por ahora."
+      }
+    },
+    "recommendation": {
+      "heading": "Un perfil que alguien te ha enviado",
+      "someone": "Alguien",
+      "body": "{from} cree que deberías conocer a {about}.",
+      "single": "Este enlace funciona una vez. Abrirlo no lo gasta: responderlo sí.",
+      "already": "Ya has respondido a este enlace. Puedes abrir el perfil otra vez sin problema.",
+      "accept": "Ver el perfil de {name}",
+      "signIn": "Iniciar sesión",
+      "ends": {
+        "signed_out": "Tu sesión ha terminado. Inicia sesión y el enlace seguirá funcionando.",
+        "recommendation_not_found": "Este enlace no funciona.",
+        "recommendation_revoked": "Quien envió este enlace lo ha desactivado.",
+        "recommendation_expired": "Este enlace ha caducado.",
+        "recommendation_used": "Alguien ya ha abierto este enlace.",
+        "recommendation_own_link": "Este enlace no es para ti: formas parte de él."
+      }
+    },
+    "sentRecommendations": {
+      "title": "Enlaces de recomendación",
+      "backToSettings": "Volver a ajustes",
+      "intro": "Cada enlace funciona una vez y no vuelve a mostrarse después de crearlo. Desactívalo si prefieres que deje de funcionar.",
+      "none": "No has enviado ninguno.",
+      "someone": "Alguien",
+      "expires": "Caduca el {when}",
+      "revoke": "Desactivar",
+      "revoked": "Ese enlace ya no funciona.",
+      "states": {
+        "sent": "Enviado",
+        "opened": "Abierto",
+        "accepted": "Aceptado",
+        "revoked": "Desactivado",
+        "expired": "Caducado"
       }
     }
   },

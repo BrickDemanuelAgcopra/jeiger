@@ -19,6 +19,7 @@ import { getTranslations } from 'next-intl/server';
 import { Button, CompletionMeter } from '@jeiger/ui';
 
 import { GiftIdeas } from '@/components/gifts/gift-ideas';
+import { RecommendPanel } from '@/components/profile/recommend-panel';
 import { csrfToken } from '@/lib/server/csrf';
 import { profile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -118,6 +119,21 @@ export default async function PublicProfilePage({
           <a href={`/messages?to=${encodeURIComponent(userId)}`}>{t('message')}</a>
         </Button>
       </div>
+
+      {/*
+        P87e · `PROF-6` — hand this profile to a friend as a single-use link.
+        Offered on your own profile as well as on somebody else's: §2's
+        Consumer column is "Share", the sharing switch is the **subject's**
+        either way, and sharing yourself is therefore your own switch (PRD §12
+        q677). The API decides whether it may be shared at all; a refusal
+        arrives worded as `sharing_off`.
+      */}
+      <RecommendPanel
+        csrf={csrf}
+        userId={userId}
+        displayName={view.displayName ?? t('noName')}
+        mine={view.viewerRelation === 'self'}
+      />
     </div>
   );
 }

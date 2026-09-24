@@ -9,6 +9,15 @@
  * `safeReturnTo` runs **here** as well as inside the action. An unvalidated
  * `next` is an open redirect, and validating it once at the boundary means the
  * value the form carries is already safe rather than trusted-until-checked.
+ *
+ * ## `referrer: no-referrer`, because `?next=` can carry a secret
+ *
+ * A signed-out visitor following a bearer link is sent here by `proxy.ts` with
+ * the whole path **and its query** in `next` — and P87e added the first such
+ * link whose route needs a session (`/r?t=…`, `PROF-6`), so the token now sits
+ * in this page's own URL for the length of a sign-in. Every other bearer page
+ * on this platform already sets this header for the same reason; the sign-in
+ * page needed it the moment one of them stopped being public.
  */
 
 import type { Metadata } from 'next';
@@ -22,7 +31,7 @@ import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('auth.signIn');
-  return { title: t('title') };
+  return { title: t('title'), robots: { index: false, follow: false }, referrer: 'no-referrer' };
 }
 
 export default async function LoginPage({

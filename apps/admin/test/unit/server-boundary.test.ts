@@ -178,6 +178,13 @@ describe("'use server' modules", () => {
   it('are the action files, and only those', () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
+        /*
+         * P87e · Advertising ▸ Boosts/Spotlights' two writes: create a
+         * promotion package and save one. There is no third — a package is
+         * never deleted, because `ad_campaigns.package_id` names a purchase
+         * somebody made, and `active: false` is how it stops being sold.
+         */
+        'actions/advertising.actions.ts',
         'actions/ai.actions.ts',
         'actions/businesses.actions.ts',
         // P55 · §40's Groups approval decisions and the cost-share scheme

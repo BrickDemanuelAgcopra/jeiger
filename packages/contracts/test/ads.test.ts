@@ -8,8 +8,15 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+/** Four ids the boost-surface block below tells apart. */
+const EVENT_A = '33333333-3333-4333-8333-333333333333';
+const EVENT_B = '44444444-4444-4444-8444-444444444444';
+const EVENT_C = '55555555-5555-4555-8555-555555555555';
+const OTHER_ID = '66666666-6666-4666-8666-666666666666';
+
 import {
   AD_CAMPAIGN_STATUSES,
+  AD_CAMPAIGN_TERMINAL,
   AD_CAMPAIGN_TRANSITIONS,
   AD_PLACEMENTS,
   AdCampaignWriteSchema,
@@ -24,8 +31,14 @@ import {
   adDestinationOf,
   adRelevance,
   adSlotPositions,
+  BOOST_COUNTED_STATUSES,
+  ORGANIZER_BOOST_REFUSALS,
   advertiserKeyOf,
   affordableMillis,
+  boostIsCounted,
+  boostsForEvent,
+  campaignCancellableByBuyer,
+  type AdCampaign,
   campaignDayOf,
   canTransitionCampaign,
   chargeMillis,
@@ -599,5 +612,113 @@ describe('schemas', () => {
     expect(adDestinationOf({ type: 'business', id: 'x' })).toBe('/businesses/x');
     expect(adDestinationOf({ type: 'product', id: 'y' })).toBe('/products/y');
     expect(adDestinationOf({ type: 'event', id: 'z' })).toBe('/events/z');
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a surface over an organizer's boosts applies (P87e · TASK-087e)
+ * ---------------------------------------------------------------------------
+ */
+
+describe('an organizer’s boosts, as a screen reads them', () => {
+  const campaign = (over: Partial<AdCampaign>): AdCampaign => ({
+    id: '11111111-1111-4111-8111-111111111111',
+    owner: { type: 'organizer', id: '22222222-2222-4222-8222-222222222222' },
+    kind: 'event_boost',
+    status: 'active',
+    name: 'Event Boost',
+    objective: 'conversions',
+    subject: { type: 'event', id: EVENT_A },
+    placements: ['search'],
+    targeting: {
+      countries: [],
+      locationIds: [],
+      keywords: [],
+      categoryIds: [],
+      interests: [],
+      platforms: [],
+    },
+    bidModel: null,
+    bidMinor: null,
+    dailyBudgetMinor: null,
+    monthlyBudgetMinor: null,
+    pacing: 'even',
+    limits: { impressionsPerDay: null, clicksPerDay: null },
+    currency: 'USD',
+    timezone: 'UTC',
+    startsAt: null,
+    endsAt: null,
+    packageId: null,
+    priceMinor: 1000,
+    creative: {
+      headline: 'Come along',
+      body: null,
+      imageMediaId: null,
+      cta: 'view',
+      reviewStatus: 'approved',
+      reviewNote: null,
+      quality: 1,
+    },
+    statusNote: null,
+    createdAt: '2026-09-24T00:00:00.000Z',
+    updatedAt: '2026-09-24T00:00:00.000Z',
+    ...over,
+  });
+
+  it('picks out only the boosts of the event whose screen is asking', () => {
+    const mine = campaign({});
+    const other = campaign({ id: OTHER_ID, subject: { type: 'event', id: EVENT_B } });
+    expect(boostsForEvent([mine, other], EVENT_A)).toEqual([mine]);
+    expect(boostsForEvent([mine, other], EVENT_B)).toEqual([other]);
+    expect(boostsForEvent([mine, other], EVENT_C)).toEqual([]);
+  });
+
+  it('never picks a subject that is not an event, whatever its id says', () => {
+    // A person can only have bought an `event_boost`, so a product subject
+    // carrying the event's id is a shape to leave alone rather than guess at.
+    const product = campaign({ subject: { type: 'product', id: EVENT_A } });
+    expect(boostsForEvent([product], EVENT_A)).toEqual([]);
+  });
+
+  it('counts exactly the statuses `liveBoostCount` counts, and no others', () => {
+    /*
+     * The list restates the owner's SQL predicate. Asserting it against
+     * "not terminal" is the mistake this test exists to refuse: `rejected` and
+     * `suspended` are both non-terminal and neither is counted.
+     */
+    expect([...BOOST_COUNTED_STATUSES]).toEqual([
+      'awaiting_payment',
+      'in_review',
+      'active',
+      'paused',
+    ]);
+    const uncounted = AD_CAMPAIGN_STATUSES.filter(
+      (status) => !boostIsCounted(campaign({ status })),
+    );
+    expect(uncounted).toEqual(['draft', 'rejected', 'suspended', 'completed', 'cancelled']);
+    for (const status of AD_CAMPAIGN_TERMINAL) {
+      expect(boostIsCounted(campaign({ status }))).toBe(false);
+    }
+  });
+
+  it('offers Cancel exactly where the transition table lets the buyer cancel', () => {
+    // Derived, never hand-listed: a transition added later is already drawn.
+    for (const status of AD_CAMPAIGN_STATUSES) {
+      expect(campaignCancellableByBuyer(status)).toBe(
+        AD_CAMPAIGN_TRANSITIONS[status].cancelled?.includes('advertiser') ?? false,
+      );
+    }
+    expect(campaignCancellableByBuyer('active')).toBe(true);
+    expect(campaignCancellableByBuyer('awaiting_payment')).toBe(true);
+    expect(campaignCancellableByBuyer('completed')).toBe(false);
+    expect(campaignCancellableByBuyer('cancelled')).toBe(false);
+  });
+
+  it('keeps the refusal catalogue closed and free of duplicates', () => {
+    expect(new Set(ORGANIZER_BOOST_REFUSALS).size).toBe(ORGANIZER_BOOST_REFUSALS.length);
+    // The two a surface most needs a sentence for: the switch and the cap.
+    expect(ORGANIZER_BOOST_REFUSALS).toContain('boost_unavailable');
+    expect(ORGANIZER_BOOST_REFUSALS).toContain('too_many_boosts');
   });
 });

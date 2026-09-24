@@ -540,6 +540,33 @@ export type AdCampaign = z.infer<typeof AdCampaignSchema>;
 
 export const AdCampaignListSchema = z.object({ items: z.array(AdCampaignSchema) }).strict();
 
+/**
+ * `GET /admin/ads/campaigns` — the same rows with the count the console pages
+ * by (P87e).
+ *
+ * Its own schema rather than `AdCampaignListSchema`, which is `.strict()` and
+ * would refuse `total`. The list route and the admin route answer two different
+ * shapes and always have; until this console there was no caller to find out
+ * (P51, on its sixth sighting — a `.strict()` schema nothing parses with has
+ * already drifted).
+ */
+export const AdCampaignPageSchema = z
+  .object({ items: z.array(AdCampaignSchema), total: z.int().nonnegative() })
+  .strict();
+export type AdCampaignPage = z.infer<typeof AdCampaignPageSchema>;
+
+/**
+ * Whether the buyer of a campaign may cancel it from this status.
+ *
+ * Derived from {@link AD_CAMPAIGN_TRANSITIONS} rather than hand-listed, so a
+ * screen's Cancel button is drawn exactly where `CampaignService.cancelOwn`
+ * would accept it — P81b's rule, and the reason a hand-written list is wrong
+ * on the next transition somebody adds rather than today.
+ */
+export function campaignCancellableByBuyer(status: AdCampaignStatus): boolean {
+  return AD_CAMPAIGN_TRANSITIONS[status].cancelled?.includes('advertiser') ?? false;
+}
+
 export const AdAdvertiserSchema = z
   .object({
     businessId: IdSchema,
@@ -619,6 +646,10 @@ export const AdPackageSchema = z
   .strict();
 export type AdPackage = z.infer<typeof AdPackageSchema>;
 
+/** `GET /ads/packages` and `GET /admin/ads/packages` (P87e). */
+export const AdPackageListSchema = z.object({ items: z.array(AdPackageSchema) }).strict();
+export type AdPackageList = z.infer<typeof AdPackageListSchema>;
+
 /** The price a country pays: its own row, else the global one, else not on sale there. */
 export function packagePriceFor(
   prices: readonly AdPackagePrice[],
@@ -697,6 +728,78 @@ export const AdPromotionPurchaseResultSchema = z
   })
   .strict();
 export type AdPromotionPurchaseResult = z.infer<typeof AdPromotionPurchaseResultSchema>;
+
+/**
+ * Why an organizer could not buy a boost — the closed set a surface has a
+ * sentence for (P87e).
+ *
+ * The codes are `AdsRejectReason`'s, narrowed to the ones
+ * `PromotionService.purchaseAsOrganizer` and `CampaignService.cancelOwn` can
+ * actually raise, plus `can()`'s own steps, which reach the same place. Here
+ * rather than in each app because the web and the phone both word them, and a
+ * second copy could word a code the other one does not know it has — which is
+ * how a refusal ends up as "something went wrong" on one surface and a
+ * sentence on the other.
+ *
+ * `boost_unavailable` is a **404** on purpose: an operator's switch does not
+ * advertise the feature it has switched off. A surface still has to say
+ * something, so it is in the list.
+ */
+export const ORGANIZER_BOOST_REFUSALS = [
+  'boost_unavailable',
+  'not_found',
+  'package_inactive',
+  'placement_not_sold',
+  'not_sold_here',
+  'subject_not_owned',
+  'subject_not_live',
+  'image_not_owned',
+  'too_many_boosts',
+  'not_payable',
+  'unconfigured',
+] as const;
+export type OrganizerBoostRefusal = (typeof ORGANIZER_BOOST_REFUSALS)[number];
+
+/**
+ * This event's boosts, newest first, out of everything the buyer has bought.
+ *
+ * `GET /me/ads/promotions` answers every boost an account holds, across every
+ * event — so each event's own screen has to pick its own out, and both
+ * surfaces have to pick the same ones. A campaign whose subject is not an
+ * event is not one of them: `PERSONAL_PROMOTION_KINDS` says a person can only
+ * have bought an `event_boost`, and a shape that disagrees is not something to
+ * guess about.
+ */
+export function boostsForEvent(
+  campaigns: readonly AdCampaign[],
+  eventId: string,
+): readonly AdCampaign[] {
+  return campaigns.filter(
+    (campaign) => campaign.subject.type === 'event' && campaign.subject.id === eventId,
+  );
+}
+
+/**
+ * The statuses `AdsStore.liveBoostCount` counts — what
+ * `ads.organizer_boosts_max` actually bounds.
+ *
+ * A restatement of the owner's own SQL predicate, so a screen that says "you
+ * have 2 of 3" means the same 2 the purchase route would refuse on. It is
+ * **not** "everything that is not terminal": a `rejected` boost and an
+ * administrator's `suspended` one are both non-terminal and neither is counted,
+ * because neither is running and neither will start on its own.
+ */
+export const BOOST_COUNTED_STATUSES: readonly AdCampaignStatus[] = [
+  'awaiting_payment',
+  'in_review',
+  'active',
+  'paused',
+];
+
+/** Whether a boost is one of the ones `ads.organizer_boosts_max` counts. */
+export function boostIsCounted(campaign: AdCampaign): boolean {
+  return BOOST_COUNTED_STATUSES.includes(campaign.status);
+}
 
 /** When a promotion runs: from the moment it goes live, for its package's days. */
 export function promotionWindow(

@@ -69,6 +69,13 @@ const EXPLAINED_KEYS = [
   'ads.billing_cron',
   'ads.flush_cron',
   'ads.cache_seconds',
+  /*
+   * P87e. Added at P87a with the organizer's Event Boost and left out of this
+   * list, so the one key that bounds how many boosts a person may have in
+   * flight was the one key the ads console could not explain. Found by
+   * building the first caller of this route.
+   */
+  'ads.organizer_boosts_max',
 ] as const satisfies readonly ConfigKey[];
 
 @ApiTags('admin-ads')

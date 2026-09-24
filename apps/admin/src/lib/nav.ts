@@ -444,7 +444,20 @@ const SECTIONS: readonly SectionSource[] = [
       'Advertisers',
       'Campaigns',
       'Placements',
-      'Boosts/Spotlights',
+      /*
+       * P87e · `EVT-10`'s Event Boost, ahead of the rest of Advertising — the
+       * Money precedent, where five children shipped with their features while
+       * the section stayed TASK-095's.
+       *
+       * `permission.ad.read` rather than the section's `permission.ad.manage`,
+       * because that is what its routes ask (`GET /admin/ads/packages`,
+       * `…/campaigns`, `…/rules` are all `READ`) and because a node's
+       * permission must be what its routes actually ask (P55). It is also what
+       * lets the Read-only Auditor — derived as every non-mutating internal
+       * permission — see the screen at all; the package editor beside it is
+       * drawn only for `permission.ad.manage`.
+       */
+      { label: 'Boosts/Spotlights', task: 'TASK-087', permission: 'permission.ad.read' },
       'Enterprise Ads',
       'Audiences',
       'Attribution',

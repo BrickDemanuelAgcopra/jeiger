@@ -368,6 +368,63 @@ export async function questionStatus(questionId: string): Promise<{
  * a suite able to delete audit rows would be the one thing this platform's
  * audit log must not have.
  */
+/**
+ * Promotion packages a spec created, and every boost bought from one (P87e).
+ *
+ * `ad_packages` ships empty and the Boosts/Spotlights console is the only
+ * thing that writes one, so a spec that creates one has to take it away
+ * again — otherwise the next run's table has yesterday's package in it and
+ * "the console shows what I just created" stops being a claim about anything.
+ */
+export async function cleanUpAdPackages(codePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM ad_campaign_transitions
+        WHERE campaign_id IN (
+          SELECT id FROM ad_campaigns
+           WHERE package_id IN (SELECT id FROM ad_packages WHERE code LIKE $1)
+        )`,
+      [`${codePrefix}%`],
+    );
+    await client.query(
+      `DELETE FROM ad_campaigns WHERE package_id IN (SELECT id FROM ad_packages WHERE code LIKE $1)`,
+      [`${codePrefix}%`],
+    );
+    await client.query(`DELETE FROM ad_packages WHERE code LIKE $1`, [`${codePrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A package's prices as the table holds them — the assertion behind q681. */
+export async function adPackagePrices(
+  code: string,
+): Promise<{ country: string | null; currency: string; amountMinor: number }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      country: string | null;
+      currency: string;
+      amount_minor: string;
+    }>(
+      `SELECT pr.country, pr.currency, pr.amount_minor
+         FROM ad_package_prices pr
+         JOIN ad_packages p ON p.id = pr.package_id
+        WHERE p.code = $1
+        ORDER BY pr.country NULLS FIRST`,
+      [code],
+    );
+    return rows.map((row) => ({
+      country: row.country === null ? null : row.country.trim(),
+      currency: row.currency.trim(),
+      amountMinor: Number(row.amount_minor),
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
 export async function cleanUpAccounts(prefix: string): Promise<void> {
   const client = await connect();
   try {
