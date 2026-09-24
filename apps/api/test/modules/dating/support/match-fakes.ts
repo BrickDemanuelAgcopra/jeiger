@@ -40,6 +40,8 @@ export function matchRow(overrides: Partial<MatchRow> = {}): MatchRow {
     unmatchedBy: null,
     unmatchedAt: null,
     expiredAt: null,
+    origin: 'mutual_like',
+    originEventId: null,
     createdAt,
     updatedAt: createdAt,
     ...overrides,
@@ -101,6 +103,8 @@ export class FakeMatchStore {
       firstMover: input.firstMover,
       firstMoveBypass: input.firstMoveBypass,
       expiresAt: input.expiresAt,
+      origin: input.origin,
+      originEventId: input.originEventId,
       createdAt: input.createdAt,
       updatedAt: input.createdAt,
     });

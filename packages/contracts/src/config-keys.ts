@@ -98,6 +98,7 @@ import {
   DEFAULT_MATCH_FIRST_MOVE_RULES,
   MatchFirstMoveRulesSchema,
 } from './dating.js';
+import { DEFAULT_INSTANT_MATCH_RULES, InstantMatchRulesSchema } from './instant-match.js';
 import {
   COMMENT_DEPTH_CEILING,
   COMMUNITY_BODY_CEILING,
@@ -1124,6 +1125,33 @@ const datingKeys = [
     description:
       'How many hours before a first-move window closes the "expiring match" notice is sent. ' +
       'Unset: no notice is sent.',
+  }),
+  define({
+    key: 'dating.instant_match_rules',
+    schema: InstantMatchRulesSchema,
+    /*
+     * P87c · `EVT-10`. Feature map §11 row 14's Super Admin column is "QR
+     * identity service, **event access rules**" and names none of them, so
+     * this is the one administered object those three words describe: which
+     * kinds of event Instant Match happens at, and for how long around one.
+     *
+     * A working default rather than none, because every number here is a
+     * *restriction*: with no row there would be no window and no kind list,
+     * which is wider than anything an administrator would have chosen. What
+     * keeps the feature closed on a fresh install is the `instant_match`
+     * flag, which ships off like every other new capability.
+     *
+     * `region` rather than `global`: the window is a fact about how people go
+     * out, and the kinds are a safety judgement a market may differ on.
+     */
+    default: DEFAULT_INSTANT_MATCH_RULES,
+    scope: 'region',
+    source:
+      'Feature map §11 row 14 ("event access rules") — no documented kinds and no documented ' +
+      'offsets; the defaults are RSVP_EVENT_TYPES and PRD RSVP-3’s scanner window (PRD §12 q671)',
+    description:
+      'Instant Match’s event access rules: which event kinds it happens at, how long before an ' +
+      'event starts a dating code may be scanned, and how long after it ends.',
   }),
   define({
     key: 'discover.recommended_count',

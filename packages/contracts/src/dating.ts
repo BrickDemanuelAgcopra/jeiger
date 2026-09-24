@@ -42,6 +42,7 @@
  */
 
 import { z } from 'zod';
+import { InstantMatchRulesSchema } from './instant-match.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { TaxonomyKeySchema } from './taxonomy.js';
 
@@ -795,6 +796,19 @@ export const MatchStatusSchema = z.enum(MATCH_STATUSES);
 export type MatchStatus = z.infer<typeof MatchStatusSchema>;
 
 /**
+ * How a match came to exist (P87c · `EVT-10`; ADR-108).
+ *
+ * `mutual_like` is P67's: two live likes, re-verified through `DATING_LIKES`.
+ * `event_qr` is a code shown at an event and scanned by another attendee —
+ * and it writes **no** `dating_swipes` row, because nobody liked anybody. The
+ * column exists so that the difference is recorded rather than inferred: a
+ * relation whose origin is unwritten is one somebody will later guess at.
+ */
+export const MATCH_ORIGINS = ['mutual_like', 'event_qr'] as const;
+export const MatchOriginSchema = z.enum(MATCH_ORIGINS);
+export type MatchOrigin = z.infer<typeof MatchOriginSchema>;
+
+/**
  * The profile answers the first-move rule reads, whatever their visibility —
  * rule *inputs*, never displayed, the `PEOPLE_FILTER_INPUT_FIELD_KEYS`
  * argument. `orientation` is a sensitive field; it leaves the profile module
@@ -1138,10 +1152,31 @@ export const DatingMatchSchema = z
       })
       .strict()
       .nullable(),
+    /**
+     * P87c · `EVT-10`: how this match was made, and — for `event_qr` — which
+     * event the two people were at. The event id alone: what the event *is*
+     * is the event module's to answer, and a name frozen here would be the
+     * one that goes stale.
+     */
+    origin: MatchOriginSchema,
+    originEventId: IdSchema.nullable(),
     createdAt: IsoDateTimeSchema,
   })
   .strict();
 export type DatingMatch = z.infer<typeof DatingMatchSchema>;
+
+/**
+ * P87c · `EVT-10`: what a scan of an event dating code answers — the match,
+ * as its own side of it reads, and whether this call is what made it.
+ *
+ * `created: false` is a pair that was already matched. The code is spent
+ * either way, and re-presenting the same code from the same phone answers the
+ * same row rather than a 409, so a retried request is not a lost match.
+ */
+export const InstantMatchResultSchema = z
+  .object({ match: DatingMatchSchema, created: z.boolean() })
+  .strict();
+export type InstantMatchResult = z.infer<typeof InstantMatchResultSchema>;
 
 export const DatingMatchPageSchema = z
   .object({
@@ -1221,6 +1256,29 @@ export const AdminDatingMatchRulesSchema = z
         extend: z.literal('dating.extend'),
         rematch: z.literal('dating.rematch'),
         editor: z.literal('/admin/plans'),
+      })
+      .strict(),
+    /**
+     * P87c · `EVT-10`: Instant Match at an event, **explained rather than
+     * edited**. §40 gives it no node of its own, so it sits on Dating ▸
+     * Matching Rules beside the other way a match comes to exist — and every
+     * figure is a row somebody else's screen owns (P85e's rule).
+     *
+     * `rules` is the resolved `dating.instant_match_rules` value: it always
+     * has one, because the window and the kind list are restrictions and no
+     * row would mean no restriction. What keeps the feature closed is
+     * `flagKey`, which ships off.
+     */
+    instantMatch: z
+      .object({
+        key: z.literal('dating.instant_match_rules'),
+        rules: InstantMatchRulesSchema,
+        rows: z.array(AdminDatingConfigRowSchema),
+        flagKey: z.literal('instant_match'),
+        /** No feature key: §29 sells no tier of it (PRD §12 q543). */
+        featureKey: z.null(),
+        editor: z.literal('/admin/config'),
+        flagEditor: z.literal('/admin/flags'),
       })
       .strict(),
   })

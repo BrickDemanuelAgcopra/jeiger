@@ -1,6 +1,6 @@
 # `dating` module
 
-**PRD areas:** `DATE-*` · **Opened by:** P65 · TASK-065 (`DATE-2`) · **Extended by:** P66 · TASK-066 (`DATE-1`) ·
+**PRD areas:** `DATE-*` · **Opened by:** P65 · TASK-065 (`DATE-2`) · **Extended by:** P66 · TASK-066 (`DATE-1`), P87c · TASK-087c (`EVT-10`) ·
 **Source of truth:** PDD §4, §10 · ADR-073 · ADR-074
 
 Swipe feed (**here**, P66), candidate ranking (**here**, P65), matching rules (P67), Liked You, Notes,
@@ -123,6 +123,42 @@ matches/match-verification-request.service.ts   + the chat line through MATCH_CH
 - **Which pause a paused match is under** is read from the two people: both in Date Mode means a snooze pause
   (chat writable); resuming needs both in Date Mode and neither snoozed.
 
+## What P87c built
+
+```
+instant-match/dating-code.token.ts      ADR-054's recipe once more: 256 bits, base64url, only the SHA-256 kept
+instant-match/event-dating-code.entity.ts   event_dating_codes: one live code per person per event, single-use
+instant-match/instant-match.store.ts    mint (an upsert that replaces), findByHash (scoped to the event), claim (the CTE)
+instant-match/instant-match.service.ts  the flag → Date Mode → the event rules → the code → assertSwipeable → the match
+instant-match/instant-match.controller.ts   POST /events/:eventId/dating-code, POST /events/:eventId/instant-matches
+matches/match.service.ts                + createFromEventScan: the same mover, expiry and chat, a different origin
+event/calendar/event-attendance.registry.ts   + attendingAmong, the optional hook rsvp answers (a throw refuses)
+swipes/admin-dating.controller.ts       + the `instantMatch` block on GET /admin/dating/match-rules: explained, not edited
+```
+
+- **What Instant Match is**: an attendee shows a code (`POST …/dating-code`, replacing whatever
+  they had) and another attendee scans it (`POST …/instant-matches`), which opens a match when both
+  are in Date Mode and both are on the event's attendee list. It is **not** P68's Liked You phrase
+  for liking back (PRD §12 q393), and the code is **not** P86a's attendance QR — that one admits you
+  at a door and would let one attendee check another in.
+- **Showing the code is the consent**, so a code is **single-use**: the holder presses nothing when
+  the scan happens. Re-presenting it from the same phone answers the same match; from anybody else's
+  it is 409. The alternative is PRD §12 q670.
+- **A scan writes no like.** `dating_swipes` is untouched; `matches.origin` (`MATCH_ORIGINS`) and
+  `matches.origin_event_id` record what it was, paired by a CHECK and fixed at creation.
+- **The claim runs inside the insert's transaction** (`createFromEventScan`'s `claim` callback), so
+  two people presenting one code serialise on the code row and the loser's match rolls back with it.
+- **The event access rules** are `dating.instant_match_rules` (region) — the kinds and the two window
+  offsets — and the switch is the `instant_match` flag, asked in the service at both acts that begin
+  something. §29 sells no tier, so there is **no feature key** (q543) and both routes are waived
+  `universal`.
+- **Who is at the event** comes through `EventAttendanceRegistry.attendingAmong`, never `rsvps`; a
+  source that throws **refuses the act** rather than answering an empty list.
+- **`AUTH-6` deletes both sides of a code** — the ones an account showed and the ones it scanned —
+  the way a `matches` row goes when either party does. Forgetting the scanner would null the spent
+  triple (one CHECK pairs them) and make a copied code work again. The export lists the codes an
+  account showed, never who scanned one.
+
 ## The rules, in one place each
 
 - **When two people are a match** is `MatchService.createFromMutualLike`, reached from `dating.swiped`
@@ -184,6 +220,10 @@ matches/match-verification-request.service.ts   + the chat line through MATCH_CH
   `matches`.
 - P69 reads events through `EVENT_DATE_FACTS`, seals contacts through `CONTACT_VAULT`, names people through
   `PROFILE_NAMES`; `share_date.expiry_hours_after_end` and `share_date.max_contacts` are config rows.
+- P87c reads the event through `EVENT_RSVPS` and the attendee list through `EventAttendanceRegistry`
+  (both the event module's, both `@Global()`), and reaches the pair's own rules through
+  `SwipeService.assertSwipeable` and `MatchService.createFromEventScan`; it reads no other module's
+  table. `dating.instant_match_rules` is a config row, never a constant here.
 - P67 reaches social through `MATCH_CHATS` and `ConversationRulesRegistry`, trust through `TRUST_REPORTS`,
   flags through `FlagsService`, the queue through `QueueService`; it reads no other module's table. Product
   rules are `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`,

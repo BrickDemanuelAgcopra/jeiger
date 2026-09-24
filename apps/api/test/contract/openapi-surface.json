@@ -8869,6 +8869,47 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/dating-code": {
+    "post": {
+      "operationId": "EventDatingCodeController_mint_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventDatingCodeResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/instant-matches": {
+    "post": {
+      "operationId": "InstantMatchController_scan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:InstantMatchScanDto!",
+      "responses": {
+        "201": "application/json:InstantMatchResultResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/invitation": {
     "get": {
       "operationId": "MyInvitationController_view_v1",

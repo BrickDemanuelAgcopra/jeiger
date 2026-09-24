@@ -33,6 +33,7 @@ import {
   LIKE_QUOTA_COUNTER_KEY,
   MATCH_CHAT_LOCK_REASONS,
   MATCH_FIRST_MOVERS,
+  MATCH_ORIGINS,
   MATCH_RULE_INPUT_FIELD_KEYS,
   MATCH_STATUSES,
   MAX_PAGE_SIZE,
@@ -43,7 +44,9 @@ import {
   type DenyReason,
   type MatchChatLockReason,
   type MatchFirstMover,
+  type InstantMatchRules,
   type MatchFirstMoveRules,
+  type MatchOrigin,
   type MatchStatus,
   type SwipeAction,
 } from '@jeiger/contracts';
@@ -394,6 +397,15 @@ export class DatingMatchResponse {
   @ApiProperty({ type: () => DatingMatchExtendResponse }) extend!: DatingMatchExtendResponse;
   @ApiProperty({ type: () => DatingMatchRematchResponse }) rematch!: DatingMatchRematchResponse;
   @ApiProperty({ type: () => DatingMatchChatResponse }) chat!: DatingMatchChatResponse;
+  @ApiProperty({ enum: MATCH_ORIGINS, description: 'P87c: how this match was made.' })
+  origin!: MatchOrigin;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'uuid',
+    description: 'The event two people scanned at, for an `event_qr` match.',
+  })
+  originEventId!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 
@@ -454,6 +466,23 @@ export class AdminDatingMatchGrantsResponse {
   @ApiProperty({ enum: ['/admin/plans'] }) editor!: '/admin/plans';
 }
 
+/** P87c · `EVT-10`: Instant Match, explained on Dating ▸ Matching Rules. */
+export class AdminDatingInstantMatchResponse {
+  @ApiProperty({ enum: ['dating.instant_match_rules'] }) key!: 'dating.instant_match_rules';
+  @ApiProperty({ type: 'object', additionalProperties: true }) rules!: InstantMatchRules;
+  @ApiProperty({ type: () => [AdminDatingConfigRowResponse] })
+  rows!: AdminDatingConfigRowResponse[];
+  @ApiProperty({ enum: ['instant_match'] }) flagKey!: 'instant_match';
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Always null: §29 sells no tier of Instant Match, so it has no feature key.',
+  })
+  featureKey!: null;
+  @ApiProperty({ enum: ['/admin/config'] }) editor!: '/admin/config';
+  @ApiProperty({ enum: ['/admin/flags'] }) flagEditor!: '/admin/flags';
+}
+
 export class AdminDatingMatchRulesResponse {
   @ApiProperty({ type: () => AdminDatingMatchTimersResponse })
   timers!: AdminDatingMatchTimersResponse;
@@ -461,4 +490,6 @@ export class AdminDatingMatchRulesResponse {
   firstMove!: AdminDatingFirstMoveRulesResponse;
   @ApiProperty({ type: () => AdminDatingMatchGrantsResponse })
   grants!: AdminDatingMatchGrantsResponse;
+  @ApiProperty({ type: () => AdminDatingInstantMatchResponse })
+  instantMatch!: AdminDatingInstantMatchResponse;
 }

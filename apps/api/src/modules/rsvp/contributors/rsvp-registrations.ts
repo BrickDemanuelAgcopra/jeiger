@@ -6,7 +6,7 @@
  * |---|---|---|
  * | `DataRightsRegistry` | infra | erase and export an account's RSVPs (`AUTH-6`) |
  * | `ProfileStatRegistry` | profile | `rsvp_count`, the number P16 left to P48 |
- * | `EventAttendanceRegistry` | event | which events an account said Yes or Maybe to, for the calendar |
+ * | `EventAttendanceRegistry` | event | which events an account said Yes or Maybe to, for the calendar — and, from P87c, the inverse (`attendingAmong`) Instant Match asks |
  * | `GroupSignalRegistry` | group | P50: a group's standing Yes answers, for §10's statistics |
  * | `ProfileStatRegistry` | profile | P86a: `events_attended`, the events somebody was recorded at |
  *
@@ -189,6 +189,15 @@ export class RsvpAttendanceContributor implements OnModuleInit {
 
   async eventIdsFor(userId: string): Promise<readonly string[]> {
     return this.store.attendingEventIds(userId);
+  }
+
+  /**
+   * P87c · `EVT-10`: the registry's optional hook, so Instant Match can ask
+   * "are these two both on this event's list" without `modules/dating`
+   * learning that `rsvps` exists. Both sides read `LISTED_RSVP_STATUSES`.
+   */
+  async attendingAmong(eventId: string, userIds: readonly string[]): Promise<readonly string[]> {
+    return this.store.attendingAmong(eventId, userIds);
   }
 }
 

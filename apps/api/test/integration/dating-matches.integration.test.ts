@@ -38,6 +38,7 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { InstantMatchAtEvents1789007500000 } from '../../src/migrations/1789007500000-InstantMatchAtEvents.js';
 import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
@@ -55,6 +56,11 @@ import {
 } from '../../src/modules/dating/matches/match.jobs.js';
 import { MatchService } from '../../src/modules/dating/matches/match.service.js';
 import { MatchStore } from '../../src/modules/dating/matches/match.store.js';
+import { InstantMatchStore } from '../../src/modules/dating/instant-match/instant-match.store.js';
+import {
+  hashDatingCode,
+  mintDatingCode,
+} from '../../src/modules/dating/instant-match/dating-code.token.js';
 import { SwipeLogService } from '../../src/modules/dating/swipes/swipe-log.service.js';
 import { SwipeStore } from '../../src/modules/dating/swipes/swipe.store.js';
 import { ConfigValueUnavailableError } from '../../src/modules/config/config-store.types.js';
@@ -79,6 +85,8 @@ const ANNA = '11111111-aaaa-4aaa-8aaa-111111111111';
 const BEN = '22222222-bbbb-4bbb-8bbb-222222222222';
 const CHLOE = '33333333-cccc-4ccc-8ccc-333333333333';
 const NOW = new Date('2026-09-17T12:00:00.000Z');
+/** P87c: the event two people scanned at. */
+const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const HOUR = 3_600_000;
 
 const actorOf = (userId: string) => ({
@@ -140,6 +148,8 @@ describe('matches against PostgreSQL and Redis', () => {
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      // P87c: `matches.origin` is NOT NULL with no default, and the erasure reads `event_dating_codes`.
+      await new InstantMatchAtEvents1789007500000().up(runner);
       await new CreateDatingConsumables1789004400000().up(runner);
       await new CreateDateShares1789004700000().up(runner);
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
@@ -196,33 +206,38 @@ describe('matches against PostgreSQL and Redis', () => {
   it('refuses a row that lies about itself: the pair order, the status, the unmatched pair', async () => {
     await expect(
       dataSource.query(
-        `INSERT INTO matches (user_a, user_b, status, expires_at) VALUES ($1, $2, 'active', $3)`,
+        `INSERT INTO matches (user_a, user_b, status, expires_at, origin)
+         VALUES ($1, $2, 'active', $3, 'mutual_like')`,
         [BEN, ANNA, NOW],
       ),
     ).rejects.toThrow(/matches_pair_order_check/u);
 
     await expect(
       dataSource.query(
-        `INSERT INTO matches (user_a, user_b, status, expires_at) VALUES ($1, $2, 'pending', $3)`,
+        `INSERT INTO matches (user_a, user_b, status, expires_at, origin)
+         VALUES ($1, $2, 'pending', $3, 'mutual_like')`,
         [ANNA, BEN, NOW],
       ),
     ).rejects.toThrow(/matches_status_check/u);
 
     await expect(
       dataSource.query(
-        `INSERT INTO matches (user_a, user_b, status, expires_at) VALUES ($1, $2, 'unmatched', $3)`,
+        `INSERT INTO matches (user_a, user_b, status, expires_at, origin)
+         VALUES ($1, $2, 'unmatched', $3, 'mutual_like')`,
         [ANNA, BEN, NOW],
       ),
     ).rejects.toThrow(/matches_unmatched_by_check/u);
     await expect(
       dataSource.query(
-        `INSERT INTO matches (user_a, user_b, status, expires_at, unmatched_by) VALUES ($1, $2, 'active', $3, $1)`,
+        `INSERT INTO matches (user_a, user_b, status, expires_at, unmatched_by, origin)
+         VALUES ($1, $2, 'active', $3, $1, 'mutual_like')`,
         [ANNA, BEN, NOW],
       ),
     ).rejects.toThrow(/matches_unmatched_by_check/u);
     await expect(
       dataSource.query(
-        `INSERT INTO matches (user_a, user_b, status, expires_at, first_mover) VALUES ($1, $2, 'active', $3, $4)`,
+        `INSERT INTO matches (user_a, user_b, status, expires_at, first_mover, origin)
+         VALUES ($1, $2, 'active', $3, $4, 'mutual_like')`,
         [ANNA, BEN, NOW, CHLOE],
       ),
     ).rejects.toThrow(/matches_first_mover_check/u);
@@ -422,6 +437,7 @@ describe('matches against PostgreSQL and Redis', () => {
       new SwipeStore(dataSource),
       new SwipeLogService(noHistory as never),
       store,
+      new InstantMatchStore(dataSource),
       new DatingConsumablesStore(dataSource),
       new DateShareStore(dataSource),
       new DatingVisibilityStore(dataSource),
@@ -434,5 +450,178 @@ describe('matches against PostgreSQL and Redis', () => {
     const results = await registry.eraseAll(BEN);
     expect(JSON.stringify(results)).toContain('"matches":1');
     expect(await store.counterpartsOf(ANNA)).toEqual([]);
+  });
+  /*
+   * P87c · `EVT-10`. The single-use guarantee is a conditional `UPDATE … WHERE
+   * used_at IS NULL` inside the transaction that inserts the match, so the only
+   * honest test of it is against a real database with two writers.
+   */
+  describe('Instant Match (EVT-10)', () => {
+    let codes: InstantMatchStore;
+
+    beforeEach(async () => {
+      await dataSource.query('DELETE FROM event_dating_codes');
+      codes = new InstantMatchStore(dataSource);
+    });
+
+    const scanBy = async (scannerId: string, code: { id: string }) =>
+      service.createFromEventScan(
+        {
+          holderId: ANNA,
+          scannerId,
+          eventId: EVENT_ID,
+          claim: async (manager, matchId) => {
+            if (!(await codes.claim(manager, code.id, scannerId, matchId, NOW))) {
+              throw new Error('code_used');
+            }
+          },
+        },
+        NOW,
+      );
+
+    it('refuses a match row that lies about where it came from', async () => {
+      await expect(
+        dataSource.query(
+          `INSERT INTO matches (user_a, user_b, status, expires_at, origin)
+             VALUES ($1, $2, 'active', $3, 'swiped_right')`,
+          [ANNA, BEN, NOW],
+        ),
+      ).rejects.toThrow(/matches_origin_check/u);
+
+      // A mutual like that names an event, and a scan that names none: both
+      // are rows claiming something that cannot be true of them.
+      await expect(
+        dataSource.query(
+          `INSERT INTO matches (user_a, user_b, status, expires_at, origin, origin_event_id)
+             VALUES ($1, $2, 'active', $3, 'mutual_like', $4)`,
+          [ANNA, BEN, NOW, EVENT_ID],
+        ),
+      ).rejects.toThrow(/matches_origin_event_check/u);
+      await expect(
+        dataSource.query(
+          `INSERT INTO matches (user_a, user_b, status, expires_at, origin)
+             VALUES ($1, $2, 'active', $3, 'event_qr')`,
+          [ANNA, BEN, NOW],
+        ),
+      ).rejects.toThrow(/matches_origin_event_check/u);
+    });
+
+    it('refuses a code that half-says it was spent, or says you scanned your own', async () => {
+      const code = await codes.mint(EVENT_ID, ANNA, hashDatingCode(mintDatingCode().code), NOW);
+
+      await expect(
+        dataSource.query(`UPDATE event_dating_codes SET used_at = $2 WHERE id = $1`, [
+          code.id,
+          NOW,
+        ]),
+      ).rejects.toThrow(/event_dating_codes_spent_check/u);
+      await expect(
+        dataSource.query(
+          `UPDATE event_dating_codes SET used_at = $2, used_by = $3, match_id = $4 WHERE id = $1`,
+          [code.id, NOW, ANNA, '44444444-0000-4000-8000-000000000001'],
+        ),
+      ).rejects.toThrow(/event_dating_codes_not_self_check/u);
+    });
+
+    it('mints one code per person per event, replacing the last', async () => {
+      const first = await codes.mint(EVENT_ID, ANNA, hashDatingCode('one'), NOW);
+      const second = await codes.mint(EVENT_ID, ANNA, hashDatingCode('two'), NOW);
+      expect(second.id).toBe(first.id);
+      expect(await codes.findByHash(EVENT_ID, hashDatingCode('one'))).toBeUndefined();
+      expect(await codes.findByHash(EVENT_ID, hashDatingCode('two'))).toBeDefined();
+      // And a code is looked up scoped to its event: elsewhere it is nothing.
+      expect(
+        await codes.findByHash('55555555-0000-4000-8000-000000000001', hashDatingCode('two')),
+      ).toBeUndefined();
+    });
+
+    it('makes one match that records the scan, spends the code, and writes no swipe', async () => {
+      const code = await codes.mint(EVENT_ID, ANNA, hashDatingCode('shown'), NOW);
+      const outcome = await scanBy(BEN, code);
+      if ('skipped' in outcome) throw new Error(outcome.skipped);
+
+      expect(outcome.created).toBe(true);
+      expect(outcome.match.origin).toBe('event_qr');
+      expect(outcome.match.originEventId).toBe(EVENT_ID);
+      expect(outcome.match.conversationId).not.toBeNull();
+
+      const spent = await codes.findByHash(EVENT_ID, hashDatingCode('shown'));
+      expect(spent?.usedBy).toBe(BEN);
+      expect(spent?.matchId).toBe(outcome.match.id);
+
+      const swipes = await dataSource.query<{ count: string }[]>(
+        `SELECT count(*) FROM dating_swipes`,
+      );
+      expect(swipes[0]?.count).toBe('0');
+    });
+
+    it('erasure takes the codes this person showed and the ones they scanned', async () => {
+      // Both, the way a `matches` row goes when either party does. Forgetting
+      // the scanner instead would null the spent triple — the CHECK pairs the
+      // three columns — and the holder's code would work again for whoever
+      // photographed it.
+      const shown = await codes.mint(EVENT_ID, ANNA, hashDatingCode('hers'), NOW);
+      const scanned = await scanBy(BEN, shown);
+      if ('skipped' in scanned) throw new Error(scanned.skipped);
+      await codes.mint(EVENT_ID, BEN, hashDatingCode('his'), NOW);
+
+      const registry = new DataRightsRegistry();
+      const noHistory = {
+        for: () => ({
+          rows: async () => [],
+          execute: async () => ({ rows: [] }),
+          batch: async () => ({ rows: [] }),
+        }),
+      };
+      new DatingDataRightsContributor(
+        dataSource,
+        noHistory as never,
+        registry,
+        new SwipeStore(dataSource),
+        new SwipeLogService(noHistory as never),
+        store,
+        codes,
+        new DatingConsumablesStore(dataSource),
+        new DateShareStore(dataSource),
+        new DatingVisibilityStore(dataSource),
+      ).onModuleInit();
+
+      const exported = (await registry.exportAll(BEN)).find((part) => part.name === 'dating');
+      // The export lists the codes this person *showed* — the event and the two
+      // instants — and never who scanned one. Who that was is the match beside
+      // it, which has its own section and says so there.
+      const datingCodes = (exported as { data?: { datingCodes?: unknown[] } }).data?.datingCodes;
+      expect(datingCodes).toEqual([
+        { eventId: EVENT_ID, issuedAt: NOW.toISOString(), usedAt: null },
+      ]);
+      expect(JSON.stringify(datingCodes)).not.toContain(ANNA);
+
+      const results = await registry.eraseAll(BEN);
+      expect(JSON.stringify(results)).toContain('"event_dating_codes":2');
+      const left = await dataSource.query<{ count: string }[]>(
+        `SELECT count(*) FROM event_dating_codes`,
+      );
+      expect(left[0]?.count).toBe('0');
+    });
+
+    it('two scanners presenting one code make exactly one match', async () => {
+      const code = await codes.mint(EVENT_ID, ANNA, hashDatingCode('shown'), NOW);
+
+      const results = await Promise.allSettled([scanBy(BEN, code), scanBy(CHLOE, code)]);
+      /*
+       * The invariant, not the scheduler (P57): `Promise.all` makes the two
+       * requests concurrent rather than simultaneous, so "exactly one 201"
+       * would be a claim about the machine. What the code promises is that one
+       * showing is one match — so the row count is the assertion, and the
+       * spent code names whichever of them won.
+       */
+      const won = results.filter((result) => result.status === 'fulfilled');
+      expect(won).toHaveLength(1);
+
+      const rows = await dataSource.query<{ count: string }[]>(`SELECT count(*) FROM matches`);
+      expect(rows[0]?.count).toBe('1');
+      const spent = await codes.findByHash(EVENT_ID, hashDatingCode('shown'));
+      expect([BEN, CHLOE]).toContain(spent?.usedBy);
+    });
   });
 });

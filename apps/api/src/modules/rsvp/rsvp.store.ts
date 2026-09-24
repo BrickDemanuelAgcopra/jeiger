@@ -304,6 +304,26 @@ export class RsvpStore {
   }
 
   /**
+   * P87c: which of these accounts is on **this** event's attendee list — the
+   * inverse of `attendingEventIds`, over the same `LISTED_RSVP_STATUSES`, so
+   * "on the list" means one thing wherever it is asked. Instant Match's
+   * question, and deliberately not a `going`-only one: a Maybe who turned up
+   * is at the event, and is the same person the door scanner will check in.
+   */
+  async attendingAmong(eventId: string, userIds: readonly string[]): Promise<string[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.dataSource.getRepository(RsvpRow).find({
+      where: {
+        eventId,
+        userId: In([...userIds]),
+        status: In([...LISTED_RSVP_STATUSES]),
+      },
+      select: { userId: true },
+    });
+    return rows.map((row) => row.userId);
+  }
+
+  /**
    * Going attendees whose first Yes on this event is their first Yes anywhere
    * in the same group — or anywhere at all, for a standalone event.
    */

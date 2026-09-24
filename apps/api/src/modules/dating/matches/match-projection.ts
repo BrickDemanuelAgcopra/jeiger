@@ -115,6 +115,8 @@ export function toDatingMatch(
     rematch: { count: row.rematchCount, ...rematch },
     chat: chat.allowed ? { writable: true, lock: null } : { writable: false, lock: chat.reason },
     counterpartAway: presence.counterpartAway,
+    origin: row.origin,
+    originEventId: row.originEventId,
     createdAt: row.createdAt.toISOString(),
   };
 }

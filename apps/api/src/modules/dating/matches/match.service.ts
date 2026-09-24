@@ -101,6 +101,13 @@ import { encodeCursor, MatchStore } from './match.store.js';
 /** Why a `dating.swiped` envelope made no match, for the listener's log and the tests. */
 export type MatchCreationSkip = 'not_mutual' | 'no_profile' | 'mode_off';
 
+/**
+ * P87c: why a scanned dating code made no match, beyond the three above.
+ * `unmatched` is a pair one of them ended — terminal, and answered with the
+ * same sentence a block gets, because saying which would disclose it.
+ */
+export type MatchScanSkip = Exclude<MatchCreationSkip, 'not_mutual'> | 'unmatched';
+
 export type MatchCreation =
   { readonly match: MatchRow; readonly created: boolean } | { readonly skipped: MatchCreationSkip };
 
@@ -162,10 +169,115 @@ export class MatchService {
     if (factsA === undefined || factsB === undefined) return { skipped: 'no_profile' };
     if (!factsA.datingEnabled || !factsB.datingEnabled) return { skipped: 'mode_off' };
 
-    const [rules, expiryHours] = await Promise.all([
-      this.config.get('match.first_move_rules'),
+    const [terms, expiryHours] = await Promise.all([
+      this.firstMoveFor(factsA, factsB),
       this.config.get('match.default_expiry_hours'),
     ]);
+
+    const inserted = await this.inTransaction(async (manager) => {
+      await this.store.lockPair(manager, userA, userB);
+      const raced = await this.store.findByPair(userA, userB, manager);
+      if (raced !== null) return { row: raced, created: false };
+      const row = await this.store.insert(manager, {
+        userA,
+        userB,
+        firstMover: terms.mover === 'a' ? userA : terms.mover === 'b' ? userB : null,
+        firstMoveBypass: terms.bypass,
+        expiresAt: matchExpiresAt(now, expiryHours),
+        createdAt: now,
+        origin: 'mutual_like',
+        originEventId: null,
+      });
+      return { row, created: true };
+    });
+
+    await this.ensureChat(inserted.row, now);
+    const row = (await this.store.find(inserted.row.id)) ?? inserted.row;
+    return { match: row, created: inserted.created };
+  }
+
+  /**
+   * A dating code shown at an event was scanned by another attendee
+   * (P87c · `EVT-10`; ADR-108).
+   *
+   * Everything about the event — the kind, the window, both people's places
+   * on the attendee list — was decided by `InstantMatchService` before this is
+   * called, and everything about the *pair* is decided here, exactly as a
+   * mutual like decides it: both in Date Mode (`matchFactsOf`, the raw column
+   * — the region rule is asked of each person as they act, at the mint and at
+   * the scan), the same first-move rule, the same expiry, the same chat.
+   *
+   * Two things are deliberately different. **No `dating_swipes` row is
+   * written**: nobody liked anybody, and fabricating a like to reach the
+   * existing creation path would be putting words in somebody's mouth.
+   * `origin` is what records the difference instead. And **`claim` runs
+   * inside the insert's transaction**: it is the scan's single-use hold on
+   * the code, and a claim that throws must take the match with it, because
+   * two people presenting one code is exactly one match.
+   *
+   * A pair that is already matched keeps its row, its origin and its timer —
+   * where two people met is not rewritten by meeting again — and the code is
+   * still spent, so the answer is idempotent for the scanner who retries.
+   */
+  async createFromEventScan(
+    input: {
+      readonly holderId: string;
+      readonly scannerId: string;
+      readonly eventId: string;
+      /** Spend the code. Throw to refuse the scan and roll the match back. */
+      readonly claim: (manager: EntityManager, matchId: string) => Promise<void>;
+    },
+    now = new Date(),
+  ): Promise<{ readonly match: MatchRow; readonly created: boolean } | { skipped: MatchScanSkip }> {
+    const { userA, userB } = matchPairOf(input.holderId, input.scannerId);
+
+    const facts = await this.profiles.matchFactsOf([userA, userB]);
+    const factsA = facts.get(userA);
+    const factsB = facts.get(userB);
+    if (factsA === undefined || factsB === undefined) return { skipped: 'no_profile' };
+    if (!factsA.datingEnabled || !factsB.datingEnabled) return { skipped: 'mode_off' };
+
+    const [terms, expiryHours] = await Promise.all([
+      this.firstMoveFor(factsA, factsB),
+      this.config.get('match.default_expiry_hours'),
+    ]);
+
+    const outcome = await this.inTransaction(
+      async (
+        manager,
+      ): Promise<{ row: MatchRow; created: boolean } | { skipped: MatchScanSkip }> => {
+        await this.store.lockPair(manager, userA, userB);
+        const existing = await this.store.findByPair(userA, userB, manager);
+        if (existing !== null && existing.status === 'unmatched') return { skipped: 'unmatched' };
+        const row =
+          existing ??
+          (await this.store.insert(manager, {
+            userA,
+            userB,
+            firstMover: terms.mover === 'a' ? userA : terms.mover === 'b' ? userB : null,
+            firstMoveBypass: terms.bypass,
+            expiresAt: matchExpiresAt(now, expiryHours),
+            createdAt: now,
+            origin: 'event_qr',
+            originEventId: input.eventId,
+          }));
+        await input.claim(manager, row.id);
+        return { row, created: existing === null };
+      },
+    );
+    if ('skipped' in outcome) return outcome;
+
+    await this.ensureChat(outcome.row, now);
+    const row = (await this.store.find(outcome.row.id)) ?? outcome.row;
+    return { match: row, created: outcome.created };
+  }
+
+  /** Who moves first and whether an Opening Move lifts it — one answer, two origins. */
+  private async firstMoveFor(
+    factsA: MatchProfileFacts,
+    factsB: MatchProfileFacts,
+  ): Promise<{ readonly mover: 'a' | 'b' | null; readonly bypass: boolean }> {
+    const rules = await this.config.get('match.first_move_rules');
     const mover = firstMoveDecision(
       { gender: factsA.gender, orientations: factsA.orientations },
       { gender: factsB.gender, orientations: factsB.orientations },
@@ -177,25 +289,7 @@ export class MatchService {
       moverHasOpeningMove: (moverFacts?.openingMoves ?? 0) > 0,
       openingMovesOn: moverFacts === null ? false : await this.openingMovesOn(moverFacts),
     });
-
-    const inserted = await this.inTransaction(async (manager) => {
-      await this.store.lockPair(manager, userA, userB);
-      const raced = await this.store.findByPair(userA, userB, manager);
-      if (raced !== null) return { row: raced, created: false };
-      const row = await this.store.insert(manager, {
-        userA,
-        userB,
-        firstMover: mover === 'a' ? userA : mover === 'b' ? userB : null,
-        firstMoveBypass: bypass,
-        expiresAt: matchExpiresAt(now, expiryHours),
-        createdAt: now,
-      });
-      return { row, created: true };
-    });
-
-    await this.ensureChat(inserted.row, now);
-    const row = (await this.store.find(inserted.row.id)) ?? inserted.row;
-    return { match: row, created: inserted.created };
+    return { mover, bypass };
   }
 
   /**

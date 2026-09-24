@@ -3,8 +3,9 @@
  * `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`,
  * entitlements"; P74).
  *
- * `GET /admin/dating/match-rules` — the timers, the first-move table and the
- * two grants as the matcher resolves them — then the `match.*` rows through
+ * `GET /admin/dating/match-rules` — the timers, the first-move table, the two
+ * grants and (P87c) Instant Match's event access rules, as the matcher resolves
+ * them — then the `match.*` and `dating.*` rows through
  * the one config editor. **A change applies to the next match**: the expiry is
  * computed when a match is created (`matchExpiresAt`), so a running timer keeps
  * the value it started with; P74's acceptance proves a new match gets the new
@@ -51,7 +52,7 @@ export default async function MatchingRulesPage(): Promise<React.JSX.Element> {
     <>
       <PageHeader
         title="Matching Rules"
-        description="What a mutual like becomes: how long the first move may take, how far it can be extended, who moves first, and what the match chat allows."
+        description="What a match becomes — from a mutual like or from a code scanned at an event: how long the first move may take, how far it can be extended, who moves first, and what the match chat allows."
       />
 
       <Panel title="As the matcher resolves it" description="GET /admin/dating/match-rules.">
@@ -120,6 +121,37 @@ export default async function MatchingRulesPage(): Promise<React.JSX.Element> {
                 ))}
                 , evaluated both ways and stored on the match when it is made. An Opening Move lifts
                 the rule while <Key>{rules.data.firstMove.openingMovesFlag}</Key> is on.
+              </p>
+            </section>
+            <section className="space-y-1.5" aria-labelledby="instant-match">
+              <h3 id="instant-match" className="text-sm font-medium">
+                Instant Match at an event — <Key>{rules.data.instantMatch.key}</Key>
+              </h3>
+              <Facts
+                items={[
+                  [
+                    'Kinds it runs at',
+                    rules.data.instantMatch.rules.eventTypes.join(', ') || 'none',
+                  ],
+                  [
+                    'Scanning opens before the start (minutes)',
+                    String(rules.data.instantMatch.rules.opensBeforeMinutes),
+                  ],
+                  [
+                    'and closes after the end (minutes)',
+                    String(rules.data.instantMatch.rules.closesAfterMinutes),
+                  ],
+                ]}
+              />
+              <StoredRows
+                rows={rules.data.instantMatch.rows}
+                none="No row — the shipped kinds and window apply."
+              />
+              <p className="text-xs text-foreground-muted" data-testid="instant-match-note">
+                An attendee shows a single-use code and another attendee scans it; a match opens
+                when both are in Date Mode and both are on the event&rsquo;s attendee list. It
+                writes no like. The switch is the <Key>{rules.data.instantMatch.flagKey}</Key> flag
+                below — §29 sells no tier, so there is no entitlement to grant (PRD §12 q543).
               </p>
             </section>
           </div>

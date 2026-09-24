@@ -13,6 +13,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_INSTANT_MATCH_RULES,
   AdminDatingMatchRulesSchema,
   DatingMatchSchema,
   DatingUnmatchRequestSchema,
@@ -384,6 +385,9 @@ describe('wire shapes', () => {
       rematch: { count: 0, allowed: false, reason: 'not_expired' },
       chat: { writable: true, lock: null },
       counterpartAway: null,
+      // P87c: how this match was made. A mutual like names no event.
+      origin: 'mutual_like',
+      originEventId: null,
       createdAt: NOW.toISOString(),
     };
     expect(DatingMatchSchema.parse(view)).toEqual(view);
@@ -391,6 +395,10 @@ describe('wire shapes', () => {
     const away = { ...view, counterpartAway: { statusKey: 'travelling', until: null } };
     expect(DatingMatchSchema.parse(away)).toEqual(away);
     expect(DatingMatchSchema.safeParse({ ...view, otherName: 'x' }).success).toBe(false);
+    // P87c: a scan names the event the two people were at.
+    const scanned = { ...view, origin: 'event_qr', originEventId: A };
+    expect(DatingMatchSchema.parse(scanned)).toEqual(scanned);
+    expect(DatingMatchSchema.safeParse({ ...view, origin: 'swipe' }).success).toBe(false);
   });
 
   it('accepts an unmatch with or without a report', () => {
@@ -421,7 +429,19 @@ describe('wire shapes', () => {
         flagEditor: '/admin/flags',
       },
       grants: { extend: 'dating.extend', rematch: 'dating.rematch', editor: '/admin/plans' },
+      // P87c: Instant Match, explained on the same page and edited on neither.
+      instantMatch: {
+        key: 'dating.instant_match_rules',
+        rules: DEFAULT_INSTANT_MATCH_RULES,
+        rows: [],
+        flagKey: 'instant_match',
+        featureKey: null,
+        editor: '/admin/config',
+        flagEditor: '/admin/flags',
+      },
     });
     expect(view.grants.editor).toBe('/admin/plans');
+    // §29 sells no tier of Instant Match, so the console has no key to show.
+    expect(view.instantMatch.featureKey).toBeNull();
   });
 });

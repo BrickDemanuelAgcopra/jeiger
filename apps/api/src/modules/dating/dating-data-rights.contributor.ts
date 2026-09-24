@@ -34,6 +34,7 @@ import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { DatingPreferencesRow } from './preferences/dating-preferences.entity.js';
 import { toPreferences } from './preferences/dating-preferences.store.js';
+import { InstantMatchStore } from './instant-match/instant-match.store.js';
 import { MatchStore } from './matches/match.store.js';
 import { SwipeLogService } from './swipes/swipe-log.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
@@ -53,6 +54,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
     private readonly swipes: SwipeStore,
     private readonly history: SwipeLogService,
     private readonly matches: MatchStore,
+    private readonly instantMatch: InstantMatchStore,
     private readonly consumables: DatingConsumablesStore,
     private readonly shares: DateShareStore,
     private readonly visibility: DatingVisibilityStore,
@@ -78,6 +80,10 @@ export class DatingDataRightsContributor implements OnModuleInit {
     const consumables = await this.consumables.eraseFor(userId);
     // P69. The Share Date links the person minted, and the contacts they named.
     const shares = await this.shares.eraseFor(userId);
+    // P87c. Every Instant Match code this person showed and every one they
+    // scanned — both deleted, the way a `matches` row goes when either party
+    // does (an unspent leftover would let a copied code work again).
+    const datingCodes = await this.instantMatch.eraseFor(userId);
     // P71. Snooze and Incognito.
     const visibility = await this.visibility.deleteFor(userId);
     const preferences = await this.dataSource
@@ -93,6 +99,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
         date_shares: shares.shares,
         date_share_contacts: shares.contacts,
         dating_preferences: preferences.affected ?? 0,
+        event_dating_codes: datingCodes,
         dating_visibility: visibility,
       },
     };
@@ -153,17 +160,27 @@ export class DatingDataRightsContributor implements OnModuleInit {
 
   /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const [row, swipes, history, matches, consumables, shares, verificationRequests, visibility] =
-      await Promise.all([
-        this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
-        this.swipes.exportFor(userId),
-        this.history.historyOf(userId),
-        this.matches.exportFor(userId),
-        this.consumables.exportFor(userId),
-        this.shares.exportFor(userId),
-        this.matches.verificationRequestsFor(userId),
-        this.visibility.find(userId),
-      ]);
+    const [
+      row,
+      swipes,
+      history,
+      matches,
+      consumables,
+      shares,
+      verificationRequests,
+      visibility,
+      datingCodes,
+    ] = await Promise.all([
+      this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
+      this.swipes.exportFor(userId),
+      this.history.historyOf(userId),
+      this.matches.exportFor(userId),
+      this.consumables.exportFor(userId),
+      this.shares.exportFor(userId),
+      this.matches.verificationRequestsFor(userId),
+      this.visibility.find(userId),
+      this.instantMatch.exportFor(userId),
+    ]);
     return {
       preferences:
         row === null ? null : { ...toPreferences(row), updatedAt: row.updatedAt.toISOString() },
@@ -186,8 +203,14 @@ export class DatingDataRightsContributor implements OnModuleInit {
         extendCount: match.extendCount,
         rematchCount: match.rematchCount,
         unmatchedByYou: match.unmatchedBy === userId,
+        // P87c. How it was made, and — for a scan — which event.
+        origin: match.origin,
+        originEventId: match.originEventId,
         createdAt: match.createdAt.toISOString(),
       })),
+      // P87c. The Instant Match codes this person showed, and whether each was
+      // scanned. Never who scanned it: that is the match above.
+      datingCodes,
       // P68. The SuperSwipes and Notes the person sent, and their Spotlights.
       ...consumables,
       // P70. "Ask match to verify", asked or received. Erased with the match (FK cascade).

@@ -82,7 +82,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
 | **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising | RSVP-* |
-| **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito | DATE-* |
+| **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito, Instant Match at an event | DATE-*, EVT-10 |
 | **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio | REV-*, MED-*, COL-*, QA-* |
 | **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send | SOC-* |
 | **services** | Request-a-Quote, leads, appointments, business inbox routing | SVC-*, INB-* |
@@ -121,10 +121,17 @@ dating_swipes(actor_id, target_id, action like|pass, created_at, undone_at NULL,
   --      history (incl. backtracks) is Cassandra `swipe_actions` + `swipes_by_target`
 matches(id, user_a < user_b UNIQUE, status active|expired|unmatched, conversation_id UNIQUE NULL, first_mover NULL,
   first_move_bypass, first_message_at NULL, expires_at, paused_at NULL, extend_count, rematch_count,
-  unmatched_by NULL, unmatched_at, expired_at)
+  unmatched_by NULL, unmatched_at, expired_at, origin mutual_like|event_qr, origin_event_id NULL)
   -- P67: one row per pair, a rematch reactivates it; the timer is `expires_at` (the `dating-match` job is a
   --      mirror), `paused_at` while a party's Date Mode is off, `first_message_at` once somebody wrote;
   --      (status <> 'unmatched') = (unmatched_by IS NULL); the chat is `conversations(kind match, subject match)`
+  -- P87c: how the pair came to exist, fixed at creation; (origin = 'event_qr') = (origin_event_id IS NOT NULL).
+  --      A scan writes **no** `dating_swipes` row, so this column is the only record of what it was
+event_dating_codes(id, event_id, user_id, token_hash UNIQUE, issued_at, used_at NULL, used_by NULL, match_id NULL)
+  -- P87c (`EVT-10`): the Instant Match code one attendee is showing. ADR-054's credential — SHA-256 only, looked
+  --      up scoped to its event — UNIQUE (event_id, user_id) so a mint replaces the last, and single-use:
+  --      (used_at IS NULL) = (used_by IS NULL) = (match_id IS NULL), used_by <> user_id. A **different**
+  --      credential from `rsvps.qr_token_hash` at the same event; no FK into `events` or `users`
 dating_like_signals(actor_id, target_id, kind superswipe|note, note_text NULL, anchor_kind photo|prompt NULL,
   anchor_id NULL, created_at, PK(actor_id, target_id))
   -- P68: what a like carried; written with the pair's `dating_swipes` like; (kind = 'note') = (note_text IS NOT NULL)
@@ -645,6 +652,22 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
     `MatchRelationContributor` answers `ViewerRelationRegistry.isMatch` and `DateEventMatchRegistry`
     (active matches only); the `'matches'` exclusion covers every counterpart. Every rule is a pure contracts
     function and every rule value a config row.
+  - **A second origin (P87c, `EVT-10`, ADR-108): Instant Match at an event.** `matches` gains `origin`
+    (`MATCH_ORIGINS`: `mutual_like`, `event_qr`) and `origin_event_id`, paired by a CHECK and fixed at
+    creation. An attendee mints `event_dating_codes(id, event_id, user_id, token_hash, issued_at, used_at,
+    used_by, match_id)` — ADR-054's credential, `UNIQUE (event_id, user_id)` so a mint **replaces** the last,
+    and **single-use** because the holder presses nothing when it is scanned (PRD §12 q670). Another attendee
+    scans it; `MatchService.createFromEventScan` re-verifies both people's Date Mode, decides the same mover
+    and the same expiry, inserts under the pair lock, and runs the scan's conditional claim
+    (`UPDATE … WHERE used_at IS NULL`) **inside that transaction**, so two people presenting one code make
+    exactly one match. **No `dating_swipes` row is written** — nobody liked anybody. The event half is the
+    pure `instantMatchDecision` over `dating.instant_match_rules` (§11's "event access rules": which kinds,
+    and a window that is `checkInWindow` with its own two offsets), asked once before the code lookup and
+    again with the holder; who is at the event comes from `EventAttendanceRegistry.attendingAmong`, the
+    optional hook `modules/rsvp` answers, which **refuses the act** when a source throws. The pair's own
+    rules stay `SwipeService.assertSwipeable`. §29 sells no tier, so there is no feature key (q543): the
+    switch is the `instant_match` flag, `gates: []`, asked in the service at both acts that begin something.
+    ADR-108; PRD §12 q668–q672.
 - **Liked You, Notes, SuperSwipe, Spotlight, Discover (as built, P68, ADR-076).** A SuperSwipe or a Note is the
   pair's `dating_swipes` like plus a `dating_like_signals` row, spending a `WALLET` credit and no daily like,
   published as `dating.swiped {action: 'like', signal}` so P67 matches on it; a Note is at most
@@ -1166,6 +1189,7 @@ Slack, `ticket` to Slack only.
 | `match.first_move_rules` | `{ rules: [] }` (either party may move first) | Who must write first, by gender/orientation keys, evaluated both ways; an unlisted gender falls through to "either" — P67, ADR-075 (PRD §12 q381) |
 | `match.expiring_notice_hours` | — (no default; no notice until set) | Hours before the deadline the "expiring match" notice is sent, per person — P67 (PRD §12 q383) |
 | `dating.mode_off_effects.pauseMatchTimers` / `.chatsWritable` | true / false | Date Mode off pauses running windows; a paused match refuses sends unless writable — enacted by P67 (ADR-018, PRD §12 q21, q385) |
+| `dating.instant_match_rules` (region) | `{ eventTypes: RSVP_EVENT_TYPES, opensBeforeMinutes: 60, closesAfterMinutes: 1440 }` | §11's "event access rules": which kinds Instant Match runs at and the window around one. A **working** default, because every field is a restriction and no row would be none; the `instant_match` flag is what ships off. The two offsets are `RSVP-3`'s scanner window, the only one any document states around an event — P87c, ADR-108 (PRD §12 q671) |
 | `dating.spotlight_minutes` | — (no default; Spotlights refused until set) | One Spotlight window, in minutes; region-scoped — P68, ADR-076 (PRD §12 q390) |
 | `dating.spotlight_multiplier` | — (no default; Spotlights refused until set) | A live Spotlight scores `(1 + score) × multiplier`; region-scoped — P68 (q390) |
 | `discover.compatibility_weights` | every term 0 (a seeded daily draw) | The six ranking terms for Discover's Recommended set — P68, ADR-076 (q391) |

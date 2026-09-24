@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type {
   DatingBacktrackRefusal,
+  InstantMatchRefusal,
   MatchExtendRefusal,
   MatchRematchRefusal,
 } from '@jeiger/contracts';
@@ -184,6 +185,51 @@ export const spotlightUnconfigured = (): DatingRejectedError =>
 /** A surface behind a flag that is off here (`liked_you`, `discover`). */
 export const surfaceOff = (): DatingRejectedError =>
   new DatingRejectedError('capability', 'That is not available to you.', { reason: 'flag' });
+
+/* -------------------------------------------------- Instant Match (P87c) */
+
+/** No such event, or one this viewer may not see — the same sentence for both. */
+export const instantMatchEventNotFound = (): DatingRejectedError =>
+  new DatingRejectedError('not_found', 'No such event.');
+
+/**
+ * The event's own half of the rule said no (`instantMatchDecision`). The
+ * window travels with it so a screen can say *when* rather than only "not
+ * now"; `no_window` carries none, because an event with no start has none.
+ */
+export const instantMatchRefused = (
+  reason: InstantMatchRefusal,
+  window: { readonly opensAt: string; readonly closesAt: string } | null,
+): DatingRejectedError =>
+  new DatingRejectedError(
+    'conflict',
+    reason === 'event_not_eligible'
+      ? 'Instant Match does not run at this event.'
+      : reason === 'no_window'
+        ? 'This event has no start time, so there is nothing to scan around.'
+        : reason === 'not_open'
+          ? 'Instant Match has not opened at this event yet.'
+          : reason === 'closed'
+            ? 'Instant Match has closed at this event.'
+            : reason === 'scanner_not_attending'
+              ? 'You need to be on this event’s attendee list.'
+              : 'They are no longer on this event’s attendee list.',
+    { reason, ...(window === null ? {} : window) },
+  );
+
+/**
+ * A code that names nothing **on this event** — forged, another event's, or
+ * one the owner has since replaced. All four answer the same thing, because
+ * telling them apart is telling somebody which guesses were close (ADR-054).
+ */
+export const datingCodeNotFound = (): DatingRejectedError =>
+  new DatingRejectedError('not_found', 'That code is not one of ours.');
+
+/** Somebody else already scanned it. A code is one showing and one match. */
+export const datingCodeUsed = (): DatingRejectedError =>
+  new DatingRejectedError('conflict', 'That code has already been used — ask for a new one.', {
+    reason: 'code_used',
+  });
 
 /** Run a service call and turn its refusal into the right status. */
 export async function translateDatingError<T>(run: () => Promise<T>): Promise<T> {

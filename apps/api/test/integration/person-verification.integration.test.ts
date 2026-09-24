@@ -27,6 +27,7 @@ import { DataRightsRegistry } from '../../src/infra/data-rights/data-rights.regi
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { InstantMatchAtEvents1789007500000 } from '../../src/migrations/1789007500000-InstantMatchAtEvents.js';
 import { CreatePersonVerifications1789004900000 } from '../../src/migrations/1789004900000-CreatePersonVerifications.js';
 import { CreateTravelCities1789005000000 } from '../../src/migrations/1789005000000-CreateTravelCities.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
@@ -81,6 +82,8 @@ describe('P70 verification, findings and travel over PostgreSQL', () => {
       await new CreateConfigAndAdminAudit1789000000000().up(runner);
       await new CreateGeoHierarchy1789000800000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      // P87c: `matches.origin` is NOT NULL with no default, and the erasure reads `event_dating_codes`.
+      await new InstantMatchAtEvents1789007500000().up(runner);
       await new CreatePersonVerifications1789004900000().up(runner);
       await new CreateTravelCities1789005000000().up(runner);
       await new CreateProfileTravel1789005100000().up(runner);
@@ -413,7 +416,9 @@ describe('P70 verification, findings and travel over PostgreSQL', () => {
 
     it('asks once per match and asker, never oneself, and goes with the match', async () => {
       const [match] = (await dataSource.query(
-        `INSERT INTO matches (user_a, user_b, status, expires_at) VALUES ($1, $2, 'active', now() + interval '1 day') RETURNING id`,
+        // P87c: `origin` is NOT NULL with no default.
+        `INSERT INTO matches (user_a, user_b, status, expires_at, origin)
+         VALUES ($1, $2, 'active', now() + interval '1 day', 'mutual_like') RETURNING id`,
         [ALEX, SAM],
       )) as { id: string }[];
       const ask = (requester: string, target: string) =>

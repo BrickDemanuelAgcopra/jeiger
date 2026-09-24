@@ -236,6 +236,17 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'universal',
   },
   /*
+   * P87c · `EVT-10`. Instant Match: feature map §29's matrix sells no tier of
+   * it, so a feature key would refuse every account at `can()`'s `plan` step
+   * rather than gate anything (q543). The capability is the `instant_match`
+   * flag, asked by `InstantMatchService` at both acts that begin something —
+   * minting a code and scanning one — in the caller's own context; what
+   * bounds the rest is the event's own rules, both people's Date Mode and
+   * both people's places on the attendee list.
+   */
+  { controller: 'EventDatingCodeController', handlers: 'all', reason: 'universal' },
+  { controller: 'InstantMatchController', handlers: 'all', reason: 'universal' },
+  /*
    * P83b · `SRCH-2`. Voice search: feature map §5 row 3 gives the consumer
    * "Use" and §29's matrix sells no tier of it, so a feature key would refuse
    * every account at `can()`'s `plan` step rather than gate anything — P83a's

@@ -158,19 +158,31 @@ export class AdminDatingController {
       '`configured`, false until an administrator writes a row (extends are refused, no notice ' +
       'is sent) — and the two Date Mode effects that bear on a match. `firstMove` is the rule ' +
       'table and the three profile answers it reads; `grants` the two plan cells. Each block ' +
-      'names where it is edited; nothing is edited here.',
+      'names where it is edited; nothing is edited here. `instantMatch` (P87c) is the second way ' +
+      'a match comes to exist: the event kinds and the window Instant Match runs at, and the flag ' +
+      'that switches it on.',
   })
   @ApiOkResponse({ type: AdminDatingMatchRulesResponse })
   async matchRules(): Promise<AdminDatingMatchRules> {
-    const [defaultExpiryHours, extendHours, limitRows, noticeRows, rules, offEffects] =
-      await Promise.all([
-        this.config.get('match.default_expiry_hours'),
-        this.config.get('match.extend_hours'),
-        this.config.rowsFor('match.extend_limit'),
-        this.config.rowsFor('match.expiring_notice_hours'),
-        this.config.get('match.first_move_rules'),
-        this.config.get('dating.mode_off_effects'),
-      ]);
+    const [
+      defaultExpiryHours,
+      extendHours,
+      limitRows,
+      noticeRows,
+      rules,
+      offEffects,
+      instantRules,
+      instantRows,
+    ] = await Promise.all([
+      this.config.get('match.default_expiry_hours'),
+      this.config.get('match.extend_hours'),
+      this.config.rowsFor('match.extend_limit'),
+      this.config.rowsFor('match.expiring_notice_hours'),
+      this.config.get('match.first_move_rules'),
+      this.config.get('dating.mode_off_effects'),
+      this.config.get('dating.instant_match_rules'),
+      this.config.rowsFor('dating.instant_match_rules'),
+    ]);
     return {
       timers: {
         defaultExpiryHours,
@@ -198,6 +210,22 @@ export class AdminDatingController {
         flagEditor: '/admin/flags',
       },
       grants: { extend: 'dating.extend', rematch: 'dating.rematch', editor: '/admin/plans' },
+      /*
+       * P87c · `EVT-10`. The second way a match comes to exist. Explained,
+       * never edited: the kinds and the window are a `config` row Central
+       * Settings owns and the switch is a flag System ▸ Feature Flags owns,
+       * so a second editor here could only drift from them (P74's shape).
+       * There is no feature key — §29 sells no tier of it (q543).
+       */
+      instantMatch: {
+        key: 'dating.instant_match_rules',
+        rules: instantRules,
+        rows: rowsOf(instantRows),
+        flagKey: 'instant_match',
+        featureKey: null,
+        editor: '/admin/config',
+        flagEditor: '/admin/flags',
+      },
     };
   }
 }

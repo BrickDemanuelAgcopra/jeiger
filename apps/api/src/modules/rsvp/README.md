@@ -20,37 +20,37 @@ consoles — is TASK-086c's. Dues and fundraising are P103's (`RSVP-5`); the Pro
 
 ## Layout
 
-| Folder / file                            | What it owns                                                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `rsvp.controller.ts`                     | `RsvpSettingsController`, `RsvpController` (incl. the QR mint), `AttendeesController`                         |
-| `waitlist.controller.ts`                 | `EventWaitlistController`, `EventCheckInsController`, `EventAttendanceController`, `MeAttendanceController`   |
-| `settings/rsvp-settings.service.ts`      | Opening RSVPs: capacity under `attendees.max`, the window, guests, questions, the form gate, the queue toggle |
-| `responding/rsvp.service.ts`             | Yes, Maybe, cancel; organizer add, guests, remove; capacity and the promotion pass under the advisory lock    |
-| `waitlist/waitlist.service.ts`           | Join, leave, the organizer's line, offer, reorder, remove — and the claim-expiry handler                      |
-| `waitlist/waitlist-promotion.service.ts` | The **one** pass: settle lapsed offers, offer freed places, publish after commit                              |
-| `waitlist/waitlist-timers.service.ts`    | The `rsvp` queue's job names and the claim-window job                                                         |
-| `attendance/attendance.service.ts`       | The attendee's QR, the scanner window, manual and bulk marking, the door list, the history                    |
-| `attendance/attendee-token.ts`           | ADR-054's bearer credential: 256 bits, base64url, only the SHA-256 kept                                       |
-| `attendees/attendee-list.service.ts`     | The viewer's detail (`organizer` / `full` / `limited`) and the list                                           |
-| `attendees/attendee-insights.service.ts` | First-timers, shared interests, age bands and genders under `rsvp.insights_min_cohort`                        |
-| `reminders/`                             | `RsvpReminders` (schedule, re-check, send) and the `reminder` queue's processor (api-worker)                  |
-| `rsvp.processor.ts`                      | The `rsvp` queue (api-worker): the claim expiry and the attendance retention sweep                            |
-| `notifications/`                         | `RsvpNotifier` (six templates) and the `event.updated` / `event.cancelled` consumer                           |
-| `contributors/rsvp-registrations.ts`     | `DataRightsRegistry`, `ProfileStatRegistry` (`rsvp_count`, `events_attended`), `EventAttendanceRegistry`      |
-| `admin-rsvps.controller.ts`              | §40's RSVPs & Attendance ▸ RSVPs (P55)                                                                        |
-| `admin-waitlists.controller.ts`          | §40's ▸ Waitlists, and ▸ QR Check-ins / ▸ No-shows as one route with `?status=`                               |
-| `rsvp.store.ts`                          | Every read and write of the four tables, and `lockEvent`                                                      |
-| `rsvp.events.ts`                         | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`, `ticket.order_updated`                   |
-| `tickets.controller.ts`                  | P86b: the buyer, the organizer's `manage/` catalogue, and `/me/tickets`                                       |
-| `admin-tickets.controller.ts`            | P86b: §40's RSVPs & Attendance ▸ Tickets (read-only)                                                          |
-| `tickets/ticket-catalogue.service.ts`    | Tiers and promo codes: the price bound, the payable organizer, the reprice refusal                            |
-| `tickets/ticket-checkout.service.ts`     | The quote, the fee, the promo code, the hold and the PaymentIntent                                            |
-| `tickets/ticket-order.service.ts`        | Settle, abandon, refund, dispute — and the `rsvps` row a settled order writes                                 |
-| `tickets/ticket-payout.service.ts`       | One transfer per event, after it ends. No commission                                                          |
-| `tickets/ticket-payment.listener.ts`     | `ticket.payment.updated` from `commerce`; re-reads `LEDGER`, and rethrows                                     |
-| `tickets/ticket-timers.service.ts`       | `ticket-order-settle`, `ticket-payout`, `ticket-sweep` on the `rsvp` queue                                    |
-| `tickets/ticket-views.service.ts`        | The wallet, the organizer's sales page, §40's list                                                            |
-| `tickets/ticket.store.ts`                | Every read and write of the six ticket tables                                                                 |
+| Folder / file                            | What it owns                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `rsvp.controller.ts`                     | `RsvpSettingsController`, `RsvpController` (incl. the QR mint), `AttendeesController`                              |
+| `waitlist.controller.ts`                 | `EventWaitlistController`, `EventCheckInsController`, `EventAttendanceController`, `MeAttendanceController`        |
+| `settings/rsvp-settings.service.ts`      | Opening RSVPs: capacity under `attendees.max`, the window, guests, questions, the form gate, the queue toggle      |
+| `responding/rsvp.service.ts`             | Yes, Maybe, cancel; organizer add, guests, remove; capacity and the promotion pass under the advisory lock         |
+| `waitlist/waitlist.service.ts`           | Join, leave, the organizer's line, offer, reorder, remove — and the claim-expiry handler                           |
+| `waitlist/waitlist-promotion.service.ts` | The **one** pass: settle lapsed offers, offer freed places, publish after commit                                   |
+| `waitlist/waitlist-timers.service.ts`    | The `rsvp` queue's job names and the claim-window job                                                              |
+| `attendance/attendance.service.ts`       | The attendee's QR, the scanner window, manual and bulk marking, the door list, the history                         |
+| `attendance/attendee-token.ts`           | ADR-054's bearer credential: 256 bits, base64url, only the SHA-256 kept                                            |
+| `attendees/attendee-list.service.ts`     | The viewer's detail (`organizer` / `full` / `limited`) and the list                                                |
+| `attendees/attendee-insights.service.ts` | First-timers, shared interests, age bands and genders under `rsvp.insights_min_cohort`                             |
+| `reminders/`                             | `RsvpReminders` (schedule, re-check, send) and the `reminder` queue's processor (api-worker)                       |
+| `rsvp.processor.ts`                      | The `rsvp` queue (api-worker): the claim expiry and the attendance retention sweep                                 |
+| `notifications/`                         | `RsvpNotifier` (six templates) and the `event.updated` / `event.cancelled` consumer                                |
+| `contributors/rsvp-registrations.ts`     | `DataRightsRegistry`, `ProfileStatRegistry`, `EventAttendanceRegistry` — both directions (P87c's `attendingAmong`) |
+| `admin-rsvps.controller.ts`              | §40's RSVPs & Attendance ▸ RSVPs (P55)                                                                             |
+| `admin-waitlists.controller.ts`          | §40's ▸ Waitlists, and ▸ QR Check-ins / ▸ No-shows as one route with `?status=`                                    |
+| `rsvp.store.ts`                          | Every read and write of the four tables, and `lockEvent`                                                           |
+| `rsvp.events.ts`                         | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`, `ticket.order_updated`                        |
+| `tickets.controller.ts`                  | P86b: the buyer, the organizer's `manage/` catalogue, and `/me/tickets`                                            |
+| `admin-tickets.controller.ts`            | P86b: §40's RSVPs & Attendance ▸ Tickets (read-only)                                                               |
+| `tickets/ticket-catalogue.service.ts`    | Tiers and promo codes: the price bound, the payable organizer, the reprice refusal                                 |
+| `tickets/ticket-checkout.service.ts`     | The quote, the fee, the promo code, the hold and the PaymentIntent                                                 |
+| `tickets/ticket-order.service.ts`        | Settle, abandon, refund, dispute — and the `rsvps` row a settled order writes                                      |
+| `tickets/ticket-payout.service.ts`       | One transfer per event, after it ends. No commission                                                               |
+| `tickets/ticket-payment.listener.ts`     | `ticket.payment.updated` from `commerce`; re-reads `LEDGER`, and rethrows                                          |
+| `tickets/ticket-timers.service.ts`       | `ticket-order-settle`, `ticket-payout`, `ticket-sweep` on the `rsvp` queue                                         |
+| `tickets/ticket-views.service.ts`        | The wallet, the organizer's sales page, §40's list                                                                 |
+| `tickets/ticket.store.ts`                | Every read and write of the six ticket tables                                                                      |
 
 ## Routes
 

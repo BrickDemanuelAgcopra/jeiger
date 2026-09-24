@@ -27,6 +27,7 @@ import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migra
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { InstantMatchAtEvents1789007500000 } from '../../src/migrations/1789007500000-InstantMatchAtEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
@@ -93,6 +94,8 @@ describe('Suggest a Date and Share Date over PostgreSQL', () => {
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      // P87c: `matches.origin` is NOT NULL with no default, and the erasure reads `event_dating_codes`.
+      await new InstantMatchAtEvents1789007500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateDateShares1789004700000().up(runner);
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
@@ -120,8 +123,9 @@ describe('Suggest a Date and Share Date over PostgreSQL', () => {
   const match = async (a: string, b: string, status = 'active'): Promise<string> => {
     const [first, second] = a < b ? [a, b] : [b, a];
     const rows = (await dataSource.query(
-      `INSERT INTO matches (user_a, user_b, status, expires_at${status === 'unmatched' ? ', unmatched_by' : ''})
-       VALUES ($1, $2, $3, $4${status === 'unmatched' ? ', $1' : ''}) RETURNING id`,
+      // P87c: `origin` is NOT NULL with no default — every writer says where the pair came from.
+      `INSERT INTO matches (user_a, user_b, status, expires_at, origin${status === 'unmatched' ? ', unmatched_by' : ''})
+       VALUES ($1, $2, $3, $4, 'mutual_like'${status === 'unmatched' ? ', $1' : ''}) RETURNING id`,
       [first, second, status, new Date(Date.now() + 24 * HOUR)],
     )) as { id: string }[];
     return rows[0]?.id ?? '';

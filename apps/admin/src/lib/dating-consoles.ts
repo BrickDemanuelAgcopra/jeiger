@@ -59,6 +59,13 @@ export const DATING_CONSOLES = {
     grants: [],
   },
   'matching-rules': {
+    /*
+     * P87c · `EVT-10` adds `dating.instant_match_rules` here rather than on a
+     * child of its own: §40 gives Instant Match no node, and the second way a
+     * match comes to exist belongs beside the first (P85e's rule). §29 sells
+     * no tier of it, so it names no grant — `instant_match` is the whole of
+     * the switch (PRD §12 q543).
+     */
     keys: [
       'match.default_expiry_hours',
       'match.extend_hours',
@@ -66,8 +73,9 @@ export const DATING_CONSOLES = {
       'match.expiring_notice_hours',
       'match.first_move_rules',
       'dating.mode_off_effects',
+      'dating.instant_match_rules',
     ],
-    flags: ['opening_moves'],
+    flags: ['opening_moves', 'instant_match'],
     grants: ['dating.extend', 'dating.rematch'],
   },
   /*

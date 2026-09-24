@@ -218,6 +218,7 @@
   "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
   "INVOICE_STATUSES": ["draft", "open", "paid", "uncollectible", "void"],
   "LEADERBOARD_PERIODS": ["weekly", "all_time"],
+  "MATCH_ORIGINS": ["mutual_like", "event_qr"],
   "MEDIA_KINDS": ["image", "video", "audio"],
   "MEDIA_OWNER_TYPES": [
     "profile",

@@ -42,6 +42,7 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { InstantMatchAtEvents1789007500000 } from '../../src/migrations/1789007500000-InstantMatchAtEvents.js';
 import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
@@ -58,6 +59,7 @@ import { SwipeLogService } from '../../src/modules/dating/swipes/swipe-log.servi
 import { SwipeService } from '../../src/modules/dating/swipes/swipe.service.js';
 import { SwipeStore } from '../../src/modules/dating/swipes/swipe.store.js';
 import { MatchStore } from '../../src/modules/dating/matches/match.store.js';
+import { InstantMatchStore } from '../../src/modules/dating/instant-match/instant-match.store.js';
 import { QuotaService } from '../../src/modules/entitlement/quota/quota.service.js';
 import { FakeConfigStore } from '../modules/entitlement/support/fakes.js';
 import {
@@ -159,6 +161,8 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      // P87c: `matches.origin` is NOT NULL with no default, and the erasure reads `event_dating_codes`.
+      await new InstantMatchAtEvents1789007500000().up(runner);
       await new CreateDatingConsumables1789004400000().up(runner);
       await new CreateDateShares1789004700000().up(runner);
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
@@ -194,6 +198,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       store,
       log,
       new MatchStore(dataSource),
+      new InstantMatchStore(dataSource),
       new DatingConsumablesStore(dataSource),
       new DateShareStore(dataSource),
       new DatingVisibilityStore(dataSource),

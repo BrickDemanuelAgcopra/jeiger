@@ -23,7 +23,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { MatchStatus } from '@jeiger/contracts';
+import type { MatchOrigin, MatchStatus } from '@jeiger/contracts';
 
 @Entity({ name: 'matches' })
 @Index('matches_pair_key', ['userA', 'userB'], { unique: true })
@@ -75,6 +75,18 @@ export class MatchRow {
 
   @Column({ name: 'expired_at', type: 'timestamptz', nullable: true })
   expiredAt!: Date | null;
+
+  /**
+   * P87c: how this pair came to be matched. `(origin = 'event_qr') =
+   * (origin_event_id IS NOT NULL)` by a CHECK, so "which event" is a fact of
+   * the origin rather than a column anybody may fill in. Fixed at creation —
+   * a rematch or a later scan does not rewrite where two people met.
+   */
+  @Column({ type: 'text' })
+  origin!: MatchOrigin;
+
+  @Column({ name: 'origin_event_id', type: 'uuid', nullable: true })
+  originEventId!: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

@@ -312,6 +312,8 @@ function datingMatch(overrides: Partial<DatingMatch> = {}): DatingMatch {
     rematch: { count: 0, allowed: false, reason: 'not_expired' },
     chat: { writable: false, lock: 'first_move' },
     counterpartAway: null,
+    origin: 'mutual_like',
+    originEventId: null,
     createdAt: new Date().toISOString(),
     ...overrides,
   };

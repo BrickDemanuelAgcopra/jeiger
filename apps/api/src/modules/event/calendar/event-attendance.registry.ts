@@ -24,6 +24,19 @@ export interface EventAttendanceContributor {
   readonly name: string;
   /** Ids of events this account has said it is attending, in any order. */
   eventIdsFor(userId: string): Promise<readonly string[]>;
+  /**
+   * P87c · `EVT-10`: the other direction — which of these accounts is this
+   * contributor's record of one event's attendees. An **optional hook** rather
+   * than a second registry, the P50 rule: one more answer about the subject
+   * this registry already owns. A contributor that does not implement it
+   * claims nobody.
+   *
+   * Asked by Instant Match, where "is this person at this event" decides
+   * whether two strangers may be introduced — so unlike
+   * {@link EventAttendanceRegistry.eventIdsFor}, a failure here is **not**
+   * swallowed (see {@link EventAttendanceRegistry.attendingAmong}).
+   */
+  attendingAmong?(eventId: string, userIds: readonly string[]): Promise<readonly string[]>;
 }
 
 @Injectable()
@@ -54,5 +67,28 @@ export class EventAttendanceRegistry {
       }),
     );
     return [...new Set(answers.flat())];
+  }
+
+  /**
+   * Which of `userIds` a contributor records as attending `eventId`.
+   *
+   * **A contributor that throws fails the whole question**, which is the
+   * opposite of `eventIdsFor` above and is deliberate: an empty diary is a
+   * thin page, while an empty attendee list is a refusal that reads like
+   * "you are not on the list" to somebody standing in the room. The caller
+   * turns a rejection into "unavailable right now"
+   * (`GroupSignalRegistry`'s posture, and `SwipeService`'s for a block list).
+   */
+  async attendingAmong(eventId: string, userIds: readonly string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+    const asked = new Set(userIds);
+    const answers = await Promise.all(
+      [...this.contributors.values()].map(async (contributor) =>
+        contributor.attendingAmong === undefined
+          ? []
+          : contributor.attendingAmong(eventId, [...asked]),
+      ),
+    );
+    return new Set(answers.flat().filter((userId) => asked.has(userId)));
   }
 }

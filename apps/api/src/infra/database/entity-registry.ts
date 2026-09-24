@@ -195,6 +195,7 @@ import { DatingPreferencesRow } from '../../modules/dating/preferences/dating-pr
 import { DatingVisibilityRow } from '../../modules/dating/visibility/dating-visibility.entity.js';
 import { DatingSwipeRow } from '../../modules/dating/swipes/dating-swipe.entity.js';
 import { MatchRow } from '../../modules/dating/matches/match.entity.js';
+import { EventDatingCodeRow } from '../../modules/dating/instant-match/event-dating-code.entity.js';
 import { WALLET_ENTITIES } from '../../modules/commerce/wallet/wallet.entity.js';
 import { ADS_ENTITIES } from '../../modules/ads/entities/ads.entities.js';
 import { SERVICES_ENTITIES } from '../../modules/services/entities/services.entities.js';
@@ -264,6 +265,7 @@ export const ENTITIES = [
   DatingSwipeRow,
   // P67 · `DATE-4`.
   MatchRow,
+  EventDatingCodeRow,
   // P68 · `PAY-2`, `DATE-5`, `DATE-3`.
   ...WALLET_ENTITIES,
   // P76 · `HOME-5`.

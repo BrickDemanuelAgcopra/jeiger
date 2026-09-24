@@ -728,6 +728,28 @@ const sectionGatedKeys = [
     source: 'Feature map §37, §14 row 5, §29 ("ticketing"); PRD RSVP-4; CLAUDE.md (Kubernetes)',
     gates: ['event.ticketing'],
   }),
+  /*
+   * P87c · `EVT-10`. §29's entitlement matrix sells **no tier** of Instant
+   * Match, so it gets no feature key: one that no plan grants would refuse
+   * every account at `can()`'s `plan` step rather than gate anything (PRD §12
+   * q543, seventh sighting). `gates` is therefore empty the way `qr_checkin`'s
+   * and `event_waitlist`'s are, and the flag is asked with
+   * `FlagsService.isOn()` in `InstantMatchService` (P82b's rule: a flag with
+   * an empty `gates` list has nobody to ask it).
+   *
+   * It is asked at **both** acts that begin something — minting a code and
+   * scanning one — and at neither read, so switching it off stops new matches
+   * rather than stranding the ones it already made.
+   */
+  define({
+    key: 'instant_match',
+    description:
+      'Instant Match at events: an attendee shows a single-use dating code and another attendee ' +
+      'scans it, which opens a match when both are in Date Mode. Off: no code can be minted and ' +
+      'no scan is accepted; matches already made stand.',
+    source: 'PRD EVT-10; feature map §11 row 14 ("Instant Match at events via QR")',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

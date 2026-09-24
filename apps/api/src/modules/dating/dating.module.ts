@@ -59,6 +59,13 @@ import { MatchModeListener } from './matches/match-mode.listener.js';
 import { MatchRow } from './matches/match.entity.js';
 import { MatchService } from './matches/match.service.js';
 import { MatchStore } from './matches/match.store.js';
+import { EventDatingCodeRow } from './instant-match/event-dating-code.entity.js';
+import { InstantMatchStore } from './instant-match/instant-match.store.js';
+import { InstantMatchService } from './instant-match/instant-match.service.js';
+import {
+  EventDatingCodeController,
+  InstantMatchController,
+} from './instant-match/instant-match.controller.js';
 import { MeDatingMatchesController } from './matches/me-dating-matches.controller.js';
 import { DatingFiltersService } from './preferences/dating-filters.service.js';
 import { MeDatingFiltersController } from './preferences/me-dating-filters.controller.js';
@@ -100,6 +107,7 @@ import {
       MatchRow,
       ...DATING_CONSUMABLE_ENTITIES,
       ...DATE_SHARE_ENTITIES,
+      EventDatingCodeRow,
     ]),
   ],
   controllers: [
@@ -115,6 +123,9 @@ import {
     AdminShareDateController,
     // P71 · Snooze and Incognito.
     MeDatingVisibilityController,
+    // P87c · Instant Match: the holder's code and the scanner's answer.
+    EventDatingCodeController,
+    InstantMatchController,
   ],
   providers: [
     DatingEvents,
@@ -184,6 +195,15 @@ import {
     IncognitoLeaderboardContributor,
     NoteReviewContributor,
     DatingStagingSeedContributor,
+    /*
+     * P87c · `EVT-10`. Instant Match reads the event through `EVENT_RSVPS`
+     * and the attendee list through `EventAttendanceRegistry` — both exported
+     * by the `@Global()` event module, so this imports nothing — and reaches
+     * the pair's own rules through `SwipeService.assertSwipeable` and
+     * `MatchService.createFromEventScan`.
+     */
+    InstantMatchStore,
+    InstantMatchService,
   ],
   exports: [
     CandidateExclusionRegistry,

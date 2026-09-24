@@ -16,7 +16,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
-import type { MatchStatus } from '@jeiger/contracts';
+import type { MatchOrigin, MatchStatus } from '@jeiger/contracts';
 
 import { MatchRow } from './match.entity.js';
 
@@ -32,6 +32,14 @@ export interface NewMatch {
   readonly firstMoveBypass: boolean;
   readonly expiresAt: Date;
   readonly createdAt: Date;
+  /**
+   * P87c: how the pair came to be matched, and — for `event_qr` — where. Not
+   * optional: the column has no default (the migration drops the one it
+   * backfilled with), so every writer has to say, and a database CHECK pairs
+   * the two fields.
+   */
+  readonly origin: MatchOrigin;
+  readonly originEventId: string | null;
 }
 
 export interface MatchPatch {
@@ -114,6 +122,8 @@ export class MatchStore {
         unmatchedBy: null,
         unmatchedAt: null,
         expiredAt: null,
+        origin: input.origin,
+        originEventId: input.originEventId,
         createdAt: input.createdAt,
       }),
     );
