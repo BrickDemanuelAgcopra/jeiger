@@ -154,7 +154,17 @@ export interface SearchDocument {
   readonly priceMinor?: number | null;
   readonly currency?: string | null;
   readonly stockStatus?: string | null;
-  /** `masonry.featured.buy`. A ranking signal here, not a sponsored label. */
+  /**
+   * "Somebody paid for this to rank higher" — what `ranking.weights.sponsorship`
+   * weighs. A ranking signal, never a sponsored label: a unit served into a
+   * slot is labelled `sponsored: true` by the surface that drew it, and a
+   * document carrying this is an ordinary organic result.
+   *
+   * Two things mean it, and they are not the same purchase: a business's
+   * `masonry.featured.buy` on a product (P79), and a running Event Boost on an
+   * event (P87a, asked through `SPONSORED_SUBJECTS`). Both are zero-weight
+   * until an administrator sets `ranking.weights`, which has no default.
+   */
   readonly featured?: boolean;
 
   /* --------------------------------------------------- event (P43 fills) */

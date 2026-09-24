@@ -24,19 +24,24 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   PROMOTION_RULES,
+  isPersonalPromotionKind,
   isTimeZone,
   packagePriceFor,
+  type AdEventBoostPurchase,
   type AdPromotionPurchase,
   type AdPromotionPurchaseResult,
+  type FlagContext,
   type TransactionStatus,
 } from '@jeiger/contracts';
 
 import { AD_BILLING, type AdBillingPort } from '../../commerce/ad-billing/ad-billing.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import { AdsAnnouncer } from '../ads.announcer.js';
 import { AdsRejectedError } from '../ads.errors.js';
 import { AdsStore } from '../ads.store.js';
-import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
+import { AdSubjectsService, keyOf } from '../campaigns/ad-subjects.service.js';
+import type { AdCampaignRow } from '../entities/ads.entities.js';
 
 @Injectable()
 export class PromotionService {
@@ -45,6 +50,7 @@ export class PromotionService {
     private readonly subjects: AdSubjectsService,
     private readonly announcer: AdsAnnouncer,
     private readonly config: ConfigStore,
+    private readonly flags: FlagsService,
     @Inject(AD_BILLING) private readonly billing: AdBillingPort,
   ) {}
 
@@ -99,6 +105,7 @@ export class PromotionService {
         manager,
         {
           businessId,
+          organizerUserId: null,
           kind: found.row.kind,
           status: 'awaiting_payment',
           name: found.row.name,
@@ -177,6 +184,211 @@ export class PromotionService {
       amountMinor: price.amountMinor,
       currency: price.currency,
     };
+  }
+
+  /**
+   * An **organizer** buying a boost of their own event (P87a · `EVT-10`;
+   * feature map §11 "Event promotion / Boost"; ADR-106).
+   *
+   * The same four steps in the same order, with four differences, each of which
+   * is the thing that makes the buyer a person rather than a business:
+   *
+   * 1. **priced where the buyer is**, not where a business is. There is no
+   *    listing to take a country from, so the request's own country — the one
+   *    the edge supplied — is what `packagePriceFor` resolves against, which is
+   *    the rule every other consumer purchase already follows (P76). The
+   *    campaign's *clock* still comes from the event, because a campaign day
+   *    is a day where the thing being advertised happens.
+   * 2. **ownership is "is this your event?"**, not "is it at your venue?".
+   * 3. **no `advertisers` row.** That table is the postpaid auction's: a
+   *    billing member, a daily invoice, a `past_due` state. An organizer's
+   *    boost is prepaid on-session and none of it applies.
+   * 4. **a cap.** `ads.organizer_boosts_max` bounds how many one person may
+   *    have in flight, counted under the same read every time. It is an
+   *    anti-spam bound rather than a commercial one, which is why it ships with
+   *    a value where `ads.weights` does not.
+   *
+   * The flag is asked here rather than on the route: §29's matrix sells no tier
+   * of "may boost an event", so a feature key would refuse everybody at
+   * `can()`'s `plan` step (q543), and `ads.campaigns` is `audience:
+   * ['business']`. Both `ads` and `event_boost` must be on, and a flag that
+   * cannot be read resolves **off**.
+   */
+  async purchaseAsOrganizer(args: {
+    readonly buyerId: string;
+    readonly flags: FlagContext;
+    readonly country: string | null;
+    readonly request: AdEventBoostPurchase;
+    readonly idempotencyKey?: string | undefined;
+  }): Promise<AdPromotionPurchaseResult> {
+    const { buyerId, request } = args;
+    if (!(await this.boostsOn(args.flags))) {
+      throw new AdsRejectedError('boost_unavailable', 'Event Boost is not available.');
+    }
+
+    // 1.
+    const found = await this.store.findPackage(request.packageId);
+    if (found === null) throw new AdsRejectedError('not_found', 'There is no such package.');
+    if (!found.row.active)
+      throw new AdsRejectedError('package_inactive', 'That package is not on sale.');
+    if (!isPersonalPromotionKind(found.row.kind)) {
+      throw new AdsRejectedError(
+        'placement_not_sold',
+        'That package is not one an organizer can buy.',
+      );
+    }
+    const price = packagePriceFor(
+      found.prices.map((row) => ({
+        country: row.country,
+        currency: row.currency as AdPromotionPurchaseResult['currency'],
+        amountMinor: Number(row.amountMinor),
+      })),
+      args.country ?? undefined,
+    );
+    if (price === null) {
+      throw new AdsRejectedError('not_sold_here', 'That package is not sold where you are.');
+    }
+
+    // 2.
+    const facts = await this.subjects.assertOrganizerOwned(buyerId, request.eventId);
+    const subject = { type: 'event', id: request.eventId } as const;
+    if (!(await this.subjects.liveSubjects([subject], new Date())).has(keyOf(subject))) {
+      throw new AdsRejectedError(
+        'subject_not_live',
+        'Only a published event that is still to come can be boosted.',
+      );
+    }
+    // A creative's picture must be one the *business* or the promoted product
+    // owns, and an organizer has neither — so a boost carries no image. The
+    // schema still accepts one, and refusing it here is the honest answer.
+    if (request.creative.imageMediaId != null) {
+      throw new AdsRejectedError(
+        'image_not_owned',
+        'An Event Boost uses the event’s own cover picture; it carries no separate image.',
+      );
+    }
+
+    const max = await this.config.get(
+      'ads.organizer_boosts_max',
+      args.country === null ? {} : { region: args.country },
+    );
+    if ((await this.store.liveBoostCount(buyerId)) >= max) {
+      throw new AdsRejectedError(
+        'too_many_boosts',
+        `You can have ${String(max)} boosts running or waiting at once.`,
+      );
+    }
+
+    // 3.
+    const rule = PROMOTION_RULES[found.row.kind];
+    const campaign = await this.store.transaction((manager) =>
+      this.store.insertCampaign(
+        manager,
+        {
+          businessId: null,
+          organizerUserId: buyerId,
+          kind: found.row.kind,
+          status: 'awaiting_payment',
+          name: found.row.name,
+          objective: 'conversions',
+          subjectType: 'event',
+          subjectId: request.eventId,
+          placements: [...rule.placements],
+          targeting: {
+            countries: request.targeting?.countries ?? [],
+            locationIds: request.targeting?.locationIds ?? [],
+            keywords: [],
+            categoryIds: [],
+            interests: request.targeting?.interests ?? [],
+            platforms: request.targeting?.platforms ?? [],
+          },
+          bidModel: null,
+          bidMinor: null,
+          dailyBudgetMinor: null,
+          monthlyBudgetMinor: null,
+          pacing: 'asap',
+          impressionsPerDay: null,
+          clicksPerDay: null,
+          currency: price.currency,
+          timezone: facts.timezone !== null && isTimeZone(facts.timezone) ? facts.timezone : 'UTC',
+          region: args.country,
+          startsAt: null,
+          endsAt: null,
+          packageId: found.row.id,
+          priceMinor: String(price.amountMinor),
+          durationDays: found.row.durationDays,
+          headline: request.creative.headline,
+          body: request.creative.body ?? null,
+          imageMediaId: null,
+          cta: request.creative.cta,
+          createdBy: buyerId,
+        },
+        { type: 'advertiser', id: buyerId },
+      ),
+    );
+
+    let checkout;
+    try {
+      checkout = await this.billing.checkout({
+        type: 'boost',
+        payerUserId: buyerId,
+        businessId: null,
+        amount: price.amountMinor,
+        currency: price.currency,
+        region: args.country,
+        reference: campaign.id,
+        paymentMethodId: request.paymentMethodId,
+        idempotencyKey: args.idempotencyKey ?? `ad-promotion:${campaign.id}`,
+        metadata: { package: found.row.code, kind: found.row.kind },
+      });
+    } catch (error) {
+      await this.closeUnpaid(campaign.id, 'the payment could not be started');
+      throw error;
+    }
+    await this.store.transaction((manager) =>
+      this.store.patchCampaign(manager, campaign.id, {
+        paymentTransactionId: checkout.transactionId,
+      }),
+    );
+    await this.announcer.changed(campaign, 'created', { type: 'user', id: buyerId });
+
+    // 4.
+    if (checkout.status === 'succeeded' || checkout.status === 'cancelled') {
+      await this.paymentSettled(checkout.transactionId, checkout.status);
+    }
+
+    return {
+      campaignId: campaign.id,
+      transactionId: checkout.transactionId,
+      status: checkout.status,
+      clientSecret: checkout.clientSecret,
+      amountMinor: price.amountMinor,
+      currency: price.currency,
+    };
+  }
+
+  /** One organizer's boosts. Never flag-gated: a switch off must not hide what somebody bought. */
+  async boostsOf(organizerUserId: string): Promise<AdCampaignRow[]> {
+    return this.store.campaignsOfOrganizer(organizerUserId);
+  }
+
+  /**
+   * Both flags, either failure resolving off (the `FlagsService` rule).
+   *
+   * `event_boost` sits on top of `ads` rather than beside it: a boost *is*
+   * advertising, and an operator who has turned advertising off has not asked
+   * for one half of it to keep selling.
+   */
+  private async boostsOn(flags: FlagContext): Promise<boolean> {
+    try {
+      const [ads, boost] = await Promise.all([
+        this.flags.isOn('ads', flags),
+        this.flags.isOn('event_boost', flags),
+      ]);
+      return ads && boost;
+    } catch {
+      return false;
+    }
   }
 
   /**

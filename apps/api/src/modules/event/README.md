@@ -46,7 +46,9 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
   `CONTACT_VAULT`; the audit row records only `hasEmail`/`hasPhone`.
 - **The participant cap is counted under a row lock**, and the per-organizer daily throttle
   **fails closed**.
-- **The index holds published, unended, public events** and never `date` or `elite_only`.
+- **The index holds published, unended, public events** and never `date` or `elite_only`. Its `featured`
+  field is P87a's Event Boost, asked of `SPONSORED_SUBJECTS` — injected `@Optional()`, never throwing, so a
+  composition root with no ads module indexes the event unfeatured rather than failing the document.
   `event.published`, `event.updated` and `event.cancelled` wake the indexer.
 
 ## What it exports (P44)

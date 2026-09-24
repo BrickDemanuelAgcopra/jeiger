@@ -207,6 +207,44 @@ export class SearchCdcConsumer {
   }
 
   /**
+   * P87a · `EVT-10`. A campaign changed, and the thing it promotes may have
+   * become — or stopped being — `featured`.
+   *
+   * The envelope's subject is the **campaign**, not the promoted thing, so this
+   * is the `review.created` shape: the payload names what to reindex. Both ends
+   * of a boost's life come through here — `approved` sets `featured`, and
+   * `completed` (the `ads-flush` job, when the window closes), `cancelled` and
+   * `suspended` clear it — so the signal is never left on by a timer nobody
+   * ran.
+   *
+   * An auction campaign is skipped: bidding buys a slot, not a ranking, and
+   * reindexing on every pause of every campaign would be a document rewrite per
+   * advertiser decision.
+   */
+  @OnDomainEvent('ad_campaign.updated')
+  async onAdCampaignUpdated(envelope: DomainEventEnvelope): Promise<void> {
+    const payload = envelope.payload as {
+      kind?: unknown;
+      subjectType?: unknown;
+      subjectId?: unknown;
+    } | null;
+    if (payload?.kind === 'auction') return;
+
+    const subjectType = payload?.subjectType;
+    const subjectId = payload?.subjectId;
+    if (typeof subjectType !== 'string' || typeof subjectId !== 'string') {
+      this.logger.warn(`ad_campaign.updated ${envelope.id} named no subject; nothing to reindex`);
+      return;
+    }
+    if (!isSearchEntityType(subjectType)) return;
+
+    await this.reindexSubject(subjectType, {
+      ...envelope,
+      subject: { type: subjectType, id: subjectId },
+    });
+  }
+
+  /**
    * Ask the owning module for the document and write, or delete.
    *
    * Public so the unit tests can drive it directly; the decorated methods

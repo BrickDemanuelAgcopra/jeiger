@@ -1329,6 +1329,38 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   `event_ticket_orders` and added the migration to its own integration file and not to the one
   whose every capacity assertion now needs it, where the symptom was a **deadlock** and a pair of
   errors rather than "relation does not exist".
+- **An advertiser who is a person, and a ranking term that already exists (`modules/ads`, TASK-087a).**
+  When a module's one buyer becomes two, the widening is a **column and two CHECKs**, not a second
+  engine: `ad_campaigns` names a business **or** an organizer, and everything postpaid —
+  `advertisers`, billing members, invoices, `past_due` — stays the business's, because a person buys
+  one prepaid package on-session with their own card, the way a gift and a ticket already do. The
+  asymmetry is the design; writing it as a table in the ADR is what stops a later prompt widening the
+  half that should not be. A rule that reads "at most one owner" must say **why** it is not an
+  exclusive-or: `AUTH-6` cannot delete a row an append-only log references, so erasure **cancels then
+  detaches**, and `(business_id IS NOT NULL OR organizer_user_id IS NOT NULL OR status =
+'cancelled')` is that sentence in SQL. "One winner per business" becomes one winner per
+  **advertiser**, namespaced by owner type — a business id and an account id must never collide. A
+  capability §29's matrix sells no tier of gets **no feature key** (q543, sixth sighting) and no
+  audience-mismatched borrow (`ads.campaigns` is `audience: ['business']`): a flag with an empty
+  `gates` list, asked in the service, on top of the flag for the system it belongs to, and asked
+  **only at the act that begins something** — listing and cancelling are never gated, because a
+  switch turned off must stop new purchases rather than strand money already spent. Who may buy is
+  answered by the **port the module already injects** (`EVENT_BOOKINGS.factsFor().organizerUserId`),
+  and "anybody who may edit it" is a different permission from "anybody who may spend on it" — a
+  question to record, not to guess. **A new signal reuses the term that exists**: `SRCH-4` names six
+  ranking weights and q572 already refused a seventh, so a boost writes the same `featured` field
+  `masonry.featured.buy` does, asked through a narrow `@Optional()` port that **never throws** — not
+  featured is the ranking the platform already had, while a thrown read would take an event out of
+  search because an advertisement could not be checked. Both ends of the window must reindex or the
+  signal is left on by a timer nobody ran, so the domain event carries the **promoted subject** (the
+  indexer cannot ask which event a campaign promotes without reading `ad_campaigns`). Two things only
+  a live `api-core` shows: a **new flag key reaches the database only after `db:seed`**, and a
+  process that asked for it before that caches the absent row as _off_ for the cache TTL — so a
+  capability that refuses after the switch is flipped is a stale record, not a bug, and a restart is
+  the probe that tells you which. And the whole refusal chain is worth walking with `curl` in order
+  (flag → package on sale → priced here → ownership → live → cap → row → payment): it is how this
+  prompt saw the row written and then cancelled by `closeUnpaid` when Stripe was unconfigured, which
+  is the "row first, so a payment can never arrive for nothing" rule actually happening.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

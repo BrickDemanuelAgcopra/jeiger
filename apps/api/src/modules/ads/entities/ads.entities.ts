@@ -107,8 +107,28 @@ export class AdCampaignRow {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'business_id', type: 'uuid' })
-  businessId!: string;
+  /**
+   * The advertiser, when the buyer is a business.
+   *
+   * `ad_campaigns_owner_check` is "at most one owner, and a row with **none**
+   * has been cancelled" rather than a plain exclusive-or: `AUTH-6` cannot
+   * delete an organizer's row (the append-only transition log references it),
+   * so erasure cancels the boost and then detaches. `campaignOwnerOf` is the
+   * one reader of the pair, and it answers `null` for exactly that row.
+   */
+  @Column({ name: 'business_id', type: 'uuid', nullable: true })
+  businessId!: string | null;
+
+  /**
+   * The organizer, when the buyer is a person (P87a · `EVT-10`).
+   *
+   * Only ever an `event_boost` of an event they organize, which a second CHECK
+   * says. There is no `advertisers` row behind it and never an invoice: an
+   * organizer's boost is prepaid on-session with their own card, the way a gift
+   * or a ticket is.
+   */
+  @Column({ name: 'organizer_user_id', type: 'uuid', nullable: true })
+  organizerUserId!: string | null;
 
   @Column({ type: 'text' })
   kind!: AdCampaignKind;

@@ -56,7 +56,12 @@ export interface AdChargeOutcome {
 export interface AdCheckoutRequest {
   readonly type: AdPaymentType;
   readonly payerUserId: string;
-  readonly businessId: string;
+  /**
+   * The advertiser, when there is one. `null` for P87a's Event Boost bought by
+   * an **organizer**: the payer is the advertiser, so there is no second party
+   * to name, no `advertisers` row and no billing member.
+   */
+  readonly businessId: string | null;
   readonly amount: number;
   readonly currency: CurrencyCode;
   readonly region: string | null;

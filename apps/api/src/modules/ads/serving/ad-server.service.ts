@@ -31,6 +31,7 @@ import {
   MILLIS_PER_MINOR,
   adDestinationOf,
   adRelevance,
+  advertiserKeyOf,
   campaignDayOf,
   chargeMillis,
   paceAllows,
@@ -39,6 +40,7 @@ import {
   seededFraction,
   selectAdWinners,
   targetingMatches,
+  type AdCampaignOwner,
   type AdPlacement,
   type AdPlacementInventory,
   type AdRequestFacts,
@@ -67,7 +69,8 @@ import { ViewerKeysService } from './viewer-keys.service.js';
 /** What a click needs to know about the impression it names. */
 export interface ImpressionRecord {
   readonly campaignId: string;
-  readonly businessId: string;
+  /** P87a: the buyer, which may be an organizer rather than a business. */
+  readonly owner: AdCampaignOwner;
   readonly placement: AdPlacement;
   readonly subject: { readonly type: string; readonly id: string };
   readonly bidModel: 'cpc' | 'cpm' | null;
@@ -231,14 +234,14 @@ export class AdServer implements SponsoredUnitsPort {
     const weights = await this.weights();
     if (weights === null) return [];
 
-    const takenBusinesses = new Set(taken.map((entry) => entry.candidate.businessId));
+    const takenAdvertisers = new Set(taken.map((entry) => advertiserKeyOf(entry.candidate.owner)));
     const takenSubjects = new Set(
       taken.map((entry) => `${entry.candidate.subject.type}:${entry.candidate.subject.id}`),
     );
     const bidders = eligible.flatMap((candidate) => {
       const terms = candidate.auction;
       if (terms === null || !inventory.bidModels.includes(terms.bidModel)) return [];
-      if (takenBusinesses.has(candidate.businessId)) return [];
+      if (takenAdvertisers.has(advertiserKeyOf(candidate.owner))) return [];
       if (takenSubjects.has(`${candidate.subject.type}:${candidate.subject.id}`)) return [];
       const counters = state.get(candidate.campaignId);
       const clock = clocks.get(candidate.campaignId);
@@ -264,7 +267,7 @@ export class AdServer implements SponsoredUnitsPort {
           candidate,
           costMillis,
           campaignId: candidate.campaignId,
-          businessId: candidate.businessId,
+          owner: candidate.owner,
           subject: candidate.subject,
           bidModel: terms.bidModel,
           bidMinor: terms.priceMinor,
@@ -296,7 +299,7 @@ export class AdServer implements SponsoredUnitsPort {
     const destination = adDestinationOf(candidate.subject);
     const record: ImpressionRecord = {
       campaignId: candidate.campaignId,
-      businessId: candidate.businessId,
+      owner: candidate.owner,
       placement,
       subject: candidate.subject,
       bidModel: candidate.auction?.bidModel ?? null,
@@ -321,7 +324,7 @@ export class AdServer implements SponsoredUnitsPort {
       impressionId,
       placement,
       campaignId: candidate.campaignId,
-      businessId: candidate.businessId,
+      owner: candidate.owner,
       subject: candidate.subject,
       headline: candidate.creative.headline,
       body: candidate.creative.body,

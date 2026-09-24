@@ -13,15 +13,18 @@ import {
   AD_CAMPAIGN_TRANSITIONS,
   AD_PLACEMENTS,
   AdCampaignWriteSchema,
+  AdEventBoostPurchaseSchema,
   AdInventorySchema,
   AdTargetingSchema,
   AdWeightsSchema,
   CLOSED_AD_INVENTORY,
   MILLIS_PER_MINOR,
+  PERSONAL_PROMOTION_KINDS,
   PROMOTION_RULES,
   adDestinationOf,
   adRelevance,
   adSlotPositions,
+  advertiserKeyOf,
   affordableMillis,
   campaignDayOf,
   canTransitionCampaign,
@@ -31,6 +34,7 @@ import {
   effectiveCpm,
   expectedCtr,
   interleaveSponsored,
+  isPersonalPromotionKind,
   keywordMatches,
   millisToMinor,
   packagePriceFor,
@@ -53,12 +57,13 @@ const WEIGHTS: AdWeights = {
 };
 const targeting = (partial: Partial<ReturnType<typeof AdTargetingSchema.parse>> = {}) =>
   AdTargetingSchema.parse(partial);
+const business = (id: string) => ({ type: 'business' as const, id });
 
 function candidate(
   overrides: Partial<AdAuctionCandidate> & { campaignId: string },
 ): AdAuctionCandidate {
   return {
-    businessId: `b-${overrides.campaignId}`,
+    owner: { type: 'business', id: `b-${overrides.campaignId}` },
     subject: { type: 'product', id: `p-${overrides.campaignId}` },
     bidModel: 'cpm',
     bidMinor: 100,
@@ -164,15 +169,100 @@ describe('the auction — rank = eCPM × quality × relevance', () => {
     expect(winners.size).toBe(2);
   });
 
-  it('takes at most one winner per business and per subject', () => {
+  it('takes at most one winner per advertiser and per subject', () => {
     const ranked = [
-      { businessId: 'x', subject: { type: 'product' as const, id: '1' } },
-      { businessId: 'x', subject: { type: 'product' as const, id: '2' } },
-      { businessId: 'y', subject: { type: 'product' as const, id: '1' } },
-      { businessId: 'z', subject: { type: 'product' as const, id: '3' } },
+      { owner: business('x'), subject: { type: 'product' as const, id: '1' } },
+      { owner: business('x'), subject: { type: 'product' as const, id: '2' } },
+      { owner: business('y'), subject: { type: 'product' as const, id: '1' } },
+      { owner: business('z'), subject: { type: 'product' as const, id: '3' } },
     ];
     expect(selectAdWinners(ranked, 3)).toEqual([ranked[0], ranked[3]]);
     expect(selectAdWinners(ranked, 1)).toEqual([ranked[0]]);
+  });
+
+  /*
+   * P87a. The rule is about an *advertiser*, not a business: an organizer with
+   * two boosted events is one person buying two slots, which is the thing the
+   * business rule exists to refuse. Keying on a bare id would also let a
+   * business id and an account id collide, which `advertiserKeyOf` namespaces.
+   */
+  it('counts an organizer as one advertiser, and never confuses one with a business', () => {
+    const ranked = [
+      {
+        owner: { type: 'organizer' as const, id: 'u' },
+        subject: { type: 'event' as const, id: '1' },
+      },
+      {
+        owner: { type: 'organizer' as const, id: 'u' },
+        subject: { type: 'event' as const, id: '2' },
+      },
+      {
+        owner: { type: 'business' as const, id: 'u' },
+        subject: { type: 'event' as const, id: '3' },
+      },
+    ];
+    expect(selectAdWinners(ranked, 3)).toEqual([ranked[0], ranked[2]]);
+  });
+
+  it('namespaces an advertiser key by owner type', () => {
+    expect(advertiserKeyOf({ type: 'organizer', id: 'u' })).not.toBe(
+      advertiserKeyOf({ type: 'business', id: 'u' }),
+    );
+  });
+
+  /*
+   * A person may buy the Event Boost and nothing else: a featured masonry
+   * placement promotes a product, and a product belongs to a business.
+   */
+  it('lets a person buy only the Event Boost', () => {
+    expect(PERSONAL_PROMOTION_KINDS).toEqual(['event_boost']);
+    expect(isPersonalPromotionKind('event_boost')).toBe(true);
+    expect(isPersonalPromotionKind('featured_masonry')).toBe(false);
+    expect(isPersonalPromotionKind('auction')).toBe(false);
+    for (const kind of PERSONAL_PROMOTION_KINDS) {
+      expect(PROMOTION_RULES[kind].subject).toBe('event');
+    }
+  });
+});
+
+describe('AdEventBoostPurchaseSchema — an organizer buying a boost', () => {
+  const valid = {
+    packageId: '11111111-1111-4111-8111-111111111111',
+    eventId: '22222222-2222-4222-8222-222222222222',
+    creative: { headline: 'Come along', body: null, imageMediaId: null, cta: 'view' as const },
+  };
+
+  it('names an event and never a subject kind the buyer chose', () => {
+    expect(AdEventBoostPurchaseSchema.parse(valid).eventId).toBe(valid.eventId);
+    expect(
+      AdEventBoostPurchaseSchema.safeParse({
+        ...valid,
+        subject: { type: 'business', id: valid.eventId },
+      }).success,
+    ).toBe(false);
+  });
+
+  /* Feature map §11 asks for "geo & interest targeting" in those words. */
+  it('accepts geo and interest targeting, and refuses an auction’s query dials', () => {
+    const parsed = AdEventBoostPurchaseSchema.parse({
+      ...valid,
+      targeting: { countries: ['GB'], interests: ['hiking'] },
+    });
+    // An omitted dimension keeps `AdTargetingSchema`'s empty default, which
+    // `targetingMatches` reads as "any" — so a buyer who names two dials has
+    // not silently narrowed the other two.
+    expect(parsed.targeting).toEqual({
+      countries: ['GB'],
+      interests: ['hiking'],
+      locationIds: [],
+      platforms: [],
+    });
+    expect(
+      AdEventBoostPurchaseSchema.safeParse({ ...valid, targeting: { keywords: ['x'] } }).success,
+    ).toBe(false);
+    expect(
+      AdEventBoostPurchaseSchema.safeParse({ ...valid, targeting: { categoryIds: [] } }).success,
+    ).toBe(false);
   });
 });
 

@@ -3610,6 +3610,26 @@ const adsKeys = [
     description:
       'How long the auction’s cached campaign state lives. A pause or a suspension reaches serving within this many seconds.',
   }),
+  define({
+    key: 'ads.organizer_boosts_max',
+    schema: z.int().min(1).max(100),
+    /*
+     * P87a. An anti-spam bound rather than a commercial number, which is why it
+     * ships with a value where `ads.weights` and `ads.budget_limits` do not: it
+     * decides nothing about price, ranking or eligibility, only how many
+     * campaigns one person may have in flight at once. Three is the smallest
+     * number that lets an organizer run a series' next few dates without
+     * letting one account fill a placement — and `selectAdWinners` already
+     * refuses a second slot to one advertiser in one response, so this is about
+     * the queue, not the rail.
+     */
+    default: 3,
+    scope: 'region',
+    source:
+      'Feature map §11 ("Promotion product, **limits**, approval, featured override") — ADR-106 working default',
+    description:
+      'How many Event Boosts one organizer may have awaiting payment, in review or running at once.',
+  }),
 ] as const;
 
 /*

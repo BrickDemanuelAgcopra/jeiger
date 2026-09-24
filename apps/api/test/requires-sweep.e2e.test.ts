@@ -194,6 +194,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * `LikeQuotaService` because a pass and a like share one route and only
    * one is metered. `backtrack` beside it carries `@Requires('dating.backtrack')`.
    */
+  /*
+   * P87a · `EVT-10`. An organizer buying, listing and cancelling a boost of
+   * their own event. §29's matrix sells no tier of "may boost an event", so a
+   * feature key would refuse *everybody* at `can()`'s `plan` step (q543), and
+   * `ads.campaigns` cannot stand in: it is `audience: ['business']` and an
+   * organizer is a person. The capability is the `event_boost` flag on top of
+   * `ads`, asked in `PromotionService.purchaseAsOrganizer` — and asked only on
+   * the buy, because a switch turned off must stop new purchases rather than
+   * strand the money somebody already spent. Who may buy is the event's
+   * organizer, decided through `EVENT_BOOKINGS`.
+   */
+  { controller: 'MeAdsController', handlers: 'all', reason: 'universal' },
   { controller: 'MeDatingSwipesController', handlers: ['swipe'], reason: 'universal' },
   /*
    * P71 · `DATE-7`. Snoozing: feature map §29 sells no tier of Snooze (it is

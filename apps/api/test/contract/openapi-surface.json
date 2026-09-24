@@ -11497,6 +11497,49 @@
       }
     }
   },
+  "/api/v1/me/ads/promotions": {
+    "get": {
+      "operationId": "MeAdsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "MeAdsController_buy_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AdEventBoostPurchaseDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/ads/promotions/{campaignId}/cancel": {
+    "post": {
+      "operationId": "MeAdsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/appeals/{caseId}": {
     "get": {
       "operationId": "MeAppealsController_status_v1",

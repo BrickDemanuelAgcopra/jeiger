@@ -230,13 +230,21 @@ settlement_transitions(id, settlement_id, charge_id, subject, from_status, to_st
                        reason, at)
   -- P77: append-only by trigger (only detaching actor_id for AUTH-6 passes)
 advertisers(business_id PK, billing_user_id, status active|past_due)
-ad_campaigns(id, business_id, kind auction|event_boost|featured_masonry, status, name, objective, subject_type,
+ad_campaigns(id, business_id NULL, organizer_user_id NULL, kind auction|event_boost|featured_masonry,
+             status, name, objective, subject_type,
              subject_id, placements[], targeting jsonb, bid_model, bid_minor, daily_budget_minor,
              monthly_budget_minor, pacing, impressions_per_day, clicks_per_day, currency, timezone, region,
              starts_at, ends_at, package_id, price_minor, duration_days, payment_transaction_id, headline, body,
              image_media_id, cta, review_status, review_note, quality, status_note, created_by)
   -- P79 (ADR-087): the shape CHECK is the funding rule — an auction has a bid and a daily budget and no package;
   --      a promotion has a package, the price sold at and its duration, and no bid; one creative per campaign
+  -- P87a (ADR-106): a campaign names **one buyer**, and the two are not symmetrical. `ad_campaigns_owner_check`
+  --      is "at most one owner, and a row with none has been cancelled" — the exception is AUTH-6, which cannot
+  --      delete the row (the transition log is append-only and references it) so it cancels then detaches.
+  --      `ad_campaigns_organizer_check` holds a person to kind `event_boost` over subject_type `event`
+  --      (`PERSONAL_PROMOTION_KINDS`): a featured masonry placement promotes a product, and a product belongs to
+  --      a business. An organizer has no `advertisers` row, no invoice and no `past_due`: they buy one prepaid
+  --      package on-session with their own card, priced for their **own** country and clocked by the event's zone.
 ad_campaign_transitions(id, campaign_id, from_status, to_status, actor_type, actor_id, note, at)
   -- P79: append-only by trigger (only detaching actor_id for AUTH-6 passes)
 ad_packages(id, code UNIQUE, kind, name, description, duration_days, active)
@@ -810,7 +818,14 @@ trigger event → template lookup → audience resolution → preference & suppr
     completed days per advertiser and charges off-session (`ad_spend`, stream `ad_cpc`, q512); a decline makes it
     `past_due` (unserved) until paid on-session (q516). **Promotions** (`ad_packages`: Event Boost, Featured masonry
     placement; Spotlight stays P68's, q502) are prepaid (`boost`), reviewed, run from approval and served ahead of
-    bids; refunded if rejected or cancelled before going live (q515). Surfaces: search pins units after editorial slots
+    bids; refunded if rejected or cancelled before going live (q515). *P87a (`EVT-10`, ADR-106) gave the Event Boost
+    its **organizer**: `/me/ads/promotions` sells the same package to the person who organizes the event — no
+    advertiser row, no `@Requires()` (§29 sells no tier of it, q543), the `event_boost` flag on top of `ads` asked in
+    the service, `ads.organizer_boosts_max` in flight at once, and `assertOrganizerOwned` through `EVENT_BOOKINGS`.
+    Its **organic** half is feature map §11's "featured override": a running promotion puts `featured` on its
+    subject's search document through `SPONSORED_SUBJECTS`, which `SRCH-4`'s existing `sponsorship` weight lifts —
+    no seventh ranking term (q572), and zero lift until `ranking.weights` is set. `ad_campaign.updated` now carries
+    the promoted subject so the indexer reindexes at both ends of a boost's life.* Surfaces: search pins units after editorial slots
     (`ad.impressionId`), the masonry interleaves them per page after the slice (`sponsored: true`), and
     `GET /ads/serve` serves event/group pages, the product feed and the phone. Admin: `/admin/ads` on
     `permission.ad.read`/`permission.ad.manage`, audited. PRD §12 q500–q519.
@@ -1094,6 +1109,7 @@ Slack, `ticket` to Slack only.
 | `ads.review_mode` | `manual` | Whether submitted campaigns and paid promotions wait for an administrator — P79 (q510) |
 | `ads.billing_cron` / `ads.flush_cron` | `30 14 * * *` / `* * * * *` | The daily invoice run (after every zone's midnight) and the counter flush (UTC) — P79 |
 | `ads.cache_seconds` | 30 | Lifetime of the auction's cached campaign state — P79 |
+| `ads.organizer_boosts_max` (region) | 3 | How many Event Boosts one organizer may have awaiting payment, in review or running at once. An anti-spam bound, not a commercial number, which is why it ships with a value where `ads.weights` does not — P87a, ADR-106 |
 | `services.lead_rules` (region) | `{ maxBusinessesPerProject: 10, nearbyRadiusKm: 40, maxNearbyLeadsPerProject: 5, projectOpenDays: 30, maxLiveProjectsPerUser: 10, maxSendsPerDay: 5 }` | Request a Quote distribution and consumer limits — P80, ADR-088 (PRD §12 q520, working default) |
 | `services.metrics_rules` | `{ windowDays: 90, graceHours: 24, minLeads: 3 }` | Response time/rate window, grace and minimum — P80 (q523, working default) |
 | `services.guarantee_rules` (region) | — (no default; nobody Guaranteed until set) | Minimum counted leads, response rate and slowest median response — P80 (q524) |

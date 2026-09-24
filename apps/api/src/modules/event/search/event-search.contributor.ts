@@ -35,9 +35,23 @@
  *
  * Rows, themes, topics, group contexts, places and categories: one call per
  * page each, never one per event.
+ *
+ * ## `featured` is P87a's boost, asked of the module that sells it
+ *
+ * `SRCH-4`'s `sponsorship` weight reads one field, `featured`, and P79 fed it
+ * from `masonry.featured.buy` alone. `EVT-10`'s Event Boost is the second thing
+ * that means it — feature map §11's Super Admin column has called it the
+ * "featured override" from the beginning — so the document asks
+ * `SPONSORED_SUBJECTS` whether a boost is running.
+ *
+ * Injected **`@Optional()`**, like `SPONSORED_UNITS`: `api-indexer` may be a
+ * composition root without the ads module, and an event with no advertising is
+ * simply not featured. The port never throws for the same reason. And the lift
+ * is zero until an administrator sets `ranking.weights.sponsorship`, which has
+ * no default — the shipped ordering is the one this repository already had.
  */
 
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { UNINDEXED_EVENT_TYPES, type Category, type Topic } from '@jeiger/contracts';
 
 import { LocationService } from '../../geo/locations/location.service.js';
@@ -46,6 +60,10 @@ import {
   type GroupEventContext,
   type GroupEventsPort,
 } from '../../group/group-events.port.js';
+import {
+  SPONSORED_SUBJECTS,
+  type SponsoredSubjectsPort,
+} from '../../ads/serving/sponsored-subjects.port.js';
 import { SearchDocumentRegistry } from '../../search/index/document-source.registry.js';
 import type {
   SearchDocument,
@@ -63,6 +81,7 @@ interface PlaceContext {
 }
 
 const NO_PLACE: PlaceContext = { path: [], region: null, city: null };
+const NO_BOOSTS: ReadonlySet<string> = new Set<string>();
 const MS_PER_MINUTE = 60_000;
 
 @Injectable()
@@ -74,6 +93,9 @@ export class EventSearchContributor implements OnModuleInit {
     private readonly categories: CategoryService,
     private readonly locations: LocationService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+    @Optional()
+    @Inject(SPONSORED_SUBJECTS)
+    private readonly promotions?: SponsoredSubjectsPort,
   ) {}
 
   onModuleInit(): void {
@@ -101,10 +123,11 @@ export class EventSearchContributor implements OnModuleInit {
     if (live.length === 0) return ids.map(() => null);
 
     const liveIds = live.map((row) => row.id);
-    const [topics, places, categories] = await Promise.all([
+    const [topics, places, categories, boosted] = await Promise.all([
       this.topics.assignedToMany('event', liveIds),
       this.placeLookup(live.map((row) => row.locationId)),
       this.categoryLookup(live.map((row) => row.categoryId)),
+      this.promotions?.promotedIds('event', liveIds, now) ?? Promise.resolve(NO_BOOSTS),
     ]);
 
     const documents = new Map<string, SearchDocument>(
@@ -115,6 +138,7 @@ export class EventSearchContributor implements OnModuleInit {
           topics.get(row.id) ?? [],
           places.get(row.locationId ?? '') ?? NO_PLACE,
           row.categoryId === null ? undefined : categories.get(row.categoryId),
+          boosted.has(row.id),
         ),
       ]),
     );
@@ -204,6 +228,7 @@ function toDocument(
   topics: readonly Topic[],
   place: PlaceContext,
   category: Category | undefined,
+  featured: boolean,
 ): SearchDocument {
   // `isCandidate` has already required both.
   const startsAt = row.startsAt as Date;
@@ -235,6 +260,11 @@ function toDocument(
     imageIds: [],
     badges: [],
     highlights: [],
+
+    // P87a: a running Event Boost, which `ranking.weights.sponsorship` lifts.
+    // A ranking signal, not a label — a boosted event in organic results is not
+    // an advertisement and is not marked as one.
+    featured,
 
     // Event reviews are P50's.
     rating: null,

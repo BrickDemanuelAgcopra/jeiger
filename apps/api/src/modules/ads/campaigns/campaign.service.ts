@@ -98,6 +98,7 @@ export class CampaignService {
         manager,
         {
           businessId,
+          organizerUserId: null,
           kind: 'auction',
           status: 'draft',
           name: write.name,
@@ -263,6 +264,41 @@ export class CampaignService {
       await this.billing.refund(before.paymentTransactionId, null);
     }
     return row;
+  }
+
+  /**
+   * An organizer cancelling their own boost (P87a · `EVT-10`).
+   *
+   * The same decision as `cancel` — refunded in full while it has not gone
+   * live, not once it is running (q515) — over the other owner column.
+   * Somebody else's boost is the same 404 as none, so a campaign id cannot be
+   * used to find out that one exists.
+   */
+  async cancelOwn(organizerUserId: string, campaignId: string): Promise<AdCampaignRow> {
+    const before = await this.store.findCampaign(campaignId);
+    if (before?.organizerUserId !== organizerUserId) {
+      throw new AdsRejectedError('not_found', 'There is no such boost.');
+    }
+    const refund = before.status === 'in_review' && before.paymentTransactionId !== null;
+    const row = await this.store.transaction(async (manager) => {
+      const locked = await this.store.lockCampaign(manager, campaignId);
+      if (locked?.organizerUserId !== organizerUserId) {
+        throw new AdsRejectedError('not_found', 'There is no such boost.');
+      }
+      await this.move(
+        manager,
+        locked,
+        'cancelled',
+        { type: 'advertiser', id: organizerUserId },
+        null,
+      );
+      return locked;
+    });
+    await this.announcer.changed(row, 'cancelled', { type: 'user', id: organizerUserId });
+    if (refund && before.paymentTransactionId !== null) {
+      await this.billing.refund(before.paymentTransactionId, null);
+    }
+    return (await this.store.findCampaign(campaignId)) ?? row;
   }
 
   /* ------------------------------------------------------------------ admin */

@@ -228,7 +228,7 @@ export class AdBillingService implements AdBillingPort {
       metadata: {
         ...request.metadata,
         ad_reference: request.reference,
-        business_id: request.businessId,
+        ...(request.businessId === null ? {} : { business_id: request.businessId }),
         confirm,
       },
     });
@@ -241,7 +241,9 @@ export class AdBillingService implements AdBillingPort {
     return {
       jeiger_user_id: request.payerUserId,
       jeiger_transaction_id: transactionId,
-      jeiger_business_id: request.businessId,
+      // Omitted rather than empty for an organizer's boost: Stripe metadata is
+      // read by people, and a blank id reads as a bug rather than as "none".
+      ...(request.businessId === null ? {} : { jeiger_business_id: request.businessId }),
       jeiger_ad_reference: request.reference,
     };
   }

@@ -26,6 +26,7 @@ import { ProductService } from '../../business/products/product.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import {
   EVENT_BOOKINGS,
+  type EventBookingFacts,
   type EventBookingsPort,
 } from '../../event/bookings/event-bookings.port.js';
 import { AdsRejectedError } from '../ads.errors.js';
@@ -61,6 +62,35 @@ export class AdSubjectsService {
           : 'A business can promote only its own listing and products.',
       );
     }
+  }
+
+  /**
+   * An organizer promoting their own event (P87a · `EVT-10`).
+   *
+   * The business check above asks "is this event held at your venue?"; this one
+   * asks "is this your event?", which is the other half feature map §11's
+   * Business/Organizer column names and the half that reaches the events with
+   * no venue business at all — every Date Event, every standalone Meetup.
+   *
+   * It is deliberately the **organizer alone** and not "anybody who may edit
+   * the event". `EventBookingFacts` carries `organizerUserId` and no group, and
+   * spending somebody's money is not the same permission as editing their
+   * event; a group editor buying a boost is recorded as an open question
+   * rather than guessed at (PRD §12).
+   *
+   * @throws AdsRejectedError `not_found` or `subject_not_owned`
+   */
+  async assertOrganizerOwned(userId: string, eventId: string): Promise<EventBookingFacts> {
+    const facts = await this.events.factsFor(eventId);
+    if (facts === undefined)
+      throw new AdsRejectedError('not_found', 'There is no such event to promote.');
+    if (facts.organizerUserId !== userId) {
+      throw new AdsRejectedError(
+        'subject_not_owned',
+        'You can boost only an event you are the organizer of.',
+      );
+    }
+    return facts;
   }
 
   /** @throws AdsRejectedError `image_not_owned` */

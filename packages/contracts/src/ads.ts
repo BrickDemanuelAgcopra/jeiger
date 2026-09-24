@@ -144,6 +144,72 @@ export function fundingOf(kind: AdCampaignKind): AdFunding {
   return kind === 'auction' ? 'postpaid' : 'prepaid';
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * Who bought it (P87a · `EVT-10`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A campaign's buyer: a business, or a person promoting their own event.
+ *
+ * P79 had one kind of buyer and said so in a column — `ad_campaigns.business_id
+ * NOT NULL`. `EVT-10`'s Event Boost is an **organizer's**, and an organizer is
+ * not a business: most events have no venue business at all (every Date Event,
+ * every standalone Meetup), so a boost keyed on one could not be bought for
+ * them (PRD §12 q514).
+ *
+ * The two are not symmetrical and the asymmetry is the point. A business
+ * advertiser is an `advertisers` row with a billing member, a daily invoice and
+ * a `past_due` state — the **postpaid** half. A person has none of that: an
+ * organizer buys one prepaid package on-session with their own card, which is
+ * the same thing a gift or a ticket already is. So `AD_PROMOTION_KINDS` is not
+ * what a person may buy; `PERSONAL_PROMOTION_KINDS` is.
+ */
+export const AD_OWNER_TYPES = ['business', 'organizer'] as const;
+export const AdOwnerTypeSchema = z.enum(AD_OWNER_TYPES);
+export type AdOwnerType = z.infer<typeof AdOwnerTypeSchema>;
+
+export const AdCampaignOwnerSchema = z.object({ type: AdOwnerTypeSchema, id: IdSchema }).strict();
+export type AdCampaignOwner = z.infer<typeof AdCampaignOwnerSchema>;
+
+/**
+ * The promotion kinds a **person** may buy for themselves.
+ *
+ * Only the Event Boost, and only of an event they organize. A featured masonry
+ * placement promotes a product, and a product belongs to a business.
+ */
+export const PERSONAL_PROMOTION_KINDS: readonly AdPromotionKind[] = ['event_boost'];
+export function isPersonalPromotionKind(kind: AdCampaignKind): boolean {
+  return PERSONAL_PROMOTION_KINDS.includes(kind as AdPromotionKind);
+}
+
+/**
+ * One advertiser, as the "one winner per advertiser" rule counts them.
+ *
+ * Two units for one shop in a three-slot rail is one shop buying the rail, and
+ * the same is true of one organizer with two events. The key is namespaced by
+ * owner type so a business id and an account id can never collide.
+ */
+export function advertiserKeyOf(owner: AdCampaignOwner): string {
+  return `${owner.type}:${owner.id}`;
+}
+
+/**
+ * Why a campaign may have **no** owner.
+ *
+ * An organizer's boost names a person, so `AUTH-6` must detach it — and it
+ * cannot be deleted, because the append-only transition log and the daily
+ * statistics reference it. Erasure therefore cancels the boost and then
+ * detaches, and a database CHECK says a row with no owner has been cancelled.
+ * A business is not a person, so this only ever describes an erased organizer.
+ *
+ * It is `null` on the wire rather than a third owner type because "nobody" is
+ * not an advertiser: nothing ranks it, nothing bills it and nothing lists it
+ * for anybody.
+ */
+export const AdCampaignOwnerOrNoneSchema = AdCampaignOwnerSchema.nullable();
+
 /** What each promotion kind promotes and where it runs. */
 export const PROMOTION_RULES: Readonly<
   Record<
@@ -439,7 +505,11 @@ export type AdCampaignWrite = z.infer<typeof AdCampaignWriteSchema>;
 export const AdCampaignSchema = z
   .object({
     id: IdSchema,
-    businessId: IdSchema,
+    /**
+     * Who bought it. `organizer` is P87a's Event Boost of somebody's own event;
+     * `null` is a cancelled boost whose buyer has since been erased.
+     */
+    owner: AdCampaignOwnerOrNoneSchema,
     kind: AdCampaignKindSchema,
     status: AdCampaignStatusSchema,
     name: z.string(),
@@ -561,20 +631,60 @@ export function packagePriceFor(
   return prices.find((price) => price.country === null) ?? null;
 }
 
+/**
+ * What a promotion's buyer may aim it at.
+ *
+ * `interests` joins P79's three at P87a because feature map §11 asks for the
+ * Event Boost in those words — "budget, **geo & interest** targeting" — and
+ * both `AdTargetingSchema` and `targetingMatches` have carried the dimension
+ * for auction campaigns since P79. A business buying a boost gets it too: one
+ * promotion purchase, one set of dials.
+ *
+ * Still not offered: `keywords` and `categoryIds`, which are an auction's way
+ * of bidding on a query, and which a package that buys a whole slot has no use
+ * for.
+ */
+export const AdPromotionTargetingSchema = AdTargetingSchema.pick({
+  countries: true,
+  locationIds: true,
+  interests: true,
+  platforms: true,
+})
+  .partial()
+  .strict();
+export type AdPromotionTargeting = z.infer<typeof AdPromotionTargetingSchema>;
+
 export const AdPromotionPurchaseSchema = z
   .object({
     packageId: IdSchema,
     subject: AdSubjectSchema,
     creative: AdCreativeInputSchema,
-    targeting: AdTargetingSchema.pick({ countries: true, locationIds: true, platforms: true })
-      .partial()
-      .strict()
-      .optional(),
+    targeting: AdPromotionTargetingSchema.optional(),
     /** A saved card of the buyer's; omitted, the client confirms with the returned secret. */
     paymentMethodId: IdSchema.optional(),
   })
   .strict();
 export type AdPromotionPurchase = z.infer<typeof AdPromotionPurchaseSchema>;
+
+/**
+ * An organizer buying a boost of their own event (P87a · `EVT-10`).
+ *
+ * The business purchase names a subject of any of the three kinds, because a
+ * business owns listings, products and the events held at its venue. A person
+ * owns one thing worth promoting, so the subject here is an **event id** and
+ * the kind is not the buyer's to pick: `PROMOTION_RULES` already says an
+ * `event_boost` promotes an event, and the package names the kind.
+ */
+export const AdEventBoostPurchaseSchema = z
+  .object({
+    packageId: IdSchema,
+    eventId: IdSchema,
+    creative: AdCreativeInputSchema,
+    targeting: AdPromotionTargetingSchema.optional(),
+    paymentMethodId: IdSchema.optional(),
+  })
+  .strict();
+export type AdEventBoostPurchase = z.infer<typeof AdEventBoostPurchaseSchema>;
 
 export const AdPromotionPurchaseResultSchema = z
   .object({
@@ -612,7 +722,12 @@ export const AdUnitSchema = z
     sponsored: z.literal(true),
     placement: AdPlacementSchema,
     campaignId: IdSchema,
-    businessId: IdSchema,
+    /**
+     * Who paid for it. A reader that wants a business id asks for
+     * `owner.type === 'business'`; P87a's organizer boost has none, and a
+     * surface that assumed one would have drawn somebody else's shop.
+     */
+    owner: AdCampaignOwnerSchema,
     subject: AdSubjectSchema,
     headline: z.string(),
     body: z.string().nullable(),
@@ -824,7 +939,7 @@ export function effectiveCpm(bidModel: AdBidModel, bidMinor: number, ctr: number
 
 export interface AdAuctionCandidate {
   readonly campaignId: string;
-  readonly businessId: string;
+  readonly owner: AdCampaignOwner;
   readonly subject: AdSubject;
   readonly bidModel: AdBidModel;
   /** The bid after the floor/ceiling clamp — what a win would be charged at. */
@@ -878,21 +993,24 @@ export function rankAdCandidates<T extends AdAuctionCandidate>(
 }
 
 /**
- * Take the winners for `slots` from a ranked list, at most one per business and
- * one per subject — two units for one shop in a three-slot rail is one shop
- * buying the rail.
+ * Take the winners for `slots` from a ranked list, at most one per advertiser
+ * and one per subject — two units for one shop in a three-slot rail is one shop
+ * buying the rail, and P87a's organizer with two boosted events is the same
+ * thing said about a person, which is why the key is `advertiserKeyOf` and not
+ * a business id.
  */
 export function selectAdWinners<
-  T extends { readonly businessId: string; readonly subject: AdSubject },
+  T extends { readonly owner: AdCampaignOwner; readonly subject: AdSubject },
 >(ranked: readonly T[], slots: number): T[] {
-  const businesses = new Set<string>();
+  const advertisers = new Set<string>();
   const subjects = new Set<string>();
   const winners: T[] = [];
   for (const entry of ranked) {
     if (winners.length >= slots) break;
+    const advertiserKey = advertiserKeyOf(entry.owner);
     const subjectKey = `${entry.subject.type}:${entry.subject.id}`;
-    if (businesses.has(entry.businessId) || subjects.has(subjectKey)) continue;
-    businesses.add(entry.businessId);
+    if (advertisers.has(advertiserKey) || subjects.has(subjectKey)) continue;
+    advertisers.add(advertiserKey);
     subjects.add(subjectKey);
     winners.push(entry);
   }

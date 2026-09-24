@@ -32,7 +32,14 @@ export type AdsRejectReason =
   | 'package_inactive'
   | 'not_payable'
   | 'invalid_quality'
-  | 'package_code_taken';
+  | 'package_code_taken'
+  /* P87a. The `event_boost` or `ads` flag is off; a 404, so an operator's
+     switch does not advertise the feature it has switched off. */
+  | 'boost_unavailable'
+  /* P87a. The event is not published, or has already happened. */
+  | 'subject_not_live'
+  /* P87a. `ads.organizer_boosts_max` for this organizer. */
+  | 'too_many_boosts';
 
 export class AdsRejectedError extends Error {
   constructor(
@@ -58,6 +65,7 @@ export function mapAdsError(error: unknown): unknown {
   switch (error.reason) {
     case 'not_found':
     case 'not_sold_here':
+    case 'boost_unavailable':
       return new NotFoundException(body);
     case 'subject_not_owned':
     case 'image_not_owned':
@@ -67,6 +75,7 @@ export function mapAdsError(error: unknown): unknown {
     case 'bid_below_floor':
     case 'budget_out_of_range':
     case 'invalid_quality':
+    case 'subject_not_live':
       return new BadRequestException(body);
     case 'unconfigured':
       return new ServiceUnavailableException(body);

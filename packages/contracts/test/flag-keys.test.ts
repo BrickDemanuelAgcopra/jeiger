@@ -101,13 +101,19 @@ const P86A_FLAG_KEYS = ['event_waitlist'];
 // capability of its own) asks it in the service.
 const P86B_FLAG_KEYS = ['event_ticketing'];
 
+// P87a · `EVT-10`. An organizer buying a boost of their own event, on top of
+// `ads`. Its `gates` are empty and the service asks it, because §29's matrix
+// sells no tier of "may boost an event" and `ads.campaigns` is
+// `audience: ['business']` (PRD §12 q543).
+const P87A_FLAG_KEYS = ['event_boost'];
+
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
     const keys = FLAG_KEYS.map((definition) => definition.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one, P85’s three, P86a’s one and P86b’s one, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one, P85’s three, P86a’s one, P86b’s one and P87a’s one, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -131,6 +137,7 @@ describe('FLAG_KEYS', () => {
         ...P85D_FLAG_KEYS,
         ...P86A_FLAG_KEYS,
         ...P86B_FLAG_KEYS,
+        ...P87A_FLAG_KEYS,
       ].toSorted(),
     );
   });

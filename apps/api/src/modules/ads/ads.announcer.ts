@@ -16,6 +16,7 @@ import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js'
 import { BusinessService } from '../business/listing/business.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { NotificationsService } from '../notification/notifications.service.js';
+import { campaignOwnerOf } from './ads.views.js';
 import type { AdCampaignRow, AdInvoiceRow } from './entities/ads.entities.js';
 
 export type AdCampaignChange =
@@ -43,8 +44,21 @@ export class AdsAnnouncer {
     private readonly config: ConfigStore,
   ) {}
 
+  /**
+   * P87a widened the payload twice, and the second one is load-bearing.
+   *
+   * `owner` replaced `businessId` because an Event Boost may be an organizer's.
+   * And the **promoted subject** now rides along because `SRCH-4`'s `featured`
+   * term means "somebody paid for this to rank higher": the search indexer
+   * re-reads the event when a boost goes live and again when its window
+   * closes, and it cannot ask which event a campaign promotes without reading
+   * `ad_campaigns`, which is the module rule. Still ids only, never a bid.
+   */
   async changed(
-    campaign: Pick<AdCampaignRow, 'id' | 'businessId' | 'kind'>,
+    campaign: Pick<
+      AdCampaignRow,
+      'id' | 'businessId' | 'organizerUserId' | 'kind' | 'subjectType' | 'subjectId'
+    >,
     change: AdCampaignChange,
     actor: { readonly type: 'user' | 'admin' | 'system'; readonly id: string | null },
   ): Promise<void> {
@@ -55,22 +69,34 @@ export class AdsAnnouncer {
         subject: { type: 'ad_campaign', id: campaign.id },
         payload: {
           campaignId: campaign.id,
-          businessId: campaign.businessId,
+          owner: campaignOwnerOf(campaign),
           kind: campaign.kind,
+          subjectType: campaign.subjectType,
+          subjectId: campaign.subjectId,
           change,
         },
       }),
     );
   }
 
+  /**
+   * P87a: an organizer's boost has no business name and no dashboard, so the
+   * copy names the campaign and the link goes to the buyer's own page. The
+   * template's `businessName` becomes an empty string, which its copy already
+   * tolerates for the same reason every other optional variable does.
+   */
   async reviewed(campaign: AdCampaignRow, approved: boolean, note: string | null): Promise<void> {
     const recipient = campaign.createdBy;
     if (recipient === null) return;
     await this.safely(`business.ad_reviewed for ${campaign.id}`, async () => {
       const [businessName, baseUrl] = await Promise.all([
-        this.nameOf(campaign.businessId),
+        campaign.businessId === null ? '' : this.nameOf(campaign.businessId),
         this.config.get('notification.web_base_url'),
       ]);
+      const campaignPath =
+        campaign.businessId === null
+          ? `/me/boosts/${campaign.id}`
+          : `/businesses/${campaign.businessId}/ads/campaigns/${campaign.id}`;
       await this.notifications.trigger({
         templateKey: 'business.ad_reviewed',
         recipients: [{ userId: recipient }],
@@ -79,7 +105,7 @@ export class AdsAnnouncer {
           campaignName: campaign.name,
           approved,
           note: note ?? '',
-          campaignUrl: `${baseUrl}/businesses/${campaign.businessId}/ads/campaigns/${campaign.id}`,
+          campaignUrl: `${baseUrl}${campaignPath}`,
         },
         idempotencyKey: `ad-reviewed:${campaign.id}:${approved ? 'approved' : 'rejected'}:${campaign.updatedAt.getTime()}`,
       });

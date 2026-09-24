@@ -467,6 +467,20 @@ const sectionGatedKeys = [
     gates: ['ads.campaigns'],
   }),
   define({
+    key: 'event_boost',
+    description:
+      'An organizer buying a boost of their own event (P87a). On top of `ads`: both must be on, ' +
+      'because a boost is advertising. Off: an organizer cannot buy one; a boost already running ' +
+      'keeps serving and can still be cancelled.',
+    source: 'PRD EVT-10; feature map §11 ("Event promotion / Boost"), §26, §39',
+    // Empty on purpose, so the service asks it (the P82b rule). §29's
+    // entitlement matrix sells no tier of "may boost an event", and a feature
+    // key no plan grants refuses *everybody* at `can()`'s `plan` step (q543).
+    // `ads.campaigns` cannot stand in: it is `audience: ['business']` and an
+    // organizer is a person.
+    gates: [],
+  }),
+  define({
     key: 'services',
     description:
       'Request a Quote (P80): consumers sending projects, businesses receiving leads, quoting and ' +

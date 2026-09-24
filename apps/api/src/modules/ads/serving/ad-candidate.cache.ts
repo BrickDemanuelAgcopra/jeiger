@@ -24,6 +24,7 @@ import {
   clearingPrice,
   type AdBidModel,
   type AdCampaignKind,
+  type AdCampaignOwner,
   type AdCta,
   type AdPacingMode,
   type AdPerformance,
@@ -35,6 +36,7 @@ import {
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { AdsStore } from '../ads.store.js';
+import { campaignOwnerOf } from '../ads.views.js';
 import { AdPricingService } from '../campaigns/ad-pricing.service.js';
 import { AdSubjectsService, keyOf } from '../campaigns/ad-subjects.service.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
@@ -44,7 +46,7 @@ const PERFORMANCE_WINDOW_DAYS = 30;
 /** One live campaign, as serving sees it. */
 export interface AdCandidate {
   readonly campaignId: string;
-  readonly businessId: string;
+  readonly owner: AdCampaignOwner;
   readonly kind: AdCampaignKind;
   readonly subject: AdSubject;
   readonly placements: readonly AdPlacement[];
@@ -101,7 +103,9 @@ export class AdCandidateCache {
   private async build(now: Date): Promise<readonly AdCandidate[]> {
     const rows = await this.store.servingCampaigns(now);
     const [advertisers, live, performance, ttl] = await Promise.all([
-      this.store.advertisersOfStatus([...new Set(rows.map((row) => row.businessId))]),
+      this.store.advertisersOfStatus([
+        ...new Set(rows.flatMap((row) => (row.businessId === null ? [] : [row.businessId]))),
+      ]),
       this.subjects.liveSubjects(
         rows.map((row) => ({ type: row.subjectType, id: row.subjectId })),
         now,
@@ -122,9 +126,18 @@ export class AdCandidateCache {
         this.logger.error(`campaign ${row.id} has unreadable targeting; not serving it`);
         continue;
       }
+      // A campaign with no owner is an erased organizer's cancelled boost
+      // (P87a), which `servingCampaigns` cannot return — but saying so here is
+      // what keeps `AdCandidate.owner` non-nullable for everything downstream.
+      const owner = campaignOwnerOf(row);
+      if (owner === null) continue;
+
       let auction: AdCandidate['auction'] = null;
       if (row.kind === 'auction') {
         // A postpaid advertiser that has not paid is not served (ADR-087 §4).
+        // An auction campaign is always a business's — a CHECK says so — so a
+        // null here is a row that should not exist, and it is not served.
+        if (row.businessId === null) continue;
         if (advertisers.get(row.businessId)?.status !== 'active') continue;
         // oxlint-disable-next-line no-await-in-loop -- bounds are cached per model/region/currency below.
         auction = await this.auctionTerms(row, now, performance.get(row.id));
@@ -132,7 +145,7 @@ export class AdCandidateCache {
       }
       candidates.push({
         campaignId: row.id,
-        businessId: row.businessId,
+        owner,
         kind: row.kind,
         subject,
         placements: row.placements,

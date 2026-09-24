@@ -6,6 +6,7 @@ import {
   PROMOTION_RULES,
   type AdAdvertiser,
   type AdCampaign,
+  type AdCampaignOwner,
   type AdInvoice,
   type AdPackage,
   type AdPromotionKind,
@@ -24,10 +25,22 @@ const numberOrNull = (value: string | null): number | null =>
   value === null ? null : Number(value);
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
 
+/**
+ * Who bought a campaign (P87a), or `null` for a cancelled boost whose buyer has
+ * been erased — the one row `ad_campaigns_owner_check` lets have no owner.
+ */
+export function campaignOwnerOf(
+  row: Pick<AdCampaignRow, 'businessId' | 'organizerUserId'>,
+): AdCampaignOwner | null {
+  if (row.businessId !== null) return { type: 'business', id: row.businessId };
+  if (row.organizerUserId !== null) return { type: 'organizer', id: row.organizerUserId };
+  return null;
+}
+
 export function toCampaign(row: AdCampaignRow): AdCampaign {
   return {
     id: row.id,
-    businessId: row.businessId,
+    owner: campaignOwnerOf(row),
     kind: row.kind,
     status: row.status,
     name: row.name,

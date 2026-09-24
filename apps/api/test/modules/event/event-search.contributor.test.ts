@@ -25,7 +25,20 @@ import { EVENT, eventRow, FakeEventStore, GROUP } from './support/event-fakes.js
 
 const HOUR = 3_600_000;
 
-function build(store: FakeEventStore, group?: { status: string; visibility: string }) {
+/** A CDC consumer whose one collaborator is a spy — P87a's two subscriptions. */
+function spyingConsumer() {
+  const reindex = vi.fn(async (_index: string, _envelope: unknown) => undefined);
+  const instance = Object.create(SearchCdcConsumer.prototype) as SearchCdcConsumer;
+  (instance as unknown as { reindexSubject: typeof reindex }).reindexSubject = reindex;
+  (instance as unknown as { logger: { warn: () => void } }).logger = { warn: vi.fn() };
+  return { instance, reindex };
+}
+
+function build(
+  store: FakeEventStore,
+  group?: { status: string; visibility: string },
+  promotions?: { promotedIds: (type: string, ids: readonly string[]) => Promise<Set<string>> },
+) {
   const registry = { register: vi.fn() };
   const topics = { assignedToMany: vi.fn(async () => new Map()) };
   const categories = { get: vi.fn() };
@@ -47,6 +60,7 @@ function build(store: FakeEventStore, group?: { status: string; visibility: stri
     categories as never,
     locations as never,
     groups as never,
+    promotions as never,
   );
   return { contributor, registry, groups, topics };
 }
@@ -261,5 +275,88 @@ describe('what wakes the indexer', () => {
     await consumer.onEventCancelled(envelope);
 
     expect(reindex.mock.calls.map(([index]) => index)).toEqual(['event', 'event', 'event']);
+  });
+  /*
+   * P87a · `EVT-10`. `featured` is `SRCH-4`'s `sponsorship` signal, and an
+   * Event Boost is the second thing that means it. Asked of the ads module,
+   * because this one may not read `ad_campaigns`.
+   */
+  describe('featured — a running Event Boost', () => {
+    it('marks a boosted event and leaves every other one alone', async () => {
+      const other = '00000000-0000-4000-8000-0000000000ff';
+      const store = new FakeEventStore();
+      store.seed(live());
+      store.seed(live({ id: other }));
+      const promotions = {
+        promotedIds: vi.fn(async () => new Set([EVENT])),
+      };
+      const { contributor } = build(store, undefined, promotions);
+
+      const [first, second] = await contributor.load([EVENT, other]);
+      expect(first?.featured).toBe(true);
+      expect(second?.featured).toBe(false);
+      expect(promotions.promotedIds).toHaveBeenCalledWith(
+        'event',
+        [EVENT, other],
+        expect.any(Date),
+      );
+    });
+
+    /*
+     * The port is `@Optional()`: `api-indexer` may be a composition root with
+     * no ads module, and an event with no advertising is simply not featured —
+     * never a document that fails to build.
+     */
+    it('indexes the event with no ads module at all', async () => {
+      const store = new FakeEventStore();
+      store.seed(live());
+      const { contributor } = build(store);
+      const [document] = await contributor.load([EVENT]);
+      expect(document?.featured).toBe(false);
+      expect(document?.id).toBe(EVENT);
+    });
+  });
+
+  /*
+   * Both ends of a boost's life reindex the event: `approved` sets `featured`,
+   * and `completed`, `cancelled` or `suspended` clear it. An auction campaign
+   * is skipped — bidding buys a slot, not a ranking.
+   */
+  describe('a campaign change reindexes what it promotes', () => {
+    it('reindexes the promoted event', async () => {
+      const { instance, reindex } = spyingConsumer();
+      await instance.onAdCampaignUpdated({
+        id: 'e1',
+        name: 'ad_campaign.updated',
+        subject: { type: 'ad_campaign', id: 'c1' },
+        payload: {
+          kind: 'event_boost',
+          subjectType: 'event',
+          subjectId: EVENT,
+          change: 'approved',
+        },
+      } as never);
+      expect(reindex).toHaveBeenCalledWith(
+        'event',
+        expect.objectContaining({ subject: { type: 'event', id: EVENT } }),
+      );
+    });
+
+    it('skips an auction campaign and a payload naming no subject', async () => {
+      const { instance, reindex } = spyingConsumer();
+      await instance.onAdCampaignUpdated({
+        id: 'e2',
+        name: 'ad_campaign.updated',
+        subject: { type: 'ad_campaign', id: 'c2' },
+        payload: { kind: 'auction', subjectType: 'event', subjectId: EVENT, change: 'paused' },
+      } as never);
+      await instance.onAdCampaignUpdated({
+        id: 'e3',
+        name: 'ad_campaign.updated',
+        subject: { type: 'ad_campaign', id: 'c3' },
+        payload: { kind: 'event_boost', change: 'approved' },
+      } as never);
+      expect(reindex).not.toHaveBeenCalled();
+    });
   });
 });

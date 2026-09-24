@@ -113,7 +113,7 @@ export class AdsController {
       sponsored: true,
       placement: unit.placement,
       campaignId: unit.campaignId,
-      businessId: unit.businessId,
+      owner: unit.owner,
       subject: unit.subject,
       headline: unit.headline,
       body: unit.body,

@@ -58,6 +58,9 @@ import { AdCountersService } from './serving/ad-counters.service.js';
 import { AdServer } from './serving/ad-server.service.js';
 import { ClickService } from './serving/click.service.js';
 import { SPONSORED_UNITS } from './serving/sponsored-units.port.js';
+import { SPONSORED_SUBJECTS } from './serving/sponsored-subjects.port.js';
+import { SponsoredSubjects } from './serving/sponsored-subjects.service.js';
+import { MeAdsController } from './me-ads.controller.js';
 import { ViewerKeysService } from './serving/viewer-keys.service.js';
 import { AdStatsService } from './stats/ad-stats.service.js';
 
@@ -76,7 +79,7 @@ export class AdsModule {
         TypeOrmModule.forFeature(ADS_ENTITIES),
         ...(options.processors ? [BullModule.registerQueue({ name: ADS_QUEUE })] : []),
       ],
-      controllers: [AdsController, BusinessAdsController, AdminAdsController],
+      controllers: [AdsController, MeAdsController, BusinessAdsController, AdminAdsController],
       providers: [
         AdsStore,
         AdsAnnouncer,
@@ -92,6 +95,8 @@ export class AdsModule {
         AdCandidateCache,
         AdServer,
         { provide: SPONSORED_UNITS, useExisting: AdServer },
+        SponsoredSubjects,
+        { provide: SPONSORED_SUBJECTS, useExisting: SponsoredSubjects },
         ClickService,
         NoAdOptimizer,
         { provide: AD_OPTIMIZER, useExisting: NoAdOptimizer },
@@ -99,7 +104,7 @@ export class AdsModule {
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),
       ],
-      exports: [SPONSORED_UNITS],
+      exports: [SPONSORED_UNITS, SPONSORED_SUBJECTS],
     };
   }
 }

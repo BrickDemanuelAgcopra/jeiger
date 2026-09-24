@@ -10,6 +10,13 @@
  *
  * Impressions and clicks are never stored against a person: the viewer keys
  * are Redis-only and expire (ADR-087 §3).
+ *
+ * P87a adds the one row that is **somebody's own** rather than a business's:
+ * an organizer's Event Boost. It cannot be detached and left running — nothing
+ * should advertise on behalf of an account that no longer exists — and it
+ * cannot be deleted, because the transition log is append-only and references
+ * it. So it is **cancelled, then detached**, which is what the owner CHECK
+ * requires and what `cancelAndDetachOrganizer` does in one transaction.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
@@ -35,17 +42,34 @@ export class AdsDataRightsContributor implements OnModuleInit {
 
   private async erase(userId: string): Promise<ErasureOutcome> {
     const detached = await this.store.detachBillingUser(userId);
-    return { removed: {}, retained: { advertisers_billed: detached } };
+    const boosts = await this.store.cancelAndDetachOrganizer(userId);
+    return {
+      removed: {},
+      retained: { advertisers_billed: detached, event_boosts_cancelled: boosts.detached },
+    };
   }
 
   private async exportFor(userId: string): Promise<Record<string, unknown>> {
-    const advertisers = await this.store.advertisersBilledBy(userId);
+    const [advertisers, boosts] = await Promise.all([
+      this.store.advertisersBilledBy(userId),
+      this.store.campaignsOfOrganizer(userId, 500),
+    ]);
     return {
       advertising: advertisers.map((row) => ({
         businessId: row.businessId,
         role: 'billing member',
         status: row.status,
         since: row.createdAt.toISOString(),
+      })),
+      // P87a. What they bought and for which event, never a price they did not
+      // set: the amount is the `transactions` row commerce exports.
+      eventBoosts: boosts.map((row) => ({
+        campaignId: row.id,
+        eventId: row.subjectId,
+        status: row.status,
+        startsAt: row.startsAt?.toISOString() ?? null,
+        endsAt: row.endsAt?.toISOString() ?? null,
+        boughtAt: row.createdAt.toISOString(),
       })),
     };
   }

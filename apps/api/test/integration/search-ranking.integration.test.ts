@@ -263,6 +263,65 @@ describe('SRCH-4 ranking against OpenSearch', () => {
     ]);
   });
 
+  /*
+   * P87a · `EVT-10`'s acceptance criterion, "boost reorders ranking".
+   *
+   * The Event Boost's *organic* half is `featured` on the document, which
+   * `ranking.weights.sponsorship` weighs — the "featured override" feature map
+   * §11's Super Admin column has named since the beginning. No seventh ranking
+   * term was added: §5 names six and q572 already declined to widen them once.
+   *
+   * Asserted in both directions, because only the pair is a claim about this
+   * code. With the weight **unset** — the shipped state, since
+   * `ranking.weights` has no default — a boost changes nothing at all, which is
+   * the promise that a fresh deployment ranks exactly as it did before.
+   */
+  it('lifts a boosted document, and only once an administrator weighs sponsorship', async () => {
+    // `well-known` wins on popularity; `boosted` is the one somebody paid for.
+    await put([
+      document({ id: 'boosted', featured: true, reviewCount: 1 }),
+      document({ id: 'well-known', reviewCount: 900 }),
+    ]);
+    const asked = SearchQuerySchema.parse({ q: 'coffee house' });
+
+    // No weights at all: the boost is inert.
+    await expect(idsFor(asked, null)).resolves.toHaveLength(2);
+
+    // Popularity alone puts the unboosted one first — so the next assertion is
+    // a reordering rather than an order that was already there.
+    await expect(idsFor(asked, plan({ popularity: 10 }))).resolves.toEqual([
+      'well-known',
+      'boosted',
+    ]);
+
+    // Sponsorship weighed alongside it flips them.
+    await expect(idsFor(asked, plan({ popularity: 10, sponsorship: 50 }))).resolves.toEqual([
+      'boosted',
+      'well-known',
+    ]);
+
+    // And the boost changes no result set, only its order.
+    const ranked = await idsFor(asked, plan({ sponsorship: 50 }));
+    expect(ranked.toSorted()).toEqual(['boosted', 'well-known']);
+  });
+
+  it('gives an unboosted document nothing rather than penalising it', async () => {
+    // `sponsorship` is a `filter` function, so a document that does not match
+    // simply does not get the clause — it is not scored down. Worth pinning:
+    // a `field_value_factor` with `missing: 0` would read the same in the
+    // body and behave differently for a document with no `featured` field at
+    // all, which is every document written before P87a.
+    await put([
+      document({ id: 'legacy-no-field', reviewCount: 5 }),
+      document({ id: 'explicitly-false', featured: false, reviewCount: 5 }),
+    ]);
+    const asked = SearchQuerySchema.parse({ q: 'coffee house' });
+    const weighed = await idsFor(asked, plan({ sponsorship: 50 }));
+    const unweighed = await idsFor(asked, plan({}));
+    expect(weighed.toSorted()).toEqual(unweighed.toSorted());
+    expect(weighed).toHaveLength(2);
+  });
+
   /* ------------------------------------------------------------- the guards */
 
   it('gives a document with no location nothing on proximity, rather than full marks', async () => {

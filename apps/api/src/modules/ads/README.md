@@ -11,22 +11,26 @@ billing.
 **Complete for the API.** The business dashboard (TASK-093), the consumer surfaces that call
 `GET /ads/serve` and `POST /ads/clicks` (TASK-094) and the Advertising console (TASK-095) are later
 prompts. Nothing is sold or served on a fresh install: the `ads` flag is off, `ads.inventory` is closed,
-`ads.weights` and `ads.budget_limits` have no default and `ad_packages` is empty.
+`ads.weights` and `ads.budget_limits` have no default and `ad_packages` is empty. **P87a** added
+`EVT-10`'s organizer Event Boost and the featured override (ADR-106); its surfaces are TASK-087e's, and
+the `event_boost` flag ships off too.
 
 ## The shape
 
-| Piece        | Where                                              | What                                                                                                      |
-| ------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Advertiser   | `campaigns/advertiser.service.ts`                  | a business and its _billing member_, whose saved card pays (q501)                                         |
-| Campaign     | `campaigns/campaign.service.ts`                    | draft → submit (priced: budget bounds, floor, billable) → review → active ⇄ paused; admin suspend/quality |
-| Promotion    | `promotions/promotion.service.ts`                  | an `ad_packages` SKU bought on-session, reviewed, run from approval, served ahead of bids                 |
-| Serving      | `serving/ad-server.service.ts` (`SPONSORED_UNITS`) | flag → inventory → `ads.free` → promotions → auction → impression                                         |
-| Cached state | `serving/ad-candidate.cache.ts`                    | live, approved, paid-up campaigns with their clamped price and performance                                |
-| Counters     | `serving/ad-counters.service.ts`                   | Redis budgets in milli-minor units, impressions, clicks, frequency, the dirty set                         |
-| Clicks       | `serving/click.service.ts`                         | impression-id lookup, `classifyClick`, CPC charge clipped to budget, attribution memo                     |
-| Stats        | `stats/ad-stats.service.ts`                        | the minutely flush into `ad_daily_stats`; reports                                                         |
-| Billing      | `billing/ad-invoice.service.ts`                    | the daily invoice run, `past_due`, paying by hand                                                         |
-| Listener     | `ads.listener.ts`                                  | `ad.payment.updated`, and leads/conversions from `conversation.updated` / `rsvp.updated`                  |
+| Piece        | Where                                                          | What                                                                                                                 |
+| ------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Advertiser   | `campaigns/advertiser.service.ts`                              | a business and its _billing member_, whose saved card pays (q501)                                                    |
+| Campaign     | `campaigns/campaign.service.ts`                                | draft → submit (priced: budget bounds, floor, billable) → review → active ⇄ paused; admin suspend/quality            |
+| Promotion    | `promotions/promotion.service.ts`                              | an `ad_packages` SKU bought on-session, reviewed, run from approval, served ahead of bids                            |
+| Event Boost  | `promotions/promotion.service.ts`, `me-ads.controller.ts`      | the same package bought by the **organizer** of the event — no advertiser row, priced for the buyer's country (P87a) |
+| Featured     | `serving/sponsored-subjects.service.ts` (`SPONSORED_SUBJECTS`) | "is a promotion running on this subject?", asked by the search document that carries `featured` (P87a)               |
+| Serving      | `serving/ad-server.service.ts` (`SPONSORED_UNITS`)             | flag → inventory → `ads.free` → promotions → auction → impression                                                    |
+| Cached state | `serving/ad-candidate.cache.ts`                                | live, approved, paid-up campaigns with their clamped price and performance                                           |
+| Counters     | `serving/ad-counters.service.ts`                               | Redis budgets in milli-minor units, impressions, clicks, frequency, the dirty set                                    |
+| Clicks       | `serving/click.service.ts`                                     | impression-id lookup, `classifyClick`, CPC charge clipped to budget, attribution memo                                |
+| Stats        | `stats/ad-stats.service.ts`                                    | the minutely flush into `ad_daily_stats`; reports                                                                    |
+| Billing      | `billing/ad-invoice.service.ts`                                | the daily invoice run, `past_due`, paying by hand                                                                    |
+| Listener     | `ads.listener.ts`                                              | `ad.payment.updated`, and leads/conversions from `conversation.updated` / `rsvp.updated`                             |
 
 Every rule the service applies is a pure function in `@jeiger/contracts` (`ads.ts`): targeting,
 relevance, eCPM, the rank and its tie-break, the floor/ceiling clamp, pacing, the campaign day, click
@@ -47,6 +51,18 @@ classification, slot positions and the campaign lifecycle table.
 4. **Postpaid auction, prepaid promotions.** A campaign cannot be submitted without a billable advertiser;
    the daily run charges completed days after commit; a decline makes the advertiser `past_due`, which the
    candidate cache reads.
+5. **An advertiser may be a person, and the two are not symmetrical.** `ad_campaigns` names a business
+   **or** an organizer (`campaignOwnerOf`, `advertiserKeyOf`), enforced by two CHECKs. Everything postpaid
+   — `advertisers`, billing members, invoices, `past_due` — stays a business's; a person buys one prepaid
+   `event_boost` package on-session with their own card (`PERSONAL_PROMOTION_KINDS`). "One winner per
+   business" is now one winner per **advertiser**. `AUTH-6` cannot delete an organizer's row (the
+   transition log is append-only and references it), so erasure **cancels then detaches**, which is the
+   one state the owner CHECK permits without an owner.
+6. **`featured` is a ranking signal, not a label.** A running promotion puts it on its subject's search
+   document through `SPONSORED_SUBJECTS`, and `SRCH-4`'s existing `sponsorship` weight lifts it — no
+   seventh ranking term (q572), and no lift at all until `ranking.weights` is set. The port never throws
+   and is injected `@Optional()`: not featured is the ranking the platform had before, and an event must
+   never fall out of search because an advertisement could not be checked.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
@@ -58,6 +74,10 @@ classification, slot positions and the campaign lifecycle table.
 - Every mutating business route names `permission.marketing.manage` or `permission.billing.manage` at the
   business, and the selling ones carry `@Requires('ads.campaigns')`; pausing, cancelling and reading do
   not, so a lapsed plan can still stop spending. `POST /ads/clicks` is `@Public()`, waived `beacon`.
+- `/me/ads/promotions` carries **no** `@Requires()` and is waived `universal`: §29 sells no tier of "may
+  boost an event", and a key no plan grants refuses everybody at `can()`'s `plan` step (q543). The
+  capability is the `event_boost` flag on top of `ads`, asked in the service and only at the buy —
+  listing and cancelling are never gated. Who may buy is the event's organizer, through `EVENT_BOOKINGS`.
 - `/admin/ads` is `@AdminOnly()` with `permission.ad.read` for reads and `permission.ad.manage` for
   decisions, each audited inside its own transaction.
 - No product rule is a constant here: `ads.*` config keys and `fee_schedule` rows.

@@ -368,7 +368,15 @@ export const DOMAIN_EVENT_NAMES = [
    * with `payload.change` saying which (`created | updated | submitted |
    * approved | rejected | paused | resumed | suspended | reinstated |
    * completed | cancelled | paid`). Subject `ad_campaign`; payload
-   * `{ campaignId, businessId, kind, change }` — ids only, never a bid.
+   * `{ campaignId, owner: { type, id }, kind, subjectType, subjectId, change }`
+   * — ids only, never a bid.
+   *
+   * P87a widened it twice. `owner` replaced `businessId` because an Event Boost
+   * may be an organizer's. And the **promoted subject** is now on the envelope
+   * because `SRCH-4`'s `featured` term reads "somebody paid for this to rank
+   * higher": the search indexer re-reads the event when a boost goes live and
+   * again when its window closes, and it cannot ask which event a campaign
+   * promotes without reading `ad_campaigns`, which is the module rule.
    */
   'ad_campaign.updated',
   /*

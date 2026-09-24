@@ -128,11 +128,13 @@ export function openInventory(
 
 export class FakeFlags {
   on = true;
+  /** Keys that are off whatever `on` says — P87a asks two flags, not one. */
+  readonly off = new Set<string>();
   readonly asked: string[] = [];
 
   async isOn(key: string): Promise<boolean> {
     this.asked.push(key);
-    return this.on;
+    return this.on && !this.off.has(key);
   }
 }
 

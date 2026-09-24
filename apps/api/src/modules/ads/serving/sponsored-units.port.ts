@@ -23,7 +23,14 @@
  * in the advertiser's favour.
  */
 
-import type { AdCta, AdPlacement, AdRequestFacts, AdSubject, FlagContext } from '@jeiger/contracts';
+import type {
+  AdCampaignOwner,
+  AdCta,
+  AdPlacement,
+  AdRequestFacts,
+  AdSubject,
+  FlagContext,
+} from '@jeiger/contracts';
 
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
 
@@ -51,7 +58,12 @@ export interface ServedAdUnit {
   readonly impressionId: string;
   readonly placement: AdPlacement;
   readonly campaignId: string;
-  readonly businessId: string;
+  /**
+   * Who paid for it. P87a: a page that wants a business id asks for
+   * `owner.type === 'business'` — an organizer's Event Boost has none, and a
+   * surface that assumed one would have drawn somebody else's shop.
+   */
+  readonly owner: AdCampaignOwner;
   readonly subject: AdSubject;
   readonly headline: string;
   readonly body: string | null;

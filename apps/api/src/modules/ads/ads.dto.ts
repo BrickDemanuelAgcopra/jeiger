@@ -131,6 +131,15 @@ export class AdPromotionTargetingDto {
   @IsUUID('all', { each: true })
   locationIds?: string[];
 
+  /* P87a: feature map §11 asks for the Event Boost with "geo & interest"
+     targeting, and `targetingMatches` has carried the dimension since P79. */
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  interests?: string[];
+
   @ApiPropertyOptional({ enum: FLAG_PLATFORMS, isArray: true })
   @IsOptional()
   @IsArray()
@@ -276,6 +285,36 @@ export class AdPromotionPurchaseDto {
   @ValidateNested()
   @Type(() => AdSubjectDto)
   subject!: AdSubjectDto;
+
+  @ApiProperty({ type: AdCreativeDto })
+  @ValidateNested()
+  @Type(() => AdCreativeDto)
+  creative!: AdCreativeDto;
+
+  @ApiPropertyOptional({ type: AdPromotionTargetingDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AdPromotionTargetingDto)
+  targeting?: AdPromotionTargetingDto;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'A saved card of yours; omitted, confirm with the client secret.',
+  })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
+}
+
+/** P87a: an organizer's Event Boost names an event, never a subject kind. */
+export class AdEventBoostPurchaseDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  packageId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  eventId!: string;
 
   @ApiProperty({ type: AdCreativeDto })
   @ValidateNested()

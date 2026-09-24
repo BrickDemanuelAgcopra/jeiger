@@ -47,7 +47,7 @@ function candidate(
   const { auction, targeting, ...rest } = overrides;
   return {
     campaignId: id(n),
-    businessId: id(100 + n),
+    owner: { type: 'business', id: id(100 + n) },
     kind: auction === null ? 'featured_masonry' : 'auction',
     subject: { type: 'product', id: id(200 + n) },
     placements: ['home_masonry', 'search', 'product_feed'],
@@ -187,12 +187,12 @@ describe('the auction — rank = eCPM × quality × relevance', () => {
     expect(units.map((unit) => unit.campaignId)).toEqual([id(2)]);
   });
 
-  it('never serves two units of one business in one response', async () => {
-    const same = id(150);
+  it('never serves two units of one advertiser in one response', async () => {
+    const same = { type: 'business' as const, id: id(150) };
     const { server } = harness(
       [
-        candidate(1, { businessId: same, auction: { priceMinor: 300 } }),
-        candidate(2, { businessId: same, auction: { priceMinor: 200 } }),
+        candidate(1, { owner: same, auction: { priceMinor: 300 } }),
+        candidate(2, { owner: same, auction: { priceMinor: 200 } }),
         candidate(3, { auction: { priceMinor: 100 } }),
       ],
       { slots: 2 },

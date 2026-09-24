@@ -14,6 +14,7 @@ import type {
   AdInvoiceStatus,
   AdPackageWrite,
   AdPlacement,
+  AdSubjectType,
 } from '@jeiger/contracts';
 
 import {
@@ -241,6 +242,97 @@ export class AdsStore {
       order: { createdAt: 'DESC' },
       take: 200,
     });
+  }
+
+  /**
+   * `AUTH-6` for an organizer's boosts (P87a).
+   *
+   * They name a **person**, so erasure must detach them — and they cannot be
+   * deleted: `ad_campaign_transitions` and `ad_daily_stats` reference them
+   * `ON DELETE RESTRICT`, and the transition log is append-only by trigger.
+   * So the boosts are **cancelled first and detached second**, in one
+   * transaction and in that order, which is what `ad_campaigns_owner_check`
+   * insists on: a row with no owner has been cancelled.
+   *
+   * Cancelling also takes any live boost out of serving, which is the part that
+   * matters beyond the column: nothing should keep advertising on behalf of an
+   * account that no longer exists. The money already taken stays in
+   * `transactions`, where commerce's own retention decides it.
+   */
+  async cancelAndDetachOrganizer(userId: string): Promise<{ cancelled: number; detached: number }> {
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(AdCampaignRow);
+      const cancelled = await repository
+        .createQueryBuilder()
+        .update(AdCampaignRow)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where('organizer_user_id = :userId', { userId })
+        .andWhere(`status <> 'cancelled'`)
+        .execute();
+      const detached = await repository
+        .createQueryBuilder()
+        .update(AdCampaignRow)
+        .set({ organizerUserId: null })
+        .where('organizer_user_id = :userId', { userId })
+        .execute();
+      return { cancelled: cancelled.affected ?? 0, detached: detached.affected ?? 0 };
+    });
+  }
+
+  /** P87a: one organizer's boosts, newest first. */
+  async campaignsOfOrganizer(organizerUserId: string, limit = 100): Promise<AdCampaignRow[]> {
+    return this.dataSource.getRepository(AdCampaignRow).find({
+      where: { organizerUserId },
+      order: { createdAt: 'DESC' },
+      take: limit,
+    });
+  }
+
+  /**
+   * How many boosts this organizer has in flight (P87a, `ads.organizer_boosts_max`).
+   *
+   * "In flight" is every status that is neither finished nor refused — a row
+   * waiting for its card counts, because a buyer who abandons a checkout must
+   * not be able to mint campaigns without limit. `completed`, `cancelled` and
+   * `rejected` do not.
+   */
+  async liveBoostCount(organizerUserId: string, manager?: EntityManager): Promise<number> {
+    return (manager ?? this.dataSource)
+      .getRepository(AdCampaignRow)
+      .createQueryBuilder('campaign')
+      .where('campaign.organizer_user_id = :organizerUserId', { organizerUserId })
+      .andWhere(`campaign.status IN ('awaiting_payment', 'in_review', 'active', 'paused')`)
+      .getCount();
+  }
+
+  /**
+   * Which of these subjects a live, approved promotion is running on right now
+   * (P87a). The one read behind `SPONSORED_SUBJECTS`.
+   *
+   * Deliberately the same predicate as `servingCampaigns` minus the placement
+   * and targeting filters: `featured` says "somebody paid for this to rank
+   * higher", which is true of a running promotion whoever it reaches. A paused
+   * or suspended campaign is not running, so it is not featured either.
+   */
+  async promotedSubjectIds(
+    subjectType: AdSubjectType,
+    subjectIds: readonly string[],
+    now: Date,
+  ): Promise<string[]> {
+    if (subjectIds.length === 0) return [];
+    const rows = await this.dataSource
+      .getRepository(AdCampaignRow)
+      .createQueryBuilder('campaign')
+      .select('DISTINCT campaign.subject_id', 'id')
+      .where(`campaign.kind <> 'auction'`)
+      .andWhere('campaign.subject_type = :subjectType', { subjectType })
+      .andWhere('campaign.subject_id IN (:...subjectIds)', { subjectIds: [...subjectIds] })
+      .andWhere(`campaign.status = 'active'`)
+      .andWhere(`campaign.review_status = 'approved'`)
+      .andWhere('(campaign.starts_at IS NULL OR campaign.starts_at <= :now)', { now })
+      .andWhere('(campaign.ends_at IS NULL OR campaign.ends_at > :now)', { now })
+      .getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
   }
 
   async listCampaigns(

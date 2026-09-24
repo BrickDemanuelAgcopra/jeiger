@@ -27,7 +27,7 @@ const DAY = '2026-09-19';
 function record(overrides: Partial<ImpressionRecord> = {}): ImpressionRecord {
   return {
     campaignId: CAMPAIGN,
-    businessId: BUSINESS,
+    owner: { type: 'business', id: BUSINESS },
     placement: 'search',
     subject: { type: 'product', id: PRODUCT },
     bidModel: 'cpc',

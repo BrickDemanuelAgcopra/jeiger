@@ -32,6 +32,7 @@ import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/17890007
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { CreateAds1789006000000 } from '../../src/migrations/1789006000000-CreateAds.js';
 import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
+import { OrganizerEventBoost1789007300000 } from '../../src/migrations/1789007300000-OrganizerEventBoost.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
 import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
@@ -89,6 +90,9 @@ const ADMIN = '79797979-dddd-4ddd-8ddd-797979797904';
 const VIEWER = '79797979-eeee-4eee-8eee-797979797905';
 const CAKE = '79797979-1111-4111-8111-797979797906';
 const ROSES = '79797979-2222-4222-8222-797979797907';
+// P87a: a person and the event they organize, which no business hosts.
+const ORGANIZER = '79797979-3333-4333-8333-797979797908';
+const ORGANIZED_EVENT = '79797979-4444-4444-8444-797979797909';
 
 // Noon in London on the day the ads run; the billing run is the next afternoon.
 const SERVED_AT = new Date('2026-09-18T11:00:00Z');
@@ -209,6 +213,7 @@ beforeAll(async () => {
     CreateCommerceTables1789001900000,
     AdsFeeStreams1789006010000,
     CreateAds1789006000000,
+    OrganizerEventBoost1789007300000,
   ]) {
     await new Migration().up(runner);
   }
@@ -294,6 +299,12 @@ beforeEach(async () => {
     },
     assertImage: async () => undefined,
     placeOf: async () => ({ region: 'GB', timezone: 'Europe/London' }),
+    // P87a: the event's organizer, and nobody else.
+    assertOrganizerOwned: async (userId: string, eventId: string) => {
+      if (eventId !== ORGANIZED_EVENT) throw new AdsRejectedError('not_found', 'No such event.');
+      if (userId !== ORGANIZER) throw new AdsRejectedError('subject_not_owned', 'Not yours.');
+      return { eventId, organizerUserId: ORGANIZER, timezone: 'Europe/London' };
+    },
     liveSubjects: async (list: readonly { type: string; id: string }[]) =>
       new Set(list.map((subject) => `${subject.type}:${subject.id}`)),
   };
@@ -323,6 +334,7 @@ beforeEach(async () => {
     subjects as never,
     announcer,
     config as never,
+    flags as never,
     adBilling,
   );
   invoices = new AdInvoiceService(store, announcer, adBilling);
@@ -700,5 +712,171 @@ describe('promotions (ADS-2)', () => {
     )) as Record<string, unknown>[];
     expect(refund).toEqual({ type: 'refund', amount: 4900 });
     expect(triggers.map((trigger) => trigger.templateKey)).toContain('business.ad_reviewed');
+  });
+});
+
+/*
+ * P87a · `EVT-10`. The other buyer.
+ *
+ * Against a real database, because three of the four things worth proving are
+ * database rules rather than service decisions: the two owner CHECKs, and what
+ * `AUTH-6` is allowed to leave behind. The fourth — that the money is a `boost`
+ * transaction like any other promotion — is the row.
+ */
+describe('an organizer’s Event Boost (EVT-10)', () => {
+  async function boostPackage() {
+    return store.transaction((manager) =>
+      store.savePackage(
+        manager,
+        null,
+        {
+          code: `boost-7-${randomUUID().slice(0, 8)}`,
+          kind: 'event_boost',
+          name: 'Boost for a week',
+          durationDays: 7,
+          active: true,
+          prices: [{ country: null, currency: 'GBP', amountMinor: 2500 }],
+        },
+        ADMIN,
+      ),
+    );
+  }
+
+  function buy(packageId: string, buyerId = ORGANIZER) {
+    return promotions.purchaseAsOrganizer({
+      buyerId,
+      flags: {},
+      country: 'GB',
+      request: {
+        packageId,
+        eventId: ORGANIZED_EVENT,
+        creative: { headline: 'Come along on Saturday', cta: 'view' },
+        // No `paymentMethodId`: an organizer has no saved card to reuse — the
+        // buyer confirms the intent with the client secret, the way a ticket
+        // buyer does (q649).
+      },
+    });
+  }
+
+  it('is bought by a person, paid, approved and served — with no advertiser row anywhere', async () => {
+    const packageId = await boostPackage();
+    const bought = await buy(packageId);
+    expect(bought).toMatchObject({ status: 'pending', amountMinor: 2500, currency: 'GBP' });
+
+    const [row] = (await dataSource.query(
+      `SELECT business_id, organizer_user_id, kind, subject_type FROM ad_campaigns WHERE id = $1`,
+      [bought.campaignId],
+    )) as Record<string, unknown>[];
+    expect(row).toEqual({
+      business_id: null,
+      organizer_user_id: ORGANIZER,
+      kind: 'event_boost',
+      subject_type: 'event',
+    });
+    // The postpaid half is a business's: a person acquires no `advertisers` row.
+    const advertiserRows = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM advertisers WHERE business_id = $1`,
+      [ORGANIZER],
+    )) as { n: number }[];
+    expect(advertiserRows[0]?.n).toBe(0);
+
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('in_review');
+    const approved = await campaigns.review(bought.campaignId, ADMIN, true, null, SERVED_AT);
+    expect(approved.status).toBe('active');
+
+    const [txn] = (await dataSource.query(
+      `SELECT type, stream, amount::int FROM transactions WHERE id = $1`,
+      [bought.transactionId],
+    )) as Record<string, unknown>[];
+    expect(txn).toEqual({ type: 'boost', stream: 'boost', amount: 2500 });
+
+    // And the event is now one `SPONSORED_SUBJECTS` calls promoted, which is
+    // what puts `featured` on its search document.
+    const promoted = await store.promotedSubjectIds('event', [ORGANIZED_EVENT], SERVED_AT);
+    expect(promoted).toEqual([ORGANIZED_EVENT]);
+  });
+
+  it('stops being promoted the moment it is cancelled', async () => {
+    const packageId = await boostPackage();
+    const bought = await buy(packageId);
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+    await campaigns.review(bought.campaignId, ADMIN, true, null, SERVED_AT);
+    expect(await store.promotedSubjectIds('event', [ORGANIZED_EVENT], SERVED_AT)).toEqual([
+      ORGANIZED_EVENT,
+    ]);
+
+    await campaigns.cancelOwn(ORGANIZER, bought.campaignId);
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('cancelled');
+    expect(await store.promotedSubjectIds('event', [ORGANIZED_EVENT], SERVED_AT)).toEqual([]);
+  });
+
+  it('is somebody else’s 404, both to read and to cancel', async () => {
+    const packageId = await boostPackage();
+    const bought = await buy(packageId);
+    await expect(campaigns.cancelOwn(OWNER, bought.campaignId)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    expect(await promotions.boostsOf(OWNER)).toEqual([]);
+    expect((await promotions.boostsOf(ORGANIZER)).map((row) => row.id)).toContain(
+      bought.campaignId,
+    );
+  });
+
+  it('refuses to buy a boost of an event somebody else organizes', async () => {
+    const packageId = await boostPackage();
+    await expect(buy(packageId, OWNER)).rejects.toMatchObject({ reason: 'subject_not_owned' });
+  });
+
+  /*
+   * The two CHECKs, constructed by refusing them rather than by trusting the
+   * service (P57's rule: a test about a constraint builds the state it refuses).
+   */
+  it('refuses a row with two owners, a row with none that is not cancelled, and a person’s auction', async () => {
+    const packageId = await boostPackage();
+    const bought = await buy(packageId);
+
+    await expect(
+      dataSource.query(`UPDATE ad_campaigns SET business_id = $2 WHERE id = $1`, [
+        bought.campaignId,
+        BAKERY,
+      ]),
+    ).rejects.toThrow(/ad_campaigns_owner_check/u);
+
+    await expect(
+      dataSource.query(`UPDATE ad_campaigns SET organizer_user_id = NULL WHERE id = $1`, [
+        bought.campaignId,
+      ]),
+    ).rejects.toThrow(/ad_campaigns_owner_check/u);
+
+    await expect(
+      dataSource.query(`UPDATE ad_campaigns SET subject_type = 'business' WHERE id = $1`, [
+        bought.campaignId,
+      ]),
+    ).rejects.toThrow(/ad_campaigns_organizer_check/u);
+  });
+
+  /*
+   * `AUTH-6`. The boost names a person and cannot be deleted — the transition
+   * log is append-only and references it — so erasure **cancels then detaches**,
+   * which is the one state `ad_campaigns_owner_check` lets have no owner. The
+   * order matters: detaching first would be refused by the database.
+   */
+  it('cancels and detaches an erased organizer’s boosts', async () => {
+    const packageId = await boostPackage();
+    const bought = await buy(packageId);
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+    await campaigns.review(bought.campaignId, ADMIN, true, null, SERVED_AT);
+
+    const outcome = await store.cancelAndDetachOrganizer(ORGANIZER);
+    expect(outcome).toEqual({ cancelled: 1, detached: 1 });
+
+    const [row] = (await dataSource.query(
+      `SELECT status, business_id, organizer_user_id FROM ad_campaigns WHERE id = $1`,
+      [bought.campaignId],
+    )) as Record<string, unknown>[];
+    expect(row).toEqual({ status: 'cancelled', business_id: null, organizer_user_id: null });
+    // Nothing keeps advertising for an account that no longer exists.
+    expect(await store.promotedSubjectIds('event', [ORGANIZED_EVENT], SERVED_AT)).toEqual([]);
   });
 });

@@ -264,12 +264,20 @@ export class MasonryService {
         excludeSubjectIds: organic.map((card) => card.productId),
         now: request.now,
       });
-      const products = units.filter((unit) => unit.subject.type === 'product');
+      /*
+       * A product belongs to a business, so a `featured_masonry` unit is always
+       * a business's — P87a's organizer may buy only an Event Boost. The narrow
+       * filter says so rather than asserting it: a unit whose owner is not a
+       * business is not a card this feed can draw.
+       */
+      const products = units.filter(
+        (unit) => unit.subject.type === 'product' && unit.owner.type === 'business',
+      );
       if (products.length === 0) return [];
       const cards = await this.hydrate(
         products.map((unit) => ({
           productId: unit.subject.id,
-          businessId: unit.businessId,
+          businessId: unit.owner.id,
           featured: false,
           score: 0,
         })),

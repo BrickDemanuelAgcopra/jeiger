@@ -443,7 +443,7 @@ function adsPort(subjectIds: { type: 'business' | 'product' | 'event'; id: strin
           impressionId: `imp${String(index).padStart(19, '0')}`,
           placement: 'search',
           campaignId: `campaign-${index}`,
-          businessId: `business-${index}`,
+          owner: { type: 'business' as const, id: `business-${index}` },
           subject,
           headline: 'Ad',
           body: null,

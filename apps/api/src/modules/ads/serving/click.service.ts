@@ -27,7 +27,12 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import { MILLIS_PER_MINOR, chargeMillis, classifyClick } from '@jeiger/contracts';
+import {
+  MILLIS_PER_MINOR,
+  chargeMillis,
+  classifyClick,
+  type AdCampaignOwner,
+} from '@jeiger/contracts';
 
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -91,7 +96,7 @@ export class ClickService {
     const [viewerClicks, networkClicks, member] = await Promise.all([
       redis.get(adKeys.viewerClicks(viewerKey, record.campaignId, record.day)),
       this.countNetworkClick(request.ip, now),
-      this.isMember(request.userId, record.businessId),
+      this.isAdvertiser(request.userId, record.owner),
     ]);
 
     const invalid = classifyClick(
@@ -148,11 +153,20 @@ export class ClickService {
   }
 
   /** Any role at the advertising business makes the viewer one of its own. */
-  private async isMember(userId: string | undefined, businessId: string): Promise<boolean> {
+  /**
+   * Is the clicker the advertiser? — `classifyClick`'s `self_click`.
+   *
+   * For a business that is "holds a grant at it"; for P87a's organizer it is
+   * simply "is them", which needs no RBAC read and cannot fail. Both err the
+   * same way: an unanswerable membership is treated as the advertiser's own,
+   * because an uncertain click is not a reason to bill somebody.
+   */
+  private async isAdvertiser(userId: string | undefined, owner: AdCampaignOwner): Promise<boolean> {
     if (userId === undefined) return false;
+    if (owner.type === 'organizer') return userId === owner.id;
     try {
       const grants = await this.rbac.grantsOf(userId);
-      return grants.some((grant) => grant.scopeId === businessId);
+      return grants.some((grant) => grant.scopeId === owner.id);
     } catch {
       // Unknown membership is not a reason to bill: treat as the business's own.
       return true;
@@ -175,12 +189,17 @@ export class ClickService {
       'EX',
       hours * 3600,
     );
-    await redis.set(
-      adKeys.attributionBusiness(userId, record.businessId),
-      value,
-      'EX',
-      hours * 3600,
-    );
+    // A lead is a conversation opened with a *business*, so an organizer's
+    // boost has nothing to attribute one to (P87a). The subject memo above
+    // still records the click, which is what an RSVP conversion reads.
+    if (record.owner.type === 'business') {
+      await redis.set(
+        adKeys.attributionBusiness(userId, record.owner.id),
+        value,
+        'EX',
+        hours * 3600,
+      );
+    }
   }
 }
 

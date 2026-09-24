@@ -580,7 +580,7 @@ function adsFor(productIds: string[], fail = false) {
           impressionId: `imp${String(index).padStart(19, '0')}`,
           placement: 'home_masonry',
           campaignId: `campaign-${index}`,
-          businessId: BUSINESS_A,
+          owner: { type: 'business' as const, id: BUSINESS_A },
           subject: { type: 'product', id },
           headline: 'Ad',
           body: null,
