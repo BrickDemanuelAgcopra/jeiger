@@ -95,10 +95,18 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * `TASK-\d{3}`.
    */
   'TASK-086',
+  /*
+   * P87b · Events ▸ Templates — `EVT-10`'s Pro blueprints, the last of the six
+   * §40 children P55 left to the tasks that built their features.
+   * `TASK-087` rather than `TASK-087b` for the same reason the five above are
+   * three digits: §40's node named the task before it was split into a…e, and
+   * `nav.test.ts` holds every task here to `TASK-\d{3}`.
+   */
+  'TASK-087',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-086' satisfies NavTask;
+export const THIS_TASK = 'TASK-087' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -265,7 +273,8 @@ const SECTIONS: readonly SectionSource[] = [
       'Online/Hybrid/Recurring',
       // P86c · `isPaid: true` over the one Events list, like its three siblings.
       { label: 'Paid', task: 'TASK-086' },
-      // `EVT-10`'s Pro templates, which TASK-087 builds.
+      // P87b · `EVT-10`'s Pro templates. Not an Events list under a filter
+      // like its five siblings: a blueprint has no date and its own tables.
       { label: 'Templates', task: 'TASK-087' },
       'Cost-Share Proposals',
       'Venue Bookings',

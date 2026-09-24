@@ -45,6 +45,11 @@ import {
 } from '../../modules/event/entities/event-children.entity.js';
 import { EventRow } from '../../modules/event/entities/event.entity.js';
 import {
+  EventTemplateApplicationRow,
+  EventTemplateRow,
+  EventTemplateVersionRow,
+} from '../../modules/event/entities/event-template.entity.js';
+import {
   CalendarFeedTokenRow,
   CalendarSyncItemRow,
   EventSeriesRow,
@@ -325,6 +330,10 @@ export const ENTITIES = [
   EventParticipantRow,
   EventHostRow,
   EventTypeRuleRow,
+  // P87b · `EVT-10`: the reusable blueprint and its versions.
+  EventTemplateRow,
+  EventTemplateVersionRow,
+  EventTemplateApplicationRow,
   EventSeriesRow,
   SavedEventRow,
   CalendarFeedTokenRow,

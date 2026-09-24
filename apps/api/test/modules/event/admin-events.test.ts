@@ -49,19 +49,45 @@ function row(over: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
-function build(over: { adminList?: unknown; findById?: unknown; isOn?: unknown } = {}) {
+function build(
+  over: {
+    adminList?: unknown;
+    findById?: unknown;
+    isOn?: unknown;
+    listForAdmin?: unknown;
+    templateFindById?: unknown;
+  } = {},
+) {
   const adminList = over.adminList ?? vi.fn(async () => ({ items: [row()], total: 1 }));
   const findById = over.findById ?? vi.fn(async () => row());
   const isOn = over.isOn ?? vi.fn(async () => true);
   const get = vi.fn(async (key: string) =>
     key === 'event.title_max_length' ? 120 : key === 'event.description_max_length' ? 5_000 : 5,
   );
+  // P87b · the templates half of the console. Empty unless a test says otherwise.
+  const listForAdmin = over.listForAdmin ?? vi.fn(async () => ({ rows: [], total: 0 }));
+  const templateFindById = over.templateFindById ?? vi.fn(async () => undefined);
+  const versionsOf = vi.fn(async () => []);
+  const appliedCounts = vi.fn(async () => new Map<string, number>());
+  const maxTemplates = vi.fn(async () => 50);
   const controller = new AdminEventsController(
     { adminList, findById } as never,
     { isOn } as never,
     { get } as never,
+    { listForAdmin, findById: templateFindById, versionsOf, appliedCounts } as never,
+    { maxTemplates } as never,
   );
-  return { controller, adminList, findById, isOn, get };
+  return {
+    controller,
+    adminList,
+    findById,
+    isOn,
+    get,
+    listForAdmin,
+    templateFindById,
+    appliedCounts,
+    maxTemplates,
+  };
 }
 
 describe('the events list', () => {

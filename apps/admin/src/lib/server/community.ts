@@ -34,6 +34,8 @@ import {
   AdminEventListSchema,
   AdminEventRulesSchema,
   AdminEventSchema,
+  AdminEventTemplateSchema,
+  AdminEventTemplatesSchema,
   AdminGroupListSchema,
   AdminGroupSchema,
   AdminProposalListSchema,
@@ -48,6 +50,8 @@ import {
   type AdminEventList,
   type AdminCostShareSchemeList,
   type AdminEventRules,
+  type AdminEventTemplate,
+  type AdminEventTemplates,
   type AdminGroup,
   type AdminGroupList,
   type AdminProposalList,
@@ -58,6 +62,7 @@ import {
   type EventResponsesView,
   type AttendanceStatus,
   type EventState,
+  type CreatableEventType,
   type EventType,
   type EventWaitlistStatus,
   type GroupStatus,
@@ -424,5 +429,48 @@ export async function listTicketOrders(
       )}`,
     ),
     AdminTicketOrderListSchema,
+  );
+}
+
+/* ------------------------------------------------- P87b · Events ▸ Templates */
+
+export interface EventTemplateListQuery {
+  readonly ownerUserId?: string | undefined;
+  readonly producesType?: CreatableEventType | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+/**
+ * `EVT-10`'s blueprints, and whether templates are available at all.
+ *
+ * The response carries `availability` beside the rows because §11 row 13's
+ * Super Admin column is "Template versioning, **availability**" — and every
+ * part of the second half is edited on the console that owns it, so the API
+ * resolves it and this console explains it.
+ */
+export async function listEventTemplates(
+  query: EventTemplateListQuery = {},
+): Promise<ReadResult<AdminEventTemplates>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/events/templates${queryString({
+        ownerUserId: query.ownerUserId,
+        producesType: query.producesType,
+        limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+        offset: query.offset ?? 0,
+      })}`,
+    ),
+    AdminEventTemplatesSchema,
+  );
+}
+
+/** One blueprint with every saved body, newest first. */
+export async function readEventTemplate(
+  templateId: string,
+): Promise<ReadResult<AdminEventTemplate>> {
+  return parsed(
+    await readApi<unknown>(`/admin/events/templates/${encodeURIComponent(templateId)}`),
+    AdminEventTemplateSchema,
   );
 }

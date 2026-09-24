@@ -372,6 +372,20 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   },
   { controller: 'EventParticipantsController', handlers: ['add', 'remove'], reason: 'universal' },
   /*
+   * P87b · `EVT-10`. The same split one feature further out: `POST
+   * /me/event-templates` and `…/:id/apply` carry
+   * `@Requires('event.create.template')` — authoring a blueprint and using one
+   * are what §29 sells as "Pro templates" — while saving the next version of
+   * something you already made, and deleting it, are not sold separately, for
+   * `EventsController`'s reason above. Both are authorised by ownership, and
+   * every refusal to reach somebody else's template is a 404.
+   */
+  {
+    controller: 'MeEventTemplatesController',
+    handlers: ['save', 'remove'],
+    reason: 'universal',
+  },
+  /*
    * P46 · `CS-5`. Answering an invitation you were sent — approve, decline,
    * counter-propose — is not a tier of anything: §29 sells making events, and a
    * lapsed plan must not leave somebody unable to decline. The session must

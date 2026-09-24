@@ -1957,6 +1957,43 @@
       }
     }
   },
+  "/api/v1/admin/events/templates": {
+    "get": {
+      "operationId": "AdminEventsController_templateList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:ownerUserId?:string",
+        "query:producesType?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminEventTemplatesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/events/templates/{templateId}": {
+    "get": {
+      "operationId": "AdminEventsController_templateRead_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:templateId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminEventTemplateResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/fee-schedule": {
     "get": {
       "operationId": "AdminFeesController_list_v1",
@@ -12295,6 +12332,106 @@
       "responses": {
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/event-templates": {
+    "get": {
+      "operationId": "MeEventTemplatesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventTemplatePageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "MeEventTemplatesController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateEventTemplateDto!",
+      "responses": {
+        "201": "application/json:EventTemplateResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/event-templates/{templateId}": {
+    "get": {
+      "operationId": "MeEventTemplatesController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:templateId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventTemplateResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "MeEventTemplatesController_save_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:templateId!:string"
+      ],
+      "requestBody": "application/json:SaveEventTemplateDto!",
+      "responses": {
+        "200": "application/json:EventTemplateResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "MeEventTemplatesController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:templateId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/event-templates/{templateId}/apply": {
+    "post": {
+      "operationId": "MeEventTemplatesController_apply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:templateId!:string"
+      ],
+      "requestBody": "application/json:ApplyEventTemplateDto!",
+      "responses": {
+        "201": "application/json:OrganizerEventResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
       }
     }

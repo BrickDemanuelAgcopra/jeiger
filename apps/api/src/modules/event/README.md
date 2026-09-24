@@ -26,10 +26,16 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
 | `ai/event-ai-drafter.ts`               | `EVENT_AI_DRAFTER`, the port; `ai/ai-event-drafter.ts` is P84a's binding and `UnavailableEventAiDrafter` the stub it replaced                          |
 | `ai/event-planner.service.ts`          | P84a · feature map §33's AI event planner: a venue, Theme products and a split, suggested and never written                                            |
 | `seed/event-type-rule-defaults.ts`     | Upserts `event_type_rules` from `EVENT_TYPE_RULES`                                                                                                     |
+| `templates/`                           | P87b · `EVT-10`'s Pro templates: `/me/event-templates`, the store and the service                                                                      |
 
 ## Rules this module holds
 
-- **One kind, a format and a price.** `events.type` is one of `EVENT_TYPES`; `format` and
+- **A template is not an event.** `events.type` can no longer be `template` (P87b): that value is in
+  `EVENT_TYPES` as a **capability name** — the `EVENT_TYPE_RULES` row pairing `event.create.template`
+  with the `event_templates` flag — and a blueprint has no date, no participants and no status. The
+  kinds a row may be are `CREATABLE_EVENT_TYPES`, which is also what `RSVP_EVENT_TYPES` is derived
+  from; it had admitted `template` since P48.
+- **One kind, a format and a price.** `events.type` is one of `CREATABLE_EVENT_TYPES`; `format` and
   `is_paid` are columns. Create and copy are `@Requires({ anyOf, select })` on
   `event.create.<type>`, and each kind's flag is in `EVENT_TYPE_RULES`. Format and price are
   checked in the service with the pipeline's own reason.
@@ -202,6 +208,29 @@ Both **throw** `ai_unavailable` (503) for every failure alike, because the guard
 generation and only a throw releases it; and both pass `{ consume: false }` so the engine does not
 spend a second one. `ai_event_planner` gates nothing in the pipeline and is asked in the service;
 it ships off.
+
+## Event templates (P87b · `EVT-10`)
+
+`/me/event-templates` (`templates/me-event-templates.controller.ts`) — under `/me` so no literal
+competes with `GET /events/:eventId`. A template is a **saved set of answers to the event form**:
+`event_templates` (identity plus `version`, the current one), `event_template_versions` (every saved
+body, `UNIQUE (template_id, version)`, never rewritten) and `event_template_applications` (which
+version produced which event). The body is exactly what `POST /events/:id/copy` carries, minus the
+kind (`produces_type`, a column) and the group (chosen at the apply), and carries no meeting link.
+
+- **Applying asks twice.** The route gates on `event.create.template`; the kind the blueprint
+  produces is asked service-side (`EventCapabilities.assertEventKind`) with the pipeline's own
+  reason, before anything is locked. A template is a set of saved answers, never a set of saved
+  permissions: the `create` that follows re-verifies the venue, the themes, the topics, the group
+  and the text limits against today's state.
+- **Applying produces a draft.** `events.per_month` is still spent on publish.
+- **`version` is a sequence on the parent**, bumped with an `UPDATE … RETURNING` in a CTE under the
+  row lock (P58, P50) — not a count of children.
+- **`GET`, `PUT` and `DELETE` carry no `@Requires()`**, waived `universal`, for the reason edit,
+  cancel and delete on an event do. Every refusal to reach somebody else's template is a 404.
+- **`event.max_templates`** bounds what one account keeps, counted inside the insert's transaction.
+- §40's console is `GET /admin/events/{templates,templates/:templateId}` on `AdminEventsController`,
+  declared before `GET :eventId`. ADR-107; PRD §12 q664–q667.
 
 ## Left to later prompts
 

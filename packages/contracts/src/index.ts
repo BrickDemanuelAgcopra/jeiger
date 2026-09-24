@@ -22,6 +22,9 @@ export * from './event-recurrence.js';
 export * from './event-online.js';
 export * from './event-calendar.js';
 export * from './event-wire.js';
+/* P87b · `EVT-10`: after `event-wire.js`, whose `EventHostSchema` a template's
+   content embeds. */
+export * from './event-templates.js';
 export * from './cost-share.js';
 export * from './invitation.js';
 export * from './proposals.js';

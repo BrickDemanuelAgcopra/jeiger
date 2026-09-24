@@ -496,6 +496,7 @@ describe('EventDraftDataRightsContributor', () => {
         register: (entry: { name: string }) => registered.push(entry),
       } as never,
       events as never,
+      { deleteForOwner: async () => 0, listFor: async () => ({ rows: [], total: 0 }) } as never,
       dataSource as never,
     );
     subject.onModuleInit();
@@ -522,7 +523,14 @@ describe('EventDraftDataRightsContributor', () => {
     const erase = (registered[0] as unknown as { erase: (id: string) => Promise<unknown> }).erase;
 
     expect(await erase(USER)).toEqual({
-      removed: { event_drafts: 2, event_participants: 0, event_hosts: 0, events: 0 },
+      removed: {
+        event_drafts: 2,
+        event_participants: 0,
+        event_hosts: 0,
+        // P87b · `EVT-10`. A blueprint is wholly one person's, so it goes.
+        event_templates: 0,
+        events: 0,
+      },
       retained: { events: 0 },
     });
     expect([...store.rows.keys()]).toEqual(['c']);
@@ -535,7 +543,13 @@ describe('EventDraftDataRightsContributor', () => {
     await erase(USER);
 
     expect(await erase(USER)).toEqual({
-      removed: { event_drafts: 0, event_participants: 0, event_hosts: 0, events: 0 },
+      removed: {
+        event_drafts: 0,
+        event_participants: 0,
+        event_hosts: 0,
+        event_templates: 0,
+        events: 0,
+      },
       retained: { events: 0 },
     });
   });
@@ -561,6 +575,7 @@ describe('EventDraftDataRightsContributor', () => {
           convertedEventId: null,
         },
       ],
+      eventTemplates: [],
       organizedEvents: [],
       participations: [],
     });

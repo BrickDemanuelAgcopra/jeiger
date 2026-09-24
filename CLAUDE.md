@@ -1361,6 +1361,38 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   (flag → package on sale → priced here → ownership → live → cap → row → payment): it is how this
   prompt saw the row written and then cancelled by `closeUnpaid` when Stripe was unconfigured, which
   is the "row first, so a payment can never arrive for nothing" rule actually happening.
+- **A catalogued name that is not a row, and versions nothing else keeps (`modules/event/templates`,
+  TASK-087b).** A value in a kind catalogue may be a **capability name rather than a kind**:
+  `EVENT_TYPES` carried `template` because `EVENT_TYPE_RULES` is where `event.create.template` is
+  paired with its flag, and leaving `events.type` able to hold it meant `eventTypeTakesRsvps` said
+  `true` for a blueprint — an event with a capacity, a waitlist and a door, and no start. The fix is
+  a second, narrower list (`CREATABLE_EVENT_TYPES`) feeding the re-created CHECK, the new table's
+  CHECK and the RSVP list; **narrowing a catalogue-built CHECK needs its own migration** for the
+  reason widening one does (P75), and only the plain `col IN (${list(X)})` form is watched. When a
+  feature is "save this and reuse it", **do not invent what it may hold**: `POST /events/:id/copy`
+  had already decided what carries from one event to the next, so the body is that field set, minus
+  the kind (a column, because the route resolves a key before parsing) and the group (a live event's
+  `group_id` exists; a blueprint's may not). Nulls are **dropped** on the way into `create`, whose
+  input spells absence `?:` and branches on `!== undefined`. A **version counter is enough only
+  where something else keeps the bodies** — `notification_templates` has `admin_audit`, and an
+  _organizer's_ edit writes no audit row, so this needs `ai_prompts`' immutable row per version; the
+  number is a **sequence on the parent** bumped under the lock, never a count of children, through a
+  CTE (P50). A route gating the capability to **use** blueprints is not the capability to create
+  what one produces: ask the produced kind's key **service-side, before any lock**, with the
+  pipeline's own reason — a template is a set of saved answers, never a set of saved permissions,
+  so the create it calls re-verifies the venue, the themes and the group against today. Editing and
+  deleting what you already made carry no `@Requires()` (the event module's own posture), and the
+  provenance row is written **after** the commit and allowed to fail, because a missing count is
+  cheaper than an event that did not happen. And the console for a feature whose every switch lives
+  elsewhere **resolves and explains** rather than offering a second editor. Two things only a run
+  found: **a row-value `IN (:...pairs)` cannot be bound** — TypeORM expands an array of arrays
+  into an anonymous composite and node-postgres refuses it, so "these (id, version) pairs" joins
+  against `unnest($1::uuid[], $2::int[])`, and the **full** `test:integration` is what said so
+  about a one-query optimisation added after the targeted run was green; and a **test whose own
+  `{ timeout: N }` waits exceed its `testTimeout` can only pass by being fast**, so one more module
+  in a barrel every test imports is enough to break it — when a failure looks like somebody else's,
+  stash and re-run against the committed build, and remember that one passing run is luck rather
+  than evidence.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

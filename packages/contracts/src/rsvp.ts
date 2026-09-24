@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { ATTENDANCE_ERROR_CODES } from './event-attendance.js';
 import { EVENT_WAITLIST_ERROR_CODES } from './event-waitlist.js';
 import { TICKET_ERROR_CODES } from './tickets.js';
-import { EVENT_TYPES, type EventType } from './event.js';
+import { CREATABLE_EVENT_TYPES, type EventType } from './event.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /* ------------------------------------------------------------------ statuses */
@@ -82,8 +82,12 @@ export type RsvpResponse = z.infer<typeof RsvpResponseSchema>;
  * a negotiated cost share (PDD §8): both are attended through
  * `event_participants`, and an RSVP beside that list would be a second answer to
  * "are you coming" that the cost share never sees.
+ *
+ * P87b: derived from `CREATABLE_EVENT_TYPES` rather than `EVENT_TYPES`, so
+ * `template` is not among them. It never could be an `events` row; until P87b
+ * said so in a CHECK, this function answered `true` for it.
  */
-export const RSVP_EVENT_TYPES: readonly EventType[] = EVENT_TYPES.filter(
+export const RSVP_EVENT_TYPES: readonly EventType[] = CREATABLE_EVENT_TYPES.filter(
   (type) => type !== 'date' && type !== 'meetup',
 );
 

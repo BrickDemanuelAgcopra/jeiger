@@ -390,6 +390,24 @@ attendance is "nobody has said" and nothing turns it into a no-show by itself. T
 seven new `rsvp.*` config keys, the `event_waitlist` and `qr_checkin` flags (both `gates: []`, asked
 in the service) and `waitlist.priority`. ADR-103; PRD §12 q636–q643.*
 
+*P87b · `EVT-10` ("Pro templates") added the blueprint the `template` kind had only ever named.
+`event_templates(id, owner_user_id, name, produces_type, version, created_by, created_at,
+updated_at)` with `event_template_versions(id, template_id, version, content jsonb, created_by,
+created_at)` — `UNIQUE (template_id, version)`, never rewritten — and
+`event_template_applications(id, template_id, version, event_id, applied_by, applied_at)`, one per
+event. **A template is not an event**: it has no date, no participants and no status, so
+`events_type_check` is re-created from the new `CREATABLE_EVENT_TYPES` (every `EVENT_TYPES` but
+`template`, which stays in the catalogue because `event_type_rules` is where
+`event.create.template` is paired with the `event_templates` flag), and `RSVP_EVENT_TYPES` is
+derived from the same list — it had admitted `template` since P48. The body a template holds is
+exactly what `POST /events/:id/copy` carries, minus the kind (a column) and the group (chosen at
+the apply), and carries **no meeting link**. `version` is a sequence on the parent bumped under the
+row lock, not a count of children; versions are a table rather than `notification_templates`'
+counter because an organizer's edit writes no `admin_audit` row, so nothing else would keep the
+bodies (`ai_prompts`' arrangement). Applying gates on `event.create.template` **and** asks the
+produced kind's own key service-side, and produces a **draft** — `events.per_month` is still spent
+on publish. The one rule is `event.max_templates`. ADR-107; PRD §12 q664–q667.*
+
 *P49 · `EVT-8`, `EVT-9` gave `events` its remaining §5.2 column a use and added the rest: `online_url` is joined by
 `online_password`, `online_instructions`, `online_provider`, `online_link_hidden` and the created meeting's
 `online_meeting_id`/`online_meeting_owner_id`; a repeating event is `event_series(id, organizer_user_id, rrule,
@@ -1092,6 +1110,7 @@ Slack, `ticket` to Slack only.
 | `settlement.dispute_report_reason` | `payment_dispute` | The `report_reasons` key a disputed share is filed under — P77 (q485) |
 | `settlement.sweep_cron` / `settlement.sweep_batch_size` | `*/15 * * * *` / 200 | The sweep that re-drives charge times, retries, reminders, windows and payouts — P77 |
 | `event.counter.auto_reverify_venue` | false | Re-request venue on venue counter-proposal |
+| `event.max_templates` (brand) | 50 | How many `EVT-10` blueprints one account may **keep**. It bounds nothing about applying one — whether templates work at all is `event.create.template` and the `event_templates` flag — P87b, ADR-107 (working default) |
 | `date_event.require_match` | true | Restrict Date Event invitees to matches |
 | `costshare.pct_steps` | [10..100 step 10] | Allowed custom percentages |
 | `gift.expiry_days` | 90 | Unredeemed gift policy |

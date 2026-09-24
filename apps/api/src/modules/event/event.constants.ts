@@ -31,12 +31,18 @@ export const EVENT_AUDIT_ACTIONS = {
   seriesCancel: 'event.series.cancel',
   occurrencesCreate: 'event.series.occurrences_create',
   meetingCreate: 'event.online.meeting_create',
+  // P87b · `EVT-10`. Creating, editing and deleting a blueprint are the
+  // organizer's own bookkeeping; turning one into an event other people are
+  // invited to is the act worth a record — `copy`'s posture exactly.
+  templateApply: 'event.template.apply',
 } as const;
 
 export const EVENT_ENTITY_TYPES = {
   event: 'event',
   participant: 'event_participant',
   series: 'event_series',
+  // P87b.
+  eventTemplate: 'event_template',
 } as const;
 
 /** The Redis prefix of the per-organizer daily invite counter. */

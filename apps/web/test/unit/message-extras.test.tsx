@@ -155,6 +155,11 @@ describe('MessageThread', () => {
 
     // Generous waits: each step is a transition around an awaited action, and the
     // full parallel `pnpm test` run starves jsdom enough to miss the 1 s default.
+    // The **test's own** timeout has to bound all three of them, which is what
+    // the third argument below is for: at Vitest's 5 s default this test could
+    // only ever pass by being fast, and it stopped being fast at P87b, when one
+    // more module in the `@jeiger/contracts` barrel every web test imports
+    // moved it across the line. Three 5 s waits plus a render is 20 s.
     const warning = await screen.findByTestId('review-warn', {}, { timeout: 5_000 });
     expect(warning).toHaveTextContent(/may come across as hurtful/u);
     fireEvent.click(screen.getByRole('button', { name: 'Send anyway' }));
@@ -170,7 +175,7 @@ describe('MessageThread', () => {
       timeout: 5_000,
     });
     expect(screen.getByText('You are late again')).toBeInTheDocument();
-  });
+  }, 20_000);
 
   it('shows a locked match chat’s reason and disables the composer', () => {
     render(thread({ lock: 'Sam makes the first move.' }));

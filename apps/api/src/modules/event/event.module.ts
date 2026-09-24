@@ -78,6 +78,14 @@ import {
 } from './entities/event-children.entity.js';
 import { EventDraftRow } from './entities/event-draft.entity.js';
 import { EventRow } from './entities/event.entity.js';
+import {
+  EventTemplateApplicationRow,
+  EventTemplateRow,
+  EventTemplateVersionRow,
+} from './entities/event-template.entity.js';
+import { MeEventTemplatesController } from './templates/me-event-templates.controller.js';
+import { EventTemplateService } from './templates/event-template.service.js';
+import { EventTemplateStore } from './templates/event-template.store.js';
 import { EventParticipantsController } from './event-participants.controller.js';
 import { EventEvents } from './event.events.js';
 import { EventStore } from './event.store.js';
@@ -175,6 +183,10 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
       EventCommentLikeRow,
       EventCommentReportRow,
       EventChatRow,
+      // P87b · `EVT-10`.
+      EventTemplateRow,
+      EventTemplateVersionRow,
+      EventTemplateApplicationRow,
     ]),
   ],
   controllers: [
@@ -186,6 +198,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EventFormRulesController,
     EventsController,
     EventParticipantsController,
+    // P87b · `EVT-10`. Under `/me`, so no literal competes with `GET /events/:eventId`.
+    MeEventTemplatesController,
     MeEventsController,
     // P51 · GRP-1: a group page’s events.
     GroupEventsController,
@@ -215,6 +229,9 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EventService,
     EventParticipantService,
     InviteThrottle,
+    // P87b · `EVT-10`.
+    EventTemplateStore,
+    EventTemplateService,
     // P61. `date_event.require_match`; the dating module registers its match check (P67).
     DateEventMatchRegistry,
     EventCalendarService,

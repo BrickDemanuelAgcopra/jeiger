@@ -30,15 +30,15 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  CREATABLE_EVENT_TYPES,
   EVENT_CALENDAR_LISTS,
   EVENT_FORMATS,
   EVENT_HOST_ROLES,
-  EVENT_TYPES,
   ONLINE_PASSWORD_MAX_LENGTH,
+  type CreatableEventType,
   type EventCalendarList,
   type EventFormat,
   type EventHostRole,
-  type EventType,
 } from '@jeiger/contracts';
 
 const TEXT_MAX = 500;
@@ -148,12 +148,21 @@ class EventFieldsDto {
 }
 
 export class CreateEventDto extends EventFieldsDto {
+  /**
+   * `CREATABLE_EVENT_TYPES`, not `EVENT_TYPES` (P87b): `template` is in the
+   * catalogue as a **capability name** — the `EVENT_TYPE_RULES` row pairing
+   * `event.create.template` with the `event_templates` flag — and no `events`
+   * row may be one. Without this the body reached PostgreSQL and
+   * `events_type_check` answered a 500 where a 400 belongs; before P87b
+   * narrowed that constraint it created an event with no date that
+   * `eventTypeTakesRsvps` said takes RSVPs.
+   */
   @ApiProperty({
-    enum: EVENT_TYPES,
+    enum: CREATABLE_EVENT_TYPES,
     description: 'The kind. Resolves `event.create.<type>` for the route’s `@Requires`.',
   })
-  @IsIn(EVENT_TYPES)
-  type!: EventType;
+  @IsIn(CREATABLE_EVENT_TYPES)
+  type!: CreatableEventType;
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -323,12 +332,13 @@ export class CancelEventDto {
 }
 
 export class CopyEventDto {
+  /** `CREATABLE_EVENT_TYPES` for `CreateEventDto.type`'s reason. */
   @ApiProperty({
-    enum: EVENT_TYPES,
+    enum: CREATABLE_EVENT_TYPES,
     description: 'Must equal the source’s kind; resolves `event.create.<type>` for the copier.',
   })
-  @IsIn(EVENT_TYPES)
-  type!: EventType;
+  @IsIn(CREATABLE_EVENT_TYPES)
+  type!: CreatableEventType;
 }
 
 export class AddParticipantDto {

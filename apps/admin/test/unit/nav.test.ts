@@ -163,12 +163,14 @@ describe('the §40 catalogue', () => {
     );
 
     expect(Object.fromEntries(unbuiltChildren)).toEqual({
-      // P55 · the §40 children whose *features* are somebody else's. Five of
-      // the original six shipped at P86c — Events ▸ Paid and the four RSVPs &
-      // Attendance screens, once `RSVP-2`..`RSVP-4` had an API to read — and
-      // Pro templates `EVT-10` is still TASK-087's. Each would otherwise be an
-      // empty table claiming nothing has ever happened.
-      '/events/templates': 'TASK-087',
+      /*
+       * P55's six §40 children whose *features* were somebody else's are now
+       * none: five shipped at P86c (Events ▸ Paid and the four RSVPs &
+       * Attendance screens, once `RSVP-2`..`RSVP-4` had an API to read) and
+       * `/events/templates` shipped at P87b with `EVT-10`'s blueprints. Each
+       * would otherwise have been an empty table claiming nothing has ever
+       * happened.
+       */
       // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
       '/dating/bee-experiments': 'TASK-105',
       // P84d · §23's phone system, the one AI child with no API of any kind.

@@ -17,6 +17,11 @@
  * PDD §6 step 3 needs the venue's categories ("category venue-capable?"), and
  * they are the server's — looked up from the listing, never taken from a body.
  *
+ * **The kind (P87b).** Applying an event template gates on
+ * `event.create.template` — the capability to use blueprints — so the kind the
+ * blueprint produces is asked here, for the same reason: one key per request,
+ * and a template must not be a way round the gate on what it produces.
+ *
  * The monthly quota is *not* here: `events.per_month` is the publish route's own
  * `@Requires`, so the guard consumes it and the interceptor releases it, with no
  * second copy of that bookkeeping.
@@ -30,6 +35,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   attributeFeatureKeysFor,
+  featureKeyForEventType,
+  type CreatableEventType,
   type Decision,
   type EventFormat,
   type FeatureKey,
@@ -54,6 +61,22 @@ export class EventCapabilities {
       const decision = await this.resolver.can(context, featureKey, { consume: false });
       if (!decision.allowed) throw refusal(featureKey, decision);
     }
+  }
+
+  /**
+   * Refuse unless the caller may create this **kind** of event (P87b).
+   *
+   * `POST /events` never needs this — its `@Requires({ anyOf, select })` reads
+   * the kind out of the body and the guard asks. Applying a template does:
+   * that route gates on `event.create.template`, which is "may I use
+   * blueprints" and not "may I run a fundraiser", and a template that let
+   * somebody past the gate on the kind it produces would be a way round a key
+   * §29 sells. Asked as a peek — a boolean has nothing to consume.
+   */
+  async assertEventKind(context: EntitlementContext, type: CreatableEventType): Promise<void> {
+    const featureKey = featureKeyForEventType(type);
+    const decision = await this.resolver.can(context, featureKey, { consume: false });
+    if (!decision.allowed) throw refusal(featureKey, decision);
   }
 
   /** Refuse unless the organizer may book this venue (`venue.book`, P44). */

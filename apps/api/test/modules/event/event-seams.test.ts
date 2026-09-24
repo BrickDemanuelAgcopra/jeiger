@@ -416,6 +416,7 @@ function buildErasure(store: FakeEventStore) {
     drafts as never,
     registry as never,
     events as never,
+    { deleteForOwner: async () => 0, listFor: async () => ({ rows: [], total: 0 }) } as never,
     fakeDataSource(),
   );
   contributor.onModuleInit();
@@ -449,7 +450,14 @@ describe('erasure and export (AUTH-6)', () => {
     const { contract } = buildErasure(store);
 
     expect(await contract.erase(ORGANIZER)).toEqual({
-      removed: { event_drafts: 1, event_participants: 2, event_hosts: 1, events: 1 },
+      removed: {
+        event_drafts: 1,
+        event_participants: 2,
+        event_hosts: 1,
+        // P87b · `EVT-10`.
+        event_templates: 0,
+        events: 1,
+      },
       retained: { events: 2 },
     });
     expect(store.eventRows.has('e1')).toBe(false);

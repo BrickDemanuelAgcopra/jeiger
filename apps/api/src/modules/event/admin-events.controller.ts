@@ -7,7 +7,9 @@
  * §40 lists *All*, *Meetup Events*, *Date Events*, *Community/Elite*,
  * *Online/Hybrid/Recurring*, *Paid*, *Templates*, *Cost-Share Proposals* and
  * *Venue Bookings* under Events. The last two are other modules' consoles and
- * live with them; *Paid* and *Templates* are P86's and P87's features. The rest
+ * live with them; *Paid* is P86's. *Templates* is P87b's and is a different
+ * subject — a blueprint is not an event — so it is two routes of its own below,
+ * declared before `GET :eventId`. The rest
  * are the **same list under different filters** — a kind, a pair of kinds, a
  * format, a series test — so they are one route and one query builder rather
  * than six of each. A second list route is a second place for a column to be
@@ -35,8 +37,9 @@
  *
  * ## Route order
  *
- * `GET rules` is declared **before** `GET :eventId`, or Nest matches the
- * literal as a uuid and the console's rules page 400s on a malformed param.
+ * `GET rules` and `GET templates` are declared **before** `GET :eventId`, or
+ * Nest matches the literal as a uuid and the console's page 400s on a
+ * malformed param.
  * `test/modules/event/admin-events.test.ts` asserts the order, the way P54 did
  * for `/routing`.
  */
@@ -49,6 +52,8 @@ import {
   STANDALONE_ONLY_EVENT_TYPES,
   UNINDEXED_EVENT_TYPES,
   type AdminEventRules,
+  type CreatableEventType,
+  type EventTemplateAvailability,
   type EventTypeRuleState,
   type FlagKey,
 } from '@jeiger/contracts';
@@ -63,7 +68,15 @@ import {
   toAdminEventResponse,
 } from './dto/admin-event.dto.js';
 import { AdminEventQueryDto } from './dto/admin-event.dto.js';
+import {
+  AdminEventTemplateQueryDto,
+  AdminEventTemplateResponse,
+  AdminEventTemplatesResponse,
+  EventTemplateParamDto,
+} from './dto/event-template.dto.js';
 import { EventParamDto } from './dto/event.dto.js';
+import { EventTemplateStore } from './templates/event-template.store.js';
+import { EventTemplateService } from './templates/event-template.service.js';
 import { EventRejectedError, translateEventError } from './event-errors.js';
 import { EventStore } from './event.store.js';
 import { formRules } from './form-rules.controller.js';
@@ -83,6 +96,8 @@ export class AdminEventsController {
     private readonly store: EventStore,
     private readonly flags: FlagsService,
     private readonly config: ConfigStore,
+    private readonly templates: EventTemplateStore,
+    private readonly templateRules: EventTemplateService,
   ) {}
 
   /**
@@ -132,6 +147,82 @@ export class AdminEventsController {
     };
   }
 
+  /**
+   * §40's Events ▸ Templates (P87b · `EVT-10`; feature map §11 row 13's Super
+   * Admin column, "Template versioning, availability").
+   *
+   * Declared before `GET :eventId` — see the header.
+   *
+   * **Read-only, and every part of "availability" is somebody else's to edit.**
+   * Whether templates are available at all is the `event_templates` flag
+   * (System ▸ Feature Flags) and the `event.create.template` entitlement
+   * (Subscriptions ▸ Entitlements); how many one account may keep is
+   * `event.max_templates` (Central Settings). So the response *resolves* all
+   * three and this console changes none of them (P54): a second editor is a
+   * second answer to one question.
+   */
+  @Get('templates')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: '§40’s Events ▸ Templates: every blueprint, and whether templates are available.',
+    description:
+      'Newest first. The bodies are not here — a list is not where a blueprint belongs — but ' +
+      'each row carries its current version and how many events made from it still exist. ' +
+      '`availability` is resolved from the flag, the feature key and `event.max_templates`, ' +
+      'each of which is edited on the console that owns it.',
+  })
+  @ApiOkResponse({ type: AdminEventTemplatesResponse })
+  async templateList(
+    @Query() query: AdminEventTemplateQueryDto,
+  ): Promise<AdminEventTemplatesResponse> {
+    const { rows, total } = await this.templates.listForAdmin({
+      ...(query.ownerUserId === undefined ? {} : { ownerUserId: query.ownerUserId }),
+      ...(query.producesType === undefined ? {} : { producesType: query.producesType }),
+      limit: query.limit ?? DEFAULT_LIMIT,
+      offset: query.offset ?? 0,
+    });
+    const [counts, availability] = await Promise.all([
+      this.templates.appliedCounts(rows.map((row) => row.id)),
+      this.availability(),
+    ]);
+
+    return {
+      items: rows.map((row) => toAdminTemplate(row, counts.get(row.id) ?? 0)),
+      total,
+      availability,
+    };
+  }
+
+  @Get('templates/:templateId')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'One template and every version of it — feature map §11’s “Template versioning”.',
+    description:
+      'The bodies, newest first. A version an older build wrote that no longer parses is left ' +
+      'out rather than shown half-read.',
+  })
+  @ApiOkResponse({ type: AdminEventTemplateResponse })
+  async templateRead(@Param() params: EventTemplateParamDto): Promise<AdminEventTemplateResponse> {
+    return translateEventError(async () => {
+      const row = await this.templates.findById(params.templateId);
+      if (row === undefined) {
+        throw new EventRejectedError('not_found', 'No such event template.');
+      }
+      const [versions, counts] = await Promise.all([
+        this.templates.versionsOf(row.id),
+        this.templates.appliedCounts([row.id]),
+      ]);
+      return {
+        ...toAdminTemplate(row, counts.get(row.id) ?? 0),
+        versions: versions.map((version) => ({
+          version: version.version,
+          content: version.content,
+          createdAt: version.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
   @Get()
   @RequiresPermission(READ)
   @ApiOperation({
@@ -178,4 +269,45 @@ export class AdminEventsController {
       return toAdminEventResponse(row);
     });
   }
+
+  /**
+   * "Availability", resolved and not editable here.
+   *
+   * The flag at the **global** scope with no country and no plan, for the reason
+   * `rules` above gives: a flag's targeting is per request, and what an operator
+   * needs from this screen is whether the switch is thrown at all.
+   */
+  private async availability(): Promise<EventTemplateAvailability> {
+    return {
+      featureKey: 'event.create.template',
+      flagKey: 'event_templates',
+      flagOn: await this.flags.isOn('event_templates', {}),
+      maxPerOwner: await this.templateRules.maxTemplates(),
+    };
+  }
+}
+
+/** A template row as §40 lists it. The body is not on a list. */
+function toAdminTemplate(
+  row: {
+    id: string;
+    name: string;
+    producesType: CreatableEventType;
+    version: number;
+    ownerUserId: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  appliedCount: number,
+): AdminEventTemplateResponse {
+  return {
+    id: row.id,
+    name: row.name,
+    producesType: row.producesType,
+    version: row.version,
+    ownerUserId: row.ownerUserId,
+    appliedCount,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }

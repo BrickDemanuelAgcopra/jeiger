@@ -134,6 +134,15 @@
   "COST_SHARE_SCHEMES": ["ORGANIZER_ALL", "EQUAL", "CUSTOM", "FIFTY_FIFTY", "RPS_CHALLENGE"],
   "COUPON_DURATIONS": ["once", "repeating", "forever"],
   "COUPON_KINDS": ["pct", "fixed"],
+  "CREATABLE_EVENT_TYPES": [
+    "standard",
+    "meetup",
+    "date",
+    "network",
+    "fundraising",
+    "community",
+    "elite_only"
+  ],
   "DATING_LIKE_SIGNALS": ["superswipe", "note"],
   "DETECTION_FEEDBACK_SOURCES": ["case_decision", "moderator"],
   "DETECTION_VERDICTS": ["false_positive", "true_positive"],

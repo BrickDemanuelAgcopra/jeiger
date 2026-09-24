@@ -360,6 +360,36 @@ export const EVENT_TYPES = [
 export const EventTypeSchema = z.enum(EVENT_TYPES);
 export type EventType = z.infer<typeof EventTypeSchema>;
 
+/**
+ * The kinds an `events` row may actually be — P87b · `EVT-10`, ADR-107.
+ *
+ * `template` is in `EVENT_TYPES` because it is a **capability name**:
+ * `EVENT_TYPE_RULES` is what pairs `event.create.template` with the
+ * `event_templates` flag, and `event_type_rules` is the row an administrator
+ * and an auditor read. It is not a kind of event. A template is a blueprint
+ * with no date, no participants and no status, stored in `event_templates`;
+ * what it produces is an ordinary event of one of the kinds below.
+ *
+ * Leaving `events.type` able to hold it was not harmless. `eventTypeTakesRsvps`
+ * admits every kind but `date` and `meetup`, so a `template` row would have
+ * been an event that takes RSVPs, has a capacity and can be checked into,
+ * and has no start. P87b narrows `events_type_check` to this list in a
+ * migration of its own (a CHECK is written once; every test database is fresh,
+ * so only a long-lived one would ever have shown the difference — P75's rule),
+ * and `RSVP_EVENT_TYPES` is derived from it.
+ */
+export type CreatableEventType = Exclude<EventType, 'template'>;
+export const CREATABLE_EVENT_TYPES = EVENT_TYPES.filter(
+  (type): type is CreatableEventType => type !== 'template',
+);
+export const CreatableEventTypeSchema = z.enum(
+  CREATABLE_EVENT_TYPES as unknown as [CreatableEventType, ...CreatableEventType[]],
+);
+
+export function isCreatableEventType(type: EventType): type is CreatableEventType {
+  return type !== 'template';
+}
+
 /** One row of `event_type_rules`: which capability and which flag a kind needs. */
 export interface EventTypeRule {
   readonly type: EventType;

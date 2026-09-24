@@ -106,14 +106,25 @@ describe('the §40 nodes P55 builds', () => {
     expect(groups?.children.every((child) => child.built)).toBe(true);
   });
 
-  it('builds Paid and leaves Templates to the task that builds the feature', () => {
-    // A screen for Templates would be an empty table reading as "nobody has
-    // ever made one" — the thing a console must not say by accident. Paid
-    // stopped being that at P86c, when `events.is_paid` had rows behind it.
+  it('builds every Events child, each under the task that built its feature', () => {
+    /*
+     * A screen with no feature behind it is an empty table reading as "nobody
+     * has ever made one" — the thing a console must not say by accident. Paid
+     * stopped being that at P86c, when `events.is_paid` had rows behind it,
+     * and Templates at P87b, when `EVT-10`'s blueprints did.
+     */
     expect(navNodeAt('/events/paid')?.task).toBe('TASK-086');
     expect(navNodeAt('/events/paid')?.built).toBe(true);
     expect(navNodeAt('/events/templates')?.task).toBe('TASK-087');
-    expect(navNodeAt('/events/templates')?.built).toBe(false);
+    expect(navNodeAt('/events/templates')?.built).toBe(true);
+    expect(navSectionOf('/events')?.children.every((child) => child.built)).toBe(true);
+  });
+
+  it('keeps Templates out of the one-list-per-filter preset table', () => {
+    // Its five siblings are the same Events list under a different filter. A
+    // blueprint has no date, no status and its own tables, so it is neither a
+    // preset nor a row `EventScreen` could draw.
+    expect(Object.keys(EVENT_SCREENS)).not.toContain('templates');
   });
 
   it('builds all five RSVPs & Attendance screens', () => {

@@ -408,6 +408,26 @@ const eventKeys = [
     description: 'How many speakers one event may name.',
   }),
   define({
+    key: 'event.max_templates',
+    schema: z.int().min(1).max(1_000),
+    /*
+     * Fifty. P87b · feature map §11 row 13 gives the Super Admin "availability"
+     * and no number, and §27 none either. A blueprint is cheap and an organizer
+     * running a weekly quiz, a monthly social and a seasonal fundraiser wants a
+     * handful, not one; fifty is far beyond anyone's working set and low enough
+     * that a script cannot fill the table.
+     *
+     * It bounds what one account *keeps*, not what it may do: nothing here
+     * decides whether templates are available at all, which is the
+     * `event.create.template` entitlement and the `event_templates` flag.
+     */
+    default: 50,
+    scope: 'brand',
+    source:
+      'Feature map §11 row 13 ("Template versioning, availability") — ADR-107 working default',
+    description: 'How many event templates one account may keep.',
+  }),
+  define({
     key: 'event.min_lead_minutes',
     schema: z.int().min(0).max(525_600),
     // Zero: an event may start as soon as it is published. Errs permissive,
