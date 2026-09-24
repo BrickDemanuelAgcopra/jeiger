@@ -181,6 +181,13 @@ describe('the admin surface', () => {
         'AdminQaController',
         'AdminVenueBookingsController',
         'AdminRsvpsController',
+        // P86a · `RSVP-2`, `RSVP-3`: §40's RSVPs & Attendance ▸ Waitlists, ▸ QR
+        // Check-ins and ▸ No-shows, all read-only on `permission.community.read`
+        // — a promotion has an organizer who decided it and a check-in has
+        // somebody standing at a door, so a console that acted for either would
+        // be a transition with no honest actor.
+        'AdminWaitlistsController',
+        'AdminAttendanceController',
         // P64 · `RPS-7`: §40's Games section. Four reads name
         // `permission.games.read`; the one write, the leaderboard rebuild,
         // names `permission.games.manage` and is an audited enqueue.

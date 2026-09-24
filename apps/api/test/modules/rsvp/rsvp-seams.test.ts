@@ -10,12 +10,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deny, type DomainEventEnvelope } from '@jeiger/contracts';
+import { configKey, deny, type DomainEventEnvelope } from '@jeiger/contracts';
 import { UnrecoverableError } from 'bullmq';
 
 import { collect } from '../../../src/modules/profile/directory/profile-attributes.service.js';
 import {
   RsvpAttendanceContributor,
+  RsvpAttendedStatContributor,
   RsvpDataRightsContributor,
   RsvpProfileStatContributor,
 } from '../../../src/modules/rsvp/contributors/rsvp-registrations.js';
@@ -124,7 +125,7 @@ describe('opening RSVPs (attendees.max, registration.forms)', () => {
           h.settings.set(
             actor(ALICE),
             EVENT,
-            { capacity: 5, maxGuests: 0, questions: [] },
+            { capacity: 5, maxGuests: 0, questions: [], waitlistEnabled: false },
             10,
             NOW,
           ),
@@ -152,7 +153,7 @@ describe('opening RSVPs (attendees.max, registration.forms)', () => {
     const edited = await h.settings.set(
       actor(ORGANIZER),
       EVENT,
-      { capacity: 12, maxGuests: 1, questions: [] },
+      { capacity: 12, maxGuests: 1, questions: [], waitlistEnabled: false },
       100,
       NOW,
     );
@@ -339,6 +340,21 @@ describe('registry contributors', () => {
       ]),
       goingCountOf: vi.fn(async () => 4),
       attendingEventIds: vi.fn(async () => [EVENT]),
+      // P86a: the two tables erasure and export must not forget.
+      waitlistEntriesOfUser: vi.fn(async () => [
+        {
+          eventId: EVENT,
+          status: 'expired',
+          guests: 0,
+          joinedAt: NOW,
+          offeredAt: NOW,
+          resolvedAt: NOW,
+        },
+      ]),
+      checkInsOfUser: vi.fn(async () => [
+        { eventId: EVENT, action: 'checked_in', method: 'qr', recordedAt: NOW },
+      ]),
+      attendedCountOf: vi.fn(async () => 2),
     };
     const dataRights = { register: vi.fn() };
     const dataSource = { transaction: async <T>(run: (m: unknown) => Promise<T>) => run({}) };
@@ -363,6 +379,26 @@ describe('registry contributors', () => {
           respondedAt: NOW.toISOString(),
         },
       ],
+      // P86a. No `position`: a place in a queue is a fact about everybody else
+      // in it, and it is not this account's to receive.
+      waitlistEntries: [
+        {
+          eventId: EVENT,
+          status: 'expired',
+          guests: 0,
+          joinedAt: NOW.toISOString(),
+          offeredAt: NOW.toISOString(),
+          resolvedAt: NOW.toISOString(),
+        },
+      ],
+      checkIns: [
+        {
+          eventId: EVENT,
+          action: 'checked_in',
+          method: 'qr',
+          recordedAt: NOW.toISOString(),
+        },
+      ],
     });
 
     const stats = { register: vi.fn() };
@@ -371,6 +407,15 @@ describe('registry contributors', () => {
     expect(stats.register).toHaveBeenCalledWith(stat);
     expect(stat.key).toBe('rsvp_count');
     expect(await stat.valueFor(ALICE)).toBe('4');
+
+    // P86a · q267: `rsvp_count` keeps its meaning and attendance is a second
+    // statistic. Neither is shown until `profile.visible_stats` names it, and
+    // `events_attended` is deliberately absent from that default.
+    const attended = new RsvpAttendedStatContributor(stats as never, store as never);
+    attended.onModuleInit();
+    expect(attended.key).toBe('events_attended');
+    expect(await attended.valueFor(ALICE)).toBe('2');
+    expect(configKey('profile.visible_stats')?.default).not.toContain('events_attended');
 
     const attendance = { register: vi.fn() };
     const attending = new RsvpAttendanceContributor(attendance as never, store as never);
@@ -446,7 +491,7 @@ describe('controllers', () => {
         entitlement: expect.objectContaining({ country: 'DE' }),
       }),
       EVENT,
-      { capacity: 20, maxGuests: 1, questions: [] },
+      { capacity: 20, maxGuests: 1, questions: [], waitlistEnabled: false },
       25,
     );
     await expect(
@@ -469,7 +514,8 @@ describe('controllers', () => {
     };
     const lists = { list: vi.fn(async () => ({})) };
     const insights = { insights: vi.fn(async () => ({})) };
-    const mine = new RsvpController(rsvps as never);
+    const attendanceService = { mintQr: vi.fn(async () => ({})) };
+    const mine = new RsvpController(rsvps as never, attendanceService as never);
     const attendees = new AttendeesController(rsvps as never, lists as never, insights as never);
     const params = { eventId: EVENT };
 
@@ -487,7 +533,12 @@ describe('controllers', () => {
     await attendees.list(principal, request, params);
     await attendees.insights(principal, request, params);
     await attendees.add(principal, request, params, { userId: ALICE });
-    expect(rsvps.add).toHaveBeenCalledWith(expect.anything(), EVENT, { userId: ALICE, guests: 0 });
+    expect(rsvps.add).toHaveBeenCalledWith(expect.anything(), EVENT, {
+      userId: ALICE,
+      guests: 0,
+      // P86a · q262: absent from the body is the ordinary add, not an override.
+      override: false,
+    });
     await attendees.updateGuests(
       principal,
       request,

@@ -8,14 +8,22 @@
  * | `ProfileStatRegistry` | profile | `rsvp_count`, the number P16 left to P48 |
  * | `EventAttendanceRegistry` | event | which events an account said Yes or Maybe to, for the calendar |
  * | `GroupSignalRegistry` | group | P50: a group's standing Yes answers, for §10's statistics |
+ * | `ProfileStatRegistry` | profile | P86a: `events_attended`, the events somebody was recorded at |
  *
- * **Erasure deletes the person's RSVPs and forgets them as an organizer** who
- * added or removed somebody or set an event's limits; the other attendees' rows
- * stay. `RsvpModule` is in `api-worker.module.ts`, which is what makes the
- * erasure registration reach the sweep.
+ * **Erasure deletes the person's RSVPs, their queue entries and their
+ * attendance history, and forgets them** as an organizer who added or removed
+ * somebody, set an event's limits, took somebody off a queue or recorded a
+ * check-in; the other attendees' rows stay. `RsvpModule` is in
+ * `api-worker.module.ts`, which is what makes the erasure registration reach the
+ * sweep — and the one interface `DataRightsRegistry` takes is what stops a
+ * module erasing one of its tables and forgetting the other two.
  *
  * **`rsvp_count` counts standing Yes answers** — events a person said Yes to and
- * was not removed from or cancelled on (q267). "Went" is P86's check-in.
+ * was not removed from or cancelled on (q267). P86a's check-in now records who
+ * went, and it is a **second** statistic (`events_attended`) rather than a new
+ * meaning for the first: quietly changing what a published number counts is
+ * worse than adding one that says what it means. Neither is displayed until
+ * `profile.visible_stats` names it.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
@@ -41,8 +49,28 @@ export interface RsvpExport {
   readonly respondedAt: string;
 }
 
+/** One queue entry, as its owner receives it (`AUTH-6`). */
+export interface WaitlistExport {
+  readonly eventId: string;
+  readonly status: string;
+  readonly guests: number;
+  readonly joinedAt: string;
+  readonly offeredAt: string | null;
+  readonly resolvedAt: string | null;
+}
+
+/** One line of the attendance history. */
+export interface CheckInExport {
+  readonly eventId: string;
+  readonly action: string;
+  readonly method: string;
+  readonly recordedAt: string;
+}
+
 export interface RsvpExportSection {
   readonly rsvps: RsvpExport[];
+  readonly waitlistEntries: WaitlistExport[];
+  readonly checkIns: CheckInExport[];
 }
 
 @Injectable()
@@ -69,7 +97,11 @@ export class RsvpDataRightsContributor implements OnModuleInit {
   }
 
   async exportFor(userId: string): Promise<RsvpExportSection> {
-    const rows = await this.store.ofUser(userId);
+    const [rows, queued, checkIns] = await Promise.all([
+      this.store.ofUser(userId),
+      this.store.waitlistEntriesOfUser(userId),
+      this.store.checkInsOfUser(userId),
+    ]);
     return {
       rsvps: rows.map((row) => ({
         eventId: row.eventId,
@@ -78,7 +110,49 @@ export class RsvpDataRightsContributor implements OnModuleInit {
         answers: row.answers,
         respondedAt: row.respondedAt.toISOString(),
       })),
+      // No `position`: a place in a queue is a fact about everybody else in it,
+      // and it is not this account's to receive.
+      waitlistEntries: queued.map((row) => ({
+        eventId: row.eventId,
+        status: row.status,
+        guests: row.guests,
+        joinedAt: row.joinedAt.toISOString(),
+        offeredAt: row.offeredAt?.toISOString() ?? null,
+        resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      })),
+      checkIns: checkIns.map((row) => ({
+        eventId: row.eventId,
+        action: row.action,
+        method: row.method,
+        recordedAt: row.recordedAt.toISOString(),
+      })),
     };
+  }
+}
+
+/**
+ * P86a · `RSVP-3`. Events this account was **recorded at**, beside P48's
+ * `rsvp_count`.
+ *
+ * Absent from `profile.visible_stats`' default, so nothing changes on any
+ * profile until an administrator adds it — the registry decides what exists and
+ * the config row decides what is shown.
+ */
+@Injectable()
+export class RsvpAttendedStatContributor implements OnModuleInit {
+  readonly key = 'events_attended';
+
+  constructor(
+    private readonly registry: ProfileStatRegistry,
+    private readonly store: RsvpStore,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(this);
+  }
+
+  async valueFor(userId: string): Promise<string | null> {
+    return String(await this.store.attendedCountOf(userId));
   }
 }
 

@@ -46,6 +46,8 @@
  * | `trust.action`                 | `docs/IMPLEMENTATION_PLAN.md` P25 ("each emits `trust.action`"); feature map §31 |
  * | `venue.booking.updated`        | `docs/IMPLEMENTATION_PLAN.md` P44 ("Emit `venue.booking.updated`"); PDD §8.5 |
  * | `rsvp.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P48 |
+ * | `rsvp.waitlist_updated`        | PDD §14; PRD `RSVP-2` (feature map §14 "auto-promotion", "claim window"); P86a |
+ * | `rsvp.attendance_recorded`     | PDD §14; PRD `RSVP-3` (feature map §14 "manual check-in", "statuses"); P86a |
  * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
  * | `service_lead.updated`         | PDD §14; PRD `SVC-1` (feature map §21 "update lead status"); P80 |
  * | `service_appointment.updated`  | PDD §14; PRD `SVC-1` (feature map §21 "appointment scheduling"); P80 |
@@ -406,6 +408,21 @@ export const DOMAIN_EVENT_NAMES = [
    * `{ partyId, businessId, userId, status, change, source, partySize }`.
    */
   'waitlist.updated',
+  /*
+   * P86a · `RSVP-2`. An event waitlist entry changed (`change`: `joined |
+   * offered | claimed | expired | cancelled | removed | reordered`). Subject
+   * `event_waitlist_entry`; payload `{ entryId, eventId, userId, status,
+   * change, guests }` — never a position, which is a fact about everybody
+   * else in the queue and not about this entry.
+   */
+  'rsvp.waitlist_updated',
+  /*
+   * P86a · `RSVP-3`. Somebody was checked in, marked a no-show, or had either
+   * undone. Subject `rsvp`; payload `{ rsvpId, eventId, userId, attendance,
+   * method }`. `attendance` is null when a mistake was cleared, which is the
+   * `rsvp.updated` shape: one name, and the payload says where it now stands.
+   */
+  'rsvp.attendance_recorded',
   'subscription.changed',
   'flag.updated',
 ] as const;

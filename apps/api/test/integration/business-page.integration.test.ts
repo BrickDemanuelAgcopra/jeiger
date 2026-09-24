@@ -52,8 +52,26 @@ const OWNER = 'aaaaaaaa-0000-4000-8000-0000000000a1';
 const COUNTRY = 'cccccccc-0000-4000-8000-0000000000c1';
 const BUSINESS = 'bbbbbbbb-0000-4000-8000-0000000000b1';
 
-const NOON = new Date('2026-09-22T12:00:00.000Z');
 const HOUR = 3_600_000;
+
+/**
+ * Noon, **two days from the run**.
+ *
+ * It was a literal `2026-09-22T12:00:00.000Z` until P86a, which is the day P82b
+ * wrote this file plus two — and every case below either passes it to `settle`
+ * as an explicit clock, or relies on `NOON + HOUR` still being in the future
+ * when `create` reads the real one. The literal stopped being in the future on
+ * 2026-09-22T13:00Z and case 1b began failing the next day, in a file nothing in
+ * this repository had touched: "a title-only post is accepted" became "a post an
+ * hour after a past noon is still `scheduled`", which it is not.
+ *
+ * Relative, the assumption the comment in case 8 already states out loud — "and
+ * `NOON` is two days from now" — is true on every run rather than for two days
+ * after somebody wrote it (PRD §12 q644).
+ */
+const NOON = new Date(
+  new Date(Date.now() + 2 * 24 * HOUR).toISOString().slice(0, 10) + 'T12:00:00.000Z',
+);
 
 /** `business.post_*` as the catalogue ships them. */
 const CONFIG = {

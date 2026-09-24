@@ -1,28 +1,44 @@
 # `rsvp` module
 
-**PRD areas:** `RSVP-1` · **Opened by:** P04 · TASK-004 · **Basics built by:** P48 · TASK-048
-· **Source of truth:** PDD §4, §5.1 `rsvps`; feature map §14 rows 1 and 3 · **Decision record:** ADR-056
+**PRD areas:** `RSVP-1`, `RSVP-2`, `RSVP-3` · **Opened by:** P04 · TASK-004 · **Basics built by:**
+P48 · TASK-048 · **Waitlist and check-in:** P86a · TASK-086a
+· **Source of truth:** PDD §4, §5.1 `rsvps`; feature map §14 rows 1–4 · **Decision records:**
+ADR-056, ADR-103
 
 RSVPs: Yes / Maybe / cancel, plus-ones, capacity, the RSVP window and deadline, RSVP questions and
 basic registration forms, organizer add / remove / guest counts, the attendee list with
 entitlement-based detail, attendee insights, and the confirmation, reminder, update and cancellation
-notices. Waitlists, tickets and check-in are P86's (`RSVP-2`–`RSVP-4`); dues and fundraising P103's
-(`RSVP-5`); the Pro form builder P100's.
+notices — and, from P86a, the **waitlist** (joining a full event, auto-promotion, the claim window,
+the organizer's reorder and override past capacity) and **check-in** (the attendee's QR, the scanner
+window, manual and bulk marking, the attendance history and its retention).
+
+Paid tickets and the organizer Money page are TASK-086b's (`RSVP-4`); every surface — the web ticket
+wallet, the organizer's scanner, the dashboard and §40's consoles — is TASK-086c's. Dues and
+fundraising are P103's (`RSVP-5`); the Pro form builder P100's.
 
 ## Layout
 
-| Folder / file                            | What it owns                                                                                 |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `rsvp.controller.ts`                     | `RsvpSettingsController`, `RsvpController`, `AttendeesController` — every route, table below |
-| `settings/rsvp-settings.service.ts`      | Opening RSVPs: capacity under `attendees.max`, the window, guests, questions, the form gate  |
-| `responding/rsvp.service.ts`             | Yes, Maybe, cancel; organizer add, guests, remove; capacity under the advisory lock          |
-| `attendees/attendee-list.service.ts`     | The viewer's detail (`organizer` / `full` / `limited`) and the list                          |
-| `attendees/attendee-insights.service.ts` | First-timers, shared interests, age bands and genders under `rsvp.insights_min_cohort`       |
-| `reminders/`                             | `RsvpReminders` (schedule, re-check, send) and the `reminder` queue's processor (api-worker) |
-| `notifications/`                         | `RsvpNotifier` (four templates) and the `event.updated` / `event.cancelled` consumer         |
-| `contributors/rsvp-registrations.ts`     | `DataRightsRegistry`, `ProfileStatRegistry` (`rsvp_count`), `EventAttendanceRegistry`        |
-| `rsvp.store.ts`                          | Every read and write of `rsvps` and `event_rsvp_settings`, and `lockEvent`                   |
-| `rsvp.events.ts`                         | `rsvp.updated`                                                                               |
+| Folder / file                            | What it owns                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `rsvp.controller.ts`                     | `RsvpSettingsController`, `RsvpController` (incl. the QR mint), `AttendeesController`                         |
+| `waitlist.controller.ts`                 | `EventWaitlistController`, `EventCheckInsController`, `EventAttendanceController`, `MeAttendanceController`   |
+| `settings/rsvp-settings.service.ts`      | Opening RSVPs: capacity under `attendees.max`, the window, guests, questions, the form gate, the queue toggle |
+| `responding/rsvp.service.ts`             | Yes, Maybe, cancel; organizer add, guests, remove; capacity and the promotion pass under the advisory lock    |
+| `waitlist/waitlist.service.ts`           | Join, leave, the organizer's line, offer, reorder, remove — and the claim-expiry handler                      |
+| `waitlist/waitlist-promotion.service.ts` | The **one** pass: settle lapsed offers, offer freed places, publish after commit                              |
+| `waitlist/waitlist-timers.service.ts`    | The `rsvp` queue's job names and the claim-window job                                                         |
+| `attendance/attendance.service.ts`       | The attendee's QR, the scanner window, manual and bulk marking, the door list, the history                    |
+| `attendance/attendee-token.ts`           | ADR-054's bearer credential: 256 bits, base64url, only the SHA-256 kept                                       |
+| `attendees/attendee-list.service.ts`     | The viewer's detail (`organizer` / `full` / `limited`) and the list                                           |
+| `attendees/attendee-insights.service.ts` | First-timers, shared interests, age bands and genders under `rsvp.insights_min_cohort`                        |
+| `reminders/`                             | `RsvpReminders` (schedule, re-check, send) and the `reminder` queue's processor (api-worker)                  |
+| `rsvp.processor.ts`                      | The `rsvp` queue (api-worker): the claim expiry and the attendance retention sweep                            |
+| `notifications/`                         | `RsvpNotifier` (six templates) and the `event.updated` / `event.cancelled` consumer                           |
+| `contributors/rsvp-registrations.ts`     | `DataRightsRegistry`, `ProfileStatRegistry` (`rsvp_count`, `events_attended`), `EventAttendanceRegistry`      |
+| `admin-rsvps.controller.ts`              | §40's RSVPs & Attendance ▸ RSVPs (P55)                                                                        |
+| `admin-waitlists.controller.ts`          | §40's ▸ Waitlists, and ▸ QR Check-ins / ▸ No-shows as one route with `?status=`                               |
+| `rsvp.store.ts`                          | Every read and write of the four tables, and `lockEvent`                                                      |
+| `rsvp.events.ts`                         | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`                                           |
 
 ## Routes
 
@@ -31,46 +47,93 @@ notices. Waitlists, tickets and check-in are P86's (`RSVP-2`–`RSVP-4`); dues a
 | `GET /events/:eventId/rsvp-settings`                          | `@Public()`; the event's visibility                                                   |
 | `PUT /events/:eventId/rsvp-settings`                          | `@Requires('attendees.max')`, editors; `registration.forms` in the service for a form |
 | `GET` / `PUT` / `DELETE /events/:eventId/rsvp`                | the event's visibility; waived `universal`                                            |
+| `POST /events/:eventId/rsvp/qr`                               | your own RSVP; `qr_checkin` asked in the service; waived `universal`                  |
 | `GET /events/:eventId/attendees`, `…/attendees/insights`      | role, then `attendee_list.full` as a peek                                             |
-| `POST /events/:eventId/attendees`, `PATCH`/`DELETE …/:userId` | editors (404 otherwise); waived `universal`                                           |
+| `POST /events/:eventId/attendees`, `PATCH`/`DELETE …/:userId` | editors (404 otherwise); waived `universal`; `override` adds past capacity            |
+| `GET` / `POST` / `DELETE /events/:eventId/waitlist`           | the event's visibility; `event_waitlist` asked at the join; waived `universal`        |
+| `GET /events/:eventId/waitlist/line`                          | editors (404 otherwise); declared **before** the `:entryId` routes (P54)              |
+| `POST …/waitlist/:entryId/offer`, `PATCH`/`DELETE …/:entryId` | editors (404 otherwise); audited; waived `universal`                                  |
+| `POST /events/:eventId/check-ins`                             | editors **and hosts**; `qr_checkin` in the service; inside the window                 |
+| `GET` / `POST /events/:eventId/attendance`                    | editors and hosts; the window applies to the write                                    |
+| `GET /me/attendance`                                          | your own history; waived `universal`                                                  |
+| `GET /admin/waitlists`, `GET /admin/attendance`               | `@AdminOnly()` + `permission.community.read`; read-only                               |
 
 ## Rules this module holds
 
 - **An event takes RSVPs only once an editor opens them**, and only for `RSVP_EVENT_TYPES` (not
   `date`, not `meetup`). `attendees.max` is organizer-audience with no default organizer plan, so
   nothing takes RSVPs until one is granted (PRD §12 q260).
-- **Capacity is `SUM(1 + guests)` over Yes rows**, read under `lockEvent`
-  (`pg_advisory_xact_lock(hashtextextended(event_id, 0))`) in every write that can move it. Maybe
-  takes no place. An event with no capacity of its own is bounded by `rsvp.max_capacity`.
+- **Capacity is a sum across two tables**, read under `lockEvent`
+  (`pg_advisory_xact_lock(hashtextextended(event_id, 0))`) in every write that can move it: every Yes
+  and its guests, **plus the party of every live waitlist offer**. Maybe takes no place. An event with
+  no capacity of its own is bounded by `rsvp.max_capacity`.
 - **The deadline stops a Yes, a Maybe and a change between them — not a cancellation.** Nothing
-  changes once the event has started. An organizer ignores the window but not capacity or guests.
+  changes once the event has started. An organizer ignores the window but not the guest limits, and
+  capacity only with an explicit, audited override.
 - **`removed` is terminal for the attendee**; only an organizer adds them back.
 - **Answers are the organizer's.** They appear at `organizer` detail only, never in `rsvp.updated`,
   an audit row or a log line; they are exported to their author.
 - **Insights come from public profile answers only** (`PROFILE_ATTRIBUTES`) and every figure is
   withheld below `rsvp.insights_min_cohort`; the viewer is left out of the room.
-- **Every rule is a config row** (`rsvp.*`) or a feature key (`attendees.max`,
-  `attendee_list.full`, `registration.forms`). No plan or region is named in code.
+- **Every rule is a config row** (`rsvp.*`), a flag (`event_waitlist`, `qr_checkin`) or a feature key
+  (`attendees.max`, `attendee_list.full`, `registration.forms`, `waitlist.priority`). No plan or
+  region is named in code.
 - **A reminder job carries the start it was scheduled for** and does nothing if the event moved or
   was cancelled; its audience is read when it runs.
+
+### What P86a added (`RSVP-2`, `RSVP-3`; ADR-103)
+
+- **A waitlist entry is not an RSVP, and attendance is not a status.** The queue is its own table and
+  attendance is a column, so `RSVP_STATUSES` did not grow (PRD §12 q636). `null` attendance is
+  "nobody has said", and **nothing turns it into a no-show by itself** (q643).
+- **An offer holds the place it is for**, and the hold **expires by being read** —
+  `claim_expires_at` against the caller's own `now` — so the delayed job is bookkeeping rather than
+  the guarantee (q641). Claiming needs no special case: `assertCapacity` already leaves the caller's
+  own rows out, so somebody holding an offer finds exactly the room it represents.
+- **One promotion pass**, called inside the lock by every write that can move the headcount, which
+  **returns** what happened so the timers and the messages run after commit (the P60 rule). A Yes
+  runs it first, so on an event with one place free **the queue beats a walk-up**.
+- **The order is the pure `eventWaitlistLine`** — an organizer's override, then the join instant moved
+  earlier by `rsvp.waitlist_priority_bonus_minutes` for a `waitlist.priority` holder, then the id. That
+  bonus ships at `0`, so out of the box the queue is first come, first served (q638). The entitlement
+  is resolved at the join and on the person's own read, never in a fan-out under a lock.
+- **One switch, not two**: the `event_waitlist` flag and the organizer's `waitlist_enabled`. Both
+  flags have an empty `gates` list, so the services ask them (the P82b rule), and each is asked at the
+  act that _begins_ something — switching a feature off stops new arrivals rather than stranding the
+  people already there.
+- **The attendee's QR is ADR-054's bearer credential**, replaced on every ask and looked up **scoped
+  to its event** (q639). The scanner window is a pure contracts function, measured from the event's
+  **end** (q637).
+- **`event_check_ins` is append-only by the absence of a code path**: an insert, reads, exactly two
+  deletes (the retention sweep and erasure) and one update that touches `recorded_by` alone.
+  `rsvp-migration.test.ts` greps the module for a third.
+- **`rsvp_count` keeps its meaning** and `events_attended` is a second contributor beside it (q267).
+  Neither is displayed until `profile.visible_stats` names it, and its default does not name
+  `events_attended`.
 
 ## What it depends on
 
 Injected ports and registries only: `EVENT_RSVPS`, `EventAttendanceRegistry` (event);
 `PROFILE_NAMES`, `PROFILE_ATTRIBUTES`, `ProfileStatRegistry` (profile); `EntitlementResolver`,
-`ConfigStore`, `AuditService`, `NotificationsService`, `QueueService`, `EventBusPublisher`,
-`DataRightsRegistry`. It exports nothing, and nothing reads its tables.
+`FlagsService`, `ConfigStore`, `AuditService`, `NotificationsService`, `QueueService`,
+`EventBusPublisher`, `DataRightsRegistry`. It exports nothing, and nothing reads its tables.
 
 ## Composition roots
 
 `app.module.ts` (`RsvpModule.forRoot({ processors: false })`) for the routes and the consumer;
-`api-worker.module.ts` (`processors: true`) for the `reminder` processor and the erasure
-contributor. The `reminder` queue's worker **fails a job name it does not know** — the RPS
-countdown reminders need their own handler or queue.
+`api-worker.module.ts` (`processors: true`) for the two processors, the retention schedule and the
+erasure contributor.
+
+Two queues. `reminder` carries the RSVP reminder; `rsvp` (P86a) carries the waitlist's claim windows
+and the attendance retention sweep — its own queue because a lapsing claim window **moves state**,
+which is why `costshare` and `dating-match` have theirs, and `api-worker` claims it in `values.yaml`.
+Both workers **fail a job name they do not know** — the RPS countdown reminders need their own
+handler or queue.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Other modules reach this one through `rsvp.updated` or a registry it contributes to. They never
-  import this module's store and never read its tables.
+- Other modules reach this one through `rsvp.updated`, `rsvp.waitlist_updated`,
+  `rsvp.attendance_recorded` or a registry it contributes to. They never import this module's store
+  and never read its tables.
 - Every mutating endpoint carries `@Requires('<feature.key>')` or a documented waiver in
   `test/requires-sweep.e2e.test.ts`, and emits a domain event.

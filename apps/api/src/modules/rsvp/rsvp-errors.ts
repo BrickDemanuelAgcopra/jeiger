@@ -9,7 +9,15 @@
  *   or a capacity above the plan's `attendees.max`), in `RequiresGuard`'s shape.
  * - **409** everything a retry of the same body cannot fix: RSVPs not open, not
  *   yet open, closed, a kind that takes none, full, capacity below the
- *   headcount, a status move nobody may make.
+ *   headcount, a status move nobody may make — and P86a's queue and check-in
+ *   refusals, for the same reason: a waitlist that is switched off, an event
+ *   that is not full yet, a queue that is, an offer that has lapsed and a
+ *   scanner outside its window are all states, not malformed requests.
+ *
+ * **The switch is exhaustive over one union** (`RSVP_ERROR_CODES`, which is the
+ * three modules' codes joined). A new code that nobody gave a status to fails
+ * the typecheck here rather than falling out of the bottom as an unhandled
+ * throw.
  */
 
 import {
@@ -59,7 +67,22 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'event_not_rsvpable':
       case 'capacity_reached':
       case 'capacity_below_headcount':
-      case 'illegal_transition': {
+      case 'illegal_transition':
+      // P86a · `RSVP-2`.
+      case 'waitlist_unavailable':
+      case 'waitlist_closed':
+      case 'waitlist_not_full':
+      case 'waitlist_full':
+      case 'waitlist_already_joined':
+      case 'waitlist_already_rsvped':
+      case 'waitlist_offer_expired':
+      case 'waitlist_no_offer':
+      // P86a · `RSVP-3`.
+      case 'checkin_unavailable':
+      case 'checkin_not_open':
+      case 'checkin_closed':
+      case 'checkin_unknown_token':
+      case 'checkin_not_attending': {
         throw new ConflictException(body);
       }
     }

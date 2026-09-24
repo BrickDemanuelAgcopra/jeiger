@@ -26,6 +26,14 @@
  * Checked under the event's advisory lock, so a Yes landing at the same moment
  * is either counted or refused, never lost. Removing people is the organizer's
  * explicit act (`DELETE …/attendees/:userId`), not a side effect of a setting.
+ *
+ * ## The waitlist is a toggle here, and raising capacity promotes (P86a)
+ *
+ * `waitlistEnabled` is the organizer's half of `RSVP-2`'s switch; the
+ * platform's is the `event_waitlist` flag, and both must be on. Raising
+ * capacity runs a promotion pass inside the same transaction, because the
+ * places it creates belong to the queue before they belong to anybody walking
+ * up — which is what a waitlist is for.
  */
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -47,6 +55,7 @@ import type { RsvpSettingsRow } from '../entities/rsvp.entity.js';
 import { RsvpRejectedError, rsvpNotFound } from '../rsvp-errors.js';
 import { RsvpStore } from '../rsvp.store.js';
 import { configContextOf, type RsvpActor } from '../rsvp.types.js';
+import { WaitlistPromotion } from '../waitlist/waitlist-promotion.service.js';
 
 export const RSVP_AUDIT_ACTIONS = {
   settingsSet: 'rsvp.settings.set',
@@ -64,6 +73,7 @@ export class RsvpSettingsService {
     private readonly config: ConfigStore,
     private readonly resolver: EntitlementResolver,
     private readonly audit: AuditService,
+    private readonly promotion: WaitlistPromotion,
   ) {}
 
   /** The settings, for anybody who may see the event. A 404 when RSVPs were never opened. */
@@ -74,7 +84,12 @@ export class RsvpSettingsService {
     if (row === undefined) {
       throw new RsvpRejectedError('not_found', 'This event has not opened RSVPs.');
     }
-    return toSettingsView(row, await this.store.headcount(eventId));
+    return toSettingsView(row, await this.store.headcount(eventId), await this.queueSize(eventId));
+  }
+
+  private async queueSize(eventId: string): Promise<number> {
+    const counts = await this.store.waitlistCounts(eventId);
+    return counts.waiting + counts.offered;
   }
 
   /**
@@ -173,7 +188,9 @@ export class RsvpSettingsService {
 
     const saved = await this.dataSource.transaction(async (manager) => {
       await this.store.lockEvent(eventId, manager);
-      const headcount = await this.store.headcount(eventId, manager);
+      // The request's own instant: a live waitlist offer holds a place, and
+      // whether it is still live is decided against `now`.
+      const headcount = await this.store.headcount(eventId, manager, undefined, now);
       if (write.capacity !== null && write.capacity < headcount) {
         throw new RsvpRejectedError(
           'capacity_below_headcount',
@@ -189,6 +206,7 @@ export class RsvpSettingsService {
           closesAt,
           maxGuests: write.maxGuests,
           questions: write.questions,
+          waitlistEnabled: write.waitlistEnabled,
           updatedBy: actor.userId,
         },
         manager,
@@ -204,14 +222,26 @@ export class RsvpSettingsService {
         },
         manager,
       );
-      return { row, headcount };
+      // After the save, so a capacity that has just been raised — or a queue
+      // that has just been switched on — is the one the pass reads.
+      const promotion = await this.promotion.run(facts, row, manager, now, actor);
+      return { row, headcount, promotion };
     });
 
-    return toSettingsView(saved.row, saved.headcount);
+    await this.promotion.publish(facts, saved.promotion, actor.userId);
+    return toSettingsView(
+      saved.row,
+      await this.store.headcount(eventId),
+      await this.queueSize(eventId),
+    );
   }
 }
 
-export function toSettingsView(row: RsvpSettingsRow, headcount: number): RsvpSettingsView {
+export function toSettingsView(
+  row: RsvpSettingsRow,
+  headcount: number,
+  waitlistCount = 0,
+): RsvpSettingsView {
   return {
     eventId: row.eventId,
     capacity: row.capacity,
@@ -221,6 +251,8 @@ export function toSettingsView(row: RsvpSettingsRow, headcount: number): RsvpSet
     questions: row.questions,
     headcount,
     placesLeft: row.capacity === null ? null : Math.max(0, row.capacity - headcount),
+    waitlistEnabled: row.waitlistEnabled,
+    waitlistCount,
   };
 }
 
@@ -232,6 +264,7 @@ function auditShape(row: RsvpSettingsRow): Record<string, unknown> {
     closesAt: row.closesAt.toISOString(),
     maxGuests: row.maxGuests,
     questionCount: row.questions.length,
+    waitlistEnabled: row.waitlistEnabled,
   };
 }
 

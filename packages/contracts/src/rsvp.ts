@@ -7,13 +7,21 @@
  *
  * The PDD names the table and nothing about its rules, so every rule below that
  * no document states is a PRD §12 question (q258–q267) with the working default
- * ADR-056 records. Waitlists, tickets and check-in statuses are P86's (`RSVP-2`,
- * `RSVP-3`) and are deliberately absent from `RSVP_STATUSES`: a status nothing
- * can reach is a filter every client has to render.
+ * ADR-056 records.
+ *
+ * **`RSVP_STATUSES` has not grown, and that is P86a's decision** (ADR-103, PRD
+ * §12 q636). `RSVP-2`'s waitlist is its own table (`event-waitlist.ts`) because
+ * somebody in a queue has not RSVPed, and `RSVP-3`'s attendance is its own
+ * column (`event-attendance.ts`) because "said yes" and "turned up" are
+ * different facts written by different people. `RSVP-4`'s paid tickets are
+ * P86b's. A status nothing can reach is still a filter every client has to
+ * render.
  */
 
 import { z } from 'zod';
 
+import { ATTENDANCE_ERROR_CODES } from './event-attendance.js';
+import { EVENT_WAITLIST_ERROR_CODES } from './event-waitlist.js';
 import { EVENT_TYPES, type EventType } from './event.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
@@ -151,6 +159,13 @@ export const RsvpSettingsWriteSchema = z
     closesAt: IsoDateTimeSchema.optional(),
     maxGuests: z.int().min(0),
     questions: z.array(RsvpQuestionSchema).max(100).default([]),
+    /**
+     * `RSVP-2` (P86a): whether people may queue once the event is full. The
+     * organizer's half of the switch — the platform's is the `event_waitlist`
+     * flag, and both must be on. Off on an event that has never had one, so
+     * opening RSVPs does not silently open a queue as well.
+     */
+    waitlistEnabled: z.boolean().default(false),
   })
   .strict()
   .refine(
@@ -175,10 +190,20 @@ export const RsvpSettingsViewSchema = z
     closesAt: IsoDateTimeSchema,
     maxGuests: z.int(),
     questions: z.array(RsvpQuestionSchema),
-    /** People counted against capacity now. */
+    /**
+     * People counted against capacity now: every Yes and its guests, **plus the
+     * places held by live waitlist offers** (P86a). A held place is spent as far
+     * as anybody else is concerned — that is what stops two people claiming one
+     * seat — so leaving it out of this figure would make the page promise a
+     * place the next Yes is refused.
+     */
     headcount: z.int(),
     /** `capacity - headcount`, or `null` with no capacity. */
     placesLeft: z.int().nullable(),
+    /** `RSVP-2`: whether this event takes waitlist entries when it is full. */
+    waitlistEnabled: z.boolean(),
+    /** People queueing, offers included. `0` when there is no waitlist. */
+    waitlistCount: z.int(),
   })
   .strict();
 export type RsvpSettingsView = z.infer<typeof RsvpSettingsViewSchema>;
@@ -324,7 +349,13 @@ export function aggregateCounts(
   return { rows, suppressed };
 }
 
-/** The refusal codes `modules/rsvp` answers with, for clients to switch on. */
+/**
+ * The refusal codes `modules/rsvp` answers with, for clients to switch on.
+ *
+ * One union rather than three, because one `translateRsvpError` maps them all
+ * to a status: an exhaustive switch over a single list is what stops a new code
+ * shipping with no status of its own (P86a).
+ */
 export const RSVP_ERROR_CODES = [
   'not_found',
   'invalid',
@@ -338,5 +369,7 @@ export const RSVP_ERROR_CODES = [
   'too_many_guests',
   'answer_required',
   'illegal_transition',
+  ...EVENT_WAITLIST_ERROR_CODES,
+  ...ATTENDANCE_ERROR_CODES,
 ] as const;
 export type RsvpErrorCode = (typeof RSVP_ERROR_CODES)[number];

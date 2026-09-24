@@ -64,7 +64,12 @@ import {
   RpsLeaderboardRow,
   RpsPlayerStatsRow,
 } from '../../modules/game/entities/rps-standings.entity.js';
-import { RsvpRow, RsvpSettingsRow } from '../../modules/rsvp/entities/rsvp.entity.js';
+import {
+  CheckInRow,
+  RsvpRow,
+  RsvpSettingsRow,
+  WaitlistEntryRow,
+} from '../../modules/rsvp/entities/rsvp.entity.js';
 import {
   VenueBookingRow,
   VenueThemeNoticeRow,
@@ -326,6 +331,9 @@ export const ENTITIES = [
   // P48 · `RSVP-1`.
   RsvpSettingsRow,
   RsvpRow,
+  // P86a · `RSVP-2`, `RSVP-3`: the queue and the attendance log.
+  WaitlistEntryRow,
+  CheckInRow,
   // P58 · `RPS-3`, `RPS-5`, `RPS-6`.
   RpsGameRow,
   RpsCycleRow,

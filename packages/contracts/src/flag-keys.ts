@@ -117,6 +117,33 @@ const featureMapExampleKeys = [
     source: 'Feature map §37 (named example); §14',
     // `event.ticketing` is the *paid* ticketing entitlement; QR check-in also
     // covers free RSVPs, so the two are not the same capability.
+    //
+    // P86a builds it, and the empty `gates` list is why `AttendanceService`
+    // asks `FlagsService.isOn` itself: a route carrying no `@Requires()` is a
+    // route the entitlement guard never runs, so a flag that gates no feature
+    // key has nobody to ask it (the P82b rule, the `AdServerService`
+    // precedent). Its other consumer is `business-actions.ts`'s `check_in`
+    // row, which is a *business listing* check-in and not this one.
+    gates: [],
+  }),
+  /*
+   * P86a · `RSVP-2`. Feature map §14 row 2's Super Admin column is literally
+   * "Waitlist toggle", and CLAUDE.md requires a new capability to ship behind a
+   * flag defaulting off.
+   *
+   * `gates` is empty for the reason `qr_checkin`'s is, and deliberately does
+   * **not** list `waitlist.priority`: that key is the *weighting inside* the
+   * queue, so gating it here would leave the queue running unweighted rather
+   * than switched off, which is not what "off" means. `EventWaitlistService`
+   * asks the flag directly, and there is no second `config` row saying the same
+   * thing — one switch, not two.
+   */
+  define({
+    key: 'event_waitlist',
+    description:
+      'The event waitlist: queueing on a full event, auto-promotion, the claim window and the ' +
+      'organizer’s reorder.',
+    source: 'Feature map §14 row 2 ("Waitlist toggle"); PRD RSVP-2; CLAUDE.md (Kubernetes)',
     gates: [],
   }),
   define({

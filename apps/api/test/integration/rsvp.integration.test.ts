@@ -24,10 +24,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
+import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import { RsvpNotifier } from '../../src/modules/rsvp/notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../../src/modules/rsvp/reminders/rsvp-reminders.service.js';
 import { RsvpService } from '../../src/modules/rsvp/responding/rsvp.service.js';
 import { RsvpEvents } from '../../src/modules/rsvp/rsvp.events.js';
+import { WaitlistPromotion } from '../../src/modules/rsvp/waitlist/waitlist-promotion.service.js';
+import { WaitlistTimers } from '../../src/modules/rsvp/waitlist/waitlist-timers.service.js';
 import { RsvpStore } from '../../src/modules/rsvp/rsvp.store.js';
 import {
   actor,
@@ -78,6 +81,8 @@ describe('rsvps', () => {
     try {
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateRsvpTables1789003000000().up(runner);
+      // P86a · `RSVP-2`, `RSVP-3`.
+      await new CreateEventWaitlistAndCheckIns1789007100000().up(runner);
     } finally {
       await runner.release();
     }
@@ -88,7 +93,9 @@ describe('rsvps', () => {
   });
 
   beforeEach(async () => {
-    await dataSource.query('TRUNCATE rsvps, event_rsvp_settings');
+    await dataSource.query(
+      'TRUNCATE rsvps, event_rsvp_settings, event_waitlist_entries, event_check_ins',
+    );
     store = new RsvpStore(dataSource);
   });
 
@@ -102,6 +109,7 @@ describe('rsvps', () => {
           closesAt: STARTS,
           maxGuests: 2,
           questions: [],
+          waitlistEnabled: false,
           updatedBy: ORGANIZER,
         },
         manager,
@@ -153,6 +161,13 @@ describe('rsvps', () => {
       notifier,
       new RsvpReminders(queues as never, config as never, events, storeImpl, notifier),
       new RsvpEvents({ publish: vi.fn(async () => ({})) } as never),
+      new WaitlistPromotion(
+        storeImpl,
+        config as never,
+        new WaitlistTimers(queues as never),
+        notifier,
+        new RsvpEvents({ publish: vi.fn(async () => ({})) } as never),
+      ),
     );
   }
 
@@ -280,6 +295,220 @@ describe('rsvps', () => {
     });
   });
 
+  /*
+   * ---------------------------------------------------------------------------
+   * P86a · `RSVP-2`, `RSVP-3`
+   * ---------------------------------------------------------------------------
+   */
+
+  describe('the waitlist against a real database', () => {
+    /**
+     * Open RSVPs with a queue, and put `filler + 1` people in the room.
+     *
+     * `filler` is explicit because these tests are about how many places are
+     * *free*, and a helper that quietly filled the event would make every
+     * expectation below a guess about what it did.
+     */
+    async function full(capacity: number, filler = capacity - 1): Promise<void> {
+      await dataSource.transaction((manager) =>
+        store.saveSettings(
+          {
+            eventId: EVENT,
+            capacity,
+            opensAt: new Date(NOW.getTime() - DAY),
+            closesAt: STARTS,
+            maxGuests: 2,
+            questions: [],
+            waitlistEnabled: true,
+            updatedBy: ORGANIZER,
+          },
+          manager,
+        ),
+      );
+      await seed(CAT, 'going', { guests: filler });
+    }
+
+    const queue = (userId: string, overrides: Record<string, unknown> = {}) =>
+      dataSource.transaction((manager) =>
+        store.insertWaitlistEntry(
+          {
+            eventId: EVENT,
+            groupId: GROUP,
+            userId,
+            status: 'waiting',
+            guests: 0,
+            priority: false,
+            joinedAt: NOW,
+            ...overrides,
+          } as never,
+          manager,
+        ),
+      );
+
+    it('counts a live offer against capacity and a lapsed one against nothing', async () => {
+      // One place taken, one free — and the offer takes the free one.
+      await full(2, 0);
+      const entry = await queue(ANA);
+      await dataSource.transaction((manager) =>
+        store.updateWaitlistEntry(
+          entry.id,
+          {
+            status: 'offered',
+            offeredAt: NOW,
+            claimExpiresAt: new Date(NOW.getTime() + 3_600_000),
+          },
+          manager,
+        ),
+      );
+
+      // CAT holds one place, ANA's offer holds the other.
+      expect(await store.headcount(EVENT, undefined, undefined, NOW)).toBe(2);
+      // ANA claiming spends the place she is holding rather than a second one.
+      expect(await store.headcount(EVENT, undefined, ANA, NOW)).toBe(1);
+      // An hour and a second later the hold is spent, whether or not a job ran.
+      expect(
+        await store.headcount(EVENT, undefined, undefined, new Date(NOW.getTime() + 3_600_001)),
+      ).toBe(1);
+    });
+
+    it('takes exactly one live entry per person, and lets a lapsed one re-join', async () => {
+      await full(2, 0);
+      await queue(ANA);
+      expect(await sqlState(() => queue(ANA))).toBe('23505');
+
+      const [live] = await dataSource.query<{ id: string }[]>(
+        `SELECT id FROM event_waitlist_entries WHERE user_id = '${ANA}'`,
+      );
+      await dataSource.query(
+        `UPDATE event_waitlist_entries SET status = 'expired', resolved_at = now() WHERE id = '${live?.id ?? ''}'`,
+      );
+      expect(await sqlState(() => queue(ANA))).toBe('');
+    });
+
+    it('offers the freed place to the head of the queue, under the lock', async () => {
+      // The one place is taken, so cancelling it frees exactly one: the head of
+      // the queue is offered and the second stays waiting.
+      await full(1, 0);
+      const first = await queue(BEN, { joinedAt: new Date(NOW.getTime() - 60_000) });
+      await queue(ANA);
+
+      const rsvps = service(store);
+      await rsvps.cancel(CAT, EVENT, NOW);
+
+      const rows = await dataSource.query<{ id: string; status: string }[]>(
+        `SELECT id, status FROM event_waitlist_entries ORDER BY joined_at`,
+      );
+      expect(rows.map((row) => row.status)).toEqual(['offered', 'waiting']);
+      expect(rows[0]?.id).toBe(first.id);
+    });
+
+    it('never offers one place twice, however two cancellations interleave', async () => {
+      // The invariant, not the scheduler (the P57 rule): whatever order the two
+      // transactions take, the number of places held can never exceed the
+      // number that freed.
+      // Three places, all taken: the two cancellations free three between them.
+      await full(3, 1);
+      await seed(ANA, 'going');
+      await queue(BEN);
+      await queue(ORGANIZER);
+
+      const rsvps = service(new PausingStore(dataSource));
+      await Promise.all([rsvps.cancel(CAT, EVENT, NOW), rsvps.cancel(ANA, EVENT, NOW)]);
+
+      const [held] = await dataSource.query<{ offers: number }[]>(
+        `SELECT count(*)::int AS offers FROM event_waitlist_entries WHERE status = 'offered'`,
+      );
+      expect(held?.offers).toBeLessThanOrEqual(2);
+      expect(await store.headcount(EVENT, undefined, undefined, NOW)).toBeLessThanOrEqual(3);
+    });
+
+    it('holds the migration’s invariants over the queue and the history', async () => {
+      const entry = (values: string) =>
+        dataSource.query(
+          `INSERT INTO event_waitlist_entries (event_id, user_id, status, guests, resolved_at, offered_at, claim_expires_at)
+           VALUES ('${OTHER_EVENT}', ${values})`,
+        );
+      // An unknown status; a terminal row with no `resolved_at`; an `offered`
+      // row with no deadline; negative guests.
+      expect(await sqlState(() => entry(`'${ANA}', 'queued', 0, NULL, NULL, NULL`))).toBe('23514');
+      expect(await sqlState(() => entry(`'${ANA}', 'expired', 0, NULL, NULL, NULL`))).toBe('23514');
+      expect(await sqlState(() => entry(`'${ANA}', 'offered', 0, NULL, now(), NULL`))).toBe(
+        '23514',
+      );
+      expect(await sqlState(() => entry(`'${ANA}', 'waiting', -1, NULL, NULL, NULL`))).toBe(
+        '23514',
+      );
+      // A claimed row with both instants is fine: property 3 is an implication.
+      expect(await sqlState(() => entry(`'${ANA}', 'claimed', 0, now(), now(), now()`))).toBe('');
+
+      const checkIn = (values: string) =>
+        dataSource.query(
+          `INSERT INTO event_check_ins (event_id, rsvp_id, user_id, action, method)
+           VALUES ('${OTHER_EVENT}', '${EVENT}', ${values})`,
+        );
+      expect(await sqlState(() => checkIn(`'${ANA}', 'checked_in', 'qr'`))).toBe('');
+      expect(await sqlState(() => checkIn(`'${ANA}', 'arrived', 'qr'`))).toBe('23514');
+      expect(await sqlState(() => checkIn(`'${ANA}', 'checked_in', 'nfc'`))).toBe('23514');
+    });
+
+    it('holds the attendance columns together, and one code across the platform', async () => {
+      await seed(ANA, 'going');
+      const [row] = await dataSource.query<{ id: string }[]>(
+        `SELECT id FROM rsvps WHERE user_id = '${ANA}'`,
+      );
+      const id = row?.id ?? '';
+
+      // `attendance IS NULL` must mean all three columns are.
+      expect(
+        await sqlState(() =>
+          dataSource.query(`UPDATE rsvps SET attendance = 'checked_in' WHERE id = '${id}'`),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `UPDATE rsvps SET attendance = 'checked_in', attendance_at = now(), attendance_method = 'qr' WHERE id = '${id}'`,
+          ),
+        ),
+      ).toBe('');
+      expect(
+        await sqlState(() =>
+          dataSource.query(`UPDATE rsvps SET attendance = 'arrived' WHERE id = '${id}'`),
+        ),
+      ).toBe('23514');
+
+      await seed(BEN, 'going');
+      await dataSource.query(`UPDATE rsvps SET qr_token_hash = 'abc' WHERE user_id = '${ANA}'`);
+      expect(
+        await sqlState(() =>
+          dataSource.query(`UPDATE rsvps SET qr_token_hash = 'abc' WHERE user_id = '${BEN}'`),
+        ),
+      ).toBe('23505');
+    });
+
+    it('deletes only history older than the cutoff, in batches', async () => {
+      await seed(ANA, 'going');
+      const [row] = await dataSource.query<{ id: string }[]>(
+        `SELECT id FROM rsvps WHERE user_id = '${ANA}'`,
+      );
+      for (const days of [1, 40, 90]) {
+        // Sequential on purpose: three inserts whose `recorded_at` differ, and
+        // the cutoff this test is about is the only thing they are for.
+        // oxlint-disable-next-line no-await-in-loop
+        await dataSource.query(
+          `INSERT INTO event_check_ins (event_id, rsvp_id, user_id, action, method, recorded_at)
+           VALUES ('${EVENT}', '${row?.id ?? ''}', '${ANA}', 'checked_in', 'qr', now() - interval '${days} days')`,
+        );
+      }
+      const deleted = await store.deleteCheckInsBefore(new Date(Date.now() - 30 * DAY), 10);
+      expect(deleted).toBe(2);
+      const [left] = await dataSource.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM event_check_ins`,
+      );
+      expect(left?.total).toBe(1);
+    });
+  });
+
   describe('the migration', () => {
     const insert = (values: string) =>
       dataSource.query(
@@ -303,7 +532,7 @@ describe('rsvps', () => {
       expect(await sqlState(() => settings('NULL', `now() + interval '1 day'`))).toBe('');
     });
 
-    it('filled the four templates, and goes back down', async () => {
+    it('filled the four templates and P86a’s two, and goes back down', async () => {
       const rows = await dataSource.query<{ enabled: boolean }[]>(
         `SELECT enabled FROM notification_templates
           WHERE key IN ('events.rsvp_confirmed', 'events.reminder', 'events.updated', 'events.cancelled')`,
@@ -313,12 +542,22 @@ describe('rsvps', () => {
 
       const runner = dataSource.createQueryRunner();
       try {
+        // Newest first, as a rollback runs them: P86a's migration ALTERs
+        // `rsvps`, so P48's cannot drop the table until it has gone back down.
+        await new CreateEventWaitlistAndCheckIns1789007100000().down(runner);
+        const [queueGone] = await dataSource.query<{ exists: boolean }[]>(
+          `SELECT to_regclass('event_waitlist_entries') IS NOT NULL AS exists`,
+        );
+        expect(queueGone?.exists).toBe(false);
+
         await new CreateRsvpTables1789003000000().down(runner);
         const [gone] = await dataSource.query<{ exists: boolean }[]>(
           `SELECT to_regclass('rsvps') IS NOT NULL AS exists`,
         );
         expect(gone?.exists).toBe(false);
+
         await new CreateRsvpTables1789003000000().up(runner);
+        await new CreateEventWaitlistAndCheckIns1789007100000().up(runner);
       } finally {
         await runner.release();
       }

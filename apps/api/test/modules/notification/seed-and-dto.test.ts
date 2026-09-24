@@ -10,8 +10,10 @@
 
 import {
   DeepLinkTemplateSchema,
+  EVENT_DEEP_LINK_TEMPLATE,
   NOTIFICATION_TEMPLATES,
   RESTAURANT_DEEP_LINK_TEMPLATES,
+  eventPagePath,
   reservationPath,
   templateChannelPairs,
   waitlistPartyPath,
@@ -25,6 +27,7 @@ import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-c
 import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
 import { INVITATION_COPY } from '../../../src/modules/notification/seed/invitation-copy.js';
 import { RSVP_COPY } from '../../../src/modules/notification/seed/rsvp-copy.js';
+import { RSVP_WAITLIST_COPY } from '../../../src/modules/notification/seed/rsvp-waitlist-copy.js';
 import { SAVED_EVENT_COPY } from '../../../src/modules/notification/seed/saved-event-copy.js';
 import { COMMUNITY_COPY } from '../../../src/modules/notification/seed/community-copy.js';
 import { RPS_COPY } from '../../../src/modules/notification/seed/rps-copy.js';
@@ -145,6 +148,8 @@ describe('the Account copy', () => {
       ...VENUE_COPY,
       ...INVITATION_COPY,
       ...RSVP_COPY,
+      // P86a · the waitlist promotion and its expiry.
+      ...RSVP_WAITLIST_COPY,
       ...SAVED_EVENT_COPY,
       ...COMMUNITY_COPY,
       ...RPS_COPY,
@@ -725,5 +730,28 @@ describe('deep links', () => {
     expect(RESTAURANT_DEEP_LINK_TEMPLATES.waitlistParty).toBe(
       waitlistPartyPath('{{partyId}}').replaceAll('%7B', '{').replaceAll('%7D', '}'),
     );
+  });
+
+  /*
+   * P86a · `RSVP-2`. The same contract for the two waitlist notices, and the
+   * first `events.*` copy whose deep link resolves at all: P48's four still send
+   * `{{eventUrl}}`, which is q541's list above.
+   */
+  it('sends both waitlist notices to the event path `@jeiger/contracts` names', () => {
+    const templates = new Set(
+      Object.values(RSVP_WAITLIST_COPY).flatMap((channels) =>
+        Object.values(channels)
+          .map((copy) => copy.deepLinkTpl)
+          .filter((template): template is string => template !== undefined),
+      ),
+    );
+
+    expect([...templates]).toEqual([EVENT_DEEP_LINK_TEMPLATE]);
+    expect(EVENT_DEEP_LINK_TEMPLATE).toBe(
+      eventPagePath('{{eventId}}').replaceAll('%7B', '{').replaceAll('%7D', '}'),
+    );
+    // And it is a path a renderer can actually use, which `{{eventUrl}}` is not.
+    expect(DeepLinkTemplateSchema.safeParse(EVENT_DEEP_LINK_TEMPLATE).success).toBe(true);
+    expect(DeepLinkTemplateSchema.safeParse('{{eventUrl}}').success).toBe(false);
   });
 });

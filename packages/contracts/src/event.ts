@@ -614,3 +614,31 @@ export const GroupEventPageSchema = z
   .object({ items: z.array(GroupEventSummarySchema), total: z.int().min(0) })
   .strict();
 export type GroupEventPage = z.infer<typeof GroupEventPageSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Where an event lives (P86a)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The path an event page is at.
+ *
+ * Here rather than in the app that serves it, for the reason
+ * `businessPostPath` is: the seeded notification copy, `apps/web`'s route and
+ * (at TASK-094) the phone's deep link are three things that never import each
+ * other, and a second spelling would break exactly one of them.
+ */
+export function eventPagePath(eventId: string): string {
+  return `/events/${encodeURIComponent(eventId)}`;
+}
+
+/**
+ * The same path as a Handlebars template, for a seeded `deep_link_tpl`.
+ *
+ * A **path with the id in it**, never a variable holding a whole URL:
+ * `DeepLinkTemplateSchema` reads `{{eventUrl}}` as *no link at all*, which is
+ * the state sixty-eight seeded rows are in (PRD §12 q541). Asserted equal to
+ * {@link eventPagePath} in `seed-and-dto.test.ts`.
+ */
+export const EVENT_DEEP_LINK_TEMPLATE = '/events/{{eventId}}';

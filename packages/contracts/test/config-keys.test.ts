@@ -245,6 +245,11 @@ describe('CONFIG_KEYS', () => {
       // since P22 that this is the one review rule it would not default
       // (PRD §12 q620). Empty, every review stays recommended.
       'review.recommendation_thresholds',
+      // P86a. Feature map §14 row 4 says "retention" and names no period, the
+      // `event.comment_retention_days` argument again — and this one deletes
+      // the evidence that somebody did or did not turn up. Unset keeps every
+      // row and the sweep deletes nothing (PRD §12 q640).
+      'rsvp.attendance_retention_days',
       // P80. Feature map §21 names a "Guaranteed program" and "guarantee rules"
       // and states no threshold; nobody is Guaranteed until they are written
       // (PRD §12 q524).

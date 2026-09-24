@@ -25,6 +25,10 @@ export * from './event-wire.js';
 export * from './cost-share.js';
 export * from './invitation.js';
 export * from './proposals.js';
+/* P86a · `RSVP-2`, `RSVP-3`: before `rsvp.js`, whose `RSVP_ERROR_CODES` is the
+   union of its own codes and these two modules'. */
+export * from './event-waitlist.js';
+export * from './event-attendance.js';
 export * from './rsvp.js';
 export * from './domain-events.js';
 export * from './config-scope.js';

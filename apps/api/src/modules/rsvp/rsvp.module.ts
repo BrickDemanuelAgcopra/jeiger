@@ -3,11 +3,14 @@
  *
  * ## `forRoot({ processors })`
  *
- * One queue, `reminder`, whose only job so far is the RSVP reminder. `api-core`
- * enqueues (`processors: false`); `api-worker` drains (`processors: true`), and
- * `BullModule.registerQueue` is what turns the `@Processor()` into a running
- * worker there — without it every reminder would wait forever and nothing would
- * say so. The `CostShareModule` arrangement.
+ * Two queues. `reminder` carries the RSVP reminder; `rsvp` (P86a) carries the
+ * waitlist's claim windows and the attendance retention sweep — its own queue
+ * because a lapsing claim window **moves state**, which is why `costshare` and
+ * `dating-match` have theirs. `api-core` enqueues (`processors: false`);
+ * `api-worker` drains (`processors: true`), and `BullModule.registerQueue` is
+ * what turns each `@Processor()` into a running worker there — without it every
+ * job would wait forever and nothing would say so. The `CostShareModule`
+ * arrangement, with the `EventJobsScheduler` shape for the retention cron.
  *
  * ## What it reaches for
  *
@@ -26,25 +29,91 @@
  */
 
 import { BullModule } from '@nestjs/bullmq';
-import { Module, type DynamicModule } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  Module,
+  type DynamicModule,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { QueueService } from '../../infra/queue/queue.service.js';
+import { ConfigStore } from '../config/config-store.service.js';
 
 import { AttendeeInsightsService } from './attendees/attendee-insights.service.js';
 import { AttendeeListService } from './attendees/attendee-list.service.js';
 import {
   RsvpAttendanceContributor,
+  RsvpAttendedStatContributor,
   RsvpDataRightsContributor,
   RsvpGroupSignalContributor,
   RsvpProfileStatContributor,
 } from './contributors/rsvp-registrations.js';
-import { RsvpRow, RsvpSettingsRow } from './entities/rsvp.entity.js';
+import { AttendanceService } from './attendance/attendance.service.js';
+import { CheckInRow, RsvpRow, RsvpSettingsRow, WaitlistEntryRow } from './entities/rsvp.entity.js';
 import { RsvpEventChangeListener } from './notifications/event-change.listener.js';
 import { RsvpNotifier } from './notifications/rsvp-notifier.service.js';
 import { RsvpReminderProcessor } from './reminders/rsvp-reminder.processor.js';
 import { RSVP_REMINDER_QUEUE, RsvpReminders } from './reminders/rsvp-reminders.service.js';
 import { RsvpService } from './responding/rsvp.service.js';
 import { AdminRsvpsController } from './admin-rsvps.controller.js';
+import {
+  AdminAttendanceController,
+  AdminWaitlistsController,
+} from './admin-waitlists.controller.js';
 import { AttendeesController, RsvpController, RsvpSettingsController } from './rsvp.controller.js';
+import { RsvpQueueProcessor } from './rsvp.processor.js';
+import {
+  EventAttendanceController,
+  EventCheckInsController,
+  EventWaitlistController,
+  MeAttendanceController,
+} from './waitlist.controller.js';
+import {
+  ATTENDANCE_RETENTION_JOB,
+  RSVP_QUEUE,
+  WaitlistTimers,
+} from './waitlist/waitlist-timers.service.js';
+import { WaitlistPromotion } from './waitlist/waitlist-promotion.service.js';
+import { EventWaitlistService } from './waitlist/waitlist.service.js';
+
+/** The `rsvp` queue's one schedule, registered the `EventJobsScheduler` way. */
+export const ATTENDANCE_RETENTION_SCHEDULER_ID = 'rsvp-attendance-retention:v1';
+
+/**
+ * Registers the retention sweep at boot: an upsert under a stable id is one
+ * schedule however many workers start, and **a failure to register does not
+ * stop boot** — it is logged and the next restart tries again.
+ */
+@Injectable()
+export class RsvpJobsScheduler implements OnApplicationBootstrap {
+  private readonly logger = new Logger(RsvpJobsScheduler.name);
+
+  constructor(
+    private readonly queues: QueueService,
+    private readonly config: ConfigStore,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      const cron = await this.config.get('rsvp.attendance_retention_cron');
+      await this.queues
+        .queueFor(RSVP_QUEUE)
+        .upsertJobScheduler(
+          ATTENDANCE_RETENTION_SCHEDULER_ID,
+          { pattern: cron, tz: 'UTC' },
+          { name: ATTENDANCE_RETENTION_JOB },
+        );
+      this.logger.log(`check-in retention scheduled "${cron}" (UTC)`);
+    } catch (error) {
+      this.logger.error(
+        'could not register the check-in retention schedule; it will be retried on the next boot: ' +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+}
 import { RsvpEvents } from './rsvp.events.js';
 import { RsvpStore } from './rsvp.store.js';
 import { RsvpSeriesSettingsListener } from './settings/series-settings.listener.js';
@@ -61,15 +130,28 @@ export class RsvpModule {
     return {
       module: RsvpModule,
       imports: [
-        TypeOrmModule.forFeature([RsvpSettingsRow, RsvpRow]),
-        ...(options.processors ? [BullModule.registerQueue({ name: RSVP_REMINDER_QUEUE })] : []),
+        TypeOrmModule.forFeature([RsvpSettingsRow, RsvpRow, WaitlistEntryRow, CheckInRow]),
+        ...(options.processors
+          ? [
+              BullModule.registerQueue({ name: RSVP_REMINDER_QUEUE }),
+              BullModule.registerQueue({ name: RSVP_QUEUE }),
+            ]
+          : []),
       ],
       controllers: [
         RsvpSettingsController,
         RsvpController,
         AttendeesController,
+        // P86a · `RSVP-2`, `RSVP-3`.
+        EventWaitlistController,
+        EventCheckInsController,
+        EventAttendanceController,
+        MeAttendanceController,
         // P55 · §40's RSVPs & Attendance ▸ RSVPs.
         AdminRsvpsController,
+        // P86a · §40's ▸ Waitlists, ▸ QR Check-ins and ▸ No-shows.
+        AdminWaitlistsController,
+        AdminAttendanceController,
       ],
       providers: [
         RsvpStore,
@@ -86,10 +168,19 @@ export class RsvpModule {
         // Registrations into other modules' registries. Injected by nothing.
         RsvpDataRightsContributor,
         RsvpProfileStatContributor,
+        // P86a · `RSVP-3`: `events_attended`, beside P48's `rsvp_count`.
+        RsvpAttendedStatContributor,
         RsvpAttendanceContributor,
         // P50 · a group's attendance for its statistics.
         RsvpGroupSignalContributor,
-        ...(options.processors ? [RsvpReminderProcessor] : []),
+        // P86a · `RSVP-2`, `RSVP-3`.
+        WaitlistTimers,
+        WaitlistPromotion,
+        EventWaitlistService,
+        AttendanceService,
+        ...(options.processors
+          ? [RsvpReminderProcessor, RsvpQueueProcessor, RsvpJobsScheduler]
+          : []),
       ],
     };
   }

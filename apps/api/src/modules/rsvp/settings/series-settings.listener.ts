@@ -73,6 +73,10 @@ export class RsvpSeriesSettingsListener {
           closesAt: new Date(from.closesAt.getTime() + shift),
           maxGuests: from.maxGuests,
           questions: from.questions,
+          // P86a: an occurrence inherits the queue switch with the rest of the
+          // settings — a repeating event whose first night had a waitlist and
+          // whose second did not would be a rule nobody wrote.
+          waitlistEnabled: from.waitlistEnabled,
           updatedBy: null,
         },
         manager,

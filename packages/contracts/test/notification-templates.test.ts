@@ -183,6 +183,9 @@ describe('placeholder and transactional flags', () => {
       'events.cancelled',
       'events.reminder',
       'events.rsvp_confirmed',
+      // P86a's waitlist notices fire from `modules/rsvp` (`RSVP-2`).
+      'events.waitlist_promoted',
+      'events.waitlist_expired',
       'events.join_request',
       'events.join_approved',
       // P49's saved-event notice fires from `modules/event`.

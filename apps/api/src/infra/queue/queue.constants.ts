@@ -273,6 +273,16 @@ export const QUEUE_NAMES = [
    * reviewer must not sit in front of work somebody is waiting on.
    */
   'review-recognition',
+  /**
+   * `RSVP-2`'s claim windows and `RSVP-3`'s attendance retention (P86a).
+   *
+   * Its own queue rather than a job name on `reminder`, for the reason
+   * `costshare` and `dating-match` have one: a lapsing claim window **moves
+   * state** — it takes somebody's held place back and gives it to the next
+   * person — while a reminder only tells somebody something. Its normal state,
+   * like theirs, is full of delayed jobs that are not due yet.
+   */
+  'rsvp',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

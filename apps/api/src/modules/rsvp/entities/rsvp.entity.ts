@@ -23,7 +23,15 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { RsvpAnswer, RsvpQuestion, RsvpStatus } from '@jeiger/contracts';
+import type {
+  AttendanceStatus,
+  CheckInAction,
+  CheckInMethod,
+  EventWaitlistStatus,
+  RsvpAnswer,
+  RsvpQuestion,
+  RsvpStatus,
+} from '@jeiger/contracts';
 
 @Entity({ name: 'event_rsvp_settings' })
 export class RsvpSettingsRow {
@@ -46,6 +54,16 @@ export class RsvpSettingsRow {
 
   @Column({ name: 'questions_json', type: 'jsonb' })
   questions!: RsvpQuestion[];
+
+  /**
+   * `RSVP-2` (P86a): whether people may queue once the event is full.
+   *
+   * The organizer's half of the switch; the platform's is the `event_waitlist`
+   * flag, and both must be on. Off on an event that has never had one, so
+   * opening RSVPs does not silently open a queue as well.
+   */
+  @Column({ name: 'waitlist_enabled', type: 'boolean', default: false })
+  waitlistEnabled!: boolean;
 
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;
@@ -99,9 +117,160 @@ export class RsvpRow {
   @Column({ name: 'removed_by', type: 'uuid', nullable: true })
   removedBy!: string | null;
 
+  /*
+   * ---------------------------------------------------------------- RSVP-3
+   *
+   * What happened, as against what the person said. `status` is theirs to
+   * write; these are the organizer's, and `null` is "nobody has said" rather
+   * than a third status (ADR-103; PRD §12 q636).
+   */
+
+  @Column({ name: 'attendance', type: 'text', nullable: true })
+  attendance!: AttendanceStatus | null;
+
+  @Column({ name: 'attendance_at', type: 'timestamptz', nullable: true })
+  attendanceAt!: Date | null;
+
+  @Column({ name: 'attendance_method', type: 'text', nullable: true })
+  attendanceMethod!: CheckInMethod | null;
+
+  /** The editor or host who recorded it. Null once their account is erased. */
+  @Column({ name: 'attendance_by', type: 'uuid', nullable: true })
+  attendanceBy!: string | null;
+
+  /**
+   * The attendee's QR, as the ADR-054 recipe stores it: `sha256(token)` and
+   * nothing else, so a database read yields nothing that scans. Minted on the
+   * first ask and **replaced by every later one**, which is what makes a
+   * screenshot stop working.
+   */
+  @Column({ name: 'qr_token_hash', type: 'text', nullable: true })
+  qrTokenHash!: string | null;
+
+  @Column({ name: 'qr_issued_at', type: 'timestamptz', nullable: true })
+  qrIssuedAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
+}
+
+/**
+ * `event_waitlist_entries` — `RSVP-2` (P86a, ADR-103).
+ *
+ * A table of its own rather than a status on `rsvps`, because somebody in a
+ * queue **has not RSVPed**: they have no answers, take no place in the count,
+ * and may be in the queue and have a `not_going` row at the same time. Folding
+ * the two together would also make `RSVP_STATUSES` — which the capacity sum,
+ * the transition table and a literal database CHECK all read — grow for a state
+ * that is not an answer.
+ *
+ * No foreign key reaches another module's table, for the reason
+ * `CreateVenueBookings` gives.
+ */
+@Entity({ name: 'event_waitlist_entries' })
+export class WaitlistEntryRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  /** The event's group when the entry was made — the `rsvps.group_id` snapshot. */
+  @Column({ name: 'group_id', type: 'uuid', nullable: true })
+  groupId!: string | null;
+
+  @Column({ name: 'user_id', type: 'uuid' })
+  userId!: string;
+
+  @Column({ type: 'text' })
+  status!: EventWaitlistStatus;
+
+  /** Plus-ones this entry would bring, so a place is offered for the whole party. */
+  @Column({ type: 'int', default: 0 })
+  guests!: number;
+
+  /**
+   * Whether `waitlist.priority` was allowed for this account at the last pass
+   * that looked. Stored so the console can explain the order it drew; the
+   * ordering itself re-resolves it, so buying the perk moves somebody up.
+   */
+  @Column({ type: 'boolean', default: false })
+  priority!: boolean;
+
+  /** The organizer's reorder. Lower is earlier; null is "wherever the rule puts them". */
+  @Column({ name: 'position_override', type: 'int', nullable: true })
+  positionOverride!: number | null;
+
+  @Column({ name: 'joined_at', type: 'timestamptz' })
+  joinedAt!: Date;
+
+  @Column({ name: 'offered_at', type: 'timestamptz', nullable: true })
+  offeredAt!: Date | null;
+
+  /** When the held place goes back to the queue. */
+  @Column({ name: 'claim_expires_at', type: 'timestamptz', nullable: true })
+  claimExpiresAt!: Date | null;
+
+  /** When the entry became terminal. */
+  @Column({ name: 'resolved_at', type: 'timestamptz', nullable: true })
+  resolvedAt!: Date | null;
+
+  @Column({ name: 'removed_by', type: 'uuid', nullable: true })
+  removedBy!: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+/**
+ * `event_check_ins` — `RSVP-3`'s "attendance history" (P86a, ADR-103).
+ *
+ * The log beside `rsvps.attendance`: the column is the current answer, this is
+ * every answer anybody ever gave, including an organizer undoing a mistake. A
+ * check-in that can be silently erased is not a record of anything.
+ *
+ * **Append-only by the absence of a code path** (the P58 rule, since PostgreSQL
+ * cannot express "insert and the retention sweep only"): `RsvpStore` offers an
+ * insert, reads, and exactly two deletes — the retention sweep and the erasure
+ * contributor — and `rsvp-append-only.test.ts` greps the module for any other.
+ */
+@Entity({ name: 'event_check_ins' })
+export class CheckInRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  @Column({ name: 'rsvp_id', type: 'uuid' })
+  rsvpId!: string;
+
+  @Column({ name: 'user_id', type: 'uuid' })
+  userId!: string;
+
+  @Column({ type: 'text' })
+  action!: CheckInAction;
+
+  @Column({ type: 'text' })
+  method!: CheckInMethod;
+
+  /** The party recorded, guests included, as it was at the time. */
+  @Column({ type: 'int', default: 0 })
+  guests!: number;
+
+  /** The editor or host who recorded it. Null once their account is erased. */
+  @Column({ name: 'recorded_by', type: 'uuid', nullable: true })
+  recordedBy!: string | null;
+
+  @Column({ name: 'recorded_at', type: 'timestamptz' })
+  recordedAt!: Date;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
 }

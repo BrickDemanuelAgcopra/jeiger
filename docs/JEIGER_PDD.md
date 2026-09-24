@@ -362,6 +362,26 @@ closes_at, max_guests, questions_json, updated_by)`. Capacity is a sum across ro
 transaction-scoped advisory lock on the event; its rules are the `rsvp.*` config keys and the
 `attendees.max`, `attendee_list.full` and `registration.forms` feature keys. ADR-056; PRD §12 q258–267.*
 
+*P86a · `RSVP-2`, `RSVP-3` added the two halves of feature map §14 ADR-056 deferred.
+`event_waitlist_entries(id, event_id, group_id, user_id, status waiting|offered|claimed|expired|
+cancelled|removed, guests, priority, position_override, joined_at, offered_at, claim_expires_at,
+resolved_at, removed_by)` is a table of its own rather than an RSVP status, because somebody in a
+queue has not RSVPed; one live entry per person is a partial unique index over the two active
+statuses. An **offer holds the place it is for**: `RsvpStore.headcount` is now every Yes *plus* the
+party of every offer whose `claim_expires_at` is still ahead, so a hold expires by being read and
+the `waitlist-claim-expiry` job on the new `rsvp` queue is bookkeeping. One `WaitlistPromotion.run`
+pass settles lapses and offers freed places, called inside the lock by every write that can move the
+headcount and announced after commit. The order is the pure `eventWaitlistLine` (an organizer's
+override, then the join instant moved earlier by `rsvp.waitlist_priority_bonus_minutes` for a
+`waitlist.priority` holder, then the id), and that bonus ships at 0.
+Check-in is `rsvps.attendance`/`attendance_at`/`attendance_method`/`attendance_by` plus
+`qr_token_hash`/`qr_issued_at` — the attendee's code is ADR-054's bearer credential, replaced on
+every ask — beside the append-only `event_check_ins(id, event_id, rsvp_id, user_id, action
+checked_in|no_show|undone, method qr|manual|bulk, guests, recorded_by, recorded_at)`. `null`
+attendance is "nobody has said" and nothing turns it into a no-show by itself. The rules are the
+seven new `rsvp.*` config keys, the `event_waitlist` and `qr_checkin` flags (both `gates: []`, asked
+in the service) and `waitlist.priority`. ADR-103; PRD §12 q636–q643.*
+
 *P49 · `EVT-8`, `EVT-9` gave `events` its remaining §5.2 column a use and added the rest: `online_url` is joined by
 `online_password`, `online_instructions`, `online_provider`, `online_link_hidden` and the created meeting's
 `online_meeting_id`/`online_meeting_owner_id`; a repeating event is `event_series(id, organizer_user_id, rrule,
@@ -1041,6 +1061,12 @@ Slack, `ticket` to Slack only.
 | `reservation.no_show_grace_minutes` | 15 | How long after the start a booking may be marked a no-show; nothing marks one automatically — P81 (q534) |
 | `reservation.partner_providers` | `[]` | Reservation partner adapters switched on; none ships — P81 (q538) |
 | `reservation.sweep_cron` | `*/10 * * * *` | When lapsed holds are marked expired (UTC). Bookkeeping: a lapsed hold holds nothing whatever this says — P81 |
+| `rsvp.waitlist_claim_window_minutes` | 1440 | How long a promoted waitlist entry has to claim its place — P86a (q640) |
+| `rsvp.waitlist_max_entries` | 1000 | How many people may queue on one event at once — P86a (q640) |
+| `rsvp.waitlist_priority_bonus_minutes` | 0 | Minutes of seniority a `waitlist.priority` holder is credited. 0 is no weighting — P86a (q638) |
+| `rsvp.checkin_opens_before_minutes` / `rsvp.checkin_closes_after_minutes` | 60 / 1440 | The scanner window, `RSVP-3`'s own numbers, measured from the start and the **end** — P86a (q637) |
+| `rsvp.attendance_retention_days` | _(unset)_ | Days a check-in history row is kept. Unset keeps every row — P86a (q640) |
+| `rsvp.attendance_retention_cron` | `30 4 * * *` | When that sweep runs (UTC) — P86a (q640) |
 | `waitlist.status_link_hours` | 12 | How long a no-account party's status link works after it joined — P81 (q540) |
 | `waitlist.estimate_rules` | `{ defaultMinutesPerParty: 10, lookbackMinutes: 120, minSamples: 3, maxMinutes: 240 }` | The fallback wait estimate: the pace assumed with too little history, the lookback, the samples needed and the ceiling — P81 (q539) |
 | `waitlist.estimate_prompt_key` / `waitlist.estimate_timeout_ms` | `restaurant.wait_estimate` / 1500 | The wait-estimate prompt (answers `{"minutes": n}`) and the wait before the heuristic answers — P81 (q539) |

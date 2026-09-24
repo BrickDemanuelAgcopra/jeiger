@@ -10,14 +10,29 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, In, type EntityManager } from 'typeorm';
-import { COUNTED_RSVP_STATUSES, LISTED_RSVP_STATUSES, type RsvpStatus } from '@jeiger/contracts';
+import { DataSource, In, LessThan, type EntityManager } from 'typeorm';
+import {
+  ACTIVE_EVENT_WAITLIST_STATUSES,
+  ATTENDANCE_STATUSES,
+  COUNTED_RSVP_STATUSES,
+  LISTED_RSVP_STATUSES,
+  type AttendanceStatus,
+  type EventWaitlistStatus,
+  type RsvpStatus,
+} from '@jeiger/contracts';
 
-import { RsvpRow, RsvpSettingsRow } from './entities/rsvp.entity.js';
+import { CheckInRow, RsvpRow, RsvpSettingsRow, WaitlistEntryRow } from './entities/rsvp.entity.js';
 
 export type SettingsWrite = Pick<
   RsvpSettingsRow,
-  'eventId' | 'capacity' | 'opensAt' | 'closesAt' | 'maxGuests' | 'questions' | 'updatedBy'
+  | 'eventId'
+  | 'capacity'
+  | 'opensAt'
+  | 'closesAt'
+  | 'maxGuests'
+  | 'questions'
+  | 'waitlistEnabled'
+  | 'updatedBy'
 >;
 
 export type NewRsvp = Pick<
@@ -37,8 +52,44 @@ export type NewRsvp = Pick<
 export type RsvpPatch = Partial<
   Pick<
     RsvpRow,
-    'status' | 'guests' | 'answers' | 'respondedAt' | 'firstGoingAt' | 'addedBy' | 'removedBy'
+    | 'status'
+    | 'guests'
+    | 'answers'
+    | 'respondedAt'
+    | 'firstGoingAt'
+    | 'addedBy'
+    | 'removedBy'
+    | 'attendance'
+    | 'attendanceAt'
+    | 'attendanceMethod'
+    | 'attendanceBy'
+    | 'qrTokenHash'
+    | 'qrIssuedAt'
   >
+>;
+
+export type NewWaitlistEntry = Pick<
+  WaitlistEntryRow,
+  'eventId' | 'groupId' | 'userId' | 'status' | 'guests' | 'priority' | 'joinedAt'
+>;
+
+export type WaitlistPatch = Partial<
+  Pick<
+    WaitlistEntryRow,
+    | 'status'
+    | 'guests'
+    | 'priority'
+    | 'positionOverride'
+    | 'offeredAt'
+    | 'claimExpiresAt'
+    | 'resolvedAt'
+    | 'removedBy'
+  >
+>;
+
+export type NewCheckIn = Pick<
+  CheckInRow,
+  'eventId' | 'rsvpId' | 'userId' | 'action' | 'method' | 'guests' | 'recordedBy' | 'recordedAt'
 >;
 
 export interface RsvpCounts {
@@ -113,18 +164,44 @@ export class RsvpStore {
     return repository.findOneOrFail({ where: { id } });
   }
 
-  /** People counted against capacity, optionally leaving one account's own RSVP out. */
+  /**
+   * People counted against capacity, optionally leaving one account's own row
+   * out.
+   *
+   * **Two terms, not one** (P86a): every Yes and its guests, **plus the party
+   * of every live waitlist offer**. A place held for somebody who has been
+   * promoted is spent as far as anybody else is concerned — that is the whole
+   * point of a claim window — so leaving it out would let a passer-by take the
+   * seat the queue had just given away.
+   *
+   * A lapsed offer counts for nothing, decided by `claim_expires_at` against
+   * `now` rather than by a sweep having run: the P81a rule that a temporary
+   * claim on inventory **expires by being read**, which makes the delayed job
+   * bookkeeping rather than the guarantee.
+   *
+   * `excludeUserId` leaves out both of that account's rows, which is what makes
+   * "claim the offer you are holding" arithmetic work: the claimant's held
+   * place must not be counted against the Yes that is spending it.
+   */
   async headcount(
     eventId: string,
     manager?: EntityManager,
     excludeUserId?: string,
+    now: Date = new Date(),
   ): Promise<number> {
     const rows = await this.manager(manager).query<{ total: number }[]>(
-      `SELECT COALESCE(SUM(1 + guests), 0)::int AS total
-         FROM rsvps
-        WHERE event_id = $1 AND status = ANY($2::text[])
-          AND ($3::uuid IS NULL OR user_id <> $3::uuid)`,
-      [eventId, [...COUNTED_RSVP_STATUSES], excludeUserId ?? null],
+      `SELECT (
+                SELECT COALESCE(SUM(1 + guests), 0)::int
+                  FROM rsvps
+                 WHERE event_id = $1 AND status = ANY($2::text[])
+                   AND ($3::uuid IS NULL OR user_id <> $3::uuid)
+              ) + (
+                SELECT COALESCE(SUM(1 + guests), 0)::int
+                  FROM event_waitlist_entries
+                 WHERE event_id = $1 AND status = 'offered' AND claim_expires_at > $4
+                   AND ($3::uuid IS NULL OR user_id <> $3::uuid)
+              ) AS total`,
+      [eventId, [...COUNTED_RSVP_STATUSES], excludeUserId ?? null, now],
     );
     return rows[0]?.total ?? 0;
   }
@@ -240,6 +317,244 @@ export class RsvpStore {
     return this.dataSource.getRepository(RsvpRow).count({ where: { userId, status: 'going' } });
   }
 
+  /**
+   * `events_attended`: events this account was **recorded at** (P86a, q267).
+   *
+   * Beside `rsvp_count` rather than replacing it. `rsvp_count` has meant
+   * "standing Yes answers" on every profile since P48, and quietly changing what
+   * a published number counts is worse than adding a second one that says what
+   * it means. Neither is shown until `profile.visible_stats` names it.
+   */
+  async attendedCountOf(userId: string): Promise<number> {
+    return this.dataSource
+      .getRepository(RsvpRow)
+      .count({ where: { userId, attendance: 'checked_in' } });
+  }
+
+  /*
+   * ------------------------------------------------------- RSVP-2, the queue
+   */
+
+  /** One account's live entry on an event, if it has one. */
+  async waitlistEntryOf(
+    eventId: string,
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<WaitlistEntryRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(WaitlistEntryRow)
+        .findOne({
+          where: { eventId, userId, status: In([...ACTIVE_EVENT_WAITLIST_STATUSES]) },
+        })) ?? undefined
+    );
+  }
+
+  async waitlistEntry(id: string, manager?: EntityManager): Promise<WaitlistEntryRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(WaitlistEntryRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  /**
+   * Every entry still in an event's queue.
+   *
+   * Unordered on purpose: the order is `eventWaitlistLine`'s, a pure function
+   * three surfaces share, and a second one in SQL could disagree with it.
+   */
+  async waitlistEntries(eventId: string, manager?: EntityManager): Promise<WaitlistEntryRow[]> {
+    return this.manager(manager)
+      .getRepository(WaitlistEntryRow)
+      .find({ where: { eventId, status: In([...ACTIVE_EVENT_WAITLIST_STATUSES]) } });
+  }
+
+  async insertWaitlistEntry(
+    row: NewWaitlistEntry,
+    manager: EntityManager,
+  ): Promise<WaitlistEntryRow> {
+    const repository = manager.getRepository(WaitlistEntryRow);
+    return repository.save(repository.create(row));
+  }
+
+  async updateWaitlistEntry(
+    id: string,
+    patch: WaitlistPatch,
+    manager: EntityManager,
+  ): Promise<WaitlistEntryRow> {
+    const repository = manager.getRepository(WaitlistEntryRow);
+    await repository.update({ id }, patch);
+    return repository.findOneOrFail({ where: { id } });
+  }
+
+  /** Offers whose window has closed, on this event, under the caller's lock. */
+  async lapsedOffers(
+    eventId: string,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<WaitlistEntryRow[]> {
+    return manager
+      .getRepository(WaitlistEntryRow)
+      .find({ where: { eventId, status: 'offered', claimExpiresAt: LessThan(now) } });
+  }
+
+  async waitlistCounts(
+    eventId: string,
+    manager?: EntityManager,
+  ): Promise<{ waiting: number; offered: number }> {
+    const rows = await this.manager(manager).query<{ waiting: number; offered: number }[]>(
+      `SELECT count(*) FILTER (WHERE status = 'waiting')::int AS waiting,
+              count(*) FILTER (WHERE status = 'offered')::int AS offered
+         FROM event_waitlist_entries
+        WHERE event_id = $1`,
+      [eventId],
+    );
+    return rows[0] ?? { waiting: 0, offered: 0 };
+  }
+
+  /** A page of queue entries for §40's *RSVPs & Attendance ▸ Waitlists*. */
+  async adminWaitlist(filter: {
+    readonly eventId?: string;
+    readonly userId?: string;
+    readonly statuses?: readonly EventWaitlistStatus[];
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<{ items: WaitlistEntryRow[]; total: number }> {
+    const builder = this.dataSource
+      .getRepository(WaitlistEntryRow)
+      .createQueryBuilder('w')
+      .orderBy('w.joined_at', 'DESC')
+      .addOrderBy('w.id', 'DESC')
+      .skip(filter.offset)
+      .take(filter.limit);
+
+    if (filter.eventId !== undefined) {
+      builder.andWhere('w.event_id = :eventId', { eventId: filter.eventId });
+    }
+    if (filter.userId !== undefined) {
+      builder.andWhere('w.user_id = :userId', { userId: filter.userId });
+    }
+    if (filter.statuses !== undefined && filter.statuses.length > 0) {
+      builder.andWhere('w.status IN (:...statuses)', { statuses: [...filter.statuses] });
+    }
+
+    const [items, total] = await builder.getManyAndCount();
+    return { items, total };
+  }
+
+  /*
+   * -------------------------------------------- RSVP-3, attendance and its log
+   */
+
+  /**
+   * The RSVP a scanned token belongs to, **scoped to its event**.
+   *
+   * A real token presented under another event's id is a forged token
+   * (ADR-054), so the event is part of the lookup and not something checked
+   * afterwards.
+   */
+  async rsvpByQrHash(
+    eventId: string,
+    qrTokenHash: string,
+    manager?: EntityManager,
+  ): Promise<RsvpRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(RsvpRow)
+        .findOne({ where: { eventId, qrTokenHash } })) ?? undefined
+    );
+  }
+
+  /** One append to the attendance history. There is no update and no upsert. */
+  async insertCheckIn(row: NewCheckIn, manager: EntityManager): Promise<CheckInRow> {
+    const repository = manager.getRepository(CheckInRow);
+    return repository.save(repository.create(row));
+  }
+
+  async attendanceCounts(
+    eventId: string,
+    manager?: EntityManager,
+  ): Promise<{ checkedIn: number; noShow: number; undecided: number }> {
+    const rows = await this.manager(manager).query<
+      { checkedIn: number; noShow: number; undecided: number }[]
+    >(
+      `SELECT count(*) FILTER (WHERE attendance = 'checked_in')::int AS "checkedIn",
+              count(*) FILTER (WHERE attendance = 'no_show')::int   AS "noShow",
+              count(*) FILTER (WHERE attendance IS NULL)::int       AS "undecided"
+         FROM rsvps
+        WHERE event_id = $1 AND status = ANY($2::text[])`,
+      [eventId, [...LISTED_RSVP_STATUSES]],
+    );
+    return rows[0] ?? { checkedIn: 0, noShow: 0, undecided: 0 };
+  }
+
+  /** This account's own attendance history, newest first. */
+  async attendanceHistoryOf(
+    userId: string,
+    limit: number,
+    offset: number,
+  ): Promise<{ items: RsvpRow[]; total: number }> {
+    const [items, total] = await this.dataSource.getRepository(RsvpRow).findAndCount({
+      where: { userId, attendance: In([...ATTENDANCE_STATUSES]) },
+      order: { attendanceAt: 'DESC', id: 'DESC' },
+      take: limit,
+      skip: offset,
+    });
+    return { items, total };
+  }
+
+  /** A page of attendance rows for §40's *QR Check-ins* and *No-shows*. */
+  async adminAttendance(filter: {
+    readonly eventId?: string;
+    readonly userId?: string;
+    readonly statuses: readonly AttendanceStatus[];
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<{ items: RsvpRow[]; total: number }> {
+    const builder = this.dataSource
+      .getRepository(RsvpRow)
+      .createQueryBuilder('r')
+      .where('r.attendance IN (:...statuses)', { statuses: [...filter.statuses] })
+      .orderBy('r.attendance_at', 'DESC')
+      .addOrderBy('r.id', 'DESC')
+      .skip(filter.offset)
+      .take(filter.limit);
+
+    if (filter.eventId !== undefined) {
+      builder.andWhere('r.event_id = :eventId', { eventId: filter.eventId });
+    }
+    if (filter.userId !== undefined) {
+      builder.andWhere('r.user_id = :userId', { userId: filter.userId });
+    }
+
+    const [items, total] = await builder.getManyAndCount();
+    return { items, total };
+  }
+
+  /**
+   * The retention sweep — one of the **two** deletes this module has over
+   * `event_check_ins`, the other being the erasure contributor's.
+   *
+   * `rsvp-append-only.test.ts` greps the module for any third, which is what
+   * "append-only" means for a table PostgreSQL cannot be told to enforce it on
+   * (the P58 rule).
+   */
+  async deleteCheckInsBefore(before: Date, limit: number): Promise<number> {
+    // The DELETE sits **inside** a CTE and the statement ends in a SELECT: a
+    // top-level `DELETE … RETURNING` through `manager.query` hands back
+    // `[rows, affected]` rather than rows, which is the P50 trap.
+    const rows = await this.dataSource.query<{ deleted: number }[]>(
+      `WITH doomed AS (
+         SELECT id FROM event_check_ins WHERE recorded_at < $1 ORDER BY recorded_at LIMIT $2
+       ), removed AS (
+         DELETE FROM event_check_ins WHERE id IN (SELECT id FROM doomed) RETURNING 1
+       )
+       SELECT count(*)::int AS deleted FROM removed`,
+      [before, limit],
+    );
+    return rows[0]?.deleted ?? 0;
+  }
+
   /*
    * ------------------------------------------------------------------ erasure
    */
@@ -248,6 +563,18 @@ export class RsvpStore {
     return this.dataSource
       .getRepository(RsvpRow)
       .find({ where: { userId }, order: { createdAt: 'ASC' } });
+  }
+
+  async waitlistEntriesOfUser(userId: string): Promise<WaitlistEntryRow[]> {
+    return this.dataSource
+      .getRepository(WaitlistEntryRow)
+      .find({ where: { userId }, order: { createdAt: 'ASC' } });
+  }
+
+  async checkInsOfUser(userId: string): Promise<CheckInRow[]> {
+    return this.dataSource
+      .getRepository(CheckInRow)
+      .find({ where: { userId }, order: { recordedAt: 'ASC' } });
   }
 
   /** Delete this account's RSVPs and forget it as the organizer who added or removed anyone. */
@@ -265,9 +592,38 @@ export class RsvpStore {
     const settings = await manager
       .getRepository(RsvpSettingsRow)
       .update({ updatedBy: userId }, { updatedBy: null });
+
+    /*
+     * P86a. The queue and the attendance log are this module's rows too, and a
+     * registry contributor that erased one table and forgot the other is
+     * exactly what `DataRightsRegistry`'s one-interface rule exists to prevent.
+     *
+     * This is the **second** of the module's two deletes over `event_check_ins`
+     * (the retention sweep is the other), and the reason
+     * `rsvp-append-only.test.ts` allows a `delete` here by name rather than
+     * forbidding it everywhere.
+     */
+    const queued = await manager.getRepository(WaitlistEntryRow).delete({ userId });
+    const checkIns = await manager.getRepository(CheckInRow).delete({ userId });
+    const queueRemovals = await manager
+      .getRepository(WaitlistEntryRow)
+      .update({ removedBy: userId }, { removedBy: null });
+    const recorded = await manager
+      .getRepository(CheckInRow)
+      .update({ recordedBy: userId }, { recordedBy: null });
+    const attributed = await manager
+      .getRepository(RsvpRow)
+      .update({ attendanceBy: userId }, { attendanceBy: null });
+
     return {
-      deleted: deleted.affected ?? 0,
-      forgotten: (added.affected ?? 0) + (removed.affected ?? 0) + (settings.affected ?? 0),
+      deleted: (deleted.affected ?? 0) + (queued.affected ?? 0) + (checkIns.affected ?? 0),
+      forgotten:
+        (added.affected ?? 0) +
+        (removed.affected ?? 0) +
+        (settings.affected ?? 0) +
+        (queueRemovals.affected ?? 0) +
+        (recorded.affected ?? 0) +
+        (attributed.affected ?? 0),
     };
   }
 

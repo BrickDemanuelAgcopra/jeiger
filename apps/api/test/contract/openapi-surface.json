@@ -466,6 +466,27 @@
       }
     }
   },
+  "/api/v1/admin/attendance": {
+    "get": {
+      "operationId": "AdminAttendanceController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:eventId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]",
+        "query:userId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminAttendanceListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/attribute-groups": {
     "get": {
       "operationId": "AdminAttributesController_tree_v1",
@@ -4847,6 +4868,27 @@
       }
     }
   },
+  "/api/v1/admin/waitlists": {
+    "get": {
+      "operationId": "AdminWaitlistsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:eventId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]",
+        "query:userId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminWaitlistListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/ads/clicks": {
     "post": {
       "operationId": "AdsController_click_v1",
@@ -8478,6 +8520,37 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/attendance": {
+    "get": {
+      "operationId": "EventAttendanceController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AttendanceListResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "EventAttendanceController_mark_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:AttendanceWriteDto!",
+      "responses": {
+        "200": "application/json:AttendanceListResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/attendees": {
     "get": {
       "operationId": "AttendeesController_list_v1",
@@ -8602,6 +8675,24 @@
       "responses": {
         "200": "application/json:EventChatJoinResponse",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/check-ins": {
+    "post": {
+      "operationId": "EventCheckInsController_scan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CheckInScanDto!",
+      "responses": {
+        "200": "application/json:AttendanceRowResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -9068,6 +9159,23 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/rsvp/qr": {
+    "post": {
+      "operationId": "RsvpController_qr_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AttendeeQrResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/save": {
     "put": {
       "operationId": "SavedEventsController_save_v1",
@@ -9221,6 +9329,120 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:VenueBookingResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/waitlist": {
+    "get": {
+      "operationId": "EventWaitlistController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WaitlistEntryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "EventWaitlistController_join_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:WaitlistJoinDto!",
+      "responses": {
+        "200": "application/json:WaitlistEntryResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "EventWaitlistController_leave_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/waitlist/{entryId}": {
+    "delete": {
+      "operationId": "EventWaitlistController_removeEntry_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "EventWaitlistController_reorder_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:WaitlistReorderDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/waitlist/{entryId}/offer": {
+    "post": {
+      "operationId": "EventWaitlistController_offer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/waitlist/line": {
+    "get": {
+      "operationId": "EventWaitlistController_line_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WaitlistLineResponse",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
       }
@@ -11108,6 +11330,23 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/attendance": {
+    "get": {
+      "operationId": "MeAttendanceController_history_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AttendanceHistoryResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }

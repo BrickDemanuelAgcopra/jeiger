@@ -21,11 +21,27 @@
  *    place (q259). An event with no capacity of its own is bounded by
  *    `rsvp.max_capacity`.
  *
+ * ## The waitlist rides on the same lock (P86a, `RSVP-2`)
+ *
+ * Every write that can move the headcount runs one `WaitlistPromotion.run` pass
+ * inside the same transaction, **before** the capacity check. It settles offers
+ * whose window has closed and offers whatever is free to the head of the queue,
+ * which has two consequences worth stating:
+ *
+ *  - **Claiming needs no special case.** `headcount` counts a live offer's party
+ *    and `assertCapacity` excludes the caller's own rows, so somebody holding an
+ *    offer finds exactly the room their held place represents, and somebody
+ *    trying to bring a larger party than they were offered does not.
+ *  - **The queue beats a walk-up.** A Yes on an event with one place free runs
+ *    the pass first, so the place goes to whoever is at the head of the queue
+ *    and the passer-by is refused. That is what a waitlist is for.
+ *
  * ## After commit
  *
  * `rsvp.updated`; `events.rsvp_confirmed` when the status changed (a guest-count
- * edit is not a new confirmation); and the reminders for the event's start.
- * Each is best-effort and none can fail the request.
+ * edit is not a new confirmation); the reminders for the event's start; and
+ * whatever the promotion pass produced. Each is best-effort and none can fail
+ * the request.
  */
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -51,7 +67,7 @@ import {
   PROFILE_NAMES,
   type ProfileNameLookup,
 } from '../../profile/directory/profile-names.port.js';
-import type { RsvpRow, RsvpSettingsRow } from '../entities/rsvp.entity.js';
+import type { RsvpRow, RsvpSettingsRow, WaitlistEntryRow } from '../entities/rsvp.entity.js';
 import { RsvpNotifier } from '../notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../reminders/rsvp-reminders.service.js';
 import { RsvpRejectedError, rsvpNotFound } from '../rsvp-errors.js';
@@ -59,10 +75,18 @@ import { RsvpEvents } from '../rsvp.events.js';
 import { RsvpStore } from '../rsvp.store.js';
 import { configContextOf, type RsvpActor } from '../rsvp.types.js';
 import { RSVP_AUDIT_ACTIONS } from '../settings/rsvp-settings.service.js';
+import {
+  WaitlistPromotion,
+  type PromotionOutcome,
+} from '../waitlist/waitlist-promotion.service.js';
 
 interface Outcome {
   readonly row: RsvpRow;
   readonly statusChanged: boolean;
+  /** What the same transaction's waitlist pass did, if it ran. */
+  readonly promotion?: PromotionOutcome | null;
+  /** The queue entry this write claimed, if it claimed one. */
+  readonly claimed?: WaitlistEntryRow | null;
 }
 
 @Injectable()
@@ -77,6 +101,7 @@ export class RsvpService {
     private readonly notifier: RsvpNotifier,
     private readonly reminders: RsvpReminders,
     private readonly rsvpEvents: RsvpEvents,
+    private readonly promotion: WaitlistPromotion,
   ) {}
 
   /*
@@ -108,6 +133,10 @@ export class RsvpService {
 
     const outcome = await this.dataSource.transaction(async (manager) => {
       await this.store.lockEvent(eventId, manager);
+      // Before the capacity check, so a lapsed offer has already given its
+      // place back and the queue has already been given whatever is free.
+      const promotion = await this.promotion.run(facts, settings, manager, now, actor);
+
       const existing = await this.store.find(eventId, actor.userId, manager);
       if (
         existing !== undefined &&
@@ -123,9 +152,17 @@ export class RsvpService {
         );
       }
       if (write.response === 'going') {
-        await this.assertCapacity(actor, eventId, settings, write.guests, actor.userId, manager);
+        await this.assertCapacity(
+          actor,
+          eventId,
+          settings,
+          write.guests,
+          actor.userId,
+          manager,
+          now,
+        );
       }
-      return this.write(
+      const result = await this.write(
         manager,
         facts,
         existing,
@@ -133,6 +170,14 @@ export class RsvpService {
         { status: write.response, guests: write.guests, answers },
         now,
       );
+      // **Only a Yes spends the queue entry.** A Maybe takes no place (q259), so
+      // somebody answering Maybe has not got what the queue is for and keeps
+      // their place in it.
+      const claimed =
+        write.response === 'going'
+          ? await this.claimOffer(eventId, actor.userId, now, manager)
+          : null;
+      return { ...result, promotion, claimed };
     });
 
     await this.afterCommit(outcome, facts, actor.userId);
@@ -156,7 +201,9 @@ export class RsvpService {
       if (existing === undefined) {
         throw new RsvpRejectedError('not_found', 'You have not RSVPed to this event.');
       }
-      if (existing.status === 'not_going') return { row: existing, statusChanged: false };
+      if (existing.status === 'not_going') {
+        return { row: existing, statusChanged: false, promotion: null };
+      }
       if (!canTransitionRsvp(existing.status, 'not_going', 'attendee')) {
         throw new RsvpRejectedError(
           'illegal_transition',
@@ -166,12 +213,25 @@ export class RsvpService {
           },
         );
       }
-      return this.write(manager, facts, existing, userId, { status: 'not_going', guests: 0 }, now);
+      const result = await this.write(
+        manager,
+        facts,
+        existing,
+        userId,
+        { status: 'not_going', guests: 0 },
+        now,
+      );
+      // A place has just freed up.
+      const settings = await this.store.settingsFor(eventId, manager);
+      const promotion =
+        settings === undefined ? null : await this.promotion.run(facts, settings, manager, now);
+      return { ...result, promotion };
     });
 
     if (outcome.statusChanged) {
       await this.rsvpEvents.updated(changeOf(outcome.row, userId));
     }
+    await this.publishPromotion(facts, outcome, userId);
     return toRsvpView(outcome.row);
   }
 
@@ -181,12 +241,18 @@ export class RsvpService {
 
   /**
    * Put somebody on the list as a Yes (feature map §14, "add … attendees").
-   * The window does not apply; capacity and the guest limits do (q262).
+   *
+   * The window does not apply; the guest limits do. **Capacity does unless the
+   * organizer overrides it** — PRD §12 q262 left "the override past capacity"
+   * to this prompt, and feature map §14 row 2 gives the organizer one. An
+   * override is the organizer deciding somebody is coming, which is a decision
+   * they are the authority on; it is recorded in the audit row for exactly that
+   * reason, and it is not available to anybody else.
    */
   async add(
     actor: RsvpActor,
     eventId: string,
-    target: { readonly userId: string; readonly guests: number },
+    target: { readonly userId: string; readonly guests: number; readonly override?: boolean },
     now: Date = new Date(),
   ): Promise<RsvpView> {
     const facts = await this.loadManaged(actor.userId, eventId);
@@ -207,7 +273,17 @@ export class RsvpService {
       if (existing?.status === 'going' && existing.guests === target.guests) {
         return { row: existing, statusChanged: false };
       }
-      await this.assertCapacity(actor, eventId, settings, target.guests, target.userId, manager);
+      if (target.override !== true) {
+        await this.assertCapacity(
+          actor,
+          eventId,
+          settings,
+          target.guests,
+          target.userId,
+          manager,
+          now,
+        );
+      }
       const result = await this.write(
         manager,
         facts,
@@ -223,8 +299,12 @@ export class RsvpService {
         eventId,
         existing,
         result.row,
+        target.override === true ? { override: true } : undefined,
       );
-      return result;
+      // Adding somebody as a Yes spends their queue entry if they had one, for
+      // the reason claiming does: they have the thing the queue was for.
+      const claimed = await this.claimOffer(eventId, target.userId, now, manager);
+      return { ...result, claimed };
     });
 
     await this.afterCommit(outcome, facts, actor.userId);
@@ -249,9 +329,9 @@ export class RsvpService {
       if (existing === undefined || (existing.status !== 'going' && existing.status !== 'maybe')) {
         throw new RsvpRejectedError('not_found', 'That account is not on the attendee list.');
       }
-      if (existing.guests === guests) return { row: existing, changed: false };
+      if (existing.guests === guests) return { row: existing, changed: false, promotion: null };
       if (existing.status === 'going') {
-        await this.assertCapacity(actor, eventId, settings, guests, userId, manager);
+        await this.assertCapacity(actor, eventId, settings, guests, userId, manager, now);
       }
       const row = await this.store.update(existing.id, { guests }, manager);
       await this.record(
@@ -262,12 +342,16 @@ export class RsvpService {
         existing,
         row,
       );
-      return { row, changed: true };
+      // A smaller party frees places; a larger one frees none, and the pass
+      // finds nothing rather than needing to be asked which it was.
+      const promotion = await this.promotion.run(facts, settings, manager, now, actor);
+      return { row, changed: true, promotion };
     });
 
     if (outcome.changed) {
       await this.rsvpEvents.updated(changeOf(outcome.row, actor.userId));
     }
+    await this.publishPromotion(facts, outcome, actor.userId);
     return toRsvpView(outcome.row);
   }
 
@@ -286,7 +370,9 @@ export class RsvpService {
       if (existing === undefined) {
         throw new RsvpRejectedError('not_found', 'That account is not on the attendee list.');
       }
-      if (existing.status === 'removed') return { row: existing, statusChanged: false };
+      if (existing.status === 'removed') {
+        return { row: existing, statusChanged: false, promotion: null };
+      }
       const result = await this.write(
         manager,
         facts,
@@ -303,12 +389,18 @@ export class RsvpService {
         existing,
         result.row,
       );
-      return result;
+      const settings = await this.store.settingsFor(eventId, manager);
+      const promotion =
+        settings === undefined
+          ? null
+          : await this.promotion.run(facts, settings, manager, now, actor);
+      return { ...result, promotion };
     });
 
     if (outcome.statusChanged) {
       await this.rsvpEvents.updated(changeOf(outcome.row, actor.userId));
     }
+    await this.publishPromotion(facts, outcome, actor.userId);
   }
 
   /*
@@ -416,7 +508,15 @@ export class RsvpService {
     return [...given].map(([questionId, value]) => ({ questionId, value }));
   }
 
-  /** Step 7. Inside the transaction, after `lockEvent`. */
+  /**
+   * Step 7. Inside the transaction, after `lockEvent`.
+   *
+   * `now` is the request's, not the wall clock: `headcount` decides whether a
+   * waitlist offer is still holding its place by comparing `claim_expires_at`
+   * against it, and a capacity check that used a different instant from the
+   * promotion pass in the same transaction would let a passer-by take a seat
+   * the queue was holding.
+   */
   private async assertCapacity(
     actor: RsvpActor,
     eventId: string,
@@ -424,10 +524,11 @@ export class RsvpService {
     guests: number,
     userId: string,
     manager: EntityManager,
+    now: Date,
   ): Promise<void> {
     const capacity =
       settings.capacity ?? (await this.config.get('rsvp.max_capacity', configContextOf(actor)));
-    const others = await this.store.headcount(eventId, manager, userId);
+    const others = await this.store.headcount(eventId, manager, userId, now);
     if (others + 1 + guests > capacity) {
       throw new RsvpRejectedError('capacity_reached', 'This event is full.', {
         capacity,
@@ -493,6 +594,7 @@ export class RsvpService {
     eventId: string,
     before: RsvpRow | undefined,
     after: RsvpRow,
+    extra?: Record<string, unknown>,
   ): Promise<void> {
     await this.audit.record(
       {
@@ -505,10 +607,65 @@ export class RsvpService {
           before === undefined
             ? null
             : { userId: before.userId, status: before.status, guests: before.guests },
-        after: { userId: after.userId, status: after.status, guests: after.guests },
+        after: { userId: after.userId, status: after.status, guests: after.guests, ...extra },
       },
       manager,
     );
+  }
+
+  /**
+   * Spend the queue entry this person was holding, if any, because they now have
+   * a place.
+   *
+   * Under the lock the caller already holds. An entry that was **offered**
+   * becomes `claimed` — they took the place that was held for them. One that was
+   * merely **waiting** becomes `cancelled`: a place nobody offered them is not
+   * one they claimed, but they have what the queue was for either way.
+   *
+   * Called only where the person ends up with a place: a Yes, or an organizer's
+   * add. Never for a Maybe, which takes none.
+   */
+  private async claimOffer(
+    eventId: string,
+    userId: string,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<WaitlistEntryRow | null> {
+    const entry = await this.store.waitlistEntryOf(eventId, userId, manager);
+    if (entry === undefined) return null;
+    return this.store.updateWaitlistEntry(
+      entry.id,
+      {
+        status: entry.status === 'offered' ? 'claimed' : 'cancelled',
+        resolvedAt: now,
+      },
+      manager,
+    );
+  }
+
+  /** After commit: what the waitlist pass and the claim produced (the P60 rule). */
+  private async publishPromotion(
+    facts: EventRsvpFacts,
+    outcome: {
+      readonly promotion?: PromotionOutcome | null;
+      readonly claimed?: WaitlistEntryRow | null;
+    },
+    actorId: string,
+  ): Promise<void> {
+    if (outcome.claimed != null) {
+      await this.rsvpEvents.waitlistUpdated({
+        entryId: outcome.claimed.id,
+        eventId: outcome.claimed.eventId,
+        userId: outcome.claimed.userId,
+        status: outcome.claimed.status,
+        change: outcome.claimed.status === 'claimed' ? 'claimed' : 'cancelled',
+        guests: outcome.claimed.guests,
+        actorId,
+      });
+    }
+    if (outcome.promotion != null) {
+      await this.promotion.publish(facts, outcome.promotion, actorId);
+    }
   }
 
   private async afterCommit(
@@ -516,6 +673,7 @@ export class RsvpService {
     facts: EventRsvpFacts,
     actorId: string,
   ): Promise<void> {
+    await this.publishPromotion(facts, outcome, actorId);
     await this.rsvpEvents.updated(changeOf(outcome.row, actorId));
     if (
       outcome.statusChanged &&

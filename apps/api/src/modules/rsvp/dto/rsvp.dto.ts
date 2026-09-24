@@ -108,6 +108,15 @@ export class RsvpSettingsDto {
   @Max(100)
   maxGuests!: number;
 
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'RSVP-2: whether people may queue once the event is full. The platform’s `event_waitlist` flag must also be on.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  waitlistEnabled?: boolean;
+
   @ApiPropertyOptional({ type: [RsvpQuestionDto] })
   @IsOptional()
   @IsArray()
@@ -154,6 +163,15 @@ export class AddAttendeeDto {
   @Min(0)
   @Max(100)
   guests?: number;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Add them even though the event is full — feature map §14’s organizer override (PRD §12 q262). Recorded in the audit row.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  override?: boolean;
 }
 
 export class AttendeeGuestsDto {
@@ -181,8 +199,15 @@ export class RsvpSettingsResponse {
   @ApiProperty({ format: 'date-time' }) closesAt!: string;
   @ApiProperty() maxGuests!: number;
   @ApiProperty({ type: [RsvpQuestionResponse] }) questions!: RsvpQuestionResponse[];
-  @ApiProperty({ description: 'People counted against capacity now.' }) headcount!: number;
+  @ApiProperty({
+    description:
+      'People counted against capacity now: every Yes and its guests, plus the places held by live waitlist offers.',
+  })
+  headcount!: number;
   @ApiProperty({ type: Number, nullable: true }) placesLeft!: number | null;
+  @ApiProperty({ description: 'RSVP-2: whether this event takes waitlist entries when full.' })
+  waitlistEnabled!: boolean;
+  @ApiProperty({ description: 'People queueing, offers included.' }) waitlistCount!: number;
 }
 
 export class RsvpAnswerResponse {

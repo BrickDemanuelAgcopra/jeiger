@@ -679,6 +679,13 @@ const eventKeys = [
   }),
 ] as const;
 
+/** A cron pattern, as `privacy.erasure_sweep_cron` validates one. */
+const CronPatternSchema = z
+  .string()
+  .min(9)
+  .max(100)
+  .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern');
+
 const rsvpKeys = [
   /*
    * P48 · `RSVP-1`. Feature map §14's Super Admin column: "Statuses, max
@@ -769,6 +776,100 @@ const rsvpKeys = [
     scope: 'global',
     source: 'Feature map §14 ("Yes/Maybe"), §32 ("reminder") — ADR-056 working default',
     description: 'Whether Maybe answers receive event reminders as well as Yes answers.',
+  }),
+
+  /*
+   * P86a · `RSVP-2` and `RSVP-3`. Feature map §14 row 2's Super Admin column is
+   * "Waitlist toggle, ordering, subscription weighting, templates" and row 4's
+   * is "QR service, window offsets, status mgmt, retention, reporting".
+   *
+   * Two of the six numbers below are **stated in a document** — PRD `RSVP-3`
+   * says "1h before → 24h after" — and are the only defaults here that are not
+   * an ADR-103 working value. Of the rest, the weighting ships at **zero** and
+   * the retention ships **unset**, for the reasons each row gives.
+   */
+  define({
+    key: 'rsvp.waitlist_claim_window_minutes',
+    schema: z.int().min(5).max(10_080),
+    // A day. The restaurant's twin is ten minutes because a table is being held
+    // now; a place at an event is days away, and somebody offered one overnight
+    // must still have it in the morning.
+    default: 1_440,
+    scope: 'region',
+    source: 'Feature map §14 row 2 ("claim window") — ADR-103 working default',
+    description:
+      'How long a promoted waitlist entry has to claim its place before it is passed on.',
+  }),
+  define({
+    key: 'rsvp.waitlist_max_entries',
+    schema: z.int().min(1).max(100_000),
+    // `waitlist.max_parties`' shape and a thousand-fold its size: an event's
+    // queue is the whole internet's, not one dining room's.
+    default: 1_000,
+    scope: 'global',
+    source: 'Feature map §14 row 2; `waitlist.max_parties` — ADR-103 working default',
+    description: 'How many people may be queueing on one event at once.',
+  }),
+  define({
+    key: 'rsvp.waitlist_priority_bonus_minutes',
+    schema: z.int().min(0).max(525_600),
+    /*
+     * **Zero, and that is the point.** Feature map §14 calls this "subscription
+     * weighting" and states no number, so there is none to default to (PRD §12
+     * q638) — and a weight is an invented ordering (the P83c rule), so the
+     * shipped state is the one nobody has to defend: the queue is first come,
+     * first served and `waitlist.priority` changes nothing. An administrator
+     * sets the seniority credit that makes the perk real; a year makes it a
+     * strict tier.
+     */
+    default: 0,
+    scope: 'region',
+    source: 'Feature map §14 row 2 ("subscription weighting"); §29 ("priority waitlist")',
+    description:
+      'Minutes of seniority a `waitlist.priority` holder is credited in the queue. 0 is no weighting.',
+  }),
+  define({
+    key: 'rsvp.checkin_opens_before_minutes',
+    schema: z.int().min(0).max(10_080),
+    // PRD `RSVP-3`: "scanner window 1h before → 24h after".
+    default: 60,
+    scope: 'region',
+    source: 'PRD RSVP-3 ("1h before"); feature map §14 row 4 ("window offsets")',
+    description: 'How long before an event starts its check-in scanner begins accepting codes.',
+  }),
+  define({
+    key: 'rsvp.checkin_closes_after_minutes',
+    schema: z.int().min(0).max(43_200),
+    // PRD `RSVP-3`: "→ 24h after". Measured from the event's end, not its start
+    // (PRD §12 q637) — a ten-hour festival measured from its start would shut
+    // its scanner fourteen hours after the last guest left.
+    default: 1_440,
+    scope: 'region',
+    source: 'PRD RSVP-3 ("24h after"); feature map §14 row 4 ("window offsets")',
+    description: 'How long after an event ends its check-in scanner still accepts codes.',
+  }),
+  define({
+    key: 'rsvp.attendance_retention_days',
+    schema: z.int().min(1).max(3_650),
+    /*
+     * **No default**, the `event.comment_retention_days` posture: unset keeps
+     * the record. Feature map §14 row 4 says "retention" and names no period,
+     * and a number here deletes evidence that somebody did or did not turn up —
+     * which is a decision an operator makes, not one a prompt invents.
+     */
+    scope: 'region',
+    source: 'Feature map §14 row 4 ("retention") — no default; unset keeps the record',
+    description:
+      'Days a check-in history row is kept. Unset keeps every row; the sweep deletes nothing.',
+  }),
+  define({
+    key: 'rsvp.attendance_retention_cron',
+    schema: CronPatternSchema,
+    // 04:30 UTC, after `event.content_retention_cron`'s 04:15 run.
+    default: '30 4 * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs") — ADR-103 working default',
+    description: 'When the sweep that applies check-in history retention runs (UTC).',
   }),
 ] as const;
 
@@ -6112,13 +6213,6 @@ const groupKeys = [
  * invented.
  * ---------------------------------------------------------------------------
  */
-
-/** A cron pattern, as `privacy.erasure_sweep_cron` validates one. */
-const CronPatternSchema = z
-  .string()
-  .min(9)
-  .max(100)
-  .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern');
 
 const communityKeys = [
   define({

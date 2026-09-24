@@ -9,30 +9,44 @@
 
 import { vi } from 'vitest';
 import {
+  ACTIVE_EVENT_WAITLIST_STATUSES,
+  ATTENDANCE_STATUSES,
   CONFIG_KEYS,
   COUNTED_RSVP_STATUSES,
   LISTED_RSVP_STATUSES,
+  type AttendanceStatus,
   type Decision,
+  type EventWaitlistStatus,
   type FeatureKey,
+  type FlagKey,
   type RsvpStatus,
 } from '@jeiger/contracts';
 
 import { AttendeeInsightsService } from '../../../../src/modules/rsvp/attendees/attendee-insights.service.js';
 import { AttendeeListService } from '../../../../src/modules/rsvp/attendees/attendee-list.service.js';
 import type {
+  CheckInRow,
   RsvpRow,
   RsvpSettingsRow,
+  WaitlistEntryRow,
 } from '../../../../src/modules/rsvp/entities/rsvp.entity.js';
 import { RsvpNotifier } from '../../../../src/modules/rsvp/notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../../../../src/modules/rsvp/reminders/rsvp-reminders.service.js';
 import { RsvpService } from '../../../../src/modules/rsvp/responding/rsvp.service.js';
 import { RsvpEvents } from '../../../../src/modules/rsvp/rsvp.events.js';
 import type {
+  NewCheckIn,
   NewRsvp,
+  NewWaitlistEntry,
   RsvpCounts,
   RsvpPatch,
   SettingsWrite,
+  WaitlistPatch,
 } from '../../../../src/modules/rsvp/rsvp.store.js';
+import { AttendanceService } from '../../../../src/modules/rsvp/attendance/attendance.service.js';
+import { WaitlistPromotion } from '../../../../src/modules/rsvp/waitlist/waitlist-promotion.service.js';
+import { WaitlistTimers } from '../../../../src/modules/rsvp/waitlist/waitlist-timers.service.js';
+import { EventWaitlistService } from '../../../../src/modules/rsvp/waitlist/waitlist.service.js';
 import type { RsvpActor } from '../../../../src/modules/rsvp/rsvp.types.js';
 import { RsvpSettingsService } from '../../../../src/modules/rsvp/settings/rsvp-settings.service.js';
 import type {
@@ -133,6 +147,15 @@ export class FakeRsvpStore {
   async insert(row: NewRsvp): Promise<RsvpRow> {
     this.sequence += 1;
     const created = {
+      // The columns the database defaults to NULL. Spreading `NewRsvp` alone
+      // leaves them `undefined`, and `undefined !== null` is exactly the kind of
+      // difference a fake is supposed not to have.
+      attendance: null,
+      attendanceAt: null,
+      attendanceMethod: null,
+      attendanceBy: null,
+      qrTokenHash: null,
+      qrIssuedAt: null,
       ...row,
       id: `99999999-0000-4000-8000-${this.sequence.toString().padStart(12, '0')}`,
       createdAt: new Date(),
@@ -152,11 +175,27 @@ export class FakeRsvpStore {
     return { ...updated };
   }
 
-  async headcount(eventId: string, _manager?: unknown, excludeUserId?: string): Promise<number> {
-    return this.rows
+  /** The real store's two terms: every Yes, plus the party of every live offer. */
+  async headcount(
+    eventId: string,
+    _manager?: unknown,
+    excludeUserId?: string,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const going = this.rows
       .filter((row) => row.eventId === eventId && COUNTED_RSVP_STATUSES.includes(row.status))
       .filter((row) => row.userId !== excludeUserId)
       .reduce((total, row) => total + 1 + row.guests, 0);
+    const held = this.waitlist
+      .filter(
+        (row) =>
+          row.eventId === eventId &&
+          row.status === 'offered' &&
+          (row.claimExpiresAt?.getTime() ?? 0) > now.getTime() &&
+          row.userId !== excludeUserId,
+      )
+      .reduce((total, row) => total + 1 + row.guests, 0);
+    return going + held;
   }
 
   async counts(eventId: string): Promise<RsvpCounts> {
@@ -190,6 +229,157 @@ export class FakeRsvpStore {
     return this.firstTimerCount;
   }
 
+  /*
+   * ---------------------------------------------------- P86a, the two new tables
+   */
+
+  readonly waitlist: WaitlistEntryRow[] = [];
+  readonly checkIns: CheckInRow[] = [];
+
+  async waitlistEntryOf(eventId: string, userId: string): Promise<WaitlistEntryRow | undefined> {
+    const row = this.waitlist.find(
+      (entry) =>
+        entry.eventId === eventId &&
+        entry.userId === userId &&
+        (ACTIVE_EVENT_WAITLIST_STATUSES as readonly EventWaitlistStatus[]).includes(entry.status),
+    );
+    return row === undefined ? undefined : { ...row };
+  }
+
+  async waitlistEntry(id: string): Promise<WaitlistEntryRow | undefined> {
+    const row = this.waitlist.find((entry) => entry.id === id);
+    return row === undefined ? undefined : { ...row };
+  }
+
+  async waitlistEntries(eventId: string): Promise<WaitlistEntryRow[]> {
+    return this.waitlist
+      .filter(
+        (entry) =>
+          entry.eventId === eventId &&
+          (ACTIVE_EVENT_WAITLIST_STATUSES as readonly EventWaitlistStatus[]).includes(entry.status),
+      )
+      .map((entry) => structuredClone(entry));
+  }
+
+  async insertWaitlistEntry(row: NewWaitlistEntry): Promise<WaitlistEntryRow> {
+    this.sequence += 1;
+    const created = {
+      ...row,
+      id: `77777777-0000-4000-8000-${this.sequence.toString().padStart(12, '0')}`,
+      positionOverride: null,
+      offeredAt: null,
+      claimExpiresAt: null,
+      resolvedAt: null,
+      removedBy: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as WaitlistEntryRow;
+    this.waitlist.push(created);
+    return { ...created };
+  }
+
+  async updateWaitlistEntry(id: string, patch: WaitlistPatch): Promise<WaitlistEntryRow> {
+    const index = this.waitlist.findIndex((entry) => entry.id === id);
+    const current = this.waitlist[index];
+    if (current === undefined) throw new Error(`no waitlist entry ${id}`);
+    const updated = { ...current, ...patch, updatedAt: new Date() };
+    this.waitlist[index] = updated;
+    return { ...updated };
+  }
+
+  async lapsedOffers(eventId: string, now: Date): Promise<WaitlistEntryRow[]> {
+    return this.waitlist
+      .filter(
+        (entry) =>
+          entry.eventId === eventId &&
+          entry.status === 'offered' &&
+          (entry.claimExpiresAt?.getTime() ?? 0) < now.getTime(),
+      )
+      .map((entry) => structuredClone(entry));
+  }
+
+  async waitlistCounts(eventId: string): Promise<{ waiting: number; offered: number }> {
+    const on = this.waitlist.filter((entry) => entry.eventId === eventId);
+    return {
+      waiting: on.filter((entry) => entry.status === 'waiting').length,
+      offered: on.filter((entry) => entry.status === 'offered').length,
+    };
+  }
+
+  async rsvpByQrHash(eventId: string, qrTokenHash: string): Promise<RsvpRow | undefined> {
+    const row = this.rows.find(
+      (entry) => entry.eventId === eventId && entry.qrTokenHash === qrTokenHash,
+    );
+    return row === undefined ? undefined : { ...row };
+  }
+
+  async insertCheckIn(row: NewCheckIn): Promise<CheckInRow> {
+    this.sequence += 1;
+    const created = {
+      ...row,
+      id: `66666666-0000-4000-8000-${this.sequence.toString().padStart(12, '0')}`,
+      createdAt: new Date(),
+    } as CheckInRow;
+    this.checkIns.push(created);
+    return { ...created };
+  }
+
+  async attendanceCounts(
+    eventId: string,
+  ): Promise<{ checkedIn: number; noShow: number; undecided: number }> {
+    const listed = this.rows.filter(
+      (row) => row.eventId === eventId && LISTED_RSVP_STATUSES.includes(row.status),
+    );
+    return {
+      checkedIn: listed.filter((row) => row.attendance === 'checked_in').length,
+      noShow: listed.filter((row) => row.attendance === 'no_show').length,
+      undecided: listed.filter((row) => row.attendance === null).length,
+    };
+  }
+
+  async attendanceHistoryOf(
+    userId: string,
+    limit: number,
+    offset: number,
+  ): Promise<{ items: RsvpRow[]; total: number }> {
+    const all = this.rows.filter(
+      (row) =>
+        row.userId === userId &&
+        row.attendance !== null &&
+        (ATTENDANCE_STATUSES as readonly AttendanceStatus[]).includes(row.attendance),
+    );
+    return { items: all.slice(offset, offset + limit), total: all.length };
+  }
+
+  /** Put somebody in the queue directly, as if they had joined earlier. */
+  seedWaitlist(
+    userId: string,
+    overrides: Partial<WaitlistEntryRow> = {},
+    eventId = EVENT,
+  ): WaitlistEntryRow {
+    this.sequence += 1;
+    const row = {
+      id: `77777777-0000-4000-8000-${this.sequence.toString().padStart(12, '0')}`,
+      eventId,
+      groupId: GROUP,
+      userId,
+      status: 'waiting',
+      guests: 0,
+      priority: false,
+      positionOverride: null,
+      joinedAt: new Date(NOW.getTime() - 60_000 * this.sequence),
+      offeredAt: null,
+      claimExpiresAt: null,
+      resolvedAt: null,
+      removedBy: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...overrides,
+    } as WaitlistEntryRow;
+    this.waitlist.push(row);
+    return row;
+  }
+
   /** Seed an RSVP directly, as if it had been written earlier. */
   seed(userId: string, status: RsvpStatus, guests = 0, eventId = EVENT): RsvpRow {
     this.sequence += 1;
@@ -205,6 +395,12 @@ export class FakeRsvpStore {
       firstGoingAt: status === 'going' ? NOW : null,
       addedBy: null,
       removedBy: null,
+      attendance: null,
+      attendanceAt: null,
+      attendanceMethod: null,
+      attendanceBy: null,
+      qrTokenHash: null,
+      qrIssuedAt: null,
       createdAt: NOW,
       updatedAt: NOW,
     } as RsvpRow;
@@ -221,7 +417,12 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = Object.fromEntries(
 );
 
 export function actor(userId: string, country?: string): RsvpActor {
-  return { userId, entitlement: { userId, ...(country === undefined ? {} : { country }) } };
+  return {
+    userId,
+    entitlement: { userId, ...(country === undefined ? {} : { country }) },
+    // P86a: what the two flags with no `gates` are asked with.
+    flags: { userId, ...(country === undefined ? {} : { country }) },
+  };
 }
 
 export function harness(configOverrides: Record<string, unknown> = {}) {
@@ -235,6 +436,20 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     can: vi.fn(async (_context: unknown, key: FeatureKey) => denied.get(key) ?? { allowed: true }),
   };
   const audit = { record: vi.fn(async () => undefined) };
+  /*
+   * P86a. Both P86a flags have an empty `gates` list, so the guard never asks
+   * them and the services do. On by default here, and a test that wants the
+   * capability switched off writes `flagsOff.add('event_waitlist')` — which is
+   * the whole of what an operator's switch does.
+   */
+  const flagsOff = new Set<FlagKey>();
+  const flagsThrowOn = new Set<FlagKey>();
+  const flags = {
+    isOn: vi.fn(async (key: FlagKey) => {
+      if (flagsThrowOn.has(key)) throw new Error(`flag store unavailable: ${key}`);
+      return !flagsOff.has(key);
+    }),
+  };
   const bus = { publish: vi.fn(async () => ({ id: 'e', streamId: '1-0' })) };
   const queues = { add: vi.fn(async () => ({ id: 'job' })) };
   const notifications = {
@@ -278,6 +493,14 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     notifier,
   );
   const rsvpEvents = new RsvpEvents(bus as never);
+  const timers = new WaitlistTimers(queues as never);
+  const promotion = new WaitlistPromotion(
+    store as never,
+    configStore as never,
+    timers,
+    notifier,
+    rsvpEvents,
+  );
   const settings = new RsvpSettingsService(
     dataSource as never,
     store as never,
@@ -285,6 +508,7 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     configStore as never,
     resolver as never,
     audit as never,
+    promotion,
   );
   const rsvps = new RsvpService(
     dataSource as never,
@@ -295,6 +519,30 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     audit as never,
     notifier,
     reminders,
+    rsvpEvents,
+    promotion,
+  );
+  const waitlist = new EventWaitlistService(
+    dataSource as never,
+    store as never,
+    events,
+    profileNames,
+    configStore as never,
+    flags as never,
+    resolver as never,
+    audit as never,
+    promotion,
+    timers,
+    notifier,
+    rsvpEvents,
+  );
+  const attendance = new AttendanceService(
+    dataSource as never,
+    store as never,
+    events,
+    profileNames,
+    configStore as never,
+    flags as never,
     rsvpEvents,
   );
   const lists = new AttendeeListService(
@@ -319,6 +567,7 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
       opensAt: string;
       closesAt: string;
       questions: Parameters<RsvpSettingsService['set']>[2]['questions'];
+      waitlistEnabled: boolean;
     }> = {},
     limit: number | null = 100,
   ) {
@@ -329,6 +578,7 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
         capacity: 10,
         maxGuests: 2,
         questions: [],
+        waitlistEnabled: false,
         opensAt: new Date(NOW.getTime() - 86_400_000).toISOString(),
         ...overrides,
       },
@@ -359,6 +609,14 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     lists,
     insights,
     open,
+    // P86a.
+    flags,
+    flagsOff,
+    flagsThrowOn,
+    timers,
+    promotion,
+    waitlist,
+    attendance,
   };
 }
 

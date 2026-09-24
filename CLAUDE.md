@@ -1239,6 +1239,32 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   testing `=== null` falls through to its schema parse and error-boundaries the landing page (q632). Ask the
   running API what a route actually sends — `curl -w 'status=%{http_code} len=%{size_download}'` — before
   believing a handler's return type.
+- **A queue for a scarce thing, and a credential that is shown rather than stored (`modules/rsvp`,
+  TASK-086a).** When a feature adds a _state_ to something that already has one, ask whether the new
+  state is the same kind of fact: somebody **in a queue has not answered** and somebody **checked in
+  did** — so the queue is its own table and attendance is its own column, and the enum three other
+  rules read (`RSVP_STATUSES`, its transition table, the capacity sum and a literal database CHECK)
+  does not grow. A **temporary claim on inventory must be counted while it is live** or two people are
+  offered one seat; count it in the same sum as the real thing, decide "live" by comparing the
+  deadline to **the caller's own `now`**, and the delayed job becomes bookkeeping rather than the
+  guarantee — which also means every capacity check on the path must be passed that same `now`, or a
+  passer-by takes the seat the queue was holding (found by a test, not by review). Put the promotion
+  in **one pass** called inside the lock by every write that can free a place; it **returns** what
+  happened and the caller tells people after commit. The pass runs before the capacity check even on
+  an ordinary Yes, so **the queue beats a walk-up** — state that, because it is the feature. An
+  **ordering several surfaces read** is a pure contracts function, and its weight has **no default**:
+  at zero the queue is first come, first served and the perk an entitlement sells changes nothing
+  nobody asked for. Resolve that entitlement **at the join and on the person's own read**, never in a
+  fan-out over the queue — nothing needing a connection may run under a lock. A **capability §29 sells
+  no tier of** is a flag with an empty `gates` list, asked in the service, at the act that _begins_
+  something and not at the acts that finish work already begun. A **code somebody shows at a door** is
+  ADR-054's bearer credential **replaced on every ask** — that, not a signature, is what makes a
+  forwarded screenshot stop working, and a check-in is a write so the scanner is online anyway. And a
+  **catalogue folded into a compound CHECK or an index predicate is a catalogue nobody is watching**:
+  `check-catalogues.test.ts` matches only the plain `col IN (${list(X)})` form, so write those
+  statuses **literally** and pin them with a test — a literal plus a failing test forces an explicit
+  migration, where an interpolation quietly gives a fresh database one rule and every older one
+  another.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

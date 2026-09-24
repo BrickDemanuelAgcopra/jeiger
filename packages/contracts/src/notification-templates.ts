@@ -17,7 +17,7 @@
  * | `account`         | registration, verification, security alert, deletion, billing failure, renewal (+ OTP, from the P09 prompt and `AUTH-1`) |
  * | `reviews_content` | new review, reply, comment, like, new photo, discussion, Q&A answer, moderation result (+ the collection collaboration invite §18 asks for and §32 gives no family) |
  * | `business`        | lead, quote reply, message, reservation confirm/reminder, waitlist/table ready, ad threshold, approval |
- * | `events`          | new event, update, cancel, reminder, RSVP confirm, waitlist promotion, join request/approval, organizer broadcast, saved-event update |
+ * | `events`          | new event, update, cancel, reminder, RSVP confirm, waitlist promotion and expiry, join request/approval, organizer broadcast, saved-event update |
  * | `dating`          | new match, message, new like, expiring match, profile activity, SuperSwipe received |
  * | `new`             | PDD §12's new trigger family, verbatim: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted` |
  *
@@ -811,7 +811,34 @@ const eventTemplates = [
     description: 'A waitlisted RSVP was promoted to a place.',
     source: 'Feature map §32 (Events: "waitlist promotion"); PRD RSVP-2',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    /*
+     * P86a fires it when a freed place is offered. `claimWindowMinutes` sits
+     * beside `claimBy` because the engine does not know the recipient's time
+     * zone — the P60 rule that copy says minutes, never a clock time.
+     */
+    variables: ['eventId', 'eventTitle', 'startsAt', 'claimBy', 'claimWindowMinutes'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
+   * P86a · `RSVP-2`. Its twin, and the one feature map §32 does not name.
+   *
+   * An offer whose window lapses **takes the person's held place back and gives
+   * it to somebody else** — a state change they did not cause and cannot see
+   * coming, which is exactly what `business.waitlist_update` exists for on the
+   * restaurant's line (P81). Joining, by contrast, is a synchronous act with a
+   * response body, so there is no `events.waitlist_joined`: the position is in
+   * the answer, and a message about it would be a message nobody needs.
+   */
+  define({
+    key: 'events.waitlist_expired',
+    category: 'events',
+    description: 'A waitlist offer was not claimed in time and the place went back to the queue.',
+    source: 'Feature map §14 row 2 ("claim window", "templates"); PRD RSVP-2',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'startsAt'],
+    transactional: false,
+    placeholder: false,
   }),
   /*
    * The two Events keys P42 fires, and therefore the two that ship with copy.

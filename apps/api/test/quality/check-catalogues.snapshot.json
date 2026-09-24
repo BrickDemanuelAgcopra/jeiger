@@ -25,6 +25,7 @@
   "APPEAL_STATUSES": ["none", "requested", "under_review", "upheld", "overturned", "withdrawn"],
   "APPOINTMENT_MODES": ["off", "booking_url", "jeiger"],
   "APPOINTMENT_STATUSES": ["requested", "confirmed", "declined", "cancelled", "completed"],
+  "ATTENDANCE_STATUSES": ["checked_in", "no_show"],
   "ATTRIBUTE_TYPES": ["boolean", "single_select", "multi_select", "number", "text"],
   "BADGE_KEYS": [
     "elite_gold",
@@ -89,6 +90,8 @@
   "CASE_QUEUES": ["content", "reviews", "business", "trust_safety"],
   "CASE_STATUSES": ["open", "in_review", "escalated", "actioned", "dismissed", "reopened"],
   "CATEGORY_KINDS": ["business", "group", "event", "product"],
+  "CHECK_IN_ACTIONS": ["checked_in", "no_show", "undone"],
+  "CHECK_IN_METHODS": ["qr", "manual", "bulk"],
   "CLOSURE_KINDS": ["temporary", "permanent"],
   "CLOSURE_REQUEST_STATUSES": ["requested", "approved", "rejected", "reopened"],
   "COLLECTION_EDITORIAL_KINDS": ["featured", "city", "explore_weekly"],
@@ -161,6 +164,7 @@
     "community",
     "elite_only"
   ],
+  "EVENT_WAITLIST_STATUSES": ["waiting", "offered", "claimed", "expired", "cancelled", "removed"],
   "FEE_STREAMS": [
     "ad_cpc",
     "ad_cpm",
@@ -200,8 +204,8 @@
   "GROUP_MEMBERSHIP_POLICIES": ["open", "approval"],
   "GROUP_MEMBER_STATUSES": ["pending", "active", "left", "removed", "banned"],
   "GROUP_STATUSES": ["pending", "approved", "rejected", "closed", "suspended", "deleted"],
-  "GUEST_SURVEY_STATUSES": ["sent", "answered", "expired"],
   "GROUP_VISIBILITIES": ["public", "private"],
+  "GUEST_SURVEY_STATUSES": ["sent", "answered", "expired"],
   "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
   "INVOICE_STATUSES": ["draft", "open", "paid", "uncollectible", "void"],
   "LEADERBOARD_PERIODS": ["weekly", "all_time"],
@@ -221,6 +225,17 @@
   "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],
   "PAYOUT_ACCOUNT_OWNERS": ["business", "user"],
   "PAYOUT_STATUSES": ["pending", "in_transit", "paid", "failed", "canceled"],
+  "POLICY_FINDING_KINDS": [
+    "contact_details",
+    "external_link",
+    "prohibited_term",
+    "repeated_submission",
+    "spam",
+    "scam",
+    "hate_harassment",
+    "fake_profile",
+    "fake_review"
+  ],
   "PORTFOLIO_ALBUM_STATUSES": ["draft", "published", "removed"],
   "PORTFOLIO_ITEM_ROLES": ["photo", "before", "after"],
   "PRODUCT_STATUSES": ["draft", "pending", "active", "rejected", "archived"],
@@ -367,16 +382,5 @@
   ],
   "WALLET_LOT_SOURCES": ["grant", "purchase", "adjustment"],
   "WEBHOOK_PROVIDERS": ["stripe", "apple", "google"],
-  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"],
-  "POLICY_FINDING_KINDS": [
-    "contact_details",
-    "external_link",
-    "prohibited_term",
-    "repeated_submission",
-    "spam",
-    "scam",
-    "hate_harassment",
-    "fake_profile",
-    "fake_review"
-  ]
+  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"]
 }

@@ -6,6 +6,7 @@
  * | `GET /events/:eventId/rsvp-settings` | `@Public()`; the event's own visibility |
  * | `PUT /events/:eventId/rsvp-settings` | `@Requires('attendees.max')` — the limit bounds capacity; `registration.forms` asked in the service |
  * | `GET/PUT/DELETE /events/:eventId/rsvp` | none — waived `universal` |
+ * | `POST /events/:eventId/rsvp/qr` | none — waived `universal` (P86a, `RSVP-3`) |
  * | `GET /events/:eventId/attendees`, `…/insights` | the viewer's detail: role, then `attendee_list.full` as a peek |
  * | `POST/PATCH/DELETE /events/:eventId/attendees…` | none — waived `universal`; editors only (404 otherwise) |
  *
@@ -50,6 +51,7 @@ import { RsvpSettingsWriteSchema, RsvpWriteSchema, type Decision } from '@jeiger
 import type { z } from 'zod';
 
 import { Public } from '../../common/decorators/public.decorator.js';
+import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
 import {
   buildEntitlementContext,
   type EntitlementRequest,
@@ -72,19 +74,33 @@ import {
   RsvpSettingsDto,
   RsvpSettingsResponse,
 } from './dto/rsvp.dto.js';
+import { AttendanceService } from './attendance/attendance.service.js';
+import { AttendeeQrResponse } from './dto/waitlist.dto.js';
 import { RsvpService } from './responding/rsvp.service.js';
 import { translateRsvpError } from './rsvp-errors.js';
 import type { RsvpActor } from './rsvp.types.js';
 import { RsvpSettingsService } from './settings/rsvp-settings.service.js';
 
-type ActorRequest = RequestWithPrincipal & EntitlementRequest;
+export type ActorRequest = RequestWithPrincipal & EntitlementRequest & FlagRequestContext;
 
-function actorOf(principal: Principal, request: ActorRequest): RsvpActor {
-  return { userId: principal.id, entitlement: buildEntitlementContext(request) };
+/**
+ * Who is asking, as the pipeline's three steps are told it.
+ *
+ * `flags` joined `entitlement` at P86a: the `event_waitlist` and `qr_checkin`
+ * flags gate no feature key, so the `@Requires` guard never asks them and the
+ * services do — which means they need the request's own flag dimensions, built
+ * by the server exactly as the entitlement context is (the P82b rule).
+ */
+export function actorOf(principal: Principal, request: ActorRequest): RsvpActor {
+  return {
+    userId: principal.id,
+    entitlement: buildEntitlementContext(request),
+    flags: buildFlagContext(request),
+  };
 }
 
 /** Parse a body against its contract, as a 400 with field errors. */
-function parse<TSchema extends z.ZodType>(schema: TSchema, body: unknown): z.infer<TSchema> {
+export function parse<TSchema extends z.ZodType>(schema: TSchema, body: unknown): z.infer<TSchema> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new BadRequestException({
@@ -152,7 +168,35 @@ export class RsvpSettingsController {
 @ApiBearerAuth()
 @Controller({ path: 'events/:eventId/rsvp', version: '1' })
 export class RsvpController {
-  constructor(private readonly rsvps: RsvpService) {}
+  constructor(
+    private readonly rsvps: RsvpService,
+    private readonly attendance: AttendanceService,
+  ) {}
+
+  /*
+   * P86a · `RSVP-3`. The attendee's own code lives beside the RSVP it belongs
+   * to rather than on a controller prefixed `events/:eventId`, which would be a
+   * prefix wide enough to shadow somebody else's route (P82b).
+   */
+  @Post('qr')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Your attendee code for this event (RSVP-3).',
+    description:
+      'A POST because it **mints**: the code is shown once and every later ask replaces it, which ' +
+      'is what makes a forwarded screenshot stop working. Only its SHA-256 is stored.',
+  })
+  @ApiOkResponse({ type: AttendeeQrResponse })
+  @ApiConflictResponse({ description: 'Check-in is switched off, or you have no RSVP here.' })
+  async qr(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: RsvpEventParamDto,
+  ): Promise<AttendeeQrResponse> {
+    return translateRsvpError(async () =>
+      this.attendance.mintQr(actorOf(principal, request), params.eventId),
+    );
+  }
 
   @Get()
   @ApiOperation({ summary: 'Your own RSVP on this event.' })
@@ -241,7 +285,11 @@ export class AttendeesController {
   // 200, not 201: adding somebody already on the list changes their row rather than creating one.
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Add an attendee as a Yes (organizers). Capacity and guest limits apply.',
+    summary:
+      'Add an attendee as a Yes (organizers). Guest limits always apply; capacity unless overridden.',
+    description:
+      '`override: true` adds them past capacity — feature map §14’s organizer override (PRD §12 q262). ' +
+      'It is recorded in the `admin_audit` row, because it is a decision somebody made rather than a rule.',
   })
   @ApiOkResponse({ type: RsvpResponseBody })
   async add(
@@ -254,6 +302,7 @@ export class AttendeesController {
       this.rsvps.add(actorOf(principal, request), params.eventId, {
         userId: body.userId,
         guests: body.guests ?? 0,
+        override: body.override ?? false,
       }),
     );
   }

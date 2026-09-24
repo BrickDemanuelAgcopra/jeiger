@@ -382,6 +382,29 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'universal',
   },
   /*
+   * P86a · `RSVP-2`, `RSVP-3`. §29's matrix sells no tier of "may queue for an
+   * event" or "may be checked in", so a feature key here would refuse
+   * **everybody** at `can()`'s `plan` step rather than gate anything (the q543
+   * rule). What a plan does sell inside the queue is `waitlist.priority` — the
+   * *weighting* — which is asked where the order is decided, and what gates the
+   * two capabilities is a flag (`event_waitlist`, `qr_checkin`), asked in the
+   * service because neither gates a feature key (the P82b rule).
+   *
+   * Minting your own code and reading your own history are your own attendance;
+   * the organizer's routes are the `AttendeesController` waiver's argument — a
+   * lapsed plan must not leave somebody unable to work a door they are standing
+   * at. Each is still bounded by `EVENT_RSVPS.visibleTo` or `roleOf`, the
+   * scanner window, and capacity under the event's advisory lock.
+   */
+  { controller: 'RsvpController', handlers: ['qr'], reason: 'universal' },
+  {
+    controller: 'EventWaitlistController',
+    handlers: ['join', 'leave', 'offer', 'reorder', 'removeEntry'],
+    reason: 'universal',
+  },
+  { controller: 'EventCheckInsController', handlers: ['scan'], reason: 'universal' },
+  { controller: 'EventAttendanceController', handlers: ['mark'], reason: 'universal' },
+  /*
    * P49 · `EVT-8`, `EVT-9`. What §29 sells is gated: making an event repeat is
    * `PUT …/recurrence` (`@Requires('event.recurring')`), and an online or hybrid
    * format is asked of `can()` in the service wherever it is written. Clearing a
