@@ -10,6 +10,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -94,8 +95,22 @@ export class AttendanceWriteDto {
 }
 
 export class AttendanceHistoryQueryDto {
+  /*
+   * `@Type(() => Number)` on both, which is `AdminPageQueryDto`'s arrangement
+   * and is not optional here (P86c).
+   *
+   * A query parameter arrives as a **string**, and the global
+   * `ValidationPipe`'s `transform` does not coerce one without being told the
+   * target type. Without it `?limit=5` fails `@IsInt`, `@Min` and `@Max` —
+   * five field errors across the two properties — so `GET /me/attendance`
+   * answered 400 to every caller that passed a page size and 200 to one that
+   * passed nothing at all. P86a's live walkthrough called it bare; `apps/web`'s
+   * attendance history was the first caller to page it, and it error-boundaried
+   * the whole screen.
+   */
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
@@ -103,6 +118,7 @@ export class AttendanceHistoryQueryDto {
 
   @ApiPropertyOptional({ minimum: 0, default: 0 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   offset?: number;

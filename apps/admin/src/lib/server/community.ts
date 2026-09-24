@@ -29,6 +29,7 @@ import 'server-only';
  */
 
 import {
+  AdminAttendanceListSchema,
   AdminCostShareSchemeListSchema,
   AdminEventListSchema,
   AdminEventRulesSchema,
@@ -37,9 +38,12 @@ import {
   AdminGroupSchema,
   AdminProposalListSchema,
   AdminRsvpListSchema,
+  AdminTicketOrderListSchema,
   AdminVenueBookingListSchema,
+  AdminWaitlistListSchema,
   EventResponsesViewSchema,
   RoleAssignmentSchema,
+  type AdminAttendanceList,
   type AdminEvent,
   type AdminEventList,
   type AdminCostShareSchemeList,
@@ -48,14 +52,19 @@ import {
   type AdminGroupList,
   type AdminProposalList,
   type AdminRsvpList,
+  type AdminTicketOrderList,
   type AdminVenueBookingList,
+  type AdminWaitlistList,
   type EventResponsesView,
+  type AttendanceStatus,
   type EventState,
   type EventType,
+  type EventWaitlistStatus,
   type GroupStatus,
   type GroupVisibility,
   type RoleAssignment,
   type RsvpStatus,
+  type TicketOrderStatus,
   type VenueBookingStatus,
 } from '@jeiger/contracts';
 import { z } from 'zod';
@@ -199,6 +208,14 @@ export const EVENT_SCREENS = {
   'meetup-events': { type: ['meetup'] },
   'date-events': { type: ['date'] },
   'community-elite': { type: ['community', 'elite_only'] },
+  /*
+   * P86c · a **paid** event is one whose organizer said so: `events.is_paid`,
+   * gated on `event.ticketing` at creation. Deliberately not "an event with a
+   * ticket tier" — an event with a draft tier is not selling anything, and an
+   * event that says it is paid and has no tier yet is exactly the row an
+   * operator is looking for (`EventRsvpFacts.isPaid`'s own note).
+   */
+  paid: { isPaid: true },
 } as const satisfies Record<string, EventListQuery>;
 
 /*
@@ -307,5 +324,105 @@ export async function listRsvps(query: RsvpListQuery = {}): Promise<ReadResult<A
       )}`,
     ),
     AdminRsvpListSchema,
+  );
+}
+
+/*
+ * ------------------------------------------------- the queue and the door
+ *
+ * P86c, over the APIs P86a and P86b shipped. All three are
+ * `permission.community.read`, the same non-mutating key the rest of this
+ * console uses, and **all three are read-only**: §14 gives the Super Admin
+ * four *rules* and a workflow and not a verb over one row, and each of those
+ * rules has a console that already owns it (ADR-103 §9, ADR-104 §10).
+ */
+
+export interface WaitlistListQuery {
+  readonly eventId?: string | undefined;
+  readonly userId?: string | undefined;
+  readonly status?: readonly EventWaitlistStatus[] | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export async function listWaitlists(
+  query: WaitlistListQuery = {},
+): Promise<ReadResult<AdminWaitlistList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/waitlists${withRepeated(
+        queryString({
+          eventId: query.eventId,
+          userId: query.userId,
+          limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+          offset: query.offset ?? 0,
+        }),
+        repeated('status', query.status),
+      )}`,
+    ),
+    AdminWaitlistListSchema,
+  );
+}
+
+export interface AttendanceListQuery {
+  readonly eventId?: string | undefined;
+  readonly userId?: string | undefined;
+  readonly status?: readonly AttendanceStatus[] | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+/**
+ * `GET /admin/attendance`, which is **both** §40 screens.
+ *
+ * *QR Check-ins* is `?status=checked_in` and *No-shows* is `?status=no_show`;
+ * unfiltered it is every row somebody has decided. There is no third value:
+ * `rsvps.attendance` is `null` until an organizer scans or marks, and `null`
+ * is the absence of a row here rather than a status anybody can list (PRD §12
+ * q643) — which is why neither screen can be made to show "everybody who did
+ * not turn up" and neither pretends to.
+ */
+export async function listAttendance(
+  query: AttendanceListQuery = {},
+): Promise<ReadResult<AdminAttendanceList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/attendance${withRepeated(
+        queryString({
+          eventId: query.eventId,
+          userId: query.userId,
+          limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+          offset: query.offset ?? 0,
+        }),
+        repeated('status', query.status),
+      )}`,
+    ),
+    AdminAttendanceListSchema,
+  );
+}
+
+export interface TicketOrderListQuery {
+  readonly eventId?: string | undefined;
+  readonly buyerUserId?: string | undefined;
+  readonly status?: readonly TicketOrderStatus[] | undefined;
+  /** This route pages by **page number**, not by offset — its DTO's own shape. */
+  readonly page?: number | undefined;
+}
+
+export async function listTicketOrders(
+  query: TicketOrderListQuery = {},
+): Promise<ReadResult<AdminTicketOrderList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/ticket-orders${withRepeated(
+        queryString({
+          eventId: query.eventId,
+          buyerUserId: query.buyerUserId,
+          page: query.page ?? 1,
+        }),
+        repeated('status', query.status),
+      )}`,
+    ),
+    AdminTicketOrderListSchema,
   );
 }

@@ -12,9 +12,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, cn } from '@jeiger/ui';
+
 import { EVENT_CALENDAR_LISTS, type EventCalendarList } from '@jeiger/contracts';
 
 import { eventHref, formatEventWhen } from '@/lib/event-form';
+import { WALLET_PATH } from '@/lib/ticket-view';
 import { MY_EVENTS_PAGE_SIZE, myEvents } from '@/lib/server/events';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -54,6 +56,16 @@ export default async function MyEventsPage({
         <div className="flex gap-2">
           <Button asChild variant="secondary" size="sm">
             <Link href="/events/calendar">{t('calendar')}</Link>
+          </Button>
+          {/*
+           * The wallet (P86c). Here because a ticket is for an event and this
+           * is the account's event hub, and because a page reachable from
+           * nowhere is a page nobody has: the checkout lands on it and the
+           * order page links back, which leaves somebody who bought last week
+           * with no way in.
+           */}
+          <Button asChild variant="secondary" size="sm">
+            <Link href={WALLET_PATH}>{t('tickets')}</Link>
           </Button>
           <Button asChild size="sm">
             <Link href="/events/new">{t('create')}</Link>

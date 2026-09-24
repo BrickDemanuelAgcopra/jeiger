@@ -19,7 +19,10 @@ import {
   canTransitionEventWaitlist,
   claimWindowCloses,
   effectiveJoinedAt,
+  eventWaitlistAttendeeActions,
   eventWaitlistLine,
+  eventWaitlistOfferIsLive,
+  eventWaitlistOrganizerActions,
   eventWaitlistPositionOf,
   isActiveEventWaitlistStatus,
   nextEventWaitlistOffers,
@@ -295,5 +298,71 @@ describe('the statuses a client has to render', () => {
       'cancelled',
       'removed',
     ]);
+  });
+});
+
+describe('what a surface may offer (P86c)', () => {
+  const now = new Date(BASE);
+  const ahead = new Date(BASE + 60_000).toISOString();
+  const behind = new Date(BASE - 1).toISOString();
+
+  it('holds an offer by the instant, not by the status', () => {
+    // The row honestly says `offered` after the window has closed, because the
+    // job that resolves it is bookkeeping (ADR-103 §2). So every surface asks
+    // `claim_expires_at` against its own `now`.
+    expect(eventWaitlistOfferIsLive({ status: 'offered', claimExpiresAt: ahead }, now)).toBe(true);
+    expect(eventWaitlistOfferIsLive({ status: 'offered', claimExpiresAt: behind }, now)).toBe(
+      false,
+    );
+    expect(eventWaitlistOfferIsLive({ status: 'offered', claimExpiresAt: null }, now)).toBe(false);
+    expect(eventWaitlistOfferIsLive({ status: 'waiting', claimExpiresAt: ahead }, now)).toBe(false);
+  });
+
+  it('offers Claim only on a live offer, and says so when the window has gone', () => {
+    expect(eventWaitlistAttendeeActions({ status: 'offered', claimExpiresAt: ahead }, now)).toEqual(
+      { canClaim: true, canLeave: true, offerLapsed: false },
+    );
+    expect(
+      eventWaitlistAttendeeActions({ status: 'offered', claimExpiresAt: behind }, now),
+    ).toEqual({ canClaim: false, canLeave: true, offerLapsed: true });
+  });
+
+  it('offers Leave while waiting and nothing at all once the entry is terminal', () => {
+    expect(
+      eventWaitlistAttendeeActions({ status: 'waiting', claimExpiresAt: null }, now).canLeave,
+    ).toBe(true);
+    for (const status of ['claimed', 'expired', 'cancelled', 'removed'] as const) {
+      expect(eventWaitlistAttendeeActions({ status, claimExpiresAt: null }, now)).toEqual({
+        canClaim: false,
+        canLeave: false,
+        offerLapsed: false,
+      });
+    }
+  });
+
+  it('derives the organizer’s row from the same transition table the service asks', () => {
+    // A hand-written list agrees today and drifts on the next transition, which
+    // is the P81b rule; so each flag is a question about `EVENT_WAITLIST_TRANSITIONS`.
+    for (const status of EVENT_WAITLIST_STATUSES) {
+      const actions = eventWaitlistOrganizerActions(status);
+      expect(actions.canOffer).toBe(canTransitionEventWaitlist(status, 'offered'));
+      expect(actions.canRemove).toBe(canTransitionEventWaitlist(status, 'removed'));
+      expect(actions.canReorder).toBe(isActiveEventWaitlistStatus(status));
+    }
+  });
+
+  it('never draws a control on a terminal entry', () => {
+    for (const status of ['claimed', 'expired', 'cancelled', 'removed'] as const) {
+      expect(eventWaitlistOrganizerActions(status)).toEqual({
+        canOffer: false,
+        canReorder: false,
+        canRemove: false,
+      });
+    }
+  });
+
+  it('lets an organizer pull an offer back by reordering, which is what the table says', () => {
+    expect(eventWaitlistOrganizerActions('offered').canReorder).toBe(true);
+    expect(eventWaitlistOrganizerActions('offered').canOffer).toBe(false);
   });
 });

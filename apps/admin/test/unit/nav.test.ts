@@ -163,17 +163,12 @@ describe('the §40 catalogue', () => {
     );
 
     expect(Object.fromEntries(unbuiltChildren)).toEqual({
-      // P55 · the six §40 children whose *features* are somebody else's: a paid
-      // event and its tickets, the waitlist, QR check-in and the no-show record
-      // are `RSVP-2`..`RSVP-4` (TASK-086c's screens), and Pro templates `EVT-10`
-      // (TASK-087). Each would otherwise be an empty table claiming nothing has
-      // ever happened.
-      '/events/paid': 'TASK-086c',
+      // P55 · the §40 children whose *features* are somebody else's. Five of
+      // the original six shipped at P86c — Events ▸ Paid and the four RSVPs &
+      // Attendance screens, once `RSVP-2`..`RSVP-4` had an API to read — and
+      // Pro templates `EVT-10` is still TASK-087's. Each would otherwise be an
+      // empty table claiming nothing has ever happened.
       '/events/templates': 'TASK-087',
-      '/rsvps-attendance/waitlists': 'TASK-086c',
-      '/rsvps-attendance/tickets': 'TASK-086c',
-      '/rsvps-attendance/qr-check-ins': 'TASK-086c',
-      '/rsvps-attendance/no-shows': 'TASK-086c',
       // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
       '/dating/bee-experiments': 'TASK-105',
       // P84d · §23's phone system, the one AI child with no API of any kind.

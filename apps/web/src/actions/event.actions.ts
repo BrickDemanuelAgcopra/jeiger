@@ -838,6 +838,45 @@ export async function deleteDraft(
   redirect('/events');
 }
 
+/**
+ * `POST /events/:id/publish` — a draft, made visible (P86c).
+ *
+ * The kinds with a cost share publish as the first half of `sendInvitations`,
+ * because for them being visible and asking people to answer are one act. Every
+ * **other** kind — `standard`, `community`, `network`, `fundraising`,
+ * `elite_only` — has no participant list to send to, and until P86c had **no
+ * way to be published at all**: a draft could be created and edited for ever,
+ * and nothing that only exists on a published event (RSVPs, the queue, the
+ * door, tickets) was reachable from any browser.
+ *
+ * Gating is the API's: `@Requires(event.create.<type>)` and the
+ * `events.per_month` quota, which is spent here rather than at creation.
+ */
+export async function publishEvent(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/publish`,
+      body: {},
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    return fromApi(error, 'The event could not be published.');
+  }
+  revalidateEvent(eventId);
+  revalidatePath('/events');
+  redirect(eventHref(eventId));
+}
+
 /** `POST /events/:id/cancel` — a published event, with the reason attendees read. */
 export async function cancelEvent(
   _previous: ActionResult<null> | undefined,

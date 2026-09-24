@@ -70,7 +70,7 @@ import {
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import { RequiresIdempotencyKey } from '../../infra/idempotency/idempotency.decorator.js';
-import { CurrentUser } from '../identity/current-user.decorator.js';
+import { CurrentUser, type RequestWithPrincipal } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import { Requires } from '../entitlement/can/requires.decorator.js';
 import { RsvpEventParamDto } from './dto/rsvp.dto.js';
@@ -132,11 +132,25 @@ export class EventTicketsController {
   @ApiOkResponse({ type: [TicketTierResponse] })
   @ApiNotFoundResponse({ description: 'No such event, or you may not see it.' })
   async tiers(
-    @CurrentUser() principal: Principal | null,
+    /*
+     * `@Req()` and not `@CurrentUser()`, which is `RsvpSettingsController`'s
+     * arrangement and the only one that works on a `@Public()` route.
+     *
+     * `@CurrentUser()` **throws `UnauthorizedException` when there is no
+     * principal** — its own header says a `@Public()` route carrying it is "a
+     * combination that cannot be satisfied" — and a parameter decorator runs
+     * before the handler, so the annotation `Principal | null` was a shape the
+     * decorator never produced. The price list a logged-out visitor is meant
+     * to see answered **401 to every one of them** from P86b until P86c, and
+     * no gate saw it: the unit tests call the service, and the contract sweep
+     * reads OpenAPI. `test/public-routes.e2e.test.ts` now refuses the pairing
+     * across the shipped router.
+     */
+    @Req() request: RequestWithPrincipal,
     @Param() params: RsvpEventParamDto,
   ): Promise<TicketTierResponse[]> {
     return translateRsvpError(async () =>
-      this.catalogue.publicTiers(principal?.id ?? null, params.eventId),
+      this.catalogue.publicTiers(request.user?.id ?? null, params.eventId),
     );
   }
 

@@ -642,3 +642,17 @@ export function eventPagePath(eventId: string): string {
  * {@link eventPagePath} in `seed-and-dto.test.ts`.
  */
 export const EVENT_DEEP_LINK_TEMPLATE = '/events/{{eventId}}';
+
+/**
+ * `/events/:id/money` — the organizer Money page.
+ *
+ * Here for `eventPagePath`'s reason, and one prompt later than it should have
+ * been: `rsvp-ticket-copy.ts`'s payout notice puts this path in a sentence
+ * (`{{moneyUrl}}`), so the seeded copy and the route `apps/web` serves are two
+ * spellings of one fact held by two things that never import each other. It
+ * lived in `modules/rsvp/rsvp.types.ts` until the page it names was built
+ * (P86c), which is when the second speller appeared.
+ */
+export function eventMoneyPagePath(eventId: string): string {
+  return `${eventPagePath(eventId)}/money`;
+}

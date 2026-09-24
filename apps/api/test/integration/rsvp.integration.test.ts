@@ -25,6 +25,9 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
+import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { CreateEventTickets1789007200000 } from '../../src/migrations/1789007200000-CreateEventTickets.js';
 import { RsvpNotifier } from '../../src/modules/rsvp/notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../../src/modules/rsvp/reminders/rsvp-reminders.service.js';
 import { RsvpService } from '../../src/modules/rsvp/responding/rsvp.service.js';
@@ -80,9 +83,32 @@ describe('rsvps', () => {
     const runner = dataSource.createQueryRunner();
     try {
       await new CreateNotificationTables1789000200000().up(runner);
+      /*
+       * P86b's ticket tables reference `fee_schedule` and `transactions`, so
+       * commerce comes first and `plans` before that — the same prerequisite
+       * list `tickets.integration.test.ts` already carries.
+       */
+      await new CreatePlansAndQuotas1789000700000().up(runner);
+      await new CreateCommerceTables1789001900000().up(runner);
       await new CreateRsvpTables1789003000000().up(runner);
       // P86a · `RSVP-2`, `RSVP-3`.
       await new CreateEventWaitlistAndCheckIns1789007100000().up(runner);
+      /*
+       * P86b · `RSVP-4`, and **not optional** for this file (found at P86c).
+       *
+       * `RsvpStore.headcount` is three terms since P86b — Yes answers, live
+       * waitlist offers and **live checkout holds** — so every capacity
+       * assertion here reads `event_ticket_orders`. Without the migration the
+       * whole file fails with "relation does not exist", and the two
+       * concurrency tests fail as a deadlock and a pair of errors, which reads
+       * like a broken lock rather than a missing table.
+       *
+       * This is P57's rule exactly: a suite that builds its schema from a
+       * hand-listed subset of migrations drifts the first time another module
+       * touches a table it borrows. P86b added the term and ran its own
+       * integration file, not this one.
+       */
+      await new CreateEventTickets1789007200000().up(runner);
     } finally {
       await runner.release();
     }
@@ -542,8 +568,10 @@ describe('rsvps', () => {
 
       const runner = dataSource.createQueryRunner();
       try {
-        // Newest first, as a rollback runs them: P86a's migration ALTERs
-        // `rsvps`, so P48's cannot drop the table until it has gone back down.
+        // Newest first, as a rollback runs them: P86b's tables reference
+        // `rsvps` and P86a's migration ALTERs it, so P48's cannot drop the
+        // table until both have gone back down.
+        await new CreateEventTickets1789007200000().down(runner);
         await new CreateEventWaitlistAndCheckIns1789007100000().down(runner);
         const [queueGone] = await dataSource.query<{ exists: boolean }[]>(
           `SELECT to_regclass('event_waitlist_entries') IS NOT NULL AS exists`,
@@ -558,6 +586,7 @@ describe('rsvps', () => {
 
         await new CreateRsvpTables1789003000000().up(runner);
         await new CreateEventWaitlistAndCheckIns1789007100000().up(runner);
+        await new CreateEventTickets1789007200000().up(runner);
       } finally {
         await runner.release();
       }

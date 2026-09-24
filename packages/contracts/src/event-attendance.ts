@@ -70,6 +70,54 @@ export function looksLikeAttendeeToken(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/u.test(value);
 }
 
+/* -------------------------------------------------------- drawing the code */
+
+/**
+ * **The QR carries the bare token and nothing else** (P86c).
+ *
+ * The tempting alternative is a URL — `https://jeiger.app/check-in?t=…` — so
+ * that a generic camera app "does something". That is precisely what must not
+ * happen: the token is a bearer credential, and a URL puts it in an address
+ * bar, a browser history entry, a `Referer` and whatever the phone syncs. A
+ * bare 43-character string is inert to every scanner but the one that knows
+ * what to do with it, which is the organizer's, which is signed in.
+ *
+ * The scanner therefore accepts a scanned string only where
+ * {@link looksLikeAttendeeToken} does, and sends it to
+ * `POST /events/:id/check-ins` unchanged.
+ */
+export const ATTENDEE_QR_ECC = 'M';
+
+/**
+ * The quiet zone is drawn by the surface, in its own units, rather than as
+ * modules — a border encoded into the matrix scales with the code and a
+ * padded container does not.
+ */
+export const ATTENDEE_QR_BORDER = 0;
+
+/**
+ * A QR matrix as one SVG path.
+ *
+ * Both clients draw the same code, from the same encoder, and both need it as
+ * path data rather than as a grid of elements: `react-native-svg` and the DOM
+ * take the same `d` syntax, and one thousand `<rect>`s is one thousand nodes
+ * in a list cell. A second copy of this arithmetic could only ever disagree
+ * with the first (the P56 rule), and it is drawn at a door where disagreeing
+ * means somebody is not let in.
+ *
+ * One `M x y h1 v1 h-1 z` per dark module, in matrix units: the caller sets
+ * `viewBox="0 0 size size"` and scales.
+ */
+export function qrPathData(modules: readonly (readonly boolean[])[]): string {
+  const parts: string[] = [];
+  for (const [y, row] of modules.entries()) {
+    for (const [x, dark] of row.entries()) {
+      if (dark) parts.push(`M${x} ${y}h1v1h-1z`);
+    }
+  }
+  return parts.join('');
+}
+
 /* ----------------------------------------------------------------- window */
 
 export interface CheckInWindow {

@@ -15,7 +15,7 @@
  */
 
 import type { INestApplication } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { ModulesContainer } from '@nestjs/core';
 import type { FeatureKey } from '@jeiger/contracts';
 import type { PermissionKey } from '@jeiger/contracts';
@@ -75,6 +75,15 @@ export interface SweptRoute {
    * `undefined` for a route that declared none.
    */
   readonly requires: FeatureKey | RequiresSelector | undefined;
+  /**
+   * The factories behind this handler's **custom** parameter decorators
+   * (`createParamDecorator`), in no particular order.
+   *
+   * `@Body()`, `@Param()` and the rest are built in and are not here; what is
+   * here is `@CurrentUser()` and anything like it. Identity is the only
+   * reliable way to recognise one — see `public-routes.e2e.test.ts`.
+   */
+  readonly paramFactories: readonly unknown[];
 }
 
 /** Every feature key a route may resolve to, in declaration order. */
@@ -149,6 +158,7 @@ export const sweepRoutes = (app: INestApplication): SweptRoute[] => {
             handler,
             controller,
           ),
+          paramFactories: customParamFactories(controller, name),
         });
       }
     }
@@ -156,3 +166,20 @@ export const sweepRoutes = (app: INestApplication): SweptRoute[] => {
 
   return routes;
 };
+
+/**
+ * The custom parameter decorators on one handler, as their factories.
+ *
+ * Nest keys route-args metadata on the **controller class** and the method
+ * name, and `assignCustomParameterMetadata` puts the factory on each custom
+ * entry — a built-in `@Body()` or `@Param()` has no `factory`, which is how
+ * the two are told apart.
+ */
+function customParamFactories(controller: object, handler: string): readonly unknown[] {
+  const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, controller, handler) as
+    Record<string, { readonly factory?: unknown }> | undefined;
+  if (args === undefined) return [];
+  return Object.values(args)
+    .map((entry) => entry.factory)
+    .filter((factory) => factory !== undefined);
+}

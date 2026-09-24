@@ -87,10 +87,18 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * because a cohort page existed. What P85e changed is what that page shows.
    */
   'TASK-085',
+  /*
+   * P86c · Events ▸ Paid and the four RSVPs & Attendance children — the
+   * waitlist, ticket orders, QR check-ins and no-shows. `TASK-086` for the
+   * same reason as the four above: §40's nodes named the task before it was
+   * split into a/b/c, and `nav.test.ts` holds every task here to
+   * `TASK-\d{3}`.
+   */
+  'TASK-086',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-085' satisfies NavTask;
+export const THIS_TASK = 'TASK-086' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -161,7 +169,8 @@ interface SectionSource {
  * `Pending_Tasks.md` and nowhere else: TASK-032 takes Profiles, Locations,
  * Businesses, Home Feed, Content, Trust & Safety, Subscriptions and
  * Notifications; TASK-055 the Groups/Events/RSVP consoles (minus the six
- * children whose *features* are TASK-086c's and TASK-087's); TASK-064 Games;
+ * children whose *features* came later: five are TASK-086's and Templates is
+ * TASK-087's); TASK-064 Games;
  * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
@@ -254,13 +263,8 @@ const SECTIONS: readonly SectionSource[] = [
       'Date Events',
       'Community/Elite',
       'Online/Hybrid/Recurring',
-      /*
-       * A paid event is `RSVP-4`'s ticketing. **TASK-086b** built the API and
-       * `/admin/ticket-orders`; the screens are **TASK-086c**'s, which is the
-       * task this names — a node that promises a task nobody is going to do is
-       * worse than one that promises nothing (the P85e rule).
-       */
-      { label: 'Paid', task: 'TASK-086c' },
+      // P86c · `isPaid: true` over the one Events list, like its three siblings.
+      { label: 'Paid', task: 'TASK-086' },
       // `EVT-10`'s Pro templates, which TASK-087 builds.
       { label: 'Templates', task: 'TASK-087' },
       'Cost-Share Proposals',
@@ -282,16 +286,16 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'RSVPs',
       /*
-       * `RSVP-2`, `RSVP-3` and `RSVP-4` — the waitlist with its promotion and
-       * claim window, QR tickets and check-in, the no-show record and ticket
-       * orders. **TASK-086a** and **TASK-086b** built all four APIs
-       * (`/admin/waitlists`, `/admin/attendance?status=`, `/admin/ticket-orders`);
-       * the screens are **TASK-086c**'s, which is the task these name.
+       * `RSVP-2`, `RSVP-3` and `RSVP-4`, built read-only at P86c over the APIs
+       * P86a and P86b shipped (`/admin/waitlists`, `/admin/attendance?status=`,
+       * `/admin/ticket-orders`). **QR Check-ins and No-shows are one route
+       * with a different `?status=`** — the same list under two names, which
+       * is why neither has its own API.
        */
-      { label: 'Waitlists', task: 'TASK-086c' },
-      { label: 'Tickets', task: 'TASK-086c' },
-      { label: 'QR Check-ins', task: 'TASK-086c' },
-      { label: 'No-shows', task: 'TASK-086c' },
+      { label: 'Waitlists', task: 'TASK-086' },
+      { label: 'Tickets', task: 'TASK-086' },
+      { label: 'QR Check-ins', task: 'TASK-086' },
+      { label: 'No-shows', task: 'TASK-086' },
     ],
   },
   {

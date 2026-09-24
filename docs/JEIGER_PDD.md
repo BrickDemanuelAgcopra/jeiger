@@ -740,6 +740,29 @@ trigger event → template lookup → audience resolution → preference & suppr
     payouts-enabled account. `commerce` gained `PAYOUT_ACCOUNTS` and `LEDGER.findById`. Routes:
     `/events/:id/tickets/{tiers,quote,orders,sales}`, `…/tickets/manage/{tiers,promo-codes}`
     (`@Requires('event.ticketing')`), `/me/tickets`, `/admin/ticket-orders`. PRD §12 q644–q651.
+
+  - **The surfaces (P86c, ADR-105).** Every `RSVP-*` screen, and three API fixes building them
+    forced. **The organizer's event consoles live in `apps/web`** — `/events/:id/queue`,
+    `/door` and `/tickets`, beside `/responses` and `/money` — because `EventAccess.canEdit` is
+    the organizer *or* `permission.event.edit` at the event's **group**, and an event need not
+    have one; `apps/business` is scoped to a business or a group and could not reach most of
+    them (q657). Each read is a 404 for anybody else, so a page not for this viewer is
+    `notFound()` and no surface works out what an editor is; the **door** admits editors *and
+    hosts*. Which control a row draws is derived from the transition tables
+    (`eventWaitlistAttendeeActions`, `eventWaitlistOrganizerActions`,
+    `canTransitionTicketOrder`), and a **held place is judged by the instant, not the status** —
+    an offer and a checkout hold both expire by being read, so the web passes the server's
+    `now` down rather than trusting a browser clock. The QR carries the **bare token**
+    (`qrPathData` in contracts; `uqr` on both clients), minting is a **button** because it
+    retires the last code, and the scanner is a **typed field with a camera beside it**
+    (`camera=(self)` on `apps/web`, `BarcodeDetector` where it exists) — q655. The phone prices
+    a ticket natively and opens the web checkout for the card (q656). §40's five children are
+    read-only, and QR Check-ins/No-shows are **one route under a different `?status=`**.
+    **Three defects only a live run found**: a `@Public()` route carrying `@CurrentUser()`
+    answers 401 to every visitor (q652, `public-routes.e2e.test.ts`); a query DTO without
+    `@Type(() => Number)` answers 400 to any caller that pages (q653, `query-dtos.test.ts`); and
+    `RSVP-1`..`RSVP-4` were unreachable from any browser — nothing could create an RSVP-taking
+    kind, nothing could publish one, and `PUT …/rsvp-settings` had no caller at all (q654).
 - **Mobile billing:** subscriptions and consumables purchased in-app use store SKUs mapped in `plans.store_products`; receipts validated server-side; entitlements updated on webhook.
   - **As built (P78, ADR-086).** `StoreBillingService` is the one decider for the phone's verify
     (`POST /me/store/purchases`), a restore (`POST /me/store/restore`), App Store Server Notifications v2

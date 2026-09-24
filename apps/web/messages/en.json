@@ -860,8 +860,14 @@
         "elite_only": "Elite-only event"
       },
       "typeHint": {
+        "standard": "People say whether they are coming. Capacity, a waitlist, tickets and a door list.",
         "meetup": "A group of people sharing the cost.",
-        "date": "Two people. Choose who pays, or play for it."
+        "date": "Two people. Choose who pays, or play for it.",
+        "network": "For a professional network. Its members say whether they are coming.",
+        "fundraising": "A campaign with a goal, pledges and a donor list.",
+        "template": "A reusable shape somebody else starts an event from.",
+        "community": "Open to a community, with RSVPs.",
+        "elite_only": "For Elite members only, with RSVPs."
       },
       "titleLabel": "Title",
       "create": "Continue",
@@ -880,7 +886,8 @@
         "theme": "Theme",
         "participants": "Participants",
         "cost-share": "Cost sharing",
-        "send": "Send invitations"
+        "send": "Send invitations",
+        "rsvps": "RSVPs"
       },
       "unnamed": "A friend",
       "notEditable": "This event can no longer be edited."
@@ -1073,7 +1080,8 @@
       "delete": "Delete draft",
       "cancel": "Cancel event",
       "cancelReason": "Why is it cancelled?",
-      "cancelYes": "Cancel event"
+      "cancelYes": "Cancel event",
+      "publish": "Publish"
     },
     "page": {
       "notFound": "Event not found",
@@ -1132,7 +1140,8 @@
         "guests": "Guests (up to {max})",
         "going": "Going",
         "maybe": "Maybe",
-        "notGoing": "Not going"
+        "notGoing": "Not going",
+        "showCode": "Show your code"
       },
       "photos": {
         "heading": "Photos",
@@ -1167,7 +1176,41 @@
       "chat": "Event chat",
       "responses": "Responses",
       "money": "Money",
-      "myInvitation": "Your invitation"
+      "myInvitation": "Your invitation",
+      "waitlist": {
+        "heading": "Waitlist",
+        "join": "Join the waitlist",
+        "leave": "Leave the waitlist",
+        "claim": "Claim your place",
+        "claimWithin": "Claim it within",
+        "offered": "{people, plural, one {A place has come free and it is yours.} other {# places have come free and they are yours.}}",
+        "lapsed": "Your claim window has closed. You are no longer holding that place.",
+        "waiting": "You are on the waitlist.",
+        "position": "You are number {n} in the queue.",
+        "queueLength": "{n, plural, =0 {Nobody is waiting.} one {# person is waiting.} other {# people are waiting.}}",
+        "guests": "Guests (up to {max})",
+        "refused": {
+          "waitlist_unavailable": "Waitlists are not available here.",
+          "waitlist_closed": "This event is not taking waitlist entries.",
+          "waitlist_not_full": "There is still room — just say you are going.",
+          "waitlist_full": "The waitlist is full.",
+          "waitlist_already_joined": "You are already on the waitlist.",
+          "waitlist_already_rsvped": "You have already answered for this event.",
+          "waitlist_offer_expired": "That claim window has closed.",
+          "waitlist_no_offer": "You have not been offered a place.",
+          "too_many_guests": "That is more guests than this event allows.",
+          "capacity_reached": "This event is full.",
+          "illegal_transition": "That is no longer possible."
+        }
+      },
+      "tickets": {
+        "heading": "Tickets",
+        "from": "From {price}",
+        "buy": "Buy tickets"
+      },
+      "queue": "Waitlist",
+      "door": "Door",
+      "manageTickets": "Tickets"
     },
     "mine": {
       "heading": "My events",
@@ -1191,7 +1234,8 @@
       "noDate": "Date to be decided",
       "pagination": "Pages",
       "previous": "Previous",
-      "next": "Next"
+      "next": "Next",
+      "tickets": "Your tickets"
     },
     "calendar": {
       "heading": "Calendar",
@@ -1242,6 +1286,270 @@
       "addContact": "Add another contact",
       "create": "Create link",
       "replace": "Create a new link"
+    },
+    "ticket": {
+      "title": "Your code",
+      "untitledEvent": "Untitled event",
+      "show": "Show my code",
+      "showAgain": "Show a new code",
+      "explain": "Your code is made when you ask for it, and asking again replaces the last one — so a screenshot somebody else has stops working.",
+      "replaced": "Asking for a new code makes this one stop working.",
+      "qrLabel": "Your check-in code",
+      "typedLabel": "If the scanner cannot read it",
+      "toEvent": "Back to the event",
+      "already": {
+        "checked_in": "You have already been checked in.",
+        "no_show": "You were recorded as not having arrived."
+      },
+      "refused": {
+        "checkin_unavailable": "Check-in is not available for this event.",
+        "checkin_not_open": "The door is not open yet.",
+        "checkin_closed": "The door has closed.",
+        "checkin_unknown_token": "That code is not current. Ask for it to be shown again.",
+        "checkin_not_attending": "That person is not on the list."
+      }
+    },
+    "buy": {
+      "title": "Buy tickets",
+      "untitledEvent": "Untitled event",
+      "toEvent": "Back to the event",
+      "nothingOnSale": "Nothing is on sale for this event yet.",
+      "price": "Price it",
+      "buy": "Pay {total}",
+      "pay": "Pay {total}",
+      "payFailed": "That payment could not be taken. Try again.",
+      "noPayments": "This deployment cannot take payments.",
+      "promoLabel": "Promo code",
+      "quantity": "How many",
+      "soldOut": "Sold out",
+      "remaining": "{n, plural, one {# left} other {# left}}",
+      "earlyBird": "early bird",
+      "earlyBirdUntil": "early bird until {when}, then {after}",
+      "discount": "Discount ({code})",
+      "serviceFee": "Service fee",
+      "total": "Total",
+      "feeExempt": "Your plan covers the service fee.",
+      "promoRejected": {
+        "unknown": "That code is not one this event knows.",
+        "inactive": "That code is not active.",
+        "not_started": "That code cannot be used yet.",
+        "expired": "That code has expired.",
+        "exhausted": "That code has been used as many times as it can be.",
+        "user_limit": "You have already used that code.",
+        "no_eligible_items": "That code does not apply to these tickets."
+      },
+      "refused": {
+        "ticketing_unavailable": "Tickets are not on sale here.",
+        "event_not_paid": "This event is not selling tickets.",
+        "tier_not_on_sale": "That ticket is not on sale.",
+        "tier_sold_out": "That ticket has sold out.",
+        "tier_has_sales": "That ticket has already been sold, so its price cannot change.",
+        "too_many_tiers": "This event has as many ticket types as it can have.",
+        "too_many_promo_codes": "This event has as many codes as it can have.",
+        "promo_rejected": "That code no longer applies.",
+        "promo_code_taken": "That code is already in use on this event.",
+        "order_not_open": "That order has already been settled.",
+        "order_not_refundable": "That order cannot be refunded.",
+        "quantity_too_large": "That is more than one order may hold.",
+        "payouts_unavailable": "Tickets cannot go on sale until the organizer can be paid.",
+        "price_out_of_range": "That price is outside what this platform allows.",
+        "currency_mismatch": "Every ticket on one event has to be in the same currency.",
+        "payments_unavailable": "Payments are not available right now. Try again shortly.",
+        "capacity_reached": "This event is full.",
+        "rsvp_closed": "This event has stopped taking answers.",
+        "rsvp_not_yet_open": "This event is not taking answers yet.",
+        "rsvp_not_open": "This event is not taking answers.",
+        "plan": "Your plan does not include this.",
+        "flag": "That is not available here.",
+        "geo": "That is not available where you are.",
+        "mode": "Turn the right mode on to do that.",
+        "role": "You may not do that.",
+        "quota": "You have used all of those for now."
+      }
+    },
+    "queue": {
+      "title": "Waitlist",
+      "untitledEvent": "Untitled event",
+      "toDoor": "Door",
+      "toEvent": "Back to the event",
+      "waiting": "Waiting",
+      "offered": "Offered",
+      "open": "Taking entries",
+      "openYes": "Yes",
+      "openNo": "No",
+      "claimWindow": "Claim window",
+      "minutes": "{n, plural, one {# minute} other {# minutes}}",
+      "empty": "Nobody is on the waitlist.",
+      "someone": "Someone",
+      "plusGuests": "{n, plural, one {+# guest} other {+# guests}}",
+      "priority": "Priority",
+      "joined": "Joined {when}",
+      "claimUntil": "claim by {when}",
+      "offer": "Offer a place",
+      "remove": "Remove",
+      "move": "Move",
+      "moveLabel": "Place",
+      "moveHint": "Empty clears it",
+      "weightingOff": "The queue is first come, first served: no subscription weighting is in force.",
+      "weightingOn": "A priority subscription counts as joining {n, plural, one {# minute} other {# minutes}} earlier.",
+      "status": {
+        "waiting": "waiting",
+        "offered": "offered",
+        "claimed": "claimed",
+        "expired": "expired",
+        "cancelled": "left",
+        "removed": "removed"
+      },
+      "refused": {
+        "waitlist_unavailable": "Waitlists are not available here.",
+        "waitlist_closed": "This event is not taking waitlist entries.",
+        "waitlist_not_full": "There is still room — just say you are going.",
+        "waitlist_full": "The waitlist is full.",
+        "waitlist_already_joined": "You are already on the waitlist.",
+        "waitlist_already_rsvped": "You have already answered for this event.",
+        "waitlist_offer_expired": "That claim window has closed.",
+        "waitlist_no_offer": "You have not been offered a place.",
+        "too_many_guests": "That is more guests than this event allows.",
+        "capacity_reached": "This event is full.",
+        "illegal_transition": "That is no longer possible."
+      }
+    },
+    "door": {
+      "title": "Door",
+      "untitledEvent": "Untitled event",
+      "toQueue": "Waitlist",
+      "toEvent": "Back to the event",
+      "window": "The scanner works from {opens} to {closes}.",
+      "noStart": "—",
+      "scanHeading": "Check somebody in",
+      "windowOpen": "The door is open.",
+      "windowShut": "The door is not open. A code scanned now will be refused.",
+      "codeLabel": "Code",
+      "codeHint": "Type it, or scan it with the camera below.",
+      "check": "Check in",
+      "checkedInPerson": "{name} is checked in.",
+      "someone": "Someone",
+      "listHeading": "Who is coming",
+      "checkedIn": "Checked in",
+      "noShows": "No-shows",
+      "undecided": "Nobody has said",
+      "nobody": "Nobody has answered for this event yet.",
+      "plusGuests": "{n, plural, one {+# guest} other {+# guests}}",
+      "markIn": "{n, plural, =0 {Check in} one {Check in # person} other {Check in # people}}",
+      "markNoShow": "{n, plural, =0 {Mark as no-show} one {Mark # as a no-show} other {Mark # as no-shows}}",
+      "markClear": "{n, plural, =0 {Clear} one {Clear # entry} other {Clear # entries}}",
+      "cameraStart": "Use the camera",
+      "cameraStop": "Stop the camera",
+      "cameraUnavailable": "The camera could not be used. Type the code instead.",
+      "status": {
+        "undecided": "nobody has said",
+        "checked_in": "checked in",
+        "no_show": "no-show"
+      },
+      "refused": {
+        "checkin_unavailable": "Check-in is not available for this event.",
+        "checkin_not_open": "The door is not open yet.",
+        "checkin_closed": "The door has closed.",
+        "checkin_unknown_token": "That code is not current. Ask for it to be shown again.",
+        "checkin_not_attending": "That person is not on the list."
+      }
+    },
+    "tickets": {
+      "title": "Tickets",
+      "untitledEvent": "Untitled event",
+      "toEvent": "Back to the event",
+      "tiersHeading": "Ticket types",
+      "tiersEmpty": "Nothing is set up yet.",
+      "promosHeading": "Promo codes",
+      "promosEmpty": "No promo code has been made.",
+      "addTier": "Add a ticket type",
+      "editTier": "Edit {name}",
+      "edit": "Edit",
+      "save": "Save",
+      "delete": "Delete",
+      "name": "Name",
+      "description": "Description",
+      "price": "Price",
+      "quantity": "How many exist",
+      "quantityHint": "Leave empty for no limit",
+      "earlyBirdPrice": "Early-bird price",
+      "earlyBirdUntil": "Early bird until",
+      "salesStart": "On sale from",
+      "salesEnd": "On sale until",
+      "maxPerOrder": "Most per order",
+      "statusLabel": "Status",
+      "status": {
+        "draft": "draft",
+        "on_sale": "on sale",
+        "off_sale": "off sale"
+      },
+      "sold": "{n, plural, one {# sold} other {# sold}}",
+      "remaining": "{n, plural, one {# left} other {# left}}",
+      "addPromo": "Add a promo code",
+      "code": "Code",
+      "codeHint": "Letters, numbers, - and _",
+      "kind": "Kind",
+      "kindPct": "Percentage off",
+      "kindFixed": "Amount off",
+      "value": "Value",
+      "valueHint": "A percentage, or an amount in your currency",
+      "maxRedemptions": "Times it may be used",
+      "maxRedemptionsHint": "Leave empty for no limit",
+      "maxPerUser": "Times per person",
+      "expires": "Expires",
+      "appliesTo": "Applies to",
+      "appliesToHint": "Tick none for every ticket type",
+      "pctOff": "{pct}% off",
+      "fixedOff": "{amount} off",
+      "redeemed": "{max, plural, =0 {used {n} times} other {used {n} of {max} times}}",
+      "inactive": "Inactive",
+      "refused": {
+        "ticketing_unavailable": "Tickets are not on sale here.",
+        "event_not_paid": "This event is not selling tickets.",
+        "tier_not_on_sale": "That ticket is not on sale.",
+        "tier_sold_out": "That ticket has sold out.",
+        "tier_has_sales": "That ticket has already been sold, so its price cannot change.",
+        "too_many_tiers": "This event has as many ticket types as it can have.",
+        "too_many_promo_codes": "This event has as many codes as it can have.",
+        "promo_rejected": "That code no longer applies.",
+        "promo_code_taken": "That code is already in use on this event.",
+        "order_not_open": "That order has already been settled.",
+        "order_not_refundable": "That order cannot be refunded.",
+        "quantity_too_large": "That is more than one order may hold.",
+        "payouts_unavailable": "Tickets cannot go on sale until the organizer can be paid.",
+        "price_out_of_range": "That price is outside what this platform allows.",
+        "currency_mismatch": "Every ticket on one event has to be in the same currency.",
+        "payments_unavailable": "Payments are not available right now. Try again shortly.",
+        "capacity_reached": "This event is full.",
+        "rsvp_closed": "This event has stopped taking answers.",
+        "rsvp_not_yet_open": "This event is not taking answers yet.",
+        "rsvp_not_open": "This event is not taking answers.",
+        "plan": "Your plan does not include this.",
+        "flag": "That is not available here.",
+        "geo": "That is not available where you are.",
+        "mode": "Turn the right mode on to do that.",
+        "role": "You may not do that.",
+        "quota": "You have used all of those for now."
+      }
+    },
+    "rsvpSettings": {
+      "description": "How many people may come, when they may answer, and whether a waitlist opens once it is full.",
+      "capacity": "Capacity",
+      "capacityHint": "Leave empty for no limit",
+      "maxGuests": "Guests one person may bring",
+      "opensAt": "Answers open",
+      "closesAt": "Answers close",
+      "waitlist": "Open a waitlist when this event is full",
+      "waitlistHint": "People may queue only once there is no room left, and a place that comes free is offered to the front of the queue and held for them.",
+      "headcount": "{n, plural, one {# person is counted against capacity} other {# people are counted against capacity}} · {queue, plural, =0 {nobody is queueing} one {# is queueing} other {# are queueing}}",
+      "save": "Save limits",
+      "refused": {
+        "capacity_below_headcount": "That is fewer places than are already taken. Remove somebody first.",
+        "event_not_rsvpable": "This kind of event does not take RSVPs.",
+        "illegal_transition": "This event is no longer taking changes."
+      },
+      "open": "Open RSVPs",
+      "notOpen": "This event is not taking RSVPs yet."
     }
   },
   "messages": {
@@ -2384,7 +2692,32 @@
       "everyone": "Who has paid",
       "yours": "Your share",
       "you": "You",
-      "refunded": "{amount} refunded"
+      "refunded": "{amount} refunded",
+      "tickets": {
+        "ticketsHeading": "Tickets",
+        "ticketsSold": "Tickets sold",
+        "ticketsGross": "Taken, after discounts and refunds",
+        "ticketsFee": "Service fees buyers paid JEIGER",
+        "ticketsRefunded": "Refunded",
+        "ticketsPending": "{n, plural, one {# order awaiting payment} other {# orders awaiting payment}}",
+        "ticketsDisputed": "{n, plural, one {# order in dispute} other {# orders in dispute}}",
+        "payout": "Payout",
+        "payoutDue": "due {date}",
+        "payoutPaid": "paid {date}",
+        "payoutBlocked": {
+          "no_payout_account": "No payout account is connected yet.",
+          "payouts_disabled": "Payouts are not enabled on the connected account.",
+          "nothing_owed": "Nothing is owed yet."
+        },
+        "noCommission": "JEIGER takes no commission on ticket sales: the payout is the face value after discounts and refunds, and the service fee is what buyers paid on top.",
+        "ordersHeading": "Orders",
+        "noOrders": "Nobody has bought a ticket yet.",
+        "buyer": "Buyer",
+        "someone": "Someone",
+        "refund": "Refund",
+        "refunded": "Refunded",
+        "notSold": "This event is not selling tickets."
+      }
     }
   },
   "reservations": {
@@ -2649,6 +2982,44 @@
     "thanks": {
       "heading": "Thank you",
       "body": "Your answers have gone to the restaurant."
+    }
+  },
+  "tickets": {
+    "title": "Your tickets",
+    "bought": "Thank you. Your order is on its way — it will show as paid here once the payment has settled.",
+    "empty": "You have not bought a ticket yet.",
+    "untitledEvent": "Untitled event",
+    "quantity": "{n, plural, one {# ticket} other {# tickets}}",
+    "refunded": "{amount} refunded",
+    "holding": "These places are held until the payment goes through.",
+    "details": "Details",
+    "showCode": "Show your code",
+    "status": {
+      "pending": "awaiting payment",
+      "paid": "paid",
+      "cancelled": "cancelled",
+      "refunded": "refunded",
+      "disputed": "disputed",
+      "charged_back": "charged back"
+    },
+    "order": {
+      "title": "Your order",
+      "untitledEvent": "Untitled event",
+      "earlyBird": "early bird",
+      "discount": "Discount ({code})",
+      "serviceFee": "Service fee",
+      "total": "Total",
+      "refunded": "Refunded",
+      "showCode": "Show your code",
+      "toWallet": "All your tickets",
+      "status": {
+        "pending": "awaiting payment",
+        "paid": "paid",
+        "cancelled": "cancelled",
+        "refunded": "refunded",
+        "disputed": "disputed",
+        "charged_back": "charged back"
+      }
     }
   }
 }

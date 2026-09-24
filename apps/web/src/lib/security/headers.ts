@@ -51,25 +51,27 @@ export function securityHeaders(options: SecurityHeaderOptions): Record<string, 
     /*
      * Deny by default, and grant a capability only once a feature uses it.
      *
-     * Two have now shipped and are granted to **this origin alone** (P83d):
-     * the microphone for `SRCH-2`'s voice search and geolocation for
-     * `SRCH-4`'s "Near you" shelf. `(self)` permits the API to be *called*
-     * here and nothing more — the browser still asks the person, and both
-     * controls only call it on a press, so no prompt appears unasked. An
-     * embedded third party still gets neither.
+     * Three have now shipped and are granted to **this origin alone**: the
+     * microphone for `SRCH-2`'s voice search and geolocation for `SRCH-4`'s
+     * "Near you" shelf (P83d), and the **camera** for `RSVP-3`'s door scanner
+     * (P86c), which reads an attendee's QR at `/events/:id/door`. `(self)`
+     * permits the API to be *called* here and nothing more — the browser still
+     * asks the person, and all three controls only call it on a press, so no
+     * prompt appears unasked. An embedded third party still gets none of them.
      *
      * This header is the thing that makes such a feature fail *silently*:
      * `getUserMedia` rejects and `getCurrentPosition` takes the error path, so
-     * both controls would have shown "no microphone" and "location refused" on
-     * every browser with nothing saying why. Found by reading the header, not
-     * by a test — which is why `csp.spec.ts` now asserts the grants.
+     * those controls would have shown "no microphone" and "location refused"
+     * on every browser with nothing saying why. Found by reading the header,
+     * not by a test — which is why `csp.spec.ts` asserts the grants **and**
+     * that everything else stays closed.
      *
-     * The camera stays closed: a profile photo is a file input.
+     * A profile photo is still a file input; the camera grant is the door's.
      */
     'Permissions-Policy': [
       'accelerometer=()',
       'autoplay=()',
-      'camera=()',
+      'camera=(self)',
       'display-capture=()',
       'encrypted-media=()',
       'fullscreen=(self)',

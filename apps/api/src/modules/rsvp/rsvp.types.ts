@@ -6,7 +6,7 @@
  * is also the region the `rsvp.*` config rules are resolved at.
  */
 
-import type { ConfigContext, FlagContext } from '@jeiger/contracts';
+import { eventMoneyPagePath, type ConfigContext, type FlagContext } from '@jeiger/contracts';
 
 import type { EntitlementContext } from '../entitlement/can/entitlement-context.js';
 
@@ -35,8 +35,8 @@ export function eventPath(eventId: string): string {
  * `/events/:id/money` — the organizer Money page P77b built and P86b's ticket
  * figures join. A path a seeded template links to is a contract between the
  * copy and a surface that never imports it (PRD §12 q541), so it is written
- * once rather than typed into a notification's variables.
+ * once rather than typed into a notification's variables — and since P86c it
+ * is written once in `@jeiger/contracts`, where the surface that serves it can
+ * read the same spelling.
  */
-export function eventMoneyPath(eventId: string): string {
-  return `/events/${eventId}/money`;
-}
+export const eventMoneyPath = eventMoneyPagePath;

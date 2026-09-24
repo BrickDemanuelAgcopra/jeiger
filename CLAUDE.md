@@ -1296,6 +1296,39 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   module's own ADR and then broken in it; and a **`@Public()` route under a class-level
   `@ApiBearerAuth()`** publishes a bearer requirement the contract sweep refuses, so the annotation
   moves to each authenticated method.
+- **The first caller of an API, and three ways a route can be unreachable (`apps/web` RSVPs,
+  `apps/mobile`, `apps/admin`, TASK-086c).** An **organizer console belongs where the API
+  authorises it**: `EventAccess.canEdit` is the organizer _or_ `permission.event.edit` at the
+  event's **group**, and an event need not have a group — so the queue, the door and the ticket
+  catalogue live in `apps/web` beside `/responses` and `/money`, because a `/g/:groupId` console
+  could not reach a Date Event or a standalone one. A **`@Public()` route may not carry
+  `@CurrentUser()`**: the parameter decorator runs before the handler and throws, so the guard
+  admits a visitor the parameter then refuses — take `@Req() request: RequestWithPrincipal` and
+  read `request.user?.id ?? null`. A **query parameter is a string**, so a numeric DTO field
+  without `@Type(() => Number)` answers 400 to every caller that pages and 200 to one that does
+  not. All three shipped, and no unit test, contract digest or route sweep models "what does a
+  request with no `Authorization` header get" — `public-routes.e2e.test.ts` and
+  `query-dtos.test.ts` do now. Above all: **a feature nobody can turn on is a feature nobody
+  has.** `RSVP-1`..`RSVP-4` were unreachable from any browser for three independent reasons —
+  no surface could create a kind that takes RSVPs (`/events/new` was built from the _draft_
+  keys, and `eventTypeTakesRsvps` excludes exactly those two), nothing could publish a kind with
+  no cost share (`SendPanel` publishes as half of _Send invitations_), and `PUT …/rsvp-settings`
+  had **no caller at all**, so `waitlist_enabled` could only be turned on with `psql`. Each half
+  was correct alone. A form whose read is a 404 until the write happens must **be the write**,
+  and what decides whether to draw it is the contract (`eventTypeTakesRsvps`), not the 404.
+  A control is drawn from the **transition table** the service asks, and a **held place is
+  judged by the instant, not the status** — an offer and a checkout hold expire by being read,
+  so the server's `now` is rendered and passed down rather than taken from a browser. A bearer
+  credential in a QR is the **bare token**, never a URL, and the scanner is a **typed field with
+  a camera beside it**; a capability the header denies (`camera=()`) fails silently, so
+  `Permissions-Policy` is granted and asserted in both directions. A **native payment SDK is not
+  done until it has run on a device**, so the phone prices a ticket and opens the web checkout.
+  And **run `test:integration` at a gate that does not need it** (P57's rule, third sighting): a
+  suite that builds its schema from a **hand-listed subset of migrations** drifts the moment
+  another module touches a table it borrows — P86b made `RsvpStore.headcount` read
+  `event_ticket_orders` and added the migration to its own integration file and not to the one
+  whose every capacity assertion now needs it, where the symptom was a **deadlock** and a pair of
+  errors rather than "relation does not exist".
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

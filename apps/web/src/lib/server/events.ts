@@ -23,12 +23,16 @@ import 'server-only';
 import { cache } from 'react';
 import { z } from 'zod';
 import {
+  AttendanceHistorySchema,
+  AttendanceListSchema,
   CalendarFeedStatusSchema,
   CostShareSchemeOptionSchema,
   CostShareViewSchema,
   EventCommentSchema,
   EventDraftSchema,
   EventFormRulesSchema,
+  EventWaitlistEntryViewSchema,
+  EventWaitlistLineSchema,
   EventPageSchema,
   EventParticipantListSchema,
   EventViewSchema,
@@ -37,6 +41,8 @@ import {
   RsvpSettingsViewSchema,
   RsvpViewSchema,
   VenueBookingSchema,
+  type AttendanceHistory,
+  type AttendanceList,
   type CalendarFeedStatus,
   type CostShareSchemeOption,
   type CostShareView,
@@ -44,6 +50,8 @@ import {
   type EventComment,
   type EventDraft,
   type EventFormRules,
+  type EventWaitlistEntryView,
+  type EventWaitlistLine,
   type EventPage,
   type EventParticipant,
   type EventView,
@@ -264,4 +272,43 @@ export async function calendarFeedStatus(): Promise<CalendarFeedStatus | null> {
 /** Google Calendar and Zoom connections (`EVT-8`, `EVT-9`). */
 export async function integrations(): Promise<readonly IntegrationConnection[]> {
   return (await readSignedIn('/me/integrations', IntegrationListSchema)) ?? [];
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * The queue and the door (P86c · `RSVP-2`, `RSVP-3`)
+ * ---------------------------------------------------------------------------
+ *
+ * All four are `readSignedIn`, so each answers `null` for the three different
+ * "not for you" the API has — a visitor, an event with no queue, and a viewer
+ * who is not an editor — and the page leaves the section out rather than
+ * becoming an error page. The organizer's reads are 404 for everybody else by
+ * design (`waitlist.service.ts`, `attendance.service.ts`), which is what makes
+ * "leave it out" the right rendering and not a guess about who is asking.
+ */
+
+/** This viewer's own place in the queue, or `null` when they are not in one. */
+export async function myWaitlistEntry(eventId: string): Promise<EventWaitlistEntryView | null> {
+  return readSignedIn(`${eventPath(eventId)}/waitlist`, EventWaitlistEntryViewSchema);
+}
+
+/** The whole queue in `eventWaitlistLine` order — the organizer's read. */
+export async function waitlistLine(eventId: string): Promise<EventWaitlistLine | null> {
+  return readSignedIn(`${eventPath(eventId)}/waitlist/line`, EventWaitlistLineSchema);
+}
+
+/** The door list and the scanner's own window — for an editor *or a host*. */
+export async function attendanceList(eventId: string): Promise<AttendanceList | null> {
+  return readSignedIn(`${eventPath(eventId)}/attendance`, AttendanceListSchema);
+}
+
+/** `GET /me/attendance` — `RSVP-3`'s attendance history. */
+export async function myAttendance(limit = 25): Promise<AttendanceHistory> {
+  const params = new URLSearchParams({ limit: String(limit), offset: '0' });
+  return (
+    (await readSignedIn(`/me/attendance?${params.toString()}`, AttendanceHistorySchema)) ?? {
+      items: [],
+      total: 0,
+    }
+  );
 }

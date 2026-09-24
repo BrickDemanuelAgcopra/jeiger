@@ -14,6 +14,7 @@
 import { useActionState, useId } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
+import type { EventType } from '@jeiger/contracts';
 
 import { createEvent } from '@/actions/event.actions';
 import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
@@ -21,8 +22,8 @@ import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
 export interface NewEventFormProps {
   readonly csrf: string;
   /** The kinds this viewer may create, in the order to offer them. */
-  readonly kinds: readonly ('meetup' | 'date')[];
-  readonly initialKind: 'meetup' | 'date';
+  readonly kinds: readonly EventType[];
+  readonly initialKind: EventType;
   /** A product-card draft, whose kind is fixed. */
   readonly draftId?: string | undefined;
   readonly venueBusinessId?: string | undefined;

@@ -12,6 +12,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ATTENDANCE_STATUSES,
+  ATTENDEE_QR_BORDER,
+  ATTENDEE_QR_ECC,
   AttendanceWriteSchema,
   CHECK_IN_ACTIONS,
   CHECK_IN_METHODS,
@@ -19,6 +21,7 @@ import {
   checkInWindow,
   isWithinCheckInWindow,
   looksLikeAttendeeToken,
+  qrPathData,
 } from '../src/event-attendance.js';
 
 const MINUTE = 60_000;
@@ -141,5 +144,47 @@ describe('wire shapes', () => {
     expect(
       AttendanceWriteSchema.safeParse({ userIds: [crypto.randomUUID()], status: 'maybe' }).success,
     ).toBe(false);
+  });
+});
+
+describe('drawing the code (P86c)', () => {
+  it('draws one unit square per dark module, in matrix units', () => {
+    // `M x y h1 v1 h-1 z` — x then y, so a caller that transposed the matrix
+    // would draw a mirrored code that no scanner reads.
+    expect(
+      qrPathData([
+        [true, false],
+        [false, true],
+      ]),
+    ).toBe('M0 0h1v1h-1zM1 1h1v1h-1z');
+  });
+
+  it('draws nothing for an empty matrix and for an all-light one', () => {
+    expect(qrPathData([])).toBe('');
+    expect(qrPathData([[false, false]])).toBe('');
+  });
+
+  it('emits one subpath per dark module, whatever the shape', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.array(fc.boolean(), { minLength: 1, maxLength: 12 }), {
+          minLength: 1,
+          maxLength: 12,
+        }),
+        (modules) => {
+          const dark = modules.flat().filter(Boolean).length;
+          const path = qrPathData(modules);
+          expect(path.split('M').length - 1).toBe(dark);
+        },
+      ),
+    );
+  });
+
+  it('fixes the error correction level and leaves the quiet zone to the surface', () => {
+    // Both clients encode with the same settings, so the code on a phone and
+    // the code on a laptop are the same code; the border is drawn in the
+    // surface's own units because a border in modules scales with the matrix.
+    expect(ATTENDEE_QR_ECC).toBe('M');
+    expect(ATTENDEE_QR_BORDER).toBe(0);
   });
 });

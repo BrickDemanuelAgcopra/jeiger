@@ -46,6 +46,7 @@ export {
   opacity,
   palette,
   radius,
+  qrCode,
   scrim,
   shadows,
   space,

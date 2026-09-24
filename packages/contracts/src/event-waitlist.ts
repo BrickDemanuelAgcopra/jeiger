@@ -189,6 +189,71 @@ export function claimWindowCloses(offeredAt: Date, claimWindowMinutes: number): 
   return new Date(offeredAt.getTime() + claimWindowMinutes * MS_PER_MINUTE);
 }
 
+/* ------------------------------------------------- what a surface may offer */
+
+/**
+ * Whether an offer is still worth anything.
+ *
+ * An offer's place is held **while `claim_expires_at` is ahead of the caller's
+ * own `now`** and the delayed job that resolves it is bookkeeping (ADR-103 §2),
+ * so the row can honestly say `offered` after the window has closed. Every
+ * surface therefore asks the instant, not the status — `ticketHoldIsLive`'s
+ * arrangement.
+ */
+export function eventWaitlistOfferIsLive(
+  entry: { readonly status: EventWaitlistStatus; readonly claimExpiresAt: string | null },
+  now: Date,
+): boolean {
+  if (entry.status !== 'offered' || entry.claimExpiresAt === null) return false;
+  return Date.parse(entry.claimExpiresAt) > now.getTime();
+}
+
+/** What the person's own queue panel may draw. */
+export interface EventWaitlistAttendeeActions {
+  /** Claiming is answering Yes — there is no claim route (ADR-103 §4). */
+  readonly canClaim: boolean;
+  readonly canLeave: boolean;
+  /** Offered, but the window closed before they got here. */
+  readonly offerLapsed: boolean;
+}
+
+/**
+ * A screen draws a control only where the owning service would accept it, and
+ * derives that from the same transition table the service asks — a hand-written
+ * list agrees today and drifts on the next transition (the P81b rule).
+ */
+export function eventWaitlistAttendeeActions(
+  entry: { readonly status: EventWaitlistStatus; readonly claimExpiresAt: string | null },
+  now: Date,
+): EventWaitlistAttendeeActions {
+  const live = eventWaitlistOfferIsLive(entry, now);
+  return {
+    canClaim: live,
+    canLeave: canTransitionEventWaitlist(entry.status, 'cancelled'),
+    offerLapsed: entry.status === 'offered' && !live,
+  };
+}
+
+/** What one row of the organizer's line may draw. */
+export interface EventWaitlistOrganizerActions {
+  /** Offer this entry a place past capacity (`POST …/:entryId/offer`). */
+  readonly canOffer: boolean;
+  /** Move it in the queue (`PATCH …/:entryId`). */
+  readonly canReorder: boolean;
+  /** Take it off (`DELETE …/:entryId`). */
+  readonly canRemove: boolean;
+}
+
+export function eventWaitlistOrganizerActions(
+  status: EventWaitlistStatus,
+): EventWaitlistOrganizerActions {
+  return {
+    canOffer: canTransitionEventWaitlist(status, 'offered'),
+    canReorder: isActiveEventWaitlistStatus(status),
+    canRemove: canTransitionEventWaitlist(status, 'removed'),
+  };
+}
+
 /* ------------------------------------------------------------- wire shapes */
 
 export const EventWaitlistJoinSchema = z

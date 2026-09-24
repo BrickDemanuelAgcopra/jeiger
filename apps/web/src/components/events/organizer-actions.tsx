@@ -8,6 +8,12 @@
  *   checklist is `sendReadiness()`, the same conditions the API refuses on,
  *   so the button says *why* it is not ready instead of failing on press.
  * - **Copy** — a new draft of the same kind, opened in the form.
+ * - **Publish** — a draft of a kind with no cost share (P86c). The kinds that
+ *   have one publish as the first half of *Send invitations*, because for them
+ *   being visible and asking people to answer are one act; a `standard` or
+ *   `community` event has nobody to invite and had **no way to be published at
+ *   all** until this task, which made RSVPs, the queue, the door and tickets
+ *   unreachable from any browser.
  * - **Delete draft** — a draft only; a published event is cancelled instead,
  *   with the reason the people coming will read.
  */
@@ -16,9 +22,15 @@ import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
-import type { EventStatus, EventType } from '@jeiger/contracts';
+import { isCostShareEventType, type EventStatus, type EventType } from '@jeiger/contracts';
 
-import { cancelEvent, copyEvent, deleteDraft, sendInvitations } from '@/actions/event.actions';
+import {
+  cancelEvent,
+  copyEvent,
+  deleteDraft,
+  publishEvent,
+  sendInvitations,
+} from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
 import type { ReadinessItem } from '@/lib/event-form';
@@ -88,6 +100,7 @@ export function OrganizerActions({
   const [copied, copyAction, copying] = useActionState(copyEvent, undefined);
   const [deleted, deleteAction, deleting] = useActionState(deleteDraft, undefined);
   const [cancelled, cancelAction, cancelling] = useActionState(cancelEvent, undefined);
+  const [published, publishAction, publishing] = useActionState(publishEvent, undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
 
@@ -101,6 +114,21 @@ export function OrganizerActions({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
+        {/*
+         * A cost-share kind publishes through *Send invitations* — the two are
+         * one act there — so offering a second button would be two ways to do
+         * the same thing, one of which leaves the event visible with nobody
+         * invited.
+         */}
+        {status === 'draft' && !isCostShareEventType(type) ? (
+          <form action={publishAction}>
+            <EventFields csrf={csrf} eventId={eventId} />
+            <Button type="submit" size="sm" loading={publishing} data-testid="publish-event">
+              {t('publish')}
+            </Button>
+          </form>
+        ) : null}
+
         <form action={copyAction}>
           <EventFields csrf={csrf} eventId={eventId} />
           <input type="hidden" name="type" value={type} />
@@ -144,6 +172,8 @@ export function OrganizerActions({
           </Button>
         ) : null}
       </div>
+
+      <FormError result={published} />
 
       {cancelOpen ? (
         <form action={cancelAction} className="flex max-w-md flex-col gap-2">

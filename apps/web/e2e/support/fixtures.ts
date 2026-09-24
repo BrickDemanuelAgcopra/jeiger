@@ -451,6 +451,14 @@ export async function allowEventCreation(
     for (const [featureKey, value] of [
       ['event.create.meetup', true],
       ['event.create.date', true],
+      /*
+       * P86c · the kind with no cost share and no flag, which is the one an
+       * RSVP spec needs: `meetup` and `date` are cost-share kinds and
+       * `eventTypeTakesRsvps` excludes both, so neither ever shows an RSVP
+       * control, a queue or a door.
+       */
+      ['event.create.standard', true],
+      ['attendees.max', { limit: 500 }],
       ['rps.challenge', true],
       ['events.per_month', { limit: null, period: 'monthly' }],
     ] as const) {
@@ -1806,6 +1814,119 @@ export async function guestSurveyRow(surveyId: string): Promise<{
       comment: string | null;
     }>(`SELECT status, ratings, nps, comment FROM guest_surveys WHERE id = $1`, [surveyId]);
     return rows[0] ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/* ----------------------------------------------- the queue and the door (P86c) */
+
+/**
+ * Move an event's start, so a spec can stand on either side of the check-in
+ * window without waiting for one.
+ *
+ * The window is `checkInWindow(startsAt, durationMin, opensBefore, closesAfter)`
+ * measured from the event's **end** (PRD §12 q637), and both offsets are config
+ * rows. Moving the event is therefore the only way to test the boundary that
+ * does not also change a platform rule for every other event in the database —
+ * and it is what an organizer rescheduling does anyway.
+ */
+export async function moveEventStart(eventId: string, startsAt: Date): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE events SET starts_at = $2 WHERE id = $1`, [eventId, startsAt]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The event a spec created, by the title it chose. */
+export async function eventIdByTitle(title: string): Promise<string> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM events WHERE title = $1 ORDER BY created_at DESC LIMIT 1`,
+      [title],
+    );
+    const id = found.rows[0]?.id;
+    if (id === undefined) throw new Error(`No event titled ${title}`);
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Somebody else's RSVP, written the way the API writes one.
+ *
+ * A spec that filled an event through the browser would need one signed-in
+ * context per seat, which is three contexts to prove a rule about the fourth.
+ * The row is the same row `ResponseService` writes — `status`, `guests` and
+ * `responded_at` — and the headcount is a sum over exactly these, so filling
+ * the event this way is filling it.
+ */
+export async function plantRsvp(eventId: string, userId: string, guests = 0): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO rsvps (event_id, user_id, status, guests, answers_json, responded_at)
+       VALUES ($1, $2, 'going', $3, '[]'::jsonb, now())
+       ON CONFLICT (event_id, user_id)
+       DO UPDATE SET status = 'going', guests = EXCLUDED.guests, responded_at = now()`,
+      [eventId, userId, guests],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take a planted RSVP away, which is what freeing a place looks like. */
+export async function cancelPlantedRsvp(eventId: string, userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE rsvps SET status = 'not_going', guests = 0, responded_at = now()
+        WHERE event_id = $1 AND user_id = $2`,
+      [eventId, userId],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** One person's waitlist entry, as the API stored it. */
+export async function waitlistEntryOf(
+  eventId: string,
+  userId: string,
+): Promise<{ readonly status: string; readonly claimExpiresAt: Date | null } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string; claim_expires_at: Date | null }>(
+      `SELECT status, claim_expires_at FROM event_waitlist_entries
+        WHERE event_id = $1 AND user_id = $2`,
+      [eventId, userId],
+    );
+    const row = found.rows[0];
+    return row === undefined
+      ? undefined
+      : { status: row.status, claimExpiresAt: row.claim_expires_at };
+  } finally {
+    await client.end();
+  }
+}
+
+/** What the door recorded for one person, straight off the row. */
+export async function attendanceOf(
+  eventId: string,
+  userId: string,
+): Promise<string | null | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ attendance: string | null }>(
+      `SELECT attendance FROM rsvps WHERE event_id = $1 AND user_id = $2`,
+      [eventId, userId],
+    );
+    return found.rows[0]?.attendance;
   } finally {
     await client.end();
   }

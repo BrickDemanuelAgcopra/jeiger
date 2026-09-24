@@ -412,6 +412,21 @@ export const scrim = Object.freeze({
  */
 export const tileShadowFace = 'rgba(0, 0, 0, 0.45)';
 
+/**
+ * The two colours a QR code is drawn in (`RSVP-3`; P86c).
+ *
+ * Theme-independent for a stronger reason than the scrim's: this is not a
+ * contrast *preference* but a **scanner requirement**. A decoder finds the
+ * code by thresholding what the camera sees, so the dark modules have to be
+ * the darkest thing in the frame and the quiet zone the lightest — a dark-mode
+ * surface behind a dark path is a code nothing reads, and a "nearly black"
+ * token would be a design decision taken on behalf of a camera.
+ *
+ * Here for `scrim`'s reason as well: so no component carries a literal colour.
+ * `apps/web` draws the same code with the same two values.
+ */
+export const qrCode = Object.freeze({ dark: '#000000', light: '#ffffff' });
+
 export const isIOS = Platform.OS === 'ios';
 
 /* -------------------------------------------------------------------------

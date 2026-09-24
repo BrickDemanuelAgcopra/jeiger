@@ -8,7 +8,7 @@
  * | --- | --- | --- |
  * | `draft` | a masonry card | the id `POST /events/drafts` returned: kind, Theme, venue, currency |
  * | `venue` | a listing's Create Event here | the business to preselect |
- * | `type` | either, or a link | `meetup` or `date`, when there is no draft to say |
+ * | `type` | either, or a link | any kind in `EVENT_TYPES`, when there is no draft to say |
  *
  * ## Why the form is two steps
  *
@@ -19,11 +19,24 @@
  * draft, which is what makes the product its Theme — and the rest of the form
  * opens on `/events/:id/edit`, saving as it goes (feature map §11 "draft").
  *
- * ## Gating
+ * ## Gating, and the kinds that had no way in at all
  *
- * `gateAll` over both creation keys, the decision `@Requires` makes on
- * `POST /events`: an allowed kind is a choice, a kind the viewer could upgrade
- * into is a note, anything else is not mentioned.
+ * `gateAll` over **every** kind's creation key — the decision `@Requires`
+ * makes on `POST /events` — so an allowed kind is a choice, a kind the viewer
+ * could upgrade into is a note, and anything else is not mentioned.
+ *
+ * Until P86c this page offered **`meetup` and `date` only**, because it was
+ * built from `EVENT_DRAFT_FEATURE_KEYS` — which is the right list for a draft
+ * made from a product card (a Theme belongs to a cost-share kind) and the
+ * wrong one for creating an event. The consequence was that no surface could
+ * create a `standard`, `community`, `network`, `fundraising` or `elite_only`
+ * event, and `eventTypeTakesRsvps` excludes exactly the two that *were*
+ * offered — so every one of `RSVP-1`..`RSVP-4` was on a kind no browser could
+ * produce. The list now comes from `EVENT_TYPE_RULES`, which is the catalogue
+ * the API gates on, so the two can no longer disagree.
+ *
+ * A **draft** still narrows to its own kind, which is what carrying a Theme
+ * means.
  */
 
 import type { Metadata } from 'next';
@@ -31,7 +44,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Button, formatMoney } from '@jeiger/ui';
-import { EVENT_DRAFT_FEATURE_KEYS, type EventDraftType } from '@jeiger/contracts';
+import { EVENT_TYPES, featureKeyForEventType, type EventType } from '@jeiger/contracts';
 
 import { NewEventForm } from '@/components/events/new-event-form';
 import { business } from '@/lib/server/business';
@@ -45,7 +58,14 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('heading'), robots: { index: false, follow: false } };
 }
 
-const KINDS: readonly EventDraftType[] = ['meetup', 'date'];
+/**
+ * Every kind the API will create, in the document's own order.
+ *
+ * `can()` filters it per viewer, so a deployment that grants nothing shows
+ * nothing and a plan that grants one shows one — the page states no policy of
+ * its own about which kinds exist.
+ */
+const KINDS: readonly EventType[] = EVENT_TYPES;
 
 export default async function NewEventPage({
   searchParams,
@@ -74,22 +94,18 @@ export default async function NewEventPage({
   const [draft, venue, gates, csrf] = await Promise.all([
     draftId === undefined ? null : eventDraft(draftId),
     venueId === undefined ? null : business(venueId),
-    gateAll(KINDS.map((kind) => EVENT_DRAFT_FEATURE_KEYS[kind])),
+    gateAll(KINDS.map((kind) => featureKeyForEventType(kind))),
     csrfToken(),
   ]);
   const theme = draft === null ? [] : await themeProducts(draft.themeProductIds);
   const draftVenue = draft?.venueBusinessId == null ? null : await business(draft.venueBusinessId);
 
-  const allowed = KINDS.filter((kind) => gates[EVENT_DRAFT_FEATURE_KEYS[kind]] === 'allow');
-  const upgradable = KINDS.filter((kind) => gates[EVENT_DRAFT_FEATURE_KEYS[kind]] === 'upgrade');
+  const allowed = KINDS.filter((kind) => gates[featureKeyForEventType(kind)] === 'allow');
+  const upgradable = KINDS.filter((kind) => gates[featureKeyForEventType(kind)] === 'upgrade');
   const kinds = draft === null ? allowed : allowed.filter((kind) => kind === draft.type);
-  const initialKind: EventDraftType =
-    draft?.type ??
-    (requestedType === 'date' || requestedType === 'meetup'
-      ? kinds.includes(requestedType)
-        ? requestedType
-        : (kinds[0] ?? 'meetup')
-      : (kinds[0] ?? 'meetup'));
+  const asked = KINDS.find((kind) => kind === requestedType);
+  const initialKind: EventType =
+    draft?.type ?? (asked !== undefined && kinds.includes(asked) ? asked : (kinds[0] ?? 'meetup'));
   const bookableVenue = venue !== null && venue.venueBookable ? venue : null;
 
   return (

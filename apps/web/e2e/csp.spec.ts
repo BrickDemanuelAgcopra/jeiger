@@ -113,17 +113,20 @@ test.describe('Content Security Policy', () => {
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     /*
-     * `(self)` rather than `()` for the two capabilities that now have a
-     * feature behind them — voice search and the "Near you" shelf (P83d) — and
-     * still closed for everything else. Asserted both ways, because this
-     * header is the thing that makes such a feature fail *silently*: a denied
-     * capability takes the error path and the control says "unavailable" on
-     * every browser with nothing naming the cause.
+     * `(self)` rather than `()` for the three capabilities that now have a
+     * feature behind them — voice search and the "Near you" shelf (P83d), and
+     * the door scanner's camera (P86c) — and still closed for everything else.
+     * Asserted both ways, because this header is the thing that makes such a
+     * feature fail *silently*: a denied capability takes the error path and
+     * the control says "unavailable" on every browser with nothing naming the
+     * cause.
      */
     expect(headers['permissions-policy']).toContain('geolocation=(self)');
     expect(headers['permissions-policy']).toContain('microphone=(self)');
-    expect(headers['permissions-policy']).toContain('camera=()');
+    expect(headers['permissions-policy']).toContain('camera=(self)');
     expect(headers['permissions-policy']).toContain('payment=()');
+    expect(headers['permissions-policy']).toContain('display-capture=()');
+    expect(headers['permissions-policy']).toContain('usb=()');
     expect(headers['cross-origin-opener-policy']).toBe('same-origin');
     // The framework and its version, told to anyone who asks.
     expect(headers['x-powered-by']).toBeUndefined();

@@ -860,8 +860,14 @@
         "elite_only": "Evento solo Elite"
       },
       "typeHint": {
+        "standard": "La gente dice si va a ir. Aforo, lista de espera, entradas y control de puerta.",
         "meetup": "Un grupo de personas que comparte el coste.",
-        "date": "Dos personas. Elige quién paga, o juégatelo."
+        "date": "Dos personas. Elige quién paga, o juégatelo.",
+        "network": "Para una red profesional. Sus miembros dicen si van a ir.",
+        "fundraising": "Una campaña con un objetivo, promesas y una lista de donantes.",
+        "template": "Una plantilla reutilizable desde la que otra persona crea un evento.",
+        "community": "Abierto a una comunidad, con confirmación de asistencia.",
+        "elite_only": "Solo para miembros Elite, con confirmación de asistencia."
       },
       "titleLabel": "Título",
       "create": "Continuar",
@@ -880,7 +886,8 @@
         "theme": "Tema",
         "participants": "Participantes",
         "cost-share": "Reparto del coste",
-        "send": "Enviar invitaciones"
+        "send": "Enviar invitaciones",
+        "rsvps": "Asistencia"
       },
       "unnamed": "Un amigo",
       "notEditable": "Este evento ya no se puede editar."
@@ -1073,7 +1080,8 @@
       "delete": "Eliminar borrador",
       "cancel": "Cancelar evento",
       "cancelReason": "¿Por qué se cancela?",
-      "cancelYes": "Cancelar evento"
+      "cancelYes": "Cancelar evento",
+      "publish": "Publicar"
     },
     "page": {
       "notFound": "Evento no encontrado",
@@ -1132,7 +1140,8 @@
         "guests": "Invitados (hasta {max})",
         "going": "Voy",
         "maybe": "Quizá",
-        "notGoing": "No voy"
+        "notGoing": "No voy",
+        "showCode": "Mostrar tu código"
       },
       "photos": {
         "heading": "Fotos",
@@ -1167,7 +1176,41 @@
       "chat": "Chat del evento",
       "responses": "Respuestas",
       "money": "Dinero",
-      "myInvitation": "Tu invitación"
+      "myInvitation": "Tu invitación",
+      "waitlist": {
+        "heading": "Lista de espera",
+        "join": "Apuntarme a la lista",
+        "leave": "Salir de la lista",
+        "claim": "Reclamar tu plaza",
+        "claimWithin": "Reclámala antes de",
+        "offered": "{people, plural, one {Ha quedado libre una plaza y es tuya.} other {Han quedado libres # plazas y son tuyas.}}",
+        "lapsed": "Tu plazo para reclamar ha terminado. Ya no reservas esa plaza.",
+        "waiting": "Estás en la lista de espera.",
+        "position": "Eres el número {n} de la cola.",
+        "queueLength": "{n, plural, =0 {No hay nadie esperando.} one {Hay # persona esperando.} other {Hay # personas esperando.}}",
+        "guests": "Invitados (hasta {max})",
+        "refused": {
+          "waitlist_unavailable": "Las listas de espera no están disponibles aquí.",
+          "waitlist_closed": "Este evento no admite lista de espera.",
+          "waitlist_not_full": "Todavía queda sitio: basta con decir que vas.",
+          "waitlist_full": "La lista de espera está completa.",
+          "waitlist_already_joined": "Ya estás en la lista de espera.",
+          "waitlist_already_rsvped": "Ya has respondido a este evento.",
+          "waitlist_offer_expired": "Ese plazo para reclamar ha terminado.",
+          "waitlist_no_offer": "No te han ofrecido ninguna plaza.",
+          "too_many_guests": "Son más invitados de los que permite este evento.",
+          "capacity_reached": "Este evento está completo.",
+          "illegal_transition": "Eso ya no es posible."
+        }
+      },
+      "tickets": {
+        "heading": "Entradas",
+        "from": "Desde {price}",
+        "buy": "Comprar entradas"
+      },
+      "queue": "Lista de espera",
+      "door": "Puerta",
+      "manageTickets": "Entradas"
     },
     "mine": {
       "heading": "Mis eventos",
@@ -1191,7 +1234,8 @@
       "noDate": "Fecha por decidir",
       "pagination": "Páginas",
       "previous": "Anterior",
-      "next": "Siguiente"
+      "next": "Siguiente",
+      "tickets": "Tus entradas"
     },
     "calendar": {
       "heading": "Calendario",
@@ -1242,6 +1286,270 @@
       "addContact": "Añadir otro contacto",
       "create": "Crear enlace",
       "replace": "Crear un enlace nuevo"
+    },
+    "ticket": {
+      "title": "Tu código",
+      "untitledEvent": "Evento sin título",
+      "show": "Mostrar mi código",
+      "showAgain": "Mostrar un código nuevo",
+      "explain": "Tu código se crea cuando lo pides, y pedirlo otra vez sustituye al anterior, así que una captura que tenga otra persona deja de funcionar.",
+      "replaced": "Pedir un código nuevo hace que este deje de funcionar.",
+      "qrLabel": "Tu código de entrada",
+      "typedLabel": "Si el lector no puede leerlo",
+      "toEvent": "Volver al evento",
+      "already": {
+        "checked_in": "Ya se ha registrado tu entrada.",
+        "no_show": "Se registró que no llegaste."
+      },
+      "refused": {
+        "checkin_unavailable": "El registro de entrada no está disponible para este evento.",
+        "checkin_not_open": "La puerta aún no está abierta.",
+        "checkin_closed": "La puerta ya ha cerrado.",
+        "checkin_unknown_token": "Ese código no es el actual. Pide que lo vuelvan a mostrar.",
+        "checkin_not_attending": "Esa persona no está en la lista."
+      }
+    },
+    "buy": {
+      "title": "Comprar entradas",
+      "untitledEvent": "Evento sin título",
+      "toEvent": "Volver al evento",
+      "nothingOnSale": "Todavía no hay nada a la venta para este evento.",
+      "price": "Calcular el precio",
+      "buy": "Pagar {total}",
+      "pay": "Pagar {total}",
+      "payFailed": "No se ha podido cobrar el pago. Inténtalo de nuevo.",
+      "noPayments": "Esta instalación no puede aceptar pagos.",
+      "promoLabel": "Código promocional",
+      "quantity": "Cuántas",
+      "soldOut": "Agotadas",
+      "remaining": "{n, plural, one {Queda #} other {Quedan #}}",
+      "earlyBird": "precio anticipado",
+      "earlyBirdUntil": "precio anticipado hasta el {when}, después {after}",
+      "discount": "Descuento ({code})",
+      "serviceFee": "Gastos de gestión",
+      "total": "Total",
+      "feeExempt": "Tu plan cubre los gastos de gestión.",
+      "promoRejected": {
+        "unknown": "Este evento no conoce ese código.",
+        "inactive": "Ese código no está activo.",
+        "not_started": "Ese código aún no se puede usar.",
+        "expired": "Ese código ha caducado.",
+        "exhausted": "Ese código ya se ha usado todas las veces posibles.",
+        "user_limit": "Ya has usado ese código.",
+        "no_eligible_items": "Ese código no se aplica a estas entradas."
+      },
+      "refused": {
+        "ticketing_unavailable": "Aquí no se venden entradas.",
+        "event_not_paid": "Este evento no vende entradas.",
+        "tier_not_on_sale": "Esa entrada no está a la venta.",
+        "tier_sold_out": "Esa entrada se ha agotado.",
+        "tier_has_sales": "Esa entrada ya se ha vendido, así que su precio no puede cambiar.",
+        "too_many_tiers": "Este evento ya tiene todos los tipos de entrada que puede tener.",
+        "too_many_promo_codes": "Este evento ya tiene todos los códigos que puede tener.",
+        "promo_rejected": "Ese código ya no se aplica.",
+        "promo_code_taken": "Ese código ya se usa en este evento.",
+        "order_not_open": "Ese pedido ya está liquidado.",
+        "order_not_refundable": "Ese pedido no se puede reembolsar.",
+        "quantity_too_large": "Eso es más de lo que cabe en un pedido.",
+        "payouts_unavailable": "Las entradas no pueden ponerse a la venta hasta que se pueda pagar a quien organiza.",
+        "price_out_of_range": "Ese precio está fuera de lo que permite la plataforma.",
+        "currency_mismatch": "Todas las entradas de un evento tienen que ser en la misma moneda.",
+        "payments_unavailable": "Los pagos no están disponibles ahora mismo. Inténtalo en un momento.",
+        "capacity_reached": "Este evento está completo.",
+        "rsvp_closed": "Este evento ha dejado de admitir respuestas.",
+        "rsvp_not_yet_open": "Este evento aún no admite respuestas.",
+        "rsvp_not_open": "Este evento no admite respuestas.",
+        "plan": "Tu plan no incluye esto.",
+        "flag": "Esto no está disponible aquí.",
+        "geo": "Esto no está disponible donde estás.",
+        "mode": "Activa el modo correspondiente para hacer eso.",
+        "role": "No puedes hacer eso.",
+        "quota": "Has usado todas por ahora."
+      }
+    },
+    "queue": {
+      "title": "Lista de espera",
+      "untitledEvent": "Evento sin título",
+      "toDoor": "Puerta",
+      "toEvent": "Volver al evento",
+      "waiting": "Esperando",
+      "offered": "Ofrecidas",
+      "open": "Admite entradas",
+      "openYes": "Sí",
+      "openNo": "No",
+      "claimWindow": "Plazo para reclamar",
+      "minutes": "{n, plural, one {# minuto} other {# minutos}}",
+      "empty": "No hay nadie en la lista de espera.",
+      "someone": "Alguien",
+      "plusGuests": "{n, plural, one {+# invitado} other {+# invitados}}",
+      "priority": "Prioridad",
+      "joined": "Se apuntó el {when}",
+      "claimUntil": "reclamar antes de {when}",
+      "offer": "Ofrecer una plaza",
+      "remove": "Quitar",
+      "move": "Mover",
+      "moveLabel": "Puesto",
+      "moveHint": "Vacío lo borra",
+      "weightingOff": "La cola va por orden de llegada: no hay ninguna ponderación por suscripción.",
+      "weightingOn": "Una suscripción con prioridad cuenta como haberse apuntado {n, plural, one {# minuto} other {# minutos}} antes.",
+      "status": {
+        "waiting": "esperando",
+        "offered": "ofrecida",
+        "claimed": "reclamada",
+        "expired": "caducada",
+        "cancelled": "se fue",
+        "removed": "retirada"
+      },
+      "refused": {
+        "waitlist_unavailable": "Las listas de espera no están disponibles aquí.",
+        "waitlist_closed": "Este evento no admite lista de espera.",
+        "waitlist_not_full": "Todavía queda sitio: basta con decir que vas.",
+        "waitlist_full": "La lista de espera está completa.",
+        "waitlist_already_joined": "Ya estás en la lista de espera.",
+        "waitlist_already_rsvped": "Ya has respondido a este evento.",
+        "waitlist_offer_expired": "Ese plazo para reclamar ha terminado.",
+        "waitlist_no_offer": "No te han ofrecido ninguna plaza.",
+        "too_many_guests": "Son más invitados de los que permite este evento.",
+        "capacity_reached": "Este evento está completo.",
+        "illegal_transition": "Eso ya no es posible."
+      }
+    },
+    "door": {
+      "title": "Puerta",
+      "untitledEvent": "Evento sin título",
+      "toQueue": "Lista de espera",
+      "toEvent": "Volver al evento",
+      "window": "El lector funciona de {opens} a {closes}.",
+      "noStart": "—",
+      "scanHeading": "Registrar a alguien",
+      "windowOpen": "La puerta está abierta.",
+      "windowShut": "La puerta no está abierta. Un código leído ahora será rechazado.",
+      "codeLabel": "Código",
+      "codeHint": "Escríbelo o léelo con la cámara de abajo.",
+      "check": "Registrar entrada",
+      "checkedInPerson": "{name} ha entrado.",
+      "someone": "Alguien",
+      "listHeading": "Quién viene",
+      "checkedIn": "Han entrado",
+      "noShows": "No se presentaron",
+      "undecided": "Nadie lo ha dicho",
+      "nobody": "Todavía nadie ha respondido a este evento.",
+      "plusGuests": "{n, plural, one {+# invitado} other {+# invitados}}",
+      "markIn": "{n, plural, =0 {Registrar entrada} one {Registrar a # persona} other {Registrar a # personas}}",
+      "markNoShow": "{n, plural, =0 {Marcar como ausente} one {Marcar a # como ausente} other {Marcar a # como ausentes}}",
+      "markClear": "{n, plural, =0 {Borrar} one {Borrar # registro} other {Borrar # registros}}",
+      "cameraStart": "Usar la cámara",
+      "cameraStop": "Parar la cámara",
+      "cameraUnavailable": "No se ha podido usar la cámara. Escribe el código.",
+      "status": {
+        "undecided": "nadie lo ha dicho",
+        "checked_in": "ha entrado",
+        "no_show": "no se presentó"
+      },
+      "refused": {
+        "checkin_unavailable": "El registro de entrada no está disponible para este evento.",
+        "checkin_not_open": "La puerta aún no está abierta.",
+        "checkin_closed": "La puerta ya ha cerrado.",
+        "checkin_unknown_token": "Ese código no es el actual. Pide que lo vuelvan a mostrar.",
+        "checkin_not_attending": "Esa persona no está en la lista."
+      }
+    },
+    "tickets": {
+      "title": "Entradas",
+      "untitledEvent": "Evento sin título",
+      "toEvent": "Volver al evento",
+      "tiersHeading": "Tipos de entrada",
+      "tiersEmpty": "Todavía no hay nada configurado.",
+      "promosHeading": "Códigos promocionales",
+      "promosEmpty": "No se ha creado ningún código.",
+      "addTier": "Añadir un tipo de entrada",
+      "editTier": "Editar {name}",
+      "edit": "Editar",
+      "save": "Guardar",
+      "delete": "Eliminar",
+      "name": "Nombre",
+      "description": "Descripción",
+      "price": "Precio",
+      "quantity": "Cuántas hay",
+      "quantityHint": "Déjalo vacío para no poner límite",
+      "earlyBirdPrice": "Precio anticipado",
+      "earlyBirdUntil": "Precio anticipado hasta",
+      "salesStart": "A la venta desde",
+      "salesEnd": "A la venta hasta",
+      "maxPerOrder": "Máximo por pedido",
+      "statusLabel": "Estado",
+      "status": {
+        "draft": "borrador",
+        "on_sale": "a la venta",
+        "off_sale": "fuera de venta"
+      },
+      "sold": "{n, plural, one {# vendida} other {# vendidas}}",
+      "remaining": "{n, plural, one {Queda #} other {Quedan #}}",
+      "addPromo": "Añadir un código promocional",
+      "code": "Código",
+      "codeHint": "Letras, números, - y _",
+      "kind": "Tipo",
+      "kindPct": "Porcentaje de descuento",
+      "kindFixed": "Cantidad de descuento",
+      "value": "Valor",
+      "valueHint": "Un porcentaje, o una cantidad en tu moneda",
+      "maxRedemptions": "Veces que puede usarse",
+      "maxRedemptionsHint": "Déjalo vacío para no poner límite",
+      "maxPerUser": "Veces por persona",
+      "expires": "Caduca",
+      "appliesTo": "Se aplica a",
+      "appliesToHint": "No marques ninguna para todos los tipos",
+      "pctOff": "{pct}% de descuento",
+      "fixedOff": "{amount} de descuento",
+      "redeemed": "{max, plural, =0 {usado {n} veces} other {usado {n} de {max} veces}}",
+      "inactive": "Inactivo",
+      "refused": {
+        "ticketing_unavailable": "Aquí no se venden entradas.",
+        "event_not_paid": "Este evento no vende entradas.",
+        "tier_not_on_sale": "Esa entrada no está a la venta.",
+        "tier_sold_out": "Esa entrada se ha agotado.",
+        "tier_has_sales": "Esa entrada ya se ha vendido, así que su precio no puede cambiar.",
+        "too_many_tiers": "Este evento ya tiene todos los tipos de entrada que puede tener.",
+        "too_many_promo_codes": "Este evento ya tiene todos los códigos que puede tener.",
+        "promo_rejected": "Ese código ya no se aplica.",
+        "promo_code_taken": "Ese código ya se usa en este evento.",
+        "order_not_open": "Ese pedido ya está liquidado.",
+        "order_not_refundable": "Ese pedido no se puede reembolsar.",
+        "quantity_too_large": "Eso es más de lo que cabe en un pedido.",
+        "payouts_unavailable": "Las entradas no pueden ponerse a la venta hasta que se pueda pagar a quien organiza.",
+        "price_out_of_range": "Ese precio está fuera de lo que permite la plataforma.",
+        "currency_mismatch": "Todas las entradas de un evento tienen que ser en la misma moneda.",
+        "payments_unavailable": "Los pagos no están disponibles ahora mismo. Inténtalo en un momento.",
+        "capacity_reached": "Este evento está completo.",
+        "rsvp_closed": "Este evento ha dejado de admitir respuestas.",
+        "rsvp_not_yet_open": "Este evento aún no admite respuestas.",
+        "rsvp_not_open": "Este evento no admite respuestas.",
+        "plan": "Tu plan no incluye esto.",
+        "flag": "Esto no está disponible aquí.",
+        "geo": "Esto no está disponible donde estás.",
+        "mode": "Activa el modo correspondiente para hacer eso.",
+        "role": "No puedes hacer eso.",
+        "quota": "Has usado todas por ahora."
+      }
+    },
+    "rsvpSettings": {
+      "description": "Cuánta gente puede venir, cuándo pueden responder y si se abre una lista de espera al llenarse.",
+      "capacity": "Aforo",
+      "capacityHint": "Déjalo vacío para no poner límite",
+      "maxGuests": "Invitados que puede traer cada persona",
+      "opensAt": "Se abren las respuestas",
+      "closesAt": "Se cierran las respuestas",
+      "waitlist": "Abrir una lista de espera cuando el evento esté lleno",
+      "waitlistHint": "Solo se puede hacer cola cuando ya no queda sitio, y una plaza que se libera se ofrece a quien encabeza la cola y se le reserva.",
+      "headcount": "{n, plural, one {# persona cuenta para el aforo} other {# personas cuentan para el aforo}} · {queue, plural, =0 {nadie está en cola} one {# está en cola} other {# están en cola}}",
+      "save": "Guardar límites",
+      "refused": {
+        "capacity_below_headcount": "Son menos plazas de las que ya están ocupadas. Quita a alguien primero.",
+        "event_not_rsvpable": "Este tipo de evento no admite confirmaciones de asistencia.",
+        "illegal_transition": "Este evento ya no admite cambios."
+      },
+      "open": "Abrir confirmaciones",
+      "notOpen": "Este evento aún no admite confirmaciones de asistencia."
     }
   },
   "messages": {
@@ -2384,7 +2692,32 @@
       "everyone": "Quién ha pagado",
       "yours": "Tu parte",
       "you": "Tú",
-      "refunded": "{amount} reembolsado"
+      "refunded": "{amount} reembolsado",
+      "tickets": {
+        "ticketsHeading": "Entradas",
+        "ticketsSold": "Entradas vendidas",
+        "ticketsGross": "Recaudado, tras descuentos y reembolsos",
+        "ticketsFee": "Gastos de gestión que pagaron a JEIGER",
+        "ticketsRefunded": "Reembolsado",
+        "ticketsPending": "{n, plural, one {# pedido pendiente de pago} other {# pedidos pendientes de pago}}",
+        "ticketsDisputed": "{n, plural, one {# pedido en disputa} other {# pedidos en disputa}}",
+        "payout": "Liquidación",
+        "payoutDue": "prevista el {date}",
+        "payoutPaid": "pagada el {date}",
+        "payoutBlocked": {
+          "no_payout_account": "Todavía no hay ninguna cuenta de cobro conectada.",
+          "payouts_disabled": "Los cobros no están habilitados en la cuenta conectada.",
+          "nothing_owed": "Todavía no se debe nada."
+        },
+        "noCommission": "JEIGER no cobra comisión por la venta de entradas: la liquidación es el valor nominal tras descuentos y reembolsos, y los gastos de gestión son lo que pagaron aparte quienes compraron.",
+        "ordersHeading": "Pedidos",
+        "noOrders": "Todavía nadie ha comprado una entrada.",
+        "buyer": "Comprador",
+        "someone": "Alguien",
+        "refund": "Reembolsar",
+        "refunded": "Reembolsado",
+        "notSold": "Este evento no vende entradas."
+      }
     }
   },
   "reservations": {
@@ -2649,6 +2982,44 @@
     "thanks": {
       "heading": "Gracias",
       "body": "Tus respuestas han llegado al restaurante."
+    }
+  },
+  "tickets": {
+    "title": "Tus entradas",
+    "bought": "Gracias. Tu pedido está en camino: aparecerá como pagado aquí en cuanto se liquide el pago.",
+    "empty": "Todavía no has comprado ninguna entrada.",
+    "untitledEvent": "Evento sin título",
+    "quantity": "{n, plural, one {# entrada} other {# entradas}}",
+    "refunded": "{amount} reembolsados",
+    "holding": "Estas plazas están reservadas hasta que se complete el pago.",
+    "details": "Detalles",
+    "showCode": "Mostrar tu código",
+    "status": {
+      "pending": "pendiente de pago",
+      "paid": "pagado",
+      "cancelled": "cancelado",
+      "refunded": "reembolsado",
+      "disputed": "en disputa",
+      "charged_back": "cargo revertido"
+    },
+    "order": {
+      "title": "Tu pedido",
+      "untitledEvent": "Evento sin título",
+      "earlyBird": "precio anticipado",
+      "discount": "Descuento ({code})",
+      "serviceFee": "Gastos de gestión",
+      "total": "Total",
+      "refunded": "Reembolsado",
+      "showCode": "Mostrar tu código",
+      "toWallet": "Todas tus entradas",
+      "status": {
+        "pending": "pendiente de pago",
+        "paid": "pagado",
+        "cancelled": "cancelado",
+        "refunded": "reembolsado",
+        "disputed": "en disputa",
+        "charged_back": "cargo revertido"
+      }
     }
   }
 }

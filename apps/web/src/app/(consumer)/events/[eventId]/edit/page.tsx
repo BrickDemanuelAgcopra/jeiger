@@ -36,6 +36,7 @@ import { getLocale, getTimeZone, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
+  eventTypeTakesRsvps,
   isCostShareEventType,
   isOrganizerEvent,
   participantCapFor,
@@ -45,6 +46,7 @@ import { AiPlanner } from '@/components/events/ai-planner';
 import { CostShareForm } from '@/components/events/cost-share-form';
 import { DetailsForm } from '@/components/events/details-form';
 import { Section } from '@/components/events/event-fields';
+import { RsvpSettingsForm } from '@/components/events/rsvp-settings-form';
 import { OrganizerActions, SendPanel } from '@/components/events/organizer-actions';
 import { ParticipantsForm } from '@/components/events/participants-form';
 import { ThemePicker } from '@/components/events/theme-picker';
@@ -59,6 +61,7 @@ import {
   eventParticipants,
   eventSchemes,
   eventView,
+  rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
 import { cardImages } from '@/lib/server/media';
@@ -100,6 +103,7 @@ export default async function EditEventPage({
     topicList,
     friendList,
     gates,
+    rsvp,
   ] = await Promise.all([
     getTranslations('events'),
     getLocale(),
@@ -114,6 +118,12 @@ export default async function EditEventPage({
     topics(),
     friends(),
     gateAll(['event.online', 'event.hybrid', 'event.recurring', 'event.ai_generate']),
+    /*
+     * `null` where RSVPs have never been opened, which is every new event:
+     * `GET …/rsvp-settings` is a 404 until a `PUT` opens them. Whether to draw
+     * the section is `eventTypeTakesRsvps` below, not this read.
+     */
+    eventTypeTakesRsvps(event.type) ? rsvpSettings(event.id) : Promise.resolve(null),
   ]);
   if (rules === null) notFound();
 
@@ -251,6 +261,23 @@ export default async function EditEventPage({
           locked={negotiating || !editable}
         />
       </Section>
+
+      {/*
+       * `RSVP-1`, `RSVP-2` (P86c). Drawn for the kinds that take RSVPs at all
+       * — a cost share already asks "are you in", so an RSVP beside it would
+       * be a second answer it never sees — and while the event can still be
+       * changed. The form both opens RSVPs and edits them, because the read
+       * that would tell them apart is a 404 either way.
+       */}
+      {eventTypeTakesRsvps(event.type) && editable ? (
+        <Section
+          id="rsvps"
+          title={t('edit.sections.rsvps')}
+          description={t('rsvpSettings.description')}
+        >
+          <RsvpSettingsForm csrf={csrf} eventId={event.id} settings={rsvp} />
+        </Section>
+      ) : null}
 
       <Section id="participants" title={t('edit.sections.participants')}>
         <ParticipantsForm

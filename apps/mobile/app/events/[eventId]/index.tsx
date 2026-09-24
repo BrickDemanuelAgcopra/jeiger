@@ -35,6 +35,7 @@ import {
   type DateShare,
   type EventState,
   type EventView,
+  type EventWaitlistEntryView,
   type InvitationView,
   type RsvpResponse,
   type RsvpSettingsView,
@@ -43,7 +44,9 @@ import {
 import { Badge, Button, Card, CostShareTable, useTheme } from '@jeiger/ui-native';
 
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
+import { WaitlistPanel } from '@/components/events/WaitlistPanel';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { isRefused, myWaitlistEntry, ticketTiers } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
 import { myInvitation } from '@/lib/api/invitations';
@@ -58,6 +61,9 @@ export default function EventScreen() {
   const [invitation, setInvitation] = useState<InvitationView | null>(null);
   const [settings, setSettings] = useState<RsvpSettingsView | null>(null);
   const [rsvp, setRsvp] = useState<RsvpView | null>(null);
+  /* P86c · the queue this viewer is in, and whether anything is on sale. */
+  const [queueEntry, setQueueEntry] = useState<EventWaitlistEntryView | null>(null);
+  const [onSale, setOnSale] = useState(false);
   const [liveShare, setLiveShare] = useState<DateShare | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -72,18 +78,28 @@ export default function EventScreen() {
        * degrades to "this section is not for you", which is what a `null`
        * already means here.
        */
-      const [next, terms, mine, open, answer] = await Promise.all([
+      const [next, terms, mine, open, answer, queued] = await Promise.all([
         events.event(eventId),
         events.costShare(eventId).catch(() => null),
         myInvitation(eventId).catch(() => null),
         events.rsvpSettings(eventId).catch(() => null),
         events.myRsvp(eventId).catch(() => null),
+        myWaitlistEntry(eventId).catch(() => null),
       ]);
       setEvent(next);
       setShare(terms);
       setInvitation(mine);
       setSettings(open);
       setRsvp(answer);
+      setQueueEntry(queued);
+      /*
+       * Only where the organizer said the event charges (`isPaid`), and only
+       * to decide whether to draw a link: a refusal or an empty list both mean
+       * "no Buy button", and the Buy screen says which it was.
+       */
+      const tiers =
+        next !== null && next.isPaid ? await ticketTiers(next.id).catch(() => null) : null;
+      setOnSale(tiers !== null && !isRefused(tiers) && tiers.length > 0);
       // P73 · Share Date: read only where the panel will be drawn (see below).
       const state =
         next === null ? null : isOrganizerEvent(next) ? next.state : (terms?.state ?? null);
@@ -287,9 +303,48 @@ export default function EventScreen() {
                   Can’t go
                 </Button>
               </View>
+
+              {/*
+               * The queue, where the event takes one. Beside the answer rather
+               * than instead of it: `waitlist_not_full` is the ordinary reply
+               * while there is room, so a panel that appeared only at
+               * `placesLeft === 0` would come and go as other people answered
+               * — and would be missing at the one moment somebody offered a
+               * place came back to claim it.
+               */}
+              {settings.waitlistEnabled ? (
+                <WaitlistPanel
+                  eventId={event.id}
+                  entry={queueEntry}
+                  waitingCount={settings.waitlistCount}
+                  onChanged={() => void read()}
+                />
+              ) : null}
+
+              {rsvp?.status === 'going' ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/ticket`)}
+                  testID="event-show-code"
+                >
+                  Show your code
+                </Button>
+              ) : null}
             </View>
           </Card>
         )}
+
+        {/* Tickets, where the organizer said the event charges and something is on sale. */}
+        {onSale ? (
+          <Button
+            variant="secondary"
+            onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/buy`)}
+            testID="event-buy-tickets"
+          >
+            Buy tickets
+          </Button>
+        ) : null}
 
         {shareable(event, state, share !== null) ? (
           <ShareDatePanel key={liveShare?.id ?? 'none'} eventId={event.id} initial={liveShare} />

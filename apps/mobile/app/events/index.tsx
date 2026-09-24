@@ -93,6 +93,21 @@ export default function MyEventsScreen() {
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+        {/*
+         * The wallet (P86c). Here because a ticket is for an event and this is
+         * the account's event hub — a screen reachable from nowhere is a
+         * screen nobody has, and the only other ways in are a push and the
+         * order that was just bought.
+         */}
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => router.push('/tickets')}
+          testID="my-events-tickets"
+        >
+          Your tickets
+        </Button>
+
         <Tabs<EventCalendarList>
           label="Which events"
           variant="segmented"

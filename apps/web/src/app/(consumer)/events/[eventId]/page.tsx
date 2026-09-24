@@ -37,6 +37,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, CostShareTable, formatMoney } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
+  eventMoneyPagePath,
   isCostShareEventType,
   isOrganizerEvent,
   schemeHidesCostInputs,
@@ -52,10 +53,12 @@ import {
 } from '@/components/events/event-page-actions';
 import { OrganizerActions } from '@/components/events/organizer-actions';
 import { ShareDatePanel } from '@/components/events/share-date-panel';
+import { WaitlistPanel } from '@/components/events/waitlist-panel';
 import { PhotoGallery } from '@/components/business/photo-gallery';
 import { RichText } from '@/components/rich-text';
 import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
+import { eventDoorHref, eventWaitlistHref, myTicketHref } from '@/lib/attendance-view';
 import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
@@ -70,6 +73,7 @@ import {
   eventVenueBooking,
   eventView,
   myRsvp,
+  myWaitlistEntry,
   rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
@@ -81,9 +85,11 @@ import {
   toResolvedImage,
 } from '@/lib/server/media';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
+import { isRefused as ticketsRefused, ticketTiers } from '@/lib/server/tickets';
 import { hasSessionCookie } from '@/lib/server/session';
 import { absoluteUrl } from '@/lib/server/site';
 import { topics } from '@/lib/server/taxonomy';
+import { buyTicketsHref, manageTicketsHref } from '@/lib/ticket-view';
 
 export async function generateMetadata({
   params,
@@ -140,6 +146,8 @@ export default async function EventPage({
     summary,
     mine,
     reasons,
+    queueEntry,
+    tiers,
   ] = await Promise.all([
     // The cover, unless it is covered — an event page's banner has nowhere to
     // put the controls a cover needs (q633). The album below draws its own.
@@ -168,6 +176,12 @@ export default async function EventPage({
       ? myReview('event', event.id)
       : Promise.resolve(null),
     signedIn && published ? reportReasons('review') : Promise.resolve([]),
+    // The queue and the price list, each read only where it can mean anything:
+    // a cost-share kind has no RSVP and therefore no queue, and an event that
+    // says it is not paid has nothing on sale (`EventRsvpFacts.isPaid` is the
+    // organizer's own answer, never inferred from whether a tier exists).
+    !costShareKind && published && signedIn ? myWaitlistEntry(event.id) : Promise.resolve(null),
+    published && event.isPaid ? ticketTiers(event.id) : Promise.resolve(null),
   ]);
 
   const replies = new Map(
@@ -280,12 +294,37 @@ export default async function EventPage({
               <Link href={myInvitationHref(event.id)}>{t('page.myInvitation')}</Link>
             </Button>
           ) : null}
+          {/*
+           * P86c · `RSVP-2`, `RSVP-3`, `RSVP-4` — the three organizer consoles
+           * for an event that takes RSVPs. They are drawn where the *page*
+           * knows the viewer may edit, and each one's API read is a 404 for
+           * anybody else, so a stale link costs a `notFound()` and never a
+           * half-rendered console. The door is left out here because a host
+           * who is not an editor reaches it from their own list, and this
+           * block only knows about editors.
+           */}
+          {organizer && !costShareKind && published ? (
+            <>
+              <Button asChild size="sm" variant="secondary">
+                <Link href={eventWaitlistHref(event.id)}>{t('page.queue')}</Link>
+              </Button>
+              <Button asChild size="sm" variant="secondary">
+                <Link href={eventDoorHref(event.id)}>{t('page.door')}</Link>
+              </Button>
+              {event.isPaid ? (
+                <Button asChild size="sm" variant="secondary">
+                  <Link href={manageTicketsHref(event.id)}>{t('page.manageTickets')}</Link>
+                </Button>
+              ) : null}
+            </>
+          ) : null}
           {/* P77 · CS-8: once confirmed, the event's money — every line for the organizer, your own otherwise. */}
-          {(organizer || costShare !== null) &&
-          costShareKind &&
-          (state === 'Confirmed' || state === 'Cancelled') ? (
+          {((organizer || costShare !== null) &&
+            costShareKind &&
+            (state === 'Confirmed' || state === 'Cancelled')) ||
+          (organizer && event.isPaid) ? (
             <Button asChild size="sm" variant="secondary">
-              <Link href={`/events/${event.id}/money` as Route}>{t('page.money')}</Link>
+              <Link href={eventMoneyPagePath(event.id) as Route}>{t('page.money')}</Link>
             </Button>
           ) : null}
           {signedIn && published ? (
@@ -526,6 +565,63 @@ export default async function EventPage({
           ) : (
             <p className="text-sm">{t('page.rsvp.signIn')}</p>
           )}
+
+          {/*
+           * The queue, where the event takes one. Drawn beside the RSVP rather
+           * than instead of it: `waitlist_not_full` is the ordinary answer
+           * while there is room, so a panel that appeared only at
+           * `placesLeft === 0` would flicker in and out as other people
+           * answered — and would be missing at the one moment somebody who
+           * had been offered a place came back to claim it (their entry
+           * survives the event filling and emptying again).
+           */}
+          {settings.waitlistEnabled && signedIn ? (
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              <h3 className="type-label">{t('page.waitlist.heading')}</h3>
+              <WaitlistPanel
+                csrf={csrf}
+                eventId={event.id}
+                entry={queueEntry}
+                maxGuests={settings.maxGuests}
+                waitingCount={settings.waitlistCount}
+                now={new Date().getTime()}
+                locale={locale}
+              />
+            </div>
+          ) : null}
+
+          {/* The code to show at the door, for somebody who said Yes. */}
+          {rsvp?.status === 'going' ? (
+            <Button asChild variant="secondary" size="sm" className="self-start">
+              <Link href={myTicketHref(event.id)}>{t('page.rsvp.showCode')}</Link>
+            </Button>
+          ) : null}
+        </section>
+      )}
+
+      {/*
+       * Tickets, where the organizer said the event is paid. A refusal
+       * (`ticketing_unavailable` in a country where the flag is off) is a
+       * sentence rather than a Buy button that would 409 — and `null`, which
+       * is "nothing on sale yet", is left out entirely.
+       */}
+      {tiers === null || ticketsRefused(tiers) || tiers.length === 0 ? null : (
+        <section aria-labelledby="tickets-heading" className="flex flex-col gap-2">
+          <h2 id="tickets-heading" className="type-h3">
+            {t('page.tickets.heading')}
+          </h2>
+          <p className="text-sm text-foreground-muted">
+            {t('page.tickets.from', {
+              price: formatMoney(
+                Math.min(...tiers.map((tier) => tier.priceMinor)),
+                tiers[0]?.currency ?? event.currency,
+                locale,
+              ),
+            })}
+          </p>
+          <Button asChild size="sm" className="self-start">
+            <Link href={buyTicketsHref(event.id)}>{t('page.tickets.buy')}</Link>
+          </Button>
         </section>
       )}
 

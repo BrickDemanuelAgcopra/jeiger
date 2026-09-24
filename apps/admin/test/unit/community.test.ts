@@ -16,9 +16,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { EVENT_TYPES, PERMISSIONS } from '@jeiger/contracts';
+import { ATTENDANCE_STATUSES, EVENT_TYPES, PERMISSIONS } from '@jeiger/contracts';
 
 import { navNodeAt, navSectionOf, NAV_SECTIONS } from '../../src/lib/nav';
+import { ATTENDANCE_SCREENS } from '../../src/components/community/attendance-screen';
 import { EVENT_SCREENS, type EventListQuery } from '../../src/lib/server/community';
 
 /** The three §40 sections P55 builds. */
@@ -66,6 +67,9 @@ describe('the Events screens that are filters of one list', () => {
       'community-elite',
       'date-events',
       'meetup-events',
+      // P86c · `events.is_paid`, which is what the organizer said rather than
+      // "has a ticket tier".
+      'paid',
     ]);
   });
 
@@ -79,6 +83,12 @@ describe('the Events screens that are filters of one list', () => {
         expect(EVENT_TYPES, `${screen} filters on an unknown kind`).toContain(type);
       }
     }
+  });
+
+  it('filters Paid on the organizer’s own answer and on nothing else', () => {
+    // Not `status`, not a kind: any kind of event may be paid, and a draft
+    // that says it charges is exactly the row somebody is looking for.
+    expect(EVENT_SCREENS.paid).toEqual({ isPaid: true });
   });
 
   it('matches each screen to the nav node of the same name', () => {
@@ -96,20 +106,58 @@ describe('the §40 nodes P55 builds', () => {
     expect(groups?.children.every((child) => child.built)).toBe(true);
   });
 
-  it('leaves Paid and Templates to the tasks that build the features', () => {
-    // A screen for either would be an empty table reading as "nobody has ever
-    // sold a ticket" — which is the one thing a console must not say by accident.
-    expect(navNodeAt('/events/paid')?.task).toBe('TASK-086c');
+  it('builds Paid and leaves Templates to the task that builds the feature', () => {
+    // A screen for Templates would be an empty table reading as "nobody has
+    // ever made one" — the thing a console must not say by accident. Paid
+    // stopped being that at P86c, when `events.is_paid` had rows behind it.
+    expect(navNodeAt('/events/paid')?.task).toBe('TASK-086');
+    expect(navNodeAt('/events/paid')?.built).toBe(true);
     expect(navNodeAt('/events/templates')?.task).toBe('TASK-087');
-    expect(navNodeAt('/events/paid')?.built).toBe(false);
+    expect(navNodeAt('/events/templates')?.built).toBe(false);
   });
 
-  it('builds RSVPs and leaves the other four attendance screens to TASK-086c', () => {
+  it('builds all five RSVPs & Attendance screens', () => {
     expect(navNodeAt('/rsvps-attendance/rsvps')?.built).toBe(true);
     for (const slug of ['waitlists', 'tickets', 'qr-check-ins', 'no-shows']) {
       const node = navNodeAt(`/rsvps-attendance/${slug}`);
-      expect(node?.task, `${slug} should name the task that builds it`).toBe('TASK-086c');
-      expect(node?.built).toBe(false);
+      expect(node?.task, `${slug} should name the task that built it`).toBe('TASK-086');
+      expect(node?.built, `${slug} should be built`).toBe(true);
     }
+  });
+
+  /*
+   * P86c · the two attendance screens are one list under a different
+   * `?status=`, exactly as the four Events screens are one list under a
+   * different `type`. The preset table is read by both the pages and this
+   * test, so "what does No-shows show" has one answer.
+   */
+  it('has a preset for both attendance screens and nothing else', () => {
+    expect(Object.keys(ATTENDANCE_SCREENS).toSorted()).toEqual(['no-shows', 'qr-check-ins']);
+  });
+
+  it('names only the two statuses the catalogue has', () => {
+    for (const filter of Object.values(ATTENDANCE_SCREENS)) {
+      for (const status of filter.status) {
+        expect(ATTENDANCE_STATUSES).toContain(status);
+      }
+    }
+  });
+
+  it('matches each attendance screen to the nav node of the same name', () => {
+    for (const screen of Object.keys(ATTENDANCE_SCREENS)) {
+      expect(navNodeAt(`/rsvps-attendance/${screen}`), screen).toBeDefined();
+    }
+  });
+
+  /*
+   * Neither screen may be a filter over "nobody has said". `rsvps.attendance`
+   * is `null` until an organizer decides, and `null` is the absence of a row
+   * rather than a third status (PRD §12 q643) — so a preset naming one would
+   * be a screen promising a list the API cannot answer.
+   */
+  it('never filters on a status that means nobody decided', () => {
+    const named = Object.values(ATTENDANCE_SCREENS).flatMap((filter) => [...filter.status]);
+    expect(named).not.toContain('undecided');
+    expect(named.toSorted()).toEqual(['checked_in', 'no_show']);
   });
 });
