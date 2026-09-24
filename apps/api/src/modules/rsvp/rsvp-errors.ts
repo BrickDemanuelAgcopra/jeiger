@@ -12,7 +12,12 @@
  *   headcount, a status move nobody may make — and P86a's queue and check-in
  *   refusals, for the same reason: a waitlist that is switched off, an event
  *   that is not full yet, a queue that is, an offer that has lapsed and a
- *   scanner outside its window are all states, not malformed requests.
+ *   scanner outside its window are all states, not malformed requests — and
+ *   P86b's ticketing refusals, which are the same: a tier that is not selling,
+ *   one that has sold out, a code that has expired, an order already settled.
+ * - **503** `payments_unavailable` — Stripe is not configured here. The status
+ *   every other charging route on the platform answers, because a retry of the
+ *   same body works once somebody deploys a key.
  *
  * **The switch is exhaustive over one union** (`RSVP_ERROR_CODES`, which is the
  * three modules' codes joined). A new code that nobody gave a status to fails
@@ -25,6 +30,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { RsvpErrorCode } from '@jeiger/contracts';
 
@@ -82,8 +88,44 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'checkin_not_open':
       case 'checkin_closed':
       case 'checkin_unknown_token':
-      case 'checkin_not_attending': {
+      case 'checkin_not_attending':
+      // P86b · `RSVP-4`. Every one of these is a state rather than a malformed
+      // request: a tier that is not selling, one that has sold out, a code that
+      // has expired, an order that has already settled.
+      case 'ticketing_unavailable':
+      case 'event_not_paid':
+      case 'tier_not_on_sale':
+      case 'tier_sold_out':
+      case 'tier_has_sales':
+      case 'too_many_tiers':
+      case 'too_many_promo_codes':
+      case 'promo_rejected':
+      case 'promo_code_taken':
+      case 'order_not_open':
+      case 'order_not_refundable':
+      case 'payouts_unavailable': {
         throw new ConflictException(body);
+      }
+      // A tier or an order the caller named that is not there — including one
+      // on an event they may not manage, which must not be distinguishable.
+      case 'tier_not_found':
+      case 'order_not_found': {
+        throw new NotFoundException(error.message);
+      }
+      // The body, against the event's rules.
+      case 'quantity_too_large':
+      case 'price_out_of_range':
+      case 'currency_mismatch': {
+        throw new BadRequestException(body);
+      }
+      /*
+       * 503. Stripe is not configured in this environment, which is the state
+       * `StripeNotConfiguredError` already answers 503 for everywhere else in
+       * the platform — a retry of the same body will work once somebody
+       * deploys a key, so it is neither a 400 nor a 409.
+       */
+      case 'payments_unavailable': {
+        throw new ServiceUnavailableException(body);
       }
     }
   }

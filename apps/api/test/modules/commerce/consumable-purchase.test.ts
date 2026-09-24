@@ -158,6 +158,8 @@ beforeEach(() => {
     {} as never,
     {} as never,
     { announce: async () => undefined } as never,
+    // P86b: the ticket announcer, never reached by a consumable row.
+    { announce: async () => undefined } as never,
   );
 });
 

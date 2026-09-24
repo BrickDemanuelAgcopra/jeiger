@@ -28,6 +28,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Transaction } from '@jeiger/contracts';
 
 import { AD_PAYMENT_TYPES, AdPaymentAnnouncer } from '../../ad-billing/ad-payment.announcer.js';
+import {
+  TICKET_TRANSACTION_TYPE,
+  TicketPaymentAnnouncer,
+} from '../../tickets/ticket-payment.announcer.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
@@ -44,6 +48,7 @@ export class PaymentIntentWebhookHandler {
     private readonly gifts: GiftService,
     private readonly settlements: SettlementService,
     private readonly adPayments: AdPaymentAnnouncer,
+    private readonly ticketPayments: TicketPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -84,6 +89,10 @@ export class PaymentIntentWebhookHandler {
       // P79: an invoice of auction spend or a promotion is the ads module's to
       // settle; it hears through `ad.payment.updated` and is idempotent on it.
       await this.adPayments.announce(existing, 'succeeded', adReferenceOf(intent));
+      // P86b: a ticket order is `modules/rsvp`'s, so commerce announces rather
+      // than calls. `ticket-order-settle` re-reads this row if the envelope is
+      // lost.
+      await this.ticketPayments.announce(existing, 'succeeded');
       return;
     }
     if (type === 'payment_intent.payment_failed') {
@@ -97,6 +106,7 @@ export class PaymentIntentWebhookHandler {
       }
       await this.ledger.advance(existing.id, 'failed');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
+      await this.ticketPayments.announce(existing, 'failed');
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );
@@ -106,6 +116,7 @@ export class PaymentIntentWebhookHandler {
       await this.ledger.advance(existing.id, 'cancelled');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.adPayments.announce(existing, 'cancelled', adReferenceOf(intent));
+      await this.ticketPayments.announce(existing, 'cancelled');
       return;
     }
     if (type === 'payment_intent.requires_action') {
@@ -149,9 +160,12 @@ export class PaymentIntentWebhookHandler {
     // P76: a gift's charge is raised the same way and races the same way.
     // P77: a settlement share's intent is raised the same way.
     // P79: so are an advertising invoice's and a promotion's.
+    // P86b: so is a ticket order's.
     if (
       row === null ||
-      !['consumable', 'gift', 'settlement', 'ad_spend', 'boost'].includes(row.type)
+      !['consumable', 'gift', 'settlement', 'ad_spend', 'boost', TICKET_TRANSACTION_TYPE].includes(
+        row.type,
+      )
     ) {
       return null;
     }

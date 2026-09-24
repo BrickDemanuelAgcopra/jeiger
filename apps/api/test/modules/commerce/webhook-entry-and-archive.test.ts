@@ -167,6 +167,8 @@ const harness = (
     {} as never,
     // P79: the advertising announcer — it ignores every row that is not an ad payment.
     { announce: async () => undefined } as never,
+    // P86b: the ticket announcer — it ignores every row that is not a ticket.
+    { announce: async () => undefined } as never,
   );
 
   const logger = (

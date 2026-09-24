@@ -179,9 +179,15 @@ export class RsvpStore {
    * claim on inventory **expires by being read**, which makes the delayed job
    * bookkeeping rather than the guarantee.
    *
-   * `excludeUserId` leaves out both of that account's rows, which is what makes
-   * "claim the offer you are holding" arithmetic work: the claimant's held
-   * place must not be counted against the Yes that is spending it.
+   * `excludeUserId` leaves out all three of that account's rows, which is what
+   * makes "claim the offer you are holding" arithmetic work: the claimant's
+   * held place must not be counted against the Yes that is spending it.
+   *
+   * **The third term is P86b's** (`RSVP-4`): an unpaid ticket order holds the
+   * places it is for until `hold_expires_at`, exactly as an offer does. Three
+   * books over one room, and one lock over all three (the P81a rule) — a
+   * passer-by must not take the seat a checkout is paying for, and a settled
+   * order is already in the first term because it wrote an `rsvps` row.
    */
   async headcount(
     eventId: string,
@@ -200,6 +206,12 @@ export class RsvpStore {
                   FROM event_waitlist_entries
                  WHERE event_id = $1 AND status = 'offered' AND claim_expires_at > $4
                    AND ($3::uuid IS NULL OR user_id <> $3::uuid)
+              ) + (
+                SELECT COALESCE(SUM(quantity), 0)::int
+                  FROM event_ticket_orders
+                 WHERE event_id = $1 AND status = 'pending' AND hold_expires_at > $4
+                   AND ($3::uuid IS NULL OR buyer_user_id IS NULL
+                        OR buyer_user_id <> $3::uuid)
               ) AS total`,
       [eventId, [...COUNTED_RSVP_STATUSES], excludeUserId ?? null, now],
     );

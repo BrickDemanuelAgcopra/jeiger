@@ -10,6 +10,9 @@
  * | `events.cancelled` | Yes and Maybe | `event.cancelled` |
  * | `events.waitlist_promoted` | the promoted person | a freed place is offered to them (P86a) |
  * | `events.waitlist_expired` | the person whose offer lapsed | their held place went back to the queue (P86a) |
+ * | `events.ticket_purchased` | the buyer | their ticket order was paid for (P86b) |
+ * | `events.ticket_refunded` | the buyer | their ticket order was refunded (P86b) |
+ * | `events.ticket_payout_sent` | the organizer | the event's takings were transferred (P86b) |
  *
  * `events.saved_event_updated` is not here: saving an event is P49's (q265).
  * There is no `events.waitlist_joined`: joining is a synchronous act with a
@@ -36,7 +39,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import type { EventRsvpFacts } from '../../event/rsvps/event-rsvps.port.js';
 import type { RsvpRow, WaitlistEntryRow } from '../entities/rsvp.entity.js';
-import { eventPath } from '../rsvp.types.js';
+import type { TicketOrderRow } from '../tickets/ticket.entity.js';
+import { eventMoneyPath, eventPath } from '../rsvp.types.js';
 
 @Injectable()
 export class RsvpNotifier {
@@ -121,6 +125,64 @@ export class RsvpNotifier {
     });
   }
 
+  /*
+   * ----------------------------------------------------------- P86b · RSVP-4
+   *
+   * Three notices about money, and the idempotency key of each carries the
+   * instant that made it true — so a redelivered `ticket.payment.updated`, the
+   * settle job and the buyer's own read of their order between them send one
+   * message.
+   *
+   * **No code and no link carrying one.** The QR is P86a's rotating bearer
+   * credential, minted when the person asks for it on their ticket page; a
+   * receipt that carried one would put a credential in a mailbox and in an
+   * `inbox_items` row (ADR-054, and P85d's rule about what a push may carry).
+   */
+
+  async ticketPurchased(facts: EventRsvpFacts, order: TicketOrderRow): Promise<void> {
+    if (order.buyerUserId === null) return;
+    await this.send('events.ticket_purchased', [order.buyerUserId], {
+      variables: {
+        ...baseVariables(facts),
+        quantity: order.quantity,
+        total: money(order.totalMinor, order.currency),
+      },
+      idempotencyKey: `ticket-purchased:${order.id}`,
+    });
+  }
+
+  async ticketRefunded(
+    facts: EventRsvpFacts,
+    order: TicketOrderRow,
+    refundedMinor: number,
+  ): Promise<void> {
+    if (order.buyerUserId === null) return;
+    await this.send('events.ticket_refunded', [order.buyerUserId], {
+      variables: {
+        ...baseVariables(facts),
+        amount: money(String(refundedMinor), order.currency),
+        reason: 'Your order was refunded.',
+      },
+      idempotencyKey: `ticket-refunded:${order.id}:${refundedMinor}`,
+    });
+  }
+
+  async ticketPayoutSent(
+    facts: EventRsvpFacts,
+    organizerId: string,
+    amountMinor: number,
+    currency: string,
+  ): Promise<void> {
+    await this.send('events.ticket_payout_sent', [organizerId], {
+      variables: {
+        ...baseVariables(facts),
+        amount: money(String(amountMinor), currency),
+        moneyUrl: eventMoneyPath(facts.eventId),
+      },
+      idempotencyKey: `ticket-payout:${facts.eventId}:${amountMinor}`,
+    });
+  }
+
   private async send(
     templateKey: string,
     userIds: readonly string[],
@@ -141,6 +203,20 @@ export class RsvpNotifier {
       );
     }
   }
+}
+
+/**
+ * Minor units as the copy renders them.
+ *
+ * Deliberately not localised: the engine does not know the recipient's locale,
+ * and the P60 rule about clock times applies to money too — a number and its
+ * ISO code is a thing every reader can act on, where a guessed thousands
+ * separator is not.
+ */
+function money(minor: string, currency: string): string {
+  const value = Number.parseInt(minor, 10);
+  const amount = Number.isFinite(value) ? value : 0;
+  return `${currency} ${(amount / 100).toFixed(2)}`;
 }
 
 function baseVariables(facts: EventRsvpFacts): Record<string, unknown> {

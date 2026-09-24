@@ -4,9 +4,10 @@
  * ## `forRoot({ processors })`
  *
  * Two queues. `reminder` carries the RSVP reminder; `rsvp` (P86a) carries the
- * waitlist's claim windows and the attendance retention sweep — its own queue
- * because a lapsing claim window **moves state**, which is why `costshare` and
- * `dating-match` have theirs. `api-core` enqueues (`processors: false`);
+ * waitlist's claim windows, the attendance retention sweep and — from P86b —
+ * the three ticket jobs (a checkout's settle, an event's payout and the sweep
+ * over both), its own queue because a lapsing claim window **moves state**,
+ * which is why `costshare` and `dating-match` have theirs. `api-core` enqueues (`processors: false`);
  * `api-worker` drains (`processors: true`), and `BullModule.registerQueue` is
  * what turns each `@Processor()` into a running worker there — without it every
  * job would wait forever and nothing would say so. The `CostShareModule`
@@ -17,9 +18,11 @@
  * `EVENT_RSVPS` and `EventAttendanceRegistry` (event, P48's additions),
  * `PROFILE_NAMES` and `PROFILE_ATTRIBUTES` (profile; the second is P48's),
  * `ProfileStatRegistry`, `EntitlementResolver`, `ConfigStore`, `AuditService`,
- * `NotificationsService`, `QueueService`, `EventBusPublisher` and
- * `DataRightsRegistry`. Every one an exported service, port or registry of a
- * `@Global()` module, so this module imports nothing but its own tables.
+ * `NotificationsService`, `QueueService`, `EventBusPublisher`,
+ * `DataRightsRegistry` — and, from P86b, `LEDGER`, `STRIPE_GATEWAY`,
+ * `PAYOUT_ACCOUNTS` (commerce), `FEE_ENGINE` (monetization) and `RESTRICTIONS`
+ * (trust). Every one an exported service, port or registry of a `@Global()`
+ * module, so this module imports nothing but its own tables.
  *
  * ## Composition roots
  *
@@ -77,6 +80,22 @@ import {
 } from './waitlist/waitlist-timers.service.js';
 import { WaitlistPromotion } from './waitlist/waitlist-promotion.service.js';
 import { EventWaitlistService } from './waitlist/waitlist.service.js';
+import { AdminTicketsController } from './admin-tickets.controller.js';
+import {
+  EventTicketCatalogueController,
+  EventTicketsController,
+  MeTicketsController,
+} from './tickets.controller.js';
+import { TicketCatalogueService } from './tickets/ticket-catalogue.service.js';
+import { TicketCheckoutService } from './tickets/ticket-checkout.service.js';
+import { TicketDataRightsContributor } from './tickets/ticket-data-rights.contributor.js';
+import { TicketOrderService } from './tickets/ticket-order.service.js';
+import { TicketPaymentListener } from './tickets/ticket-payment.listener.js';
+import { TicketPayoutService } from './tickets/ticket-payout.service.js';
+import { TicketTimers } from './tickets/ticket-timers.service.js';
+import { TicketViewsService } from './tickets/ticket-views.service.js';
+import { TicketStore } from './tickets/ticket.store.js';
+import { TICKET_ENTITIES } from './tickets/ticket.entity.js';
 
 /** The `rsvp` queue's one schedule, registered the `EventJobsScheduler` way. */
 export const ATTENDANCE_RETENTION_SCHEDULER_ID = 'rsvp-attendance-retention:v1';
@@ -130,7 +149,13 @@ export class RsvpModule {
     return {
       module: RsvpModule,
       imports: [
-        TypeOrmModule.forFeature([RsvpSettingsRow, RsvpRow, WaitlistEntryRow, CheckInRow]),
+        TypeOrmModule.forFeature([
+          RsvpSettingsRow,
+          RsvpRow,
+          WaitlistEntryRow,
+          CheckInRow,
+          ...TICKET_ENTITIES,
+        ]),
         ...(options.processors
           ? [
               BullModule.registerQueue({ name: RSVP_REMINDER_QUEUE }),
@@ -152,6 +177,12 @@ export class RsvpModule {
         // P86a · §40's ▸ Waitlists, ▸ QR Check-ins and ▸ No-shows.
         AdminWaitlistsController,
         AdminAttendanceController,
+        // P86b · `RSVP-4`: the buyer, the organizer's catalogue and the wallet.
+        EventTicketsController,
+        EventTicketCatalogueController,
+        MeTicketsController,
+        // P86b · §40's ▸ Tickets.
+        AdminTicketsController,
       ],
       providers: [
         RsvpStore,
@@ -178,6 +209,22 @@ export class RsvpModule {
         WaitlistPromotion,
         EventWaitlistService,
         AttendanceService,
+        // P86b · `RSVP-4`.
+        TicketStore,
+        TicketTimers,
+        TicketCatalogueService,
+        TicketOrderService,
+        TicketPayoutService,
+        TicketCheckoutService,
+        TicketViewsService,
+        /*
+         * The `ticket.payment.updated` consumer, and the one registration whose
+         * rule is the opposite of `RsvpDataRightsContributor`'s: a ticket order
+         * is a financial record, so erasure **detaches** it rather than
+         * deleting it.
+         */
+        TicketPaymentListener,
+        TicketDataRightsContributor,
         ...(options.processors
           ? [RsvpReminderProcessor, RsvpQueueProcessor, RsvpJobsScheduler]
           : []),

@@ -33,6 +33,17 @@ export interface EventRsvpFacts {
   readonly durationMin: number | null;
   readonly timezone: string | null;
   readonly cancelReason: string | null;
+  /**
+   * `RSVP-4` (P86b): whether this event sells tickets, and in what currency.
+   *
+   * `is_paid` is already the column `event.ticketing` is asked about at
+   * creation (`EVENT_TYPE_RULES`), so ticketing reads the organizer's own
+   * answer rather than inferring one from whether a tier exists — an event with
+   * a draft tier is not a paid event, and an event that says it is paid and has
+   * no tier yet is a page that should say so.
+   */
+  readonly isPaid: boolean;
+  readonly currency: string;
 }
 
 export type EventRsvpRole = 'editor' | 'host' | 'none';

@@ -718,6 +718,28 @@ trigger event → template lookup → audience resolution → preference & suppr
     fee). Expiry is settled on every touch and by the hourly `gift-sweep`; `gift.breakage_policy` refunds the
     sender (default) or retains. The sender may cancel an unredeemed gift (`gift.refund_rules`); a card dispute
     holds it and files a Trust & Safety case. PRD §12 q462–q473.
+- **Paid tickets (`RSVP-4`):** tiers with an early-bird price, promo codes, a buyer-side service fee, Stripe checkout, refunds and an organizer payout.
+  - **As built (P86b, ADR-104).** `modules/rsvp/tickets` — PDD §4 files tickets in `rsvp`, beside the
+    `rsvps` row a ticket buys. **A settled order writes the buyer's `rsvps` row**
+    (`guests = quantity - 1`), so capacity, the attendee list, P86a's rotating QR and the door list
+    keep working and `RSVP_STATUSES` did not grow; there is no per-attendee ticket row (q648). An
+    **unpaid order holds the places it is for** until `hold_expires_at` and the hold expires by being
+    read, so `RsvpStore.headcount` is three terms (Yes answers, waitlist offers, checkout holds) under
+    one advisory lock. `event_ticket_tiers` carries an optional early-bird price and deadline
+    (`ticketPriceAt`); `event_ticket_promo_codes` reuses `applyCoupon`'s arithmetic and discounts the
+    **eligible lines only** (`evaluateTicketPromo`), with a bad code reported on the quote rather than
+    refused. `ticket_fee` resolves through `FEE_ENGINE` on the discounted subtotal for the buyer's
+    region and is waived by **`fee.exempt`, asked of the buyer** (q651); the terms are fixed on the
+    order. A `ticket` ledger row is recorded `pending` before the customerless PaymentIntent (q649);
+    `commerce` announces `ticket.payment.updated` and `TicketPaymentListener` **re-reads `LEDGER`**,
+    with `ticket-order-settle`, `ticket-sweep` and the buyer's own read as the guarantee. A refund
+    returns the service fee while `ticket.service_fee_refundable` says so; a dispute holds the order
+    and blocks the event's payout. The organizer is paid **once per event** after it ends
+    (`ticket.payout_delay_hours`, 0) by Connect transfer of the face value — **there is no ticket
+    commission** (q646, `ticketOrderProceeds`) — and nothing goes on sale until they hold a
+    payouts-enabled account. `commerce` gained `PAYOUT_ACCOUNTS` and `LEDGER.findById`. Routes:
+    `/events/:id/tickets/{tiers,quote,orders,sales}`, `…/tickets/manage/{tiers,promo-codes}`
+    (`@Requires('event.ticketing')`), `/me/tickets`, `/admin/ticket-orders`. PRD §12 q644–q651.
 - **Mobile billing:** subscriptions and consumables purchased in-app use store SKUs mapped in `plans.store_products`; receipts validated server-side; entitlements updated on webhook.
   - **As built (P78, ADR-086).** `StoreBillingService` is the one decider for the phone's verify
     (`POST /me/store/purchases`), a restore (`POST /me/store/restore`), App Store Server Notifications v2

@@ -13,6 +13,11 @@
  * another (the P75 finding), while a literal plus this test forces an explicit
  * migration the next time the catalogue changes.
  *
+ * P86b's ticket migration has the same two literals, for the same two reasons,
+ * and one thing of its own: **a backtick inside a template literal ends the
+ * string** (the P82a finding), which is a whole class of syntax error a SQL
+ * comment invites and nothing but a build catches — so the test looks for one.
+ *
  * ## 2. `event_check_ins` is append-only by the absence of a code path
  *
  * PostgreSQL cannot be told "insert, and the retention sweep only", so the
@@ -24,12 +29,20 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTIVE_EVENT_WAITLIST_STATUSES } from '@jeiger/contracts';
+import {
+  ACTIVE_EVENT_WAITLIST_STATUSES,
+  COLLECTED_TICKET_ORDER_STATUSES,
+  TICKET_PAYOUT_STATUSES,
+} from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 const MIGRATION = join(
   import.meta.dirname,
   '../../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.ts',
+);
+const TICKET_MIGRATION = join(
+  import.meta.dirname,
+  '../../../src/migrations/1789007200000-CreateEventTickets.ts',
 );
 const MODULE = join(import.meta.dirname, '../../../src/modules/rsvp');
 
@@ -116,6 +129,57 @@ describe('event_check_ins is append-only', () => {
     expect(edits[0]).toContain('recordedBy');
     for (const column of ['action', 'method', 'recordedAt', 'guests']) {
       expect(edits[0], column).not.toContain(column);
+    }
+  });
+});
+
+describe('the literal statuses in the ticket migration', () => {
+  const source = readFileSync(TICKET_MIGRATION, 'utf8');
+  const migration = source.slice(source.indexOf('export class'));
+
+  it('writes the collected statuses into the rule that needs them', () => {
+    // The CHECK that says a settled order cites its transaction is compound,
+    // so its statuses are literals rather than an interpolation — and this is
+    // what forces an explicit migration the next time the catalogue changes
+    // (the P75 finding). `pending` is deliberately not in it: a pending order
+    // has no money behind it.
+    const settled = [...COLLECTED_TICKET_ORDER_STATUSES, 'refunded', 'charged_back'].toSorted();
+    const match = migration.match(/status NOT IN \(([^)]*)\)/u);
+    expect(match, 'the paid CHECK must name its statuses literally').not.toBeNull();
+    const named = (match?.[1] ?? '')
+      .split(',')
+      .map((value) => value.trim().replaceAll("'", ''))
+      .toSorted();
+    expect(named).toEqual(settled);
+  });
+
+  it('names the payout statuses that need no transaction row literally', () => {
+    // `none` and `pending` are the two a payout can be in before there is a
+    // ledger row to point at. Pinned so a catalogue that gains a third does not
+    // silently widen the constraint on a fresh database alone.
+    expect(migration).toContain("status IN ('none', 'pending') OR transaction_id IS NOT NULL");
+    expect(TICKET_PAYOUT_STATUSES).toContain('none');
+    expect(TICKET_PAYOUT_STATUSES).toContain('pending');
+  });
+
+  it('interpolates a catalogue only in the shape the sweep watches', () => {
+    const interpolations = [...migration.matchAll(/\$\{list\(\w+\)\}/gu)];
+    expect(interpolations.length).toBeGreaterThan(0);
+    for (const match of interpolations) {
+      const before = migration.slice(Math.max(0, (match.index ?? 0) - 120), match.index);
+      expect(
+        before,
+        'this interpolation is not in the plain `CONSTRAINT … CHECK (col IN (…))` form the ' +
+          'catalogue sweep matches, so the catalogue behind it is unwatched',
+      ).toMatch(/CONSTRAINT\s+\w+\s+CHECK \(\s*\w+ IN \($/u);
+    }
+  });
+
+  it('puts no backtick inside a SQL string, because one would end the template literal', () => {
+    // The P82a finding, and the one class of mistake in a migration that no
+    // review catches and every build does. Cheaper to assert than to rediscover.
+    for (const statement of migration.matchAll(/`([^`]*)`/gu)) {
+      expect(statement[1], 'a SQL comment must use -- and no backtick').not.toMatch(/--[^\n]*`/u);
     }
   });
 });

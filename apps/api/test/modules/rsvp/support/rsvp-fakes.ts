@@ -79,6 +79,10 @@ export function facts(overrides: Partial<EventRsvpFacts> = {}): EventRsvpFacts {
     status: 'published',
     groupId: GROUP,
     organizerUserId: ORGANIZER,
+    // P86b · `RSVP-4`: a free event by default, so nothing a ticket test does
+    // not opt into can sell anything.
+    isPaid: false,
+    currency: 'GBP',
     title: 'Board games',
     startsAt: STARTS,
     durationMin: 180,

@@ -6,6 +6,9 @@
  * |---|---|
  * | `waitlist-claim-expiry` | one offer's window has fallen due: settle it and offer the place on |
  * | `attendance-retention` | delete check-in history older than `rsvp.attendance_retention_days` |
+ * | `ticket-order-settle` | ask the ledger what happened to one order's charge (P86b) |
+ * | `ticket-payout` | pay one event's organizer, once the event is over (P86b) |
+ * | `ticket-sweep` | lapsed checkout holds, and payouts nothing picked up (P86b) |
  *
  * **An unknown job name is an `UnrecoverableError`**, not a quiet success: a
  * queue that completes work it cannot do looks exactly like a queue that did it
@@ -34,9 +37,21 @@ import {
 } from './waitlist/waitlist-timers.service.js';
 import { EventWaitlistService } from './waitlist/waitlist.service.js';
 import { RsvpStore } from './rsvp.store.js';
+import {
+  TICKET_PAYOUT_JOB,
+  TICKET_SETTLE_JOB,
+  TICKET_SWEEP_JOB,
+  type TicketPayoutJob,
+  type TicketSettleJob,
+} from './tickets/ticket-timers.service.js';
+import { TicketOrderService } from './tickets/ticket-order.service.js';
+import { TicketPayoutService } from './tickets/ticket-payout.service.js';
 
 /** How many history rows one retention pass removes before asking for another. */
 export const ATTENDANCE_RETENTION_BATCH = 1_000;
+
+/** How many lapsed holds or due payouts one ticket pass settles before asking for another. */
+export const TICKET_SWEEP_BATCH = 100;
 
 export interface RsvpJobResult {
   readonly job: string;
@@ -56,6 +71,8 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     private readonly waitlist: EventWaitlistService,
     private readonly store: RsvpStore,
     private readonly config: ConfigStore,
+    private readonly orders: TicketOrderService,
+    private readonly payouts: TicketPayoutService,
   ) {
     super(queues);
   }
@@ -67,6 +84,18 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     }
     if (job.name === ATTENDANCE_RETENTION_JOB) {
       return this.sweepAttendance(new Date());
+    }
+    if (job.name === TICKET_SETTLE_JOB) {
+      const data = job.data as TicketSettleJob;
+      const acted = await this.orders.settle(data.orderId);
+      return { job: job.name, acted };
+    }
+    if (job.name === TICKET_PAYOUT_JOB) {
+      const acted = await this.payouts.payoutDue(job.data as TicketPayoutJob, new Date());
+      return { job: job.name, acted };
+    }
+    if (job.name === TICKET_SWEEP_JOB) {
+      return this.sweepTickets(new Date());
     }
     throw new UnrecoverableError(`the rsvp queue has no handler for job "${job.name}"`);
   }
@@ -88,6 +117,21 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
         (more ? '; another pass enqueued' : ''),
     );
     return { job: ATTENDANCE_RETENTION_JOB, acted: rows > 0, rows, more };
+  }
+
+  /**
+   * One ticket pass: lapsed checkout holds, then payouts nothing picked up.
+   *
+   * Both are bookkeeping — a hold stops counting the instant its deadline passes
+   * whatever this row says, and a payout that missed its job is one nobody
+   * watches a screen for. Public for the fake-clock tests.
+   */
+  async sweepTickets(now: Date): Promise<RsvpJobResult> {
+    const closed = await this.orders.sweepHolds(now, TICKET_SWEEP_BATCH);
+    const paid = await this.payouts.sweep(now, TICKET_SWEEP_BATCH);
+    const more = closed === TICKET_SWEEP_BATCH || paid === TICKET_SWEEP_BATCH;
+    if (more) await this.queues.add(RSVP_QUEUE, TICKET_SWEEP_JOB, { sweep: true });
+    return { job: TICKET_SWEEP_JOB, acted: closed + paid > 0, rows: closed + paid, more };
   }
 
   /** The configured period, or `null` — the store refuses an undefaulted key with no row. */

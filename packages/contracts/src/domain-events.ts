@@ -48,6 +48,8 @@
  * | `rsvp.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P48 |
  * | `rsvp.waitlist_updated`        | PDD §14; PRD `RSVP-2` (feature map §14 "auto-promotion", "claim window"); P86a |
  * | `rsvp.attendance_recorded`     | PDD §14; PRD `RSVP-3` (feature map §14 "manual check-in", "statuses"); P86a |
+ * | `ticket.payment.updated`       | PDD §14; PRD `RSVP-4` (feature map §14 "Stripe checkout"); P86b |
+ * | `ticket.order_updated`         | PDD §14; PRD `RSVP-4` (feature map §14 "refunds", "disputes"); P86b |
  * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
  * | `service_lead.updated`         | PDD §14; PRD `SVC-1` (feature map §21 "update lead status"); P80 |
  * | `service_appointment.updated`  | PDD §14; PRD `SVC-1` (feature map §21 "appointment scheduling"); P80 |
@@ -423,6 +425,28 @@ export const DOMAIN_EVENT_NAMES = [
    * `rsvp.updated` shape: one name, and the payload says where it now stands.
    */
   'rsvp.attendance_recorded',
+  /*
+   * P86b · `RSVP-4`. Commerce saw a payment for a ticket order settle. Subject
+   * `transaction`; payload `{ transactionId, orderId, status }`, where
+   * `orderId` is what `modules/rsvp` put in the intent's metadata and Stripe
+   * signed back. `AdPaymentAnnouncer`'s shape, and the same reason: a module
+   * outside `commerce` learns an outcome without reading `transactions`, and
+   * without `commerce` importing it.
+   *
+   * Best-effort, like every commerce announcement — the guarantee is
+   * `ticket-order-settle`, a delayed job that re-reads the ledger row through
+   * `LEDGER`, so a lost envelope costs a minute rather than a ticket.
+   */
+  'ticket.payment.updated',
+  /*
+   * P86b · `RSVP-4`. A ticket order changed (`change`: `placed | paid |
+   * cancelled | refunded | disputed | charged_back`) — the `rsvp.updated`
+   * shape. Subject `ticket_order`; payload `{ orderId, eventId, userId, status,
+   * change, quantity }`. Never a price and never a code: what something cost is
+   * the ledger's, and a consumer that needed it would be reading somebody
+   * else's money.
+   */
+  'ticket.order_updated',
   'subscription.changed',
   'flag.updated',
 ] as const;

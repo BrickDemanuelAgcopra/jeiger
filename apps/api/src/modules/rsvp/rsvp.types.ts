@@ -30,3 +30,13 @@ export function configContextOf(actor: RsvpActor | undefined): ConfigContext {
 export function eventPath(eventId: string): string {
   return `/events/${eventId}`;
 }
+
+/**
+ * `/events/:id/money` — the organizer Money page P77b built and P86b's ticket
+ * figures join. A path a seeded template links to is a contract between the
+ * copy and a surface that never imports it (PRD §12 q541), so it is written
+ * once rather than typed into a notification's variables.
+ */
+export function eventMoneyPath(eventId: string): string {
+  return `/events/${eventId}/money`;
+}

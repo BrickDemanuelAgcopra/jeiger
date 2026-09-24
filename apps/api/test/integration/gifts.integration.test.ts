@@ -330,8 +330,16 @@ beforeEach(async () => {
       {} as never,
       // P79: the advertising announcer, never reached by a gift row.
       { announce: async () => undefined } as never,
+      // P86b: the ticket announcer, never reached by a gift row either.
+      { announce: async () => undefined } as never,
     ),
-    new DisputeWebhookHandler(dataSource.getRepository(DisputeRow), ledger, gifts, {} as never),
+    new DisputeWebhookHandler(
+      dataSource.getRepository(DisputeRow),
+      ledger,
+      gifts,
+      {} as never,
+      { announce: async () => undefined } as never,
+    ),
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
   );
 });

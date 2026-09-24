@@ -188,6 +188,10 @@ describe('the admin surface', () => {
         // be a transition with no honest actor.
         'AdminWaitlistsController',
         'AdminAttendanceController',
+        // P86b · `RSVP-4`: §40's ▸ Tickets, the fourth of that section and
+        // read-only for the same reason — §14 gives the Super Admin four rules
+        // and a workflow, and each already has a console that owns it.
+        'AdminTicketsController',
         // P64 · `RPS-7`: §40's Games section. Four reads name
         // `permission.games.read`; the one write, the leaderboard rebuild,
         // names `permission.games.manage` and is an audited enqueue.

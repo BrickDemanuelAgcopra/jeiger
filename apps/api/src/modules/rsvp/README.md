@@ -1,20 +1,22 @@
 # `rsvp` module
 
-**PRD areas:** `RSVP-1`, `RSVP-2`, `RSVP-3` · **Opened by:** P04 · TASK-004 · **Basics built by:**
-P48 · TASK-048 · **Waitlist and check-in:** P86a · TASK-086a
-· **Source of truth:** PDD §4, §5.1 `rsvps`; feature map §14 rows 1–4 · **Decision records:**
-ADR-056, ADR-103
+**PRD areas:** `RSVP-1`, `RSVP-2`, `RSVP-3`, `RSVP-4` · **Opened by:** P04 · TASK-004 ·
+**Basics built by:** P48 · TASK-048 · **Waitlist and check-in:** P86a · TASK-086a ·
+**Paid tickets:** P86b · TASK-086b
+· **Source of truth:** PDD §4, §5.1 `rsvps`, §13; feature map §14 rows 1–5, §28 row 4 ·
+**Decision records:** ADR-056, ADR-103, ADR-104
 
 RSVPs: Yes / Maybe / cancel, plus-ones, capacity, the RSVP window and deadline, RSVP questions and
 basic registration forms, organizer add / remove / guest counts, the attendee list with
 entitlement-based detail, attendee insights, and the confirmation, reminder, update and cancellation
 notices — and, from P86a, the **waitlist** (joining a full event, auto-promotion, the claim window,
 the organizer's reorder and override past capacity) and **check-in** (the attendee's QR, the scanner
-window, manual and bulk marking, the attendance history and its retention).
+window, manual and bulk marking, the attendance history and its retention), and, from P86b, **paid
+tickets** (`RSVP-4`): tiers with an early-bird price, promo codes, the `ticket_fee` service fee,
+Stripe checkout, refunds, disputes, the organizer payout and the ticket half of §28's Money page.
 
-Paid tickets and the organizer Money page are TASK-086b's (`RSVP-4`); every surface — the web ticket
-wallet, the organizer's scanner, the dashboard and §40's consoles — is TASK-086c's. Dues and
-fundraising are P103's (`RSVP-5`); the Pro form builder P100's.
+Every surface — the web ticket wallet, Buy, the organizer's scanner, the dashboard and §40's
+consoles — is TASK-086c's. Dues and fundraising are P103's (`RSVP-5`); the Pro form builder P100's.
 
 ## Layout
 
@@ -38,7 +40,17 @@ fundraising are P103's (`RSVP-5`); the Pro form builder P100's.
 | `admin-rsvps.controller.ts`              | §40's RSVPs & Attendance ▸ RSVPs (P55)                                                                        |
 | `admin-waitlists.controller.ts`          | §40's ▸ Waitlists, and ▸ QR Check-ins / ▸ No-shows as one route with `?status=`                               |
 | `rsvp.store.ts`                          | Every read and write of the four tables, and `lockEvent`                                                      |
-| `rsvp.events.ts`                         | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`                                           |
+| `rsvp.events.ts`                         | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`, `ticket.order_updated`                   |
+| `tickets.controller.ts`                  | P86b: the buyer, the organizer's `manage/` catalogue, and `/me/tickets`                                       |
+| `admin-tickets.controller.ts`            | P86b: §40's RSVPs & Attendance ▸ Tickets (read-only)                                                          |
+| `tickets/ticket-catalogue.service.ts`    | Tiers and promo codes: the price bound, the payable organizer, the reprice refusal                            |
+| `tickets/ticket-checkout.service.ts`     | The quote, the fee, the promo code, the hold and the PaymentIntent                                            |
+| `tickets/ticket-order.service.ts`        | Settle, abandon, refund, dispute — and the `rsvps` row a settled order writes                                 |
+| `tickets/ticket-payout.service.ts`       | One transfer per event, after it ends. No commission                                                          |
+| `tickets/ticket-payment.listener.ts`     | `ticket.payment.updated` from `commerce`; re-reads `LEDGER`, and rethrows                                     |
+| `tickets/ticket-timers.service.ts`       | `ticket-order-settle`, `ticket-payout`, `ticket-sweep` on the `rsvp` queue                                    |
+| `tickets/ticket-views.service.ts`        | The wallet, the organizer's sales page, §40's list                                                            |
+| `tickets/ticket.store.ts`                | Every read and write of the six ticket tables                                                                 |
 
 ## Routes
 
@@ -57,15 +69,22 @@ fundraising are P103's (`RSVP-5`); the Pro form builder P100's.
 | `GET` / `POST /events/:eventId/attendance`                    | editors and hosts; the window applies to the write                                    |
 | `GET /me/attendance`                                          | your own history; waived `universal`                                                  |
 | `GET /admin/waitlists`, `GET /admin/attendance`               | `@AdminOnly()` + `permission.community.read`; read-only                               |
+| `GET /events/:eventId/tickets/tiers`                          | `@Public()`; the event's visibility; drafts excluded                                  |
+| `POST …/tickets/quote`, `POST …/tickets/orders`               | waived `universal`; `event_ticketing` in the service; `Idempotency-Key` on the order  |
+| `GET /events/:eventId/tickets/sales`                          | editors (404 otherwise); waived `universal`                                           |
+| `POST …/tickets/orders/:orderId/refund`                       | editors (404 otherwise); waived `universal`                                           |
+| `…/tickets/manage/tiers`, `…/manage/promo-codes`              | `@Requires('event.ticketing')`, editors; audited                                      |
+| `GET /me/tickets`, `GET /me/tickets/:orderId`                 | your own orders; the second settles a payment on the way                              |
+| `GET /admin/ticket-orders`                                    | `@AdminOnly()` + `permission.community.read`; read-only                               |
 
 ## Rules this module holds
 
 - **An event takes RSVPs only once an editor opens them**, and only for `RSVP_EVENT_TYPES` (not
   `date`, not `meetup`). `attendees.max` is organizer-audience with no default organizer plan, so
   nothing takes RSVPs until one is granted (PRD §12 q260).
-- **Capacity is a sum across two tables**, read under `lockEvent`
+- **Capacity is a sum across three tables**, read under `lockEvent`
   (`pg_advisory_xact_lock(hashtextextended(event_id, 0))`) in every write that can move it: every Yes
-  and its guests, **plus the party of every live waitlist offer**. Maybe takes no place. An event with
+  and its guests, **plus the party of every live waitlist offer and every live checkout hold**. Maybe takes no place. An event with
   no capacity of its own is bounded by `rsvp.max_capacity`.
 - **The deadline stops a Yes, a Maybe and a change between them — not a cancellation.** Nothing
   changes once the event has started. An organizer ignores the window but not the guest limits, and
@@ -124,9 +143,10 @@ Injected ports and registries only: `EVENT_RSVPS`, `EventAttendanceRegistry` (ev
 `api-worker.module.ts` (`processors: true`) for the two processors, the retention schedule and the
 erasure contributor.
 
-Two queues. `reminder` carries the RSVP reminder; `rsvp` (P86a) carries the waitlist's claim windows
-and the attendance retention sweep — its own queue because a lapsing claim window **moves state**,
-which is why `costshare` and `dating-match` have theirs, and `api-worker` claims it in `values.yaml`.
+Two queues. `reminder` carries the RSVP reminder; `rsvp` (P86a) carries the waitlist's claim
+windows, the attendance retention sweep and — from P86b — `ticket-order-settle`, `ticket-payout` and
+`ticket-sweep`: its own queue because a lapsing claim window **moves state**, which is why
+`costshare` and `dating-match` have theirs, and `api-worker` claims it in `values.yaml`.
 Both workers **fail a job name they do not know** — the RPS countdown reminders need their own
 handler or queue.
 

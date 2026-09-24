@@ -161,7 +161,7 @@ interface SectionSource {
  * `Pending_Tasks.md` and nowhere else: TASK-032 takes Profiles, Locations,
  * Businesses, Home Feed, Content, Trust & Safety, Subscriptions and
  * Notifications; TASK-055 the Groups/Events/RSVP consoles (minus the six
- * children whose *features* are TASK-086's and TASK-087's); TASK-064 Games;
+ * children whose *features* are TASK-086c's and TASK-087's); TASK-064 Games;
  * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
@@ -255,12 +255,12 @@ const SECTIONS: readonly SectionSource[] = [
       'Community/Elite',
       'Online/Hybrid/Recurring',
       /*
-       * A paid event is `RSVP-4`'s ticketing, which **TASK-086** builds. There
-       * is no paid event on the platform yet, so a screen here would be an
-       * empty table that reads as "nobody has ever sold a ticket" — the same
-       * thing P32 refused to ship for Content ▸ Q&A.
+       * A paid event is `RSVP-4`'s ticketing. **TASK-086b** built the API and
+       * `/admin/ticket-orders`; the screens are **TASK-086c**'s, which is the
+       * task this names — a node that promises a task nobody is going to do is
+       * worse than one that promises nothing (the P85e rule).
        */
-      { label: 'Paid', task: 'TASK-086' },
+      { label: 'Paid', task: 'TASK-086c' },
       // `EVT-10`'s Pro templates, which TASK-087 builds.
       { label: 'Templates', task: 'TASK-087' },
       'Cost-Share Proposals',
@@ -281,13 +281,17 @@ const SECTIONS: readonly SectionSource[] = [
     permission: 'permission.community.read',
     children: [
       'RSVPs',
-      // `RSVP-2`, `RSVP-3` and `RSVP-4` — the waitlist with its promotion and
-      // claim window, QR tickets and check-in, and the no-show record — are all
-      // **TASK-086**'s. None of the four has a table to list.
-      { label: 'Waitlists', task: 'TASK-086' },
-      { label: 'Tickets', task: 'TASK-086' },
-      { label: 'QR Check-ins', task: 'TASK-086' },
-      { label: 'No-shows', task: 'TASK-086' },
+      /*
+       * `RSVP-2`, `RSVP-3` and `RSVP-4` — the waitlist with its promotion and
+       * claim window, QR tickets and check-in, the no-show record and ticket
+       * orders. **TASK-086a** and **TASK-086b** built all four APIs
+       * (`/admin/waitlists`, `/admin/attendance?status=`, `/admin/ticket-orders`);
+       * the screens are **TASK-086c**'s, which is the task these name.
+       */
+      { label: 'Waitlists', task: 'TASK-086c' },
+      { label: 'Tickets', task: 'TASK-086c' },
+      { label: 'QR Check-ins', task: 'TASK-086c' },
+      { label: 'No-shows', task: 'TASK-086c' },
     ],
   },
   {

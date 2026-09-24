@@ -102,4 +102,17 @@ export interface LedgerPort {
     provider: LedgerEntryInput['provider'],
     ref: string,
   ): Promise<Transaction | null>;
+
+  /**
+   * One movement by its own id — how a module outside `commerce` finds out what
+   * happened to a charge it recorded (P86b).
+   *
+   * Added for tickets, which live in `modules/rsvp` and hear about a settled
+   * payment through `ticket.payment.updated`. That envelope is best-effort, so
+   * the *guarantee* is a delayed job that reads this: a lost announcement costs
+   * a minute, not a ticket. A read rather than a second announcement, because
+   * the ledger row is what `commerce` already treats as the truth and asking it
+   * needs no new agreement between the two modules.
+   */
+  findById(id: string): Promise<Transaction | null>;
 }

@@ -255,6 +255,12 @@ describe('CONFIG_KEYS', () => {
       // (PRD §12 q524).
       'services.guarantee_rules',
       'tax.default_rate_bps',
+      // P86b. Feature map §14 row 5 names "Pricing min/max" as a Super Admin
+      // control and states no bound. A number here refuses an organizer a price
+      // somebody invented for them — `moderation.thresholds`' argument applied
+      // to a rule that decides against the person setting it — so unset places
+      // no bound and an operator adds one (PRD §12 q645).
+      'ticket.price_limits',
       // P85b. The two numbers that decide what an automated detector *does*.
       // Opening a case about somebody on a machine's say-so is the decision
       // CLAUDE.md forbids shipping as code, and with neither map set no text

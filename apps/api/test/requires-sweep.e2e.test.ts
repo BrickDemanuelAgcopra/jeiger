@@ -405,6 +405,27 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventCheckInsController', handlers: ['scan'], reason: 'universal' },
   { controller: 'EventAttendanceController', handlers: ['mark'], reason: 'universal' },
   /*
+   * P86b · `RSVP-4`. The organizer's half **is** gated: every route on
+   * `EventTicketCatalogueController` that changes what is on sale carries
+   * `@Requires('event.ticketing')`, which §29's matrix sells and the
+   * `event_ticketing` flag gates.
+   *
+   * **Buying is not.** §29 sells no tier of "may buy a ticket", so a feature key
+   * on the checkout would refuse every buyer at `can()`'s `plan` step rather
+   * than gate anything (the q543 rule again) — `TicketCheckoutService` asks the
+   * flag itself in the buyer's own context, which is what makes switching
+   * ticketing off in one country stop sales there. What §29 does sell on the
+   * buyer's side is `fee.exempt`, asked where the fee is decided.
+   *
+   * Refunding is the `AttendeesController` waiver's argument once more: a lapsed
+   * plan must not leave an organizer unable to give somebody their money back.
+   */
+  {
+    controller: 'EventTicketsController',
+    handlers: ['quote', 'order', 'refund'],
+    reason: 'universal',
+  },
+  /*
    * P49 · `EVT-8`, `EVT-9`. What §29 sells is gated: making an event repeat is
    * `PUT …/recurrence` (`@Requires('event.recurring')`), and an online or hybrid
    * format is asked of `can()` in the service wherever it is written. Clearing a

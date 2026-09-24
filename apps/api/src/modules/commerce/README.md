@@ -19,18 +19,26 @@ PDD §4 files six things here. Two are built:
 The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
 modules read it and none of them should have to import this one.
 
-## Four exports, and all are ports
+## Five exports, and all are ports
 
-| Export           | Asked by                                                                          | Answers                                                                                |
-| ---------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `LEDGER`         | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held              |
-| `STRIPE_GATEWAY` | settlements (P77) for transfers                                                   | talk to Stripe through a narrow port                                                   |
-| `WALLET`         | dating (P68) for SuperSwipes, Spotlights and Notes                                | spend a consumable credit before the caller's write, release it after                  |
-| `AD_BILLING`     | ads (P79)                                                                         | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
+| Export            | Asked by                                                                           | Answers                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LEDGER`          | gifts (P76), settlements (P77), tickets (P86b), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held; `findById` is how a module outside `commerce` learns what happened |
+| `STRIPE_GATEWAY`  | settlements (P77) for transfers                                                    | talk to Stripe through a narrow port                                                                                                          |
+| `WALLET`          | dating (P68) for SuperSwipes, Spotlights and Notes                                 | spend a consumable credit before the caller's write, release it after                                                                         |
+| `AD_BILLING`      | ads (P79)                                                                          | charge an advertiser's billing member for a day of spend, sell a promotion, refund one                                                        |
+| `PAYOUT_ACCOUNTS` | rsvp (P86b) for ticket payouts                                                     | may this owner be paid, and to which Stripe account                                                                                           |
 
 No store is exported and no service is. A module that wants to charge somebody records a ledger row
 and calls the gateway; a module that wants to change a subscription does it over HTTP, because that
 is where the enforcement, the coupon and the projection live.
+
+**And it never imports one of them back.** `RSVP-4`'s tickets live in `modules/rsvp` (PDD §4, beside
+the `rsvps` row a ticket buys), so the outcome of a ticket charge leaves here as a domain event —
+`ticket.payment.updated`, published by `TicketPaymentAnnouncer` from the `payment_intent.*` and
+`charge.dispute.*` handlers. That is `AdPaymentAnnouncer`'s arrangement (P79) and the only shape
+that keeps the dependency one-directional. It is best-effort; the ticket module's own
+`ticket-order-settle` job re-reads `LEDGER.findById`, which is the guarantee.
 
 ## The rules this module is built on
 
@@ -79,6 +87,7 @@ webhooks/        the claim, the dispatcher and five handlers
 invoices/        Stripe's PDF, archived into the private bucket
 finance/         MON-5's read models, /admin/finance; P77b's /admin/finance/transactions (?type=refund|payout)
                  and /admin/finance/disputes (with the charge's type) for Money ▸ Refunds, Payouts, Disputes
+tickets/         P86b · RSVP-4: `TicketPaymentAnnouncer` alone — the feature is `modules/rsvp`'s (ADR-104)
 settlements/     P77 · CS-8, PAY-3: open on event.confirmed, charge at event.charge_at (saved card off-session, else a
                  pay link with retries, reminders and a window), venue payout after the event by Connect transfer net
                  of commission, deposits and cancellation refunds, dispute hold → T&S, /me/settlements /pay/:chargeId

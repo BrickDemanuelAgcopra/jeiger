@@ -99,16 +99,16 @@ describe('the §40 nodes P55 builds', () => {
   it('leaves Paid and Templates to the tasks that build the features', () => {
     // A screen for either would be an empty table reading as "nobody has ever
     // sold a ticket" — which is the one thing a console must not say by accident.
-    expect(navNodeAt('/events/paid')?.task).toBe('TASK-086');
+    expect(navNodeAt('/events/paid')?.task).toBe('TASK-086c');
     expect(navNodeAt('/events/templates')?.task).toBe('TASK-087');
     expect(navNodeAt('/events/paid')?.built).toBe(false);
   });
 
-  it('builds RSVPs and leaves the other four attendance screens to TASK-086', () => {
+  it('builds RSVPs and leaves the other four attendance screens to TASK-086c', () => {
     expect(navNodeAt('/rsvps-attendance/rsvps')?.built).toBe(true);
     for (const slug of ['waitlists', 'tickets', 'qr-check-ins', 'no-shows']) {
       const node = navNodeAt(`/rsvps-attendance/${slug}`);
-      expect(node?.task, `${slug} should name the task that builds it`).toBe('TASK-086');
+      expect(node?.task, `${slug} should name the task that builds it`).toBe('TASK-086c');
       expect(node?.built).toBe(false);
     }
   });

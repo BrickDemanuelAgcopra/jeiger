@@ -1265,6 +1265,37 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   statuses **literally** and pin them with a test — a literal plus a failing test forces an explicit
   migration, where an interpolation quietly gives a fresh database one rule and every older one
   another.
+- **Money a module outside `commerce` takes, and a second book over one room (`modules/rsvp/tickets`,
+  TASK-086b).** When a feature **PDD §4 files outside `commerce`** must charge somebody, money leaves
+  through ports (`LEDGER`, `STRIPE_GATEWAY`, `FEE_ENGINE`, and a new narrow `PAYOUT_ACCOUNTS`
+  answering only "may this owner be paid, and where") and the outcome comes back as a **domain
+  event** the owner publishes (`ticket.payment.updated`, `AdPaymentAnnouncer`'s arrangement) — never
+  an import back. The listener **re-reads the ledger row** rather than trusting the payload and
+  **rethrows**, because money has arrived and somebody is owed something; and the envelope is not the
+  guarantee — a delayed job carrying the instant it was scheduled for, a sweep and the buyer's own
+  read all call one idempotent `settle` that asks `LEDGER.findById`. Attaching a Stripe **customer**
+  means reading another module's table, so an on-session checkout creates a customerless intent and
+  the buyer enters a card each time. A **thing bought is the thing that already exists**: a settled
+  ticket order writes the buyer's `rsvps` row rather than inventing a per-attendee row, so capacity,
+  the attendee list, the QR and the door list keep working and the status catalogue does not grow;
+  the party is **recomputed from every settled order**, and a guest cap that bounds plus-ones does
+  not bound a party somebody paid for. An **unpaid order holds the places it is for** and the hold
+  **expires by being read** (P86a's mechanism), so a headcount already summing two tables sums three
+  under the one advisory lock; the capacity check is at **checkout**, and a payment that settles past
+  a lapsed hold is **honoured and logged** — money taken and a seat not given is the worse failure.
+  A discount is the **one** arithmetic the platform has (`applyCoupon`), applied to the **eligible
+  lines only**; a bad code rides the quote as a rejection rather than refusing a sale, while a code
+  that runs out **between** the quote and the order under the lock _is_ a refusal. §29 selling the
+  organizer's capability and **not** the buyer's means `@Requires()` on one half and a
+  service-asked flag on the other, and a **fee exemption is asked of the person who pays the fee**. A
+  figure a page sums is **counted once**: a refunded order is already out of the collected total, and
+  subtracting the refund again turns one refund into two. Three things only a build and a real
+  database find: a **backtick inside a template literal ends the string** (so a SQL comment uses `--`
+  and no backtick); an **`UPDATE … RETURNING` through `manager.query` returns `[rows, affected]`**,
+  so a count off it is always 2 unless it is wrapped in a CTE — P50's rule, written into this
+  module's own ADR and then broken in it; and a **`@Public()` route under a class-level
+  `@ApiBearerAuth()`** publishes a bearer requirement the contract sweep refuses, so the annotation
+  moves to each authenticated method.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

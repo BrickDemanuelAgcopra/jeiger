@@ -71,6 +71,14 @@ import {
   WaitlistEntryRow,
 } from '../../modules/rsvp/entities/rsvp.entity.js';
 import {
+  TicketOrderLineRow,
+  TicketOrderRow,
+  TicketOrderTransitionRow,
+  TicketPayoutRow,
+  TicketPromoRow,
+  TicketTierRow,
+} from '../../modules/rsvp/tickets/ticket.entity.js';
+import {
   VenueBookingRow,
   VenueThemeNoticeRow,
 } from '../../modules/restaurant/entities/venue-booking.entity.js';
@@ -334,6 +342,13 @@ export const ENTITIES = [
   // P86a · `RSVP-2`, `RSVP-3`: the queue and the attendance log.
   WaitlistEntryRow,
   CheckInRow,
+  // P86b · `RSVP-4`: tiers, promo codes, orders and the organizer payout.
+  TicketTierRow,
+  TicketPromoRow,
+  TicketOrderRow,
+  TicketOrderLineRow,
+  TicketOrderTransitionRow,
+  TicketPayoutRow,
   // P58 · `RPS-3`, `RPS-5`, `RPS-6`.
   RpsGameRow,
   RpsCycleRow,

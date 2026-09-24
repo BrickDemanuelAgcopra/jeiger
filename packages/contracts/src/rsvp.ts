@@ -22,6 +22,7 @@ import { z } from 'zod';
 
 import { ATTENDANCE_ERROR_CODES } from './event-attendance.js';
 import { EVENT_WAITLIST_ERROR_CODES } from './event-waitlist.js';
+import { TICKET_ERROR_CODES } from './tickets.js';
 import { EVENT_TYPES, type EventType } from './event.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
@@ -352,9 +353,9 @@ export function aggregateCounts(
 /**
  * The refusal codes `modules/rsvp` answers with, for clients to switch on.
  *
- * One union rather than three, because one `translateRsvpError` maps them all
+ * One union rather than four, because one `translateRsvpError` maps them all
  * to a status: an exhaustive switch over a single list is what stops a new code
- * shipping with no status of its own (P86a).
+ * shipping with no status of its own (P86a; P86b's ticket codes joined it).
  */
 export const RSVP_ERROR_CODES = [
   'not_found',
@@ -371,5 +372,6 @@ export const RSVP_ERROR_CODES = [
   'illegal_transition',
   ...EVENT_WAITLIST_ERROR_CODES,
   ...ATTENDANCE_ERROR_CODES,
+  ...TICKET_ERROR_CODES,
 ] as const;
 export type RsvpErrorCode = (typeof RSVP_ERROR_CODES)[number];

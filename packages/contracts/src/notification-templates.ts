@@ -841,6 +841,46 @@ const eventTemplates = [
     placeholder: false,
   }),
   /*
+   * P86b · `RSVP-4`. Three, and each is about money rather than about an event.
+   *
+   * They are **not** `transactional`: only the Account family is (the rule this
+   * file's header states), and somebody who has switched event mail off has
+   * said so about their own purchases too. What that costs is a receipt nobody
+   * reads; the order is always on `/me/tickets`, which is where a person looks.
+   */
+  define({
+    key: 'events.ticket_purchased',
+    category: 'events',
+    description: 'A ticket order was paid for.',
+    source: 'Feature map §14 row 5 ("Stripe checkout"), §32 (Events); PRD RSVP-4',
+    channels: ['email', 'push', 'inbox'],
+    // No code and no link carrying one: the QR is P86a's rotating credential,
+    // minted on `/me/tickets` when the person asks for it (ADR-103 §6).
+    variables: ['eventId', 'eventTitle', 'startsAt', 'quantity', 'total', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.ticket_refunded',
+    category: 'events',
+    description: 'A ticket order was refunded and its places released.',
+    source: 'Feature map §14 row 5 ("refunds"); PRD RSVP-4',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'startsAt', 'amount', 'reason'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.ticket_payout_sent',
+    category: 'events',
+    description: 'Ticket takings were transferred to an organizer.',
+    source: 'Feature map §14 row 5 ("payouts"), §28 row 4; PRD RSVP-4',
+    channels: ['email', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'amount', 'moneyUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
    * The two Events keys P42 fires, and therefore the two that ship with copy.
    *
    * The rule this file states in its header cuts both ways: a template is

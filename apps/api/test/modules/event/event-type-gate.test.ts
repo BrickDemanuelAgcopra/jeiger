@@ -192,9 +192,11 @@ describe('the secondary capabilities (format and price)', () => {
     [{ format: 'in_person', isPaid: true }, 'event.ticketing'],
   ] as const)('refuses %o without %s, with the pipeline’s own reason', async (attributes, key) => {
     const flags = new CatalogueFlags();
-    // `event.hybrid` is also gated by the `hybrid_events` flag; switch it on so
-    // the plan is what refuses, as the test title says.
+    // `event.hybrid` is also gated by the `hybrid_events` flag, and from P86b
+    // `event.ticketing` by `event_ticketing`; switch both on so the plan is what
+    // refuses, as the test title says.
     flags.on.add('hybrid_events');
+    flags.on.add('event_ticketing');
     const capabilities = new EventCapabilities(resolverWith(flags, []));
 
     await expect(capabilities.assertAttributes(CALLER, attributes)).rejects.toMatchObject({

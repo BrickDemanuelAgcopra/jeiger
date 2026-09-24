@@ -29,6 +29,9 @@ export * from './proposals.js';
    union of its own codes and these two modules'. */
 export * from './event-waitlist.js';
 export * from './event-attendance.js';
+/* P86b · `RSVP-4`: also before `rsvp.js`, and it reads `commerce.js` for the
+   one discount arithmetic the platform has (`applyCoupon`). */
+export * from './tickets.js';
 export * from './rsvp.js';
 export * from './domain-events.js';
 export * from './config-scope.js';

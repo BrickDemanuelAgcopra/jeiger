@@ -871,6 +871,121 @@ const rsvpKeys = [
     source: 'Feature map §38 ("cron jobs") — ADR-103 working default',
     description: 'When the sweep that applies check-in history retention runs (UTC).',
   }),
+
+  /*
+   * P86b · `RSVP-4`. Feature map §14 row 5's Super Admin column is "Pricing
+   * min/max, fee engine, gateway, refund workflow, payout & dispute mgmt".
+   *
+   * The fee engine is `fee_schedule`'s `ticket_fee` stream and the gateway is
+   * commerce's — neither is a row here. What is left is the pricing bounds,
+   * which the document names and gives no number to, and six ADR-104 working
+   * values for things no document mentions at all.
+   */
+  define({
+    key: 'ticket.price_limits',
+    schema: z
+      .object({ minMinor: z.int().min(0), maxMinor: z.int().min(0) })
+      .strict()
+      .refine((limits) => limits.minMinor <= limits.maxMinor, {
+        message: 'A minimum price cannot exceed the maximum.',
+        path: ['maxMinor'],
+      }),
+    /*
+     * **No default.** Feature map §14 names "Pricing min/max" as a control and
+     * states no bound, and a number here refuses an organizer a price somebody
+     * invented for them — the `moderation.thresholds` posture (P85c), applied to
+     * a rule that decides against the person setting it. `TicketTierService`
+     * reads it through a `try`/`catch` as "no bound", so the shipped platform
+     * accepts any price a tier's schema allows and an operator adds the rule.
+     */
+    scope: 'region',
+    source: 'Feature map §14 row 5 ("Pricing min/max") — no default; unset is no bound',
+    description:
+      'The cheapest and dearest a ticket tier may be, in minor units. Unset places no bound.',
+  }),
+  define({
+    key: 'ticket.checkout_hold_minutes',
+    schema: z.int().min(1).max(1_440),
+    /*
+     * Fifteen minutes. An unpaid order **holds the places it is for** exactly as
+     * a waitlist offer does (ADR-103 §2), so this is how long a browser that
+     * opened a checkout and walked away keeps a place out of somebody else's
+     * reach. Far shorter than the queue's day-long claim window, because nobody
+     * was promised anything here and a card takes a minute.
+     */
+    default: 15,
+    scope: 'region',
+    source: 'Feature map §14 row 5 — ADR-104 working default',
+    description: 'How long an unpaid ticket order holds its places before they go back.',
+  }),
+  define({
+    key: 'ticket.max_tickets_per_order',
+    schema: z.int().min(1).max(1_000),
+    // Twenty: a table at a dinner, not a coach party. A tier's own `maxPerOrder`
+    // narrows it; this is the platform's ceiling over the lot.
+    default: 20,
+    scope: 'region',
+    source: 'Feature map §14 row 5 — ADR-104 working default',
+    description: 'The most tickets one order may contain, across every tier in it.',
+  }),
+  define({
+    key: 'ticket.max_tiers_per_event',
+    schema: z.int().min(1).max(200),
+    default: 20,
+    scope: 'brand',
+    source: 'Feature map §14 row 5 ("tiers") — ADR-104 working default',
+    description: 'How many ticket tiers one event may offer.',
+  }),
+  define({
+    key: 'ticket.max_promo_codes_per_event',
+    schema: z.int().min(1).max(1_000),
+    default: 50,
+    scope: 'brand',
+    source: 'Feature map §14 row 5 ("promo codes") — ADR-104 working default',
+    description: 'How many promo codes one event may have.',
+  }),
+  define({
+    key: 'ticket.service_fee_refundable',
+    schema: z.boolean(),
+    /*
+     * **True**, the consumer-protective reading, the way `gift.breakage_policy`
+     * ships `refund_sender`: `RSVP-4` says "refunds" and says nothing about the
+     * fee, and a platform that kept its cut of a refunded ticket would be taking
+     * money for a thing that did not happen. An operator who decides otherwise
+     * writes one row.
+     */
+    default: true,
+    scope: 'region',
+    source: 'Feature map §14 row 5 ("refunds") — ADR-104 working default',
+    description: 'Whether a refunded ticket order also returns the JEIGER service fee.',
+  }),
+  define({
+    key: 'ticket.payout_delay_hours',
+    schema: z.int().min(0).max(8_760),
+    /*
+     * Zero — the organizer is paid when the event is over, which is what
+     * `settlementPayoutDueAt` already does for a venue (ADR-085). A delay would
+     * buy time for late disputes at the cost of holding an organizer's money,
+     * and no document states one; the row is here so an operator can make that
+     * trade without a deploy.
+     */
+    default: 0,
+    scope: 'region',
+    source: 'Feature map §14 row 5 ("payouts"); ADR-085 (`settlementPayoutDueAt`)',
+    description: 'Hours after an event ends before its ticket payout is made.',
+  }),
+  define({
+    key: 'ticket.sweep_cron',
+    schema: CronPatternSchema,
+    // Every ten minutes: what it settles is lapsed checkout holds, and a place
+    // held by a browser nobody is at should come back while the buyer who wanted
+    // it is still on the page. The hold lapses by being read whatever this says,
+    // so the sweep is bookkeeping.
+    default: '*/10 * * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs") — ADR-104 working default',
+    description: 'When the sweep that settles lapsed ticket holds and due payouts runs (UTC).',
+  }),
 ] as const;
 
 const costShareKeys = [

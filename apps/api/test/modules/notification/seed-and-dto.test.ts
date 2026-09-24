@@ -27,6 +27,7 @@ import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-c
 import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
 import { INVITATION_COPY } from '../../../src/modules/notification/seed/invitation-copy.js';
 import { RSVP_COPY } from '../../../src/modules/notification/seed/rsvp-copy.js';
+import { RSVP_TICKET_COPY } from '../../../src/modules/notification/seed/rsvp-ticket-copy.js';
 import { RSVP_WAITLIST_COPY } from '../../../src/modules/notification/seed/rsvp-waitlist-copy.js';
 import { SAVED_EVENT_COPY } from '../../../src/modules/notification/seed/saved-event-copy.js';
 import { COMMUNITY_COPY } from '../../../src/modules/notification/seed/community-copy.js';
@@ -150,6 +151,8 @@ describe('the Account copy', () => {
       ...RSVP_COPY,
       // P86a · the waitlist promotion and its expiry.
       ...RSVP_WAITLIST_COPY,
+      // P86b · the ticket purchase, its refund and the organizer's payout.
+      ...RSVP_TICKET_COPY,
       ...SAVED_EVENT_COPY,
       ...COMMUNITY_COPY,
       ...RPS_COPY,

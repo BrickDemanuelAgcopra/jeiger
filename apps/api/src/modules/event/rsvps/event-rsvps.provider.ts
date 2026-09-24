@@ -48,5 +48,7 @@ function factsOf(row: EventRow): EventRsvpFacts {
     durationMin: row.durationMin,
     timezone: row.timezone,
     cancelReason: row.cancelReason,
+    isPaid: row.isPaid,
+    currency: row.currency,
   };
 }

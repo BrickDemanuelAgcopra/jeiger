@@ -31,6 +31,7 @@ import { DisputeRow } from '../../entities/commerce-ops.entity.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
+import { TicketPaymentAnnouncer } from '../../tickets/ticket-payment.announcer.js';
 import { currencyOf, idOf, num, objectOf, seconds, str } from '../stripe-events.js';
 
 @Injectable()
@@ -42,6 +43,7 @@ export class DisputeWebhookHandler {
     private readonly ledger: LedgerService,
     private readonly gifts: GiftService,
     private readonly settlements: SettlementService,
+    private readonly ticketPayments: TicketPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -109,6 +111,11 @@ export class DisputeWebhookHandler {
       if (charge.type === 'settlement') {
         await this.settlements.disputeOpened(charge.id, stripeDisputeId);
       }
+      // P86b · "disputes": a ticket order lives in `modules/rsvp`, so commerce
+      // announces rather than calls. The order is held and its payout blocked
+      // there; the places stand, because the card network has not decided and
+      // the person may still turn up.
+      await this.ticketPayments.announce(charge, 'disputed');
       return;
     }
 
@@ -124,6 +131,10 @@ export class DisputeWebhookHandler {
       await this.ledger.closeDispute(reversal.id, won);
       if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, won);
       if (charge.type === 'settlement') await this.settlements.disputeClosed(charge.id, won);
+      // A won dispute leaves the charge standing (q472); a lost one is money
+      // gone. `succeeded` and `reversed` are what `closeDispute` left on the
+      // row, so the announcement says what the ledger says.
+      await this.ticketPayments.announce(charge, won ? 'succeeded' : 'reversed');
     }
   }
 }

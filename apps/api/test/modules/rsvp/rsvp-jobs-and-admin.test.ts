@@ -34,6 +34,9 @@ function processor(
     waitlist as never,
     store as never,
     config as never,
+    // P86b's two ticket collaborators; this file exercises neither job name.
+    { settle: async () => false, sweepHolds: async () => 0 } as never,
+    { payoutDue: async () => false, sweep: async () => 0 } as never,
   );
   return { worker, queues, waitlist, store, config };
 }

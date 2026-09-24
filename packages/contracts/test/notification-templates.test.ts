@@ -186,6 +186,10 @@ describe('placeholder and transactional flags', () => {
       // P86a's waitlist notices fire from `modules/rsvp` (`RSVP-2`).
       'events.waitlist_promoted',
       'events.waitlist_expired',
+      // P86b's ticket notices fire from `modules/rsvp` (`RSVP-4`).
+      'events.ticket_purchased',
+      'events.ticket_refunded',
+      'events.ticket_payout_sent',
       'events.join_request',
       'events.join_approved',
       // P49's saved-event notice fires from `modules/event`.

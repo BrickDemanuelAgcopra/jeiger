@@ -109,7 +109,10 @@ describe('the §40 catalogue', () => {
 
   it('gives every node a task, and marks built exactly when that task has shipped', () => {
     for (const node of NAV_NODES) {
-      expect(node.task, `${node.label} has no task`).toMatch(/^TASK-\d{3}$/u);
+      // The optional letter is `Pending_Tasks.md`'s own split convention
+      // (`TASK-###a/b/c`): a node whose feature is built by one half of a split
+      // task must be able to name that half, or it names a task nobody will do.
+      expect(node.task, `${node.label} has no task`).toMatch(/^TASK-\d{3}[a-z]?$/u);
       expect(node.built).toBe(BUILT_TASKS.includes(node.task));
     }
   });
@@ -162,15 +165,15 @@ describe('the §40 catalogue', () => {
     expect(Object.fromEntries(unbuiltChildren)).toEqual({
       // P55 · the six §40 children whose *features* are somebody else's: a paid
       // event and its tickets, the waitlist, QR check-in and the no-show record
-      // are `RSVP-2`..`RSVP-4` (TASK-086), and Pro templates are `EVT-10`
+      // are `RSVP-2`..`RSVP-4` (TASK-086c's screens), and Pro templates `EVT-10`
       // (TASK-087). Each would otherwise be an empty table claiming nothing has
       // ever happened.
-      '/events/paid': 'TASK-086',
+      '/events/paid': 'TASK-086c',
       '/events/templates': 'TASK-087',
-      '/rsvps-attendance/waitlists': 'TASK-086',
-      '/rsvps-attendance/tickets': 'TASK-086',
-      '/rsvps-attendance/qr-check-ins': 'TASK-086',
-      '/rsvps-attendance/no-shows': 'TASK-086',
+      '/rsvps-attendance/waitlists': 'TASK-086c',
+      '/rsvps-attendance/tickets': 'TASK-086c',
+      '/rsvps-attendance/qr-check-ins': 'TASK-086c',
+      '/rsvps-attendance/no-shows': 'TASK-086c',
       // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
       '/dating/bee-experiments': 'TASK-105',
       // P84d · §23's phone system, the one AI child with no API of any kind.

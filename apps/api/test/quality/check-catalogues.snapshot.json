@@ -314,6 +314,10 @@
   "SUBMISSION_STATUSES": ["pending", "needs_info", "approved", "rejected", "withdrawn"],
   "SUBSCRIPTION_STATUSES": ["trialing", "active", "grace", "past_due", "cancelled", "expired"],
   "TAXONOMY_STATUSES": ["active", "disabled"],
+  "TICKET_ORDER_STATUSES": ["pending", "paid", "cancelled", "refunded", "disputed", "charged_back"],
+  "TICKET_ORDER_TRANSITION_ACTORS": ["user", "organizer", "admin", "system", "provider"],
+  "TICKET_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
+  "TICKET_TIER_STATUSES": ["draft", "on_sale", "off_sale"],
   "TOPIC_ENTITY_TYPES": ["event", "group"],
   "TOPIC_STATUSES": ["active", "disabled", "merged"],
   "TRANSACTION_STATUSES": [

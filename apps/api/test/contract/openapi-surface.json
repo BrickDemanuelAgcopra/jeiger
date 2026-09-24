@@ -4273,6 +4273,26 @@
       }
     }
   },
+  "/api/v1/admin/ticket-orders": {
+    "get": {
+      "operationId": "AdminTicketsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:buyerUserId?:string",
+        "query:eventId?:string",
+        "query:page?:number",
+        "query:status?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminTicketOrderListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/topics": {
     "get": {
       "operationId": "AdminTopicsController_list_v1",
@@ -9317,6 +9337,231 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/tickets/manage/promo-codes": {
+    "get": {
+      "operationId": "EventTicketCatalogueController_promos_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TicketPromoResponse[]",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "EventTicketCatalogueController_createPromo_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:TicketPromoDto!",
+      "responses": {
+        "200": "application/json:TicketPromoResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/manage/promo-codes/{promoId}": {
+    "put": {
+      "operationId": "EventTicketCatalogueController_updatePromo_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:promoId!:string"
+      ],
+      "requestBody": "application/json:TicketPromoDto!",
+      "responses": {
+        "200": "application/json:TicketPromoResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "EventTicketCatalogueController_deletePromo_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:promoId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/manage/tiers": {
+    "get": {
+      "operationId": "EventTicketCatalogueController_tiers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TicketTierResponse[]",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "EventTicketCatalogueController_createTier_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:TicketTierDto!",
+      "responses": {
+        "200": "application/json:TicketTierResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/manage/tiers/{tierId}": {
+    "put": {
+      "operationId": "EventTicketCatalogueController_updateTier_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:tierId!:string"
+      ],
+      "requestBody": "application/json:TicketTierDto!",
+      "responses": {
+        "200": "application/json:TicketTierResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "EventTicketCatalogueController_deleteTier_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:tierId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/orders": {
+    "post": {
+      "operationId": "EventTicketsController_order_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:TicketOrderDto!",
+      "responses": {
+        "200": "application/json:TicketCheckoutResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/orders/{orderId}/refund": {
+    "post": {
+      "operationId": "EventTicketsController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:orderId!:string"
+      ],
+      "requestBody": "application/json:TicketRefundDto!",
+      "responses": {
+        "200": "application/json:TicketOrderResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/quote": {
+    "post": {
+      "operationId": "EventTicketsController_quote_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:TicketOrderDto!",
+      "responses": {
+        "200": "application/json:TicketQuoteResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/sales": {
+    "get": {
+      "operationId": "EventTicketsController_sales_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TicketSalesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/tickets/tiers": {
+    "get": {
+      "operationId": "EventTicketsController_tiers_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TicketTierResponse[]",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/venue-booking": {
     "get": {
       "operationId": "EventVenueBookingController_get_v1",
@@ -13261,6 +13506,37 @@
         "200": "application/json:SubscriptionResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/tickets": {
+    "get": {
+      "operationId": "MeTicketsController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TicketOrderResponse[]",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/tickets/{orderId}": {
+    "get": {
+      "operationId": "MeTicketsController_one_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:orderId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TicketOrderResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

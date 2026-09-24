@@ -75,6 +75,9 @@ import { MeBillingController } from './billing/me-billing.controller.js';
 import { CommerceDataRightsContributor } from './commerce-data-rights.contributor.js';
 import { BusinessPayoutsController, MePayoutsController } from './connect/connect.controller.js';
 import { ConnectService } from './connect/connect.service.js';
+import { PAYOUT_ACCOUNTS } from './connect/payout-accounts.port.js';
+import { PayoutAccountsProvider } from './connect/payout-accounts.provider.js';
+import { TicketPaymentAnnouncer } from './tickets/ticket-payment.announcer.js';
 import { ConnectStore } from './connect/connect.store.js';
 import { AdminCouponsController } from './coupons/admin-coupons.controller.js';
 import { CouponService } from './coupons/coupon.service.js';
@@ -274,6 +277,11 @@ export class CommerceModule {
         SubscriptionService,
         DunningService,
         ConnectService,
+        // P86b: whether an organizer can be paid, for `modules/rsvp`'s tickets.
+        PayoutAccountsProvider,
+        { provide: PAYOUT_ACCOUNTS, useExisting: PayoutAccountsProvider },
+        // P86b: how `modules/rsvp` hears that a ticket charge settled.
+        TicketPaymentAnnouncer,
         RefundService,
         FinanceReadModelService,
 
@@ -348,6 +356,8 @@ export class CommerceModule {
         AD_BILLING,
         // P81: whether a reservation's card hold names one of the guest's own saved cards.
         CARD_HOLDS,
+        // P86b: whether an event's organizer can be paid, before a ticket is sold.
+        PAYOUT_ACCOUNTS,
       ],
     };
   }

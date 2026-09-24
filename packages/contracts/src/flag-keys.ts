@@ -693,6 +693,27 @@ const sectionGatedKeys = [
     source: 'PRD AI-1, RPS-8; feature map §33 ("New: … RPS trash-talk bot (optional)")',
     gates: [],
   }),
+  /*
+   * P86b · `RSVP-4`. CLAUDE.md requires a new capability to ship behind a flag
+   * defaulting off, and this is the first `rsvp` flag that has a feature key to
+   * name: §29's matrix sells "ticketing", so `gates` is **not** empty the way
+   * `qr_checkin`'s and `event_waitlist`'s are, and `can()` asks it at step 1 on
+   * every organizer route that carries `@Requires('event.ticketing')`.
+   *
+   * A buyer holds no such capability — buying a ticket is not something a plan
+   * sells — so `TicketCheckoutService` asks the flag itself, in the buyer's own
+   * context. That is what makes turning it off in one country stop sales there
+   * rather than only stop organizers creating tiers.
+   */
+  define({
+    key: 'event_ticketing',
+    description:
+      'Paid tickets: tiers and early-bird pricing, promo codes, Stripe checkout, refunds and ' +
+      'the organizer payout. Off: no tier can be created or sold and no order can be placed; ' +
+      'orders already paid for stand, and their holders keep their places and their QR.',
+    source: 'Feature map §37, §14 row 5, §29 ("ticketing"); PRD RSVP-4; CLAUDE.md (Kubernetes)',
+    gates: ['event.ticketing'],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */
