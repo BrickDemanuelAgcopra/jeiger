@@ -436,7 +436,8 @@
       "statistics": "Estadísticas",
       "branding": "Imagen",
       "manage": "Gestionar",
-      "sponsors": "Patrocinadores"
+      "sponsors": "Patrocinadores",
+      "broadcasts": "Avisos"
     },
     "statusExplained": {
       "pending": "Un revisor está comprobando este grupo. Solo lo ven sus organizadores hasta que se apruebe, y aún nadie puede unirse.",
@@ -686,6 +687,75 @@
       "upload": "Añadir una foto",
       "edit": "Editar",
       "editing": "Editando un patrocinador"
+    },
+    "broadcasts": {
+      "title": "Avisos",
+      "subtitle": "Cuenta algo a los miembros del grupo. Les llega como notificación push y en su bandeja.",
+      "sent": "Tu aviso está en camino.",
+      "compose": "Nuevo aviso",
+      "off": "Los avisos no están disponibles aquí por ahora. Lo que ya se envió aparece abajo.",
+      "history": "Enviados",
+      "export": "Descargar la lista de miembros",
+      "exportHint": "Una hoja de cálculo con los miembros activos, cuándo se unieron y sus títulos. No incluye correos ni teléfonos.",
+      "exportMembers": "Miembros activos (CSV)",
+      "audienceLegend": "Quién lo recibe",
+      "everyMember": "Todos los miembros",
+      "picked": "Miembros que elijo",
+      "people": "{n, plural, one {# persona} other {# personas}}",
+      "pickedCount": "{n} elegidos",
+      "countUnknown": "recuento no disponible",
+      "pickLegend": "Elige a qué miembros avisar",
+      "unnamed": "Un miembro sin nombre visible",
+      "directoryUnread": "No se pudo leer el directorio de miembros, así que ahora no se puede elegir a nadie.",
+      "nobodyToPick": "El grupo todavía no tiene miembros que elegir.",
+      "messageTitle": "Título",
+      "lengthHint": "Como máximo {max} caracteres. Es el titular de la notificación.",
+      "body": "Mensaje",
+      "bodyHint": "{used} de {max} caracteres.",
+      "limits": "Los miembros de este grupo reciben como máximo {subjectMax} avisos cada {subjectHours} horas, los envíe quien los envíe, y tú puedes enviar {senderMax} cada {senderHours} horas en total.",
+      "delivery": "Se entrega como notificación push y en la bandeja de cada miembro. No se te comparte ningún correo ni teléfono.",
+      "send": "Enviar aviso",
+      "sending": "Enviando…",
+      "emptyAudience": "El grupo todavía no tiene otros miembros activos, así que no hay a quién enviarlo.",
+      "pickSomebody": "Elige al menos a un miembro.",
+      "checkFields": "Revisa los campos marcados y vuelve a enviarlo.",
+      "throttledSubject": "Los miembros de este grupo ya han recibido {max} avisos en {hours} horas. Podrás enviar de nuevo dentro de {wait}.",
+      "throttledSender": "Ya has enviado {max} avisos en {hours} horas. Podrás enviar de nuevo dentro de {wait}.",
+      "switchedOff": "Los avisos se acaban de desactivar aquí, así que no se ha enviado nada.",
+      "campaigns": {
+        "empty": "Todavía no se ha enviado ningún aviso a este grupo.",
+        "caption": "Avisos enviados, del más reciente al más antiguo",
+        "broadcast": "Aviso",
+        "audience": "Público",
+        "status": "Estado",
+        "targeted": "Destinatarios",
+        "notified": "Notificados",
+        "inbox": "Leídos en la bandeja",
+        "opened": "Abiertos",
+        "inboxFigure": "{read} de {delivered}",
+        "audienceName": {
+          "members": "Todos los miembros",
+          "custom": "Miembros elegidos",
+          "attendees": "Asistentes",
+          "going": "Voy",
+          "maybe": "Quizás",
+          "waitlist": "Lista de espera"
+        },
+        "statusName": {
+          "queued": "En cola",
+          "sending": "Enviando",
+          "sent": "Enviado",
+          "failed": "Fallido"
+        },
+        "figuresNote": "Destinatarios es el público cuando se envió; notificados no te incluye a ti ni a quien se haya ido desde entonces. Abiertos cuenta a los miembros que abrieron la página del aviso."
+      },
+      "pickerPartial": "Aquí solo aparecen los primeros {shown} de {total} miembros. Para llegar a todos, envíalo a todos los miembros.",
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hora} other {# horas}} y {minutes, plural, one {# minuto} other {# minutos}}",
+        "hours": "{hours, plural, one {# hora} other {# horas}}",
+        "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
+        "now": "un momento"
+      }
     }
   },
   "bookings": {

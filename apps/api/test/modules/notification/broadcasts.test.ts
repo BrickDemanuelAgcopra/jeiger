@@ -395,6 +395,27 @@ async function drain(h: Harness, broadcastId: string): Promise<number> {
 
 /* ------------------------------------------------------------------ tests */
 
+describe('BroadcastService — the composer rules (P88d)', () => {
+  it('answers the configured lengths and windows, with the flag as `open`', async () => {
+    const h = harness();
+    expect(await h.service.rules(stranger)).toEqual({
+      open: true,
+      titleMaxLength: 20,
+      bodyMaxLength: 100,
+      subjectLimit: { max: 3, windowHours: 24 },
+      senderLimit: { max: 10, windowHours: 24 },
+    });
+  });
+
+  it('reads as closed — rather than refusing — when the flag is off or unreadable', async () => {
+    const h = harness();
+    h.flagOn.value = false;
+    expect((await h.service.rules(organizer)).open).toBe(false);
+    h.flagOn.value = 'throws';
+    expect((await h.service.rules(organizer)).open).toBe(false);
+  });
+});
+
 describe('BroadcastService — audience resolution', () => {
   let h: Harness;
   beforeEach(() => {

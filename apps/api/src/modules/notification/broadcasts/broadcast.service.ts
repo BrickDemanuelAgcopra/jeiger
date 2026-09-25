@@ -44,6 +44,7 @@ import {
   type BroadcastAudienceKind,
   type BroadcastAudiencePreview,
   type BroadcastList,
+  type BroadcastRules,
   type BroadcastSubjectType,
   type BroadcastView,
   type BroadcastWindowLimit,
@@ -165,6 +166,32 @@ export class BroadcastService {
   ) {}
 
   /* ---------------------------------------------------------------- reads */
+
+  /**
+   * What a composer may offer (P88d): the flag for this caller, the copy
+   * lengths and the two throttle windows, resolved for the request's region.
+   *
+   * Not behind the flag — it is the read that says the flag is off — and not
+   * about a subject, because none of these rules is: a group and an event
+   * have the same limits, and who may address a subject is the send's
+   * question. It answers nothing a stranger could not learn from a refusal.
+   */
+  async rules(actor: BroadcastActor): Promise<BroadcastRules> {
+    let open = true;
+    try {
+      await this.assertOn(actor);
+    } catch {
+      open = false;
+    }
+    const context = configContextOf(actor);
+    const [titleMaxLength, bodyMaxLength, subjectLimit, senderLimit] = await Promise.all([
+      this.config.get('broadcast.title_max_length', context),
+      this.config.get('broadcast.body_max_length', context),
+      this.config.get('broadcast.subject_limit', context),
+      this.config.get('broadcast.sender_limit', context),
+    ]);
+    return { open, titleMaxLength, bodyMaxLength, subjectLimit, senderLimit };
+  }
 
   /** How many people an audience would reach now. */
   async preview(

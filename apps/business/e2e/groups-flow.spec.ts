@@ -233,6 +233,7 @@ const CONSOLE_SECTIONS = [
   '/members',
   '/organizers',
   '/discussions',
+  '/broadcasts',
   '/statistics',
   '/branding',
   '/manage',

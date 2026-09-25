@@ -91,6 +91,7 @@ import { hasSessionCookie } from '@/lib/server/session';
 import { absoluteUrl } from '@/lib/server/site';
 import { topics } from '@/lib/server/taxonomy';
 import { boostHref } from '@/lib/boost-view';
+import { eventBroadcastsHref } from '@/lib/broadcast-view';
 import { buyTicketsHref, manageTicketsHref } from '@/lib/ticket-view';
 
 export async function generateMetadata({
@@ -324,6 +325,14 @@ export default async function EventPage({
               </Button>
               <Button asChild size="sm" variant="secondary">
                 <Link href={eventDoorHref(event.id)}>{t('page.door')}</Link>
+              </Button>
+              {/*
+                P88d · `NOT-1` — broadcasts. Only a kind that takes RSVPs has
+                the audiences a broadcast names (attendees, Going, Maybe, the
+                queue); a cost-share kind's people answer an invitation instead.
+              */}
+              <Button asChild size="sm" variant="secondary">
+                <Link href={eventBroadcastsHref(event.id) as Route}>{t('page.broadcasts')}</Link>
               </Button>
               {event.isPaid ? (
                 <Button asChild size="sm" variant="secondary">

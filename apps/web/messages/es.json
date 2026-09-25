@@ -1215,7 +1215,8 @@
       "queue": "Lista de espera",
       "door": "Puerta",
       "manageTickets": "Entradas",
-      "boost": "Impulsar"
+      "boost": "Impulsar",
+      "broadcasts": "Avisos"
     },
     "mine": {
       "heading": "Mis eventos",
@@ -3153,6 +3154,105 @@
         "disputed": "en disputa",
         "charged_back": "cargo revertido"
       }
+    }
+  },
+  "broadcasts": {
+    "composer": {
+      "audienceLegend": "Quién lo recibe",
+      "audience": {
+        "attendees": "Todos los asistentes (Voy o Quizás)",
+        "going": "Voy",
+        "maybe": "Quizás",
+        "waitlist": "La lista de espera",
+        "members": "Todos los miembros",
+        "custom": "Personas que elijo"
+      },
+      "people": "{n, plural, one {# persona} other {# personas}}",
+      "picked": "{n} elegidas",
+      "countUnknown": "recuento no disponible",
+      "pickLegend": "Elige a quién avisar",
+      "unnamed": "Alguien sin nombre visible",
+      "list": {
+        "going": "Voy",
+        "maybe": "Quizás",
+        "waitlist": "Lista de espera",
+        "member": "Miembro"
+      },
+      "nobodyToPick": "Todavía no hay nadie a quien elegir.",
+      "title": "Título",
+      "lengthHint": "Como máximo {max} caracteres. Es el titular de la notificación.",
+      "body": "Mensaje",
+      "bodyHint": "{used} de {max} caracteres.",
+      "limits": "Estas personas reciben como máximo {subjectMax} avisos cada {subjectHours} horas, los envíe quien los envíe, y tú puedes enviar {senderMax} cada {senderHours} horas en total.",
+      "delivery": "Se entrega como notificación push y en la bandeja de cada persona. No se te comparte ningún correo ni teléfono.",
+      "send": "Enviar aviso",
+      "sending": "Enviando…",
+      "emptyAudience": "Todavía no hay nadie en este público, así que no hay a quién enviarlo.",
+      "pickSomebody": "Elige al menos a una persona.",
+      "checkFields": "Revisa los campos marcados y vuelve a enviarlo.",
+      "throttledSubject": "Estas personas ya han recibido {max} avisos en {hours} horas. Podrás enviar de nuevo dentro de {wait}.",
+      "throttledSender": "Ya has enviado {max} avisos en {hours} horas. Podrás enviar de nuevo dentro de {wait}.",
+      "switchedOff": "Los avisos se acaban de desactivar aquí, así que no se ha enviado nada.",
+      "notPermitted": "Ya no puedes enviar avisos aquí.",
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hora} other {# horas}} y {minutes, plural, one {# minuto} other {# minutos}}",
+        "hours": "{hours, plural, one {# hora} other {# horas}}",
+        "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
+        "now": "un momento"
+      }
+    },
+    "campaigns": {
+      "empty": "Todavía no se ha enviado ningún aviso.",
+      "caption": "Avisos enviados, del más reciente al más antiguo",
+      "broadcast": "Aviso",
+      "audience": "Público",
+      "status": "Estado",
+      "targeted": "Destinatarios",
+      "notified": "Notificados",
+      "inbox": "Leídos en la bandeja",
+      "opened": "Abiertos",
+      "inboxFigure": "{read} de {delivered}",
+      "audienceName": {
+        "attendees": "Asistentes",
+        "going": "Voy",
+        "maybe": "Quizás",
+        "waitlist": "Lista de espera",
+        "members": "Miembros",
+        "custom": "Personas elegidas"
+      },
+      "statusName": {
+        "queued": "En cola",
+        "sending": "Enviando",
+        "sent": "Enviado",
+        "failed": "Fallido"
+      },
+      "figuresNote": "Destinatarios es el público cuando se envió; notificados no te incluye a ti ni a quien se haya ido desde entonces. Abiertos cuenta a quienes abrieron la página del aviso."
+    },
+    "event": {
+      "title": "Avisos",
+      "untitledEvent": "Evento sin título",
+      "sent": "Tu aviso está en camino.",
+      "compose": "Nuevo aviso",
+      "off": "Los avisos no están disponibles aquí por ahora. Lo que ya se envió aparece abajo.",
+      "history": "Enviados",
+      "export": "Descargar el público",
+      "exportHint": "Una hoja de cálculo con quién está en cada público y su respuesta. No incluye correos ni teléfonos.",
+      "exportAudience": {
+        "attendees": "Asistentes (CSV)",
+        "going": "Voy (CSV)",
+        "maybe": "Quizás (CSV)",
+        "waitlist": "Lista de espera (CSV)"
+      },
+      "toEvent": "Volver al evento"
+    },
+    "received": {
+      "title": "Aviso",
+      "aboutEvent": "Sobre {name}",
+      "aboutGroup": "De {name}",
+      "from": "{sender} · {when}",
+      "toEvent": "Abrir {name}",
+      "toGroup": "Abrir {name}",
+      "why": "Lo recibes porque formas parte de este grupo o evento."
     }
   }
 }

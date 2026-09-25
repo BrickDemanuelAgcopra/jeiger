@@ -93,6 +93,22 @@ export class BroadcastAudiencePreviewResponse {
   @ApiProperty({ description: 'How many people it would reach now.' }) count!: number;
 }
 
+export class BroadcastWindowLimitResponse {
+  @ApiProperty({ description: 'At most this many broadcasts…' }) max!: number;
+  @ApiProperty({ description: '…in any window of this many hours.' }) windowHours!: number;
+}
+
+export class BroadcastRulesResponse {
+  @ApiProperty({ description: 'Whether `organizer_broadcasts` is on for this caller.' })
+  open!: boolean;
+  @ApiProperty({ description: '`broadcast.title_max_length`.' }) titleMaxLength!: number;
+  @ApiProperty({ description: '`broadcast.body_max_length`.' }) bodyMaxLength!: number;
+  @ApiProperty({ type: BroadcastWindowLimitResponse, description: '`broadcast.subject_limit`.' })
+  subjectLimit!: BroadcastWindowLimitResponse;
+  @ApiProperty({ type: BroadcastWindowLimitResponse, description: '`broadcast.sender_limit`.' })
+  senderLimit!: BroadcastWindowLimitResponse;
+}
+
 export class BroadcastTrackingResponse {
   @ApiProperty({ description: 'The audience size when it was sent.' }) targeted!: number;
   @ApiProperty({ description: 'People a notification was triggered for.' }) notified!: number;

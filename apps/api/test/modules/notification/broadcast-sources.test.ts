@@ -201,6 +201,9 @@ describe('BroadcastsController route order', () => {
     const order = Object.getOwnPropertyNames(BroadcastsController.prototype);
     expect(order.indexOf('preview')).toBeLessThan(order.indexOf('detail'));
     expect(order.indexOf('export')).toBeLessThan(order.indexOf('detail'));
+    // P88d's composer read: `rules` is not a uuid either.
+    expect(order.indexOf('rules')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('rules')).toBeLessThan(order.indexOf('detail'));
   });
 });
 

@@ -1215,7 +1215,8 @@
       "queue": "Waitlist",
       "door": "Door",
       "manageTickets": "Tickets",
-      "boost": "Boost"
+      "boost": "Boost",
+      "broadcasts": "Broadcasts"
     },
     "mine": {
       "heading": "My events",
@@ -3153,6 +3154,105 @@
         "disputed": "disputed",
         "charged_back": "charged back"
       }
+    }
+  },
+  "broadcasts": {
+    "composer": {
+      "audienceLegend": "Who hears it",
+      "audience": {
+        "attendees": "Everybody attending (Going or Maybe)",
+        "going": "Going",
+        "maybe": "Maybe",
+        "waitlist": "The waitlist",
+        "members": "Every member",
+        "custom": "People I pick"
+      },
+      "people": "{n, plural, one {# person} other {# people}}",
+      "picked": "{n} picked",
+      "countUnknown": "count unavailable",
+      "pickLegend": "Pick the people to tell",
+      "unnamed": "Somebody without a display name",
+      "list": {
+        "going": "Going",
+        "maybe": "Maybe",
+        "waitlist": "Waitlist",
+        "member": "Member"
+      },
+      "nobodyToPick": "Nobody is here to pick yet.",
+      "title": "Title",
+      "lengthHint": "At most {max} characters. It is the notification's headline.",
+      "body": "Message",
+      "bodyHint": "{used} of {max} characters.",
+      "limits": "At most {subjectMax} broadcasts every {subjectHours} hours reach these people, whoever sends them, and you can send {senderMax} every {senderHours} hours across everything you run.",
+      "delivery": "Delivered as a push notification and in each person's inbox. Nobody's email address or phone number is shared with you.",
+      "send": "Send broadcast",
+      "sending": "Sending…",
+      "emptyAudience": "Nobody is in this audience yet, so there is nobody to send it to.",
+      "pickSomebody": "Pick at least one person.",
+      "checkFields": "Check the highlighted fields, then send again.",
+      "throttledSubject": "These people have already had {max} broadcasts in {hours} hours. You can send again in {wait}.",
+      "throttledSender": "You have already sent {max} broadcasts in {hours} hours. You can send again in {wait}.",
+      "switchedOff": "Broadcasts were switched off here a moment ago, so nothing was sent.",
+      "notPermitted": "You can no longer send broadcasts here.",
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}",
+        "hours": "{hours, plural, one {# hour} other {# hours}}",
+        "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+        "now": "a moment"
+      }
+    },
+    "campaigns": {
+      "empty": "Nothing has been broadcast yet.",
+      "caption": "Broadcasts sent, newest first",
+      "broadcast": "Broadcast",
+      "audience": "Audience",
+      "status": "Status",
+      "targeted": "Targeted",
+      "notified": "Notified",
+      "inbox": "Inbox read",
+      "opened": "Opened",
+      "inboxFigure": "{read} of {delivered}",
+      "audienceName": {
+        "attendees": "Attending",
+        "going": "Going",
+        "maybe": "Maybe",
+        "waitlist": "Waitlist",
+        "members": "Members",
+        "custom": "Picked people"
+      },
+      "statusName": {
+        "queued": "Queued",
+        "sending": "Sending",
+        "sent": "Sent",
+        "failed": "Failed"
+      },
+      "figuresNote": "Targeted is the audience when it was sent; notified leaves out you and anybody who left since. Opened counts people who opened the broadcast's page."
+    },
+    "event": {
+      "title": "Broadcasts",
+      "untitledEvent": "Untitled event",
+      "sent": "Your broadcast is on its way.",
+      "compose": "New broadcast",
+      "off": "Broadcasts are not available here at the moment. Anything already sent is listed below.",
+      "history": "Sent",
+      "export": "Download the audience",
+      "exportHint": "A spreadsheet of who is in each audience and their RSVP. It carries no email addresses or phone numbers.",
+      "exportAudience": {
+        "attendees": "Attending (CSV)",
+        "going": "Going (CSV)",
+        "maybe": "Maybe (CSV)",
+        "waitlist": "Waitlist (CSV)"
+      },
+      "toEvent": "Back to the event"
+    },
+    "received": {
+      "title": "Broadcast",
+      "aboutEvent": "About {name}",
+      "aboutGroup": "From {name}",
+      "from": "{sender} · {when}",
+      "toEvent": "Open {name}",
+      "toGroup": "Open {name}",
+      "why": "You received this because you are part of this group or event."
     }
   }
 }

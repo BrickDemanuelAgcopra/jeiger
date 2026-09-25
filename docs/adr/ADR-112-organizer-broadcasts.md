@@ -168,3 +168,40 @@ builds in memory, which is an operational limit, not a product rule.
   database at the next `db:seed`.
 - No surface exists yet; TASK-088d builds the organizer's composer, the
   campaign list and the recipient's page at `/broadcasts/:id`.
+
+## Amendment — the surfaces (P88d · TASK-088d)
+
+**Where each composer lives.** An event's composer is `apps/web`'s
+`/events/:id/broadcasts`, beside the queue and the door, because an event need
+not belong to a group (PRD §12 q657) and its broadcasters are its editors and
+hosts. A group's is `apps/business`'s `/g/:groupId/broadcasts`, a nav node
+drawn on `permission.group.broadcast` (derived from the catalogue in
+`group-nav.test.ts`, never a role list). The recipient's page is `apps/web`'s
+`/broadcasts/:id` — `broadcastPath`, which the seeded deep link also writes,
+held to the route file by a unit test (the q541 rule).
+
+**One read added: `GET /broadcasts/rules`.** The configured title and body
+lengths (120 and 5,000 by default) sit far below the wire ceilings (300 and
+20,000), so a composer built from contracts would let somebody type a title the
+send refuses (P83d's trap). The read answers `open` (the flag for this caller),
+both lengths and both throttle windows, resolved for the request's region. It is
+not behind the flag — it is what says the flag is off — and names no subject,
+because none of these rules depends on one.
+
+**What each screen says, and does not draw.**
+
+- The audience picker shows the API's preview count for each rule audience. An
+  audience of **0** disables Send with a sentence instead of offering a 422.
+- A custom segment is picked from people the owner already lists: for an event,
+  the door list (Going and Maybe) and the live queue, an RSVP winning over a
+  queue entry; for a group, the member directory's active members, read up to
+  `BROADCAST_CUSTOM_MAX`. The API re-checks each at the send.
+- A 429 is worded as a wait in hours and minutes (`broadcastWait`, rounded up),
+  never a clock time, naming which limit it was. A 422's `details.fieldErrors`
+  are bound to their controls (`broadcastFieldErrorsOf`).
+- The idempotency key is minted when the organizer presses Send and replaced
+  when the audience or the copy changes (P56).
+- With the flag off the composer and the downloads are replaced by a sentence
+  and the campaign list stays. The recipient's page is never gated.
+- The CSV is a relay route in each app (the browser never holds the token),
+  which names the file from checked parts and turns a refusal into a sentence.

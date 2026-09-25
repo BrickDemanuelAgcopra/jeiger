@@ -62,6 +62,29 @@ describe('what each role is drawn, from the catalogue alone', () => {
   });
 });
 
+describe('broadcasts (P88d)', () => {
+  it('draws the section for exactly the roles that hold permission.group.broadcast', () => {
+    // Derived from the shipped catalogue, so q693's holders are never listed
+    // here: whoever the catalogue grants the key is drawn the composer.
+    const roles = [
+      'group.primary_organizer',
+      'group.co_organizer',
+      'group.assistant_organizer',
+      'group.event_organizer',
+      'group.event_host',
+      'network.admin',
+    ];
+    for (const role of roles) {
+      const holds = permissionsForGrants([{ role, scopeId: GROUP }]).includes(
+        'permission.group.broadcast',
+      );
+      expect(sectionsFor(role).includes('broadcasts'), role).toBe(holds);
+    }
+    expect(sectionsFor('group.co_organizer')).toContain('broadcasts');
+    expect(sectionsFor('group.event_host')).not.toContain('broadcasts');
+  });
+});
+
 describe('paths and copy keys', () => {
   it('builds console paths with the id encoded', () => {
     expect(groupConsolePath(GROUP)).toBe(`/g/${GROUP}`);

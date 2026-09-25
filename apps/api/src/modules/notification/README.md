@@ -152,6 +152,11 @@ catalogue entry first, then seeding the row (`db:seed`), then writing the copy t
     page would re-mint);
   - `opened_at` from `GET /me/broadcasts/:id`.
 - **The export carries no address** (PRD §12 q692).
+- **`GET /broadcasts/rules`** (P88d) is what a composer is built from: `open` (the flag for this
+  caller), the configured title and body lengths, and both throttle windows. Not behind the flag,
+  because it is the read that says the flag is off. The surfaces are `apps/web`
+  `/events/:id/broadcasts` and `/broadcasts/:id`, and `apps/business` `/g/:groupId/broadcasts`
+  (ADR-112 amendment).
 
 ## Boundary rules (CLAUDE.md, Backend)
 

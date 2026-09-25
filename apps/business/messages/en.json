@@ -436,7 +436,8 @@
       "statistics": "Statistics",
       "branding": "Branding",
       "manage": "Manage",
-      "sponsors": "Sponsors"
+      "sponsors": "Sponsors",
+      "broadcasts": "Broadcasts"
     },
     "statusExplained": {
       "pending": "A reviewer is checking this group. Only its organizers can see it until it is approved, and nobody can join yet.",
@@ -686,6 +687,75 @@
       "upload": "Add a photo",
       "edit": "Edit",
       "editing": "Editing a sponsor"
+    },
+    "broadcasts": {
+      "title": "Broadcasts",
+      "subtitle": "Tell the group's members something. It arrives as a push notification and in their inbox.",
+      "sent": "Your broadcast is on its way.",
+      "compose": "New broadcast",
+      "off": "Broadcasts are not available here at the moment. Anything already sent is listed below.",
+      "history": "Sent",
+      "export": "Download the member list",
+      "exportHint": "A spreadsheet of the active members, when they joined and their custom titles. It carries no email addresses or phone numbers.",
+      "exportMembers": "Active members (CSV)",
+      "audienceLegend": "Who hears it",
+      "everyMember": "Every member",
+      "picked": "Members I pick",
+      "people": "{n, plural, one {# person} other {# people}}",
+      "pickedCount": "{n} picked",
+      "countUnknown": "count unavailable",
+      "pickLegend": "Pick the members to tell",
+      "unnamed": "A member without a display name",
+      "directoryUnread": "The member directory could not be read, so nobody can be picked right now.",
+      "nobodyToPick": "The group has no members to pick yet.",
+      "messageTitle": "Title",
+      "lengthHint": "At most {max} characters. It is the notification's headline.",
+      "body": "Message",
+      "bodyHint": "{used} of {max} characters.",
+      "limits": "At most {subjectMax} broadcasts every {subjectHours} hours reach this group's members, whoever sends them, and you can send {senderMax} every {senderHours} hours across everything you run.",
+      "delivery": "Delivered as a push notification and in each member's inbox. Nobody's email address or phone number is shared with you.",
+      "send": "Send broadcast",
+      "sending": "Sending…",
+      "emptyAudience": "The group has no other active members yet, so there is nobody to send it to.",
+      "pickSomebody": "Pick at least one member.",
+      "checkFields": "Check the highlighted fields, then send again.",
+      "throttledSubject": "This group's members have already had {max} broadcasts in {hours} hours. You can send again in {wait}.",
+      "throttledSender": "You have already sent {max} broadcasts in {hours} hours. You can send again in {wait}.",
+      "switchedOff": "Broadcasts were switched off here a moment ago, so nothing was sent.",
+      "campaigns": {
+        "empty": "Nothing has been broadcast to this group yet.",
+        "caption": "Broadcasts sent, newest first",
+        "broadcast": "Broadcast",
+        "audience": "Audience",
+        "status": "Status",
+        "targeted": "Targeted",
+        "notified": "Notified",
+        "inbox": "Inbox read",
+        "opened": "Opened",
+        "inboxFigure": "{read} of {delivered}",
+        "audienceName": {
+          "members": "Every member",
+          "custom": "Picked members",
+          "attendees": "Attending",
+          "going": "Going",
+          "maybe": "Maybe",
+          "waitlist": "Waitlist"
+        },
+        "statusName": {
+          "queued": "Queued",
+          "sending": "Sending",
+          "sent": "Sent",
+          "failed": "Failed"
+        },
+        "figuresNote": "Targeted is the audience when it was sent; notified leaves out you and anybody who left since. Opened counts members who opened the broadcast's page."
+      },
+      "pickerPartial": "Only the first {shown} of {total} members are listed here. To reach everybody, send to every member.",
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}",
+        "hours": "{hours, plural, one {# hour} other {# hours}}",
+        "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+        "now": "a moment"
+      }
     }
   },
   "bookings": {

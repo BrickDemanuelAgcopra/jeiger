@@ -27,6 +27,7 @@
 
 import { z } from 'zod';
 
+import type { FieldError } from './errors.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /* ------------------------------------------------------------ vocabulary */
@@ -264,3 +265,109 @@ export function broadcastPath(broadcastId: string): string {
  * the web route and the phone's deep link are one string.
  */
 export const BROADCAST_DEEP_LINK_TEMPLATE = '/broadcasts/{{broadcastId}}';
+
+/* ------------------------------------------------------- the composers */
+
+/**
+ * `GET /broadcasts/rules` — what a composer may offer, read from the owner
+ * (P88d · TASK-088d; the `/forum/rules` and `/qa/rules` arrangement).
+ *
+ * A form built from {@link BROADCAST_TITLE_HARD_MAX} would let an organizer
+ * type 300 characters into a title the configured rule caps at 120 and learn
+ * so from a 422 (P83d's trap). `open` is the `organizer_broadcasts` flag **for
+ * this caller**, so a composer that is off says so rather than drawing a form
+ * the send would refuse — the flag and the send can disagree for the length of
+ * the flags cache, and the send is the one that decides. The two limits are
+ * here so the screen can say "three a day" before anybody meets the 429.
+ */
+export const BroadcastRulesSchema = z.strictObject({
+  open: z.boolean(),
+  titleMaxLength: z.int().min(1).max(BROADCAST_TITLE_HARD_MAX),
+  bodyMaxLength: z.int().min(1).max(BROADCAST_BODY_HARD_MAX),
+  subjectLimit: BroadcastWindowLimitSchema,
+  senderLimit: BroadcastWindowLimitSchema,
+});
+export type BroadcastRules = z.infer<typeof BroadcastRulesSchema>;
+
+/**
+ * The 429's `details`, as the API writes them:
+ * `{ reason: 'throttled', scope, resetsAt, max, windowHours }`.
+ *
+ * Not `.strict()`: the envelope's `details` also carries `reason` and may
+ * gain a field, and a refusal a surface could not read would be worded as
+ * "something went wrong" — the one sentence a throttle must never produce.
+ */
+export const BroadcastThrottleDetailsSchema = z.object({
+  reason: z.literal('throttled'),
+  scope: z.enum(['subject', 'sender']),
+  resetsAt: IsoDateTimeSchema,
+  max: z.int().min(1),
+  windowHours: z.int().min(1),
+});
+export type BroadcastThrottleDetails = z.infer<typeof BroadcastThrottleDetailsSchema>;
+
+/** A 429's details, or `undefined` when they are not a broadcast throttle. */
+export function broadcastThrottleOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): BroadcastThrottleDetails | undefined {
+  const parsed = BroadcastThrottleDetailsSchema.safeParse(details);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * The 422's field errors, as the platform's {@link FieldError} (`path`, so a
+ * form binds them exactly as it binds a class-validator refusal).
+ *
+ * They ride in the envelope's **`details.fieldErrors`** keyed `field`, not its
+ * top-level `fieldErrors` (which the exception filter fills only from
+ * class-validator and zod): the convention P88a and P88b both follow. A
+ * surface that read the top-level list would render every "title too long" as
+ * a bare "could not be sent as written". The paths are `title`, `body` and
+ * `audience.userIds`.
+ */
+export function broadcastFieldErrorsOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): readonly FieldError[] {
+  const list = details?.['fieldErrors'];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { field, code, message } = entry as Record<string, unknown>;
+    return typeof field === 'string' && typeof message === 'string'
+      ? [{ path: field, code: typeof code === 'string' ? code : 'invalid', message }]
+      : [];
+  });
+}
+
+/**
+ * How long until a throttled sender may send again, as whole hours and
+ * minutes, **rounded up** — "in 0 minutes" while a second remains would be a
+ * promise the next press breaks.
+ *
+ * A duration rather than a clock time, for the reason P60 gives notification
+ * copy: a server-rendered time is in the server's zone, not the reader's.
+ * Never negative; an instant already past is `{ hours: 0, minutes: 0 }`.
+ */
+export function broadcastWait(
+  resetsAt: Date,
+  now: Date,
+): { readonly hours: number; readonly minutes: number } {
+  const totalMinutes = Math.max(0, Math.ceil((resetsAt.getTime() - now.getTime()) / 60_000));
+  return { hours: Math.floor(totalMinutes / 60), minutes: totalMinutes % 60 };
+}
+
+/**
+ * Which units a wait is worded in: "3 hours 20 minutes", "24 hours",
+ * "45 minutes" — never "24 hours 0 minutes" — or `now` for an instant already
+ * past (a browser clock ahead of the server's). One rule, so the web and the
+ * dashboard composers cannot word the same wait two ways.
+ */
+export type BroadcastWaitUnits = 'hoursAndMinutes' | 'hours' | 'minutes' | 'now';
+
+export function broadcastWaitUnits(wait: {
+  readonly hours: number;
+  readonly minutes: number;
+}): BroadcastWaitUnits {
+  if (wait.hours > 0) return wait.minutes > 0 ? 'hoursAndMinutes' : 'hours';
+  return wait.minutes > 0 ? 'minutes' : 'now';
+}

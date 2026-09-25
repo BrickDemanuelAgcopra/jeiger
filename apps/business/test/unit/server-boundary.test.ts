@@ -183,6 +183,8 @@ describe("'use server' modules", () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
         'actions/billing.actions.ts',
+        // P88d's: `authoriseGroup` at `permission.group.broadcast`.
+        'actions/broadcast.actions.ts',
         'actions/business-page.actions.ts',
         'actions/gift.actions.ts',
         'actions/group-branding.actions.ts',

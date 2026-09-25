@@ -1312,3 +1312,45 @@ export async function cleanUpGuestSurveys(businessId: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------ P88d · organizer broadcasts */
+
+/** A group's broadcasts as stored, with how many recipients each fan-out wrote. */
+export async function broadcastRowsFor(
+  subjectId: string,
+): Promise<
+  readonly { readonly id: string; readonly audience: string; readonly recipients: number }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; audience: string; recipients: string }>(
+      `SELECT b.id, b.audience_kind AS audience,
+              (SELECT count(*) FROM organizer_broadcast_recipients r WHERE r.broadcast_id = b.id)
+                AS recipients
+         FROM organizer_broadcasts b
+        WHERE b.subject_id = $1
+        ORDER BY b.created_at`,
+      [subjectId],
+    );
+    return found.rows.map((row) => ({
+      id: row.id,
+      audience: row.audience,
+      recipients: Number(row.recipients),
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's broadcasts; the recipients cascade. */
+export async function cleanUpBroadcasts(subjectIds: readonly string[]): Promise<void> {
+  if (subjectIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM organizer_broadcasts WHERE subject_id = ANY($1::uuid[])`, [
+      [...subjectIds],
+    ]);
+  } finally {
+    await client.end();
+  }
+}

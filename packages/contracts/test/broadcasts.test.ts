@@ -20,7 +20,12 @@ import {
   BroadcastAudienceSchema,
   broadcastAudienceAllowed,
   broadcastPath,
+  broadcastFieldErrorsOf,
+  BroadcastRulesSchema,
   broadcastThrottleDecision,
+  broadcastThrottleOf,
+  broadcastWait,
+  broadcastWaitUnits,
   BroadcastWindowLimitSchema,
   csvCell,
   DEFAULT_BROADCAST_SENDER_LIMIT,
@@ -203,5 +208,91 @@ describe('CSV', () => {
 
   it('writes a header and CRLF rows (RFC 4180)', () => {
     expect(toCsv(['a', 'b'], [[1, null]])).toBe('"a","b"\r\n"1",""\r\n');
+  });
+});
+
+describe('what the composers read (P88d)', () => {
+  it('rounds a wait up to the minute and never below zero', () => {
+    const now = new Date('2026-09-25T10:00:00.000Z');
+    expect(broadcastWait(new Date(now.getTime() + 1_000), now)).toEqual({ hours: 0, minutes: 1 });
+    expect(broadcastWait(new Date(now.getTime() + 3 * HOUR + 60_000), now)).toEqual({
+      hours: 3,
+      minutes: 1,
+    });
+    expect(broadcastWait(new Date(now.getTime() - HOUR), now)).toEqual({ hours: 0, minutes: 0 });
+  });
+
+  it('says a wait that is never shorter than the real one, and at most a minute longer', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -10 * HOUR, max: 30 * 24 * HOUR }), (delta) => {
+        const now = new Date('2026-09-25T10:00:00.000Z');
+        const { hours, minutes } = broadcastWait(new Date(now.getTime() + delta), now);
+        const saidMs = (hours * 60 + minutes) * 60_000;
+        expect(minutes).toBeLessThan(60);
+        expect(saidMs).toBeGreaterThanOrEqual(Math.max(0, delta));
+        expect(saidMs - Math.max(0, delta)).toBeLessThan(60_000);
+      }),
+    );
+  });
+
+  it('reads the 429 the API sends, keeping reason beside the facts', () => {
+    const details = {
+      message: 'x',
+      reason: 'throttled',
+      scope: 'subject',
+      resetsAt: '2026-09-26T10:00:00.000Z',
+      max: 3,
+      windowHours: 24,
+    };
+    expect(broadcastThrottleOf(details)).toEqual({
+      reason: 'throttled',
+      scope: 'subject',
+      resetsAt: '2026-09-26T10:00:00.000Z',
+      max: 3,
+      windowHours: 24,
+    });
+    expect(broadcastThrottleOf({ reason: 'quota', resetsAt: details.resetsAt })).toBeUndefined();
+    expect(broadcastThrottleOf(undefined)).toBeUndefined();
+  });
+
+  it("maps details.fieldErrors' `field` to the platform's `path`, dropping what it cannot read", () => {
+    expect(
+      broadcastFieldErrorsOf({
+        fieldErrors: [
+          { field: 'title', code: 'too_long', message: 'A title is at most 120 characters.' },
+          { field: 'audience.userIds', message: 'One of the people picked is no longer here.' },
+          { code: 'x' },
+          'nonsense',
+        ],
+      }),
+    ).toEqual([
+      { path: 'title', code: 'too_long', message: 'A title is at most 120 characters.' },
+      {
+        path: 'audience.userIds',
+        code: 'invalid',
+        message: 'One of the people picked is no longer here.',
+      },
+    ]);
+    expect(broadcastFieldErrorsOf({ reason: 'invalid' })).toEqual([]);
+    expect(broadcastFieldErrorsOf(undefined)).toEqual([]);
+  });
+
+  it('words each unit only when it is not zero', () => {
+    expect(broadcastWaitUnits({ hours: 3, minutes: 20 })).toBe('hoursAndMinutes');
+    expect(broadcastWaitUnits({ hours: 24, minutes: 0 })).toBe('hours');
+    expect(broadcastWaitUnits({ hours: 0, minutes: 45 })).toBe('minutes');
+    expect(broadcastWaitUnits({ hours: 0, minutes: 0 })).toBe('now');
+  });
+
+  it('holds the rules read to its strict shape', () => {
+    const rules = {
+      open: true,
+      titleMaxLength: 120,
+      bodyMaxLength: 5_000,
+      subjectLimit: DEFAULT_BROADCAST_SUBJECT_LIMIT,
+      senderLimit: DEFAULT_BROADCAST_SENDER_LIMIT,
+    };
+    expect(BroadcastRulesSchema.parse(rules)).toEqual(rules);
+    expect(BroadcastRulesSchema.safeParse({ ...rules, extra: 1 }).success).toBe(false);
   });
 });

@@ -8,7 +8,7 @@
  * begin something) and the owner's own rule for the subject
  * (`permission.group.broadcast` at a group, an editor or host at an event).
  *
- * The literal routes (`audience`, `audience/export`) are declared before
+ * The literal routes (`rules`, `audience`, `audience/export`) are declared before
  * `:id`, and `broadcasts.controller.test.ts` asserts the order (P54's rule):
  * `audience` is not a uuid, so `:id` would refuse it with a 400 rather than
  * fall through.
@@ -44,6 +44,7 @@ import {
   BroadcastAudienceSchema,
   type BroadcastAudiencePreview,
   type BroadcastList,
+  type BroadcastRules,
   type BroadcastView,
   type ReceivedBroadcast,
 } from '@jeiger/contracts';
@@ -62,6 +63,7 @@ import {
   BroadcastIdParamDto,
   BroadcastListResponse,
   BroadcastResponse,
+  BroadcastRulesResponse,
   BroadcastSubjectQueryDto,
   ReceivedBroadcastResponse,
   SendBroadcastDto,
@@ -94,6 +96,22 @@ export function audienceOf(dto: BroadcastAudienceDto): Record<string, unknown> {
 @Controller({ path: 'broadcasts', version: '1' })
 export class BroadcastsController {
   constructor(private readonly broadcasts: BroadcastService) {}
+
+  @Get('rules')
+  @ApiOperation({
+    summary: 'What a broadcast composer may offer here (NOT-1).',
+    description:
+      'Whether broadcasts are on for this caller (`open`), the configured title and body ' +
+      'lengths and the two sliding-window limits, resolved for the request’s region. Not ' +
+      'behind the flag: it is the read that says the flag is off.',
+  })
+  @ApiOkResponse({ type: BroadcastRulesResponse })
+  async rules(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+  ): Promise<BroadcastRules> {
+    return this.broadcasts.rules(actorOf(principal, request));
+  }
 
   @Get('audience')
   @ApiOperation({

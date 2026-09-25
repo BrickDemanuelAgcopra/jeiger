@@ -1510,6 +1510,20 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   employee. Refuse the fields in the console's DTOs (`OmitType`, so the pipe 400s) **and** in the
   service for every route, because the kind decides and not the door. And **live-walk the console**:
   Nest answers a `@Post` transition 201, so a route documenting 200 needs `@HttpCode(OK)`.
+- **A composer over a throttled, service-flagged send, and two things only two browsers found (`apps/web`
+  and `apps/business` broadcasts, TASK-088d).** A composer is built from **a rules read on the owner**
+  (`GET /broadcasts/rules`: the flag as `open`, the configured lengths, both windows), never from the
+  contracts' wire ceilings — 120 characters configured under a 300 ceiling is P83d's trap waiting. A
+  module's structured refusal rides in the envelope's **`details`**, not its top-level `fieldErrors`,
+  so the reader that maps `details.fieldErrors` (`field` → `path`) and the 429's `resetsAt` lives in
+  contracts beside the throttle (`broadcastFieldErrorsOf`, `broadcastThrottleOf`), and a wait is
+  **worded by units that are not zero** (`broadcastWaitUnits`: "24 hours", never "24 hours 0
+  minutes"). An audience of **0** disables Send with a sentence instead of offering a 422. The
+  idempotency key belongs to the **message**: reused on a retry of the same words, replaced when the
+  audience or the copy changes. Two facts a browser run found: under `cacheComponents` a page's
+  `notFound()` **arrives after a streamed 200**, so a spec asserts the "Page not found" heading, never
+  the status; and **WebKit can leave a controlled input empty after `fill()`**, so a spec that sends
+  what it typed fills through `expect(...).toPass()` and reads the value back first.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

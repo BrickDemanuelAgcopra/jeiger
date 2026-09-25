@@ -50,6 +50,12 @@ export interface ActionFailure {
    * may be reworded at any time.
    */
   readonly code?: string;
+  /**
+   * Scalar facts a refusal carries that a form renders — a throttle's
+   * `resetsAt` and which limit it was (P88d; the web app's P72 field). Strings
+   * only: anything richer belongs in `fieldErrors`.
+   */
+  readonly details?: Readonly<Record<string, string>>;
 }
 
 export type ActionResult<T> = ActionSuccess<T> | ActionFailure;
@@ -60,13 +66,18 @@ export function success<T>(data: T): ActionSuccess<T> {
 
 export function failure(
   message: string,
-  options: { readonly fieldErrors?: readonly FieldError[]; readonly code?: string } = {},
+  options: {
+    readonly fieldErrors?: readonly FieldError[];
+    readonly code?: string;
+    readonly details?: Readonly<Record<string, string>>;
+  } = {},
 ): ActionFailure {
   return {
     ok: false,
     message,
     fieldErrors: options.fieldErrors ?? [],
     ...(options.code === undefined ? {} : { code: options.code }),
+    ...(options.details === undefined ? {} : { details: options.details }),
   };
 }
 

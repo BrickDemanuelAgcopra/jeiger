@@ -2048,3 +2048,63 @@ export async function attendanceOf(
     await client.end();
   }
 }
+
+/* ------------------------------------------------ P88d · organizer broadcasts */
+
+/**
+ * What the API stored for a subject's broadcasts (P88d · `NOT-1`): the row and
+ * how many recipients the fan-out wrote. Read from the tables rather than off
+ * the screen, because the campaign list is the thing under test (P83d).
+ */
+export async function broadcastRowsFor(subjectId: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly audience: string;
+    readonly status: string;
+    readonly recipients: number;
+    readonly opened: number;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      audience: string;
+      status: string;
+      recipients: string;
+      opened: string;
+    }>(
+      `SELECT b.id, b.audience_kind AS audience, b.status,
+              (SELECT count(*) FROM organizer_broadcast_recipients r WHERE r.broadcast_id = b.id)
+                AS recipients,
+              (SELECT count(*) FROM organizer_broadcast_recipients r
+                WHERE r.broadcast_id = b.id AND r.opened_at IS NOT NULL) AS opened
+         FROM organizer_broadcasts b
+        WHERE b.subject_id = $1
+        ORDER BY b.created_at`,
+      [subjectId],
+    );
+    return found.rows.map((row) => ({
+      id: row.id,
+      audience: row.audience,
+      status: row.status,
+      recipients: Number(row.recipients),
+      opened: Number(row.opened),
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's broadcasts; the recipients cascade. There is no FK to the subject. */
+export async function cleanUpBroadcasts(subjectIds: readonly string[]): Promise<void> {
+  if (subjectIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM organizer_broadcasts WHERE subject_id = ANY($1::uuid[])`, [
+      [...subjectIds],
+    ]);
+  } finally {
+    await client.end();
+  }
+}

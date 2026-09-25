@@ -46,6 +46,16 @@ export const GROUP_NAV: readonly GroupNavNode[] = [
     messageKey: 'groups.nav.discussions',
     anyOf: ['permission.discussion.moderate'],
   },
+  /*
+   * P88d · `NOT-1`, feature map §32. `permission.group.broadcast`, because that
+   * is what `GroupBroadcastAudience.mayBroadcast` asks at this group — never a
+   * role list (q693 names the holders; the test derives them).
+   */
+  {
+    segment: 'broadcasts',
+    messageKey: 'groups.nav.broadcasts',
+    anyOf: ['permission.group.broadcast'],
+  },
   {
     segment: 'statistics',
     messageKey: 'groups.nav.statistics',

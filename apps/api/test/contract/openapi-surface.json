@@ -5799,6 +5799,20 @@
       }
     }
   },
+  "/api/v1/broadcasts/rules": {
+    "get": {
+      "operationId": "BroadcastsController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BroadcastRulesResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}": {
     "get": {
       "operationId": "BusinessListingController_get_v1",
