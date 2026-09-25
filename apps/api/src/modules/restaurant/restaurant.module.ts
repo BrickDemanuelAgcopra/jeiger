@@ -99,6 +99,7 @@ import { VenueBookingsController } from './venue-bookings.controller.js';
 import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
 import { VENUE_BOOKING_FACTS } from './venue-booking-facts.port.js';
 import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
+import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.source.js';
 
 @Global()
 @Module({
@@ -125,6 +126,8 @@ import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
     AdminRestaurantController,
   ],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    RestaurantAnalyticsSource,
     // P81 · `RST-1`: reservations, the remote waitlist, kiosk basics.
     RestaurantStore,
     RestaurantCapabilities,

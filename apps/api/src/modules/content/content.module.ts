@@ -175,6 +175,7 @@ import { FfmpegAudioTranscoder, FfprobeAudioProbe } from './media/transcode/audi
 import { FfprobeVideoProbe } from './media/transcode/video.probe.js';
 import { FfmpegVideoTranscoder } from './media/transcode/video.transcoder.js';
 import { MediaStagingSeedContributor } from './media/staging-seed.contributor.js';
+import { ContentAnalyticsSource } from './analytics/content-analytics.source.js';
 
 /** The classes only `api-worker` instantiates. */
 const PROCESSORS: Provider[] = [MediaProcessor];
@@ -259,6 +260,8 @@ export class ContentModule {
         AdminQaController,
       ],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        ContentAnalyticsSource,
         MediaStore,
         MediaOwnerRegistry,
         MediaPublicationService,

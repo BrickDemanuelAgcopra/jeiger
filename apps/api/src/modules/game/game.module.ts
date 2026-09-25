@@ -63,6 +63,7 @@ import { RpsBanterService } from './banter/rps-banter.service.js';
 import { RpsResultListener } from './standings/rps-result.listener.js';
 import { RpsStandingsService } from './standings/rps-standings.service.js';
 import { RpsStandingsStore } from './standings/rps-standings.store.js';
+import { GameAnalyticsSource } from './analytics/game-analytics.source.js';
 
 export interface GameModuleOptions {
   /** Whether this process drains `game-forfeit`. `true` only in `api-worker`. */
@@ -95,6 +96,8 @@ export class GameModule {
       ],
       controllers: [GamesController, GameInternalController, AdminGamesController],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        GameAnalyticsSource,
         RpsGameStore,
         RpsGameLogService,
         GameEvents,

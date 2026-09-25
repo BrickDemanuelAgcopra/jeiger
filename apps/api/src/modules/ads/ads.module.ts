@@ -63,6 +63,7 @@ import { SponsoredSubjects } from './serving/sponsored-subjects.service.js';
 import { MeAdsController } from './me-ads.controller.js';
 import { ViewerKeysService } from './serving/viewer-keys.service.js';
 import { AdStatsService } from './stats/ad-stats.service.js';
+import { AdsAnalyticsSource } from './analytics/ads-analytics.source.js';
 
 export interface AdsModuleOptions {
   /** `true` in `api-worker`: drain the `ads` queue and schedule its jobs. */
@@ -81,6 +82,8 @@ export class AdsModule {
       ],
       controllers: [AdsController, MeAdsController, BusinessAdsController, AdminAdsController],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        AdsAnalyticsSource,
         AdsStore,
         AdsAnnouncer,
         AdSubjectsService,

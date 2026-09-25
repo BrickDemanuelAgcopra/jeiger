@@ -129,6 +129,7 @@ import {
 import { VerificationDataRightsContributor } from './verification/verification-data-rights.contributor.js';
 import { VerificationMediaOwnerContributor } from './verification/verification-media-owner.contributor.js';
 import { VeriffWebhookController } from './verification/veriff-webhook.controller.js';
+import { TrustAnalyticsSource } from './analytics/trust-analytics.source.js';
 
 @Global()
 @Module({
@@ -158,6 +159,8 @@ import { VeriffWebhookController } from './verification/veriff-webhook.controlle
     AdminDetectionsController,
   ],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    TrustAnalyticsSource,
     // Stores.
     CaseStore,
     ReportStore,

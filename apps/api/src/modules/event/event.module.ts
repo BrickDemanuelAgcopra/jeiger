@@ -164,6 +164,7 @@ import { EventAffinityContributor } from './search/event-affinity.contributor.js
 import { EventSearchContributor } from './search/event-search.contributor.js';
 import { DateEventMatchRegistry } from './participants/date-event-match.registry.js';
 import { EventGroupSignalContributor } from './signals/event-group-signal.contributor.js';
+import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
 
 @Global()
 @Module({
@@ -223,6 +224,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     AdminOfficialEventsController,
   ],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    EventAnalyticsSource,
     EventDraftStore,
     EventDraftService,
     EventStore,

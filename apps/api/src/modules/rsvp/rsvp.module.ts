@@ -97,6 +97,7 @@ import { TicketTimers } from './tickets/ticket-timers.service.js';
 import { TicketViewsService } from './tickets/ticket-views.service.js';
 import { TicketStore } from './tickets/ticket.store.js';
 import { TICKET_ENTITIES } from './tickets/ticket.entity.js';
+import { RsvpAnalyticsSource } from './analytics/rsvp-analytics.source.js';
 
 /** The `rsvp` queue's one schedule, registered the `EventJobsScheduler` way. */
 export const ATTENDANCE_RETENTION_SCHEDULER_ID = 'rsvp-attendance-retention:v1';
@@ -186,6 +187,8 @@ export class RsvpModule {
         AdminTicketsController,
       ],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        RsvpAnalyticsSource,
         RsvpStore,
         RsvpEvents,
         RsvpNotifier,

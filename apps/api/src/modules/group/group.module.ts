@@ -145,6 +145,7 @@ import { GroupOrganizerSignalContributor } from './insights/group-organizer-sign
 import { GroupStatisticsService } from './insights/group-statistics.service.js';
 import { OrganizerReputationService } from './insights/organizer-reputation.service.js';
 import { GroupSignalRegistry } from './signals/group-signal.registry.js';
+import { GroupAnalyticsSource } from './analytics/group-analytics.source.js';
 
 @Global()
 @Module({
@@ -197,6 +198,8 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
     AdminOrganizerReputationController,
   ],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    GroupAnalyticsSource,
     GroupStore,
     // P82 · `PAGE-1`.
     GroupBrandingService,

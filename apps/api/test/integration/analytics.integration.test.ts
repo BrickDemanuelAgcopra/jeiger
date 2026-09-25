@@ -1,0 +1,383 @@
+/* oxlint-disable no-await-in-loop -- migrations run in order, and fixture events are written one at a time so their order is the order asserted. */
+/**
+ * Analytics against PostgreSQL and Cassandra (P89 · `ANA-1`, `HOME-6`, `CS-9`,
+ * `MON-5`) — the acceptance line: rollups tested with fixtures, a query per
+ * read model, and the TTL verified.
+ *
+ * **Every migration, not a hand-listed subset.** The nightly pass reads
+ * fifteen modules' tables, so this suite applies every file in
+ * `src/migrations` in timestamp order; a suite that named the ones it needed
+ * today would drift the first time any of those modules added a column (the
+ * P57 and P86c lesson). Running every source's SQL against that schema is what
+ * proves no source names a column that does not exist — the unit tests can
+ * only prove the mapping.
+ *
+ * The Cassandra half uses the real `analytics` keyspace migrations and the
+ * real `AnalyticsEventsService`, so the TTL checked is the one a row is
+ * actually written with.
+ */
+
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { Client as CassandraClient } from 'cassandra-driver';
+import { DataSource, type MigrationInterface } from 'typeorm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  ADMIN_ANALYTICS_DASHBOARDS,
+  AnalyticsDashboardResponseSchema,
+  COMMERCE_SURFACES,
+  type AnalyticsDashboardResponse,
+} from '@jeiger/contracts';
+
+import type { CassandraService } from '../../src/infra/cassandra/cassandra.service.js';
+import { CqlMigrationRunner } from '../../src/infra/cassandra/cql-migration.runner.js';
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
+import { AdsAnalyticsSource } from '../../src/modules/ads/analytics/ads-analytics.source.js';
+import { AiAnalyticsSource } from '../../src/modules/ai/analytics/ai-analytics.source.js';
+import type { ActiveUsersService } from '../../src/modules/analytics/active-users.service.js';
+import { AnalyticsEventsService } from '../../src/modules/analytics/analytics-events.service.js';
+import { AnalyticsFactStore } from '../../src/modules/analytics/facts/analytics-fact.store.js';
+import { AnalyticsReadService } from '../../src/modules/analytics/read/analytics-read.service.js';
+import {
+  CONTRIBUTOR_SOURCES,
+  NightlyRollupService,
+} from '../../src/modules/analytics/rollup/nightly-rollup.service.js';
+import { StreamRollupService } from '../../src/modules/analytics/rollup/stream-rollup.service.js';
+import { AnalyticsSourceRegistry } from '../../src/modules/analytics/sources/analytics-source.registry.js';
+import { BusinessAnalyticsSource } from '../../src/modules/business/analytics/business-analytics.source.js';
+import { CommerceAnalyticsSource } from '../../src/modules/commerce/analytics/commerce-analytics.source.js';
+import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
+import { ContentAnalyticsSource } from '../../src/modules/content/analytics/content-analytics.source.js';
+import { DatingAnalyticsSource } from '../../src/modules/dating/analytics/dating-analytics.source.js';
+import { EventAnalyticsSource } from '../../src/modules/event/analytics/event-analytics.source.js';
+import { GameAnalyticsSource } from '../../src/modules/game/analytics/game-analytics.source.js';
+import { GroupAnalyticsSource } from '../../src/modules/group/analytics/group-analytics.source.js';
+import { IdentityAnalyticsSource } from '../../src/modules/identity/analytics/identity-analytics.source.js';
+import { RestaurantAnalyticsSource } from '../../src/modules/restaurant/analytics/restaurant-analytics.source.js';
+import { RsvpAnalyticsSource } from '../../src/modules/rsvp/analytics/rsvp-analytics.source.js';
+import { ServicesAnalyticsSource } from '../../src/modules/services/analytics/services-analytics.source.js';
+import { SocialAnalyticsSource } from '../../src/modules/social/analytics/social-analytics.source.js';
+import { TrustAnalyticsSource } from '../../src/modules/trust/analytics/trust-analytics.source.js';
+import { FakeConfigStore } from '../modules/entitlement/support/fakes.js';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 5,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+const MIGRATIONS_DIR = join(import.meta.dirname, '../../src/migrations');
+const BIZ = '0b1b1b1b-0000-4000-8000-000000000001';
+const DAY = '2026-09-10';
+const DAY_START = new Date(`${DAY}T00:00:00.000Z`);
+const NOW = new Date('2026-09-12T02:30:00.000Z');
+const RANGE = { from: DAY, to: DAY };
+
+/** Every migration class in `src/migrations`, in the order TypeORM would run them. */
+async function allMigrations(): Promise<MigrationInterface[]> {
+  const files = readdirSync(MIGRATIONS_DIR)
+    .filter((name) => /^\d+-.+\.ts$/u.test(name))
+    .toSorted();
+  const migrations: MigrationInterface[] = [];
+  for (const file of files) {
+    const module = (await import(pathToFileURL(join(MIGRATIONS_DIR, file)).href)) as Record<
+      string,
+      unknown
+    >;
+    for (const exported of Object.values(module)) {
+      if (typeof exported === 'function' && /\d{13}$/u.test(exported.name)) {
+        migrations.push(new (exported as new () => MigrationInterface)());
+      }
+    }
+  }
+  return migrations;
+}
+
+const metric = (view: AnalyticsDashboardResponse, key: string, currency: string | null = null) =>
+  view.metrics.find((entry) => entry.metric === key && entry.currency === currency)?.total;
+
+describe('analytics against PostgreSQL and Cassandra', () => {
+  let dataSource: DataSource;
+  let cassandra: CassandraClient;
+  let events: AnalyticsEventsService;
+  let store: AnalyticsFactStore;
+  let nightly: NightlyRollupService;
+  let read: AnalyticsReadService;
+  const registry = new AnalyticsSourceRegistry();
+  const config = new FakeConfigStore();
+  const keyspace = process.env['CASSANDRA_KEYSPACE_ANALYTICS'] ?? '';
+
+  const cassandraService = () =>
+    ({
+      for: () => ({
+        execute: (cql: string, params: readonly unknown[] = [], options: object = {}) =>
+          cassandra.execute(cql, [...params], { ...options, prepare: true }),
+      }),
+    }) as unknown as CassandraService;
+
+  beforeAll(async () => {
+    dataSource = new DataSource(dataSourceOptionsFrom(env));
+    await dataSource.initialize();
+    await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    await dataSource.query('CREATE EXTENSION IF NOT EXISTS postgis');
+    const runner = dataSource.createQueryRunner();
+    try {
+      for (const migration of await allMigrations()) await migration.up(runner);
+    } finally {
+      await runner.release();
+    }
+
+    cassandra = new CassandraClient({
+      contactPoints: [process.env['CASSANDRA_CONTACT_POINTS'] ?? ''],
+      localDataCenter: process.env['CASSANDRA_LOCAL_DATACENTER'] ?? '',
+      keyspace,
+      protocolOptions: { port: Number(process.env['CASSANDRA_PORT'] ?? '9042') },
+      credentials: {
+        username: process.env['CASSANDRA_USERNAME'] ?? '',
+        password: process.env['CASSANDRA_PASSWORD'] ?? '',
+      },
+    });
+    await cassandra.connect();
+    await new CqlMigrationRunner(cassandra).run(keyspace, cqlMigrationsFor('analytics'));
+
+    const configStore = config as unknown as ConfigStore;
+    events = new AnalyticsEventsService(cassandraService(), configStore);
+    store = new AnalyticsFactStore(dataSource);
+    const pricing = { priceFor: async () => null };
+    for (const source of [
+      new IdentityAnalyticsSource(registry, dataSource),
+      new BusinessAnalyticsSource(registry, dataSource),
+      new AdsAnalyticsSource(registry, dataSource),
+      new ServicesAnalyticsSource(registry, dataSource),
+      new RestaurantAnalyticsSource(registry, dataSource),
+      new SocialAnalyticsSource(registry, dataSource),
+      new GroupAnalyticsSource(registry, dataSource),
+      new EventAnalyticsSource(registry, dataSource),
+      new RsvpAnalyticsSource(registry, dataSource),
+      new ContentAnalyticsSource(registry, dataSource),
+      new CommerceAnalyticsSource(registry, dataSource, pricing as never),
+      new GameAnalyticsSource(registry, dataSource),
+      new TrustAnalyticsSource(registry, dataSource),
+      new AiAnalyticsSource(registry, dataSource),
+      new DatingAnalyticsSource(registry, dataSource),
+    ]) {
+      source.onModuleInit();
+    }
+    const activeUsers = { countsFor: async () => ({ dau: 4, wau: 9, mau: 20 }) };
+    nightly = new NightlyRollupService(
+      store,
+      new StreamRollupService(cassandraService(), store),
+      activeUsers as unknown as ActiveUsersService,
+      registry,
+      configStore,
+    );
+    read = new AnalyticsReadService(store, configStore);
+  }, 300_000);
+
+  afterAll(async () => {
+    await cassandra?.shutdown();
+    await dataSource?.destroy();
+  });
+
+  it('expires every raw event after analytics.event_ttl_days', async () => {
+    config.overrides.set('analytics.event_ttl_days', 2);
+    const ttlService = new AnalyticsEventsService(
+      cassandraService(),
+      config as unknown as ConfigStore,
+    );
+    await ttlService.record({
+      type: 'business.website_click',
+      entityType: 'business',
+      entityId: BIZ,
+      at: new Date('2026-09-01T07:15:00.000Z'),
+    });
+    const rows = await cassandra.execute(
+      `SELECT TTL(entity_type) AS ttl, user_id FROM analytics_events
+        WHERE day = ? AND hour = ? AND event_type = ?`,
+      ['2026-09-01', 7, 'business.website_click'],
+      { prepare: true },
+    );
+    const ttl = Number(rows.rows[0]?.['ttl']);
+    expect(ttl).toBeGreaterThan(2 * 86_400 - 120);
+    expect(ttl).toBeLessThanOrEqual(2 * 86_400);
+    // And nobody is on it.
+    expect(rows.rows[0]?.['user_id']).toBeNull();
+    config.overrides.delete('analytics.event_ttl_days');
+  });
+
+  it('runs every source’s SQL against the real schema', async () => {
+    expect(registry.names()).toEqual([...CONTRIBUTOR_SOURCES].toSorted());
+    for (const name of CONTRIBUTOR_SOURCES) {
+      await expect(
+        registry.get(name)!.factsFor(DAY_START, new Date(DAY_START.getTime() + 86_400_000)),
+        name,
+      ).resolves.toBeDefined();
+    }
+  });
+
+  it('rolls the event stream and the owners’ rows into one day, twice to the same figures', async () => {
+    const at = (hour: number, minute = 0) =>
+      new Date(
+        `${DAY}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`,
+      );
+    for (const [hour, source] of [
+      [9, 'search'],
+      [9, 'search'],
+      [9, 'feed'],
+      [18, 'map'],
+    ] as const) {
+      await events.record({
+        type: 'business.page_view',
+        entityType: 'business',
+        entityId: BIZ,
+        region: 'GB',
+        properties: { source },
+        at: at(hour, 10),
+      });
+    }
+    await events.record({
+      type: 'event_funnel.sent',
+      entityType: 'event',
+      entityId: BIZ,
+      properties: { eventType: 'date' },
+      at: at(12),
+    });
+
+    await dataSource.query(
+      `INSERT INTO ai_usage_daily (day, prompt_key, model, calls, errors, cost_micros, currency)
+       VALUES ($1, 'lead.summary', 'm', 7, 1, 4200, 'USD')`,
+      [DAY],
+    );
+    await dataSource.query(
+      `INSERT INTO transactions (type, amount, fee_amount, currency, stream, surface, region, provider, status, created_at)
+       VALUES ('ticket', 10000, 500, 'GBP', 'ticket_fee', $1, 'GB', 'internal', 'succeeded', $2),
+              ('ticket', 99999, 999, 'GBP', 'ticket_fee', $1, 'GB', 'internal', 'failed', $2)`,
+      [COMMERCE_SURFACES[0], at(11)],
+    );
+    await dataSource.query(
+      `INSERT INTO cases (entity_type, entity_id, queue, status, created_at, resolved_at)
+       VALUES ('business', $1, 'business', 'actioned', $2, $2),
+              ('business', $1, 'content', 'open', $2, NULL)`,
+      [BIZ, at(8)],
+    );
+
+    const first = await nightly.runDay(DAY_START, NOW);
+    expect(first.failed).toEqual([]);
+    const facts = await dataSource.query<{ n: string }[]>(
+      `SELECT count(*) AS n FROM analytics_facts`,
+    );
+    await nightly.runDay(DAY_START, NOW);
+    const again = await dataSource.query<{ n: string }[]>(
+      `SELECT count(*) AS n FROM analytics_facts`,
+    );
+    expect(again[0]?.n).toBe(facts[0]?.n);
+
+    // The business's own dashboard.
+    const business = AnalyticsDashboardResponseSchema.parse(
+      await read.dashboard('business', BIZ, RANGE, NOW),
+    );
+    expect(metric(business, 'business.page_view')).toBe(4);
+    expect(metric(business, 'restaurant.reservations')).toBe(0);
+    expect(
+      business.breakdowns.find((entry) => entry.metric === 'business.page_view')?.rows,
+    ).toEqual([
+      { value: 'search', total: 2 },
+      { value: 'feed', total: 1 },
+      { value: 'map', total: 1 },
+    ]);
+    const hours = business.hourOfDay.find((entry) => entry.metric === 'business.page_view')?.hours;
+    expect([hours?.[9], hours?.[18]]).toEqual([3, 1]);
+    expect(business.coverage.every((entry) => entry.missing.length === 0)).toBe(true);
+
+    // §40's dashboards over the same day.
+    const platform = await read.dashboard('platform', null, RANGE, NOW);
+    expect(metric(platform, 'users.dau')).toBe(4);
+    expect(metric(platform, 'ai.calls')).toBe(7);
+    expect(metric(platform, 'ai.cost', 'USD')).toBe(4200);
+    expect(metric(platform, 'trust.cases_opened')).toBe(2);
+    expect(
+      platform.breakdowns.find((entry) => entry.metric === 'trust.cases_opened')?.rows,
+    ).toEqual([
+      { value: 'business', total: 1 },
+      { value: 'content', total: 1 },
+    ]);
+
+    const revenue = await read.dashboard('revenue', null, RANGE, NOW);
+    expect(metric(revenue, 'revenue.gross', 'GBP')).toBe(10_000);
+    expect(metric(revenue, 'revenue.net', 'GBP')).toBe(500);
+    expect(revenue.ratios.find((entry) => entry.ratio === 'revenue.take_rate')?.value).toBe(0.05);
+    expect(
+      revenue.breakdowns.find(
+        (entry) => entry.metric === 'revenue.net' && entry.dimension === 'stream',
+      )?.rows,
+    ).toEqual([{ value: 'ticket_fee', total: 500 }]);
+
+    const eventsRps = await read.dashboard('events-rps', null, RANGE, NOW);
+    expect(metric(eventsRps, 'event_funnel.sent')).toBe(1);
+    expect(
+      eventsRps.breakdowns.find((entry) => entry.metric === 'event_funnel.created')?.rows,
+    ).toEqual([]);
+
+    for (const name of ADMIN_ANALYTICS_DASHBOARDS) {
+      const view = await read.dashboard(name, null, RANGE, NOW);
+      expect(AnalyticsDashboardResponseSchema.parse(view).dashboard, name).toBe(name);
+    }
+
+    const top = await read.top(
+      { metric: 'business.page_view', subjectType: 'business', limit: 3, ...RANGE },
+      NOW,
+    );
+    expect(top.items).toEqual([{ subjectId: BIZ, currency: null, total: 4 }]);
+  });
+
+  it('keeps one row per identity: the unique index refuses a duplicate fact', async () => {
+    const bucket = {
+      grain: 'day' as const,
+      bucketStart: new Date('2026-09-05T00:00:00.000Z'),
+      source: 'dating' as const,
+    };
+    const fact = {
+      metric: 'dating.spotlights',
+      subjectType: 'platform' as const,
+      subjectId: null,
+      dimKey: '' as const,
+      dimValue: '',
+      currency: '',
+      value: 1,
+    };
+    await expect(store.replace(bucket, [fact, fact], NOW)).rejects.toThrow(
+      /analytics_facts_identity_key/u,
+    );
+    await store.replace(bucket, [fact], NOW);
+    const [row] = await dataSource.query<{ n: string }[]>(
+      `SELECT count(*) AS n FROM analytics_facts WHERE source = 'dating' AND bucket_start = $1`,
+      [bucket.bucketStart],
+    );
+    expect(row?.n).toBe('1');
+  });
+
+  it('keeps the last success when a later run fails', async () => {
+    const bucket = {
+      grain: 'day' as const,
+      bucketStart: new Date('2026-09-06T00:00:00.000Z'),
+      source: 'trust' as const,
+    };
+    await store.replace(bucket, [], NOW);
+    await store.recordFailure(bucket, 'database unreachable', new Date('2026-09-13T02:30:00.000Z'));
+    const [run] = await dataSource.query<{ succeeded_at: Date; error: string }[]>(
+      `SELECT succeeded_at, error FROM analytics_rollup_runs WHERE source = 'trust' AND bucket_start = $1`,
+      [bucket.bucketStart],
+    );
+    expect(run?.succeeded_at).toEqual(NOW);
+    expect(run?.error).toBe('database unreachable');
+    const measured = await store.measuredDays(
+      ['trust'],
+      bucket.bucketStart,
+      new Date('2026-09-07T00:00:00.000Z'),
+    );
+    expect([...(measured.get('trust') ?? [])]).toEqual(['2026-09-06']);
+  });
+});

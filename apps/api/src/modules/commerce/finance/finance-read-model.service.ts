@@ -314,7 +314,7 @@ interface RawRevenueRow {
  * The weekly figure is `× 52 / 12` rather than `× 4`, because a month is not
  * four weeks and the 4× convention understates weekly plans by 8%.
  */
-function monthlyAmountOf(amount: number, interval: PlanInterval): number | null {
+export function monthlyAmountOf(amount: number, interval: PlanInterval): number | null {
   switch (interval) {
     case 'weekly':
       return Math.round((amount * 52) / 12);

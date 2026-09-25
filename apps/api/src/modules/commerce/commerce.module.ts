@@ -166,6 +166,7 @@ import { WalletSweepProcessor, WalletSweepScheduler } from './wallet/wallet.jobs
 import { WALLET } from './wallet/wallet.port.js';
 import { WalletService } from './wallet/wallet.service.js';
 import { WalletStore } from './wallet/wallet.store.js';
+import { CommerceAnalyticsSource } from './analytics/commerce-analytics.source.js';
 
 /** The queues this module drains. Must match the `@Processor()` names below. */
 export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet', 'gift', 'settlement'] as const;
@@ -256,6 +257,8 @@ export class CommerceModule {
         ...STORE_CONTROLLERS,
       ],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        CommerceAnalyticsSource,
         // Stores — none of them exported.
         LedgerStore,
         BillingStore,

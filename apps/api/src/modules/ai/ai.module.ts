@@ -68,12 +68,15 @@ import { ProviderRegistry } from './providers/provider-registry.service.js';
 import { UsageReportService } from './usage/usage-report.service.js';
 import { UsageService } from './usage/usage.service.js';
 import { UsageStore } from './usage/usage.store.js';
+import { AiAnalyticsSource } from './analytics/ai-analytics.source.js';
 
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([AiPromptRow, AiUsageDailyRow])],
   controllers: [AdminAiController, AdminPromptsController],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    AiAnalyticsSource,
     // Stores.
     PromptStore,
     UsageStore,

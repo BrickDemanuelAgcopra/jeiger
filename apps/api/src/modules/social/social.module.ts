@@ -141,6 +141,7 @@ import { EventChatsService } from './messaging/event-chats.service.js';
 import { BusinessThreadsService } from './inbox/business-threads.service.js';
 import { SupportConversationsService } from './support/support-conversations.service.js';
 import { SocialEvents } from './social.events.js';
+import { SocialAnalyticsSource } from './analytics/social-analytics.source.js';
 
 /** The classes only `api-worker` instantiates. */
 const PROCESSORS: Provider[] = [MessageRetentionProcessor, MessageRetentionScheduler];
@@ -203,6 +204,8 @@ export class SocialModule {
         AdminForumController,
       ],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        SocialAnalyticsSource,
         // Stores.
         FriendStore,
         FollowStore,

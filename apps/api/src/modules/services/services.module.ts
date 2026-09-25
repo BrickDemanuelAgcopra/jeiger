@@ -47,6 +47,7 @@ import { ServicesStore } from './services.store.js';
 import { ServiceSettingsService } from './settings/service-settings.service.js';
 import { ServiceSuggestionService } from './suggest/service-suggestion.service.js';
 import { ServiceTargetsService } from './targets/service-targets.service.js';
+import { ServicesAnalyticsSource } from './analytics/services-analytics.source.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature(SERVICES_ENTITIES)],
@@ -58,6 +59,8 @@ import { ServiceTargetsService } from './targets/service-targets.service.js';
     AdminServicesController,
   ],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    ServicesAnalyticsSource,
     ServicesStore,
     ServicesAnnouncer,
     ServiceTargetsService,

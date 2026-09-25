@@ -179,6 +179,7 @@ import { ProductsController } from './products/products.controller.js';
 import { VenueService } from './venue/venue.service.js';
 import { VerificationService } from './verification/verification.service.js';
 import { BusinessStagingSeedContributor } from './staging-seed.contributor.js';
+import { BusinessAnalyticsSource } from './analytics/business-analytics.source.js';
 
 /** The one queue this module drains, and only in `api-worker`. */
 const PRODUCT_QUEUES = ['product-stats'] as const;
@@ -268,6 +269,8 @@ export class BusinessModule {
         AdminBusinessPostsController,
       ],
       providers: [
+        // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+        BusinessAnalyticsSource,
         BusinessStore,
         BusinessEvents,
         BusinessService,

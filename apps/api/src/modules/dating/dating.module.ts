@@ -97,6 +97,7 @@ import {
   ShareDateController,
   ShareDateLinkController,
 } from './share-date/share-date.controller.js';
+import { DatingAnalyticsSource } from './analytics/dating-analytics.source.js';
 
 @Module({
   imports: [
@@ -128,6 +129,8 @@ import {
     InstantMatchController,
   ],
   providers: [
+    // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
+    DatingAnalyticsSource,
     DatingEvents,
     DatingFiltersService,
     CandidateCache,
