@@ -7398,6 +7398,73 @@ const reviewRecognitionKeys = [
   }),
 ] as const;
 
+/*
+ * P89 · `ANA-1`, `HOME-6`, `CS-9`, `MON-5`. Feature map §34 names every figure
+ * and no period, schedule or retention for any of them; these are the rules the
+ * rollups run by (ADR-115).
+ */
+const analyticsKeys = [
+  define({
+    key: 'analytics.event_ttl_days',
+    schema: z.int().min(1).max(3_650),
+    /*
+     * PDD §20's risk row: "strict TTLs on logs, roll older analytics into
+     * Postgres aggregates". After P89 the only reader of a raw row is the
+     * rollup, which recomputes at most `analytics.recompute_days` back, so the
+     * TTL no longer deletes anything a chart draws — the P21 objection (q68).
+     * Ninety days leaves a quarter of raw history to backfill a metric added
+     * later. Read on every write, so a change applies to new rows only.
+     */
+    default: 90,
+    scope: 'global',
+    source: 'PDD §20 ("strict TTLs on logs") — ADR-115 working default; PRD §12 q712',
+    description:
+      'Days a raw analytics_events row lives in Cassandra. The daily and hourly figures in PostgreSQL are kept.',
+  }),
+  define({
+    key: 'analytics.hourly_cron',
+    schema: CronPatternSchema,
+    // Five past, so the hour being rolled has closed and its stragglers landed.
+    default: '5 * * * *',
+    scope: 'global',
+    source: 'PDD §4 ("aggregation jobs") — ADR-115 working default',
+    description: 'When the previous hour of the event stream is rolled up (UTC).',
+  }),
+  define({
+    key: 'analytics.nightly_cron',
+    schema: CronPatternSchema,
+    // 02:30 UTC, before the 03:15–05:30 cluster of nightly passes it reads the results of.
+    default: '30 2 * * *',
+    scope: 'global',
+    source: 'PDD §4 ("aggregation jobs") — ADR-115 working default',
+    description:
+      'When the daily figures are recomputed from every owning module, the event stream and the active-account counter (UTC).',
+  }),
+  define({
+    key: 'analytics.recompute_days',
+    schema: z.int().min(1).max(14),
+    /*
+     * How many days back the nightly pass recomputes. More than one because an
+     * owner's row can change after its day (a lead answered tomorrow, a refund
+     * next week) and a late event can land in yesterday's hour; three covers a
+     * weekend of a failing source without hiding a real change for a week.
+     */
+    default: 3,
+    scope: 'global',
+    source: 'PDD §4 ("aggregation jobs") — ADR-115 working default',
+    description: 'Days the nightly pass recomputes, counting back from yesterday.',
+  }),
+  define({
+    key: 'analytics.max_range_days',
+    schema: z.int().min(1).max(1_100),
+    // A year and a day: a year-on-year view of a leap year.
+    default: 366,
+    scope: 'global',
+    source: 'Feature map §34 ("day/hour", "growth") — ADR-115 working default',
+    description: 'The longest range one analytics read may ask for.',
+  }),
+] as const;
+
 export const CONFIG_KEYS = [
   ...reviewRecognitionKeys,
   ...verificationKeys,
@@ -7450,6 +7517,7 @@ export const CONFIG_KEYS = [
   ...restaurantKeys,
   ...broadcastKeys,
   ...forumKeys,
+  ...analyticsKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

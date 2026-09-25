@@ -166,3 +166,7 @@ export * from './dating-presentation.js';
    and `profile-ai.js`, whose answers its predicates read. */
 export * from './ai-presentation.js';
 export * from './dating-funnel.js';
+/* P89 · `ANA-1`, `HOME-6`, `CS-9`, `MON-5`: the metric catalogue, the
+   ingestion SDK and the read models' arithmetic. After `dating-funnel.js`,
+   `proposals.js` and `profile-recommendation.js`, whose step lists it names. */
+export * from './analytics.js';
