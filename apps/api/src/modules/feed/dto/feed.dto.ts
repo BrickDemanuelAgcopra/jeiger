@@ -11,8 +11,14 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { MAX_PAGE_SIZE, PRODUCT_CARD_ACTIONS, STOCK_STATUSES } from '@jeiger/contracts';
+import { IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import {
+  CATALOG_LOCALE_PATTERN,
+  CMS_HOME_SECTION_KINDS,
+  MAX_PAGE_SIZE,
+  PRODUCT_CARD_ACTIONS,
+  STOCK_STATUSES,
+} from '@jeiger/contracts';
 
 export class MasonryQueryDto {
   @ApiProperty({
@@ -41,6 +47,18 @@ export class MasonryQueryDto {
   @IsOptional()
   @IsUUID('4')
   categoryId?: string;
+
+  @ApiProperty({
+    required: false,
+    example: 'en',
+    description:
+      'P90: the language the CMS bands are written in. Falls back to the region’s default ' +
+      'language, then the platform’s.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(CATALOG_LOCALE_PATTERN)
+  locale?: string;
 }
 
 class MasonryImageVariantResponse {
@@ -125,14 +143,28 @@ class MasonryColumnsResponse {
   @ApiProperty() gapPx!: number;
 }
 
+class FeedSectionItemResponse {
+  @ApiProperty() title!: string;
+  @ApiProperty({ type: String, nullable: true }) subtitle!: string | null;
+  @ApiProperty({ type: String, nullable: true }) imageUrl!: string | null;
+  @ApiProperty({ type: String, nullable: true }) href!: string | null;
+}
+
 class FeedSectionResponse {
   @ApiProperty() key!: string;
+  @ApiProperty({ enum: CMS_HOME_SECTION_KINDS, description: 'P90: how a surface draws the band.' })
+  kind!: string;
   @ApiProperty() title!: string;
   @ApiProperty({ type: String, nullable: true }) subtitle!: string | null;
   @ApiProperty({ type: String, nullable: true }) imageUrl!: string | null;
   @ApiProperty({ type: String, nullable: true }) href!: string | null;
   @ApiProperty({ description: '0 is above the grid; n is after the nth card.' })
   afterPosition!: number;
+  @ApiProperty({
+    type: [FeedSectionItemResponse],
+    description: 'The band’s cards, editor-written.',
+  })
+  items!: FeedSectionItemResponse[];
 }
 
 export class MasonryPageResponse {
@@ -158,7 +190,8 @@ export class MasonryPageResponse {
 
   @ApiProperty({
     type: [FeedSectionResponse],
-    description: 'CMS hero and editorial bands. Empty until P90 registers a provider.',
+    description:
+      'CMS hero and editorial bands (P90), in `afterPosition` order. Empty when none is live.',
   })
   sections!: FeedSectionResponse[];
 

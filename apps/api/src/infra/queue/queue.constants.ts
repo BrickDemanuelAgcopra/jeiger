@@ -294,6 +294,15 @@ export const QUEUE_NAMES = [
    */
   'broadcast',
   /**
+   * The CMS's revalidation push (`CMS-1`), P90: after a publish, tell every
+   * consumer-web pod which cache tags to drop.
+   *
+   * Its own queue because each job makes network calls into another
+   * deployable; a web rollout that refuses them for a minute fills it with
+   * retries, and those must not sit in front of anybody else's work.
+   */
+  'cms',
+  /**
    * `ANA-1`'s rollups (P89): the hourly roll of the event stream and the
    * nightly recompute from every owning module. Drained by `api-worker`
    * alone. Its own queue because the nightly pass reads every module's tables

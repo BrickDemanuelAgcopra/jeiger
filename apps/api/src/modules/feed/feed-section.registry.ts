@@ -5,7 +5,8 @@
  * the masonry rules, and §36 gives the CMS "Homepage hero, headings, sections,
  * featured categories/businesses/products/events/groups/cities, Hot & New,
  * collections, city guides, editorial stories, banners, testimonials". All of
- * that is **P90**. None of it exists.
+ * that is **P90**, and `modules/cms` is the provider it registers
+ * (`CmsFeedSectionsProvider`).
  *
  * So this is a registry, not an implementation: the `ModeEligibilityRegistry` /
  * `GeoEligibilityRegistry` / `DataRightsRegistry` shape, which is how every
@@ -47,6 +48,11 @@ export interface FeedSectionContext {
   readonly region: string;
   /** The resolved location, when the request had one. */
   readonly locationId: string | null;
+  /**
+   * P90: the language the reader asked for (`?locale=`), when it asked. A
+   * provider falls back to the region's default language itself.
+   */
+  readonly locale?: string | undefined;
 }
 
 export interface FeedSectionProvider {

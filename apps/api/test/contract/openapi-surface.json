@@ -1460,6 +1460,185 @@
       }
     }
   },
+  "/api/v1/admin/cms/documents": {
+    "get": {
+      "operationId": "AdminCmsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string",
+        "query:type?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsDocumentListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminCmsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateCmsDocumentDto!",
+      "responses": {
+        "201": "application/json:CmsDocumentDetailResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/documents/{id}": {
+    "get": {
+      "operationId": "AdminCmsController_detail_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsDocumentDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "AdminCmsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/documents/{id}/draft": {
+    "put": {
+      "operationId": "AdminCmsController_saveDraft_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": "application/json:SaveCmsDraftDto!",
+      "responses": {
+        "200": "application/json:CmsDocumentDetailResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/documents/{id}/publish": {
+    "post": {
+      "operationId": "AdminCmsController_publish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsDocumentDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/documents/{id}/revisions/{version}": {
+    "get": {
+      "operationId": "AdminCmsController_revision_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string",
+        "path:version!:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsRevisionDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/documents/{id}/revisions/{version}/restore": {
+    "post": {
+      "operationId": "AdminCmsController_restore_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string",
+        "path:version!:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsDocumentDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/documents/{id}/unpublish": {
+    "post": {
+      "operationId": "AdminCmsController_unpublish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsDocumentDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cms/legal/{kind}/acceptances": {
+    "get": {
+      "operationId": "AdminCmsController_acceptances_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:kind!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:LegalAcceptanceCountsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/collections/editorial": {
     "get": {
       "operationId": "AdminCollectionsController_list_v1",
@@ -8297,6 +8476,110 @@
       }
     }
   },
+  "/api/v1/cms/announcements": {
+    "get": {
+      "operationId": "CmsController_announcements_v1",
+      "security": [],
+      "parameters": [
+        "query:locale?:string",
+        "query:platform?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsAnnouncementListResponse"
+      }
+    }
+  },
+  "/api/v1/cms/legal/{kind}": {
+    "get": {
+      "operationId": "CmsController_legal_v1",
+      "security": [],
+      "parameters": [
+        "path:kind!:string",
+        "query:locale?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:LegalDocumentResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/cms/legal/{kind}/versions/{version}": {
+    "get": {
+      "operationId": "CmsController_legalVersion_v1",
+      "security": [],
+      "parameters": [
+        "path:kind!:string",
+        "path:version!:number",
+        "query:locale?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:LegalDocumentResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/cms/navigation/{menu}": {
+    "get": {
+      "operationId": "CmsController_navigation_v1",
+      "security": [],
+      "parameters": [
+        "path:menu!:string",
+        "query:locale?:string",
+        "query:platform?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsNavigationResponse"
+      }
+    }
+  },
+  "/api/v1/cms/pages": {
+    "get": {
+      "operationId": "CmsController_pages_v1",
+      "security": [],
+      "parameters": [
+        "query:kind?:string",
+        "query:locale?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsPageListResponse"
+      }
+    }
+  },
+  "/api/v1/cms/pages/{slug}": {
+    "get": {
+      "operationId": "CmsController_page_v1",
+      "security": [],
+      "parameters": [
+        "path:slug!:string",
+        "query:locale?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsPageResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/cms/seo": {
+    "get": {
+      "operationId": "CmsController_seo_v1",
+      "security": [],
+      "parameters": [
+        "query:locale?:string",
+        "query:path!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CmsSeoResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/collections": {
     "get": {
       "operationId": "CollectionsController_listMine_v1",
@@ -10374,7 +10657,8 @@
       "parameters": [
         "query:categoryId?:string",
         "query:cursor?:string",
-        "query:limit?:number"
+        "query:limit?:number",
+        "query:locale?:string"
       ],
       "requestBody": null,
       "responses": {
@@ -13473,6 +13757,36 @@
       "responses": {
         "200": "application/json:IntegrationStartResponse",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/legal": {
+    "get": {
+      "operationId": "MeLegalController_status_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MyLegalStatusResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/legal/acceptances": {
+    "post": {
+      "operationId": "MeLegalController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AcceptLegalDocumentDto!",
+      "responses": {
+        "200": "application/json:LegalAcceptanceResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

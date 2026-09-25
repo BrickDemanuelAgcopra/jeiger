@@ -119,6 +119,8 @@
   "CHECK_IN_METHODS": ["qr", "manual", "bulk"],
   "CLOSURE_KINDS": ["temporary", "permanent"],
   "CLOSURE_REQUEST_STATUSES": ["requested", "approved", "rejected", "reopened"],
+  "CMS_DOCUMENT_STATUSES": ["draft", "published", "unpublished"],
+  "CMS_DOCUMENT_TYPES": ["page", "legal", "home_section", "nav_menu", "announcement", "seo"],
   "COLLECTION_EDITORIAL_KINDS": ["featured", "city", "explore_weekly"],
   "COLLECTION_ENTITY_TYPES": ["business", "product", "event"],
   "COLLECTION_INVITE_STATUSES": ["pending", "accepted", "declined", "revoked"],
@@ -221,6 +223,7 @@
     "boost"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
+  "FLAG_PLATFORMS": ["web", "ios", "android"],
   "FOLLOW_TARGET_TYPES": ["user", "collection", "business"],
   "FRIENDSHIP_STATES": ["pending", "accepted", "declined", "removed"],
   "GIFT_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
@@ -244,6 +247,7 @@
   "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
   "INVOICE_STATUSES": ["draft", "open", "paid", "uncollectible", "void"],
   "LEADERBOARD_PERIODS": ["weekly", "all_time"],
+  "LEGAL_DOCUMENT_KINDS": ["terms", "privacy", "community_guidelines", "safety_policy"],
   "MATCH_ORIGINS": ["mutual_like", "event_qr"],
   "MEDIA_KINDS": ["image", "video", "audio"],
   "MEDIA_OWNER_TYPES": [
@@ -255,7 +259,8 @@
     "review",
     "conversation",
     "verification",
-    "service_project"
+    "service_project",
+    "cms"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
   "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],

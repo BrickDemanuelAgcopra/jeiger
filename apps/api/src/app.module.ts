@@ -129,6 +129,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { BroadcastModule } from './modules/notification/broadcasts/broadcast.module.js';
 import { GroupModule } from './modules/group/group.module.js';
+import { CmsModule } from './modules/cms/cms.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -213,6 +214,12 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * the rest.
      */
     FeedModule,
+    /*
+     * P90 · `CMS-1`. After `FeedModule`, whose exported `FeedSectionRegistry`
+     * it registers the home page's bands into, and after `ContentModule`,
+     * whose `MediaOwnerRegistry` takes its `cms` media owner.
+     */
+    CmsModule,
     EventModule,
     /*
      * P42 · `GRP-1`..`GRP-3`. After `SearchModule` and `ContentModule`, whose

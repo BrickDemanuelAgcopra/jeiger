@@ -99,6 +99,7 @@ export class MasonryController {
         client: { ip: client.ip, userAgent: client.userAgent, platform: client.platform },
         entitlementContext: buildEntitlementContext(request),
         ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
+        ...(query.locale === undefined ? {} : { locale: query.locale }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         // Resolved once per request, so a page cannot straddle midnight

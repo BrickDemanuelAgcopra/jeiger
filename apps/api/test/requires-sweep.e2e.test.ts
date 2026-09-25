@@ -298,6 +298,9 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeDatingModeController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeDevicesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeImpersonationController', handlers: 'all', reason: 'self-service' },
+  // P90 · `CMS-1`. Accepting the platform's own terms: a plan that could
+  // withhold it would be selling the right to agree.
+  { controller: 'MeLegalController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeMfaController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeNotificationPreferencesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeNotificationsController', handlers: 'all', reason: 'self-service' },

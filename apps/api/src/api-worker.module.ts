@@ -65,6 +65,8 @@ import { BusinessModule } from './modules/business/business.module.js';
 import { BusinessDigestJobsModule } from './modules/business/digest/business-digest-jobs.module.js';
 import { BusinessPostJobsModule } from './modules/business/posts/business-post-jobs.module.js';
 import { AnalyticsJobsModule } from './modules/analytics/analytics-jobs.module.js';
+import { CmsDataModule } from './modules/cms/cms-data.module.js';
+import { CmsJobsModule } from './modules/cms/cms-jobs.module.js';
 import { ContentJobsModule } from './modules/content/content-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -211,6 +213,16 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * not is recorded as a failed source for every day rather than as zeros.
      */
     AnalyticsJobsModule,
+    /*
+     * P90 · `CMS-1`. `CmsDataModule` for the rule this list exists for — a
+     * legal acceptance is a row about a person, and its erasure contributor
+     * only exists in a process that instantiated it — and `CmsJobsModule` for
+     * the revalidation push to every consumer-web pod after a publish.
+     * `CmsModule` itself is not here: it imports `FeedModule` for the home
+     * page's bands, which this image has no use for.
+     */
+    CmsDataModule,
+    CmsJobsModule,
     SearchModule.forRoot({ indexer: false }),
     /*
      * P23, and here for the one reason this list exists: `event_drafts.

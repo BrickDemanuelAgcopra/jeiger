@@ -608,7 +608,13 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'CMS',
     task: 'TASK-090',
-    permission: 'permission.marketing.manage',
+    /*
+     * P90 · `CMS-1`: `/admin/cms` asks `permission.cms.read` for its reads.
+     * Until P90 this named `permission.marketing.manage`, a **business**-scoped
+     * key no operator holds at the internal scope — the node was invisible to
+     * everybody (P55's trap).
+     */
+    permission: 'permission.cms.read',
     children: [
       'Homepage',
       'Landing Pages',

@@ -559,6 +559,8 @@ deployables:
       # fan-out to a business's followers, and the bookkeeping sweep.
       - business-post
       - calendar-sync
+      # P90 · `CMS-1`: the revalidation push to every consumer-web pod after a publish.
+      - cms
       - costshare
       - data-export
       # P68 · `DATE-3`: the Discover warm-up.

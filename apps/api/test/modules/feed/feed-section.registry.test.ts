@@ -15,7 +15,16 @@ import { FeedSectionRegistry } from '../../../src/modules/feed/feed-section.regi
 const CONTEXT = { region: 'US', locationId: null };
 
 function section(key: string, afterPosition: number) {
-  return { key, title: key, subtitle: null, imageUrl: null, href: null, afterPosition };
+  return {
+    key,
+    kind: 'banner' as const,
+    title: key,
+    subtitle: null,
+    imageUrl: null,
+    href: null,
+    afterPosition,
+    items: [],
+  };
 }
 
 describe('FeedSectionRegistry', () => {

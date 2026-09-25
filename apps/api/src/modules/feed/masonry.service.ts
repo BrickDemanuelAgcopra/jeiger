@@ -149,6 +149,8 @@ export interface MasonryRequest {
   readonly entitlementContext: EntitlementContext;
   /** Narrow to one `TAX-1` category. */
   readonly categoryId?: string | undefined;
+  /** P90: the language the CMS bands are written in, when the reader asked for one. */
+  readonly locale?: string | undefined;
   readonly cursor?: string | undefined;
   readonly limit?: number | undefined;
   /** Passed in so a test can move it and two calls cannot straddle midnight. */
@@ -212,7 +214,11 @@ export class MasonryService {
     const [organic, actions, sections] = await Promise.all([
       this.hydrate(window, region),
       this.actionsFor(request.entitlementContext),
-      this.sections.sectionsFor({ region, locationId: null }),
+      this.sections.sectionsFor({
+        region,
+        locationId: null,
+        ...(request.locale === undefined ? {} : { locale: request.locale }),
+      }),
     ]);
     const items = interleaveSponsored(organic, await this.sponsoredCards(request, organic, region));
 
