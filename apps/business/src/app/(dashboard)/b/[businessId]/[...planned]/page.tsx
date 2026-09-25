@@ -44,7 +44,7 @@ export default async function PlannedPage({
 
   /*
    * Only the first segment. `products/new` is a real route and never reaches
-   * here; what does reach here is `analytics` or a path nobody has ever named.
+   * here; what does reach here is `ads` or a path nobody has ever named.
    */
   const node = nodeForSegment(planned[0] ?? '');
   if (node === undefined || node.built) notFound();

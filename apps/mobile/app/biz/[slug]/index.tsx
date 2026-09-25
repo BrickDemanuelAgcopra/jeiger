@@ -29,18 +29,26 @@
 import { useCallback, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Business, VisibleAggregate } from '@jeiger/contracts';
+import type { VisibleAggregate } from '@jeiger/contracts';
 import { Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
-import { business, businessHours, productSearch, type Schedule } from '@/lib/api/discovery';
+import {
+  business,
+  businessHours,
+  productSearch,
+  type Listing,
+  type Schedule,
+} from '@/lib/api/discovery';
 import { reviewSummary } from '@/lib/api/content';
 import { createConversation } from '@/lib/api/social';
+import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
+import { useAnalyticsView } from '@/lib/use-analytics-view';
 
 interface Loaded {
-  readonly listing: Business;
+  readonly listing: Listing;
   readonly schedule: Schedule | null;
   readonly summary: VisibleAggregate | null;
   readonly products: readonly { id: string; name: string; priceMinor: number | null }[];
@@ -52,6 +60,8 @@ export default function BusinessScreen() {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // P89 · `ANA-1`: one page view per visit, once the listing's id is known.
+  useAnalyticsView('business.page_view', data?.listing.id);
 
   const read = useCallback(async (): Promise<void> => {
     if (slug === undefined) return;
@@ -169,9 +179,7 @@ export default function BusinessScreen() {
             rendering nothing, and resolving every id here would be a request
             per category on a screen that already makes four.
           */}
-          {listing.categories.some((category) => category.isPrimary) ? (
-            <Badge size="sm">Category listed</Badge>
-          ) : null}
+          {listing.primaryCategoryId !== null ? <Badge size="sm">Category listed</Badge> : null}
         </View>
 
         {listing.description === null ? null : (
@@ -219,7 +227,10 @@ export default function BusinessScreen() {
             <Action
               icon="send"
               label="Call"
-              onPress={() => void Linking.openURL(`tel:${listing.phone}`)}
+              onPress={() => {
+                recordAnalytics({ type: 'business.call_click', entityId: listing.id });
+                void Linking.openURL(`tel:${listing.phone}`);
+              }}
               testID="biz-call"
             />
           )}
@@ -227,13 +238,14 @@ export default function BusinessScreen() {
             <Action
               icon="map-pin"
               label="Directions"
-              onPress={() =>
+              onPress={() => {
+                recordAnalytics({ type: 'business.directions_click', entityId: listing.id });
                 void Linking.openURL(
                   // The platform's own maps URL, so whichever app the user has
                   // set as their default handles it.
                   `geo:${String(listing.coordinates?.latitude)},${String(listing.coordinates?.longitude)}`,
-                )
-              }
+                );
+              }}
               testID="biz-directions"
             />
           )}
@@ -241,7 +253,10 @@ export default function BusinessScreen() {
             <Action
               icon="external-link"
               label="Website"
-              onPress={() => void Linking.openURL(listing.website ?? '')}
+              onPress={() => {
+                recordAnalytics({ type: 'business.website_click', entityId: listing.id });
+                void Linking.openURL(listing.website ?? '');
+              }}
               testID="biz-website"
             />
           )}

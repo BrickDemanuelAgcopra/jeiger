@@ -41,12 +41,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import type {
-  FeedProduct,
-  GateOutcome,
-  MasonryCard,
-  MasonryColumnLadder,
-  ProductCardAction,
+import {
+  TRAFFIC_SOURCE_PARAM,
+  type FeedProduct,
+  type GateOutcome,
+  type MasonryCard,
+  type MasonryColumnLadder,
+  type ProductCardAction,
 } from '@jeiger/contracts';
 import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
 
@@ -150,7 +151,11 @@ export default function HomeScreen() {
           // Both open the product screen: that is where the review composer
           // lives, and a star picker inside a menu row would be a second,
           // worse composer for the same review.
-          router.push(`/products/${product.id}`);
+          // `?via=feed` is §34's traffic source (P89).
+          router.push({
+            pathname: '/products/[productId]',
+            params: { productId: product.id, [TRAFFIC_SOURCE_PARAM]: 'feed' },
+          });
           return;
 
         case 'visit':

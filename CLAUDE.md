@@ -1609,6 +1609,28 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   module may be instantiated twice in one root (`api-worker` builds `GameModule` twice, q717) — warn and replace,
   `DataRightsRegistry`'s posture; and a Cassandra `USING TTL ?` bound per write is verified with
   `SELECT TTL(<regular column>)`, since a row whose regular columns are all null has nothing to ask.
+- **A read model drawn on two consoles, and a beacon whose only effect is a row (`apps/business` Analytics,
+  `apps/web`/`apps/mobile` beacons, TASK-089b).** What every surface must agree about in a dashboard — the range
+  ("N UTC days ending **yesterday**", the API's own default), how a rate or money is written, which sources a gap
+  names — is `@jeiger/contracts`' `analytics-presentation.ts`, and the one component that draws the response is
+  shared by the business and group consoles. **Unmeasured is drawn, not zero**: a `null` total is a dash and a
+  sentence, an uncomputed day a dashed tick (`BarChart`), a ratio nothing can divide a dash and why. A capability a
+  download is behind (`analytics.pro`) is asked with `can()` **before drawing the link** — a 403 on a download
+  lands somebody on plain text — and the refusal is worded by the step. A cell on the **shared default plan** is
+  every account's, so an e2e sets it for the one test that needs it and restores what it found. A beacon is **one
+  pure queue in contracts** (`AnalyticsBeaconQueue`: a view once per visit, every click, bounded, refused shapes
+  dropped) flushed at the platform's page hide (`visibilitychange`/`pagehide` + `sendBeacon` through a same-origin
+  BFF that forwards the edge headers; `AppState` background and screen blur on the phone), a visit forgotten **a
+  tick after** its effect's cleanup so React's double mount is one visit, and the platform travels as a **named**
+  client field (`platform`), never a header bag. Its only observable effect is a Cassandra row, so the e2e reads
+  the row (`cqlsh` in `jeiger-local-cassandra`) and is mutation-checked by removing the flush. Where a visit came
+  from rides the link (`?via=`, `withTrafficSource`), and nothing about a referrer beyond "was it this origin".
+  Three things only a device and a live stack found: the phone parsed `GET /businesses/:slug` with the **stored-row**
+  schema, so every listing failed on the phone (P51's drift, sixth sighting — a narrow `ListingSchema` of the
+  public projection, pinned by a test holding a real response); Detox **must disable synchronization** around a tap
+  that hands off to another app, or it waits for a backgrounded app to go idle; and a Python patch that inserts
+  non-ASCII text must open files with `encoding='utf-8'` — the default on this machine is cp1252, and Turbopack
+  then refuses the file as invalid UTF-8.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

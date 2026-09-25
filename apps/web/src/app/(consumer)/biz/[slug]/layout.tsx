@@ -20,6 +20,9 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
+import { withTrafficSource } from '@jeiger/contracts';
+
+import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
 import { BusinessActions } from '@/components/business/business-actions';
 import { BusinessHeader } from '@/components/business/business-header';
 import { collectionsHolding, myCollections } from '@/lib/server/content';
@@ -74,6 +77,11 @@ export default async function BusinessLayout({
 
   return (
     <div className="flex flex-col gap-6">
+      {/*
+        P89 · `ANA-1`: one page view per visit to the listing, whichever tab
+        it starts on, with the traffic source the link said (`?via=`).
+      */}
+      <AnalyticsViewBeacon type="business.page_view" entityId={business.id} />
       <BusinessHeader
         business={business}
         rating={data.summary.aggregate.rating}
@@ -95,7 +103,7 @@ export default async function BusinessLayout({
           ? {}
           : { directionsHref: directionsHref(business) })}
         {...(business.website === null ? {} : { websiteHref: business.website })}
-        shareUrl={`${publicSiteUrl()}${listingPath}`}
+        shareUrl={`${publicSiteUrl()}${withTrafficSource(listingPath, 'share')}`}
         returnTo={listingPath}
         {...(wantToGo === undefined ? {} : { saveCollectionId: wantToGo.id })}
         saved={saved}

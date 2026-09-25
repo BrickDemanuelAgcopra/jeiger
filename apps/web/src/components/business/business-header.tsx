@@ -30,6 +30,7 @@ import { RatingStars, Badge, Icon, cn } from '@jeiger/ui';
 import { getTranslations } from 'next-intl/server';
 import { BUSINESS_BADGES, type BusinessBadge, type OpenStateName } from '@jeiger/contracts';
 
+import { analyticsLinkProps } from '@/lib/analytics-links';
 import type { ApiBusiness } from '@/lib/server/business';
 import { formatAddress } from '@/lib/server/business';
 import type { ResolvedImage } from '@/lib/server/media';
@@ -175,7 +176,11 @@ export async function BusinessHeader({
                 {/* A real `tel:` link, so the number is one tap on a phone and
                     copyable everywhere else. */}
                 <dd>
-                  <a href={`tel:${business.phone}`} className="underline underline-offset-4">
+                  <a
+                    href={`tel:${business.phone}`}
+                    className="underline underline-offset-4"
+                    {...analyticsLinkProps('business.call_click', business.id)}
+                  >
                     {business.phone}
                   </a>
                 </dd>
@@ -199,6 +204,7 @@ export async function BusinessHeader({
                     target="_blank"
                     rel="nofollow ugc noopener noreferrer"
                     className="underline underline-offset-4"
+                    {...analyticsLinkProps('business.website_click', business.id)}
                   >
                     {displayHost(business.website)}
                   </a>

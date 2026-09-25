@@ -1354,3 +1354,136 @@ export async function cleanUpBroadcasts(subjectIds: readonly string[]): Promise<
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------- analytics */
+
+export interface PlantedAnalytics {
+  readonly subjectId: string;
+  /** The `analytics_rollup_runs` rows this fixture wrote, so only those are removed. */
+  readonly runs: readonly { readonly bucketStart: string; readonly source: string }[];
+}
+
+/**
+ * A business's page views as the rollups would have written them (P89 ·
+ * TASK-089b): day totals, a traffic-source slice and one hour bucket per day,
+ * plus the `events` source's run row for each day — without which the read
+ * model rightly calls the day "not measured" and draws a dash.
+ *
+ * The rollups are the API integration suite's subject; this plants their
+ * output so the screen can be asserted against known numbers. A run row that
+ * already exists (a real nightly pass on this machine) is left alone and not
+ * removed afterwards.
+ */
+export async function plantBusinessPageViews(
+  businessId: string,
+  days: readonly { readonly day: string; readonly views: number; readonly hour: number }[],
+): Promise<PlantedAnalytics> {
+  const client = await connect();
+  const runs: { bucketStart: string; source: string }[] = [];
+  try {
+    for (const { day, views, hour } of days) {
+      const bucket = `${day}T00:00:00Z`;
+      // oxlint-disable-next-line no-await-in-loop -- a few days, written in order.
+      await client.query(
+        `INSERT INTO analytics_facts
+           (grain, bucket_start, source, metric, subject_type, subject_id, dim_key, dim_value, currency, value)
+         VALUES ('day', $1, 'events', 'business.page_view', 'business', $2, NULL, NULL, NULL, $3),
+                ('day', $1, 'events', 'business.page_view', 'business', $2, 'source', 'search', NULL, $3),
+                ('hour', $4, 'events', 'business.page_view', 'business', $2, NULL, NULL, NULL, $3)`,
+        [bucket, businessId, views, `${day}T${String(hour).padStart(2, '0')}:00:00Z`],
+      );
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const inserted = await client.query(
+        `INSERT INTO analytics_rollup_runs (grain, bucket_start, source, succeeded_at, facts)
+         VALUES ('day', $1, 'events', now(), 3)
+         ON CONFLICT (grain, bucket_start, source) DO NOTHING
+         RETURNING source`,
+        [bucket],
+      );
+      if (inserted.rowCount === 1) runs.push({ bucketStart: bucket, source: 'events' });
+    }
+  } finally {
+    await client.end();
+  }
+  return { subjectId: businessId, runs };
+}
+
+export async function removePlantedAnalytics(planted: PlantedAnalytics | undefined): Promise<void> {
+  if (planted === undefined) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM analytics_facts WHERE subject_id = $1`, [planted.subjectId]);
+    for (const run of planted.runs) {
+      // oxlint-disable-next-line no-await-in-loop -- a few rows.
+      await client.query(
+        `DELETE FROM analytics_rollup_runs WHERE grain = 'day' AND bucket_start = $1 AND source = $2`,
+        [run.bucketStart, run.source],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The q543 promotion `allowReservations` also makes: a business-audience plan
+ * cell only answers for an account whose `user_type` is `business`. Before the
+ * account's first sign-in, so the principal carries it.
+ */
+export async function promoteToBusiness(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The `analytics.pro` cell on the business audience's default plan, as it is.
+ * `null` when no cell exists (how a fresh database ships, q714).
+ */
+export async function analyticsExportCell(): Promise<unknown> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = 'analytics.pro'`,
+    );
+    return found.rows[0]?.value_json ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Write (or, with `null`, remove) that cell — one every account on the default
+ * plan holds, so a spec sets it for the test that needs a state and puts the
+ * original back after. The entitlement caches of `userIds` are dropped so the
+ * next `can()` reads the new matrix.
+ */
+export async function setAnalyticsExportCell(
+  value: unknown,
+  userIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    if (value === null) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'analytics.pro'`,
+      );
+    } else {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, 'analytics.pro', $1::jsonb FROM plans WHERE audience = 'business' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [JSON.stringify(value)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
+}

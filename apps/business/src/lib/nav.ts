@@ -44,6 +44,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-081b',
   'TASK-082b',
   'TASK-083d',
+  'TASK-089b',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -219,15 +220,22 @@ const SECTIONS: readonly NavSource[] = [
     permission: null,
   },
 
-  /* ------------------------------------------------- Phase 4 (`TASK-093`) */
-
+  /*
+   * P89 · `HOME-6`, `ANA-1`: §34's Business dashboard over
+   * `GET /businesses/:id/analytics`, which asks `permission.business.analytics`
+   * at the business. Built ahead of the rest of Phase 4 because the read model
+   * it draws shipped with TASK-089a.
+   */
   {
     label: 'Analytics',
     segment: 'analytics',
     messageKey: 'nav.analytics',
     permission: 'permission.business.analytics',
-    task: PHASE_FOUR,
+    task: 'TASK-089b',
   },
+
+  /* ------------------------------------------------- Phase 4 (`TASK-093`) */
+
   {
     label: 'Ads',
     segment: 'ads',

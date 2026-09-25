@@ -1416,5 +1416,190 @@
     "edit": "Editar",
     "withdraw": "Retirar",
     "cannotAnswer": "Esta pregunta no admite respuestas."
+  },
+  "analytics": {
+    "title": "Analíticas",
+    "subtitle": "Cómo encuentra y usa la gente esta ficha. Cada cifra es un día UTC calculado cada noche, así que hoy se cuenta mañana.",
+    "groupTitle": "Analíticas en el tiempo",
+    "groupSubtitle": "Miembros, eventos y asistencia día a día. Cada cifra es un día UTC calculado cada noche.",
+    "rangeLabel": "Periodo",
+    "range": "Últimos {days} días",
+    "rangeLine": "Del {from} al {to}, días UTC",
+    "unmeasured": "Sin medir",
+    "notMeasuredYet": "Aún sin medir",
+    "table": "Ver como tabla",
+    "columns": {
+      "day": "Día (UTC)",
+      "hour": "Hora (UTC)",
+      "value": "Valor",
+      "currency": "en {currency}"
+    },
+    "total": "Total",
+    "latest": "Último",
+    "noChart": "No se midió nada en este periodo, así que no hay nada que dibujar.",
+    "readFailed": "No se pudieron leer las cifras. Inténtalo de nuevo en un momento.",
+    "coverage": {
+      "title": "Aún sin medir",
+      "hint": "Un día que no se ha calculado se dibuja como un guion, nunca como cero. Las cifras que dependen de estas fuentes están incompletas.",
+      "none": "{source}: aún sin medir en este periodo.",
+      "some": "{source}: {missing, plural, one {# día} other {# días}} de este periodo aún sin medir."
+    },
+    "sources": {
+      "events": "Visitas y clics",
+      "active_users": "Cuentas activas",
+      "identity": "Cuentas",
+      "business": "Productos",
+      "ads": "Publicidad",
+      "services": "Presupuestos y contactos",
+      "restaurant": "Reservas",
+      "social": "Mensajes",
+      "group": "Membresía",
+      "event": "Eventos",
+      "rsvp": "Asistencias y entradas",
+      "content": "Reseñas",
+      "commerce": "Regalos y pagos",
+      "game": "Piedra, papel o tijera",
+      "trust": "Confianza y seguridad",
+      "ai": "IA",
+      "dating": "Citas"
+    },
+    "sections": {
+      "business": "Tu página",
+      "ads": "Publicidad",
+      "services": "Presupuestos y contactos",
+      "restaurant": "Reservas y lista de espera",
+      "social": "Mensajes",
+      "reviews": "Reseñas",
+      "product": "Productos",
+      "gifts": "Regalos",
+      "group": "Miembros",
+      "events": "Eventos",
+      "rsvp": "Asistencias",
+      "tickets": "Entradas"
+    },
+    "metrics": {
+      "business": {
+        "page_view": "Visitas a la página",
+        "website_click": "Clics al sitio web",
+        "call_click": "Toques para llamar",
+        "directions_click": "Solicitudes de indicaciones"
+      },
+      "ads": {
+        "impressions": "Impresiones de anuncios",
+        "clicks": "Clics en anuncios",
+        "invalid_clicks": "Clics no válidos (sin cargo)",
+        "spend": "Gasto en anuncios",
+        "leads": "Contactos de anuncios",
+        "conversions": "Conversiones de anuncios"
+      },
+      "services": {
+        "leads": "Solicitudes de presupuesto",
+        "quotes": "Presupuestos enviados",
+        "first_responses": "Solicitudes respondidas",
+        "response_minutes": "Minutos hasta la primera respuesta (suma)"
+      },
+      "restaurant": {
+        "reservations": "Reservas",
+        "covers": "Comensales",
+        "waitlist_joins": "Entradas en lista de espera",
+        "venue_bookings": "Eventos reservados aquí como lugar"
+      },
+      "social": {
+        "business_threads": "Conversaciones nuevas"
+      },
+      "reviews": {
+        "created": "Reseñas"
+      },
+      "product": {
+        "likes": "Me gusta en productos",
+        "wishlists": "Añadidos a listas de deseos",
+        "ratings": "Valoraciones de productos",
+        "gifts": "Productos regalados",
+        "event_creates": "Eventos creados desde un producto",
+        "shares": "Productos compartidos",
+        "visits": "Visitas desde un producto"
+      },
+      "gifts": {
+        "sold": "Regalos vendidos",
+        "gmv": "Ventas de regalos"
+      },
+      "group": {
+        "members": "Miembros",
+        "members_joined": "Altas",
+        "members_left": "Bajas"
+      },
+      "events": {
+        "created": "Eventos creados",
+        "published": "Eventos publicados",
+        "cancelled": "Eventos cancelados"
+      },
+      "rsvp": {
+        "going": "Confirmaciones (asisten)",
+        "check_ins": "Registros de entrada",
+        "no_shows": "No presentados",
+        "waitlist_joins": "Entradas en lista de espera"
+      },
+      "tickets": {
+        "sold": "Entradas vendidas",
+        "revenue": "Ventas de entradas"
+      }
+    },
+    "ratios": {
+      "title": "Tasas",
+      "null": "Aún no hay nada que dividir: una cifra necesaria es cero o no se ha medido.",
+      "ads": {
+        "ctr": "Tasa de clics en anuncios",
+        "cpc": "Coste por clic"
+      },
+      "services": {
+        "response_rate": "Tasa de respuesta",
+        "avg_response_minutes": "Tiempo medio hasta la primera respuesta"
+      },
+      "rsvp": {
+        "no_show_rate": "Tasa de no presentados"
+      }
+    },
+    "breakdowns": {
+      "title": "De dónde vino",
+      "heading": "{metric} por {dimension}",
+      "empty": "No hay nada registrado en este periodo.",
+      "dimensions": {
+        "source": "origen",
+        "type": "tipo",
+        "region": "país",
+        "category": "categoría",
+        "stream": "fuente de ingresos",
+        "plan": "plan",
+        "surface": "superficie"
+      },
+      "values": {
+        "source": {
+          "search": "Búsqueda",
+          "feed": "Inicio",
+          "map": "Mapa",
+          "ad": "Anuncios",
+          "share": "Enlaces compartidos",
+          "event": "Páginas de eventos",
+          "profile": "Perfiles",
+          "direct": "Directo",
+          "other": "Otras partes de JEIGER"
+        },
+        "unknown": "Sin registrar"
+      }
+    },
+    "hours": {
+      "title": "Hora del día",
+      "heading": "{metric} por hora (UTC)",
+      "hint": "Las horas son UTC, no tu hora local."
+    },
+    "export": {
+      "title": "Exportar",
+      "hint": "Las mismas cifras, una fila por día, en un archivo CSV.",
+      "download": "Descargar CSV",
+      "plan": "Exportar analíticas no está incluido en tu plan actual.",
+      "quota": "Has usado las exportaciones de este periodo.",
+      "cta": "Ver planes",
+      "groupPlan": "Exportar analíticas no está incluido en tu plan actual. Los planes se eligen en los ajustes de tu cuenta en JEIGER."
+    }
   }
 }

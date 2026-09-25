@@ -200,7 +200,7 @@ export function SearchResults({
           onActiveChange={setActiveId}
           onSelect={(id) => {
             const result = items.find((item) => item.id === id);
-            if (result !== undefined) router.push(resultHref(result));
+            if (result !== undefined) router.push(resultHref(result, 'map'));
           }}
         />
       )}

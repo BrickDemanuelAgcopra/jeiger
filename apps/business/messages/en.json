@@ -1416,5 +1416,190 @@
     "edit": "Edit",
     "withdraw": "Withdraw",
     "cannotAnswer": "This question is not taking answers."
+  },
+  "analytics": {
+    "title": "Analytics",
+    "subtitle": "How people find and use this listing. Every figure is a UTC day, computed nightly, so today is counted tomorrow.",
+    "groupTitle": "Analytics over time",
+    "groupSubtitle": "Members, events and attendance day by day. Every figure is a UTC day, computed nightly.",
+    "rangeLabel": "Range",
+    "range": "Last {days} days",
+    "rangeLine": "{from} to {to}, UTC days",
+    "unmeasured": "Not measured",
+    "notMeasuredYet": "Not measured yet",
+    "table": "Show as a table",
+    "columns": {
+      "day": "Day (UTC)",
+      "hour": "Hour (UTC)",
+      "value": "Value",
+      "currency": "in {currency}"
+    },
+    "total": "Total",
+    "latest": "Latest",
+    "noChart": "Nothing was measured in this range, so there is nothing to draw.",
+    "readFailed": "The figures could not be read just now. Try again in a moment.",
+    "coverage": {
+      "title": "Not measured yet",
+      "hint": "A day that has not been computed is drawn as a dash, never as zero. Figures that depend on these sources are incomplete.",
+      "none": "{source}: not measured yet in this range.",
+      "some": "{source}: {missing, plural, one {# day} other {# days}} in this range not measured yet."
+    },
+    "sources": {
+      "events": "Page views and clicks",
+      "active_users": "Active accounts",
+      "identity": "Accounts",
+      "business": "Products",
+      "ads": "Advertising",
+      "services": "Quotes and leads",
+      "restaurant": "Reservations",
+      "social": "Messages",
+      "group": "Membership",
+      "event": "Events",
+      "rsvp": "RSVPs and tickets",
+      "content": "Reviews",
+      "commerce": "Gifts and payments",
+      "game": "Rock-Paper-Scissors",
+      "trust": "Trust and safety",
+      "ai": "AI",
+      "dating": "Dating"
+    },
+    "sections": {
+      "business": "Your page",
+      "ads": "Advertising",
+      "services": "Quotes and leads",
+      "restaurant": "Reservations and waitlist",
+      "social": "Messages",
+      "reviews": "Reviews",
+      "product": "Products",
+      "gifts": "Gifts",
+      "group": "Members",
+      "events": "Events",
+      "rsvp": "RSVPs and attendance",
+      "tickets": "Tickets"
+    },
+    "metrics": {
+      "business": {
+        "page_view": "Page views",
+        "website_click": "Website clicks",
+        "call_click": "Call taps",
+        "directions_click": "Directions requests"
+      },
+      "ads": {
+        "impressions": "Ad impressions",
+        "clicks": "Ad clicks",
+        "invalid_clicks": "Invalid ad clicks (not charged)",
+        "spend": "Ad spend",
+        "leads": "Ad leads",
+        "conversions": "Ad conversions"
+      },
+      "services": {
+        "leads": "Quote requests",
+        "quotes": "Quotes sent",
+        "first_responses": "Requests answered",
+        "response_minutes": "Minutes to first answer (sum)"
+      },
+      "restaurant": {
+        "reservations": "Reservations",
+        "covers": "Covers",
+        "waitlist_joins": "Waitlist joins",
+        "venue_bookings": "Events booked here as a venue"
+      },
+      "social": {
+        "business_threads": "New conversations"
+      },
+      "reviews": {
+        "created": "Reviews"
+      },
+      "product": {
+        "likes": "Product likes",
+        "wishlists": "Wishlist adds",
+        "ratings": "Product ratings",
+        "gifts": "Products gifted",
+        "event_creates": "Events created from a product",
+        "shares": "Product shares",
+        "visits": "Visits from a product"
+      },
+      "gifts": {
+        "sold": "Gifts sold",
+        "gmv": "Gift sales"
+      },
+      "group": {
+        "members": "Members",
+        "members_joined": "Joined",
+        "members_left": "Left"
+      },
+      "events": {
+        "created": "Events created",
+        "published": "Events published",
+        "cancelled": "Events cancelled"
+      },
+      "rsvp": {
+        "going": "RSVPs (going)",
+        "check_ins": "Check-ins",
+        "no_shows": "No-shows",
+        "waitlist_joins": "Waitlist joins"
+      },
+      "tickets": {
+        "sold": "Tickets sold",
+        "revenue": "Ticket sales"
+      }
+    },
+    "ratios": {
+      "title": "Rates",
+      "null": "Nothing to divide yet: a figure it needs is zero or not measured.",
+      "ads": {
+        "ctr": "Ad click-through rate",
+        "cpc": "Cost per ad click"
+      },
+      "services": {
+        "response_rate": "Response rate",
+        "avg_response_minutes": "Average time to first answer"
+      },
+      "rsvp": {
+        "no_show_rate": "No-show rate"
+      }
+    },
+    "breakdowns": {
+      "title": "Where it came from",
+      "heading": "{metric} by {dimension}",
+      "empty": "Nothing recorded in this range.",
+      "dimensions": {
+        "source": "source",
+        "type": "type",
+        "region": "country",
+        "category": "category",
+        "stream": "stream",
+        "plan": "plan",
+        "surface": "surface"
+      },
+      "values": {
+        "source": {
+          "search": "Search",
+          "feed": "Home feed",
+          "map": "Map",
+          "ad": "Ads",
+          "share": "Shared links",
+          "event": "Event pages",
+          "profile": "Profiles",
+          "direct": "Direct",
+          "other": "Elsewhere on JEIGER"
+        },
+        "unknown": "Not recorded"
+      }
+    },
+    "hours": {
+      "title": "Time of day",
+      "heading": "{metric} by hour (UTC)",
+      "hint": "Hours are UTC, not your local time."
+    },
+    "export": {
+      "title": "Export",
+      "hint": "The same figures, one row per day, as a CSV file.",
+      "download": "Download CSV",
+      "plan": "Exporting analytics is not part of your current plan.",
+      "quota": "You have used this period’s exports.",
+      "cta": "See plans",
+      "groupPlan": "Exporting analytics is not part of your current plan. Plans are chosen in your account settings on JEIGER."
+    }
   }
 }

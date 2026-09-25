@@ -69,7 +69,8 @@ const SECTIONS = [
   ['/billing', 'billing'],
   ['/activity', 'the activity log'],
   ['/settings', 'settings'],
-  ['/analytics', 'a planned section'],
+  ['/analytics', 'analytics'],
+  ['/ads', 'a planned section'],
 ] as const;
 
 /** The screens that are not under a listing. */

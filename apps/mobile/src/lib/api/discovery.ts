@@ -146,9 +146,28 @@ export async function categories(): Promise<readonly Category[]> {
  * Takes a slug or a uuid, because a deep link carries a slug
  * (`https://jeiger.app/biz/nori-ramen`) and a search result carries an id.
  */
-export async function business(idOrSlug: string): Promise<Business> {
-  return api({ path: `/businesses/${encodeURIComponent(idOrSlug)}` }, BusinessSchema.loose());
+export async function business(idOrSlug: string): Promise<Listing> {
+  return api({ path: `/businesses/${encodeURIComponent(idOrSlug)}` }, ListingSchema);
 }
+
+/**
+ * The listing as `GET /businesses/:idOrSlug` **publishes** it — not the row.
+ *
+ * `BusinessSchema` describes the stored listing, whose categories are join rows
+ * (`categories: [{ categoryId, isPrimary }]`); the public projection flattens
+ * them to `categoryIds` + `primaryCategoryId` (`business-listing.controller.ts`),
+ * the shape the web's `ApiBusinessSchema` already reads. Parsing the response
+ * with the row schema refused **every** listing on the phone — found by P89's
+ * Detox run, the first device run of this screen since the projection changed.
+ * `.loose()`, because the projection carries more than the phone draws.
+ */
+export const ListingSchema = BusinessSchema.omit({ categories: true })
+  .extend({
+    categoryIds: z.array(z.string()),
+    primaryCategoryId: z.string().nullable(),
+  })
+  .loose();
+export type Listing = z.infer<typeof ListingSchema>;
 
 /**
  * `BIZ-6`'s open/closed state, resolved server-side.

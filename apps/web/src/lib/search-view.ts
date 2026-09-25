@@ -21,7 +21,12 @@
  * step.
  */
 
-import type { SearchEntityType, SearchResultCard } from '@jeiger/contracts';
+import {
+  withTrafficSource,
+  type SearchEntityType,
+  type SearchResultCard,
+  type TrafficSource,
+} from '@jeiger/contracts';
 import type { BusinessOpenState, BusinessSummary } from '@jeiger/ui';
 
 /** A result with its card image resolved. */
@@ -129,15 +134,25 @@ function categoryLine(result: SearchResultView, options: ResultCardOptions): str
   return parts.filter((part) => part.length > 0).join(' · ');
 }
 
-/** Where a result's own page is. Typed loosely: several of these arrive with P42–P52. */
-export function resultHref(result: SearchResultCard): string {
+/**
+ * Where a result's own page is. Typed loosely: several of these arrive with P42–P52.
+ *
+ * A listing link says where it was followed from (P89 · `ANA-1`, §34 "traffic
+ * source"): a sponsored slot is `ad`, the map passes `map`, everything else in
+ * search is `search`.
+ */
+export function resultHref(
+  result: Pick<SearchResultCard, 'entityType' | 'slug' | 'sponsored'>,
+  via?: TrafficSource,
+): string {
+  const source = via ?? (result.sponsored ? 'ad' : 'search');
   switch (result.entityType) {
     case 'business':
-      return `/biz/${result.slug}`;
+      return withTrafficSource(`/biz/${result.slug}`, source);
     case 'product':
       // No product detail page exists — `HOME-*` and `BIZ-*` name none — so a
       // product result opens its shop's catalogue, anchored at the product.
-      return `/biz/${result.slug}`;
+      return withTrafficSource(`/biz/${result.slug}`, source);
     case 'group':
       return `/groups/${result.slug}`;
     case 'event':

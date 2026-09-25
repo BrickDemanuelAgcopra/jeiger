@@ -38,7 +38,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import type { SearchFilterPanel, SearchResultCard } from '@jeiger/contracts';
+import {
+  TRAFFIC_SOURCE_PARAM,
+  type SearchFilterPanel,
+  type SearchResultCard,
+} from '@jeiger/contracts';
 import { Badge, Button, Card, Input, Sheet, Tabs, Tag, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -236,7 +240,12 @@ function Results({
       {results.map((result) => (
         <Card
           key={result.id}
-          onPress={() => router.push(`/biz/${result.slug}`)}
+          onPress={() =>
+            router.push({
+              pathname: '/biz/[slug]',
+              params: { slug: result.slug, [TRAFFIC_SOURCE_PARAM]: 'search' },
+            })
+          }
           accessibilityLabel={result.name}
           testID={`search-result-${result.slug}`}
         >

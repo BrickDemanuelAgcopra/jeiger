@@ -125,6 +125,12 @@ export interface HttpRequest {
   readonly accessToken?: string | undefined;
   /** Sent as `Idempotency-Key`; required by the API on payment and invitation routes. */
   readonly idempotencyKey?: string | undefined;
+  /**
+   * Sent as `x-jeiger-platform` — the platform an analytics event is recorded
+   * against (P89 · `ANA-1`). A named field rather than a header bag, so a
+   * caller cannot smuggle an arbitrary header onto an API call.
+   */
+  readonly platform?: 'ios' | 'android' | undefined;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal | undefined;
 }
@@ -215,6 +221,7 @@ export async function rawFetch(request: HttpRequest): Promise<Response> {
     rawBody,
     accessToken,
     idempotencyKey,
+    platform,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     signal,
   } = request;
@@ -229,6 +236,7 @@ export async function rawFetch(request: HttpRequest): Promise<Response> {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken !== undefined) headers['Authorization'] = `Bearer ${accessToken}`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
+  if (platform !== undefined) headers['x-jeiger-platform'] = platform;
 
   const { signal: combined, expired, done } = deadline(timeoutMs, signal);
 

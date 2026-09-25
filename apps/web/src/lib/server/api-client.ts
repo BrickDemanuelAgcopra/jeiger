@@ -106,6 +106,11 @@ export interface ApiRequest {
   readonly timeoutMs?: number;
   /** Sent as `Idempotency-Key` — required by the API on payment and invitation routes. */
   readonly idempotencyKey?: string | undefined;
+  /**
+   * Sent as `x-jeiger-platform` — the platform an analytics event is recorded
+   * against (P89 · `ANA-1`). A named field, never a header bag.
+   */
+  readonly platform?: 'web' | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -169,6 +174,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     forward,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     idempotencyKey,
+    platform,
     signal,
   } = request;
 
@@ -182,6 +188,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken !== undefined) headers['Authorization'] = `Bearer ${accessToken}`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
+  if (platform !== undefined) headers['x-jeiger-platform'] = platform;
   if (forward?.userAgent !== undefined) headers['User-Agent'] = forward.userAgent;
   if (forward?.forwardedFor !== undefined) headers['X-Forwarded-For'] = forward.forwardedFor;
   if (forward?.acceptLanguage !== undefined) headers['Accept-Language'] = forward.acceptLanguage;

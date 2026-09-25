@@ -1628,3 +1628,79 @@ export async function cleanUpBroadcasts(subjectIds: readonly string[]): Promise<
     await client.end();
   }
 }
+
+/* -------------------------------------------------------- P89 analytics */
+
+/**
+ * A published listing with a phone number and a website, so the phone draws
+ * its Call and Website actions (P89 · TASK-089b). No location, hours or
+ * category: the screen under test reads the listing and nothing else needs them.
+ */
+export async function seedBusiness(prefix: string): Promise<{ id: string; slug: string }> {
+  const slug = `${prefix}-${Date.now().toString(36)}`;
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status, timezone, phone_e164, website)
+       VALUES ($1, $2, 'published', 'Europe/London', '+442079460000', 'https://example.test')
+       RETURNING id`,
+      [slug, `${prefix} Corner Cafe`],
+    );
+    return { id: rows[0]?.id ?? '', slug };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpBusinesses(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM businesses WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The `analytics_events` rows for one subject since `since`, read with `cqlsh`
+ * inside the local store's container — a beacon's only observable effect is
+ * the row, and the suite needs no Cassandra driver of its own.
+ * `CASSANDRA_USERNAME`/`CASSANDRA_PASSWORD` come from `apps/api/.env`.
+ */
+export function recordedEvents(
+  eventType: string,
+  entityId: string,
+  since: Date,
+): { entityId: string; properties: Record<string, string> }[] {
+  const found: { entityId: string; properties: Record<string, string> }[] = [];
+  for (let at = since.getTime() - 3_600_000; at <= Date.now() + 3_600_000; at += 3_600_000) {
+    const hour = new Date(at);
+    const output = execFileSync(
+      'docker',
+      [
+        'exec',
+        process.env['CASSANDRA_CONTAINER'] ?? 'jeiger-local-cassandra',
+        'cqlsh',
+        '-u',
+        process.env['CASSANDRA_USERNAME'] ?? '',
+        '-p',
+        process.env['CASSANDRA_PASSWORD'] ?? '',
+        '-e',
+        `SELECT entity_id, properties FROM jeiger_analytics.analytics_events ` +
+          `WHERE day = '${hour.toISOString().slice(0, 10)}' AND hour = ${hour.getUTCHours()} ` +
+          `AND event_type = '${eventType}'`,
+      ],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000 },
+    );
+    for (const line of output.split(/\r?\n/u)) {
+      const [id, map] = line.split('|').map((cell) => cell.trim());
+      if (id !== entityId || map === undefined) continue;
+      const properties: Record<string, string> = {};
+      for (const [, key, value] of map.matchAll(/'([^']*)':\s*'([^']*)'/gu)) {
+        if (key !== undefined && value !== undefined) properties[key] = value;
+      }
+      found.push({ entityId: id, properties });
+    }
+  }
+  return found;
+}

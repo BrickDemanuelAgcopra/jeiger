@@ -1,0 +1,43 @@
+import 'server-only';
+
+/**
+ * A business's and a group's analytics (P89 · TASK-089b · `HOME-6`, `ANA-1`).
+ *
+ * `GET /businesses/:id/analytics` under `permission.business.analytics` and
+ * `GET /groups/:id/analytics` under `permission.group.analytics`, each **parsed
+ * with the contracts wire schema** (P51: a `.strict()` schema nothing parses
+ * with has already drifted). A shape this app does not recognise reads as
+ * `unavailable`, the same notice an outage draws.
+ */
+
+import {
+  AnalyticsDashboardResponseSchema,
+  type AnalyticsDashboardResponse,
+} from '@jeiger/contracts';
+
+import { queryString, readApi, type ReadResult } from '@/lib/server/read';
+
+export interface AnalyticsRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+export async function businessAnalytics(
+  businessId: string,
+  range: AnalyticsRange,
+): Promise<ReadResult<AnalyticsDashboardResponse>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/analytics${queryString({ ...range })}`,
+    AnalyticsDashboardResponseSchema,
+  );
+}
+
+export async function groupAnalytics(
+  groupId: string,
+  range: AnalyticsRange,
+): Promise<ReadResult<AnalyticsDashboardResponse>> {
+  return readApi(
+    `/groups/${encodeURIComponent(groupId)}/analytics${queryString({ ...range })}`,
+    AnalyticsDashboardResponseSchema,
+  );
+}

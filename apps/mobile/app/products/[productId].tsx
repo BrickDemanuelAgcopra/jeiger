@@ -35,6 +35,7 @@ import { giftCheckoutUrl } from '@/lib/api/gifts';
 import { createEventDraft, recordProductAction } from '@/lib/api/feed';
 import { gateAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
+import { useAnalyticsView } from '@/lib/use-analytics-view';
 
 /** The gated actions, as feature keys. Ungated ones are not asked about. */
 const GATED_KEYS = Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS) as readonly FeatureKey[];
@@ -42,6 +43,8 @@ const GATED_KEYS = Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS) as readonly F
 export default function ProductScreen() {
   const theme = useTheme();
   const { productId } = useLocalSearchParams<{ productId: string }>();
+  // P89 · `HOME-6`: one product view per visit (`product.view`).
+  useAnalyticsView('product.view', productId);
 
   const [item, setItem] = useState<Product | null>(null);
   const [gates, setGates] = useState<Partial<Record<FeatureKey, GateOutcome>>>({});

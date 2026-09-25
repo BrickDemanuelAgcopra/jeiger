@@ -58,6 +58,7 @@ import {
   type BusinessActionOutcome,
 } from '@jeiger/contracts';
 
+import { analyticsLinkProps, type AnalyticsClickType } from '@/lib/analytics-links';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { addCollectionItem } from '@/actions/collection.actions';
 import { FeedStatus } from '@/components/feed/feed-status';
@@ -112,6 +113,13 @@ const ICONS = {
   create_event: 'calendar-plus',
   view_products: 'package',
 } as const satisfies Record<BusinessAction, IconName>;
+
+/** The actions whose clicks §34 counts, and as what. */
+const COUNTED: Partial<Record<BusinessAction, AnalyticsClickType>> = {
+  call: 'business.call_click',
+  directions: 'business.directions_click',
+  website: 'business.website_click',
+};
 
 /** The message key for each action's label. Total, for the same reason. */
 const LABELS = {
@@ -245,11 +253,14 @@ export function BusinessActions({
 
     if (href !== undefined) {
       const external = href.startsWith('http');
+      // P89 · `ANA-1`: the three links §34 counts, by the delegated listener.
+      const counted = COUNTED[action];
+      const tracking = counted === undefined ? {} : analyticsLinkProps(counted, businessId);
       return (
         <Item key={action}>
           <Button asChild variant="secondary" size="sm">
             {external ? (
-              <a href={href} target="_blank" rel="nofollow ugc noopener noreferrer">
+              <a href={href} target="_blank" rel="nofollow ugc noopener noreferrer" {...tracking}>
                 {icon}
                 {label}
               </a>
@@ -261,7 +272,7 @@ export function BusinessActions({
             ) : (
               // `tel:` and `geo:`, which `next/link`'s typed routes reject and
               // which need no client-side navigation anyway.
-              <a href={href}>
+              <a href={href} {...tracking}>
                 {icon}
                 {label}
               </a>

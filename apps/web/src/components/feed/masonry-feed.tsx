@@ -56,7 +56,12 @@ import {
   type ProductCardAction,
   type ProductCardAvailability,
 } from '@jeiger/ui';
-import type { FeedProduct, MasonryCard, MasonryColumnLadder } from '@jeiger/contracts';
+import {
+  withTrafficSource,
+  type FeedProduct,
+  type MasonryCard,
+  type MasonryColumnLadder,
+} from '@jeiger/contracts';
 
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { createEventDraft, recordProductAction } from '@/actions/product.actions';
@@ -363,7 +368,11 @@ export function MasonryFeed({
             // The business page's products tab, anchored at this product. No
             // product detail page exists: `HOME-*` and `BIZ-*` name none, and
             // feature map §6 says Visit Site opens the business's own page.
-            href={`/biz/${card.businessSlug}/products#${card.productSlug}`}
+            // `?via=feed` is §34's traffic source (P89).
+            href={withTrafficSource(
+              `/biz/${card.businessSlug}/products#${card.productSlug}`,
+              'feed',
+            )}
             linkComponent={Link}
             available={availability}
             upgradeLabel={t('upgradeLabel')}

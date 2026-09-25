@@ -151,6 +151,17 @@ export {
 } from './components/product-card.js';
 export { RatingStars, type RatingStarsProps } from './components/rating-stars.js';
 
+/* --- Analytics (P89 · ANA-1, HOME-6) -------------------------------------- */
+
+export {
+  BarChart,
+  BreakdownBars,
+  type BarChartPoint,
+  type BarChartProps,
+  type BreakdownBarsProps,
+  type BreakdownBarsRow,
+} from './components/bar-chart.js';
+
 /* --- Account surfaces (P30 · PROF-*, SOC-1, NOT-1) ----------------------- */
 
 export { CompletionMeter, type CompletionMeterProps } from './components/completion-meter.js';

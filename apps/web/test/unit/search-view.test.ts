@@ -223,8 +223,15 @@ describe('resultHref', () => {
   it('sends a business and a product to the listing, because there is no product page', () => {
     // `HOME-*` and `BIZ-*` name none, and feature map §6 says a card opens the
     // business's own page.
-    expect(resultHref(result())).toBe('/biz/koya-izakaya');
-    expect(resultHref(result({ entityType: 'product' }))).toBe('/biz/koya-izakaya');
+    expect(resultHref(result())).toBe('/biz/koya-izakaya?via=search');
+    expect(resultHref(result({ entityType: 'product' }))).toBe('/biz/koya-izakaya?via=search');
+  });
+
+  it('says where a listing link was followed from (P89 traffic source)', () => {
+    expect(resultHref(result({ sponsored: true }))).toBe('/biz/koya-izakaya?via=ad');
+    expect(resultHref(result(), 'map')).toBe('/biz/koya-izakaya?via=map');
+    // Only listings carry it: a group or an event page reports no views.
+    expect(resultHref(result({ entityType: 'group' }))).not.toContain('via=');
   });
 
   it('has a route for every entity type the index can return', () => {

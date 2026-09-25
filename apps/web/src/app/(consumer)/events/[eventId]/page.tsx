@@ -42,6 +42,7 @@ import {
   isOfficialEventType,
   isOrganizerEvent,
   schemeHidesCostInputs,
+  withTrafficSource,
   type EventState,
 } from '@jeiger/contracts';
 
@@ -531,7 +532,7 @@ export default async function EventPage({
           </h2>
           {venue === null ? null : (
             <Link
-              href={`/biz/${venue.slug}`}
+              href={withTrafficSource(`/biz/${venue.slug}`, 'event')}
               className="font-semibold underline underline-offset-4"
               data-testid="event-venue"
             >

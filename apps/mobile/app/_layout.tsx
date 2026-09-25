@@ -39,6 +39,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '@jeiger/ui-native';
 
+import { installAnalyticsFlush } from '@/lib/analytics';
 import { isEndToEndRun } from '@/lib/env';
 import { FONT_ASSETS } from '@/lib/fonts';
 import { announceDatingChanged, datingPathOf } from '@/lib/dating/refresh';
@@ -161,6 +162,9 @@ function PushRouting() {
 
   // Case 2: a tap while the app is running.
   useEffect(() => watchForNotificationTaps((path) => router.push(path as never)), []);
+
+  // P89 · `ANA-1`: send queued page views and clicks when the app leaves the foreground.
+  useEffect(() => installAnalyticsFlush(), []);
 
   // Case 4: a dating push while the app is open re-reads what is on screen.
   useEffect(

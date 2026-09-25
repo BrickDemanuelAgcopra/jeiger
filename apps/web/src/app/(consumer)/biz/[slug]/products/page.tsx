@@ -10,6 +10,7 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 
+import { ProductAnchorBeacon } from '@/components/analytics/analytics-beacon';
 import { ProductGrid } from '@/components/business/product-grid';
 import { products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
@@ -54,6 +55,17 @@ export default async function BusinessProductsPage({
   );
 
   return (
-    <ProductGrid products={catalogue.items} images={images} locale={data.locale} headingLevel={2} />
+    <>
+      {/* P89: the anchored product counts as a `product.view` (`HOME-6`). */}
+      <ProductAnchorBeacon
+        products={catalogue.items.map((product) => ({ id: product.id, slug: product.slug }))}
+      />
+      <ProductGrid
+        products={catalogue.items}
+        images={images}
+        locale={data.locale}
+        headingLevel={2}
+      />
+    </>
   );
 }

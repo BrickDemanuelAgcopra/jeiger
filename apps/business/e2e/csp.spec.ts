@@ -184,9 +184,9 @@ test.describe('signed in', () => {
   test('a planned section renders the task that builds it', async ({ page }) => {
     // The other half of the same rule, so the two are told apart.
     await useSession(page, session);
-    await page.goto(`/b/${businessId}/analytics`);
+    await page.goto(`/b/${businessId}/ads`);
 
-    await expect(page.getByRole('heading', { name: /^analytics$/iu })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^ads$/iu })).toBeVisible();
     await expect(page.getByText(/TASK-093/u)).toBeVisible();
   });
 

@@ -170,3 +170,4 @@ export * from './dating-funnel.js';
    ingestion SDK and the read models' arithmetic. After `dating-funnel.js`,
    `proposals.js` and `profile-recommendation.js`, whose step lists it names. */
 export * from './analytics.js';
+export * from './analytics-presentation.js';

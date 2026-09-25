@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Avatar } from '../components/avatar.js';
 import { Badge } from '../components/badge.js';
+import { BarChart, BreakdownBars } from '../components/bar-chart.js';
 import { Button } from '../components/button.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/card.js';
 import { ICON_NAMES, Icon } from '../components/icon.js';
@@ -195,6 +196,38 @@ export const Branding: Story = {
           </span>
         ))}
       </Row>
+    </div>
+  ),
+};
+
+const DAYS = [3, 5, null, 0, 8, 13, 9, 2, 0, 4, 6, 11, 7, 1];
+
+/** P89's dashboard marks: a day series with an unmeasured day, and a source breakdown. */
+export const Charts: Story = {
+  render: () => (
+    <div className="grid max-w-xl gap-6">
+      <BarChart
+        title="Page views"
+        points={DAYS.map((value, index) => ({
+          key: String(index),
+          label: `Sep ${index + 1}`,
+          value,
+          display: value === null ? null : String(value),
+        }))}
+        unmeasuredLabel="Not measured"
+        tableLabel="Show as a table"
+        columns={{ label: 'Day', value: 'Page views' }}
+        axis={{ start: 'Sep 1', end: 'Sep 14' }}
+      />
+      <BreakdownBars
+        title="Page views by source"
+        rows={[
+          { key: 'search', label: 'Search', value: 42, display: '42' },
+          { key: 'feed', label: 'Home feed', value: 17, display: '17' },
+          { key: 'direct', label: 'Direct', value: 3, display: '3' },
+        ]}
+        emptyLabel="Nothing recorded in this range."
+      />
     </div>
   ),
 };
