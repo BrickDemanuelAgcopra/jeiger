@@ -55,7 +55,7 @@
   "devDependencies": {
     "oxlint": "1.83.0",
     "prettier": "3.9.9",
-    "turbo": "2.11.3",
+    "turbo": "2.11.4",
     "typescript": "7.0.2"
   }
 }
