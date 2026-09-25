@@ -22,6 +22,7 @@ import type { CassandraDriverClient } from '../../src/infra/cassandra/cassandra.
 import type {
   RedisCounter,
   RedisDisconnectable,
+  RedisHyperLogLog,
   RedisKeyValue,
   RedisMultiKeyValue,
   RedisPinger,
@@ -41,6 +42,7 @@ type RedisSatisfiesPorts = AssertAssignable<
     RedisMultiKeyValue &
     RedisCounter &
     RedisQuotaCounter &
+    RedisHyperLogLog &
     RedisStreams &
     RedisDisconnectable,
   Redis

@@ -293,6 +293,14 @@ export const QUEUE_NAMES = [
    * scheduled post that is due now — nor the other way round.
    */
   'broadcast',
+  /**
+   * `ANA-1`'s rollups (P89): the hourly roll of the event stream and the
+   * nightly recompute from every owning module. Drained by `api-worker`
+   * alone. Its own queue because the nightly pass reads every module's tables
+   * for several days and must not sit in front of anything a person is
+   * waiting on.
+   */
+  'analytics',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

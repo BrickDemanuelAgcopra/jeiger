@@ -20,8 +20,12 @@ import { describe, expect, it } from 'vitest';
 
 import { AnalyticsEventsService } from '../../../src/modules/analytics/analytics-events.service.js';
 import type { CassandraService } from '../../../src/infra/cassandra/cassandra.service.js';
+import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
 
-function harness(execute: (cql: string, params: unknown[]) => Promise<unknown> = async () => ({})) {
+function harness(
+  execute: (cql: string, params: unknown[]) => Promise<unknown> = async () => ({}),
+  ttlDays: () => Promise<number> = async () => 90,
+) {
   const calls: { cql: string; params: unknown[] }[] = [];
   const cassandra = {
     for: (keyspace: string) => {
@@ -35,7 +39,15 @@ function harness(execute: (cql: string, params: unknown[]) => Promise<unknown> =
     },
   } as unknown as CassandraService;
 
-  return { service: new AnalyticsEventsService(cassandra), calls };
+  const configReads: string[] = [];
+  const config = {
+    get: async (key: string) => {
+      configReads.push(key);
+      return ttlDays();
+    },
+  } as unknown as ConfigStore;
+
+  return { service: new AnalyticsEventsService(cassandra, config), calls, configReads };
 }
 
 describe('AnalyticsEventsService', () => {
@@ -49,7 +61,8 @@ describe('AnalyticsEventsService', () => {
     });
 
     const insert = calls.find((call) => call.cql.startsWith('INSERT'));
-    const properties = insert?.params.at(-1);
+    // `(day, hour, event_type, ts, [now()], user_id, entity_type, entity_id, region, properties) USING TTL ?`
+    const properties = insert?.params[8];
 
     expect(properties).toEqual({ query: 'coffee', resultCount: '4' });
     // A `Map` here is silently written as null. The type is the assertion.
@@ -75,15 +88,38 @@ describe('AnalyticsEventsService', () => {
     expect(calls[0]?.cql).toBe('for:analytics');
   });
 
-  it('carries no account id until P89 owns the eraser for one', async () => {
-    // A module that stored a person's rows without registering an eraser is a
-    // module whose rows survive an erasure, silently.
+  it('carries no account id, whoever the producer', async () => {
+    // P89 kept P21's null (ADR-115 §2): active accounts are a HyperLogLog, so
+    // no row here names a person and no erasure contributor is needed. A
+    // module that stored a person's rows without registering an eraser would
+    // be a module whose rows survive an erasure, silently.
     const { service, calls } = harness();
     await service.record({ type: 'search.query', entityId: null, region: 'GB' });
 
     const insert = calls.find((call) => call.cql.startsWith('INSERT'));
     // `(day, hour, event_type, ts, [now()], user_id, entity_type, entity_id, region, properties)`
     expect(insert?.params[4]).toBeNull();
+  });
+
+  it('expires every row after analytics.event_ttl_days (P89)', async () => {
+    const { service, calls, configReads } = harness(undefined, async () => 7);
+    await service.record({ type: 'search.query' });
+    await service.record({ type: 'search.query' });
+
+    const inserts = calls.filter((call) => call.cql.startsWith('INSERT'));
+    expect(inserts[0]?.cql).toContain('USING TTL ?');
+    expect(inserts.map((insert) => insert.params.at(-1))).toEqual([7 * 86_400, 7 * 86_400]);
+    // Memoised: this is on every search's path.
+    expect(configReads).toEqual(['analytics.event_ttl_days']);
+  });
+
+  it('falls back to the catalogued TTL, never to none, when config cannot be read', async () => {
+    const { service, calls } = harness(undefined, async () => {
+      throw new Error('postgres unreachable');
+    });
+    await service.record({ type: 'search.query' });
+    const insert = calls.find((call) => call.cql.startsWith('INSERT'));
+    expect(insert?.params.at(-1)).toBe(90 * 86_400);
   });
 
   it('never throws when the cluster refuses the write', async () => {

@@ -207,6 +207,21 @@ export interface RedisDuplicableStreams extends RedisStreams {
   duplicate(): RedisOwnedStreams;
 }
 
+/**
+ * Distinct counts without a list of who (`ANA-1` DAU/WAU/MAU, P89).
+ *
+ * A HyperLogLog answers "how many distinct members" to within about 1% and
+ * cannot answer "was this member added" — which is the property that makes an
+ * active-account count not a record of anybody's activity. `pfcount` over
+ * several keys counts their union, so a week is seven daily keys, not an
+ * eighth key to keep in step.
+ */
+export interface RedisHyperLogLog {
+  pfadd(key: string, ...members: string[]): Promise<number>;
+  pfcount(...keys: string[]): Promise<number>;
+  expire(key: string, seconds: number): Promise<number>;
+}
+
 /** Everything the event bus needs from one connection. */
 export type RedisEventBusClient = RedisStreams;
 
@@ -221,5 +236,6 @@ export type RedisLike = RedisPinger &
   RedisMultiKeyValue &
   RedisCounter &
   RedisQuotaCounter &
+  RedisHyperLogLog &
   RedisStreams &
   RedisDisconnectable;

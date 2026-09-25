@@ -64,6 +64,7 @@ import { NotificationModule } from './modules/notification/notification.module.j
 import { BusinessModule } from './modules/business/business.module.js';
 import { BusinessDigestJobsModule } from './modules/business/digest/business-digest-jobs.module.js';
 import { BusinessPostJobsModule } from './modules/business/posts/business-post-jobs.module.js';
+import { AnalyticsJobsModule } from './modules/analytics/analytics-jobs.module.js';
 import { ContentJobsModule } from './modules/content/content-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -202,6 +203,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * through it — and is `@Global()`.
      */
     AnalyticsModule,
+    /*
+     * P89 · `ANA-1`: the hourly and nightly rollups. Imports nothing —
+     * `AnalyticsModule` is `@Global()` and exports what it injects. The nightly
+     * pass asks every contributor source registered **in this process**, so
+     * each module that answers for a figure must be in this list; one that is
+     * not is recorded as a failed source for every day rather than as zeros.
+     */
+    AnalyticsJobsModule,
     SearchModule.forRoot({ indexer: false }),
     /*
      * P23, and here for the one reason this list exists: `event_drafts.

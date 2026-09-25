@@ -410,6 +410,67 @@
       }
     }
   },
+  "/api/v1/admin/analytics/dashboards/{dashboard}": {
+    "get": {
+      "operationId": "AdminAnalyticsController_dashboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:dashboard!:string",
+        "query:from?:string",
+        "query:subjectId?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/analytics/dashboards/{dashboard}/export": {
+    "get": {
+      "operationId": "AdminAnalyticsController_export_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:dashboard!:string",
+        "query:from?:string",
+        "query:subjectId?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/analytics/top": {
+    "get": {
+      "operationId": "AdminAnalyticsController_top_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from?:string",
+        "query:limit?:number",
+        "query:metric!:string",
+        "query:subjectType!:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/appeals": {
     "get": {
       "operationId": "AdminAppealsController_list_v1",
@@ -5279,6 +5340,18 @@
       }
     }
   },
+  "/api/v1/analytics/events": {
+    "post": {
+      "operationId": "AnalyticsIngestController_events_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:AnalyticsBatchDto!",
+      "responses": {
+        "202": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/auth/account/restore": {
     "post": {
       "operationId": "AuthController_restoreAccount_v1",
@@ -6141,6 +6214,44 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/analytics": {
+    "get": {
+      "operationId": "BusinessAnalyticsController_dashboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/analytics/export": {
+    "get": {
+      "operationId": "BusinessAnalyticsController_export_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -11083,6 +11194,44 @@
         "path:groupId!:string",
         "query:cursor!:string",
         "query:limit!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/analytics": {
+    "get": {
+      "operationId": "GroupAnalyticsController_dashboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/analytics/export": {
+    "get": {
+      "operationId": "GroupAnalyticsController_export_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "query:from?:string",
+        "query:to?:string"
       ],
       "requestBody": null,
       "responses": {

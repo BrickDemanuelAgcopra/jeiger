@@ -1,0 +1,299 @@
+/**
+ * The read models (P89 · `ANA-1`, `HOME-6`, `CS-9`, `MON-5`; feature map §34).
+ *
+ * Every dashboard is a row of `ANALYTICS_DASHBOARDS` — the metrics, the ratios,
+ * the slices and the hour-of-day charts it draws — read from `analytics_facts`
+ * for one subject and a range of UTC days. This service reads rows and asks the
+ * contracts' pure functions (`summariseMetric`, `computeRatios`,
+ * `hourOfDayHistogram`) what they mean, so the arithmetic a console and a test
+ * see is the same arithmetic.
+ *
+ * **Nothing here decides who may read what.** The routes do that — a
+ * business's own dashboard behind `permission.business.analytics` at the
+ * business, a group's behind `permission.group.analytics` at the group, §40's
+ * behind `permission.analytics.view` — and a dashboard is always read for the
+ * subject the route resolved, never one the caller named in a query.
+ *
+ * **The range is UTC days, ending yesterday by default** — the last day the
+ * nightly pass has computed. Today reads as unmeasured rather than as a
+ * morning's partial count dressed up as a day (PRD §12 q709).
+ */
+
+import { Injectable } from '@nestjs/common';
+import {
+  ANALYTICS_DASHBOARDS,
+  analyticsDaysBetween,
+  analyticsMetric,
+  computeRatios,
+  hourOfDayHistogram,
+  summariseMetric,
+  toCsv,
+  utcDayOf,
+  type AnalyticsBreakdown,
+  type AnalyticsDashboardName,
+  type AnalyticsDashboardResponse,
+  type AnalyticsMetricDefinition,
+  type AnalyticsMetricSeries,
+  type AnalyticsSourceName,
+  type AnalyticsSubjectType,
+  type AnalyticsTopResponse,
+} from '@jeiger/contracts';
+
+import { ConfigStore } from '../../config/config-store.service.js';
+import { AnalyticsFactStore, type StoredFact } from '../facts/analytics-fact.store.js';
+
+const DAY_MS = 86_400_000;
+/** Days a range covers when the caller names no `from`. */
+const DEFAULT_RANGE_DAYS = 30;
+
+/** A range the caller asked for that cannot be read. Answered 400. */
+export class AnalyticsRangeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AnalyticsRangeError';
+  }
+}
+
+export interface AnalyticsRangeInput {
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+}
+
+interface ResolvedRange {
+  readonly from: string;
+  readonly to: string;
+  readonly days: string[];
+  readonly start: Date;
+  readonly until: Date;
+}
+
+const midnight = (day: string): Date => new Date(`${day}T00:00:00.000Z`);
+
+@Injectable()
+export class AnalyticsReadService {
+  constructor(
+    private readonly store: AnalyticsFactStore,
+    private readonly config: ConfigStore,
+  ) {}
+
+  /**
+   * One dashboard for one subject. `subjectId` null reads the platform — only
+   * §40's dashboards may do that, and the routes are what ensure it.
+   */
+  async dashboard(
+    name: AnalyticsDashboardName,
+    subjectId: string | null,
+    rangeInput: AnalyticsRangeInput,
+    now: Date = new Date(),
+  ): Promise<AnalyticsDashboardResponse> {
+    const definition = ANALYTICS_DASHBOARDS[name];
+    const subjectType: AnalyticsSubjectType =
+      subjectId === null ? 'platform' : definition.subjectType;
+    const range = await this.resolveRange(rangeInput, now);
+    const metrics = definition.metrics.flatMap((key) => {
+      const metric = analyticsMetric(key);
+      return metric === undefined || !metric.subjects.includes(subjectType) ? [] : [metric];
+    });
+    const sources = [...new Set(metrics.map((metric) => metric.source))];
+
+    const [measured, totals, slices, hours] = await Promise.all([
+      this.store.measuredDays(sources, range.start, range.until),
+      this.store.facts({
+        grain: 'day',
+        metrics: metrics.map((metric) => metric.key),
+        subjectType,
+        subjectId,
+        from: range.start,
+        until: range.until,
+        totals: true,
+      }),
+      this.store.facts({
+        grain: 'day',
+        metrics: [...new Set(definition.breakdowns.map((breakdown) => breakdown.metric))],
+        subjectType,
+        subjectId,
+        from: range.start,
+        until: range.until,
+        totals: false,
+      }),
+      this.store.facts({
+        grain: 'hour',
+        metrics: definition.hourOfDay.filter((key) => metrics.some((metric) => metric.key === key)),
+        subjectType,
+        subjectId,
+        from: range.start,
+        until: range.until,
+        totals: true,
+      }),
+    ]);
+
+    const measuredOf = (source: AnalyticsSourceName): Set<string> =>
+      measured.get(source) ?? new Set();
+
+    const series: AnalyticsMetricSeries[] = metrics.flatMap((metric) =>
+      summariseMetric({
+        definition: metric,
+        days: range.days,
+        measured: measuredOf(metric.source),
+        values: totals
+          .filter((fact) => fact.metric === metric.key)
+          .map((fact) => ({
+            date: utcDayOf(fact.bucketStart),
+            currency: fact.currency ?? '',
+            value: fact.value,
+          })),
+      }),
+    );
+
+    const breakdowns: AnalyticsBreakdown[] = definition.breakdowns.flatMap((breakdown) => {
+      const metric = metrics.find((candidate) => candidate.key === breakdown.metric);
+      return metric === undefined
+        ? []
+        : breakdownOf(metric, breakdown.dimension, slices, measuredOf(metric.source));
+    });
+
+    return {
+      dashboard: name,
+      subject: { type: subjectType, id: subjectId },
+      from: range.from,
+      to: range.to,
+      timezone: 'UTC',
+      metrics: series,
+      ratios: computeRatios(definition.ratios, series),
+      breakdowns,
+      hourOfDay: [...new Set(hours.map((fact) => fact.metric))].toSorted().map((metric) => ({
+        metric,
+        hours: hourOfDayHistogram(hours.filter((fact) => fact.metric === metric)),
+      })),
+      coverage: sources.map((source) => ({
+        source,
+        missing: range.days.filter((day) => !measuredOf(source).has(day)),
+      })),
+    };
+  }
+
+  /** The dashboard as CSV: one row per metric, currency and day. */
+  async csv(
+    name: AnalyticsDashboardName,
+    subjectId: string | null,
+    rangeInput: AnalyticsRangeInput,
+    now: Date = new Date(),
+  ): Promise<string> {
+    const view = await this.dashboard(name, subjectId, rangeInput, now);
+    return toCsv(
+      ['date', 'metric', 'label', 'unit', 'currency', 'value'],
+      view.metrics.flatMap((metric) =>
+        metric.series.map((point) => [
+          point.date,
+          metric.metric,
+          metric.label,
+          metric.unit,
+          metric.currency,
+          point.value,
+        ]),
+      ),
+    );
+  }
+
+  /** The subjects that led one metric over a range. */
+  async top(
+    input: {
+      readonly metric: string;
+      readonly subjectType: 'business' | 'group' | 'product';
+      readonly limit: number;
+    } & AnalyticsRangeInput,
+    now: Date = new Date(),
+  ): Promise<AnalyticsTopResponse> {
+    const definition = analyticsMetric(input.metric);
+    if (definition === undefined) {
+      throw new AnalyticsRangeError(`"${input.metric}" is not a catalogued metric.`);
+    }
+    if (!definition.subjects.includes(input.subjectType)) {
+      throw new AnalyticsRangeError(`"${input.metric}" is not counted per ${input.subjectType}.`);
+    }
+    if (definition.aggregate !== 'sum') {
+      throw new AnalyticsRangeError(`"${input.metric}" is a level, not a count over a range.`);
+    }
+    const range = await this.resolveRange(input, now);
+    const items = await this.store.top({
+      metric: input.metric,
+      subjectType: input.subjectType,
+      from: range.start,
+      until: range.until,
+      limit: input.limit,
+    });
+    return {
+      metric: input.metric,
+      subjectType: input.subjectType,
+      from: range.from,
+      to: range.to,
+      items,
+    };
+  }
+
+  private async resolveRange(input: AnalyticsRangeInput, now: Date): Promise<ResolvedRange> {
+    const today = utcDayOf(now);
+    const yesterday = utcDayOf(new Date(midnight(today).getTime() - DAY_MS));
+    const to = input.to ?? yesterday;
+    const from =
+      input.from ?? utcDayOf(new Date(midnight(to).getTime() - (DEFAULT_RANGE_DAYS - 1) * DAY_MS));
+    if (from > to) throw new AnalyticsRangeError('`from` is after `to`.');
+    if (to > today) throw new AnalyticsRangeError('`to` is in the future.');
+    const days = analyticsDaysBetween(from, to);
+    const max = await this.config.get('analytics.max_range_days');
+    if (days.length > max) {
+      throw new AnalyticsRangeError(`A range may cover at most ${max} days.`);
+    }
+    return {
+      from,
+      to,
+      days,
+      start: midnight(from),
+      until: new Date(midnight(to).getTime() + DAY_MS),
+    };
+  }
+}
+
+/**
+ * One metric sliced by one dimension, over the measured days: summed for a
+ * flow, the last measured day's slices for a level. Largest first.
+ */
+function breakdownOf(
+  metric: AnalyticsMetricDefinition,
+  dimension: AnalyticsBreakdown['dimension'],
+  slices: readonly StoredFact[],
+  measured: ReadonlySet<string>,
+): AnalyticsBreakdown[] {
+  let rows = slices.filter(
+    (fact) =>
+      fact.metric === metric.key &&
+      fact.dimKey === dimension &&
+      measured.has(utcDayOf(fact.bucketStart)),
+  );
+  if (metric.aggregate === 'last') {
+    const last = rows
+      .map((fact) => utcDayOf(fact.bucketStart))
+      .toSorted()
+      .at(-1);
+    rows = rows.filter((fact) => utcDayOf(fact.bucketStart) === last);
+  }
+  const currencies = [...new Set(rows.map((fact) => fact.currency))].toSorted((a, b) =>
+    (a ?? '').localeCompare(b ?? ''),
+  );
+  const perCurrency = currencies.length === 0 ? [null] : currencies;
+  return perCurrency.map((currency) => {
+    const totals = new Map<string, number>();
+    for (const fact of rows) {
+      if (fact.currency !== currency || fact.dimValue === null) continue;
+      totals.set(fact.dimValue, (totals.get(fact.dimValue) ?? 0) + fact.value);
+    }
+    return {
+      metric: metric.key,
+      dimension,
+      currency,
+      rows: [...totals]
+        .map(([value, total]) => ({ value, total }))
+        .toSorted((a, b) => b.total - a.total || a.value.localeCompare(b.value)),
+    };
+  });
+}

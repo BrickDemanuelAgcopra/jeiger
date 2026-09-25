@@ -31,12 +31,14 @@
 import {
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { ActiveUsersService } from '../../modules/analytics/active-users.service.js';
 import { IdentityService } from '../../modules/identity/identity.service.js';
 import type { Principal } from '../../modules/identity/identity.types.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
@@ -54,6 +56,9 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly identity: IdentityService,
+    // P89: the active-account count (§34 DAU/WAU/MAU). Optional so a
+    // composition root without `AnalyticsModule` still resolves the guard.
+    @Optional() private readonly activeUsers?: ActiveUsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -70,6 +75,7 @@ export class JwtAuthGuard implements CanActivate {
       if (token !== undefined) {
         try {
           request.user = await this.identity.authenticate(token);
+          this.countActive(request.user);
         } catch {
           // Deliberately silent: a public route with a stale token is the
           // ordinary case of a client whose session lapsed while browsing.
@@ -82,6 +88,7 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       request.user = await this.identity.authenticate(token);
+      this.countActive(request.user);
       return true;
     } catch (error) {
       this.logger.debug(
@@ -89,6 +96,16 @@ export class JwtAuthGuard implements CanActivate {
       );
       throw new UnauthorizedException('Authentication is required.');
     }
+  }
+
+  /**
+   * An authenticated request is the account being active today — unless an
+   * administrator is acting as it. Fire-and-forget: `touch` never throws and
+   * never waits on Redis.
+   */
+  private countActive(principal: Principal): void {
+    if (principal.impersonatedBy !== null) return;
+    this.activeUsers?.touch(principal.id);
   }
 
   private isPublic(context: ExecutionContext): boolean {

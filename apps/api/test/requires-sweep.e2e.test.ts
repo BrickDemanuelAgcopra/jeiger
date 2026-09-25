@@ -80,9 +80,11 @@ import {
  *   that it must *also* carry `@ServiceToken()`. A route that lost the guard
  *   while keeping `@Public()` fails here rather than quietly opening.
  * - `beacon` — a measurement a page reports on a reader's behalf (P79: a click
- *   on a sponsored unit). Anybody may send one, signed in or not, and its only
- *   credential is a server-minted token in the body (the impression id), so
- *   there is no principal to resolve a capability for and nothing to grant.
+ *   on a sponsored unit; P89: a page view or a click on a business's phone,
+ *   website or directions). Anybody may send one, signed in or not; a
+ *   sponsored click's only credential is a server-minted token in the body
+ *   (the impression id), and an analytics beacon has none and records nobody,
+ *   so there is no principal to resolve a capability for and nothing to grant.
  *   Must be `@Public()`: a beacon that needed a session would lose every
  *   visitor's click.
  * - `device` — a business's own device is calling, not a person (P81: a
@@ -129,6 +131,8 @@ interface GateWaiver {
 const GATE_WAIVERS: readonly GateWaiver[] = [
   // P79 · `ADS-1`. A click on a sponsored unit. See `beacon` above.
   { controller: 'AdsController', handlers: ['click'], reason: 'beacon' },
+  // P89 · `ANA-1`. Page views and clicks a surface reports. See `beacon` above.
+  { controller: 'AnalyticsIngestController', handlers: ['events'], reason: 'beacon' },
   // Authentication. No principal exists until these answer.
   { controller: 'AuthController', handlers: 'all', reason: 'no-principal' },
   { controller: 'MfaController', handlers: 'all', reason: 'no-principal' },

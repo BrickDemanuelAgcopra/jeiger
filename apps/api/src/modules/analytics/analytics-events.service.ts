@@ -2,9 +2,9 @@
  * The platform event stream (`ANA-1`, PDD §5.1 `analytics_events`).
  *
  * One method. `AnalyticsEventsService.record()` appends a row to the Cassandra
- * table this module owns, and that is the whole of `modules/analytics` until
- * P89 builds the ingestion API, the rollups and the four dashboards on top of
- * it.
+ * table this module owns. Every producer writes through it — the funnel
+ * recorders, search, AI, and since P89 the ingestion route — and the only
+ * reader is the hourly rollup (`StreamRollupService`).
  *
  * ## Why it exists in P21 at all
  *
@@ -29,20 +29,41 @@
  * `IdentityNotifications` both follow, and the reason callers may fire it
  * without awaiting.
  *
- * ## No IP address, and no user id it cannot erase
+ * ## No IP address, and no account
  *
- * The `user_id` column exists and P21 writes `null` into it. `AUTH-6` erasure
- * is a registry of contributors, and a module that stored a person's row
- * without registering one is a module whose rows survive an erasure — silently,
- * which is the failure CLAUDE.md names. P89 owns both halves: the contributor
- * and the events that need an account on them. Search analytics do not: feature
- * map §5 asks "what are people searching for", which is a population question.
- * PRD §12 question 67.
+ * The `user_id` column exists and every row carries `null` in it. P21 left that
+ * decision to P89, and P89 kept it (ADR-115 §2): the one per-person figure §34
+ * asks for — active accounts — is counted in a HyperLogLog
+ * (`ActiveUsersService`), which cannot say whether any one person was active,
+ * so no row here is about a person and no `AUTH-6` erasure contributor is
+ * needed. Feature map §5's search analytics were already a population question
+ * (PRD §12 q67).
+ *
+ * ## Every row expires (P89)
+ *
+ * `USING TTL` from `analytics.event_ttl_days`, per write, so an administrator's
+ * change applies to new rows. PDD §20: "strict TTLs on logs, roll older
+ * analytics into Postgres aggregates" — once the rollups exist the only reader
+ * of a raw row is the rollup, and the daily figures it wrote are kept. The
+ * value is memoised for a minute because this is on every search's path, and a
+ * config read that fails falls back to the catalogued default rather than to no
+ * TTL at all: a row that never expires is the one outcome the key exists to
+ * prevent (PRD §12 q712).
  */
 
 import { Injectable, Logger } from '@nestjs/common';
+import { configKey } from '@jeiger/contracts';
 
 import { CassandraService } from '../../infra/cassandra/cassandra.service.js';
+import { ConfigStore } from '../config/config-store.service.js';
+
+const TTL_KEY = 'analytics.event_ttl_days';
+const DAY_SECONDS = 86_400;
+/** How long one resolved TTL is reused before `ConfigStore` is asked again. */
+const TTL_MEMO_MS = 60_000;
+
+/** The catalogued default, for when the config table cannot be read. */
+const DEFAULT_TTL_DAYS = configKey(TTL_KEY)?.default as number;
 
 /** One thing that happened, as a producer describes it. */
 export interface AnalyticsEvent {
@@ -70,7 +91,12 @@ export interface AnalyticsEvent {
 export class AnalyticsEventsService {
   private readonly logger = new Logger(AnalyticsEventsService.name);
 
-  constructor(private readonly cassandra: CassandraService) {}
+  private ttlMemo: { readonly seconds: number; readonly until: number } | undefined;
+
+  constructor(
+    private readonly cassandra: CassandraService,
+    private readonly config: ConfigStore,
+  ) {}
 
   /**
    * Append one event. Never throws.
@@ -84,11 +110,13 @@ export class AnalyticsEventsService {
     const at = event.at ?? new Date();
 
     try {
+      const ttlSeconds = await this.ttlSeconds();
       await this.cassandra.for('analytics').execute(
         `INSERT INTO analytics_events (
            day, hour, event_type, ts, event_id,
            user_id, entity_type, entity_id, region, properties
-         ) VALUES (?, ?, ?, ?, now(), ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, now(), ?, ?, ?, ?, ?)
+         USING TTL ?`,
         [
           // A `date` and a `tinyint`, both derived from `ts` in UTC. The driver
           // maps a JS `Date` to `date` by its *local* calendar day, so the day
@@ -98,8 +126,7 @@ export class AnalyticsEventsService {
           at.getUTCHours(),
           event.type,
           at,
-          // See the header: null until P89 owns the erasure contributor that
-          // would let this table hold an account id honestly.
+          // See the header: no row here names a person.
           null,
           event.entityType ?? null,
           event.entityId ?? null,
@@ -110,6 +137,7 @@ export class AnalyticsEventsService {
           // as null, which is a payload silently lost with no error anywhere.
           // Found against a real cluster; `analytics-events.test.ts` pins it.
           event.properties === undefined ? null : { ...event.properties },
+          ttlSeconds,
         ],
       );
     } catch (error) {
@@ -118,5 +146,23 @@ export class AnalyticsEventsService {
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }
+  }
+
+  /** `analytics.event_ttl_days` in seconds, memoised; the catalogued default when it cannot be read. */
+  private async ttlSeconds(): Promise<number> {
+    const now = Date.now();
+    if (this.ttlMemo !== undefined && now < this.ttlMemo.until) return this.ttlMemo.seconds;
+    let days: number;
+    try {
+      days = await this.config.get(TTL_KEY);
+    } catch (error) {
+      this.logger.warn(
+        `could not read ${TTL_KEY}; using the catalogued ${DEFAULT_TTL_DAYS} days: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      days = DEFAULT_TTL_DAYS;
+    }
+    this.ttlMemo = { seconds: days * DAY_SECONDS, until: now + TTL_MEMO_MS };
+    return this.ttlMemo.seconds;
   }
 }

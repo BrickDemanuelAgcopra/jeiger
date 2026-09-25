@@ -13,21 +13,33 @@
  * `NotificationModule` are: from here on every module has something to count,
  * and the alternative is an import line per module expressing nothing.
  *
- * It exports **one service with one method**, so a module can append an event
- * and can reach neither the keyspace, the partition key nor anything already
- * written. There is no reader here yet on purpose: "who searched for what" is a
- * question with an answer per audience, and P89 is where those answers and
- * their access rules get designed together.
+ * A producer reaches one service with one method, `record()`, and can reach
+ * neither the keyspace, the partition key nor anything already written. The
+ * readers P89 added answer per audience behind their own permissions
+ * (`analytics.controller.ts`, `admin-analytics.controller.ts`).
  *
- * Not `forRoot({ processors })`: there is no queue and no worker half. The
- * rollup jobs P89 adds will need one, and that is P89's change to make.
+ * The worker half is `AnalyticsJobsModule`, imported by `api-worker` alone —
+ * the `ContentJobsModule` arrangement rather than `forRoot({ processors })`.
  */
 
 import { Global, Module } from '@nestjs/common';
 
+import { ActiveUsersService } from './active-users.service.js';
+import { AdminAnalyticsController } from './admin-analytics.controller.js';
+import {
+  AnalyticsIngestController,
+  BusinessAnalyticsController,
+  GroupAnalyticsController,
+} from './analytics.controller.js';
 import { AnalyticsEventsService } from './analytics-events.service.js';
 import { DatingFunnelRecorder } from './dating-funnel.recorder.js';
 import { EventFunnelRecorder } from './event-funnel.recorder.js';
+import { AnalyticsFactStore } from './facts/analytics-fact.store.js';
+import { AnalyticsIngestService } from './ingest/analytics-ingest.service.js';
+import { AnalyticsReadService } from './read/analytics-read.service.js';
+import { NightlyRollupService } from './rollup/nightly-rollup.service.js';
+import { StreamRollupService } from './rollup/stream-rollup.service.js';
+import { AnalyticsSourceRegistry } from './sources/analytics-source.registry.js';
 
 /*
  * P47 adds `EventFunnelRecorder` — PDD §17's Event funnel written to the counter
@@ -35,10 +47,42 @@ import { EventFunnelRecorder } from './event-funnel.recorder.js';
  * produce steps and neither may own the other's metric. P75 adds
  * `DatingFunnelRecorder` for the same reason: `dating` and `trust` both produce
  * dating-funnel steps.
+ *
+ * P89 adds the rest (ADR-115): the ingestion route, `ActiveUsersService` (which
+ * `JwtAuthGuard` touches), the source registry every owning module registers
+ * with, the two rollups and the read models. The registry and the rollups are
+ * exported because `AnalyticsJobsModule` — imported by `api-worker` alone —
+ * injects them, and a `@Global()` module's providers are only visible outside
+ * it when exported (P85c).
  */
 @Global()
 @Module({
-  providers: [AnalyticsEventsService, EventFunnelRecorder, DatingFunnelRecorder],
-  exports: [AnalyticsEventsService, EventFunnelRecorder, DatingFunnelRecorder],
+  controllers: [
+    AnalyticsIngestController,
+    BusinessAnalyticsController,
+    GroupAnalyticsController,
+    AdminAnalyticsController,
+  ],
+  providers: [
+    AnalyticsEventsService,
+    EventFunnelRecorder,
+    DatingFunnelRecorder,
+    ActiveUsersService,
+    AnalyticsSourceRegistry,
+    AnalyticsFactStore,
+    StreamRollupService,
+    NightlyRollupService,
+    AnalyticsReadService,
+    AnalyticsIngestService,
+  ],
+  exports: [
+    AnalyticsEventsService,
+    EventFunnelRecorder,
+    DatingFunnelRecorder,
+    ActiveUsersService,
+    AnalyticsSourceRegistry,
+    StreamRollupService,
+    NightlyRollupService,
+  ],
 })
 export class AnalyticsModule {}

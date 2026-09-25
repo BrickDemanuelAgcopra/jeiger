@@ -161,6 +161,10 @@ describe('the admin surface', () => {
         // as every non-mutating internal permission, holds neither.
         'AdminAiController',
         'AdminPromptsController',
+        // P89 · §40's Analytics section (`ANA-1`, `HOME-6`, `CS-9`, `MON-5`).
+        // Reads only, on `permission.analytics.view` — non-mutating, so the
+        // Analytics role and the Read-only Auditor both reach it.
+        'AdminAnalyticsController',
         // P42 · §40's Groups section and §10's approval queue. Its decisions
         // name `permission.community.manage` — §38's Community Manager key, and
         // the same one `ENFORCEMENT_PERMISSION` uses for `suspend_group`.

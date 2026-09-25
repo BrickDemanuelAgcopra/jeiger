@@ -547,6 +547,8 @@ deployables:
     queues:
       # P79 · `ADS-1`: the pacing-counter flush and the daily advertising invoices.
       - ads
+      # P89 · `ANA-1`: the hourly event-stream rollup and the nightly recompute.
+      - analytics
       - billing
       # P88a `NOT-1`: organizer broadcasts, one audience page per job.
       - broadcast
