@@ -57,6 +57,14 @@ const CODE_BY_STATUS: ReadonlyMap<number, ErrorCode> = new Map([
    * against a live `api-core` at P85d.
    */
   [HttpStatus.GONE, 'gone'],
+  /*
+   * A body that parsed and that the rules refuse — field by field
+   * (`fieldErrors` in `details`), a custom segment naming an outsider, an
+   * empty audience. Twelve modules raise it, and without this entry every one
+   * answered `internal_error`: q628's gap, one status over, found the same way
+   * — by running P88a's broadcast refusals against a live `api-core` (q695).
+   */
+  [HttpStatus.UNPROCESSABLE_ENTITY, 'validation_failed'],
   // A body over the parser's limit, or a Content-Type we do not accept: the
   // client sent something malformed, so it belongs with the other 4xx client
   // errors rather than looking like a fault of ours.

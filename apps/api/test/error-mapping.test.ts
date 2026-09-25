@@ -17,6 +17,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import type { ValidationError } from 'class-validator';
@@ -51,6 +52,11 @@ describe('toErrorResponse', () => {
      * the survey's expiry path against a live `api-core`, not by any suite.
      */
     [new GoneException(), HttpStatus.GONE, 'gone'],
+    /*
+     * P88a (q695). Twelve modules raise a 422 for a body the rules refuse, and
+     * every one answered `internal_error` until a live `api-core` said so.
+     */
+    [new UnprocessableEntityException(), HttpStatus.UNPROCESSABLE_ENTITY, 'validation_failed'],
     // Nest ships no PaymentRequiredException; entitlement denials will raise
     // this shape directly (PDD §6, `deny('plan', upgradePath)`).
     [
