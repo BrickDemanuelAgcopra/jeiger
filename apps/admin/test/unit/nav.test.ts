@@ -117,7 +117,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the seventeen sections TASK-032 through TASK-084 add, and P31’s three, and nothing else', () => {
+  it('builds the eighteen sections TASK-032 through TASK-089 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -145,6 +145,8 @@ describe('the §40 catalogue', () => {
         'Subscriptions',
         'Trust & Safety',
         'Notifications',
+        // P89c · §40's Analytics section, over P89a's read models.
+        'Analytics',
         'Locations',
         'System',
       ],

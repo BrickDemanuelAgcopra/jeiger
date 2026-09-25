@@ -59,7 +59,13 @@ export default async function UserEntryPage({
     return (
       <>
         <PageHeader title={cohort.label} description="Feature map §40 ▸ Users." />
-        <Panel title={`Planned in ${cohort.plannedIn}`}>
+        <Panel
+          title={
+            cohort.plannedIn.startsWith('TASK-')
+              ? `Planned in ${cohort.plannedIn}`
+              : `Not built — ${cohort.plannedIn}`
+          }
+        >
           <div className="space-y-3 text-sm text-foreground-muted">
             <p>
               <strong className="text-foreground">What this cohort is:</strong> {cohort.criterion}
@@ -67,8 +73,19 @@ export default async function UserEntryPage({
             <p>
               No endpoint answers that query yet, so there is no list to show. An empty table here
               would read as &ldquo;nobody is in this group&rdquo;, which is a different and wrong
-              statement — <span className="font-mono">{cohort.plannedIn}</span> builds the read
-              model behind it.
+              statement —{' '}
+              {cohort.plannedIn.startsWith('TASK-') ? (
+                <>
+                  <span className="font-mono">{cohort.plannedIn}</span> builds the read model behind
+                  it.
+                </>
+              ) : (
+                <>
+                  no task owns the list yet, and{' '}
+                  <span className="font-mono">{cohort.plannedIn}</span> records why: a cohort is a
+                  list of people, and the analytics read models deliberately name nobody.
+                </>
+              )}
             </p>
             <p>
               Meanwhile an individual account is reachable by id, address or number from{' '}

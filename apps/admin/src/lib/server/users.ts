@@ -14,10 +14,15 @@ import 'server-only';
  * That shapes the whole console. §40's seven Users sub-sections (Consumers,
  * Business Owners/Staff, Organizers, Plus/Premium, Elite/Recognitions,
  * Verification, Suspended/Banned) are **cohort views**, and none of them has an
- * API yet: the segment queries belong with the analytics read models TASK-089
- * builds. Each renders the search, an explanation of what the cohort is, and
- * the task that will list it — rather than an empty table implying there is
- * nobody in it, which is the one thing a support agent must not be shown.
+ * API yet. They were filed under TASK-089's analytics read models until P89c
+ * built those and found the two are different things: a cohort is a **list of
+ * people**, while the analytics module names nobody by design (ADR-115 — no
+ * account column, a HyperLogLog for active users, no `AUTH-6` contributor). So
+ * each now names the open question that records who lists it (PRD §12 q722)
+ * rather than a task that will not. Each renders the search, an explanation of
+ * what the cohort is, and that pointer — rather than an empty table implying
+ * there is nobody in it, which is the one thing a support agent must not be
+ * shown.
  *
  * Recorded as a PRD §12 open question so the decision is visible rather than
  * inferred from an absence.
@@ -87,26 +92,26 @@ export const USER_COHORTS: readonly UserCohort[] = [
     slug: 'consumers',
     label: 'Consumers',
     criterion: '`users.user_type = consumer` — the default for every self-registered account.',
-    plannedIn: 'TASK-089c',
+    plannedIn: 'PRD §12 q722',
   },
   {
     slug: 'business-owners-staff',
     label: 'Business Owners/Staff',
     criterion:
       'Holders of a business-scoped role (Owner through Billing Only), from `user_roles` at a business scope.',
-    plannedIn: 'TASK-089c',
+    plannedIn: 'PRD §12 q722',
   },
   {
     slug: 'organizers',
     label: 'Organizers',
     criterion: 'Holders of a group- or network-scoped role — feature map §10.',
-    plannedIn: 'TASK-089c',
+    plannedIn: 'PRD §12 q722',
   },
   {
     slug: 'plus-premium',
     label: 'Plus/Premium',
     criterion: 'Accounts with an active paid subscription — feature map §29, `subscriptions`.',
-    plannedIn: 'TASK-089c',
+    plannedIn: 'PRD §12 q722',
   },
   {
     slug: 'verification',
@@ -119,7 +124,7 @@ export const USER_COHORTS: readonly UserCohort[] = [
     slug: 'suspended-banned',
     label: 'Suspended/Banned',
     criterion: '`users.status` of `suspended` or `banned`, set through this console and audited.',
-    plannedIn: 'TASK-089c',
+    plannedIn: 'PRD §12 q722',
   },
 ];
 

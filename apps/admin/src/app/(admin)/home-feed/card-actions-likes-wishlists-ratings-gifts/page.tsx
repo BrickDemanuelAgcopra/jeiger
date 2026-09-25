@@ -20,6 +20,14 @@
  * is where the money is; this is the engagement count. `lastAggregatedAt: null`
  * still means the job has not run for that product, which is a different fact
  * from "nobody has liked it".
+ *
+ * ## Over time (P89 · TASK-089c)
+ *
+ * Below the counters, HOME-6's masonry dashboard from `analytics_facts`: the
+ * same actions plus product views per UTC day, sliced by category, and the
+ * products that led them. The counters above are `product_stats`' running
+ * totals; the figures below are recomputed nightly per day, so the two answer
+ * different questions and neither is derived from the other.
  */
 
 import type { Metadata } from 'next';
@@ -30,8 +38,10 @@ import {
   type CardActionProduct,
 } from '@jeiger/contracts';
 
+import { AnalyticsConsolePage } from '@/components/analytics/analytics-console-page';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
+import { MASONRY_CONSOLE } from '@/lib/analytics-consoles';
 import { cardActions } from '@/lib/server/feed';
 
 export const metadata: Metadata = { title: 'Card Actions' };
@@ -162,6 +172,18 @@ export default async function CardActionsPage({
           <ReadNotice reason={report.reason} />
         )}
       </Panel>
+
+      {/*
+        P89c · HOME-6 over time: the masonry dashboard has no §40 node of its
+        own, so it is drawn on the page §40 gives card actions — added below
+        the counters, never in place of them (P83d).
+      */}
+      <AnalyticsConsolePage
+        entry={MASONRY_CONSOLE}
+        path="/home-feed/card-actions-likes-wishlists-ratings-gifts"
+        searchParams={params}
+        headed={false}
+      />
     </>
   );
 }

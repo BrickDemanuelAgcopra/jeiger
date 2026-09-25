@@ -1631,6 +1631,19 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   that hands off to another app, or it waits for a backgrounded app to go idle; and a Python patch that inserts
   non-ASCII text must open files with `encoding='utf-8'` — the default on this machine is cp1252, and Turbopack
   then refuses the file as invalid UTF-8.
+- **A console for a read model that names nobody (`apps/admin` Analytics, TASK-089c).** When nine screens differ
+  only by which row of a catalogue they draw, they are **one table** (`lib/analytics-consoles.ts`: label,
+  dashboard, description, whether it narrows to a subject, its "who led" lists) swept against the nav
+  children and the dashboard catalogue in both directions, and each route file is the table's row named. A
+  dashboard §40 gives no node is drawn **below** the page that already owns the subject (masonry on Card
+  Actions), never as an invented child. A ranking that answers ids only is named from the **owners' public
+  reads** — what a visitor sees — and an id no owner publishes says so rather than borrowing privilege to
+  find a name. Every label a screen shows for a catalogue key (sections, sources) is a table the test holds
+  to the catalogue, or a new key ships as a bare slug. A page that reads the clock (`new Date()` for "ending
+  yesterday") before anything dynamic fails `next build` prerendering — `await connection()` first, or read
+  `searchParams` before the clock. And when a pending line promises a feature the new module **must not**
+  provide (a cohort is a list of people; analytics names nobody), re-point the placeholder at an open
+  question rather than build it or leave the wrong task named.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

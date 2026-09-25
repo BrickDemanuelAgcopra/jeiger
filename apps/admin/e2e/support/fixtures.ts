@@ -1788,3 +1788,69 @@ export async function cleanUpForumThreads(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* -------------------------------------------------------------- analytics */
+
+export interface PlantedFacts {
+  readonly subjectId: string;
+  /** The `analytics_rollup_runs` rows written here, so only those are removed. */
+  readonly runs: readonly string[];
+}
+
+/**
+ * A business's page views on the days given, as the rollups would have written
+ * them, plus the `events` source's run row for each day (P89 · TASK-089c) —
+ * without which the read model rightly calls the day "not measured". The
+ * subject id is a fresh uuid no listing has, so the owner's public read cannot
+ * name it and the console says so. A run row a real nightly pass already wrote
+ * is left alone and not removed.
+ */
+export async function plantPageViews(
+  subjectId: string,
+  days: readonly { readonly day: string; readonly views: number }[],
+): Promise<PlantedFacts> {
+  const client = await connect();
+  const runs: string[] = [];
+  try {
+    for (const { day, views } of days) {
+      const bucket = `${day}T00:00:00Z`;
+      // oxlint-disable-next-line no-await-in-loop -- a few days, in order.
+      await client.query(
+        `INSERT INTO analytics_facts
+           (grain, bucket_start, source, metric, subject_type, subject_id, dim_key, dim_value, currency, value)
+         VALUES ('day', $1, 'events', 'business.page_view', 'business', $2, NULL, NULL, NULL, $3)`,
+        [bucket, subjectId, views],
+      );
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const inserted = await client.query(
+        `INSERT INTO analytics_rollup_runs (grain, bucket_start, source, succeeded_at, facts)
+         VALUES ('day', $1, 'events', now(), 1)
+         ON CONFLICT (grain, bucket_start, source) DO NOTHING
+         RETURNING source`,
+        [bucket],
+      );
+      if (inserted.rowCount === 1) runs.push(bucket);
+    }
+  } finally {
+    await client.end();
+  }
+  return { subjectId, runs };
+}
+
+export async function removePlantedFacts(planted: PlantedFacts | undefined): Promise<void> {
+  if (planted === undefined) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM analytics_facts WHERE subject_id = $1`, [planted.subjectId]);
+    for (const bucket of planted.runs) {
+      // oxlint-disable-next-line no-await-in-loop -- a few rows.
+      await client.query(
+        `DELETE FROM analytics_rollup_runs
+          WHERE grain = 'day' AND bucket_start = $1 AND source = 'events'`,
+        [bucket],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}

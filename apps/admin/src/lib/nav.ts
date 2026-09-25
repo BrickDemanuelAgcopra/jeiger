@@ -112,10 +112,16 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * names TASK-090.
    */
   'TASK-088',
+  /*
+   * P89c · the Analytics section, over P89a's read models. `TASK-089` for the
+   * reason the seven above are three digits: §40's node named the task before
+   * it was split into a/b/c.
+   */
+  'TASK-089',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-088' satisfies NavTask;
+export const THIS_TASK = 'TASK-089' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -188,7 +194,7 @@ interface SectionSource {
  * Notifications; TASK-055 the Groups/Events/RSVP consoles (minus the six
  * children whose *features* came later: five are TASK-086's and Templates is
  * TASK-087's); TASK-064 Games;
- * TASK-074 Dating; TASK-089c Analytics; TASK-090 CMS; TASK-091 Integrations;
+ * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
  *
@@ -616,7 +622,7 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'Analytics',
-    task: 'TASK-089c',
+    task: 'TASK-089',
     permission: 'permission.analytics.view',
     children: [
       'Platform',

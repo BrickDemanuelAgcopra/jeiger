@@ -3,14 +3,15 @@
  *
  * ## It reports what the platform can answer, and names what it cannot
  *
- * There is no analytics module yet — TASK-089 builds it — so the tiles here are
- * the things something already computes: the four store health indicators, the
- * flag catalogue's split, the number of configuration keys carrying an
- * override, the moderation queue depths, and the most recent admin actions.
- *
- * A tile reading "12,480 active users" would be a number nobody computes. The
- * two tiles that would need one say so instead, which is the difference between
- * a dashboard that is incomplete and a dashboard that is wrong.
+ * The tiles are the things something already computes: the four store health
+ * indicators, the flag catalogue's split, the number of configuration keys
+ * carrying an override, the moderation queue depths, the most recent admin
+ * actions — and, since P89 · TASK-089c, **usage and revenue** from the
+ * analytics read models: monthly active accounts, new accounts, events created,
+ * Rock-Paper-Scissors games decided and net revenue per currency over the last
+ * 30 UTC days. Each is the Platform or Events & RPS console's own figure; a
+ * figure nothing measured is a dash and a sentence, never a zero (P85e), and
+ * money is never summed across currencies.
  *
  * ## Each tile is read independently, in parallel, and may fail alone
  *
@@ -23,15 +24,24 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { Badge } from '@jeiger/ui';
+import {
+  ANALYTICS_DEFAULT_RANGE_PRESET,
+  analyticsRangeOf,
+  formatAnalyticsTotal,
+  type AnalyticsDashboardResponse,
+} from '@jeiger/contracts';
 
 import { AuditTable } from '@/components/audit/audit-table';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { adminDashboard } from '@/lib/server/analytics';
 import { AUDIT_PAGE_SIZE, auditPage } from '@/lib/server/audit';
 import { listConfig } from '@/lib/server/config';
 import { configTotals, flagTotals, moderationQueues } from '@/lib/server/dashboard';
 import { listFlags } from '@/lib/server/flags';
 import { readiness } from '@/lib/server/health';
+import type { ReadResult } from '@/lib/server/read';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
@@ -39,12 +49,18 @@ export const metadata: Metadata = { title: 'Dashboard' };
 const RECENT_ACTIVITY = 8;
 
 export default async function DashboardPage(): Promise<React.JSX.Element> {
-  const [health, flags, config, queues, audit] = await Promise.all([
+  // The range ends yesterday, so it depends on the request's clock: opt out of
+  // prerendering before reading it.
+  await connection();
+  const usageRange = analyticsRangeOf(ANALYTICS_DEFAULT_RANGE_PRESET, new Date());
+  const [health, flags, config, queues, audit, platform, eventsRps] = await Promise.all([
     readiness(),
     listFlags(),
     listConfig(),
     moderationQueues(),
     auditPage({ limit: RECENT_ACTIVITY }),
+    adminDashboard('platform', usageRange),
+    adminDashboard('events-rps', usageRange),
   ]);
 
   return (
@@ -190,14 +206,7 @@ export default async function DashboardPage(): Promise<React.JSX.Element> {
         )}
       </Panel>
 
-      <Panel title="Usage and revenue" description="Feature map §40 ▸ Analytics, §40 ▸ Money.">
-        <p className="text-sm text-foreground-muted">
-          Active accounts, events created, RPS matches played and revenue by stream all need read
-          models the <span className="font-mono">analytics</span> module builds in{' '}
-          <span className="font-mono">TASK-089c</span>. Nothing computes them today, so nothing is
-          shown — a tile with an invented number would be worse than this sentence.
-        </p>
-      </Panel>
+      <UsageAndRevenue platform={platform} eventsRps={eventsRps} />
 
       <p className="text-xs text-foreground-subtle">
         Audit rows shown here are capped at {AUDIT_PAGE_SIZE} per page on the full log.
@@ -221,5 +230,70 @@ function Counts({
         </div>
       ))}
     </dl>
+  );
+}
+
+/** The metrics the Dashboard shows, each with the console it links to. */
+const USAGE_TILES = [
+  { metric: 'users.mau', label: 'Monthly active accounts (estimate)', from: 'platform' },
+  { metric: 'users.registered', label: 'New accounts', from: 'platform' },
+  { metric: 'events.created', label: 'Events created', from: 'platform' },
+  { metric: 'rps.games_decided', label: 'RPS games decided', from: 'events-rps' },
+  { metric: 'revenue.net', label: 'Net revenue', from: 'platform' },
+] as const;
+
+/**
+ * §40 ▸ Dashboard's usage and revenue: five figures from two consoles' read
+ * models. A read the session may not make is a notice, like every tile here.
+ */
+function UsageAndRevenue({
+  platform,
+  eventsRps,
+}: {
+  readonly platform: ReadResult<AnalyticsDashboardResponse>;
+  readonly eventsRps: ReadResult<AnalyticsDashboardResponse>;
+}): React.JSX.Element {
+  const reads = { platform, 'events-rps': eventsRps } as const;
+  const failed = [platform, eventsRps].find((read) => !read.ok);
+  return (
+    <Panel
+      title="Usage and revenue"
+      description="The last 30 UTC days, from the analytics read models (Feature map §40 ▸ Analytics). A dash is a figure nothing has measured yet, never a zero; money is per currency."
+      actions={
+        <Link className="text-sm text-link underline underline-offset-2" href="/analytics/platform">
+          Open Analytics
+        </Link>
+      }
+    >
+      {failed !== undefined && !failed.ok ? (
+        <ReadNotice reason={failed.reason} />
+      ) : (
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" data-testid="usage-and-revenue">
+          {USAGE_TILES.flatMap((tile) => {
+            const read = reads[tile.from];
+            const series = read.ok
+              ? read.data.metrics.filter((entry) => entry.metric === tile.metric)
+              : [];
+            const shown = series.length === 0 ? [undefined] : series;
+            return shown.map((entry) => {
+              const text = entry === undefined ? null : formatAnalyticsTotal(entry, 'en');
+              const label =
+                entry?.currency === null || entry === undefined
+                  ? tile.label
+                  : `${tile.label} (${entry.currency})`;
+              return (
+                <div key={`${tile.metric}:${entry?.currency ?? ''}`} data-metric={tile.metric}>
+                  <dt className="text-xs text-foreground-muted">{label}</dt>
+                  <dd className="font-mono text-lg tabular-nums">{text ?? '—'}</dd>
+                  {text === null ? (
+                    <dd className="text-xs text-foreground-subtle">Not measured yet</dd>
+                  ) : null}
+                </div>
+              );
+            });
+          })}
+        </dl>
+      )}
+    </Panel>
   );
 }
