@@ -91,6 +91,19 @@ The Expo Router file tree **is** the deep-link space: `app/biz/[slug]/index.tsx`
   URL would be routed as though it were ours. `..` is refused separately, because an allow-list
   cannot express traversal.
 
+**A link a person shares is the `https` one.** `POST /profiles/:id/recommendations` answers both
+surfaces (`url` and `appUrl`), and `RecommendPanel` hands the share sheet `url`: a `jeiger://` URL
+arrives in a friend's messaging app as an unclickable string for everybody who has not installed the
+app, which is most of the point of recommending a profile to one. `appUrl` therefore has no caller on
+any surface — PRD §12 q686. The `jeiger://` form is what a **push payload** carries, which the server
+builds and `pathFromDeepLink` resolves.
+
+**Typed routes are not checked in CI.** `app.config.ts` sets `experiments: { typedRoutes: true }` and
+`tsconfig.json` includes `.expo/types/**/*.ts`, but that file is written by the **dev server** and is
+git-ignored — so `router.push('/nowhere')` is a compile error on a machine that has run
+`expo start` and compiles on a clean checkout (probed at P87f; PRD §12 q687). After adding a route
+file, run the dev server once before trusting `pnpm typecheck`.
+
 Universal links do not work until the association files are hosted — `/.well-known/assetlinks.json`
 (Android) and `/.well-known/apple-app-site-association` (iOS), both on `jeiger.app`, both needing the
 real signing fingerprints. Neither exists yet; until they do, the Android `intentFilters` fall back
@@ -292,6 +305,28 @@ An emulator booted from a snapshot came up without networking once; `-no-snapsho
 `src/lib/game/hermes-polyfills.ts`), and `@react-three/fiber/native` threw on evaluation (now loaded inside
 the 3D arena's error boundary, so it falls back to 2D). Expo Router evaluates every route at startup, so
 either one took down every screen; `expo export` bundles and never executes, which is why neither showed.
+
+**P87f: the emulator could not load a Metro bundle at all.** `okhttp
+ProtocolException: Expected leading [0-9a-fA-F] character but was 0xd` in
+`BundleDownloader.processMultipartResponse` — the JS never arrives and every screen is black, which
+reads exactly like a product bug. `e2e/dating.test.ts`, green at P73/P75, fails 3/3 the same way, so
+it is the environment. Writing RN's `debug_http_host` preference to `localhost:8081` (over the `adb
+reverse` tunnel) fixes it for a hand-launched app — but Detox's session install wipes `shared_prefs`,
+and `--reuse` skips the install only to break the instrumentation connection. `android.attached.debug`
+(`DETOX_ADB_NAME`) exists so a run can attach to a hand-prepared device; it attaches, and the install
+still wipes the preference. **A Detox run whose app loads from Metro is currently impossible on this
+machine.**
+
+**The way round it is a debug APK that carries its own bundle** (`plugins/with-detox.js`,
+`-DdetoxEmbedBundle=true`, which empties the RN Gradle plugin's `debuggableVariants`). Build it with
+the bundle-time values in the shell, since they are inlined then and not at launch:
+`EXPO_PUBLIC_E2E=1 JEIGER_PROFILE=development ./gradlew :app:assembleDebug :app:assembleAndroidTest
+-DtestBuildType=debug -DdetoxEmbedBundle=true -PreactNativeArchitectures=x86_64`. **Stop Metro** before
+the run: with a packager answering on 8081 the debug app still tries to download from it, and with none
+it loads the embedded bundle. Boot the AVD by hand (`-no-snapshot`), `adb reverse` 3001 and 9000 (no 8081),
+then `DETOX_ADB_NAME=emulator-5554 npx detox test -c android.attached.debug <spec>`. An edit to app code
+needs a rebuild (~5 min warm); an edit to a spec or a fixture does not. P87f ran `e2e/instant-match.test.ts`
+6/6 and `e2e/dating.test.ts` this way.
 
 **Still open**: iOS (no macOS here), whether a Detox `userNotification`'s custom keys arrive as
 `content.data` (q358), and the root cause of the R3F evaluation failure.

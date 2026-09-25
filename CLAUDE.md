@@ -1428,6 +1428,39 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   nobody can turn on is a feature nobody has; it asks the **read** permission its routes ask, draws
   its forms on the **mutating** one, and reuses the sibling console's price-line parser rather than
   a second copy of one format.
+- **A callback that fires per frame, a second credential at one subject, and a card that stays in
+  the browser (`apps/mobile` Boost, Instant Match, recommendations, TASK-087f).** A **native
+  callback is not a press**: `onBarcodeScanned` fires many times a second while a code is in frame,
+  so the screen arms once and disarms **synchronously in a `useRef`** before it sends anything — a
+  state update scheduled by the first frame has not landed by the second, and twelve `POST`s of one
+  code answer the person holding it with somebody else's `code_used`. What counts as a candidate is
+  the **owner's own** shape check (`looksLikeDatingCode`, the regex the service applies before any
+  lookup), and anything else is **ignored in silence**: a scanner that complained about every poster
+  in the room would be unusable. A **second credential at one subject** shares the drawing and never
+  the component's name: `CodeQr` takes a **required** `label` with no default, so a caller must say
+  which of the door code and the dating code it is showing, and each keeps its own screen and its
+  own words. Both mint on a **button**, never on focus, because asking again replaces the hash and a
+  screen that minted on return would kill the code in somebody's hand. **The card stays in the
+  browser** for the third time (q474, q656, now q688): a route that answers a Stripe client secret
+  needs an SDK this app does not carry, so the screen draws **no purchase form at all** — two forms
+  for one purchase, one of which cannot finish it, is worse than one — and everything that needs no
+  card (the catalogue, the statuses, Cancel) stays native and ungated. A **link a person shares is
+  the `https` one**: a `jeiger://` URL in a friend's messaging app is an unclickable string for
+  everybody who has not installed the app, which leaves `appUrl` with no caller on any surface
+  (q686). A **screen gated by a service-asked flag asks the flag itself** (P87e's rule, second
+  sighting) and says so when it is off rather than vanishing. **State what a device proves and what
+  it cannot, in both files**: an emulator's camera cannot be shown a QR and no back door may be
+  added for one, so the frame rule is a mutation-checked Jest test and the device proves the
+  permission, that `CameraView` **mounts** (`expo export` proves a bundle, not a runtime) and that a
+  typed code writes `origin = 'event_qr'` with zero `dating_swipes`. A permission string is **one
+  string for every use** — a sentence naming only the selfie, on a build that also scans a stranger's
+  code, is a promise the app does not keep. Four harness facts cost an hour between them: RNTL 14's
+  `render`, `fireEvent` and `act` are **all async**, and an unawaited `render` reads as "`render`
+  function has not been called"; a **`jest.mock` factory runs before the file's own `const`
+  initialisers**, so `router: mockRouter` freezes `undefined` and every `router.push` is a TypeError
+  — delegate through an arrow instead; `isOrganizerEvent` is `'state' in view`, so a fixture's role
+  name proves nothing; and **Expo Router's typed routes are a git-ignored generated file**, so a
+  route literal naming no screen compiles in CI and fails only where the dev server has run (q687).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

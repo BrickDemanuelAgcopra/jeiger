@@ -749,6 +749,12 @@ trigger event → template lookup → audience resolution → preference & suppr
 - Implemented with BullMQ queues per channel; providers behind adapters (Twilio, SendGrid/Brevo, FCM/APNs).
 - New trigger family: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted`.
 - Deep links follow `jeiger://` (mobile) and `https://jeiger.app/…` (web) with universal-link association; the Play button and invitation forms resolve to the correct surface.
+- A link **shared by a person** is the `https://` one on every surface, never the `jeiger://` one: a
+  custom scheme in somebody's messaging app is an unclickable string for every recipient who has not
+  installed the app, and the universal-link association already opens it for the ones who have. The
+  `jeiger://` form is what a **push payload** carries, which the server builds (`buildDeepLinks`) and
+  `pathFromDeepLink` resolves. `appUrl` on a response is therefore a field with no consumer (PRD §12
+  q686). *(P87f, `PROF-6`.)*
 
 ## 13. Commerce and Monetization (`PAY-*`, `MON-*`)
 

@@ -27,6 +27,7 @@ import type { ProfilePreview } from '@jeiger/contracts';
 import { Avatar, Badge, Card, useTheme } from '@jeiger/ui-native';
 
 import { GiftIdeas } from '@/components/gifts/GiftIdeas';
+import { RecommendPanel } from '@/components/profile/RecommendPanel';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { publicProfile } from '@/lib/api/profile';
@@ -161,6 +162,20 @@ export default function PublicProfileScreen() {
         {profile.viewerRelation === 'self' ? null : (
           <GiftIdeas recipientUserId={profile.userId} recipientName={name} />
         )}
+
+        {/*
+          §2 row 22's "Recommend profile to a friend" (`PROF-6`, P87d's API).
+          Drawn on your own profile too, with different words: §2's Consumer
+          column is "Share", the sharing switch is the subject's either way, and
+          q677 decided that sharing yourself is your own switch. The API answers
+          `sharing_off` when the subject has turned it off — a sentence, not a
+          hidden control, because the sharer can already see the profile.
+        */}
+        <RecommendPanel
+          userId={profile.userId}
+          displayName={name}
+          mine={profile.viewerRelation === 'self'}
+        />
 
         {/*
           No "Send a message" button, although the web has one. Its web twin

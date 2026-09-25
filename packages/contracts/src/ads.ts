@@ -41,6 +41,7 @@
 
 import { z } from 'zod';
 import { AdImpressionIdSchema } from './ad-tracking.js';
+import { DENY_REASONS } from './entitlement.js';
 import { FlagPlatformSchema, type FlagPlatform } from './flags.js';
 import { MasonryImageSchema } from './feed.js';
 import {
@@ -800,6 +801,49 @@ export const BOOST_COUNTED_STATUSES: readonly AdCampaignStatus[] = [
 export function boostIsCounted(campaign: AdCampaign): boolean {
   return BOOST_COUNTED_STATUSES.includes(campaign.status);
 }
+
+/**
+ * The three refusals a surface must **not** write a sentence for, and why.
+ *
+ * `too_many_boosts` carries the number — "You can have 3 boosts running or
+ * waiting at once" — and that number is `ads.organizer_boosts_max`, a config
+ * row resolved for the buyer's region which no client can read. A sentence
+ * written in an app could only say "too many", which is the same refusal with
+ * the useful part removed.
+ *
+ * `not_payable` and `unconfigured` are the payment half, and they are unworded
+ * for a different reason: **they never reach a client at all**. Both are raised
+ * as a 503, and `AllExceptionsFilter` strips a 5xx of its message and its
+ * `details` on purpose, so a deployment with no Stripe key answers the
+ * organizer `{"code":"service_unavailable","message":"An unexpected error
+ * occurred."}` while the log carries the real sentence (PRD §12 q680). What a
+ * surface can do is word the **status**, which is why `service_unavailable` is
+ * in {@link BOOST_SURFACE_REFUSALS} below.
+ */
+export const BOOST_REFUSALS_LEFT_TO_THE_API: readonly OrganizerBoostRefusal[] = [
+  'too_many_boosts',
+  'not_payable',
+  'unconfigured',
+];
+
+/**
+ * Every code a Boost surface has a sentence for — the ads module's own, plus
+ * `can()`'s steps, plus the envelope code of a 503.
+ *
+ * Here rather than in each app for the reason {@link ORGANIZER_BOOST_REFUSALS}
+ * is: `apps/web` and `apps/mobile` both draw this screen, and two copies of
+ * "which codes do we word" could word a code the other one does not know it
+ * has. Anything outside this list keeps the API's own message, because a
+ * wording invented for an unrecognised code is a guess about what went wrong.
+ */
+export const BOOST_SURFACE_REFUSALS: readonly string[] = [
+  ...ORGANIZER_BOOST_REFUSALS.filter((code) => !BOOST_REFUSALS_LEFT_TO_THE_API.includes(code)),
+  // `can()`'s own steps, read from the pipeline's closed list rather than
+  // copied: a step added to `DENY_REASONS` is one a Boost screen can be shown.
+  ...DENY_REASONS,
+  // The envelope code of a 503, which is all a 5xx ever carries (see above).
+  'service_unavailable',
+];
 
 /** When a promotion runs: from the moment it goes live, for its package's days. */
 export function promotionWindow(

@@ -18,7 +18,11 @@ const plugin = require('../plugins/with-detox') as {
   MARKER: string;
 };
 
-const APP_GRADLE = `android {
+const APP_GRADLE = `react {
+    bundleCommand = "export:embed"
+}
+
+android {
     defaultConfig {
         applicationId 'app.jeiger.consumer'
         versionCode 1
@@ -108,7 +112,17 @@ describe('with-detox', () => {
     const project = plugin.patchProjectGradle(PROJECT_GRADLE);
     expect(plugin.patchAppGradle(app)).toBe(app);
     expect(plugin.patchProjectGradle(project)).toBe(project);
-    expect(app.split(plugin.MARKER)).toHaveLength(5); // four lines, each marked once
+    expect(app.split(plugin.MARKER)).toHaveLength(6); // five lines, each marked once
+  });
+
+  it('embeds the bundle in a debug APK only when a build asks for it (P87f)', () => {
+    const patched = plugin.patchAppGradle(APP_GRADLE);
+    const line =
+      "debuggableVariants = System.getProperty('detoxEmbedBundle') == 'true' ? [] : ['debug']";
+    expect(blockOf(patched, line)).toBe('react');
+    // The fallback is React Native's own default, so a build without the
+    // property is the build it always was.
+    expect(line.endsWith(": ['debug']")).toBe(true);
   });
 
   it('refuses a template it does not recognise rather than guessing', () => {

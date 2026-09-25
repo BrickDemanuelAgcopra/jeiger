@@ -29,6 +29,7 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
+  LISTED_RSVP_STATUSES,
   formatEventWhen,
   isOrganizerEvent,
   type CostShareView,
@@ -331,6 +332,33 @@ export default function EventScreen() {
                   Show your code
                 </Button>
               ) : null}
+
+              {/*
+                §11 row 14's Instant Match (`EVT-10`, P87c's API). Offered to
+                anybody on the attendee list — `LISTED_RSVP_STATUSES`, which is
+                what `EventAttendanceRegistry.attendingAmong` answers on, so the
+                control is drawn exactly where the API would accept a scan.
+
+                Everything else is the API's: the `instant_match` flag, Date
+                Mode, the event's kind and the window around it. A button that
+                predicted any of those would be a second opinion on a rule with
+                one owner, and would go stale the moment an administrator
+                changed the config row this app cannot read.
+
+                Deliberately **not** beside "Show your code" in words or in
+                wording: that code admits you at a door and this one introduces
+                you to somebody.
+              */}
+              {rsvp !== null && LISTED_RSVP_STATUSES.includes(rsvp.status) ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/dating-code`)}
+                  testID="event-instant-match"
+                >
+                  Instant Match
+                </Button>
+              ) : null}
             </View>
           </Card>
         )}
@@ -367,6 +395,23 @@ export default function EventScreen() {
               testID="event-responses"
             >
               Responses
+            </Button>
+            {/*
+              §11 row 12's Event Boost (`EVT-10`, P87a's API). In the organizer
+              block because `assertOrganizerOwned` admits the organizer alone
+              (q660) — spending on an event is not the same permission as
+              editing it. The screen asks the two flags for itself, because the
+              routes it reads do not ask them (P82b), and says so when they are
+              off rather than vanishing: an organizer who came looking for this
+              deserves to be told it is not running here.
+            */}
+            <Button
+              variant="secondary"
+              fullWidth
+              onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/boost`)}
+              testID="event-boost"
+            >
+              Boost this event
             </Button>
           </View>
         ) : null}

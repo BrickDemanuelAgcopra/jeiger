@@ -82,11 +82,29 @@ module.exports = {
       type: 'android.emulator',
       device: { avdName: process.env['DETOX_AVD'] ?? 'Pixel_7_API_35' },
     },
+    /**
+     * A device that is **already running**, named by `DETOX_ADB_NAME`
+     * (`adb devices`).
+     *
+     * `emulator` above boots its own AVD on every run and allocates a *new*
+     * one each time — `--reuse` reuses the app installation, not the device —
+     * so anything a run needs set up on the device beforehand is set up on the
+     * wrong one. That is the ordinary case for a handset, and it is how P87f
+     * ran: an AVD booted by hand with its `adb reverse` ports, and a debug APK
+     * built with `-DdetoxEmbedBundle=true` so the bundle never crosses the
+     * emulator NAT that mangles Metro's multipart response (the README's
+     * Detox section).
+     */
+    attached: {
+      type: 'android.attached',
+      device: { adbName: process.env['DETOX_ADB_NAME'] ?? 'emulator-5554' },
+    },
     simulator: { type: 'ios.simulator', device: { type: 'iPhone 16' } },
   },
 
   configurations: {
     'android.emu.debug': { device: 'emulator', app: 'android.debug' },
+    'android.attached.debug': { device: 'attached', app: 'android.debug' },
     'android.emu.release': { device: 'emulator', app: 'android.release' },
     'ios.sim.debug': { device: 'simulator', app: 'ios.debug' },
     'ios.sim.release': { device: 'simulator', app: 'ios.release' },

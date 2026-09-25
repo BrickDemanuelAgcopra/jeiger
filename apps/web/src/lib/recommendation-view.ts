@@ -16,7 +16,6 @@ import {
   RECOMMENDATION_LINK_REFUSALS,
   RECOMMENDATION_MINT_REFUSALS,
   RECOMMENDATION_PATH,
-  type ProfileRecommendation,
 } from '@jeiger/contracts';
 
 /** Where the links this account has sent are listed. */
@@ -54,31 +53,15 @@ export const RECOMMEND_REFUSALS: readonly string[] = [
 /** The refusals the landing page and the accept have a sentence for. */
 export const RECOMMENDATION_LINK_CODES: readonly string[] = [...RECOMMENDATION_LINK_REFUSALS];
 
-/**
- * What became of one link, as a single word a row shows.
- *
- * Order matters and is the row's own order of finality: a link that was
- * accepted stays "accepted" even after its expiry passes, because the thing
- * that happened to it is that somebody answered it. Expiry is computed from
- * `expiresAt` rather than stored, so a row cannot disagree with the clock.
+/*
+ * `recommendationStateOf` and `recommendationRevocable` were here until P87f
+ * and are now `@jeiger/contracts`': the phone lists the same rows, and "what
+ * became of this link" is a rule two surfaces could answer differently. They
+ * are re-exported so nothing that already imported them from here had to
+ * change.
  */
-export type RecommendationState = 'accepted' | 'revoked' | 'expired' | 'opened' | 'sent';
-
-export function recommendationStateOf(link: ProfileRecommendation, now: Date): RecommendationState {
-  if (link.acceptedAt !== null) return 'accepted';
-  if (link.revokedAt !== null) return 'revoked';
-  if (Date.parse(link.expiresAt) <= now.getTime()) return 'expired';
-  return link.openedAt === null ? 'sent' : 'opened';
-}
-
-/**
- * Whether a link can still be turned off.
- *
- * Only one that has not been answered and has not already been withdrawn.
- * An **expired** link is still revocable, because the API accepts it and
- * because "withdraw" is about the sender's intent rather than about whether
- * the link would still work.
- */
-export function recommendationRevocable(link: ProfileRecommendation): boolean {
-  return link.acceptedAt === null && link.revokedAt === null;
-}
+export {
+  recommendationRevocable,
+  recommendationStateOf,
+  type RecommendationState,
+} from '@jeiger/contracts';

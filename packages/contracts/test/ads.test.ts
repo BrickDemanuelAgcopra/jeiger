@@ -18,6 +18,9 @@ import {
   AD_CAMPAIGN_STATUSES,
   AD_CAMPAIGN_TERMINAL,
   AD_CAMPAIGN_TRANSITIONS,
+  BOOST_REFUSALS_LEFT_TO_THE_API,
+  BOOST_SURFACE_REFUSALS,
+  DENY_REASONS,
   AD_PLACEMENTS,
   AdCampaignWriteSchema,
   AdEventBoostPurchaseSchema,
@@ -720,5 +723,40 @@ describe('an organizer’s boosts, as a screen reads them', () => {
     // The two a surface most needs a sentence for: the switch and the cap.
     expect(ORGANIZER_BOOST_REFUSALS).toContain('boost_unavailable');
     expect(ORGANIZER_BOOST_REFUSALS).toContain('too_many_boosts');
+  });
+
+  it('leaves exactly three refusals to the API and words the rest (P87f)', () => {
+    /*
+     * `too_many_boosts` carries `ads.organizer_boosts_max`, which no client can
+     * read, and the two payment codes never reach a client at all — they are
+     * 503s, and a 5xx is stripped of its message and its details (q680). Both
+     * surfaces have to make the same three exceptions, which is why the list is
+     * here rather than twice.
+     */
+    expect([...BOOST_REFUSALS_LEFT_TO_THE_API]).toEqual([
+      'too_many_boosts',
+      'not_payable',
+      'unconfigured',
+    ]);
+    for (const code of BOOST_REFUSALS_LEFT_TO_THE_API) {
+      expect(ORGANIZER_BOOST_REFUSALS).toContain(code);
+      expect(BOOST_SURFACE_REFUSALS).not.toContain(code);
+    }
+  });
+
+  it('gives a surface every other module code, every can() step and the 503 envelope', () => {
+    for (const code of ORGANIZER_BOOST_REFUSALS) {
+      expect(BOOST_SURFACE_REFUSALS.includes(code)).toBe(
+        !BOOST_REFUSALS_LEFT_TO_THE_API.includes(code),
+      );
+    }
+    for (const step of DENY_REASONS) expect(BOOST_SURFACE_REFUSALS).toContain(step);
+    /*
+     * The envelope code of a 503, which is all a 5xx ever carries. Without it a
+     * deployment that cannot take payments says "an unexpected error occurred"
+     * to somebody who has just pressed Pay.
+     */
+    expect(BOOST_SURFACE_REFUSALS).toContain('service_unavailable');
+    expect(new Set(BOOST_SURFACE_REFUSALS).size).toBe(BOOST_SURFACE_REFUSALS.length);
   });
 });

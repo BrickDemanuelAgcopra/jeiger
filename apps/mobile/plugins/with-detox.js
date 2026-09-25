@@ -22,6 +22,20 @@
  * installs — Gradle builds them into a separate test APK — but a production
  * build still has no business resolving Detox. So the plugin applies for the
  * `development` and `staging` profiles and is a no-op for `production`.
+ *
+ * ## A debug APK that carries its own JavaScript, on request (P87f)
+ *
+ * A debug build normally carries no bundle: it downloads one from Metro at
+ * launch, over the emulator's `10.0.2.2` NAT. On the P87f machine that NAT
+ * mangles Metro's multipart response (`ProtocolException: Expected leading
+ * [0-9a-fA-F] character but was 0xd`), so every screen is black and every
+ * suite fails — and RN's `debug_http_host` workaround lives in `shared_prefs`,
+ * which Detox's session install wipes. `-DdetoxEmbedBundle=true` empties the
+ * React Native Gradle plugin's `debuggableVariants`, so the debug variant is
+ * bundled like a release (`export:embed`, Hermes bytecode) while staying a
+ * debuggable, cleartext-permitting debug APK. With **no Metro reachable**, RN's
+ * dev support finds no packager and loads the embedded bundle. Without the
+ * property the list is RN's own default, `['debug']`, so nothing changes.
  */
 
 const {
@@ -40,6 +54,7 @@ const DETOX_REPOSITORY = `maven { url("$rootDir/../node_modules/detox/Detox-andr
 const TEST_BUILD_TYPE = `testBuildType System.getProperty('testBuildType', 'debug') ${MARKER}`;
 const RUNNER = `testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner' ${MARKER}`;
 const DEPENDENCY = `androidTestImplementation('com.wix:detox:+') ${MARKER}`;
+const EMBED_BUNDLE = `debuggableVariants = System.getProperty('detoxEmbedBundle') == 'true' ? [] : ['debug'] ${MARKER}`;
 const PROGUARD = `proguardFile "\${rootProject.projectDir}/../node_modules/detox/android/detox/proguard-rules-app.pro" ${MARKER}`;
 
 /** `DetoxTest.java`, Detox's documented class with the timeouts its guide recommends. */
@@ -103,6 +118,7 @@ function patchAppGradle(source) {
   patched = insertAfter(patched, /defaultConfig\s*\{/u, RUNNER);
   patched = insertAfter(patched, /buildTypes\s*\{[\s\S]*?release\s*\{/u, PROGUARD);
   patched = insertAfter(patched, /\ndependencies\s*\{/u, DEPENDENCY);
+  patched = insertAfter(patched, /^react\s*\{/mu, EMBED_BUNDLE);
   return patched;
 }
 

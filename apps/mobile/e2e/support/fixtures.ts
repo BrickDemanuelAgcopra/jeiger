@@ -1205,3 +1205,148 @@ export async function plantBanter(gameId: string, cycleNo: number, line: string)
     await client.end();
   }
 }
+
+/* -------------------------------------------------------------------------
+ * Instant Match at an event (`EVT-10`, P87c's API, P87f's screens)
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The rules Instant Match needs that a fresh database ships without.
+ *
+ * `instant_match` ships **off** (§29 sells no tier of it, so there is no
+ * feature key and the flag is the whole switch, q543), and `event.create.*`
+ * for a kind that takes RSVPs is not on the default consumer plan. The window
+ * itself is left alone: `DEFAULT_INSTANT_MATCH_RULES` is a **working** default,
+ * and the spec makes an event whose start falls inside it rather than widening
+ * a rule to fit the test.
+ */
+export async function allowInstantMatch(organizer: Organizer): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [featureKey, value] of [
+      ['event.create.standard', true],
+      ['events.per_month', { limit: null, period: 'monthly' }],
+      ['attendees.max', { limit: 100 }],
+    ] as const) {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'consumer' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await setFlagState('instant_match', 'enabled');
+  await redisDel([`entitlement:v1:${organizer.userId}`]);
+}
+
+export async function restoreInstantMatch(): Promise<void> {
+  await setFlagState('instant_match', 'disabled');
+}
+
+/**
+ * A published `standard` event, starting soon enough that the Instant Match
+ * window is already open.
+ *
+ * `standard` rather than a Meetup, because `RSVP_EVENT_TYPES` is
+ * `CREATABLE_EVENT_TYPES` minus `date` and `meetup` — a Date Event is two
+ * people who are already a couple and a Meetup is an invited list negotiating
+ * a bill, and neither is the room of strangers this feature is for.
+ */
+export async function publishedRsvpEvent(organizer: Organizer, title: string): Promise<string> {
+  const token = organizer.accessToken;
+  const event = await call<{ id: string }>('/events', {
+    method: 'POST',
+    token,
+    body: { type: 'standard', title },
+  });
+  await call(`/events/${event.id}`, {
+    method: 'PATCH',
+    token,
+    body: {
+      // Ten minutes out: `opensBeforeMinutes` is 60, so the window is open now
+      // and stays open for a day after the event ends.
+      startsAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      durationMin: 120,
+      timezone: 'Europe/London',
+    },
+  });
+  await call(`/events/${event.id}/publish`, { method: 'POST', token, body: {} });
+
+  /*
+   * **An event does not take RSVPs until its organizer opens them.**
+   * `RsvpService.openSettings` refuses `rsvp_not_open` while `rsvp_settings`
+   * has no row, and publishing does not write one — so a freshly published
+   * event answers 409 to the first person who says they are going, and the
+   * phone's event screen draws no RSVP card at all (`settings === null`).
+   * P86c found that `PUT …/rsvp-settings` had no caller; this is the same
+   * route from the other side, and the first Detox run of this spec failed
+   * exactly here.
+   *
+   * `capacity` and `maxGuests` are both required by the DTO, and the route
+   * carries `@Requires('attendees.max')`, which `allowInstantMatch` grants.
+   */
+  await call(`/events/${event.id}/rsvp-settings`, {
+    method: 'PUT',
+    token,
+    body: { capacity: 50, maxGuests: 0 },
+  });
+  return event.id;
+}
+
+/** "I am going", through the route the event screen calls. */
+export async function rsvpThroughApi(who: Organizer, eventId: string): Promise<void> {
+  await call(`/events/${eventId}/rsvp`, {
+    method: 'PUT',
+    token: who.accessToken,
+    body: { response: 'going', guests: 0, answers: [] },
+  });
+}
+
+/**
+ * The other attendee's dating code, minted the way their phone would.
+ *
+ * This is the half a Detox run cannot do: an emulator's camera cannot be shown
+ * a QR, so the code is fetched here and typed into the scanner's own field —
+ * which is a control the screen draws for people with a cracked lens anyway.
+ */
+export async function datingCodeThroughApi(who: Organizer, eventId: string): Promise<string> {
+  const minted = await call<{ code: string }>(`/events/${eventId}/dating-code`, {
+    method: 'POST',
+    token: who.accessToken,
+    body: {},
+  });
+  return minted.code;
+}
+
+/** Every `matches` row this account is in, with where it came from. */
+export async function matchOrigins(
+  userId: string,
+): Promise<readonly { origin: string; originEventId: string | null }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ origin: string; origin_event_id: string | null }>(
+      `SELECT origin, origin_event_id FROM matches WHERE user_a = $1 OR user_b = $1`,
+      [userId],
+    );
+    return rows.map((row) => ({ origin: row.origin, originEventId: row.origin_event_id }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Whether this account has written any swipe at all — a scan must write none. */
+export async function swipeCount(userId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM dating_swipes WHERE actor_id = $1`,
+      [userId],
+    );
+    return Number(rows[0]?.count ?? '0');
+  } finally {
+    await client.end();
+  }
+}

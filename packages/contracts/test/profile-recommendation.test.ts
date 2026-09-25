@@ -22,6 +22,8 @@ import {
   recommendationExpiresAt,
   REFERRAL_ANALYTICS_PREFIX,
   REFERRAL_STEPS,
+  recommendationRevocable,
+  recommendationStateOf,
   referralInsights,
 } from '../src/index.js';
 
@@ -154,5 +156,80 @@ describe('referralInsights', () => {
     expect(
       referralInsights({ recommended: 1, opened: 1, accepted: 3, revoked: 0 }, 7).acceptanceRate,
     ).toBe(1);
+  });
+});
+
+/*
+ * What became of one link (P87f moved these out of `apps/web` when the phone
+ * became the second surface listing the same rows).
+ */
+describe('recommendationStateOf', () => {
+  const NOW = new Date('2026-09-24T12:00:00.000Z');
+  const live = {
+    acceptedAt: null,
+    revokedAt: null,
+    openedAt: null,
+    expiresAt: '2026-09-30T12:00:00.000Z',
+  };
+
+  it('reads the row in its own order of finality', () => {
+    expect(recommendationStateOf(live, NOW)).toBe('sent');
+    expect(recommendationStateOf({ ...live, openedAt: '2026-09-24T11:00:00.000Z' }, NOW)).toBe(
+      'opened',
+    );
+    expect(recommendationStateOf({ ...live, revokedAt: '2026-09-24T11:00:00.000Z' }, NOW)).toBe(
+      'revoked',
+    );
+  });
+
+  it('keeps an answered link "accepted" after it expires, and after it was withdrawn', () => {
+    /*
+     * The thing that happened to it is that somebody answered it. A link that
+     * lapsed afterwards did not stop having been answered, and a sender who
+     * pressed the button after the fact did not un-answer it.
+     */
+    const accepted = { ...live, acceptedAt: '2026-09-24T11:00:00.000Z' };
+    expect(recommendationStateOf(accepted, NOW)).toBe('accepted');
+    expect(recommendationStateOf({ ...accepted, expiresAt: '2026-09-01T00:00:00.000Z' }, NOW)).toBe(
+      'accepted',
+    );
+    expect(recommendationStateOf({ ...accepted, revokedAt: '2026-09-24T11:30:00.000Z' }, NOW)).toBe(
+      'accepted',
+    );
+  });
+
+  it('computes expiry from the clock rather than from a stored word', () => {
+    const lapsed = { ...live, expiresAt: '2026-09-24T11:59:59.999Z' };
+    expect(recommendationStateOf(lapsed, NOW)).toBe('expired');
+    // The boundary is inclusive: at the instant it expires, it has expired.
+    expect(recommendationStateOf({ ...live, expiresAt: NOW.toISOString() }, NOW)).toBe('expired');
+    expect(recommendationStateOf({ ...live, expiresAt: '2026-09-24T12:00:00.001Z' }, NOW)).toBe(
+      'sent',
+    );
+  });
+});
+
+describe('recommendationRevocable', () => {
+  it('is true until somebody answers it or the sender withdraws it', () => {
+    expect(recommendationRevocable({ acceptedAt: null, revokedAt: null })).toBe(true);
+    expect(
+      recommendationRevocable({ acceptedAt: '2026-09-24T11:00:00.000Z', revokedAt: null }),
+    ).toBe(false);
+    expect(
+      recommendationRevocable({ acceptedAt: null, revokedAt: '2026-09-24T11:00:00.000Z' }),
+    ).toBe(false);
+  });
+
+  it('still offers to withdraw an expired link, because the API accepts one', () => {
+    // Withdrawing is about the sender's intent, not about whether the link
+    // would still work — and `DELETE` is never gated, on purpose.
+    const expired = {
+      acceptedAt: null,
+      revokedAt: null,
+      openedAt: null,
+      expiresAt: '2020-01-01T00:00:00.000Z',
+    };
+    expect(recommendationStateOf(expired, new Date('2026-09-24T12:00:00.000Z'))).toBe('expired');
+    expect(recommendationRevocable(expired)).toBe(true);
   });
 });

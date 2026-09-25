@@ -231,6 +231,44 @@ export const ProfileRecommendationSchema = z
 export type ProfileRecommendation = z.infer<typeof ProfileRecommendationSchema>;
 
 /**
+ * What became of one link, as the single word a row shows.
+ *
+ * Order matters and is the row's own order of finality: a link that was
+ * accepted stays "accepted" after its expiry passes, because the thing that
+ * happened to it is that somebody answered it. Expiry is computed from
+ * `expiresAt` rather than stored, so a row cannot disagree with the clock.
+ *
+ * In contracts rather than in `apps/web` (where P87e wrote it) because
+ * `apps/mobile` lists the same rows and a second copy could **decide
+ * differently** — the P56 bar. "Is this link still live?" has one answer.
+ */
+export type RecommendationState = 'accepted' | 'revoked' | 'expired' | 'opened' | 'sent';
+
+export function recommendationStateOf(
+  link: Pick<ProfileRecommendation, 'acceptedAt' | 'revokedAt' | 'expiresAt' | 'openedAt'>,
+  now: Date,
+): RecommendationState {
+  if (link.acceptedAt !== null) return 'accepted';
+  if (link.revokedAt !== null) return 'revoked';
+  if (Date.parse(link.expiresAt) <= now.getTime()) return 'expired';
+  return link.openedAt === null ? 'sent' : 'opened';
+}
+
+/**
+ * Whether a link can still be turned off.
+ *
+ * Only one that has not been answered and has not already been withdrawn. An
+ * **expired** link is still revocable, because the API accepts it and because
+ * "withdraw" is about the sender's intent rather than about whether the link
+ * would still work.
+ */
+export function recommendationRevocable(
+  link: Pick<ProfileRecommendation, 'acceptedAt' | 'revokedAt'>,
+): boolean {
+  return link.acceptedAt === null && link.revokedAt === null;
+}
+
+/**
  * What minting answers — the **one** place the link appears.
  *
  * Both surfaces, because the sharer's app decides which to hand the OS share

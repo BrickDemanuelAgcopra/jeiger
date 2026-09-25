@@ -57,6 +57,18 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
     testID: 'settings-purchases',
   },
   { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
+  /*
+   * `PROF-6` (P87d's API, P87f's screens). Here as well as on a profile,
+   * because withdrawing a link is something you go looking for after the
+   * profile you shared is out of mind — and `DELETE /me/recommendations/:id` is
+   * never gated, so it must stay reachable when the feature itself is off.
+   */
+  {
+    href: '/settings/recommendations',
+    label: 'Recommendations you sent',
+    icon: 'share-2',
+    testID: 'settings-recommendations',
+  },
   // `VER-1` (P73) — also where every verification notice deep-links.
   {
     href: '/settings/verification',
