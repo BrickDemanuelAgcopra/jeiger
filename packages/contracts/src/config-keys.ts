@@ -2631,10 +2631,12 @@ const mediaKeys = [
     schema: z.array(z.enum(MEDIA_OWNER_TYPES)).refine((types) => !types.includes('verification'), {
       message: 'Verification selfies are never public.',
     }),
-    default: ['business', 'product', 'group', 'event', 'review'],
+    // P90 added `cms`: a published page is public, and its images with it.
+    // `CmsMediaOwner` appends it to a seeded row nobody has edited.
+    default: ['business', 'product', 'group', 'event', 'review', 'cms'],
     scope: 'global',
     source:
-      'Feature map §17 ("CDN/storage") read against §7, §9 and §16 — a business, product, group, event and review gallery is a public page; §2 puts profile media behind the viewer',
+      'Feature map §17 ("CDN/storage") read against §7, §9 and §16 — a business, product, group, event and review gallery is a public page; §2 puts profile media behind the viewer; §35 (P90) — CMS images are the public site',
     description:
       'Owner types whose **approved** media is copied to the public bucket and served from the CDN. Everything else — profile media included — is served through short-TTL signed URLs only.',
   }),

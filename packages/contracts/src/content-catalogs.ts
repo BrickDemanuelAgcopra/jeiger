@@ -97,6 +97,9 @@ export const CatalogLocaleSchema = z
   .max(35)
   .regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/u, 'Expected a BCP-47 language tag');
 
+/** The same tag as a pattern, for a `class-validator` `@Matches` at a Nest boundary (P90). */
+export const CATALOG_LOCALE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/u;
+
 /**
  * One `catalog_items` row.
  *

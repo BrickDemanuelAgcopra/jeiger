@@ -55,6 +55,8 @@
  * | `service_appointment.updated`  | PDD §14; PRD `SVC-1` (feature map §21 "appointment scheduling"); P80 |
  * | `reservation.updated`          | PDD §14; PRD `RST-1` (feature map §22 "confirm/modify/cancel", "no-show tracking"); P81 |
  * | `waitlist.updated`             | PDD §14; PRD `RST-1` (feature map §22 "live status", "table-ready"); P81 |
+ * | `cms.published`                | `docs/IMPLEMENTATION_PLAN.md` P90 ("`revalidateTag` on publish"); PDD §14 |
+ * | `legal.accepted`               | PRD `CMS-1`; P90 ("legal acceptance recorded"); PDD §14 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -455,6 +457,22 @@ export const DOMAIN_EVENT_NAMES = [
    * else's money.
    */
   'ticket.order_updated',
+  /*
+   * P90 · `CMS-1`. A CMS document went live, was republished, was taken down
+   * or was deleted (`action`: `published | unpublished | deleted`). Subject
+   * `cms_document`; payload `{ type, key, action, version, tags }` — `tags`
+   * are `cmsCacheTagsFor(type, key)`, what a surface's cache must drop. Its
+   * first consumer is the revalidation job the publisher enqueues beside it;
+   * the event is here for everything else (the indexer, once a page is
+   * searchable).
+   */
+  'cms.published',
+  /*
+   * P90 · `CMS-1`. An account accepted a version of a legal document. Subject
+   * `legal_acceptance`; payload `{ userId, kind, version }`. Never an address
+   * and never a device: what was agreed to, and by which account.
+   */
+  'legal.accepted',
   'subscription.changed',
   'flag.updated',
 ] as const;

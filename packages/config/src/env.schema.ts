@@ -413,6 +413,23 @@ export const gameClientEnv = {
   GAME_SERVICE_TOKEN: secret().optional(),
 } as const;
 
+/**
+ * Where a CMS publish tells the consumer web to drop its cache (P90 · `CMS-1`,
+ * ADR-116 §4). `api-worker` POSTs the changed cache tags to every address the
+ * URL's host resolves to — a headless Service, so every web pod hears it —
+ * signed with the secret (`@jeiger/contracts/cms-crypto`).
+ *
+ * Both optional, and absent means **no push**: a published change then reaches
+ * a reader when the web's own `cacheLife` expires rather than at once. That is
+ * a slower page, not a broken one, and it is what a developer machine without
+ * the web app running wants. The secret is at least 32 characters because it
+ * is an HMAC key, not a password.
+ */
+export const cmsRevalidationEnv = {
+  CMS_REVALIDATE_URL: z.url({ protocol: /^https?$/u }).optional(),
+  CMS_REVALIDATE_SECRET: secret().min(32).optional(),
+} as const;
+
 /** The Colyseus server's own settings (P59 · TASK-059, ADR-067). */
 export const gameServerEnv = {
   /** Reconnection window; PDD §9.2 fixes it at 300s. */
@@ -517,6 +534,7 @@ export const apiEnvSchema = z.object({
   ...chatExtrasEnv,
   ...conferencingEnv,
   ...gameClientEnv,
+  ...cmsRevalidationEnv,
 });
 
 /** `notification-worker`: no HTTP surface, no CORS. */
@@ -559,6 +577,8 @@ export const apiWorkerEnvSchema = workerEnvSchema.extend({
   ...authEnv,
   ...opensearchEnv,
   ...mediaEnv,
+  /* P90: the CMS revalidation push runs in this process (`CmsJobsModule`). */
+  ...cmsRevalidationEnv,
 });
 
 /**

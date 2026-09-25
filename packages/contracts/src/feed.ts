@@ -56,6 +56,7 @@
 import { z } from 'zod';
 
 import { AdTrackingSchema } from './ad-tracking.js';
+import { CmsHomeSectionKindSchema } from './cms.js';
 import { CursorSchema } from './pagination.js';
 import { DecisionSchema } from './entitlement.js';
 import { MediaVariantNameSchema } from './media.js';
@@ -698,23 +699,36 @@ export const MasonryColumnLadderSchema = z
 export type MasonryColumnLadder = z.infer<typeof MasonryColumnLadderSchema>;
 
 /**
+ * One card inside a band — a featured business, a city guide, a testimonial.
+ * Written by the editor (PRD §12 q729): the CMS fetches nothing for it.
+ */
+export const FeedSectionItemSchema = z
+  .object({
+    title: z.string().max(200),
+    subtitle: z.string().max(500).nullable(),
+    imageUrl: z.url().nullable(),
+    /** A path on this platform, never an absolute URL — `DeepLinkTemplateSchema`'s rule. */
+    href: z.string().max(500).nullable(),
+  })
+  .strict();
+export type FeedSectionItem = z.infer<typeof FeedSectionItemSchema>;
+
+/**
  * A CMS-managed band above or between the cards (feature map §6, "CMS hero &
- * sections"; §36 "Homepage hero, headings, sections").
+ * sections"; §35 "Homepage hero, headings, sections").
  *
- * **Nothing fills these until P90.** They are here, and in the page envelope,
- * because the alternative is a second request the client makes only once the
- * CMS exists — which means P29's home page gets rebuilt when it arrives.
- * `apps/api`'s `FeedSectionRegistry` is the seam the CMS module registers into;
- * with no provider registered the arrays are empty and a client renders the
- * grid alone.
- *
- * The content is deliberately shapeless beyond a title, a subtitle, an image
- * and a link: feature map §36 is P90's to specify, and inventing its editorial
- * model here would be a wire contract nobody has agreed to.
+ * P23 shipped the envelope empty and shapeless "because the alternative is a
+ * second request the client makes only once the CMS exists"; **P90 fills it**:
+ * `modules/cms` registers a provider into `apps/api`'s `FeedSectionRegistry`,
+ * and a band gained a `kind` — §35's vocabulary, which tells a surface how to
+ * draw it — and its `items`. The title, subtitle, image and link stay the
+ * band's own heading, so a surface that draws only those still draws
+ * something honest.
  */
 export const FeedSectionSchema = z
   .object({
     key: z.string().min(1).max(64),
+    kind: CmsHomeSectionKindSchema,
     title: z.string().max(200),
     subtitle: z.string().max(500).nullable(),
     imageUrl: z.url().nullable(),
@@ -722,6 +736,7 @@ export const FeedSectionSchema = z
     href: z.string().max(500).nullable(),
     /** Where it goes: `0` is above the grid, `n` is after the nth card. */
     afterPosition: z.int().nonnegative(),
+    items: z.array(FeedSectionItemSchema).max(24),
   })
   .strict();
 export type FeedSection = z.infer<typeof FeedSectionSchema>;

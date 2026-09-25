@@ -75,6 +75,15 @@ export const MEDIA_OWNER_TYPES = [
    * gallery's signed URLs (`media.public_owner_types` does not list it).
    */
   'service_project',
+  /*
+   * P90 · `CMS-1`. The images the CMS carries — a homepage band's picture, a
+   * page's image block, a social card. The owner id is the CMS document; only
+   * `permission.cms.manage` may attach, and it is public
+   * (`media.public_owner_types`), because a published page is the most public
+   * thing the platform serves. PRD §12 q730 records that an approved image is
+   * on the CDN before the document that uses it is published.
+   */
+  'cms',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

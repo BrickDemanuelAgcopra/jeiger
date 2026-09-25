@@ -57,6 +57,8 @@ describe('the closed sets', () => {
     // `verification` — a selfie, private for ever (`media.public_owner_types` refuses it).
     expect([...MEDIA_OWNER_TYPES].toSorted()).toEqual([
       'business',
+      // P90: the CMS's images (§35) — public, like a published page.
+      'cms',
       'conversation',
       'event',
       'group',

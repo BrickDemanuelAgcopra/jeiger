@@ -414,6 +414,37 @@ const internalPermissions = [
     source: 'PRD HOME-7; feature map §6 (Super Admin column), §40 (Home Feed)',
   }),
   permission({
+    key: 'permission.cms.read',
+    /*
+     * P90 · `CMS-1`. §40's CMS node had named `permission.marketing.manage`
+     * since P31 — a **business**-scoped key, which no operator can hold at the
+     * internal scope, so the node was invisible to everybody (P55's trap). The
+     * CMS is the platform's own copy, not a business's marketing.
+     *
+     * Its own pair, the `permission.feed.*` argument: §35's column is "Super
+     * Admin" and names no desk, so neither half is granted to any role
+     * explicitly — the Super Admin holds both by derivation and the Read-only
+     * Auditor this one (PRD §12 q725 records which desk should).
+     */
+    label: 'Read the CMS',
+    description:
+      'View every page, legal document, homepage band, navigation menu, announcement and SEO entry — drafts, revisions and acceptance counts.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD CMS-1; feature map §35, §40 (CMS)',
+  }),
+  permission({
+    key: 'permission.cms.manage',
+    label: 'Edit and publish the CMS',
+    description:
+      'Write drafts, publish, unpublish, restore and delete CMS documents — including the legal documents every account is asked to accept.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD CMS-1; feature map §35, §40 (CMS)',
+  }),
+  permission({
     key: 'permission.notification.read',
     label: 'Read notification templates',
     description: 'View the template catalogue and every stored version.',

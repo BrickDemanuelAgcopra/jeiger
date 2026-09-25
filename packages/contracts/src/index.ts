@@ -171,3 +171,8 @@ export * from './dating-funnel.js';
    `proposals.js` and `profile-recommendation.js`, whose step lists it names. */
 export * from './analytics.js';
 export * from './analytics-presentation.js';
+
+/* P90 · `CMS-1`: pages, legal documents, homepage bands, navigation,
+   announcements and SEO — one document model, the visibility rule and the cache
+   tags the API and `apps/web` share. The signature is `@jeiger/contracts/cms-crypto`. */
+export * from './cms.js';

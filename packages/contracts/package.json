@@ -13,6 +13,10 @@
       "types": "./dist/rps-crypto.d.ts",
       "default": "./dist/rps-crypto.js"
     },
+    "./cms-crypto": {
+      "types": "./dist/cms-crypto.d.ts",
+      "default": "./dist/cms-crypto.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
