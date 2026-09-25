@@ -542,3 +542,52 @@ describe('helm chart — the RPS room server (P59 · TASK-059)', () => {
     expect(values.deployables['colyseus']?.secretKeys).toContain('GAME_SERVICE_TOKEN');
   });
 });
+
+describe('helm chart — the CMS revalidation push (P90b · TASK-090b)', () => {
+  const rendered = ['prod', 'staging'].map(
+    (env) => [env, readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8')] as const,
+  );
+
+  it.each(rendered)('%s gives web-consumer a headless Service over the same pods', (_env, yaml) => {
+    // Next keeps `"use cache"` per server: a ClusterIP name reaches one pod at
+    // random, so the push needs a name that answers every pod's address.
+    const headless = documentOf(yaml, 'Service', 'web-consumer-pods');
+    expect(headless).toContain('clusterIP: None');
+    expect(headless).toContain('app.kubernetes.io/name: web-consumer\n');
+    expect(documentOf(yaml, 'Service', 'web-consumer')).not.toContain('clusterIP: None');
+  });
+
+  it.each(rendered)('%s points api-worker at the headless name', (env, yaml) => {
+    const config = documentOf(yaml, 'ConfigMap', 'api-worker');
+    expect(config).toContain(
+      `CMS_REVALIDATE_URL: "http://web-consumer-pods.${env}.svc.cluster.local:3000/api/revalidate"`,
+    );
+  });
+
+  it('gives the signer and every verifier the same secret key', () => {
+    expect(values.deployables['api-worker']?.secretKeys).toContain('CMS_REVALIDATE_SECRET');
+    expect(values.deployables['web-consumer']?.secretKeys).toContain('CMS_REVALIDATE_SECRET');
+  });
+
+  it('relies on the app namespace admitting pod-to-pod traffic, which it does', () => {
+    // No new NetworkPolicy was added for the push: `allow-intra-namespace`
+    // already lets any pod in `prod`/`staging` reach any other. If that policy
+    // is ever narrowed, api-worker → web-consumer needs an egress of its own.
+    const policies = readFileSync(
+      resolve(chartDir, '../../k8s/bootstrap/manifests/20-network-policies.yaml'),
+      'utf8',
+    );
+    for (const namespace of ['prod', 'staging']) {
+      const intra = policies
+        .split(/^---$/mu)
+        .find(
+          (doc) =>
+            doc.includes('name: allow-intra-namespace') &&
+            doc.includes(`namespace: ${namespace}\n`),
+        );
+      expect(intra, `allow-intra-namespace in ${namespace}`).toBeDefined();
+      expect(intra).toMatch(/egress:\n\s+- to:\n\s+- podSelector: \{\}/u);
+      expect(intra).toMatch(/ingress:\n\s+- from:\n\s+- podSelector: \{\}/u);
+    }
+  });
+});

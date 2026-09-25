@@ -324,6 +324,7 @@ data:
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_worker"
   CDN_BASE_URL: "https://cdn.jeiger.app"
+  CMS_REVALIDATE_URL: "http://web-consumer-pods.prod.svc.cluster.local:3000/api/revalidate"
   CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
@@ -700,6 +701,33 @@ spec:
       protocol: TCP
 
 ---
+# Source: jeiger/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-consumer-pods
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
+
+---
 # Source: jeiger/templates/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
@@ -910,7 +938,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: ddb42ad309c6f240766dad645988ad3399a6f74c4dedb92ab7f04a94ae4828be
+        checksum/config: 884adfd1f5f76141e0cf338139132cb2957dd8f3c0cfb79293ce8b5dbf99bb72
     spec:
       serviceAccountName: api-worker
       automountServiceAccountToken: false
@@ -2352,6 +2380,23 @@ spec:
       metadata:
         address: "redis.prod-data.svc.cluster.local:6379"
         listName: "jeiger:bull:calendar-sync:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-cms
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:cms:wait"
         listLength: "50"
         enableTLS: "false"
       # The HPA asks for every metric every 15 s. With nine queue triggers on

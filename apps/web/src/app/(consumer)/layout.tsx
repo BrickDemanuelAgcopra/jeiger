@@ -40,6 +40,7 @@ import { Button, Wordmark } from '@jeiger/ui';
 
 import { MAIN_CONTENT_ID } from '@/components/a11y/skip-link';
 import { CanProvider } from '@/components/can/can-provider';
+import { SiteFooter, SiteHeaderNav, SiteNotices } from '@/components/cms/site-chrome';
 import { SessionRefresher } from '@/components/session/session-refresher';
 import { SignOutButton } from '@/components/session/sign-out-button';
 import { csrfToken } from '@/lib/server/csrf';
@@ -71,52 +72,64 @@ export default async function ConsumerLayout({
               aria-label="Primary"
               className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
             >
-              <Link href="/" className="underline-offset-4 hover:underline">
-                {t('home')}
-              </Link>
-              <Link href="/search" className="underline-offset-4 hover:underline">
-                {t('search')}
-              </Link>
-              <Link href="/groups" className="underline-offset-4 hover:underline">
-                {t('groups')}
-              </Link>
-              <Link href="/talk" className="underline-offset-4 hover:underline">
-                {t('talk')}
-              </Link>
               {/*
-                Every one of these needs an account, so none is drawn without
-                one — `proxy.ts` would bounce a signed-out visitor to `/login`
-                anyway, and a link that always redirects is a link that lies
-                about where it goes.
+                P90b: the `web` menu an editor published, or — until one is —
+                the built-in links below, unchanged. Which CMS items a viewer
+                sees is the API's decision (`cmsVisibleTo`), never this file's.
               */}
-              {signedIn ? (
-                <>
-                  <Link href="/events" className="underline-offset-4 hover:underline">
-                    {t('events')}
-                  </Link>
-                  <Link href="/collections" className="underline-offset-4 hover:underline">
-                    {t('collections')}
-                  </Link>
-                  <Link href="/dating" className="underline-offset-4 hover:underline">
-                    {t('dating')}
-                  </Link>
-                  <Link href="/messages" className="underline-offset-4 hover:underline">
-                    {t('messages')}
-                  </Link>
-                  <Link href="/notifications" className="underline-offset-4 hover:underline">
-                    {t('notifications')}
-                  </Link>
-                  <Link href="/friends" className="underline-offset-4 hover:underline">
-                    {t('friends')}
-                  </Link>
-                  <Link href="/profile" className="underline-offset-4 hover:underline">
-                    {t('profile')}
-                  </Link>
-                  <Link href="/settings" className="underline-offset-4 hover:underline">
-                    {t('settings')}
-                  </Link>
-                </>
-              ) : null}
+              <SiteHeaderNav
+                signedIn={signedIn}
+                builtIn={
+                  <>
+                    <Link href="/" className="underline-offset-4 hover:underline">
+                      {t('home')}
+                    </Link>
+                    <Link href="/search" className="underline-offset-4 hover:underline">
+                      {t('search')}
+                    </Link>
+                    <Link href="/groups" className="underline-offset-4 hover:underline">
+                      {t('groups')}
+                    </Link>
+                    <Link href="/talk" className="underline-offset-4 hover:underline">
+                      {t('talk')}
+                    </Link>
+                    {/*
+                    Every one of these needs an account, so none is drawn without
+                    one — `proxy.ts` would bounce a signed-out visitor to `/login`
+                    anyway, and a link that always redirects is a link that lies
+                    about where it goes.
+                  */}
+                    {signedIn ? (
+                      <>
+                        <Link href="/events" className="underline-offset-4 hover:underline">
+                          {t('events')}
+                        </Link>
+                        <Link href="/collections" className="underline-offset-4 hover:underline">
+                          {t('collections')}
+                        </Link>
+                        <Link href="/dating" className="underline-offset-4 hover:underline">
+                          {t('dating')}
+                        </Link>
+                        <Link href="/messages" className="underline-offset-4 hover:underline">
+                          {t('messages')}
+                        </Link>
+                        <Link href="/notifications" className="underline-offset-4 hover:underline">
+                          {t('notifications')}
+                        </Link>
+                        <Link href="/friends" className="underline-offset-4 hover:underline">
+                          {t('friends')}
+                        </Link>
+                        <Link href="/profile" className="underline-offset-4 hover:underline">
+                          {t('profile')}
+                        </Link>
+                        <Link href="/settings" className="underline-offset-4 hover:underline">
+                          {t('settings')}
+                        </Link>
+                      </>
+                    ) : null}
+                  </>
+                }
+              />
             </nav>
 
             {signedIn ? (
@@ -129,9 +142,13 @@ export default async function ConsumerLayout({
           </div>
         </header>
 
+        <SiteNotices signedIn={signedIn} csrf={csrf} />
+
         <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
           {children}
         </main>
+
+        <SiteFooter signedIn={signedIn} />
       </div>
     </CanProvider>
   );

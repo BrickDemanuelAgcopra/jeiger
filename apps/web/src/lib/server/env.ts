@@ -26,7 +26,7 @@ import 'server-only';
  * supplied at *run* time. So the parse happens on first read and is memoised.
  */
 
-import { webEnvSchema, type WebEnv } from '@jeiger/config/env.schema';
+import { consumerEnvSchema, webEnvSchema, type WebEnv } from '@jeiger/config/env.schema';
 
 let parsed: WebEnv | undefined;
 
@@ -88,6 +88,22 @@ export function publicEnv(): {
 /** `API_INTERNAL_URL` with the version prefix the API mounts everything under. */
 export function apiBaseUrl(): string {
   return `${serverEnv().API_INTERNAL_URL.replace(/\/+$/u, '')}/api/v1`;
+}
+
+/**
+ * The key `POST /api/revalidate` verifies the CMS push with (P90b · ADR-116 §4),
+ * or `undefined` when it is unset **or too short to be the HMAC key it claims
+ * to be** — both mean "refuse every push", never "accept unsigned ones".
+ *
+ * Read through `consumerEnvSchema`'s own field rather than `serverEnv()`,
+ * which parses the shared `webEnvSchema` and so never sees a consumer-only
+ * key (the `.well-known` routes read theirs the same way).
+ */
+export function cmsRevalidateSecret(): string | undefined {
+  const secret = consumerEnvSchema.shape.CMS_REVALIDATE_SECRET.safeParse(
+    process.env['CMS_REVALIDATE_SECRET'] || undefined,
+  );
+  return secret.success ? secret.data : undefined;
 }
 
 /**

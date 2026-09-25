@@ -115,6 +115,24 @@ doors confirm with Stripe Elements (`redirect: 'if_required'`); without
 `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` the page says card payments are not available here (q476). The e2e is
 `e2e/settlements.spec.ts` plus step 7 of `e2e/date-journey.spec.ts`.
 
+## The CMS (P90b · TASK-090b, ADR-116)
+
+| Route / piece                         | Who             | Reads                                                          |
+| ------------------------------------- | --------------- | -------------------------------------------------------------- |
+| `/p/:slug`                            | anyone          | `GET /cms/pages/:slug` — `"use cache"`, `cms:page:<slug>`      |
+| `/legal/:kind[/versions/:v]`          | anyone          | `GET /cms/legal/:kind[/versions/:v]` — cached, `cms:legal:<k>` |
+| header / footer (`(consumer)/layout`) | everybody       | `GET /cms/navigation/web`, `…/footer`                          |
+| announcements, consent prompt         | everybody / own | `GET /cms/announcements`, `GET /me/legal` — per request        |
+| `POST /api/revalidate`                | `api-worker`    | nothing — verifies the signed push and expires the tags        |
+
+The reads are `lib/server/cms.ts`. **Cached** reads (pages, legal, SEO, a signed-out menu keyed on the edge's
+country) are tagged with `cmsCacheTag.*` — the tags `cmsCacheTagsFor` makes the API push — and **per-viewer**
+reads (a signed-in menu, announcements, `/me/legal`) are never cached. A menu that was never published draws
+the built-in links. The receiver refuses every push without `CMS_REVALIDATE_SECRET` (503), and expires each tag
+with `{ expire: 0 }`. Locally, point `apps/api`'s `CMS_REVALIDATE_URL` at `http://127.0.0.1:3000/api/revalidate`
+(the standalone server binds IPv4, and the worker posts to every address a name resolves to) and run
+`api-worker`; `e2e/cms.spec.ts` skips with those instructions when the receiver is not configured.
+
 ## Testing
 
 `test` and `test:bundle` are separate Vitest projects because the second reads

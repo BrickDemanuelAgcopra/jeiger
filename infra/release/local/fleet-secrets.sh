@@ -15,7 +15,7 @@
 #
 # Every deployable declares its own `secretKeys`, and they differ on purpose —
 # `indexer` gets no Stripe or Twilio credential, `colyseus` gets three values,
-# the web surfaces get one. Hard-coding those lists here would be a second
+# the web surfaces get one or two. Hard-coding those lists here would be a second
 # statement of the same thing, and `helm-chart.test.ts` polices the chart's copy
 # and not this one.
 #
@@ -121,6 +121,11 @@ value_for() {
     # derived from nothing per-deployable. Added when v0.3.0, the first release
     # with the real game server, failed the gate on a colyseus crash loop.
     GAME_SERVICE_TOKEN) printf 'rehearsal-GAME_SERVICE_TOKEN' | sha256sum | cut -c1-64 ;;
+    # P90b: api-worker signs the CMS revalidation push and web-consumer verifies
+    # it, so both must hold the SAME value (SECRETS.md) — derived from nothing
+    # per-deployable, like GAME_SERVICE_TOKEN. 64 hex characters: the schema
+    # wants at least 32, because it is an HMAC key.
+    CMS_REVALIDATE_SECRET) printf 'rehearsal-CMS_REVALIDATE_SECRET' | sha256sum | cut -c1-64 ;;
     STRIPE_SECRET_KEY) printf 'sk_test_rehearsal_not_a_real_key' ;;
     STRIPE_WEBHOOK_SECRET) printf 'whsec_rehearsal_not_a_real_key' ;;
     STRIPE_CONNECT_CLIENT_ID) printf 'ca_rehearsal_not_a_real_id' ;;

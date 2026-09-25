@@ -718,6 +718,18 @@ export const consumerEnvSchema = webEnvSchema.extend({
     .min(1)
     .optional()
     .describe('Stripe Elements’ publishable key. Public by definition; the secret is the API’s.'),
+  /*
+   * P90b · `CMS-1` (ADR-116 §4): what `POST /api/revalidate` verifies the
+   * API's signed cache-tag push with — the same value as `api-worker`'s
+   * `CMS_REVALIDATE_SECRET`. Only the consumer site renders CMS content, so
+   * only it receives the push. Optional, and **unset refuses every push**
+   * rather than accepting unsigned ones: a published change then reaches
+   * readers when the reads' `cacheLife` runs out, which is the shipped state.
+   */
+  CMS_REVALIDATE_SECRET: secret()
+    .min(32)
+    .optional()
+    .describe('HMAC key for the CMS revalidation push; must equal api-worker’s.'),
 });
 
 /**

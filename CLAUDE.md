@@ -1663,6 +1663,25 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   with a store that pauses between read and write — the plain `Promise.all` version passed with the lock
   removed. A module another root needs only part of is **split along the deployables** (`CmsDataModule` in both,
   `CmsModule` importing `FeedModule` in `api-core` alone).
+- **A cache another deployable invalidates (`apps/web` CMS, `infra/helm`, TASK-090b).** Everything that decides
+  whether a read is shared goes in one file (`lib/server/cms.ts`): a **cached** read is anonymous, tagged with the
+  tags the sender computes from one contracts function (`cmsCacheTagsFor` ↔ `cmsCacheTag`), and keyed on every
+  fact its answer depends on — a signed-out menu can be country-gated, so the edge's `cf-ipcountry` is read
+  **outside** the `"use cache"` scope, passed in as an argument and forwarded as that header; a **per-viewer**
+  read (a signed-in menu, announcements, `/me/legal`) is React `cache` and never `"use cache"`. A 404 is cached as
+  `null`; any other failure **throws out of the scope** so nothing is cached, and the caller picks the fallback
+  (a never-published menu draws the built-in one). The receiver is a route handler that **refuses when its secret
+  is unset** (503, so the sender's job retries visibly), verifies the **raw bytes**, admits only its own tag
+  prefix and calls `revalidateTag(tag, { expire: 0 })` — `updateTag` exists only in Server Actions, and `'max'`
+  would serve the replaced text once more. `export const runtime` **fails `next build` under
+  `cacheComponents`** although the docs page for it says nothing (Node is the default). A per-pod cache needs a
+  **headless** Service (`headless: true` → `<name>-pods`, `clusterIP: None`) or the push reaches one pod; check
+  the NetworkPolicy you think you need against what already admits the path (`allow-intra-namespace` did) and
+  pin that in a test instead of adding a no-op policy. Locally, name `127.0.0.1`: the worker posts to every
+  address a name resolves to and the standalone server binds IPv4 only. The e2e drives the API routes the
+  console will call (never `psql`, which skips the queue job under test), **unpublishes shared singletons in
+  `afterAll`** (a live `web` menu replaces every other spec's header), restores a flag to the state it read,
+  and is mutation-checked by stopping `api-worker`: the second revision must then never arrive.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

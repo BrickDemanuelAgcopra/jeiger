@@ -3418,5 +3418,31 @@
         "now": "a moment"
       }
     }
+  },
+  "cms": {
+    "opensInNewTab": "(opens in a new tab)",
+    "footerLabel": "Footer",
+    "copyright": "© {year} JEIGER",
+    "dismiss": "Dismiss",
+    "announcementDismiss": "Dismiss “{title}”",
+    "announcementMore": "Learn more",
+    "consentHeading": "We have updated our policies",
+    "consentBody": "A new version of the {title} needs your agreement.",
+    "consentRead": "Read the {title}",
+    "consentAccept": "I accept the {title}",
+    "consentPending": "Recording…",
+    "legalKind": {
+      "terms": "Terms of Service",
+      "privacy": "Privacy Policy",
+      "community_guidelines": "Community Guidelines",
+      "safety_policy": "Safety Policy"
+    },
+    "legalVersion": "Version {version}",
+    "legalEffective": "in effect from {date}",
+    "legalSuperseded": "A newer version of this document has replaced this one.",
+    "legalReadCurrent": "Read the current version",
+    "legalChanges": "What changed",
+    "legalNotPublishedTitle": "Not published yet",
+    "legalNotPublished": "This document has not been published yet. Please check back later."
   }
 }

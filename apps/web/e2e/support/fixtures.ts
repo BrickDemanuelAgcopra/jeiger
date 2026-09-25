@@ -2263,3 +2263,52 @@ export async function broadcastSenderName(broadcastId: string): Promise<string |
     await client.end();
   }
 }
+
+/**
+ * A flag's current state, so a spec that flips one can put back exactly what
+ * it found (P90b) — `disableFlag` would turn off a flag another spec had left
+ * on, which is a failure in somebody else's run.
+ */
+export async function flagStateOf(key: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ state: string }>(
+      `SELECT state FROM feature_flags WHERE key = $1`,
+      [key],
+    );
+    const state = rows[0]?.state;
+    if (state === undefined) throw new Error(`no feature_flags row for ${key}; run db:seed`);
+    return state;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put a flag back in the state `flagStateOf` read. */
+export async function restoreFlagState(key: string, state: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/** The acceptance rows an account has for one legal document — what the server stored. */
+export async function legalAcceptancesOf(
+  userId: string,
+  kind: string,
+): Promise<{ version: number; platform: string | null }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ version: number; platform: string | null }>(
+      `SELECT version, platform FROM legal_acceptances
+        WHERE user_id = $1 AND kind = $2 ORDER BY version`,
+      [userId, kind],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}

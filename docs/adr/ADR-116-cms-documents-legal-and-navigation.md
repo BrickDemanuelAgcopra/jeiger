@@ -120,3 +120,24 @@ since P31, which no operator can hold at the internal scope: it is now `permissi
   is in both roots, `CmsModule` in `api-core` (it imports `FeedModule`), `CmsJobsModule` in
   `api-worker`.
 - Rendering (`"use cache"` + the receiver), the consoles, and campaigns are TASK-090b/c/d.
+
+## Addendum — P90b · TASK-090b: rendering and the receiver (2026-09-25)
+
+- **The receiver** is `apps/web`'s `POST /api/revalidate`: 503 with no `CMS_REVALIDATE_SECRET` (unset is
+  "takes no pushes", never "takes unsigned ones"), a bounded body, `verifyCmsRevalidation` over the exact
+  bytes, `CmsRevalidationRequestSchema` (so even a valid signature can expire only `cms:` tags), then
+  `revalidateTag(tag, { expire: 0 })` — immediate rather than stale-while-revalidate, because the next
+  reader of a legal text may be about to accept it. It declares no `runtime`: Node is the default, and
+  `next build` refuses the export under `cacheComponents`.
+- **Cached vs per viewer.** Pages, legal documents, SEO and the **signed-out** menus are `"use cache"`
+  scopes tagged from `cmsCacheTag`; the signed-out menu is keyed on the edge's `cf-ipcountry`, read
+  outside the scope and forwarded as that header, because an item may be country-gated. A signed-in
+  menu, the announcements and `/me/legal` are per request (React `cache`), never `"use cache"`.
+- **Fallbacks.** A menu with `version: null` (never published) or that cannot be read draws the built-in
+  links; the built-in footer is the copyright line alone. The home page's bands are drawn by kind from
+  `GET /feed/masonry` (q735 records what is not drawn). CMS pages live at `/p/:slug` (q734).
+- **Infra.** A headless `web-consumer-pods` Service (`headless: true` in `values.yaml`) and
+  `CMS_REVALIDATE_URL` derived from it for `api-worker`; `CMS_REVALIDATE_SECRET` in both deployables'
+  Secrets. No NetworkPolicy was added: `allow-intra-namespace` already admits the traffic (q732).
+- **Proved** by `e2e/cms.spec.ts` against a live `api-core`, `api-worker` and the standalone server, and
+  mutation-checked: with the worker stopped, the second revision never reaches the page.

@@ -42,5 +42,40 @@ spec:
       port: {{ $d.port }}
       targetPort: http
       protocol: TCP
+{{- if $d.headless }}
+---
+{{/*
+The same pods, addressed one by one (P90b · `CMS-1`, ADR-116 §4).
+
+`clusterIP: None` makes the name resolve to every READY pod's own address
+instead of one virtual address, which is what `api-worker`'s CMS revalidation
+push needs: Next keeps `"use cache"` in each server's memory, so a publish has
+to reach every pod, and the ordinary Service would hand it to one. Readiness
+still applies — a pod that is not ready is not in the answer, and it will read
+fresh data when it starts anyway.
+
+Reachable from `api-worker` by the app namespace's `allow-intra-namespace`
+policy, which already admits any pod to any other; no new NetworkPolicy is
+needed and none would narrow anything (policies only add).
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-pods
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $d.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}
 {{- end }}
 {{- end }}

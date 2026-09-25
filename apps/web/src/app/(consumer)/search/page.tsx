@@ -62,6 +62,7 @@ import { SuggestedInterests } from '@/components/search/suggested-interests';
 import { activeFilterCount, searchParamsToQuery } from '@/lib/search-params';
 import type { SearchResultView } from '@/lib/search-view';
 import { relatedQueries, shelves, suggestedInterests } from '@/lib/server/discovery';
+import { cmsPathMetadata } from '@/lib/server/cms-metadata';
 import { cardImages } from '@/lib/server/media';
 import { filterPanel, search, trendingSearches } from '@/lib/server/search';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -73,10 +74,14 @@ import { hasSessionCookie } from '@/lib/server/session';
  * is the textbook definition of index bloat — and the pages worth indexing are
  * the listings themselves, which carry their own metadata. `follow` stays on so
  * a crawler still reaches those listings through the results.
+ *
+ * P90b: the title, description and share card are the CMS's SEO entry for
+ * `/search` when an editor wrote one — and `robots` is set **after** it, so no
+ * entry can make this page indexable.
  */
-export const metadata: Metadata = {
-  robots: { index: false, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { ...(await cmsPathMetadata('/search')), robots: { index: false, follow: true } };
+}
 
 export default async function SearchPage({
   searchParams,

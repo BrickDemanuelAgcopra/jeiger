@@ -264,6 +264,16 @@ APPLE_APP_ID: {{ $root.Values.platform.mobile.appleAppId | quote }}
 ANDROID_PACKAGE_NAME: {{ $root.Values.platform.mobile.androidPackageName | quote }}
 ANDROID_CERT_FINGERPRINTS: {{ $root.Values.platform.mobile.androidCertFingerprints | quote }}
 
+{{/*
+P90b · `CMS-1` (ADR-116 §4, PRD §12 q732): where `api-worker` pushes a
+publish's cache tags. The HEADLESS `<web-consumer>-pods` Service, never the
+ordinary one: `CmsRevalidationPusher` resolves this host to every address and
+POSTs to each, and a ClusterIP name resolves to one virtual address that
+reaches one pod at random — which would revalidate one pod's `"use cache"` and
+leave the rest serving the old text until their `cacheLife` ran out.
+*/}}
+CMS_REVALIDATE_URL: {{ printf "http://%s:%s/api/revalidate" (include "jeiger.appHost" (dict "root" $root "service" "web-consumer-pods")) (index $root.Values.deployables "web-consumer" "port" | toString) | quote }}
+
 COLYSEUS_URL: {{ printf "ws://%s:%s" (include "jeiger.appHost" (dict "root" $root "service" "colyseus")) (index $root.Values.deployables "colyseus" "port" | toString) | quote }}
 COLYSEUS_RECONNECT_SECONDS: {{ $root.Values.platform.game.reconnectSeconds | quote }}
 GAME_HEARTBEAT_SECONDS: {{ $root.Values.platform.game.heartbeatSeconds | quote }}

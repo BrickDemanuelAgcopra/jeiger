@@ -111,7 +111,8 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
   "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
   "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
-  "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}"
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}" \
+  "CMS_REVALIDATE_SECRET=${CMS_REVALIDATE_SECRET}"
 
 # --- notification-worker ------------------------------------------------
 # No OpenSearch: it indexes nothing, and `workerEnvSchema` does not ask for it.
@@ -147,7 +148,12 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
 # One value each, and a DIFFERENT one each: the CSRF token is scoped to the
 # surface that issued it, and sharing the secret would let a token minted for
 # the consumer site authorise a mutation on the admin console.
-for app in web-consumer web-business web-admin; do
+# web-consumer also verifies the CMS revalidation push (P90b), with the value
+# api-worker signs it with.
+./seal.sh "$NS" jeiger-web-consumer \
+  "CSRF_SECRET=$(openssl rand -hex 32)" \
+  "CMS_REVALIDATE_SECRET=${CMS_REVALIDATE_SECRET}"
+for app in web-business web-admin; do
   ./seal.sh "$NS" "jeiger-${app}" "CSRF_SECRET=$(openssl rand -hex 32)"
 done
 ```
@@ -156,6 +162,14 @@ done
 server presents it and `api-core`'s `@ServiceToken()` compares it. Generate it once
 (`GAME_SERVICE_TOKEN=$(openssl rand -hex 32)`) and use that variable in both.
 Unset in `api-core`, every internal game route refuses — rooms cannot resolve a seat.
+
+`CMS_REVALIDATE_SECRET` **must be identical** in `api-worker` and `web-consumer`
+(P90b · `CMS-1`, ADR-116 §4): the worker signs each publish's cache tags and every
+consumer pod's `POST /api/revalidate` verifies them. Generate it once
+(`CMS_REVALIDATE_SECRET=$(openssl rand -hex 32)` — at least 32 characters, it is an
+HMAC key). Unset in `web-consumer`, every push is refused with a 503 and the job
+retries; unset in `api-worker`, nothing is pushed. Either way a publish then reaches
+readers only when the web's `cacheLife` runs out.
 
 `NOTIFICATION_UNSUBSCRIBE_SECRET` **must be identical** in `api-core`,
 `api-worker` and `notification-worker`: the worker signs an unsubscribe link and

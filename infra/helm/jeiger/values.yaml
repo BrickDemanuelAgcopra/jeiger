@@ -616,6 +616,10 @@ deployables:
       - CASSANDRA_PORT
       - CASSANDRA_USERNAME
       - CDN_BASE_URL
+      # P90b · `CMS-1` (ADR-116 §4, q732): where a publish is pushed — the
+      # headless `web-consumer-pods` Service, which answers one address per
+      # pod, because each Next server keeps its own `"use cache"`.
+      - CMS_REVALIDATE_URL
       - CORS_ALLOWED_ORIGINS
       - DATABASE_POOL_MAX
       - DATABASE_SSL_CA_PATH
@@ -655,6 +659,8 @@ deployables:
     secretName: jeiger-api-worker
     secretKeys:
       - CASSANDRA_PASSWORD
+      # P90b: signs the push; `web-consumer` holds the same value (SECRETS.md).
+      - CMS_REVALIDATE_SECRET
       - DATABASE_URL
       - NOTIFICATION_UNSUBSCRIBE_SECRET
       - OPENSEARCH_PASSWORD
@@ -927,6 +933,11 @@ deployables:
       # directly. Without the label it cannot open a socket into the data
       # namespace, which is the correct posture and worth stating.
       dataClient: false
+    # P90b · `CMS-1`: a second, headless Service (`web-consumer-pods`) whose
+    # DNS name answers every ready pod's address, so `api-worker` can tell
+    # each pod's `"use cache"` about a publish. The ordinary Service answers
+    # one virtual address and would tell one pod at random.
+    headless: true
     keyMaterial: false
     storeCa: false
     tmpSizeLimit: 256Mi
@@ -969,6 +980,9 @@ deployables:
       - OTEL_SERVICE_NAME
     secretName: jeiger-web-consumer
     secretKeys:
+      # P90b: verifies the CMS revalidation push — the same value as
+      # `api-worker`'s. Optional in the schema; unset refuses every push.
+      - CMS_REVALIDATE_SECRET
       - CSRF_SECRET
 
   web-business:

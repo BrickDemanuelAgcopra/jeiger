@@ -36,6 +36,7 @@
  * page's.
  */
 
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
@@ -46,6 +47,7 @@ import { FeedSections } from '@/components/feed/feed-sections';
 import { MasonryFeed } from '@/components/feed/masonry-feed';
 import { ReviewOfTheDayBand } from '@/components/reviews/review-of-the-day';
 import { can } from '@/lib/server/can';
+import { cmsPathMetadata } from '@/lib/server/cms-metadata';
 import { reviewOfTheDay } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import {
@@ -55,6 +57,11 @@ import {
   SIGNED_OUT_AVAILABILITY,
 } from '@/lib/server/feed';
 import { hasSessionCookie } from '@/lib/server/session';
+
+/** The CMS's SEO entry for `/`, when an editor wrote one (P90b · §35 row 3). */
+export async function generateMetadata(): Promise<Metadata> {
+  return cmsPathMetadata('/');
+}
 
 export default async function HomePage(): Promise<React.JSX.Element> {
   const [t, signedIn, csrf, page, dayReview] = await Promise.all([
@@ -98,7 +105,7 @@ export default async function HomePage(): Promise<React.JSX.Element> {
 
       {dayReview === null ? null : <ReviewOfTheDayBand pick={dayReview} />}
 
-      {/* Position 0 is above the grid. Empty until P90 registers a provider. */}
+      {/* Position 0 is above the grid: the CMS's live bands (P90), drawn by kind (P90b, q735). */}
       <FeedSections sections={page.sections} position={0} />
 
       <MasonryFeed

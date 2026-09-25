@@ -45,5 +45,6 @@ processor) is in `api-worker` only.
 ## Not here
 
 The content catalogues (`taxonomy/catalogs`, localised per row) and the masonry rules
-(`/admin/feed/rules`) are §35 rows built earlier. Email and push campaigns (q731), rendering in
-`apps/web` and the consoles are TASK-090b/c/d.
+(`/admin/feed/rules`) are §35 rows built earlier. Email and push campaigns (q731) and the consoles
+are TASK-090d/c. Rendering and the push's receiver are `apps/web` (P90b: `lib/server/cms.ts`,
+`app/api/revalidate/route.ts`).

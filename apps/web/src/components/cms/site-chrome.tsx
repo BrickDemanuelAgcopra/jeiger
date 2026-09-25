@@ -1,0 +1,119 @@
+/**
+ * The parts of every consumer page the CMS can edit (P90b · `CMS-1`; feature
+ * map §35 rows 3, 5 and 6): the header's menu, the footer, the announcements
+ * and the consent prompt.
+ *
+ * Each asks the API once per request at most (the per-viewer reads are
+ * React-`cache`d, the anonymous menus `"use cache"`d), and each degrades to
+ * something honest when the CMS has nothing to say:
+ *
+ * - a menu that was **never published** (`version: null`) or could not be
+ *   read draws the **built-in** one the caller passes — the site's navigation
+ *   must not depend on an editor having done anything;
+ * - no announcements, or none readable, draws nothing;
+ * - no session, or nothing to accept, draws no prompt.
+ */
+
+import { getTranslations } from 'next-intl/server';
+import type { LegalDocumentKind } from '@jeiger/contracts';
+
+import { AnnouncementBanners } from '@/components/cms/announcement-banners';
+import { CmsFooterNav, CmsHeaderNav } from '@/components/cms/cms-nav';
+import { LegalConsent, type LegalConsentItem } from '@/components/cms/legal-consent';
+import { legalDocumentsToAccept } from '@/lib/cms-view';
+import {
+  cmsAnnouncements,
+  cmsLocale,
+  cmsNavigation,
+  legalDocument,
+  myLegalStatus,
+} from '@/lib/server/cms';
+
+/** The header's menu, or `builtIn` when the `web` menu was never published. */
+export async function SiteHeaderNav({
+  signedIn,
+  builtIn,
+}: {
+  readonly signedIn: boolean;
+  readonly builtIn: React.ReactNode;
+}): Promise<React.JSX.Element> {
+  const menu = await cmsNavigation('web', signedIn);
+  return menu === null ? <>{builtIn}</> : <CmsHeaderNav items={menu.items} />;
+}
+
+/**
+ * The footer. With no published `footer` menu the built-in footer is the
+ * copyright line alone: a link to a legal page nobody has published yet would
+ * be a link to a 404.
+ */
+export async function SiteFooter({
+  signedIn,
+}: {
+  readonly signedIn: boolean;
+}): Promise<React.JSX.Element> {
+  const [t, menu] = await Promise.all([getTranslations('cms'), cmsNavigation('footer', signedIn)]);
+  return (
+    <footer className="border-t border-border">
+      <nav
+        aria-label={t('footerLabel')}
+        className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 text-sm"
+      >
+        {menu === null ? null : <CmsFooterNav items={menu.items} />}
+        <p className="text-foreground-muted">
+          {t('copyright', { year: new Date().getUTCFullYear() })}
+        </p>
+      </nav>
+    </footer>
+  );
+}
+
+/** Announcements for everybody, and the consent prompt for a signed-in account. */
+export async function SiteNotices({
+  signedIn,
+  csrf,
+}: {
+  readonly signedIn: boolean;
+  readonly csrf: string;
+}): Promise<React.JSX.Element | null> {
+  const [announcements, consent] = await Promise.all([
+    cmsAnnouncements(),
+    signedIn ? consentItems() : Promise.resolve([]),
+  ]);
+  if (announcements.length === 0 && consent.length === 0) return null;
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 pt-4">
+      <LegalConsent items={consent} csrf={csrf} />
+      <AnnouncementBanners announcements={announcements} />
+    </div>
+  );
+}
+
+/** What to ask this account to accept, with each document's title and "what changed". */
+async function consentItems(): Promise<LegalConsentItem[]> {
+  const pending = legalDocumentsToAccept(await myLegalStatus());
+  if (pending.length === 0) return [];
+  const locale = await cmsLocale();
+  return Promise.all(
+    pending.map(async ({ kind, version }) => {
+      const document = await readable(kind, locale);
+      // A cached copy older than the version being asked for says nothing
+      // about *that* version, so only its title is borrowed.
+      const current = document?.version === version ? document : null;
+      return {
+        kind,
+        version,
+        title: document?.title ?? null,
+        changeSummary: current?.changeSummary ?? null,
+      };
+    }),
+  );
+}
+
+async function readable(kind: LegalDocumentKind, locale: string) {
+  try {
+    return await legalDocument(kind, locale);
+  } catch {
+    return null;
+  }
+}

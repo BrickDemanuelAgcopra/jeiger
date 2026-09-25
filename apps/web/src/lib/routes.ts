@@ -122,6 +122,14 @@ const PUBLIC_PREFIXES: readonly string[] = [
    * Elements runs (PRD §12 q488).
    */
   '/pay',
+  /*
+   * CMS pages and legal documents (P90b · `CMS-1`). Landing pages, help and
+   * the FAQ are what a visitor reads before deciding to register, and a policy
+   * that could only be read after signing in would not be much of one. Every
+   * `/cms/*` read on the API is `@Public()` for the same reason.
+   */
+  '/p',
+  '/legal',
 ];
 
 /**
