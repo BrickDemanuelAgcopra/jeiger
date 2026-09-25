@@ -9409,3 +9409,6 @@ ingest-and-active,sources}.test.ts` + `support/fake-fact-store.ts`, `test/integr
   - **Gates**: admin lint (`--deny-warnings`), typecheck and `next build` clean; prettier clean. No API or
     contracts code changed in this task; P89b's full-suite numbers stand (api unit 8,495 passed; the only
     failures the untracked `claude-md.test.ts`).
+  - **Full `test:integration`** (run after both P89b and P89c were committed, with the local stores, the dev
+    watcher, MongoDB and OneDrive stopped to free memory — the first attempt was stopped by Claude Code for low
+    memory after 12 files): **67/67 files, 1,149 passed, 6 skipped, 0 failed**, 778 s.
