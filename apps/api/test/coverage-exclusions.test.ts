@@ -163,6 +163,8 @@ describe('the coverage exclude list', () => {
       'ai',
       'analytics',
       'business',
+      // P90 · `CMS-1`.
+      'cms',
       'commerce',
       'config',
       'content',

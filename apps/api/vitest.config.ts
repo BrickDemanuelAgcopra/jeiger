@@ -177,7 +177,6 @@ export default defineConfig({
          * that fills one does not have to remember to edit this list — the
          * moment it writes a file, the test fails and says so.
          */
-        'src/modules/cms/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
