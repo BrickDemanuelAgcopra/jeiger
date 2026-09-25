@@ -74,66 +74,17 @@ export function replyPageOffset(index: number, pageSize: number): number {
   return index <= 0 ? 0 : Math.floor(index / pageSize) * pageSize;
 }
 
-/** A category as the picker draws it: indented under its parent. */
-export interface CategoryOption {
-  readonly id: string;
-  readonly name: string;
-  readonly depth: number;
-}
-
-/**
- * One kind's categories in tree order — each parent followed by its children,
- * siblings by name — with a depth to indent by.
- *
- * A category whose parent is not in the list (inactive, or another kind) is
- * treated as a root rather than dropped: it is still somewhere a thread can be
- * filed. A cycle cannot loop, because each id is placed once.
+/*
+ * The category picker's order moved to `@jeiger/contracts` at P88g, when the
+ * phone became the second surface to draw it: two copies of a tree walk are two
+ * chances to offer a different list. Re-exported under the names this app's
+ * pages and tests already use.
  */
-export function categoryOptions(
-  categories: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly parentId: string | null;
-  }[],
-): CategoryOption[] {
-  const ids = new Set(categories.map((category) => category.id));
-  const children = new Map<string | null, (typeof categories)[number][]>();
-  for (const category of categories) {
-    const parent =
-      category.parentId !== null && ids.has(category.parentId) ? category.parentId : null;
-    const siblings = children.get(parent) ?? [];
-    siblings.push(category);
-    children.set(parent, siblings);
-  }
-  for (const siblings of children.values()) {
-    siblings.sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  const placed = new Set<string>();
-  const options: CategoryOption[] = [];
-  const visit = (parent: string | null, depth: number): void => {
-    for (const category of children.get(parent) ?? []) {
-      if (placed.has(category.id)) continue;
-      placed.add(category.id);
-      options.push({ id: category.id, name: category.name, depth });
-      visit(category.id, depth + 1);
-    }
-  };
-  visit(null, 0);
-  // Anything a cycle kept from the roots is still offered, flat.
-  for (const category of categories) {
-    if (!placed.has(category.id)) {
-      placed.add(category.id);
-      options.push({ id: category.id, name: category.name, depth: 0 });
-    }
-  }
-  return options;
-}
-
-/** An `<option>`'s text for a category: indented with non-breaking spaces. */
-export function categoryOptionLabel(option: CategoryOption): string {
-  return `${'  '.repeat(option.depth)}${option.name}`;
-}
+export {
+  forumCategoryOptionLabel as categoryOptionLabel,
+  forumCategoryOptions as categoryOptions,
+  type ForumCategoryOption as CategoryOption,
+} from '@jeiger/contracts';
 
 /**
  * Where a withdrawal lands: the board, with an outcome the page renders.

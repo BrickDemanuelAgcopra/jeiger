@@ -260,6 +260,19 @@ export function broadcastPath(broadcastId: string): string {
 }
 
 /**
+ * Where a received broadcast's "open it" link goes: the event's page, or the
+ * group's (whose route takes an id or a slug). The web page and the phone's
+ * screen both draw it (P88g), and `/events/:id` and `/groups/:idOrSlug` are
+ * the same path on both surfaces, so one function names it for both.
+ */
+export function broadcastSubjectPath(
+  broadcast: Pick<ReceivedBroadcast, 'subjectType' | 'subjectId'>,
+): string {
+  const id = encodeURIComponent(broadcast.subjectId);
+  return broadcast.subjectType === 'event' ? `/events/${id}` : `/groups/${id}`;
+}
+
+/**
  * {@link broadcastPath} as the seeded `deep_link_tpl` writes it: a **path with
  * the id in it**, never a variable holding a URL (PRD §12 q541), so the copy,
  * the web route and the phone's deep link are one string.

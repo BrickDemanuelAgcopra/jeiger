@@ -1566,6 +1566,29 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   decided row is `.filter({ visible: true })`. A panel that explains rules through another console's permission
   tells a moderator "you do not hold the permission" — honest, and worth a question (q708) when the people
   it hides the switch from are the ones who run the feature.
+- **A second client over a forum, and the screen a push lands on (`apps/mobile` Talk and broadcasts,
+  TASK-088g).** Before writing the phone's copy of anything the web decided, ask P56's question of every
+  helper in the web's `lib/*-view.ts`: a **tree walk** (`categoryOptions`), a **note rule**
+  (`requiresNote`) and a **subject link** each could decide differently in a second copy, so each moved to
+  contracts (`forumCategoryOptions`, `forumReportNoteRequired`, `broadcastSubjectPath`) and the web
+  re-exports them under its old names — one move, no call site touched. Wording stays per surface: the
+  phone has no message catalogue, so its sentences are the web's English and `forumProblemOf` is held to
+  `forumRefusalOf` by a **sweep that builds one answer per refusal** and asserts a sentence of its own,
+  not by a test that pins the list. A **path a push carries is a contract with a file**: the screen for
+  `BROADCAST_DEEP_LINK_TEMPLATE` is `app/broadcasts/[broadcastId].tsx`, and a test resolves the template
+  through `pathFromDeepLink` and asserts the file exists, because Expo Router's typed routes are not
+  checked in CI (q687) and a moved file breaks every push silently. A **route file exports its screen and
+  nothing else** — parameter readers go in `src/lib/forum-routes.ts`. A **rule read per place** is state
+  **tagged with the input it answers for** (`{ cityId, rules }`, drawn only when the tag matches) rather
+  than reset inside an effect — the `set-state-in-effect` lint is right, and a stale answer for the
+  previous city is never drawn. A phone form has no `<form action>` to reset it, so **a refusal keeps
+  every field for free**; the thing to get right is a sheet that stays open on failure. An **appended
+  list re-read after a write** asks for what it showed plus one (`forumRepliesUpTo`: the first page gives
+  the total, the rest in parallel, deduplicated by id). A broadcast's recipient row is written by
+  **`api-worker`'s fan-out**, so a Detox spec that sends one waits for that row (`awaitBroadcastRecipient`)
+  and names the worker in its error, or a missing worker reads as the stranger's 404. And a tooling trap:
+  **`node -e "…"` in Bash substitutes every backtick**, silently deleting code spans from comments and
+  template literals — write the script to the scratchpad and run it.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

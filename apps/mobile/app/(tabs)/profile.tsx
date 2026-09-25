@@ -65,6 +65,8 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   // off, and the section says so — so the row is always here.
   { href: '/dating', label: 'Dating', icon: 'heart', testID: 'link-dating' },
   { href: '/groups', label: 'Groups', icon: 'users', testID: 'link-groups' },
+  // `SOC-4` (P88g): the Talk forum. Public to read; the board asks for a session only to post.
+  { href: '/talk', label: 'Talk', icon: 'message-circle', testID: 'link-talk' },
   { href: '/collections', label: 'Collections', icon: 'bookmark', testID: 'link-collections' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },
   // `RPS-7` (P64): history, record and the leaderboard.

@@ -447,6 +447,87 @@ export function forumQuotaOf(
   return parsed.success ? parsed.data : undefined;
 }
 
+/** A category as the picker draws it: indented under its parent. */
+export interface ForumCategoryOption {
+  readonly id: string;
+  readonly name: string;
+  readonly depth: number;
+}
+
+/**
+ * One kind's categories in tree order — each parent followed by its children,
+ * siblings by name — with a depth to indent by.
+ *
+ * A category whose parent is not in the list (inactive, or another kind) is
+ * treated as a root rather than dropped: it is still somewhere a thread can be
+ * filed. A cycle cannot loop, because each id is placed once.
+ */
+export function forumCategoryOptions(
+  categories: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly parentId: string | null;
+  }[],
+): ForumCategoryOption[] {
+  const ids = new Set(categories.map((category) => category.id));
+  const children = new Map<string | null, (typeof categories)[number][]>();
+  for (const category of categories) {
+    const parent =
+      category.parentId !== null && ids.has(category.parentId) ? category.parentId : null;
+    const siblings = children.get(parent) ?? [];
+    siblings.push(category);
+    children.set(parent, siblings);
+  }
+  for (const siblings of children.values()) {
+    siblings.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  const placed = new Set<string>();
+  const options: ForumCategoryOption[] = [];
+  const visit = (parent: string | null, depth: number): void => {
+    for (const category of children.get(parent) ?? []) {
+      if (placed.has(category.id)) continue;
+      placed.add(category.id);
+      options.push({ id: category.id, name: category.name, depth });
+      visit(category.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  // Anything a cycle kept from the roots is still offered, flat.
+  for (const category of categories) {
+    if (!placed.has(category.id)) {
+      placed.add(category.id);
+      options.push({ id: category.id, name: category.name, depth: 0 });
+    }
+  }
+  return options;
+}
+
+/**
+ * A picker row's text for a category: indented with non-breaking spaces, so an
+ * `<option>` and a native sheet row both keep the indent (plain spaces collapse).
+ */
+export function forumCategoryOptionLabel(option: ForumCategoryOption): string {
+  return `${'  '.repeat(option.depth)}${option.name}`;
+}
+
+/**
+ * Whether a report must carry a note (P88g — the web's rule, moved here when
+ * the phone became the second report form).
+ *
+ * `report_reasons` ships empty, and then the report is filed as `other` and
+ * the note is the only thing that says what is wrong, so it is required. With
+ * a catalogue, the chosen reason's own `requiresNote` decides; a key the list
+ * does not hold (a stale choice) requires one, since nothing else explains it.
+ */
+export function forumReportNoteRequired(
+  reasons: readonly { readonly key: string; readonly requiresNote: boolean }[],
+  chosen: string,
+): boolean {
+  if (reasons.length === 0) return true;
+  return reasons.find((reason) => reason.key === chosen)?.requiresNote ?? true;
+}
+
 /**
  * What a board or a new-thread page offers in place of a composer.
  *

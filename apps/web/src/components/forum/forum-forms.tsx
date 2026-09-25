@@ -33,7 +33,7 @@
 
 import { startTransition, useActionState, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { broadcastWait, broadcastWaitUnits } from '@jeiger/contracts';
+import { broadcastWait, broadcastWaitUnits, forumReportNoteRequired } from '@jeiger/contracts';
 import { Button, Input } from '@jeiger/ui';
 
 import {
@@ -498,9 +498,7 @@ export function ReportPost({
   const [chosen, setChosen] = useState(reasons[0]?.key ?? '');
   const note = useDraft('');
   const { result, pending, formProps } = useForumForm<{ caseId: string }>(reportForumPost);
-  const requiresNote =
-    reasons.length === 0 ||
-    (reasons.find((reason) => reason.key === chosen)?.requiresNote ?? false);
+  const requiresNote = forumReportNoteRequired(reasons, chosen);
 
   return (
     <details className="text-sm">

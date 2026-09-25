@@ -31,6 +31,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   LISTED_RSVP_STATUSES,
   formatEventWhen,
+  isOfficialEventType,
   isOrganizerEvent,
   type CostShareView,
   type DateShare,
@@ -162,6 +163,13 @@ export default function EventScreen() {
 
   const when = formatEventWhen(event, 'en-GB');
   const organizer = isOrganizerEvent(event);
+  /*
+   * P88f · PRD §12 q703: an official event is the platform's, so it reads as run
+   * by JEIGER Community. `organizerUserId` names whichever staff member created
+   * it and is never presented as its host, and the Boost is not offered: the API
+   * refuses to let a staff member pay for the platform's event (q701).
+   */
+  const official = isOfficialEventType(event.type);
   const state = organizer ? event.state : (share?.state ?? null);
 
   return (
@@ -169,7 +177,13 @@ export default function EventScreen() {
       <ScreenHeader
         title={event.title ?? 'Untitled event'}
         subtitle={
-          event.type === 'date' ? 'Date Event' : event.type === 'meetup' ? 'Meetup' : 'Event'
+          official
+            ? 'Official event'
+            : event.type === 'date'
+              ? 'Date Event'
+              : event.type === 'meetup'
+                ? 'Meetup'
+                : 'Event'
         }
         right={organizer ? <Badge state={event.state} size="sm" /> : undefined}
       />
@@ -187,6 +201,14 @@ export default function EventScreen() {
 
         <Card testID="event-summary">
           <View style={{ gap: theme.space[2] }}>
+            {official ? (
+              <Text
+                testID="event-official-host"
+                style={{ ...theme.type.title, color: theme.colors.foreground }}
+              >
+                Run by JEIGER Community
+              </Text>
+            ) : null}
             <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
               {when ?? 'No time set yet'}
             </Text>
@@ -405,14 +427,16 @@ export default function EventScreen() {
               off rather than vanishing: an organizer who came looking for this
               deserves to be told it is not running here.
             */}
-            <Button
-              variant="secondary"
-              fullWidth
-              onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/boost`)}
-              testID="event-boost"
-            >
-              Boost this event
-            </Button>
+            {official ? null : (
+              <Button
+                variant="secondary"
+                fullWidth
+                onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/boost`)}
+                testID="event-boost"
+              >
+                Boost this event
+              </Button>
+            )}
           </View>
         ) : null}
       </View>

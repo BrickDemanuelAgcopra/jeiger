@@ -21,21 +21,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { IdSchema, type ReceivedBroadcast } from '@jeiger/contracts';
+import { IdSchema, broadcastSubjectPath } from '@jeiger/contracts';
 
-import { eventHref } from '@/lib/event-form';
 import { receivedBroadcast } from '@/lib/server/broadcasts';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('broadcasts.received');
   return { title: t('title'), robots: { index: false, follow: false } };
-}
-
-/** Where "about" links: the event, or the group's page (which takes an id or a slug). */
-function subjectHref(broadcast: ReceivedBroadcast): string {
-  return broadcast.subjectType === 'event'
-    ? eventHref(broadcast.subjectId)
-    : `/groups/${encodeURIComponent(broadcast.subjectId)}`;
 }
 
 export default async function ReceivedBroadcastPage({
@@ -76,7 +68,7 @@ export default async function ReceivedBroadcastPage({
       </div>
       <p>
         <Link
-          href={subjectHref(broadcast)}
+          href={broadcastSubjectPath(broadcast)}
           className="text-sm underline"
           data-testid="broadcast-subject-link"
         >

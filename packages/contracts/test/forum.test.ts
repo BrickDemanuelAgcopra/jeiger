@@ -21,11 +21,14 @@ import {
   ForumThreadWriteSchema,
   FORUM_REFUSALS,
   detailFieldErrorsOf,
+  forumCategoryOptionLabel,
+  forumCategoryOptions,
   forumCategoryScope,
   forumComposerState,
   forumQuotaOf,
   forumRefusalOf,
   forumReplyBox,
+  forumReportNoteRequired,
   forumThreadListed,
   forumThreadOpen,
   forumThreadPath,
@@ -311,5 +314,86 @@ describe('forumReplyBox', () => {
 describe('forumThreadPath', () => {
   it('is the board path and the id', () => {
     expect(forumThreadPath(ID(7))).toBe(`/talk/${ID(7)}`);
+  });
+});
+
+/*
+ * P88g · the two rules the phone became the second surface to apply. Moved
+ * from `apps/web`, so they are held here rather than in either app.
+ */
+
+describe('forumCategoryOptions', () => {
+  it('puts each parent before its children, siblings by name, indented by depth', () => {
+    const options = forumCategoryOptions([
+      { id: ID(3), name: 'Pizza', parentId: ID(1) },
+      { id: ID(1), name: 'Restaurants', parentId: null },
+      { id: ID(2), name: 'Bars', parentId: null },
+      { id: ID(4), name: 'Italian', parentId: ID(1) },
+    ]);
+    expect(options.map((option) => [option.name, option.depth])).toEqual([
+      ['Bars', 0],
+      ['Restaurants', 0],
+      ['Italian', 1],
+      ['Pizza', 1],
+    ]);
+    // Non-breaking spaces: a plain space collapses in an <option> and a native row alike.
+    expect(forumCategoryOptionLabel(options[2]!)).toBe('  Italian');
+  });
+
+  it('offers every category exactly once, whatever the forest (cycles and orphans included)', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.tuple(fc.integer({ min: 0, max: 30 }), fc.option(fc.integer({ min: 0, max: 35 }))),
+          {
+            maxLength: 30,
+          },
+        ),
+        (rows) => {
+          const seen = new Set<number>();
+          const categories = rows.flatMap(([id, parent]) => {
+            if (seen.has(id)) return [];
+            seen.add(id);
+            return [
+              { id: ID(id), name: `c${String(id)}`, parentId: parent === null ? null : ID(parent) },
+            ];
+          });
+          const options = forumCategoryOptions(categories);
+          const ids = options.map((option) => option.id);
+          expect(new Set(ids).size).toBe(ids.length);
+          expect(ids.toSorted()).toEqual(categories.map((category) => category.id).toSorted());
+          // A child is never offered before its parent when the parent is in the list.
+          const position = new Map(ids.map((id, index) => [id, index]));
+          for (const category of categories) {
+            if (category.parentId === null || category.parentId === category.id) continue;
+            const parentAt = position.get(category.parentId);
+            const childAt = position.get(category.id);
+            const option = options[childAt!]!;
+            if (parentAt !== undefined && option.depth > 0) expect(parentAt).toBeLessThan(childAt!);
+          }
+        },
+      ),
+    );
+  });
+});
+
+describe('forumReportNoteRequired', () => {
+  const reasons = [
+    { key: 'spam', requiresNote: false },
+    { key: 'other', requiresNote: true },
+  ];
+
+  it('requires a note when nothing is catalogued, because the note is the whole report', () => {
+    expect(forumReportNoteRequired([], 'other')).toBe(true);
+    expect(forumReportNoteRequired([], '')).toBe(true);
+  });
+
+  it("follows the chosen reason's own flag", () => {
+    expect(forumReportNoteRequired(reasons, 'spam')).toBe(false);
+    expect(forumReportNoteRequired(reasons, 'other')).toBe(true);
+  });
+
+  it('requires one for a choice the list does not hold', () => {
+    expect(forumReportNoteRequired(reasons, 'gone')).toBe(true);
   });
 });

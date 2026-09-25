@@ -177,6 +177,35 @@ the reply after a cold start on the chat's deep link.
 
 ---
 
+## Talk and broadcasts (P88g)
+
+The phone's half of feature map §19's Talk forum and §32's organizer broadcasts (`SOC-4`, `NOT-1`),
+parity with the web's P88d and P88e. The paths are the web's — `/talk`, `/talk/new`, `/talk/:threadId`,
+`/broadcasts/:id` — so a universal link to a filtered web board and a broadcast's push both open the
+same screen here. The phone only **receives** broadcasts: §32 names no phone composer.
+
+| Piece                      | Where                                                                     | Note                                                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reads and writes           | `src/lib/api/forum.ts`, `src/lib/api/broadcasts.ts`                       | Every answer parsed with its contracts schema; a 404 is `null` and anything else throws. The forum's reads are public and still send the session, because each post's `can*` is per viewer                   |
+| What stands in for a form  | `forumComposerState`, `forumReplyBox` in `@jeiger/contracts`              | Asked of `GET /forum/rules` **for the city** — the board's filter, the composer's choice, or the thread's own city. Each answer is a sentence; a signed-out reader gets Sign in only where the board is open |
+| Shared with the web        | `forumCategoryOptions`, `forumReportNoteRequired`, `broadcastSubjectPath` | Moved to contracts at P88g; the web re-exports them under its old names                                                                                                                                      |
+| The sentences              | `src/lib/forum-copy.ts`                                                   | The web's English; `forumProblemOf` reads a refusal through `forumRefusalOf` and binds both kinds of field error                                                                                             |
+| Edit, withdraw, report     | `src/components/forum/PostActions.tsx`                                    | Drawn only where the post says `canEdit`, `canDelete` or `canReport`; each form is a sheet that stays open on a refusal, so nothing typed is lost                                                            |
+| Route parameters           | `src/lib/forum-routes.ts`                                                 | `?city=&category=&sort=`; a value that is not an id or a known order is ignored                                                                                                                              |
+| The broadcast a push opens | `app/broadcasts/[broadcastId].tsx`                                        | The file **is** `BROADCAST_DEEP_LINK_TEMPLATE`'s destination (a test holds it there). The sender is the name the API sent — "JEIGER Community" for an official event                                         |
+
+**Official events** (P88f, q703) read "Official event" and "Run by JEIGER Community" on the event screen,
+and draw no Boost: `organizerUserId` is whichever staff member created the event, and the API refuses to let
+them pay for the platform's event (q701).
+
+`e2e/talk.test.ts` is the acceptance run: a broadcast's deep link opens and counts as opened (checked in
+`organizer_broadcast_recipients`); Pat replies on the city's board, reports a reply to Trust & Safety,
+withdraws their own reply (deleted from `forum_replies`), starts a thread, and meets the daily allowance on
+the second with the fields kept. It needs **`api-worker`** running, because the broadcast's fan-out writes the
+recipient row, and the staging seed's Toronto and "Coffee Shops".
+
+---
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed

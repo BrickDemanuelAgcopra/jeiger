@@ -1350,3 +1350,281 @@ export async function swipeCount(userId: string): Promise<number> {
     await client.end();
   }
 }
+
+/* ------------------------------------------ P88g · broadcasts and Talk on the phone */
+
+/**
+ * Talk on and its limits written, the web spec's arrangement (P88e):
+ * `talk_forum` ships off, and a narrow `forum.limits` makes the configured
+ * lengths — not the wire ceilings — what the composer is bounded by.
+ * `restoreTalk` puts both back.
+ */
+export async function allowTalk(limits: Record<string, number>): Promise<void> {
+  await setFlagState('talk_forum', 'enabled');
+  await writeGlobalConfig('forum.limits', limits);
+}
+
+export async function restoreTalk(): Promise<void> {
+  await setFlagState('talk_forum', 'disabled');
+  await removeGlobalConfig('forum.limits');
+}
+
+/** A supported city's id by name — the seeded staging cities (`Toronto`). */
+export async function supportedCityId(name: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM locations WHERE kind = 'city' AND supported AND name = $1 LIMIT 1`,
+      [name],
+    );
+    return found.rows[0]?.id ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** An active category's id by name (`Coffee Shops`, `db:seed:staging`). */
+export async function activeCategoryId(name: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM categories WHERE status = 'active' AND name = $1 ORDER BY kind LIMIT 1`,
+      [name],
+    );
+    return found.rows[0]?.id ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A thread, through the route the composer calls. */
+export async function threadThroughApi(
+  who: Organizer,
+  input: { cityId: string; categoryId: string; title: string; body: string },
+): Promise<string> {
+  const thread = await call<{ id: string }>('/forum/threads', {
+    method: 'POST',
+    token: who.accessToken,
+    body: input,
+  });
+  return thread.id;
+}
+
+/** A reply, through the route the thread screen calls. */
+export async function replyThroughApi(
+  who: Organizer,
+  threadId: string,
+  body: string,
+): Promise<string> {
+  const reply = await call<{ id: string }>(`/forum/threads/${threadId}/replies`, {
+    method: 'POST',
+    token: who.accessToken,
+    body: { body },
+  });
+  return reply.id;
+}
+
+/** One Talk thread as the table holds it, with its replies in order. */
+export async function forumThreadRow(threadId: string): Promise<{
+  readonly title: string | null;
+  readonly status: string;
+  readonly replies: readonly {
+    readonly id: string;
+    readonly body: string | null;
+    readonly status: string;
+    readonly authorId: string;
+  }[];
+} | null> {
+  const client = await connect();
+  try {
+    const thread = await client.query<{ title: string | null; status: string }>(
+      `SELECT title, status FROM forum_threads WHERE id = $1`,
+      [threadId],
+    );
+    const row = thread.rows[0];
+    if (row === undefined) return null;
+    const replies = await client.query<{
+      id: string;
+      body: string | null;
+      status: string;
+      author_id: string;
+    }>(
+      `SELECT id, body, status, author_id FROM forum_replies
+        WHERE thread_id = $1 ORDER BY created_at, id`,
+      [threadId],
+    );
+    return {
+      title: row.title,
+      status: row.status,
+      replies: replies.rows.map((reply) => ({
+        id: reply.id,
+        body: reply.body,
+        status: reply.status,
+        authorId: reply.author_id,
+      })),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The newest thread this account started, if any. */
+export async function latestThreadBy(
+  authorId: string,
+): Promise<{ id: string; title: string | null; cityId: string; categoryId: string } | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      title: string | null;
+      city_id: string;
+      category_id: string;
+    }>(
+      `SELECT id, title, location_id AS city_id, category_id FROM forum_threads
+        WHERE author_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [authorId],
+    );
+    const row = found.rows[0];
+    return row === undefined
+      ? null
+      : { id: row.id, title: row.title, cityId: row.city_id, categoryId: row.category_id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many Trust & Safety reports name this Talk post (`talk_post`). */
+export async function talkReportCount(postId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ n: string }>(
+      `SELECT count(*) AS n FROM reports WHERE entity_type = 'talk_post' AND entity_id = $1`,
+      [postId],
+    );
+    return Number(found.rows[0]?.n ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove every Talk thread (replies cascade) by these accounts and the cases
+ * about them — the web's `cleanUpForum`. Before the accounts go: `author_id`
+ * has no foreign key.
+ */
+export async function cleanUpForum(authorIds: readonly string[]): Promise<void> {
+  if (authorIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM cases
+        WHERE entity_type = 'talk_post'
+          AND entity_id IN (
+            SELECT id FROM forum_threads WHERE author_id = ANY($1::uuid[])
+            UNION
+            SELECT r.id FROM forum_replies r
+              JOIN forum_threads t ON t.id = r.thread_id
+             WHERE t.author_id = ANY($1::uuid[]) OR r.author_id = ANY($1::uuid[]))`,
+      [[...authorIds]],
+    );
+    await client.query(`DELETE FROM forum_replies WHERE author_id = ANY($1::uuid[])`, [
+      [...authorIds],
+    ]);
+    await client.query(`DELETE FROM forum_threads WHERE author_id = ANY($1::uuid[])`, [
+      [...authorIds],
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** `organizer_broadcasts` ships off; the phone only receives, so this is the sender's switch. */
+export async function allowBroadcasts(): Promise<void> {
+  await setFlagState('organizer_broadcasts', 'enabled');
+}
+
+export async function restoreBroadcasts(): Promise<void> {
+  await setFlagState('organizer_broadcasts', 'disabled');
+}
+
+/** A broadcast from an event's organizer to its Going list, through the web composer's route. */
+export async function broadcastThroughApi(
+  organizer: Organizer,
+  eventId: string,
+  message: { title: string; body: string },
+): Promise<string> {
+  const sent = await call<{ id: string }>('/broadcasts', {
+    method: 'POST',
+    token: organizer.accessToken,
+    idempotencyKey: `p88g-${randomBytes(8).toString('hex')}`,
+    body: {
+      subjectType: 'event',
+      subjectId: eventId,
+      audience: { kind: 'going' },
+      title: message.title,
+      body: message.body,
+    },
+  });
+  return sent.id;
+}
+
+/**
+ * Wait for the fan-out to address `userId`. It runs in `api-worker`, a page at
+ * a time, so the recipient row appears a moment after the send — and without
+ * the worker it never does, and the deep link is a stranger's 404.
+ */
+export async function awaitBroadcastRecipient(
+  broadcastId: string,
+  userId: string,
+  timeoutMs = 60_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const client = await connect();
+    let found = false;
+    try {
+      const rows = await client.query(
+        `SELECT 1 FROM organizer_broadcast_recipients WHERE broadcast_id = $1 AND user_id = $2`,
+        [broadcastId, userId],
+      );
+      found = rows.rowCount === 1;
+    } finally {
+      await client.end();
+    }
+    if (found) return;
+    if (Date.now() > deadline) {
+      throw new Error(
+        'The broadcast never reached its recipient — is api-worker running (node dist/worker.js)?',
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
+/** When the recipient first read it — what the campaign's `opened` counts. */
+export async function broadcastOpenedAt(broadcastId: string, userId: string): Promise<Date | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ opened_at: Date | null }>(
+      `SELECT opened_at FROM organizer_broadcast_recipients
+        WHERE broadcast_id = $1 AND user_id = $2`,
+      [broadcastId, userId],
+    );
+    return found.rows[0]?.opened_at ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's broadcasts; the recipients cascade. There is no FK to the subject. */
+export async function cleanUpBroadcasts(subjectIds: readonly string[]): Promise<void> {
+  if (subjectIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM organizer_broadcasts WHERE subject_id = ANY($1::uuid[])`, [
+      [...subjectIds],
+    ]);
+  } finally {
+    await client.end();
+  }
+}

@@ -20,6 +20,7 @@ import {
   BroadcastAudienceSchema,
   broadcastAudienceAllowed,
   broadcastPath,
+  broadcastSubjectPath,
   broadcastFieldErrorsOf,
   BroadcastRulesSchema,
   broadcastThrottleDecision,
@@ -294,5 +295,17 @@ describe('what the composers read (P88d)', () => {
     };
     expect(BroadcastRulesSchema.parse(rules)).toEqual(rules);
     expect(BroadcastRulesSchema.safeParse({ ...rules, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('broadcastSubjectPath (P88g)', () => {
+  it('names the event page or the group page, the same path on the web and the phone', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(broadcastSubjectPath({ subjectType: 'event', subjectId: id })).toBe(`/events/${id}`);
+    expect(broadcastSubjectPath({ subjectType: 'group', subjectId: id })).toBe(`/groups/${id}`);
+  });
+
+  it('encodes the id, so a hand-edited one cannot add a segment', () => {
+    expect(broadcastSubjectPath({ subjectType: 'group', subjectId: 'a/b' })).toBe('/groups/a%2Fb');
   });
 });
