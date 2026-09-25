@@ -41,7 +41,6 @@ import {
   ProductSummarySchema,
   SearchFilterPanelSchema,
   SearchResponseSchema,
-  type Business,
   type Category,
   type Product,
   type SearchFilterPanel,

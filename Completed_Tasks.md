@@ -9325,17 +9325,17 @@ ingest-and-active,sources}.test.ts` + `support/fake-fact-store.ts`, `test/integr
   **Files.** `packages/contracts/src/{analytics-presentation.ts,index.ts}`, `test/analytics-presentation.test.ts`;
   `packages/ui/src/{components/bar-chart.tsx,index.ts,stories/core.stories.tsx}`, `test/bar-chart.test.tsx`,
   snapshot; `apps/business/src/{app/(dashboard)/b/[businessId]/analytics/page.tsx,
-  app/(dashboard)/g/[groupId]/statistics/page.tsx, app/api/analytics/export/route.ts,
-  components/analytics/{analytics-dashboard,analytics-export}.tsx, lib/{analytics-view.ts,nav.ts,
-  server/analytics.ts}, app/(dashboard)/b/[businessId]/[...planned]/page.tsx}`, `messages/{en,es}.json`,
+app/(dashboard)/g/[groupId]/statistics/page.tsx, app/api/analytics/export/route.ts,
+components/analytics/{analytics-dashboard,analytics-export}.tsx, lib/{analytics-view.ts,nav.ts,
+server/analytics.ts}, app/(dashboard)/b/[businessId]/[...planned]/page.tsx}`, `messages/{en,es}.json`,
   `test/unit/analytics.test.ts`, `e2e/{analytics.spec.ts,a11y.spec.ts,csp.spec.ts,support/fixtures.ts}`;
   `apps/web/src/{app/api/analytics/events/route.ts, lib/{analytics-links.ts,client/analytics-beacon.ts,
-  search-view.ts,server/api-client.ts}, components/{analytics/analytics-beacon.tsx,business/business-header.tsx,
-  business/business-actions.tsx,feed/masonry-feed.tsx,search/search-results.tsx},
-  app/(consumer)/{biz/[slug]/layout.tsx,biz/[slug]/products/page.tsx,events/[eventId]/page.tsx}}`,
+search-view.ts,server/api-client.ts}, components/{analytics/analytics-beacon.tsx,business/business-header.tsx,
+business/business-actions.tsx,feed/masonry-feed.tsx,search/search-results.tsx},
+app/(consumer)/{biz/[slug]/layout.tsx,biz/[slug]/products/page.tsx,events/[eventId]/page.tsx}}`,
   `test/unit/{analytics-beacon.test.tsx,search-view.test.ts}`, `e2e/{analytics-beacon.spec.ts,support/analytics.ts}`;
   `apps/mobile/{src/lib/{analytics.ts,use-analytics-view.ts,api/http.ts,api/discovery.ts},
-  app/{_layout.tsx,biz/[slug]/index.tsx,products/[productId].tsx,(tabs)/index.tsx,(tabs)/search.tsx}}`,
+app/{_layout.tsx,biz/[slug]/index.tsx,products/[productId].tsx,(tabs)/index.tsx,(tabs)/search.tsx}}`,
   `test/{analytics.test.ts,listing-schema.test.ts}`, `e2e/{analytics.test.ts,support/fixtures.ts}`; docs as above.
 
   **Verification.**
@@ -9386,10 +9386,10 @@ ingest-and-active,sources}.test.ts` + `support/fake-fact-store.ts`, `test/integr
   - Docs: PRD §12 q722–q724, feature map §34 note, CLAUDE.md pattern (mirrored in `.claude/rules/web-consoles.md`).
 
   **Files.** `apps/admin/src/{lib/analytics-consoles.ts, lib/server/analytics.ts, lib/nav.ts, lib/server/users.ts,
-  components/analytics/{analytics-console,analytics-console-page}.tsx, app/api/analytics/export/route.ts,
-  app/(admin)/analytics/{page.tsx,platform,consumer,business,organizer,dating,events-rps,revenue,geographic},
-  app/(admin)/page.tsx, app/(admin)/home-feed/card-actions-likes-wishlists-ratings-gifts/page.tsx,
-  app/(admin)/users/[entry]/page.tsx}`, `test/unit/{analytics-consoles.test.ts,nav.test.ts}`,
+components/analytics/{analytics-console,analytics-console-page}.tsx, app/api/analytics/export/route.ts,
+app/(admin)/analytics/{page.tsx,platform,consumer,business,organizer,dating,events-rps,revenue,geographic},
+app/(admin)/page.tsx, app/(admin)/home-feed/card-actions-likes-wishlists-ratings-gifts/page.tsx,
+app/(admin)/users/[entry]/page.tsx}`, `test/unit/{analytics-consoles.test.ts,nav.test.ts}`,
   `e2e/{analytics.spec.ts,support/fixtures.ts}`; docs as above.
 
   **Verification.**
