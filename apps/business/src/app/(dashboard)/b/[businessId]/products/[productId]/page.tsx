@@ -3,7 +3,7 @@
  *
  * The content editor, the status and featured controls, the archive button, and
  * `HOME-6`'s card-action counters — which is the honest version of "how is this
- * product doing" that Phase 1 can answer. The charts are `TASK-089`'s.
+ * product doing" that Phase 1 can answer. The charts are `TASK-089b`'s (P89a built the read model).
  *
  * ## A moderation note is shown when there is one
  *

@@ -87,26 +87,26 @@ export const USER_COHORTS: readonly UserCohort[] = [
     slug: 'consumers',
     label: 'Consumers',
     criterion: '`users.user_type = consumer` — the default for every self-registered account.',
-    plannedIn: 'TASK-089',
+    plannedIn: 'TASK-089c',
   },
   {
     slug: 'business-owners-staff',
     label: 'Business Owners/Staff',
     criterion:
       'Holders of a business-scoped role (Owner through Billing Only), from `user_roles` at a business scope.',
-    plannedIn: 'TASK-089',
+    plannedIn: 'TASK-089c',
   },
   {
     slug: 'organizers',
     label: 'Organizers',
     criterion: 'Holders of a group- or network-scoped role — feature map §10.',
-    plannedIn: 'TASK-089',
+    plannedIn: 'TASK-089c',
   },
   {
     slug: 'plus-premium',
     label: 'Plus/Premium',
     criterion: 'Accounts with an active paid subscription — feature map §29, `subscriptions`.',
-    plannedIn: 'TASK-089',
+    plannedIn: 'TASK-089c',
   },
   {
     slug: 'verification',
@@ -119,7 +119,7 @@ export const USER_COHORTS: readonly UserCohort[] = [
     slug: 'suspended-banned',
     label: 'Suspended/Banned',
     criterion: '`users.status` of `suspended` or `banned`, set through this console and audited.',
-    plannedIn: 'TASK-089',
+    plannedIn: 'TASK-089c',
   },
 ];
 

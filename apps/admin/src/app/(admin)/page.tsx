@@ -194,7 +194,7 @@ export default async function DashboardPage(): Promise<React.JSX.Element> {
         <p className="text-sm text-foreground-muted">
           Active accounts, events created, RPS matches played and revenue by stream all need read
           models the <span className="font-mono">analytics</span> module builds in{' '}
-          <span className="font-mono">TASK-089</span>. Nothing computes them today, so nothing is
+          <span className="font-mono">TASK-089c</span>. Nothing computes them today, so nothing is
           shown — a tile with an invented number would be worse than this sentence.
         </p>
       </Panel>

@@ -188,7 +188,7 @@ interface SectionSource {
  * Notifications; TASK-055 the Groups/Events/RSVP consoles (minus the six
  * children whose *features* came later: five are TASK-086's and Templates is
  * TASK-087's); TASK-064 Games;
- * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
+ * TASK-074 Dating; TASK-089c Analytics; TASK-090 CMS; TASK-091 Integrations;
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
  *
@@ -616,7 +616,7 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'Analytics',
-    task: 'TASK-089',
+    task: 'TASK-089c',
     permission: 'permission.analytics.view',
     children: [
       'Platform',

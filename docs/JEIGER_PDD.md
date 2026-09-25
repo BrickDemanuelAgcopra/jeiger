@@ -97,14 +97,14 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **cms** | Homepage/masonry rules, landing pages, legal, navigation, localization | CMS-* |
 | **flags** | Feature flags, targeting, % rollout, experiments/cohorts | FLAG-* |
 | **config** | Central settings, config tables, RBAC (business/organizer/internal), admin audit log | CFG-* |
-| **analytics** | Event ingestion, aggregation jobs, dashboards for all audiences | ANA-* |
+| **analytics** | Event ingestion, aggregation jobs, dashboards for all audiences — P89: `POST /analytics/events`, the hourly/nightly rollups into `analytics_facts`, `AnalyticsSourceRegistry` (each owning module answers for its own daily figures), DAU/WAU/MAU as HyperLogLogs, and the business, organizer and §40 read models (ADR-115) | ANA-* |
 
 ## 5. Data Model
 
 ### 5.1 Storage assignment
 | Store | Entities |
 |---|---|
-| PostgreSQL | users, profiles, profile_fields, businesses, products, venues, groups, memberships, events, event_participants, cost_share_proposals, proposal_rounds, rps_games, rsvps, tickets, matches, reviews, collections, gifts, plans, entitlements, fee_schedule, transactions, cases, flags, config, admin_audit |
+| PostgreSQL | users, profiles, profile_fields, businesses, products, venues, groups, memberships, events, event_participants, cost_share_proposals, proposal_rounds, rps_games, rsvps, tickets, matches, reviews, collections, gifts, plans, entitlements, fee_schedule, transactions, cases, flags, config, admin_audit, analytics_facts + analytics_rollup_runs (P89: the rollups; no row names a person) |
 | Cassandra | swipe_actions, feed_impressions, product_action_log (likes/wishlists/rates by time), messages (P71: + `payload`, a chat extra's JSON), conversation_timeline, notification_log, rps_game_log (commit/reveal), user_audit_trail, analytics_events |
 | Redis | sessions, otp_codes, like_quota:{userId}, rate_limit:*, masonry_seed:{region}:{date}, entitlement_cache:{userId}, rps_cycle_timer:{gameId}, queues |
 | OpenSearch | business_index, product_index, group_index, event_index, people_index (dating candidates), with geo_point and dense_vector fields |
@@ -1238,6 +1238,11 @@ Slack, `ticket` to Slack only.
 | `broadcast.title_max_length` / `broadcast.body_max_length` | 120 / 5000 | The broadcast's copy; the title is the email subject and the push title — P88a |
 | `forum.limits` (region) | `{ threadsPerDay: 5, repliesPerDay: 50, titleMax: 200, bodyMax: 10000, replyMax: 5000 }` | What one account may post to the Talk forum per rolling day and how long a title, an opening post and a reply may be; counted from the rows, refused 403 `quota` with `resetsAt` — P88b, ADR-113 (PRD §12 q699, working defaults) |
 | `forum.default_sort` | `activity` | How a Talk board is ordered when the reader does not choose — P88b |
+| `analytics.event_ttl_days` | `90` | Days a raw `analytics_events` row lives; the PostgreSQL rollups are kept — P89, ADR-115 (PRD §12 q712, closes q68's period) |
+| `analytics.hourly_cron` | `5 * * * *` | When the previous UTC hour of the event stream is rolled up — P89 |
+| `analytics.nightly_cron` | `30 2 * * *` | When the daily figures are recomputed from every owning module, the stream and the active-account counter (UTC) — P89 |
+| `analytics.recompute_days` | `3` | Days the nightly pass recomputes, counting back from yesterday (late events, refunds, answers posted later) — P89 |
+| `analytics.max_range_days` | `366` | The longest range one analytics read may ask for — P89 |
 | `dating.spotlight_minutes` | — (no default; Spotlights refused until set) | One Spotlight window, in minutes; region-scoped — P68, ADR-076 (PRD §12 q390) |
 | `dating.spotlight_multiplier` | — (no default; Spotlights refused until set) | A live Spotlight scores `(1 + score) × multiplier`; region-scoped — P68 (q390) |
 | `discover.compatibility_weights` | every term 0 (a seeded daily draw) | The six ranking terms for Discover's Recommended set — P68, ADR-076 (q391) |

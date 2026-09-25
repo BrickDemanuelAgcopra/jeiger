@@ -1589,6 +1589,26 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   and names the worker in its error, or a missing worker reads as the stranger's 404. And a tooling trap:
   **`node -e "…"` in Bash substitutes every backtick**, silently deleting code spans from comments and
   template literals — write the script to the scratchpad and run it.
+- **Figures fifteen modules own, one fact table, and nobody on a row (`modules/analytics`, TASK-089a).** A read
+  model **fed by many owners is a registry the owners contribute to**, never a service that reads their tables:
+  `AnalyticsSourceRegistry.register({ name, factsFor(from, until) })` in each owner's `onModuleInit`, one grouped
+  query at the finest grain, handed to the pure `analyticsFactsOf` so every platform total equals the sum of its
+  subjects by construction. The nightly pass **validates each answer against the contracts catalogue** (a source may
+  write only its own metrics, subjects, dimensions and units — mutation-checked) and **replaces** that source's rows
+  for the bucket in one transaction; a **run table keeps the last success** and records a later failure beside it,
+  so a failing owner reads as stale (`null`, listed in `coverage`), never as zero, and a catalogued source nobody
+  registered in the process is a recorded failure rather than silence. A **level** (members, MRR, live
+  subscriptions) is computed **as of the end of that day** from the rows' own timestamps — "now" stamped onto every
+  recomputed day is the bug. A per-person figure the platform must not keep a record of (DAU/WAU/MAU) is a **Redis
+  HyperLogLog per UTC day** — it answers "how many" and cannot answer "was this account active" — so no analytics row names
+  anybody and **no erasure contributor exists**, which the tests pin. A **public beacon** accepts no client time,
+  region, account or referrer (waived `beacon`). **An integration suite over many owners applies every migration**
+  by importing each file in `src/migrations` rather than hand-listing classes (P57/P86c's drift), and runs every
+  source's SQL against that schema — the one proof a unit test with canned rows cannot give. Two facts only the live
+  walk found: **a registry that throws on a duplicate name can take a worker down at boot**, because a dynamic
+  module may be instantiated twice in one root (`api-worker` builds `GameModule` twice, q717) — warn and replace,
+  `DataRightsRegistry`'s posture; and a Cassandra `USING TTL ?` bound per write is verified with
+  `SELECT TTL(<regular column>)`, since a row whose regular columns are all null has nothing to ask.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
