@@ -457,12 +457,12 @@ _P89c (TASK-089c) built §40's **Analytics** section in `apps/admin` over the sa
 
 | Feature | Super Admin | Src |
 |---|---|---|
-| Homepage hero, headings, sections, **masonry feed rules**, featured categories/businesses/products/events/groups/cities, Hot & New, collections, city guides, editorial stories, banners, testimonials | Editorial CMS | Y M N |
-| Landing pages (organizer, Plus, Pro, pricing, advertising), FAQ, help center, about, careers, blog, contact | Page CMS | Y M |
-| Legal: terms, privacy, community guidelines, safety policies; SEO metadata | Legal/SEO CMS | Y M |
-| Prompts, interests, Opening Moves, Question Game, report reasons, snooze/away statuses — content catalogs | Content CMS + localization | B |
-| Navigation: web/mobile/footer, logged-out/member/organizer/Pro menus, order, icons, URL, role/plan/country/flag visibility | Navigation manager | M |
-| Email/push/app announcements, seasonal campaigns | Campaign manager | Y M B |
+| Homepage hero, headings, sections, **masonry feed rules**, featured categories/businesses/products/events/groups/cities, Hot & New, collections, city guides, editorial stories, banners, testimonials | Editorial CMS — **P90: `home_section` documents (`/admin/cms/documents`, `permission.cms.manage`): a `kind` from §35's list, a region or `global`, a seasonal window, per-locale title/subtitle, an image, a path and editor-written items (q729); served through `FeedSectionRegistry` in `GET /feed/masonry`'s `sections` (`?locale=`). The masonry rules stay `/admin/feed/rules` (HOME-7)** | Y M N |
+| Landing pages (organizer, Plus, Pro, pricing, advertising), FAQ, help center, about, careers, blog, contact | Page CMS — **P90: `page` documents of kind `landing`…`contact`, typed blocks (no HTML), per-locale with the region's then the platform's default language as fallback; `GET /cms/pages[?kind=]`, `GET /cms/pages/:slug`; draft → publish → numbered revision (ADR-116)** | Y M |
+| Legal: terms, privacy, community guidelines, safety policies; SEO metadata | Legal/SEO CMS — **P90: one `legal` document per kind (q726), append-only versions, `requiresAcceptance` per version; `GET /cms/legal/:kind[/versions/:v]`; `GET /me/legal` and `POST /me/legal/acceptances` record which account accepted which version (no IP; informs, never blocks, q728); counts per version at `/admin/cms/legal/:kind/acceptances`. SEO per page plus `seo` documents per path (`GET /cms/seo?path=`)** | Y M |
+| Prompts, interests, Opening Moves, Question Game, report reasons, snooze/away statuses — content catalogs | Content CMS + localization — **built at P18 (`/admin/catalogs`, one row per locale); P90's documents report their locales in the console list for the Localization node** | B |
+| Navigation: web/mobile/footer, logged-out/member/organizer/Pro menus, order, icons, URL, role/plan/country/flag visibility | Navigation manager — **P90: one `nav_menu` per surface (`web`, `mobile`, `footer`), ordered items with an icon name, a path or `https:` link, one level of nesting and a visibility rule (audience, user type, role, plan id, country, flag, platform — q733); `GET /cms/navigation/:menu` answers the menu as this viewer sees it (`cmsVisibleTo`)** | M |
+| Email/push/app announcements, seasonal campaigns | Campaign manager — **P90: in-app `announcement` documents with a seasonal window, a tone and a visibility rule (`GET /cms/announcements`); email and push campaigns are TASK-090d, blocked on a marketing family and opt-in (q731)** | Y M B |
 
 ## 36. Integrations & API Administration
 

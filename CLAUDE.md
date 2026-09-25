@@ -1644,6 +1644,25 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   `searchParams` before the clock. And when a pending line promises a feature the new module **must not**
   provide (a cohort is a list of people; analytics names nobody), re-point the placeholder at an open
   question rather than build it or leave the wrong task named.
+- **Editorial documents, a rule about viewers, and telling every pod (`modules/cms`, TASK-090a).** Things an
+  editor writes that share one life (draft → publish → live) are **one table with a `type` and a `key`** and a
+  `.strict()` body schema per type in contracts (`CMS_BODY_SCHEMAS`), with **append-only revisions by trigger**
+  where somebody may later need to know what a version said (a legal text they accepted). **Publishing is one
+  statement**: a CHECK like "a draft has no version" is evaluated per statement, so "allocate the version, then
+  go live" was refused by the real database — found only by the integration suite, never by a fake store. A
+  page body is **typed blocks, never HTML**, so no surface needs a sanitiser. "Menus for logged-out, member,
+  organizer and Pro" are **rules on items**, decided by one pure function over facts the server establishes
+  (`cmsVisibleTo`: AND across, OR within, unanswerable does not match), resolving plans and flags **only when a
+  rule asks** and hiding the item when they cannot be read. **A cache that lives in each server's memory is
+  invalidated on every server**: after commit, a job POSTs the tags (one contracts function, `cmsCacheTagsFor`,
+  so sender and receiver cannot spell them twice) to **every address the host resolves to** (a headless
+  Service), keeping the name as Host, HMAC-signed with a timestamp (`@jeiger/contracts/cms-crypto`, a subpath so
+  the browser barrel never pulls `node:crypto`); unconfigured is a no-op, a pod that does not answer fails the
+  job. An acceptance of the current version is checked under a **shared** lock (it must not race a publish, and
+  ten thousand acceptances must not queue behind one another), and a concurrency test **forces the overlap**
+  with a store that pauses between read and write — the plain `Promise.all` version passed with the lock
+  removed. A module another root needs only part of is **split along the deployables** (`CmsDataModule` in both,
+  `CmsModule` importing `FeedModule` in `api-core` alone).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
