@@ -922,7 +922,11 @@ const eventTemplates = [
       'broadcast, not by this template (P88).',
     source: 'Feature map §32 (Events: "organizer broadcast"; Organizer broadcasts row); PRD SOC-4',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    // P88a · fired once per page of recipients by `BroadcastFanout`. `body` is
+    // the organizer's own words; `broadcastId` builds the deep link.
+    variables: ['senderName', 'subjectName', 'title', 'body', 'broadcastId'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.saved_event_updated',

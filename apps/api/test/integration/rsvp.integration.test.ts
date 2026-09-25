@@ -535,6 +535,70 @@ describe('rsvps', () => {
     });
   });
 
+  /*
+   * P88a · `NOT-1`: the reads `EventBroadcastAudience` pages an event's
+   * broadcast audiences with. Each audience is a predicate, so every status it
+   * must leave out is constructed beside the ones it must keep.
+   */
+  describe('the broadcast audience reads', () => {
+    const DAN = 'aaaaaaaa-0000-4000-8000-00000000c004';
+    const EVE = 'aaaaaaaa-0000-4000-8000-00000000c005';
+    const FAY = 'aaaaaaaa-0000-4000-8000-00000000c006';
+    const GUS = 'aaaaaaaa-0000-4000-8000-00000000c007';
+
+    beforeEach(async () => {
+      await dataSource.query(
+        `INSERT INTO rsvps (event_id, user_id, status, guests) VALUES
+           ($1, $2, 'going', 1), ($1, $3, 'maybe', 0), ($1, $4, 'not_going', 0),
+           ($1, $5, 'removed', 0), ($6, $7, 'going', 0)`,
+        [EVENT, ANA, BEN, CAT, DAN, OTHER_EVENT, EVE],
+      );
+      await dataSource.query(
+        `INSERT INTO event_waitlist_entries
+           (event_id, user_id, status, offered_at, claim_expires_at, resolved_at)
+         VALUES ($1, $2, 'waiting', NULL, NULL, NULL),
+                ($1, $3, 'offered', now(), now() + interval '1 hour', NULL),
+                ($1, $4, 'expired', now() - interval '2 hours', now() - interval '1 hour', now())`,
+        [EVENT, FAY, GUS, EVE],
+      );
+    });
+
+    it('reads Going, Maybe and the attendee list at their statuses only', async () => {
+      expect(await store.rsvpCountWith(EVENT, ['going', 'maybe'])).toBe(2);
+      expect(await store.rsvpPageWith(EVENT, ['going', 'maybe'], null, 10)).toEqual([ANA, BEN]);
+      expect(await store.rsvpPageWith(EVENT, ['going'], null, 10)).toEqual([ANA]);
+      expect(await store.rsvpPageWith(EVENT, ['maybe'], null, 10)).toEqual([BEN]);
+      expect(await store.rsvpPageWith(EVENT, ['going', 'maybe'], ANA, 10)).toEqual([BEN]);
+      expect(await store.rsvpPageWith(EVENT, ['going', 'maybe'], null, 1)).toEqual([ANA]);
+    });
+
+    it('reads the live queue only — waiting or offered, never expired', async () => {
+      expect(await store.activeWaitlistCount(EVENT)).toBe(2);
+      expect(await store.activeWaitlistPage(EVENT, null, 10)).toEqual([FAY, GUS]);
+      expect(await store.activeWaitlistPage(EVENT, FAY, 10)).toEqual([GUS]);
+    });
+
+    it('describes the population: the attendee list and the live queue, nobody else', async () => {
+      const population = await store.broadcastFactsAmong(EVENT, [
+        ANA,
+        BEN,
+        CAT,
+        DAN,
+        EVE,
+        FAY,
+        GUS,
+      ]);
+      expect(Object.fromEntries(population.map((row) => [row.userId, row.status]))).toEqual({
+        [ANA]: 'going',
+        [BEN]: 'maybe',
+        [FAY]: 'waitlist',
+        [GUS]: 'waitlist',
+      });
+      expect(population.find((row) => row.userId === ANA)?.guests).toBe(1);
+      expect(await store.broadcastFactsAmong(EVENT, [])).toEqual([]);
+    });
+  });
+
   describe('the migration', () => {
     const insert = (values: string) =>
       dataSource.query(

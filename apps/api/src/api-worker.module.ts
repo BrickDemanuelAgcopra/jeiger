@@ -70,6 +70,8 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventJobsModule } from './modules/event/event-jobs.module.js';
 import { GroupJobsModule } from './modules/group/insights/group-jobs.module.js';
 import { EventModule } from './modules/event/event.module.js';
+import { BroadcastJobsModule } from './modules/notification/broadcasts/broadcast-jobs.module.js';
+import { BroadcastModule } from './modules/notification/broadcasts/broadcast.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -293,6 +295,15 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * consumer shares the consumer group with `api-core`'s.
      */
     RsvpModule.forRoot({ processors: true }),
+    /*
+     * P88a · `NOT-1`. Both reasons this list exists: `organizer_broadcasts`
+     * names a sender and its recipients (`BroadcastDataRightsContributor`),
+     * and this process drains the `broadcast` fan-out (`BroadcastJobsModule`),
+     * reading audiences through the registry `GroupModule` and `RsvpModule`
+     * register into here.
+     */
+    BroadcastModule,
+    BroadcastJobsModule,
     /*
      * P65 · `DATE-2`. Here for the reason `ProfileModule` is:
      * `DatingDataRightsContributor` answers for `dating_preferences`, and a

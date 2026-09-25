@@ -5454,6 +5454,93 @@
       }
     }
   },
+  "/api/v1/broadcasts": {
+    "get": {
+      "operationId": "BroadcastsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:subjectId!:string",
+        "query:subjectType!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BroadcastListResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BroadcastsController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SendBroadcastDto!",
+      "responses": {
+        "201": "application/json:BroadcastResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/broadcasts/{id}": {
+    "get": {
+      "operationId": "BroadcastsController_detail_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BroadcastResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/broadcasts/audience": {
+    "get": {
+      "operationId": "BroadcastsController_preview_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:audience!:string",
+        "query:subjectId!:string",
+        "query:subjectType!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BroadcastAudiencePreviewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/broadcasts/audience/export": {
+    "get": {
+      "operationId": "BroadcastsController_export_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:audience!:string",
+        "query:subjectId!:string",
+        "query:subjectType!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}": {
     "get": {
       "operationId": "BusinessListingController_get_v1",
@@ -11846,6 +11933,21 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/broadcasts/{id}": {
+    "get": {
+      "operationId": "MyBroadcastsController_received_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ReceivedBroadcastResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

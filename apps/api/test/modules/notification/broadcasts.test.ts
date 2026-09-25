@@ -1,0 +1,757 @@
+/**
+ * Organizer broadcasts (P88a · TASK-088a; ADR-112) — the service over fakes.
+ *
+ * The acceptance criterion is "audience-resolution tests; throttle test". The
+ * pure throttle is property-tested in contracts; here is everything the
+ * service decides around it:
+ *
+ * - **Audience resolution**: which audience a subject answers, a custom
+ *   segment refused when it names an outsider, the sender left out of the
+ *   fan-out, a fan-out that reads the audience page by page with one trigger
+ *   per page and hands back the next cursor, a custom segment sliced and
+ *   re-asked at send.
+ * - **Fails closed**: an unregistered subject type is a 404, a source that
+ *   throws propagates, a flag that cannot be read is off.
+ * - **Throttle**: the fourth broadcast to one subject in a window is a 429
+ *   with `scope: 'subject'` and the instant it clears; the sender limit counts
+ *   across subjects; nothing is written or enqueued when refused.
+ *
+ * The SQL predicates ("active members only", the waitlist's live statuses) and
+ * the advisory lock under real concurrency are
+ * `broadcasts.integration.test.ts`'s.
+ */
+
+import {
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  ForbiddenException,
+  UnprocessableEntityException,
+  BadRequestException,
+} from '@nestjs/common';
+import type { BroadcastWindowLimit } from '@jeiger/contracts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  BroadcastAudienceRegistry,
+  type BroadcastAudienceSource,
+  type BroadcastRuleAudience,
+} from '../../../src/modules/notification/broadcasts/broadcast-audience.registry.js';
+import {
+  BroadcastRejectedError,
+  translateBroadcastError,
+} from '../../../src/modules/notification/broadcasts/broadcast-errors.js';
+import { fanoutKey } from '../../../src/modules/notification/broadcasts/broadcast.jobs.js';
+import {
+  BroadcastService,
+  type BroadcastActor,
+} from '../../../src/modules/notification/broadcasts/broadcast.service.js';
+import type {
+  BroadcastRecord,
+  BroadcastStore,
+  NewBroadcast,
+} from '../../../src/modules/notification/broadcasts/broadcast.store.js';
+
+const GROUP = '11111111-1111-4111-8111-111111111111';
+const OTHER_GROUP = '22222222-2222-4222-8222-222222222222';
+const EVENT = '33333333-3333-4333-8333-333333333333';
+const ORGANIZER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const STRANGER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+/** Member ids that sort in a known order, the organizer among them. */
+function member(n: number): string {
+  return `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+}
+
+const NOW = new Date('2026-09-24T12:00:00.000Z');
+const HOUR = 3_600_000;
+
+/* ------------------------------------------------------------------ fakes */
+
+/** A subject's people, the way a source would read them: sorted, paged by id. */
+class FakeSource implements BroadcastAudienceSource {
+  readonly exportColumns = ['joined_at'];
+  readonly pageCalls: { audience: BroadcastRuleAudience; cursor: string | null; limit: number }[] =
+    [];
+  describeThrows = false;
+
+  constructor(
+    readonly subjectType: 'group' | 'event',
+    private readonly subjects: Map<string, { name: string; admins: Set<string> }>,
+    /** audience → subject → members */
+    private readonly audiences: Partial<Record<BroadcastRuleAudience, Map<string, string[]>>>,
+    /** subject → population (anybody a rule audience could name) */
+    private readonly population: Map<string, string[]>,
+  ) {}
+
+  async describe(subjectId: string): Promise<{ name: string } | null> {
+    if (this.describeThrows) throw new Error('group store unreachable');
+    const subject = this.subjects.get(subjectId);
+    return subject === undefined ? null : { name: subject.name };
+  }
+
+  async mayBroadcast(userId: string, subjectId: string): Promise<boolean> {
+    return this.subjects.get(subjectId)?.admins.has(userId) ?? false;
+  }
+
+  private people(subjectId: string, audience: BroadcastRuleAudience): string[] {
+    const byAudience = this.audiences[audience];
+    if (byAudience === undefined) throw new Error(`no "${audience}" here`);
+    return [...(byAudience.get(subjectId) ?? [])].toSorted();
+  }
+
+  async count(subjectId: string, audience: BroadcastRuleAudience): Promise<number> {
+    return this.people(subjectId, audience).length;
+  }
+
+  async page(
+    subjectId: string,
+    audience: BroadcastRuleAudience,
+    cursor: string | null,
+    limit: number,
+  ): Promise<{ userIds: string[]; nextCursor: string | null }> {
+    this.pageCalls.push({ audience, cursor, limit });
+    const all = this.people(subjectId, audience).filter((id) => cursor === null || id > cursor);
+    const userIds = all.slice(0, limit);
+    return { userIds, nextCursor: userIds.length < limit ? null : (userIds.at(-1) ?? null) };
+  }
+
+  async among(subjectId: string, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const everyone = new Set(this.population.get(subjectId) ?? []);
+    return new Set(userIds.filter((id) => everyone.has(id)));
+  }
+
+  async exportCells(
+    subjectId: string,
+    userIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly (string | number | null)[]>> {
+    const everyone = new Set(this.population.get(subjectId) ?? []);
+    return new Map(userIds.filter((id) => everyone.has(id)).map((id) => [id, ['2026-01-01']]));
+  }
+
+  /** Somebody leaves between the send and a page. */
+  leave(subjectId: string, audience: BroadcastRuleAudience, userId: string): void {
+    const list = this.audiences[audience]?.get(subjectId) ?? [];
+    this.audiences[audience]?.set(
+      subjectId,
+      list.filter((id) => id !== userId),
+    );
+    this.population.set(
+      subjectId,
+      (this.population.get(subjectId) ?? []).filter((id) => id !== userId),
+    );
+  }
+}
+
+/** `BroadcastStore` in memory: the throttle reads and the rows the fan-out writes. */
+class FakeStore {
+  readonly rows: BroadcastRecord[] = [];
+  readonly recipients = new Map<string, Set<string>>();
+  private next = 0;
+
+  async transaction<T>(work: (manager: never) => Promise<T>): Promise<T> {
+    return work(undefined as never);
+  }
+
+  async lockForThrottle(): Promise<void> {}
+
+  async subjectSentSince(type: string, id: string, since: Date): Promise<Date[]> {
+    return this.rows
+      .filter((row) => row.subjectType === type && row.subjectId === id && row.createdAt > since)
+      .map((row) => row.createdAt);
+  }
+
+  async senderSentSince(senderUserId: string, since: Date): Promise<Date[]> {
+    return this.rows
+      .filter((row) => row.senderUserId === senderUserId && row.createdAt > since)
+      .map((row) => row.createdAt);
+  }
+
+  async insert(row: NewBroadcast, createdAt: Date): Promise<BroadcastRecord> {
+    this.next += 1;
+    const record: BroadcastRecord = {
+      ...row,
+      id: `99999999-9999-4999-8999-${String(this.next).padStart(12, '0')}`,
+      status: 'queued',
+      pageCount: 0,
+      createdAt,
+      completedAt: null,
+    };
+    this.rows.push(record);
+    return record;
+  }
+
+  async findById(id: string): Promise<BroadcastRecord | undefined> {
+    return this.rows.find((row) => row.id === id);
+  }
+
+  async lockById(id: string): Promise<BroadcastRecord | undefined> {
+    return this.findById(id);
+  }
+
+  async listForSubject(type: string, id: string): Promise<BroadcastRecord[]> {
+    return this.rows.filter((row) => row.subjectType === type && row.subjectId === id).toReversed();
+  }
+
+  async addRecipients(id: string, userIds: readonly string[]): Promise<string[]> {
+    const set = this.recipients.get(id) ?? new Set<string>();
+    const added = userIds.filter((userId) => !set.has(userId));
+    for (const userId of added) set.add(userId);
+    this.recipients.set(id, set);
+    return added;
+  }
+
+  async markPageSent(id: string, pageNo: number): Promise<void> {
+    this.patch(id, (row) => ({
+      ...row,
+      status: row.status === 'queued' ? 'sending' : row.status,
+      pageCount: Math.max(row.pageCount, pageNo + 1),
+    }));
+  }
+
+  async complete(id: string, status: 'sent' | 'failed', at: Date): Promise<boolean> {
+    const row = this.rows.find((candidate) => candidate.id === id);
+    if (row === undefined || (row.status !== 'queued' && row.status !== 'sending')) return false;
+    this.patch(id, (current) => ({ ...current, status, completedAt: at }));
+    return true;
+  }
+
+  async isRecipient(id: string, userId: string): Promise<boolean> {
+    return this.recipients.get(id)?.has(userId) ?? false;
+  }
+
+  async markOpened(): Promise<void> {}
+
+  async trackingFor(rows: readonly BroadcastRecord[]): Promise<Map<string, unknown>> {
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        {
+          targeted: row.targetedCount,
+          notified: this.recipients.get(row.id)?.size ?? 0,
+          inboxDelivered: 0,
+          inboxRead: 0,
+          opened: 0,
+        },
+      ]),
+    );
+  }
+
+  private patch(id: string, change: (row: BroadcastRecord) => BroadcastRecord): void {
+    const index = this.rows.findIndex((row) => row.id === id);
+    if (index !== -1) this.rows[index] = change(this.rows[index] as BroadcastRecord);
+  }
+}
+
+/* ---------------------------------------------------------------- harness */
+
+interface Harness {
+  service: BroadcastService;
+  store: FakeStore;
+  groups: FakeSource;
+  events: FakeSource;
+  trigger: ReturnType<typeof vi.fn>;
+  enqueue: ReturnType<typeof vi.fn>;
+  flagOn: { value: boolean | 'throws' };
+  limits: { subject: BroadcastWindowLimit; sender: BroadcastWindowLimit; pageSize: number };
+}
+
+const GROUP_MEMBERS = [member(1), member(2), member(3), member(4), member(5), ORGANIZER];
+
+function harness(): Harness {
+  const registry = new BroadcastAudienceRegistry();
+  const groups = new FakeSource(
+    'group',
+    new Map([
+      [GROUP, { name: 'Trail Runners', admins: new Set([ORGANIZER]) }],
+      [OTHER_GROUP, { name: 'Book Club', admins: new Set([ORGANIZER]) }],
+    ]),
+    {
+      members: new Map([
+        [GROUP, [...GROUP_MEMBERS]],
+        [OTHER_GROUP, [member(7)]],
+      ]),
+    },
+    new Map([
+      [GROUP, [...GROUP_MEMBERS]],
+      [OTHER_GROUP, [member(7)]],
+    ]),
+  );
+  const events = new FakeSource(
+    'event',
+    new Map([[EVENT, { name: 'Sunset 10k', admins: new Set([ORGANIZER]) }]]),
+    {
+      attendees: new Map([[EVENT, [member(1), member(2), member(3)]]]),
+      going: new Map([[EVENT, [member(1), member(2)]]]),
+      maybe: new Map([[EVENT, [member(3)]]]),
+      waitlist: new Map([[EVENT, [member(8), member(9)]]]),
+    },
+    new Map([[EVENT, [member(1), member(2), member(3), member(8), member(9)]]]),
+  );
+  registry.register(groups);
+  registry.register(events);
+
+  const store = new FakeStore();
+  const trigger = vi.fn(async () => ({ notificationId: 'n', enqueued: 1 }));
+  const enqueue = vi.fn(async () => undefined);
+  const flagOn: Harness['flagOn'] = { value: true };
+  const limits: Harness['limits'] = {
+    subject: { max: 3, windowHours: 24 },
+    sender: { max: 10, windowHours: 24 },
+    pageSize: 2,
+  };
+
+  const config = {
+    get: vi.fn(async (key: string) => {
+      switch (key) {
+        case 'broadcast.subject_limit':
+          return limits.subject;
+        case 'broadcast.sender_limit':
+          return limits.sender;
+        case 'broadcast.page_size':
+          return limits.pageSize;
+        case 'broadcast.title_max_length':
+          return 20;
+        case 'broadcast.body_max_length':
+          return 100;
+        default:
+          throw new Error(`unexpected config key ${key}`);
+      }
+    }),
+  };
+  const flags = {
+    isOn: vi.fn(async () => {
+      if (flagOn.value === 'throws') throw new Error('redis down');
+      return flagOn.value;
+    }),
+  };
+  const names = {
+    displayNamesOf: vi.fn(
+      async (ids: readonly string[]) =>
+        new Map(ids.filter((id) => id === ORGANIZER).map((id) => [id, 'Olu'])),
+    ),
+  };
+
+  const service = new BroadcastService(
+    store as unknown as BroadcastStore,
+    registry,
+    flags as never,
+    config as never,
+    { trigger } as never,
+    { add: enqueue } as never,
+    names,
+  );
+  return { service, store, groups, events, trigger, enqueue, flagOn, limits };
+}
+
+const organizer: BroadcastActor = { userId: ORGANIZER, entitlement: { country: 'GB' } };
+const stranger: BroadcastActor = { userId: STRANGER, entitlement: { country: 'GB' } };
+
+function send(
+  h: Harness,
+  overrides: Partial<Parameters<BroadcastService['send']>[1]> = {},
+  at: Date = NOW,
+  actor: BroadcastActor = organizer,
+) {
+  return h.service.send(
+    actor,
+    {
+      subjectType: 'group',
+      subjectId: GROUP,
+      audience: { kind: 'members' },
+      title: 'Saturday run',
+      body: 'We meet at the gate at nine.',
+      ...overrides,
+    },
+    at,
+  );
+}
+
+async function refusal(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await translateBroadcastError(async () => promise);
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected a refusal');
+}
+
+/** Run a broadcast's whole fan-out the way the processor does. */
+async function drain(h: Harness, broadcastId: string): Promise<number> {
+  let job: { broadcastId: string; cursor: string | null; page: number } | null = {
+    broadcastId,
+    cursor: null,
+    page: 0,
+  };
+  let pages = 0;
+  while (job !== null) {
+    // oxlint-disable-next-line no-await-in-loop -- pages are sequential by construction
+    const result = await h.service.fanOutPage(job, NOW);
+    pages += 1;
+    job = result.next;
+  }
+  return pages;
+}
+
+/* ------------------------------------------------------------------ tests */
+
+describe('BroadcastService — audience resolution', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it('previews each audience an event answers', async () => {
+    const counts = await Promise.all(
+      (['attendees', 'going', 'maybe', 'waitlist'] as const).map(async (audience) =>
+        h.service.preview(organizer, 'event', EVENT, audience),
+      ),
+    );
+    expect(counts.map((preview) => [preview.audience, preview.count])).toEqual([
+      ['attendees', 3],
+      ['going', 2],
+      ['maybe', 1],
+      ['waitlist', 2],
+    ]);
+  });
+
+  it('refuses an audience the subject does not answer, before asking anybody', async () => {
+    expect(await refusal(h.service.preview(organizer, 'group', GROUP, 'going'))).toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(await refusal(send(h, { subjectType: 'event', subjectId: EVENT }))).toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(await refusal(h.service.preview(organizer, 'group', GROUP, 'custom'))).toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('fans out page by page, one trigger per page, and leaves the sender out', async () => {
+    const sent = await send(h);
+    expect(sent.status).toBe('queued');
+    expect(sent.tracking.targeted).toBe(GROUP_MEMBERS.length);
+    // The first page is enqueued after the row is written, keyed on its number.
+    expect(h.enqueue).toHaveBeenCalledWith(
+      'broadcast',
+      'broadcast-fanout',
+      { broadcastId: sent.id, cursor: null, page: 0 },
+      { idempotencyKey: fanoutKey(sent.id, 0) },
+    );
+
+    const pages = await drain(h, sent.id);
+    // Six members in pages of two: three full pages, then an empty one that
+    // proves the audience is exhausted.
+    expect(pages).toBe(4);
+    const addressed = h.trigger.mock.calls.flatMap(([trigger]) =>
+      (trigger as { recipients: { userId: string }[] }).recipients.map((r) => r.userId),
+    );
+    expect(addressed.toSorted()).toEqual(GROUP_MEMBERS.filter((id) => id !== ORGANIZER).toSorted());
+    for (const [index, [trigger]] of h.trigger.mock.calls.entries()) {
+      expect(trigger).toMatchObject({
+        templateKey: 'events.organizer_broadcast',
+        idempotencyKey: fanoutKey(sent.id, index),
+        variables: {
+          senderName: 'Olu',
+          subjectName: 'Trail Runners',
+          title: 'Saturday run',
+          broadcastId: sent.id,
+        },
+      });
+    }
+    expect(h.store.rows[0]?.status).toBe('sent');
+    expect(h.groups.pageCalls.map((call) => call.cursor)).toEqual([
+      null,
+      member(2),
+      member(4),
+      ORGANIZER,
+    ]);
+  });
+
+  it('reads the audience as it is when each page runs', async () => {
+    const sent = await send(h);
+    h.groups.leave(GROUP, 'members', member(5));
+    await drain(h, sent.id);
+    expect(h.store.recipients.get(sent.id)?.has(member(5))).toBe(false);
+  });
+
+  it('is harmless when a page is delivered twice', async () => {
+    const sent = await send(h);
+    const first = await h.service.fanOutPage({ broadcastId: sent.id, cursor: null, page: 0 }, NOW);
+    await h.service.fanOutPage({ broadcastId: sent.id, cursor: null, page: 0 }, NOW);
+    expect(first.addressed).toBe(2);
+    expect(h.store.recipients.get(sent.id)?.size).toBe(2);
+    // Both triggers carry the same key, which the queue collapses into one job.
+    expect(
+      new Set(
+        h.trigger.mock.calls.map(
+          ([trigger]) => (trigger as { idempotencyKey: string }).idempotencyKey,
+        ),
+      ).size,
+    ).toBe(1);
+  });
+
+  it('does nothing for a broadcast already finished', async () => {
+    const sent = await send(h);
+    await h.service.markFailed(sent.id, NOW);
+    expect(
+      await h.service.fanOutPage({ broadcastId: sent.id, cursor: null, page: 0 }, NOW),
+    ).toEqual({
+      addressed: 0,
+      next: null,
+    });
+    expect(h.trigger).not.toHaveBeenCalled();
+  });
+
+  it('sends an event broadcast to the waitlist only', async () => {
+    const sent = await send(h, {
+      subjectType: 'event',
+      subjectId: EVENT,
+      audience: { kind: 'waitlist' },
+    });
+    await drain(h, sent.id);
+    expect([...(h.store.recipients.get(sent.id) ?? [])].toSorted()).toEqual([member(8), member(9)]);
+  });
+
+  describe('a custom segment', () => {
+    it('reaches exactly the people picked, minus the sender', async () => {
+      const picked = [member(3), member(1), ORGANIZER, member(3)];
+      const sent = await send(h, { audience: { kind: 'custom', userIds: picked } });
+      expect(sent.tracking.targeted).toBe(2);
+      expect(h.store.rows[0]?.customUserIds).toEqual([member(1), member(3), ORGANIZER]);
+      await drain(h, sent.id);
+      expect([...(h.store.recipients.get(sent.id) ?? [])].toSorted()).toEqual([
+        member(1),
+        member(3),
+      ]);
+    });
+
+    it('refuses somebody outside the subject, as a field error', async () => {
+      const error = await refusal(
+        send(h, { audience: { kind: 'custom', userIds: [member(1), STRANGER] } }),
+      );
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect((error as UnprocessableEntityException).getResponse()).toMatchObject({
+        reason: 'invalid',
+        fieldErrors: [{ field: 'audience.userIds', code: 'not_in_audience' }],
+      });
+      expect(h.store.rows).toHaveLength(0);
+    });
+
+    it('draws from the waitlist as well as the attendee list of an event', async () => {
+      const sent = await send(h, {
+        subjectType: 'event',
+        subjectId: EVENT,
+        audience: { kind: 'custom', userIds: [member(2), member(9)] },
+      });
+      await drain(h, sent.id);
+      expect([...(h.store.recipients.get(sent.id) ?? [])].toSorted()).toEqual([
+        member(2),
+        member(9),
+      ]);
+    });
+
+    it('pages a long segment and skips somebody who left after the send', async () => {
+      const picked = [member(1), member(2), member(3), member(4), member(5)];
+      const sent = await send(h, { audience: { kind: 'custom', userIds: picked } });
+      h.groups.leave(GROUP, 'members', member(4));
+      const pages = await drain(h, sent.id);
+      expect(pages).toBe(3);
+      expect([...(h.store.recipients.get(sent.id) ?? [])].toSorted()).toEqual([
+        member(1),
+        member(2),
+        member(3),
+        member(5),
+      ]);
+    });
+  });
+
+  it('refuses an audience with nobody in it', async () => {
+    const error = await refusal(
+      send(h, { subjectId: OTHER_GROUP, audience: { kind: 'custom', userIds: [ORGANIZER] } }),
+    );
+    // The organizer is not in the Book Club's population.
+    expect((error as HttpException).getResponse()).toMatchObject({ reason: 'invalid' });
+    h.groups.leave(OTHER_GROUP, 'members', member(7));
+    expect(
+      ((await refusal(send(h, { subjectId: OTHER_GROUP }))) as HttpException).getResponse(),
+    ).toMatchObject({ reason: 'empty_audience' });
+  });
+
+  it('refuses copy past its configured limits, field by field', async () => {
+    const error = await refusal(send(h, { title: '   ', body: 'x'.repeat(101) }));
+    expect((error as HttpException).getResponse()).toMatchObject({
+      reason: 'invalid',
+      fieldErrors: [
+        { field: 'title', code: 'required' },
+        { field: 'body', code: 'too_long' },
+      ],
+    });
+  });
+});
+
+describe('BroadcastService — who may, and failing closed', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it('refuses with reason flag when organizer_broadcasts is off, or unreadable', async () => {
+    h.flagOn.value = false;
+    const off = await refusal(send(h));
+    expect(off).toBeInstanceOf(ForbiddenException);
+    expect((off as ForbiddenException).getResponse()).toMatchObject({ reason: 'flag' });
+    h.flagOn.value = 'throws';
+    expect(((await refusal(send(h))) as HttpException).getResponse()).toMatchObject({
+      reason: 'flag',
+    });
+    expect(h.store.rows).toHaveLength(0);
+  });
+
+  it('never asks the flag on a campaign history or a recipient’s read', async () => {
+    const sent = await send(h);
+    await drain(h, sent.id);
+    h.flagOn.value = false;
+    expect((await h.service.list(organizer, 'group', GROUP)).items).toHaveLength(1);
+    expect(
+      (await h.service.received({ userId: member(1), entitlement: {} }, sent.id, NOW)).title,
+    ).toBe('Saturday run');
+  });
+
+  it('refuses somebody the owner’s rule does not admit', async () => {
+    const error = await refusal(send(h, {}, NOW, stranger));
+    expect((error as ForbiddenException).getResponse()).toMatchObject({ reason: 'not_permitted' });
+  });
+
+  it('answers 404 for an unknown subject and for an unregistered subject type', async () => {
+    expect(
+      await refusal(send(h, { subjectId: '44444444-4444-4444-8444-444444444444' })),
+    ).toBeInstanceOf(NotFoundException);
+    const bare = new BroadcastService(
+      new FakeStore() as unknown as BroadcastStore,
+      new BroadcastAudienceRegistry(),
+      { isOn: async () => true } as never,
+      { get: async () => 1 } as never,
+      { trigger: vi.fn() } as never,
+      { add: vi.fn() } as never,
+    );
+    expect(await refusal(bare.preview(organizer, 'group', GROUP, 'members'))).toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('lets a source that throws propagate rather than guessing an audience', async () => {
+    h.groups.describeThrows = true;
+    await expect(send(h)).rejects.toThrow('group store unreachable');
+    expect(h.store.rows).toHaveLength(0);
+  });
+
+  it('shows a campaign to its sender and its subject’s admins, and to nobody else', async () => {
+    const sent = await send(h);
+    expect((await h.service.detail(organizer, sent.id)).id).toBe(sent.id);
+    expect(await refusal(h.service.detail(stranger, sent.id))).toBeInstanceOf(NotFoundException);
+  });
+
+  it('opens a broadcast only for somebody it was sent to', async () => {
+    const sent = await send(h);
+    await drain(h, sent.id);
+    expect(
+      await refusal(h.service.received({ userId: STRANGER, entitlement: {} }, sent.id, NOW)),
+    ).toBeInstanceOf(NotFoundException);
+    // The sender was left out of the fan-out, so their own message is not "received".
+    expect(await refusal(h.service.received(organizer, sent.id, NOW))).toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});
+
+describe('BroadcastService — throttle', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it('refuses the fourth broadcast to one subject in 24 hours, with when it clears', async () => {
+    for (const hoursAgo of [5, 3, 1]) {
+      // oxlint-disable-next-line no-await-in-loop -- each send counts against the next
+      await send(h, {}, new Date(NOW.getTime() - hoursAgo * HOUR));
+    }
+    const error = await refusal(send(h));
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    expect((error as HttpException).getResponse()).toMatchObject({
+      reason: 'throttled',
+      scope: 'subject',
+      max: 3,
+      windowHours: 24,
+      // The oldest of the three, five hours ago, leaves the window in 19 hours.
+      resetsAt: new Date(NOW.getTime() + 19 * HOUR).toISOString(),
+    });
+    expect(h.store.rows).toHaveLength(3);
+    expect(h.enqueue).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets the subject send again once the oldest leaves the window', async () => {
+    for (const hoursAgo of [25, 3, 1]) {
+      // oxlint-disable-next-line no-await-in-loop -- each send counts against the next
+      await send(h, {}, new Date(NOW.getTime() - hoursAgo * HOUR));
+    }
+    await expect(send(h)).resolves.toMatchObject({ status: 'queued' });
+  });
+
+  it('counts the sender across every subject they address', async () => {
+    h.limits.sender = { max: 2, windowHours: 24 };
+    await send(h, {}, new Date(NOW.getTime() - 2 * HOUR));
+    await send(h, { subjectId: OTHER_GROUP }, new Date(NOW.getTime() - HOUR));
+    const error = await refusal(
+      send(h, { subjectType: 'event', subjectId: EVENT, audience: { kind: 'going' } }),
+    );
+    expect((error as HttpException).getResponse()).toMatchObject({
+      reason: 'throttled',
+      scope: 'sender',
+    });
+  });
+
+  it('checks the subject before the sender, so the organizer is told the narrower limit', async () => {
+    h.limits.subject = { max: 1, windowHours: 24 };
+    h.limits.sender = { max: 1, windowHours: 24 };
+    await send(h, {}, new Date(NOW.getTime() - HOUR));
+    expect(((await refusal(send(h))) as HttpException).getResponse()).toMatchObject({
+      scope: 'subject',
+    });
+  });
+
+  it('is a structured refusal the controller translates, not a leak of the service error', async () => {
+    h.limits.subject = { max: 1, windowHours: 24 };
+    await send(h, {}, new Date(NOW.getTime() - HOUR));
+    await expect(send(h)).rejects.toBeInstanceOf(BroadcastRejectedError);
+  });
+});
+
+describe('BroadcastService — export', () => {
+  it('writes every member of the audience with the owner’s columns, and no address', async () => {
+    const h = harness();
+    const file = await h.service.export(organizer, 'group', GROUP, 'members');
+    const lines = file.csv.trimEnd().split('\r\n');
+    expect(lines[0]).toBe('"user_id","display_name","joined_at"');
+    expect(lines).toHaveLength(GROUP_MEMBERS.length + 1);
+    expect(lines.find((line) => line.startsWith(`"${ORGANIZER}"`))).toBe(
+      `"${ORGANIZER}","Olu","2026-01-01"`,
+    );
+    expect(file.csv).not.toMatch(/@|email|phone/iu);
+    expect(file.filename).toBe(`group-${GROUP}-members.csv`);
+  });
+
+  it('is behind the flag and the owner’s rule', async () => {
+    const h = harness();
+    expect(await refusal(h.service.export(stranger, 'group', GROUP, 'members'))).toBeInstanceOf(
+      ForbiddenException,
+    );
+    h.flagOn.value = false;
+    expect(
+      (
+        (await refusal(h.service.export(organizer, 'group', GROUP, 'members'))) as HttpException
+      ).getResponse(),
+    ).toMatchObject({ reason: 'flag' });
+  });
+});

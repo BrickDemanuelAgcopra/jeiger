@@ -45,6 +45,13 @@ import {
   RegistrationCountryRuleSchema,
 } from './identity.js';
 import { ADMIN_REASON_MIN_LENGTH } from './admin-users.js';
+import {
+  BROADCAST_BODY_HARD_MAX,
+  BROADCAST_TITLE_HARD_MAX,
+  BroadcastWindowLimitSchema,
+  DEFAULT_BROADCAST_SENDER_LIMIT,
+  DEFAULT_BROADCAST_SUBJECT_LIMIT,
+} from './broadcasts.js';
 import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
@@ -6946,6 +6953,73 @@ const feedKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * P88a · `NOT-1`, `SOC-4` — organizer broadcasts (ADR-112)
+ * ---------------------------------------------------------------------------
+ *
+ * §32's Super Admin column says "throttling" and names no number, so both
+ * limits are ADR-112 working defaults (PRD §12 q691). They are anti-spam
+ * bounds — how often one group's members hear from it, and how widely one
+ * account can fan out — and decide nothing about who may broadcast, which is
+ * the permission and the flag. No row would mean no limit at all, which is
+ * wider than anything an administrator would choose; what keeps the feature
+ * closed on a fresh install is the `organizer_broadcasts` flag.
+ */
+
+const broadcastKeys = [
+  define({
+    key: 'broadcast.subject_limit',
+    schema: BroadcastWindowLimitSchema,
+    // Three a day to one group's or one event's people: a reminder, a change
+    // and a last call, which is what an organizer on the day actually sends.
+    default: DEFAULT_BROADCAST_SUBJECT_LIMIT,
+    scope: 'region',
+    source:
+      'Feature map §32 ("Organizer broadcasts … throttling") — ADR-112 working default (PRD §12 q691)',
+    description:
+      'How many broadcasts one group or one event may send in a sliding window, whoever sends them.',
+  }),
+  define({
+    key: 'broadcast.sender_limit',
+    schema: BroadcastWindowLimitSchema,
+    // Ten a day from one account across every subject it may address: enough
+    // to run several groups, not enough to use them as a mailing service.
+    default: DEFAULT_BROADCAST_SENDER_LIMIT,
+    scope: 'region',
+    source:
+      'Feature map §32 ("Organizer broadcasts … throttling") — ADR-112 working default (PRD §12 q691)',
+    description:
+      'How many broadcasts one account may send in a sliding window, across all subjects.',
+  }),
+  define({
+    key: 'broadcast.page_size',
+    schema: z.int().min(1).max(1_000),
+    // `business.post_promotion_page_size`'s two hundred, for its reason: the
+    // sentence is identical for every recipient, so one trigger per page.
+    default: 200,
+    scope: 'global',
+    source: 'Feature map §32 ("Organizer broadcasts") — ADR-112 working default',
+    description: 'Recipients addressed by one notification trigger when a broadcast fans out.',
+  }),
+  define({
+    key: 'broadcast.title_max_length',
+    schema: z.int().min(1).max(BROADCAST_TITLE_HARD_MAX),
+    default: 120,
+    scope: 'global',
+    source: 'Feature map §32 ("Organizer broadcasts") — ADR-112 working default',
+    description: "The longest broadcast title. It is the email's subject line and the push title.",
+  }),
+  define({
+    key: 'broadcast.body_max_length',
+    schema: z.int().min(1).max(BROADCAST_BODY_HARD_MAX),
+    default: 5_000,
+    scope: 'global',
+    source: 'Feature map §32 ("Organizer broadcasts") — ADR-112 working default',
+    description: 'The longest broadcast body, in characters.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 /*
  * ---------------------------------------------------------------------------
@@ -7327,6 +7401,7 @@ export const CONFIG_KEYS = [
   ...adsKeys,
   ...servicesKeys,
   ...restaurantKeys,
+  ...broadcastKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

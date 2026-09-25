@@ -384,6 +384,51 @@ export class GroupStore {
     return rows.map((row) => row.user_id);
   }
 
+  /*
+   * P88a · `NOT-1`: the reads behind `GroupBroadcastAudience`. Active members
+   * only, keyset-paged on the account id — an offset page over a table being
+   * written skips people (P82a) — and ids only, for `activeMemberIds`' reason.
+   */
+
+  async activeMemberCount(groupId: string): Promise<number> {
+    const rows = await this.dataSource.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM group_members WHERE group_id = $1 AND status = 'active'`,
+      [groupId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async activeMemberPage(groupId: string, after: string | null, limit: number): Promise<string[]> {
+    const rows = await this.dataSource.query<{ user_id: string }[]>(
+      `SELECT user_id FROM group_members
+        WHERE group_id = $1 AND status = 'active' AND ($2::uuid IS NULL OR user_id > $2::uuid)
+        ORDER BY user_id
+        LIMIT $3`,
+      [groupId, after, limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
+  /** Which of these accounts are active members, with what the export shows about each. */
+  async activeMembersAmong(
+    groupId: string,
+    userIds: readonly string[],
+  ): Promise<{ userId: string; joinedAt: Date | null; customTitle: string | null }[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.dataSource.query<
+      { user_id: string; joined_at: Date | null; custom_title: string | null }[]
+    >(
+      `SELECT user_id, joined_at, custom_title FROM group_members
+        WHERE group_id = $1 AND status = 'active' AND user_id = ANY($2::uuid[])`,
+      [groupId, [...userIds]],
+    );
+    return rows.map((row) => ({
+      userId: row.user_id,
+      joinedAt: row.joined_at === null ? null : new Date(row.joined_at),
+      customTitle: row.custom_title,
+    }));
+  }
+
   /** Every group this account is an active member of. Batched for the presenter. */
   async activeMembershipGroupIds(userId: string, manager?: EntityManager): Promise<string[]> {
     const rows = await this.manager(manager).query<{ group_id: string }[]>(

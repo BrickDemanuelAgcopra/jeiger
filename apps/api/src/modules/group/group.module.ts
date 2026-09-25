@@ -95,6 +95,7 @@ import { GroupListingController } from './group-listing.controller.js';
 import { MeGroupsController } from './me-groups.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
 import { GroupOrganizersController } from './group-organizers.controller.js';
+import { GroupBroadcastAudience } from './broadcasts/group-broadcast-audience.js';
 import { GroupStore } from './group.store.js';
 // P82 · `PAGE-1` — §25's group branding and its sponsors.
 import { AdminSponsorsController } from './sponsors/admin-sponsors.controller.js';
@@ -231,6 +232,8 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
     GroupStatisticsService,
     OrganizerReputationService,
     GroupOrganizerSignalContributor,
+    // P88a · `NOT-1`: the `group` audience of organizer broadcasts.
+    GroupBroadcastAudience,
   ],
   /*
    * P43's one. `modules/event` asks what state a group is in and who belongs to

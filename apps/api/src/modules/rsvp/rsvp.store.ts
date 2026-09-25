@@ -294,6 +294,110 @@ export class RsvpStore {
     return rows.map((row) => row.userId);
   }
 
+  /*
+   * P88a · `NOT-1`: the reads behind `EventBroadcastAudience`. Two sources —
+   * RSVPs by status, and the live queue — keyset-paged on the account id,
+   * ids only. The statuses are always the caller's closed lists
+   * (`LISTED_RSVP_STATUSES`, one status, `ACTIVE_EVENT_WAITLIST_STATUSES`).
+   */
+
+  async rsvpCountWith(eventId: string, statuses: readonly RsvpStatus[]): Promise<number> {
+    const rows = await this.dataSource.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM rsvps WHERE event_id = $1 AND status = ANY($2::text[])`,
+      [eventId, [...statuses]],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async rsvpPageWith(
+    eventId: string,
+    statuses: readonly RsvpStatus[],
+    after: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.dataSource.query<{ user_id: string }[]>(
+      `SELECT user_id FROM rsvps
+        WHERE event_id = $1 AND status = ANY($2::text[])
+          AND ($3::uuid IS NULL OR user_id > $3::uuid)
+        ORDER BY user_id
+        LIMIT $4`,
+      [eventId, [...statuses], after, limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
+  async activeWaitlistCount(eventId: string): Promise<number> {
+    const rows = await this.dataSource.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM event_waitlist_entries
+        WHERE event_id = $1 AND status = ANY($2::text[])`,
+      [eventId, [...ACTIVE_EVENT_WAITLIST_STATUSES]],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async activeWaitlistPage(
+    eventId: string,
+    after: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.dataSource.query<{ user_id: string }[]>(
+      `SELECT user_id FROM event_waitlist_entries
+        WHERE event_id = $1 AND status = ANY($2::text[])
+          AND ($3::uuid IS NULL OR user_id > $3::uuid)
+        ORDER BY user_id
+        LIMIT $4`,
+      [eventId, [...ACTIVE_EVENT_WAITLIST_STATUSES], after, limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
+  /**
+   * What the export shows about each of these accounts on this event: their
+   * listed RSVP, or failing that their live queue entry. An account with
+   * neither is absent — it is not in the event's population.
+   */
+  async broadcastFactsAmong(
+    eventId: string,
+    userIds: readonly string[],
+  ): Promise<
+    {
+      userId: string;
+      status: string;
+      guests: number;
+      respondedAt: Date;
+      attendance: string | null;
+    }[]
+  > {
+    if (userIds.length === 0) return [];
+    const rows = await this.dataSource.query<
+      {
+        user_id: string;
+        status: string;
+        guests: number;
+        responded_at: Date;
+        attendance: string | null;
+      }[]
+    >(
+      `SELECT user_id, status, guests, responded_at, attendance FROM rsvps
+        WHERE event_id = $1 AND status = ANY($2::text[]) AND user_id = ANY($3::uuid[])
+       UNION ALL
+       SELECT w.user_id, 'waitlist', w.guests, w.joined_at, NULL FROM event_waitlist_entries w
+        WHERE w.event_id = $1 AND w.status = ANY($4::text[]) AND w.user_id = ANY($3::uuid[])
+          AND NOT EXISTS (
+            SELECT 1 FROM rsvps r
+             WHERE r.event_id = $1 AND r.user_id = w.user_id AND r.status = ANY($2::text[])
+          )`,
+      [eventId, [...LISTED_RSVP_STATUSES], [...userIds], [...ACTIVE_EVENT_WAITLIST_STATUSES]],
+    );
+    return rows.map((row) => ({
+      userId: row.user_id,
+      status: row.status,
+      guests: Number(row.guests),
+      respondedAt: new Date(row.responded_at),
+      attendance: row.attendance,
+    }));
+  }
+
   /** Events this account said Yes or Maybe to. The calendar's second source. */
   async attendingEventIds(userId: string): Promise<string[]> {
     const rows = await this.dataSource.getRepository(RsvpRow).find({

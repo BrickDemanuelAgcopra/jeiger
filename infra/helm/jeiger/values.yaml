@@ -548,6 +548,8 @@ deployables:
       # P79 · `ADS-1`: the pacing-counter flush and the daily advertising invoices.
       - ads
       - billing
+      # P88a `NOT-1`: organizer broadcasts, one audience page per job.
+      - broadcast
       # P84b `AI-1`, `BIZ-6`: the business digest's rebuilds and nightly sweep.
       # Its own queue because every job waits on a model provider.
       - business-digest

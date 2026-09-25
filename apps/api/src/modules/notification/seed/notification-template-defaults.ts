@@ -58,6 +58,7 @@ import { RESTAURANT_COPY } from './restaurant-copy.js';
 import { SURVEY_COPY } from './survey-copy.js';
 import { SERVICES_COPY } from './services-copy.js';
 import { QA_COPY } from './qa-copy.js';
+import { BROADCAST_COPY } from './broadcast-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -109,6 +110,8 @@ const SEEDED_COPY = {
   ...BUSINESS_PAGE_COPY,
   // P83a · `QA-1`: the new-answer notice, to the asker and the followers.
   ...QA_COPY,
+  // P88a · `NOT-1`: the organizer broadcast.
+  ...BROADCAST_COPY,
 };
 
 /**

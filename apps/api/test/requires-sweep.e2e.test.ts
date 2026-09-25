@@ -261,6 +261,16 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MyRecommendationsController', handlers: 'all', reason: 'universal' },
   { controller: 'RecommendationLinkController', handlers: 'all', reason: 'universal' },
   /*
+   * P88a · `NOT-1`, `SOC-4`. Organizer broadcasts: §29's matrix sells no tier
+   * of messaging your own members, so a feature key would refuse every
+   * organizer at `plan` (q543, ninth sighting). `BroadcastService` asks the
+   * `organizer_broadcasts` flag at the acts that begin something (preview,
+   * send, export) and the subject owner's rule at every route —
+   * `permission.group.broadcast` at a group, an editor or host at an event —
+   * through the source the owner registered. Only `send` mutates.
+   */
+  { controller: 'BroadcastsController', handlers: ['send'], reason: 'universal' },
+  /*
    * P83b · `SRCH-2`. Voice search: feature map §5 row 3 gives the consumer
    * "Use" and §29's matrix sells no tier of it, so a feature key would refuse
    * every account at `can()`'s `plan` step rather than gate anything — P83a's

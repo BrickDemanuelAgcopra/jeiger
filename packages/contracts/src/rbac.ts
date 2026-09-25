@@ -1036,6 +1036,26 @@ const groupPermissions = [
     gates: [],
     source: 'Feature map §10 ("Group discussions: … delete, lock, report")',
   }),
+  /*
+   * P88a · §32's "Organizer broadcasts" row gives the Super Admin column
+   * "Permissions", and messaging every member is not what any existing key
+   * says: `membership.manage` decides who is a member, `event.host` covers one
+   * event's day. So it is its own key, held by the three organizer roles that
+   * run the group as a whole and by a Network Admin — not by an Event
+   * Organizer or an Event Host, whose reach is their events (an event
+   * broadcast asks `EVENT_RSVPS.roleOf` instead). PRD §12 q693.
+   */
+  permission({
+    key: 'permission.group.broadcast',
+    label: 'Message all members',
+    description:
+      'Send a broadcast to every member of the group, or to members picked by name, and export ' +
+      'the member list the broadcast would reach.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §32 ("Organizer broadcasts … Permissions"); §10',
+  }),
   permission({
     key: 'permission.group.analytics',
     label: 'View group statistics',
@@ -1716,6 +1736,7 @@ const organizerRoles = [
     permissions: [
       'permission.group.edit',
       'permission.membership.manage',
+      'permission.group.broadcast',
       'permission.discussion.moderate',
       'permission.group.analytics',
       'permission.event.create',
@@ -1732,6 +1753,7 @@ const organizerRoles = [
     description: 'Helps run members and events; cannot edit the group or cancel an event.',
     permissions: [
       'permission.membership.manage',
+      'permission.group.broadcast',
       'permission.discussion.moderate',
       'permission.group.analytics',
       'permission.event.create',
@@ -1771,6 +1793,7 @@ const organizerRoles = [
       'permission.group.edit',
       'permission.group.analytics',
       'permission.membership.manage',
+      'permission.group.broadcast',
       'permission.discussion.moderate',
       'permission.event.create',
       'permission.event.edit',

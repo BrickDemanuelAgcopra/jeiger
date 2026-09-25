@@ -283,6 +283,16 @@ export const QUEUE_NAMES = [
    * like theirs, is full of delayed jobs that are not due yet.
    */
   'rsvp',
+  /**
+   * Organizer broadcasts (`NOT-1`), P88a: the fan-out that walks a group's or
+   * an event's people a page at a time and triggers one notification per page.
+   *
+   * Its own queue rather than a job name on `business-post`, whose fan-out is
+   * the same shape: a two-thousand-member group's broadcast is ten pages of
+   * reads against another module's table, and it must not sit in front of a
+   * scheduled post that is due now — nor the other way round.
+   */
+  'broadcast',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

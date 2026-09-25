@@ -192,6 +192,8 @@ describe('placeholder and transactional flags', () => {
       'events.ticket_payout_sent',
       'events.join_request',
       'events.join_approved',
+      // P88a's organizer broadcast fires from `modules/notification/broadcasts` (`NOT-1`).
+      'events.organizer_broadcast',
       // P49's saved-event notice fires from `modules/event`.
       'events.saved_event_updated',
       'events.venue_booking_decision',

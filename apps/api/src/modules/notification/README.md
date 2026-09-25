@@ -126,6 +126,33 @@ catalogue entry first, then seeding the row (`db:seed`), then writing the copy t
   `infra/queue/job-options.ts` is what reconciles the two, and the comment there says why it is not
   optional.
 
+## Organizer broadcasts (`NOT-1`, `SOC-4`, P88a, ADR-112)
+
+`broadcasts/` sends one organizer message to one audience of one group or event.
+
+- **Who is in the audience is not this module's to read.** `BroadcastAudienceRegistry` is a
+  dependency-free provider of this module. `GroupModule` (`group`) and `RsvpModule` (`event`) each
+  register a source. A source says whether the subject exists, who may broadcast to it, and pages its
+  people by account id.
+  - An unregistered subject type is a 404.
+  - A source that throws propagates.
+- **`BroadcastModule`** holds the routes, the service, the store and the data-rights contributor. It is
+  imported by `AppModule` and `ApiWorkerModule`, never by `notification-worker`, which has no
+  `ProfileModule`.
+- **`BroadcastJobsModule`** is the `broadcast` worker, in `api-worker` alone. Each job does one page:
+  1. record the recipients (the primary key makes a redelivery harmless);
+  2. trigger `events.organizer_broadcast` once, keyed on the page number;
+  3. self-enqueue the next page.
+- **The throttle** is two sliding windows counted from `organizer_broadcasts` under advisory locks
+  (sender, then subject): `broadcast.subject_limit` and `broadcast.sender_limit`. A refusal is 429
+  with `scope` and `resetsAt`.
+- **Tracking** is recomputed:
+  - recipients;
+  - `inbox_items` found by the broadcast's deep link (never by notification id, which a retried
+    page would re-mint);
+  - `opened_at` from `GET /me/broadcasts/:id`.
+- **The export carries no address** (PRD §12 q692).
+
 ## Boundary rules (CLAUDE.md, Backend)
 
 - Everything lives under this folder; other modules reach it through `NotificationsService`, which is

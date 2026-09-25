@@ -755,6 +755,19 @@ trigger event → template lookup → audience resolution → preference & suppr
   `jeiger://` form is what a **push payload** carries, which the server builds (`buildDeepLinks`) and
   `pathFromDeepLink` resolves. `appUrl` on a response is therefore a field with no consumer (PRD §12
   q686). *(P87f, `PROF-6`.)*
+- **Organizer broadcasts** are a *sender* of this pipeline, not a trigger family: their messages are
+  `events.organizer_broadcast` in the `events` category. The audience is not the template's rule. It is
+  resolved by the module that owns the people, through `BroadcastAudienceRegistry`:
+  - `group`: active members;
+  - `event`: the attendee list (Going or Maybe), Going, Maybe, or the live waitlist;
+  - either: a custom list of people.
+
+  A `broadcast` job pages that audience a page at a time and triggers once per page. Two sliding
+  windows (`broadcast.subject_limit`, `broadcast.sender_limit`) are counted from `organizer_broadcasts`
+  under advisory locks before anything is written. The template's `frequency_cap` stays the
+  per-recipient throttle. Campaign figures (notified, in-app delivered and read, opened) are recomputed
+  from `organizer_broadcast_recipients` and `inbox_items`. The export is a CSV **without addresses**
+  (PRD §12 q690–q694). *(P88a, `NOT-1`, `SOC-4`, ADR-112.)*
 
 ## 13. Commerce and Monetization (`PAY-*`, `MON-*`)
 
@@ -1217,6 +1230,10 @@ Slack, `ticket` to Slack only.
 | `dating.mode_off_effects.pauseMatchTimers` / `.chatsWritable` | true / false | Date Mode off pauses running windows; a paused match refuses sends unless writable — enacted by P67 (ADR-018, PRD §12 q21, q385) |
 | `dating.instant_match_rules` (region) | `{ eventTypes: RSVP_EVENT_TYPES, opensBeforeMinutes: 60, closesAfterMinutes: 1440 }` | §11's "event access rules": which kinds Instant Match runs at and the window around one. A **working** default, because every field is a restriction and no row would be none; the `instant_match` flag is what ships off. The two offsets are `RSVP-3`'s scanner window, the only one any document states around an event — P87c, ADR-108 (PRD §12 q671) |
 | `profile.recommendation_rules` (global) | `{ expiryHours: 168, maxLive: 25 }` | `PROF-6`'s "deep-link security": how long a recommendation link lives and how many unaccepted ones one account may hold. A **working** default because both are restrictions; the `profile_recommendations` flag is what ships off, and its country targeting is how a market decides whether the feature runs there — P87d, ADR-109 (PRD §12 q673) |
+| `broadcast.subject_limit` (region) | `{ max: 3, windowHours: 24 }` | How many organizer broadcasts one group or one event may send in any sliding window, whoever sends them; counted from rows under an advisory lock, 429 with `resetsAt` — P88a, ADR-112 (PRD §12 q691, working default) |
+| `broadcast.sender_limit` (region) | `{ max: 10, windowHours: 24 }` | How many broadcasts one account may send in any sliding window, across every subject — P88a (q691, working default) |
+| `broadcast.page_size` | 200 | Recipients one broadcast trigger addresses as the fan-out pages the audience — P88a |
+| `broadcast.title_max_length` / `broadcast.body_max_length` | 120 / 5000 | The broadcast's copy; the title is the email subject and the push title — P88a |
 | `dating.spotlight_minutes` | — (no default; Spotlights refused until set) | One Spotlight window, in minutes; region-scoped — P68, ADR-076 (PRD §12 q390) |
 | `dating.spotlight_multiplier` | — (no default; Spotlights refused until set) | A live Spotlight scores `(1 + score) × multiplier`; region-scoped — P68 (q390) |
 | `discover.compatibility_weights` | every term 0 (a seeded daily draw) | The six ranking terms for Discover's Recommended set — P68, ADR-076 (q391) |

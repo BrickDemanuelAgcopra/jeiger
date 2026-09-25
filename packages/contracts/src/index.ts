@@ -92,6 +92,8 @@ export * from './rps-standings.js';
 export * from './game-telemetry.js';
 export * from './notifications.js';
 export * from './notification-templates.js';
+/* P88a · `NOT-1`: organizer broadcasts. */
+export * from './broadcasts.js';
 export * from './devices.js';
 export * from './deep-links.js';
 export * from './standard-schema.js';

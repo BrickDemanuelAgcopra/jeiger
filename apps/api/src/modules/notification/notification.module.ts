@@ -4,10 +4,11 @@
  * `@Global()` for the reason `ConfigModule` and `FlagsModule` are: every module
  * from P10 onward announces something, and making each of them import this one
  * would be twenty-seven identical import lines expressing nothing. It exports
- * two ports and nothing else — the one-method `NotificationSender`
- * (`NotificationsService`), and `VoiceOtpService`, whose single method places
- * the `AUTH-2` spoken-code call. Neither lets a module reach a template row, a
- * preference or a provider.
+ * two ports and a registry — the one-method `NotificationSender`
+ * (`NotificationsService`), `VoiceOtpService`, whose single method places the
+ * `AUTH-2` spoken-code call, and (P88a) `BroadcastAudienceRegistry`, where the
+ * owners of a group's and an event's people answer who an organizer broadcast
+ * reaches. None lets a module reach a template row, a preference or a provider.
  *
  * `VoiceOtpService` is the one synchronous thing this module offers, and it is
  * deliberate rather than an exception being made: a user pressing "call me
@@ -49,6 +50,7 @@ import { REDIS_TOKENS } from '../../infra/redis/redis.constants.js';
 import type { RedisCounter } from '../../infra/redis/redis.types.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { AdminNotificationTemplatesController } from './admin-notification-templates.controller.js';
+import { BroadcastAudienceRegistry } from './broadcasts/broadcast-audience.registry.js';
 import {
   IsAudienceRuleConstraint,
   IsDelayPolicyConstraint,
@@ -161,6 +163,11 @@ export class NotificationModule {
         // registry they fan out over is built from whatever that process
         // instantiated.
         NotificationDataRightsContributor,
+        // P88a · `NOT-1`: where a group's and an event's owners register who a
+        // broadcast reaches. Here, with no dependencies, so every process that
+        // instantiates a contributor resolves it; the service that reads it is
+        // `BroadcastModule`'s, which only api-core and api-worker import.
+        BroadcastAudienceRegistry,
 
         // The throttle counters run on the `cache` connection: they are short
         // request/response commands, not queue or stream traffic.
@@ -222,7 +229,7 @@ export class NotificationModule {
         IsFrequencyCapConstraint,
         IsThrottleRuleConstraint,
       ],
-      exports: [NotificationsService, VoiceOtpService],
+      exports: [NotificationsService, VoiceOtpService, BroadcastAudienceRegistry],
     };
   }
 }

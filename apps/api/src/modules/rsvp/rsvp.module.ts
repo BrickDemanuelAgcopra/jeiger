@@ -53,6 +53,7 @@ import {
   RsvpGroupSignalContributor,
   RsvpProfileStatContributor,
 } from './contributors/rsvp-registrations.js';
+import { EventBroadcastAudience } from './contributors/event-broadcast-audience.js';
 import { AttendanceService } from './attendance/attendance.service.js';
 import { CheckInRow, RsvpRow, RsvpSettingsRow, WaitlistEntryRow } from './entities/rsvp.entity.js';
 import { RsvpEventChangeListener } from './notifications/event-change.listener.js';
@@ -225,6 +226,8 @@ export class RsvpModule {
          */
         TicketPaymentListener,
         TicketDataRightsContributor,
+        // P88a · `NOT-1`: the `event` audience of organizer broadcasts.
+        EventBroadcastAudience,
         ...(options.processors
           ? [RsvpReminderProcessor, RsvpQueueProcessor, RsvpJobsScheduler]
           : []),

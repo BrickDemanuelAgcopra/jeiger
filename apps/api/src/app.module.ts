@@ -127,6 +127,7 @@ import { ProfileAgeGuard } from './modules/profile/age/profile-age.guard.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
+import { BroadcastModule } from './modules/notification/broadcasts/broadcast.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
@@ -290,6 +291,13 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * are scheduled here and drained by `api-worker`.
      */
     RsvpModule.forRoot({ processors: false }),
+    /*
+     * P88a · `NOT-1`. Organizer broadcasts' routes. After `GroupModule` and
+     * `RsvpModule`, whose contributors register the `group` and `event`
+     * audiences into `NotificationModule`'s registry; the fan-out runs in
+     * `api-worker`.
+     */
+    BroadcastModule,
     /*
      * P65 · `DATE-2`. After `ProfileModule` (`DATING_PROFILES`,
      * `ProfileFieldService`), `SocialModule` (`SOCIAL_GRAPH`) and

@@ -777,6 +777,26 @@ const sectionGatedKeys = [
     source: 'PRD PROF-6; feature map §2 row 22 ("Recommend profile to a friend, sharing flag")',
     gates: [],
   }),
+  /*
+   * P88a · `NOT-1`, `SOC-4`. §29's entitlement matrix sells **no tier** of
+   * messaging your own members, so broadcasts get no feature key: one that no
+   * plan grants would refuse every organizer at `can()`'s `plan` step rather
+   * than gate anything (PRD §12 q543, ninth sighting). `gates` is empty and
+   * `BroadcastService` asks the flag itself (P82b).
+   *
+   * Asked at the acts that **begin** something — the preview, the send and the
+   * export — and never at the campaign history or a recipient's read, so
+   * switching it off stops new broadcasts rather than hiding what was sent.
+   */
+  define({
+    key: 'organizer_broadcasts',
+    description:
+      'Organizer broadcasts: a message from a group or event organizer to its members, ' +
+      'attendees, one RSVP status, the waitlist or people they pick, plus the audience export. ' +
+      'Off: nothing new can be sent or exported; broadcasts already sent stay readable.',
+    source: 'Feature map §32 ("Organizer broadcasts"); PRD NOT-1, SOC-4',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

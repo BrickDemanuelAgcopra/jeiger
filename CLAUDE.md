@@ -1461,6 +1461,24 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   — delegate through an arrow instead; `isOrganizerEvent` is `'state' in view`, so a fixture's role
   name proves nothing; and **Expo Router's typed routes are a git-ignored generated file**, so a
   route literal naming no screen compiles in CI and fails only where the dev server has run (q687).
+- **A sender over people other modules own, and a throttle PostgreSQL counts (`modules/notification/broadcasts`,
+  TASK-088a).** When a feature must address **people whose rows belong to other modules** (a group's members, an
+  event's RSVPs and queue), the sender owns a **registry** (`BroadcastAudienceRegistry`, a dependency-free provider
+  of the `@Global()` owner so every composition root resolves it) and each owner registers a **source**: exists?
+  may this account address it? count, keyset `page` on the account id, `among` for a hand-picked list, and its own
+  export columns. An unregistered subject is a 404 and a throwing source propagates — sending to the people a
+  source _said_ were there beats guessing nobody or everybody. The owner's **authorization rule travels with the
+  source** (`permission.group.broadcast` at the group, `EVENT_RSVPS.roleOf` at the event), so the sender reads no
+  role. A **sliding-window limit that must neither fail open nor closed** is counted from the feature's own rows
+  under **two advisory locks in a fixed order** (sender, then subject), decided by a pure contracts function whose
+  `resetsAt` is proved to be the _first_ instant one more fits; the concurrency test asserts the row count and was
+  mutation-checked (7 of 10 got through without the lock). Campaign figures come from the sender's own tables, and
+  an inbox copy is found by its **deep link, not its notification id** — `trigger` mints a fresh id per call, so a
+  retried page would lose the count. An export of people is **quoted and made inert for a spreadsheet**
+  (`csvCell`) and carries **no address** unless a document names the consent. Two facts only a live `api-core`
+  found: `class-transformer` gives a DTO an **own `undefined` property** for every optional field, which a
+  `.strict()` zod parse refuses — hand zod a plain object built from the fields that were sent (`audienceOf`); and
+  `CODE_BY_STATUS` had no 422, so every rule refusal in twelve modules said `internal_error` (q695).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

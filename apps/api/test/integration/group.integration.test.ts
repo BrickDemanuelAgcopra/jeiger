@@ -62,6 +62,9 @@ async function refusal(work: () => Promise<unknown>): Promise<string> {
   }
 }
 
+/** P88a: an account id that sorts by `n`. */
+const person = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
 describe('groups', () => {
   let dataSource: DataSource;
   let store: GroupStore;
@@ -500,6 +503,44 @@ describe('groups', () => {
       await seed({ slug: 'b', primaryOrganizerId: OTHER });
 
       expect(await store.ownedBy(ORGANIZER)).toHaveLength(1);
+    });
+  });
+
+  /*
+   * P88a · `NOT-1`: the reads `GroupBroadcastAudience` pages a broadcast's
+   * `members` audience with. The predicate is the claim — active members
+   * only — so every other status is constructed and must be left out.
+   */
+  describe('the broadcast audience reads', () => {
+    it('counts, pages by account id and matches active members only', async () => {
+      const group = await seed();
+      const other = await seed({ slug: 'another' });
+      const statuses = ['active', 'active', 'pending', 'left', 'removed', 'banned', 'active'];
+      for (const [index, status] of statuses.entries()) {
+        // oxlint-disable-next-line no-await-in-loop -- a handful of rows
+        await dataSource.query(
+          `INSERT INTO group_members (group_id, user_id, status, custom_title, joined_at)
+           VALUES ($1, $2, $3, $4, now())`,
+          [group.id, person(index + 1), status, index === 0 ? 'Captain' : null],
+        );
+      }
+      // An active member of a different group is nobody's business here.
+      await dataSource.query(
+        `INSERT INTO group_members (group_id, user_id, status) VALUES ($1, $2, 'active')`,
+        [other.id, person(99)],
+      );
+
+      const active = [person(1), person(2), person(7)];
+      expect(await store.activeMemberCount(group.id)).toBe(3);
+      expect(await store.activeMemberPage(group.id, null, 2)).toEqual(active.slice(0, 2));
+      expect(await store.activeMemberPage(group.id, person(2), 2)).toEqual([person(7)]);
+      expect(await store.activeMemberPage(group.id, person(7), 2)).toEqual([]);
+
+      const among = await store.activeMembersAmong(group.id, [person(1), person(3), person(99)]);
+      expect(among.map((row) => row.userId)).toEqual([person(1)]);
+      expect(among[0]?.customTitle).toBe('Captain');
+      expect(among[0]?.joinedAt).toBeInstanceOf(Date);
+      expect(await store.activeMembersAmong(group.id, [])).toEqual([]);
     });
   });
 });
