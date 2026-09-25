@@ -306,3 +306,149 @@ export function forumThreadOpen(thread: {
 }): boolean {
   return thread.status === 'published' && !thread.locked;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a surface says — the rules the web and the phone both apply (P88e)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Where the forum lives on the web, and the phone's universal link.
+ *
+ * Nothing emails or pushes a forum link today — the forum sends no
+ * notifications (q698) — so this is not yet the copy/route/deep-link contract
+ * `businessQaPath` is. It is here because two surfaces draw the link (the web
+ * board and the phone's share sheet, TASK-088g) and a second spelling of it is
+ * a link that lands nowhere.
+ */
+export const FORUM_BOARD_PATH = '/talk';
+
+/** One thread's page. */
+export function forumThreadPath(threadId: string): string {
+  return `${FORUM_BOARD_PATH}/${threadId}`;
+}
+
+/**
+ * The refusals a forum write can meet, as a surface words them.
+ *
+ * The API's `ForumRejection`, less the two a reader cannot act on
+ * differently from "something went wrong" (`unavailable`, anything else),
+ * which fold into `other`. `invalid` carries its field errors separately
+ * ({@link detailFieldErrorsOf}); `quota` carries its instant ({@link forumQuotaOf}).
+ */
+export const FORUM_REFUSALS = [
+  'flag',
+  'quota',
+  'not_author',
+  'own_post',
+  'locked',
+  'gone',
+  'not_found',
+  'invalid',
+  'throttled',
+  'other',
+] as const;
+export type ForumRefusal = (typeof FORUM_REFUSALS)[number];
+
+/**
+ * Which refusal an API answer is, from its status and `details.reason`.
+ *
+ * The status decides first because two of them carry no reason at all (a 404
+ * and a 410 arrive as Nest's own exceptions), and a 403 is only a forum
+ * refusal when its reason is one of the four the forum raises — a 403 with
+ * any other reason is somebody else's (a CSRF refusal, a suspended account)
+ * and is `other`, never guessed to be the flag.
+ */
+export function forumRefusalOf(status: number, reason: string | undefined): ForumRefusal {
+  switch (status) {
+    case 403: {
+      return reason === 'flag' ||
+        reason === 'quota' ||
+        reason === 'not_author' ||
+        reason === 'own_post'
+        ? reason
+        : 'other';
+    }
+    case 404: {
+      return 'not_found';
+    }
+    case 409: {
+      return reason === 'locked' ? 'locked' : 'other';
+    }
+    case 410: {
+      return 'gone';
+    }
+    case 422: {
+      return 'invalid';
+    }
+    case 429: {
+      return 'throttled';
+    }
+    default: {
+      return 'other';
+    }
+  }
+}
+
+/**
+ * A spent daily allowance's `details`: `{ reason: 'quota', max, resetsAt }`.
+ * Not `.strict()`, for the reason `BroadcastThrottleDetailsSchema` gives.
+ */
+export const ForumQuotaDetailsSchema = z.object({
+  reason: z.literal('quota'),
+  max: z.int().min(0),
+  resetsAt: IsoDateTimeSchema,
+});
+export type ForumQuotaDetails = z.infer<typeof ForumQuotaDetailsSchema>;
+
+/** A 403's details, or `undefined` when they are not the forum's quota. */
+export function forumQuotaOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): ForumQuotaDetails | undefined {
+  const parsed = ForumQuotaDetailsSchema.safeParse(details);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * What a board or a new-thread page offers in place of a composer.
+ *
+ * - `post` — the form.
+ * - `closed` — `talk_forum` is off for this place: say so. Never a sign-in
+ *   prompt, which would promise a form that signing in does not produce.
+ * - `signIn` — the forum is open here and the reader has no session.
+ */
+export type ForumComposerState = 'post' | 'closed' | 'signIn';
+
+export function forumComposerState(
+  rules: Pick<ForumRules, 'open' | 'canPost'>,
+): ForumComposerState {
+  if (!rules.open) return 'closed';
+  return rules.canPost ? 'post' : 'signIn';
+}
+
+/**
+ * What a thread's page draws where the reply box would be.
+ *
+ * The thread's own `canReply` is the API's answer for this viewer and wins
+ * whenever it says yes. When it says no, the reason is named in the order a
+ * reader could act on it: a withdrawn or removed thread (`gone`) and a locked
+ * one (`locked`) are true whoever is reading; then the flag for the thread's
+ * city (`closed`); and only then the missing session (`signIn`) — so a
+ * signed-out reader is never told to sign in to a thread nobody can answer.
+ * Every other disagreement (the flags cache, a rules read from a moment
+ * earlier) is `closed`: the API said no, and the page must not draw a form
+ * the write would refuse.
+ */
+export type ForumReplyBox = 'reply' | 'gone' | 'locked' | 'closed' | 'signIn';
+
+export function forumReplyBox(
+  thread: Pick<ForumThread, 'canReply' | 'status' | 'locked'>,
+  rules: Pick<ForumRules, 'open' | 'canPost'>,
+): ForumReplyBox {
+  if (thread.canReply) return 'reply';
+  if (thread.status !== 'published') return 'gone';
+  if (thread.locked) return 'locked';
+  if (!rules.open) return 'closed';
+  return rules.canPost ? 'closed' : 'signIn';
+}

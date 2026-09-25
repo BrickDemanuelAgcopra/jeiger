@@ -2108,3 +2108,95 @@ export async function cleanUpBroadcasts(subjectIds: readonly string[]): Promise<
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------ Talk (P88e) */
+
+/** One Talk thread as the table holds it, with its replies' states. */
+export async function forumThreadRow(threadId: string): Promise<{
+  readonly title: string | null;
+  readonly status: string;
+  readonly replyCount: number;
+  readonly replies: readonly { readonly body: string | null; readonly status: string }[];
+} | null> {
+  const client = await connect();
+  try {
+    const thread = await client.query<{
+      title: string | null;
+      status: string;
+      reply_count: number;
+    }>(`SELECT title, status, reply_count FROM forum_threads WHERE id = $1`, [threadId]);
+    const row = thread.rows[0];
+    if (row === undefined) return null;
+    const replies = await client.query<{ body: string | null; status: string }>(
+      `SELECT body, status FROM forum_replies WHERE thread_id = $1 ORDER BY created_at, id`,
+      [threadId],
+    );
+    return {
+      title: row.title,
+      status: row.status,
+      replyCount: row.reply_count,
+      replies: replies.rows,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many Trust & Safety reports name this Talk post (`talk_post`). */
+export async function talkReportCount(postId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ n: string }>(
+      `SELECT count(*) AS n FROM reports WHERE entity_type = 'talk_post' AND entity_id = $1`,
+      [postId],
+    );
+    return Number(found.rows[0]?.n ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove every Talk thread (replies cascade) written by these accounts, and
+ * the Trust & Safety cases opened about them. Run before the accounts go:
+ * `author_id` has no foreign key, so nothing else would.
+ */
+export async function cleanUpForum(authorIds: readonly string[]): Promise<void> {
+  if (authorIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM cases
+        WHERE entity_type = 'talk_post'
+          AND entity_id IN (
+            SELECT id FROM forum_threads WHERE author_id = ANY($1::uuid[])
+            UNION
+            SELECT r.id FROM forum_replies r
+              JOIN forum_threads t ON t.id = r.thread_id
+             WHERE t.author_id = ANY($1::uuid[]) OR r.author_id = ANY($1::uuid[]))`,
+      [[...authorIds]],
+    );
+    await client.query(`DELETE FROM forum_replies WHERE author_id = ANY($1::uuid[])`, [
+      [...authorIds],
+    ]);
+    await client.query(`DELETE FROM forum_threads WHERE author_id = ANY($1::uuid[])`, [
+      [...authorIds],
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A supported city's id by name — the seeded staging cities (`Toronto`). */
+export async function supportedCityId(name: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM locations WHERE kind = 'city' AND supported AND name = $1 LIMIT 1`,
+      [name],
+    );
+    return found.rows[0]?.id ?? null;
+  } finally {
+    await client.end();
+  }
+}

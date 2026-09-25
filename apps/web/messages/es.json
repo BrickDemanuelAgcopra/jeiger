@@ -21,7 +21,8 @@
     "notifications": "Notificaciones",
     "friends": "Amigos",
     "profile": "Perfil",
-    "dating": "Citas"
+    "dating": "Citas",
+    "talk": "Talk"
   },
   "home": {
     "title": "Descubre lo que hay cerca",
@@ -3253,6 +3254,167 @@
       "toEvent": "Abrir {name}",
       "toGroup": "Abrir {name}",
       "why": "Lo recibes porque formas parte de este grupo o evento."
+    }
+  },
+  "talk": {
+    "title": "Talk",
+    "subtitle": "Pregunta lo que quieras a tu ciudad. Los hilos se archivan por ciudad y categoría.",
+    "signIn": "Iniciar sesión",
+    "backToBoard": "Volver a Talk",
+    "threadCount": "{count, plural, =0 {Sin hilos} one {# hilo} other {# hilos}}",
+    "empty": "Todavía no hay hilos aquí.",
+    "pages": "Páginas del tablón",
+    "previousPage": "Hilos más recientes",
+    "nextPage": "Hilos más antiguos",
+    "replyPages": "Páginas de respuestas",
+    "earlierReplies": "Respuestas anteriores",
+    "laterReplies": "Respuestas posteriores",
+    "locked": "Cerrado",
+    "edited": "editado",
+    "unnamed": "Alguien sin nombre visible",
+    "placeUnknown": "Ya no figura",
+    "postedBy": "{name} · {date}",
+    "replies": "{count, plural, =0 {Sin respuestas} one {# respuesta} other {# respuestas}}",
+    "lastActivity": "activo {date}",
+    "tombstone": {
+      "deleted": "Retirado por su autor",
+      "removed": "Eliminado por un moderador"
+    },
+    "tombstoneBody": {
+      "deleted": "Su autor lo retiró.",
+      "removed": "Un moderador lo eliminó."
+    },
+    "outcome": {
+      "withdrawn": "Tu hilo se retiró. Si alguien había respondido, su página se mantiene sin su texto para que sus respuestas se puedan leer."
+    },
+    "kinds": {
+      "business": "Negocios",
+      "group": "Grupos",
+      "event": "Eventos",
+      "product": "Productos"
+    },
+    "sort": {
+      "activity": "Actividad reciente",
+      "newest": "Más nuevos",
+      "most_replies": "Más respuestas"
+    },
+    "filters": {
+      "label": "Filtrar el tablón",
+      "city": "Ciudad",
+      "everyCity": "Todas las ciudades",
+      "category": "Categoría",
+      "everyCategory": "Todas las categorías",
+      "sort": "Orden",
+      "apply": "Mostrar hilos",
+      "citiesTruncated": "Se muestran las primeras {shown} de {total} ciudades."
+    },
+    "start": {
+      "heading": "Abrir un hilo",
+      "link": "Abrir un hilo",
+      "signIn": "Inicia sesión para abrir un hilo o responder.",
+      "closed": "El tablón de esta ciudad no admite hilos nuevos por ahora. Aún puedes leer y editar o retirar lo que escribiste.",
+      "closedNoCity": "Los hilos nuevos no están abiertos en todas partes. Elige una ciudad arriba para ver si su tablón los admite."
+    },
+    "new": {
+      "title": "Abrir un hilo",
+      "cityForm": "Elige una ciudad",
+      "city": "¿Sobre qué ciudad es?",
+      "chooseCity": "Elige una ciudad",
+      "continue": "Continuar",
+      "noCities": "Todavía no hay ciudades en las que publicar.",
+      "noCategories": "Todavía no hay categorías en las que archivar un hilo.",
+      "inCity": "Publicando en {city}.",
+      "changeCity": "Cambiar de ciudad"
+    },
+    "composer": {
+      "form": "Hilo nuevo",
+      "category": "Categoría",
+      "chooseCategory": "Elige una categoría",
+      "title": "Título",
+      "body": "¿Qué quieres preguntar o contar?",
+      "submit": "Publicar hilo",
+      "posting": "Publicando…"
+    },
+    "reply": {
+      "form": "Responder a este hilo",
+      "label": "Tu respuesta",
+      "submit": "Publicar respuesta",
+      "posting": "Publicando…"
+    },
+    "replyBox": {
+      "signIn": "Inicia sesión para responder.",
+      "signInLink": "Iniciar sesión",
+      "locked": "Un moderador cerró este hilo. Nadie puede responder.",
+      "gone": "Este hilo se retiró o se eliminó, así que no se puede responder.",
+      "closed": "El tablón de esta ciudad no admite respuestas por ahora."
+    },
+    "edit": {
+      "open": {
+        "thread": "Editar",
+        "reply": "Editar"
+      },
+      "form": {
+        "thread": "Editar este hilo",
+        "reply": "Editar esta respuesta"
+      },
+      "title": "Título",
+      "body": "Texto",
+      "submit": "Guardar cambios",
+      "saving": "Guardando…"
+    },
+    "withdraw": {
+      "open": {
+        "thread": "Retirar",
+        "reply": "Retirar"
+      },
+      "form": {
+        "thread": "Retirar este hilo",
+        "reply": "Retirar esta respuesta"
+      },
+      "explain": {
+        "thread": "Nadie ha respondido, así que el hilo desaparecerá.",
+        "threadWithReplies": "Su título y su texto desaparecerán. Su página se mantiene para que las respuestas se puedan leer.",
+        "reply": "Tu respuesta desaparecerá."
+      },
+      "submit": {
+        "thread": "Retirar hilo",
+        "reply": "Retirar respuesta"
+      },
+      "withdrawing": "Retirando…"
+    },
+    "report": {
+      "open": {
+        "thread": "Denunciar",
+        "reply": "Denunciar"
+      },
+      "form": {
+        "thread": "Denunciar este hilo",
+        "reply": "Denunciar esta respuesta"
+      },
+      "reason": "Motivo",
+      "note": "¿Qué tiene de malo?",
+      "noteOptional": "¿Algo más que debamos saber? (opcional)",
+      "goesToTrustAndSafety": "Las denuncias llegan al equipo de Confianza y Seguridad de JEIGER. Nadie más del foro las ve.",
+      "submit": "Enviar denuncia",
+      "filing": "Enviando…",
+      "filed": "Gracias. Confianza y Seguridad lo revisará."
+    },
+    "refusal": {
+      "checkFields": "Revisa los campos marcados arriba.",
+      "flag": "El tablón de esta ciudad no admite publicaciones nuevas por ahora.",
+      "quota": "Has llegado al límite de hoy, {max}. Podrás publicar de nuevo en {wait}.",
+      "locked": "Un moderador cerró este hilo.",
+      "gone": "Esta publicación se retiró o se eliminó.",
+      "throttled": "Has enviado muchas denuncias hoy. Inténtalo de nuevo mañana.",
+      "own_post": "No puedes denunciar algo que escribiste.",
+      "not_author": "Solo su autor puede cambiarlo.",
+      "unauthenticated": "Inicia sesión para participar en Talk.",
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hora} other {# horas}} {minutes, plural, one {# minuto} other {# minutos}}",
+        "hours": "{hours, plural, one {# hora} other {# horas}}",
+        "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
+        "now": "un momento"
+      }
     }
   }
 }

@@ -59,6 +59,15 @@ const PUBLIC_PREFIXES: readonly string[] = [
    */
   '/groups',
   /*
+   * The Talk forum (P88e · `SOC-4`), public for the same reason: every
+   * `/forum` read is `@Public()` and a board is what a forum is read for.
+   * `/talk/new` is under it on purpose — a signed-out reader lands on the
+   * composer page and is told what signing in is for, rather than being
+   * bounced to `/login` from a link the board drew. Every write is a Server
+   * Action that asks for the session itself.
+   */
+  '/talk',
+  /*
    * A shared collection's link (`COL-1`).
    *
    * Separate from `/collections`, which needs a session: `/c/:shareSlug` is the

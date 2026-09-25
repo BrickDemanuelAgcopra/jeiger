@@ -108,6 +108,37 @@ export function fieldErrorsFromZod(error: z.ZodError): FieldError[] {
   }));
 }
 
+/**
+ * A module's own field errors, read out of an envelope's `details`.
+ *
+ * A module that refuses a body which *parsed* but broke one of its rules
+ * (a city that is not a supported city, a title over the configured limit)
+ * raises a 422 whose payload carries `fieldErrors: [{ field, code, message }]`
+ * — and the exception filter keeps that under **`details`**, not in the
+ * envelope's top-level `fieldErrors`, which it fills only from class-validator
+ * and zod. So a surface that read only the top-level list would render every
+ * one of them as a bare "could not be saved". The entries become the
+ * platform's {@link FieldError} (`field` → `path`), so a form binds them
+ * exactly as it binds a validator's. Malformed entries are dropped.
+ *
+ * Generalised from `broadcastFieldErrorsOf` (P88d) when the forum (P88e)
+ * needed the same reader: a third module raising the shape should not need a
+ * third copy of it.
+ */
+export function detailFieldErrorsOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): readonly FieldError[] {
+  const list = details?.['fieldErrors'];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { field, code, message } = entry as Record<string, unknown>;
+    return typeof field === 'string' && typeof message === 'string'
+      ? [{ path: field, code: typeof code === 'string' ? code : 'invalid', message }]
+      : [];
+  });
+}
+
 /** Build the envelope for a schema rejection. */
 export function validationError(error: z.ZodError, message = 'Validation failed'): ErrorEnvelope {
   return {

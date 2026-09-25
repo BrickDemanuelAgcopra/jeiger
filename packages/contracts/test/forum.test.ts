@@ -19,9 +19,16 @@ import {
   ForumThreadSchema,
   ForumThreadUpdateSchema,
   ForumThreadWriteSchema,
+  FORUM_REFUSALS,
+  detailFieldErrorsOf,
   forumCategoryScope,
+  forumComposerState,
+  forumQuotaOf,
+  forumRefusalOf,
+  forumReplyBox,
   forumThreadListed,
   forumThreadOpen,
+  forumThreadPath,
 } from '../src/index.js';
 
 const ID = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -177,5 +184,132 @@ describe('the config rows', () => {
     expect(ForumLimitsSchema.safeParse(limits?.default).success).toBe(true);
     const sort = CONFIG_KEYS.find((definition) => definition.key === 'forum.default_sort');
     expect(sort?.default).toBe('activity');
+  });
+});
+
+/* ------------------------------------------------ what a surface says (P88e) */
+
+describe('forumRefusalOf', () => {
+  it('names each refusal the API raises by its status and reason', () => {
+    expect(forumRefusalOf(403, 'flag')).toBe('flag');
+    expect(forumRefusalOf(403, 'quota')).toBe('quota');
+    expect(forumRefusalOf(403, 'not_author')).toBe('not_author');
+    expect(forumRefusalOf(403, 'own_post')).toBe('own_post');
+    expect(forumRefusalOf(409, 'locked')).toBe('locked');
+    expect(forumRefusalOf(410, undefined)).toBe('gone');
+    expect(forumRefusalOf(404, undefined)).toBe('not_found');
+    expect(forumRefusalOf(422, 'invalid')).toBe('invalid');
+    expect(forumRefusalOf(429, 'throttled')).toBe('throttled');
+  });
+
+  it('never guesses a 403 it does not recognise to be the flag', () => {
+    // A CSRF refusal or a suspended account is a 403 too; calling it "the
+    // forum is closed" would send somebody away from a forum that is open.
+    expect(forumRefusalOf(403, undefined)).toBe('other');
+    expect(forumRefusalOf(403, 'plan')).toBe('other');
+    expect(forumRefusalOf(409, 'conflict')).toBe('other');
+    expect(forumRefusalOf(500, 'flag')).toBe('other');
+    expect(forumRefusalOf(503, undefined)).toBe('other');
+  });
+
+  it('answers only from its closed list', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 100, max: 599 }), fc.option(fc.string()), (status, reason) =>
+        (FORUM_REFUSALS as readonly string[]).includes(forumRefusalOf(status, reason ?? undefined)),
+      ),
+    );
+  });
+});
+
+describe('forumQuotaOf', () => {
+  it('reads the quota the API writes, ignoring fields it may add', () => {
+    expect(
+      forumQuotaOf({ reason: 'quota', max: 5, resetsAt: '2026-09-26T10:00:00.000Z', extra: 1 }),
+    ).toEqual({ reason: 'quota', max: 5, resetsAt: '2026-09-26T10:00:00.000Z' });
+  });
+
+  it('is undefined for any other refusal', () => {
+    expect(forumQuotaOf({ reason: 'flag' })).toBeUndefined();
+    expect(forumQuotaOf(undefined)).toBeUndefined();
+    expect(forumQuotaOf({ reason: 'quota', max: 5 })).toBeUndefined();
+  });
+});
+
+describe('detailFieldErrorsOf', () => {
+  it('turns the forum 422 fields into platform field errors', () => {
+    expect(
+      detailFieldErrorsOf({
+        reason: 'invalid',
+        fieldErrors: [
+          { field: 'cityId', code: 'unsupported', message: 'Not a city JEIGER supports.' },
+          { field: 'title', message: 'Too long.' },
+          { code: 'x' },
+          'nonsense',
+        ],
+      }),
+    ).toEqual([
+      { path: 'cityId', code: 'unsupported', message: 'Not a city JEIGER supports.' },
+      { path: 'title', code: 'invalid', message: 'Too long.' },
+    ]);
+    expect(detailFieldErrorsOf(undefined)).toEqual([]);
+  });
+});
+
+describe('forumComposerState', () => {
+  it('says closed whenever the flag is off, signed in or not', () => {
+    expect(forumComposerState({ open: false, canPost: false })).toBe('closed');
+    expect(forumComposerState({ open: true, canPost: false })).toBe('signIn');
+    expect(forumComposerState({ open: true, canPost: true })).toBe('post');
+  });
+});
+
+describe('forumReplyBox', () => {
+  const thread = { canReply: false, status: 'published', locked: false } as const;
+  const open = { open: true, canPost: true };
+  const signedOut = { open: true, canPost: false };
+  const closed = { open: false, canPost: false };
+
+  it('draws the box whenever the API said the viewer may reply', () => {
+    expect(forumReplyBox({ ...thread, canReply: true }, closed)).toBe('reply');
+  });
+
+  it('names what is true for everybody before what signing in would change', () => {
+    expect(forumReplyBox({ ...thread, status: 'deleted' }, signedOut)).toBe('gone');
+    expect(forumReplyBox({ ...thread, status: 'removed', locked: true }, open)).toBe('gone');
+    expect(forumReplyBox({ ...thread, locked: true }, signedOut)).toBe('locked');
+    expect(forumReplyBox(thread, closed)).toBe('closed');
+    expect(forumReplyBox(thread, signedOut)).toBe('signIn');
+  });
+
+  it('never offers a form the API has refused', () => {
+    // Rules say open and signed in, the thread says no: the flags cache
+    // disagreed for a moment. The API decides.
+    expect(forumReplyBox(thread, open)).toBe('closed');
+  });
+
+  it('asks for a sign-in only when signing in is what is missing', () => {
+    fc.assert(
+      fc.property(
+        fc.boolean(),
+        fc.constantFrom(...COMMUNITY_POST_STATUSES),
+        fc.boolean(),
+        fc.boolean(),
+        fc.boolean(),
+        (canReply, status, locked, isOpen, canPost) => {
+          const box = forumReplyBox(
+            { canReply, status, locked },
+            { open: isOpen, canPost: isOpen && canPost },
+          );
+          if (box !== 'signIn') return true;
+          return status === 'published' && !locked && isOpen && !canPost && !canReply;
+        },
+      ),
+    );
+  });
+});
+
+describe('forumThreadPath', () => {
+  it('is the board path and the id', () => {
+    expect(forumThreadPath(ID(7))).toBe(`/talk/${ID(7)}`);
   });
 });

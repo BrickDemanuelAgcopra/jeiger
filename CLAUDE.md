@@ -1524,6 +1524,24 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   `notFound()` **arrives after a streamed 200**, so a spec asserts the "Page not found" heading, never
   the status; and **WebKit can leave a controlled input empty after `fill()`**, so a spec that sends
   what it typed fills through `expect(...).toPass()` and reads the value back first.
+- **A composer that must survive its own refusal, and a same-page write (`apps/web` Talk, TASK-088e).**
+  **React 19 resets a `<form action>` once the action settles — a refusal included** — so the answer that asks
+  somebody to try again empties what they wrote: the e2e saw a thread refused for the daily allowance come back
+  with a blank title, and once the title was held in state, with its **category** back on "Choose…", because a
+  reset `<select>` is not restored from React state. A form whose refusal is expected (an allowance, a flag, a 422) dispatches from **`onSubmit` in a transition** (`useForumForm`: `preventDefault`, `new FormData`,
+  `startTransition(() => dispatch(data))`), keeps `action` for a browser with no JavaScript, holds its fields in
+  state, and takes `pending` from `useActionState` — `useFormStatus` only sees a submission React dispatched. A
+  write the **current** page shows (an edit, a withdrawn reply) calls **`refresh()`** from `next/cache` rather
+  than rebuilding the URL to `redirect()` to (its `?offset=`, a `#reply-…` anchor); a write whose result is
+  **elsewhere** still `redirect()`s. Where the rules are **per place** (the flag and region-scoped lengths),
+  the composer page asks for the place first and reads the rules for it, rather than drawing a form bounded by
+  lengths from nowhere. A refusal is named by **one contracts function over status and `details.reason`**
+  (`forumRefusalOf`), which never guesses a 403 it does not recognise to be the flag; a module's 422 field
+  errors are read by the generalised `detailFieldErrorsOf`. Two things the API decided that a surface must not
+  paraphrase: a withdrawn **reply is deleted** (flat replies have nothing hanging off them), while a withdrawn
+  **thread** stays a tombstone if **any** reply row exists — so "has replies" is the replies read's `total`,
+  never the thread's published-only `replyCount`. And the old WebKit rule held a third time: a `fill()` on a
+  **required** field WebKit then empties blocks the submit silently — every spec fill reads its value back.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

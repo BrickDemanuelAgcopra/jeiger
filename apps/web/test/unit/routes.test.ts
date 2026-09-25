@@ -83,6 +83,13 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/i/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/answered')).toBe(true);
   });
 
+  it('lets a visitor read the Talk forum and reach its composer page (P88e)', () => {
+    expect(isPublicPath('/talk')).toBe(true);
+    expect(isPublicPath('/talk/new')).toBe(true);
+    expect(isPublicPath('/talk/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11')).toBe(true);
+    expect(isPublicPath('/talkative')).toBe(false);
+  });
+
   it('matches on whole segments, so `/logging` is not under `/log`', () => {
     // A prefix match that ignored segment boundaries is how a route becomes
     // unexpectedly public.

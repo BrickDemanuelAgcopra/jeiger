@@ -80,6 +80,9 @@ export default async function ConsumerLayout({
               <Link href="/groups" className="underline-offset-4 hover:underline">
                 {t('groups')}
               </Link>
+              <Link href="/talk" className="underline-offset-4 hover:underline">
+                {t('talk')}
+              </Link>
               {/*
                 Every one of these needs an account, so none is drawn without
                 one — `proxy.ts` would bounce a signed-out visitor to `/login`

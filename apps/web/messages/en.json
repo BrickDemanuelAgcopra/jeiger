@@ -21,7 +21,8 @@
     "notifications": "Notifications",
     "friends": "Friends",
     "profile": "Profile",
-    "dating": "Dating"
+    "dating": "Dating",
+    "talk": "Talk"
   },
   "home": {
     "title": "Discover what's around you",
@@ -3253,6 +3254,167 @@
       "toEvent": "Open {name}",
       "toGroup": "Open {name}",
       "why": "You received this because you are part of this group or event."
+    }
+  },
+  "talk": {
+    "title": "Talk",
+    "subtitle": "Ask your city anything. Threads are filed under a city and a category.",
+    "signIn": "Sign in",
+    "backToBoard": "Back to Talk",
+    "threadCount": "{count, plural, =0 {No threads} one {# thread} other {# threads}}",
+    "empty": "No threads here yet.",
+    "pages": "Board pages",
+    "previousPage": "Newer threads",
+    "nextPage": "Older threads",
+    "replyPages": "Reply pages",
+    "earlierReplies": "Earlier replies",
+    "laterReplies": "Later replies",
+    "locked": "Locked",
+    "edited": "edited",
+    "unnamed": "Somebody without a display name",
+    "placeUnknown": "No longer listed",
+    "postedBy": "{name} · {date}",
+    "replies": "{count, plural, =0 {No replies} one {# reply} other {# replies}}",
+    "lastActivity": "active {date}",
+    "tombstone": {
+      "deleted": "Withdrawn by its author",
+      "removed": "Removed by a moderator"
+    },
+    "tombstoneBody": {
+      "deleted": "Its author withdrew this.",
+      "removed": "A moderator removed this."
+    },
+    "outcome": {
+      "withdrawn": "Your thread was withdrawn. If anybody had replied, its page stays without its words so their replies can still be read."
+    },
+    "kinds": {
+      "business": "Businesses",
+      "group": "Groups",
+      "event": "Events",
+      "product": "Products"
+    },
+    "sort": {
+      "activity": "Latest activity",
+      "newest": "Newest",
+      "most_replies": "Most replies"
+    },
+    "filters": {
+      "label": "Filter the board",
+      "city": "City",
+      "everyCity": "Every city",
+      "category": "Category",
+      "everyCategory": "Every category",
+      "sort": "Order",
+      "apply": "Show threads",
+      "citiesTruncated": "Showing the first {shown} of {total} cities."
+    },
+    "start": {
+      "heading": "Start a thread",
+      "link": "Start a thread",
+      "signIn": "Sign in to start a thread or reply.",
+      "closed": "This city's board is not taking new threads right now. You can still read, and edit or withdraw what you wrote.",
+      "closedNoCity": "New threads are not open everywhere. Choose a city above to see whether its board is taking them."
+    },
+    "new": {
+      "title": "Start a thread",
+      "cityForm": "Choose a city",
+      "city": "Which city is this about?",
+      "chooseCity": "Choose a city",
+      "continue": "Continue",
+      "noCities": "There are no cities to post in yet.",
+      "noCategories": "There are no categories to file a thread under yet.",
+      "inCity": "Posting in {city}.",
+      "changeCity": "Change city"
+    },
+    "composer": {
+      "form": "New thread",
+      "category": "Category",
+      "chooseCategory": "Choose a category",
+      "title": "Title",
+      "body": "What would you like to ask or say?",
+      "submit": "Post thread",
+      "posting": "Posting…"
+    },
+    "reply": {
+      "form": "Reply to this thread",
+      "label": "Your reply",
+      "submit": "Post reply",
+      "posting": "Posting…"
+    },
+    "replyBox": {
+      "signIn": "Sign in to reply.",
+      "signInLink": "Sign in",
+      "locked": "A moderator locked this thread. Nobody can reply to it.",
+      "gone": "This thread was withdrawn or removed, so it cannot be answered.",
+      "closed": "This city's board is not taking replies right now."
+    },
+    "edit": {
+      "open": {
+        "thread": "Edit",
+        "reply": "Edit"
+      },
+      "form": {
+        "thread": "Edit this thread",
+        "reply": "Edit this reply"
+      },
+      "title": "Title",
+      "body": "Text",
+      "submit": "Save changes",
+      "saving": "Saving…"
+    },
+    "withdraw": {
+      "open": {
+        "thread": "Withdraw",
+        "reply": "Withdraw"
+      },
+      "form": {
+        "thread": "Withdraw this thread",
+        "reply": "Withdraw this reply"
+      },
+      "explain": {
+        "thread": "Nobody has replied, so the thread will be gone.",
+        "threadWithReplies": "Its title and text will be gone. Its page stays, so the replies can still be read.",
+        "reply": "Your reply will be gone."
+      },
+      "submit": {
+        "thread": "Withdraw thread",
+        "reply": "Withdraw reply"
+      },
+      "withdrawing": "Withdrawing…"
+    },
+    "report": {
+      "open": {
+        "thread": "Report",
+        "reply": "Report"
+      },
+      "form": {
+        "thread": "Report this thread",
+        "reply": "Report this reply"
+      },
+      "reason": "Reason",
+      "note": "What is wrong with it?",
+      "noteOptional": "Anything else we should know? (optional)",
+      "goesToTrustAndSafety": "Reports go to JEIGER's Trust & Safety team. Nobody else on the forum sees them.",
+      "submit": "Send report",
+      "filing": "Sending…",
+      "filed": "Thank you. Trust & Safety will look at it."
+    },
+    "refusal": {
+      "checkFields": "Please check the fields marked above.",
+      "flag": "This city's board is not taking new posts right now.",
+      "quota": "You have reached today's limit of {max}. You can post again in {wait}.",
+      "locked": "A moderator locked this thread.",
+      "gone": "This post was withdrawn or removed.",
+      "throttled": "You have sent a lot of reports today. Please try again tomorrow.",
+      "own_post": "You cannot report something you wrote.",
+      "not_author": "Only its author can change this.",
+      "unauthenticated": "Please sign in to take part in Talk.",
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}",
+        "hours": "{hours, plural, one {# hour} other {# hours}}",
+        "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+        "now": "a moment"
+      }
     }
   }
 }

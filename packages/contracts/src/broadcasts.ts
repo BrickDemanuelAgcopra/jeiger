@@ -27,7 +27,7 @@
 
 import { z } from 'zod';
 
-import type { FieldError } from './errors.js';
+import { detailFieldErrorsOf, type FieldError } from './errors.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /* ------------------------------------------------------------ vocabulary */
@@ -328,15 +328,7 @@ export function broadcastThrottleOf(
 export function broadcastFieldErrorsOf(
   details: Readonly<Record<string, unknown>> | undefined,
 ): readonly FieldError[] {
-  const list = details?.['fieldErrors'];
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null) return [];
-    const { field, code, message } = entry as Record<string, unknown>;
-    return typeof field === 'string' && typeof message === 'string'
-      ? [{ path: field, code: typeof code === 'string' ? code : 'invalid', message }]
-      : [];
-  });
+  return detailFieldErrorsOf(details);
 }
 
 /**
