@@ -390,6 +390,31 @@ export function isCreatableEventType(type: EventType): type is CreatableEventTyp
   return type !== 'template';
 }
 
+/**
+ * The kind an **official** event is — one the platform itself runs (P88c ·
+ * `SOC-4`, ADR-114). The name is P43's (`community`); what it means since P88c
+ * is that the community team runs it, so a surface labels it "Official" and
+ * never presents `organizerUserId` — which names whichever staff member
+ * created it (PRD §12 q703) — as its host.
+ */
+export const OFFICIAL_EVENT_TYPE = 'community' as const satisfies CreatableEventType;
+
+export function isOfficialEventType(type: EventType): type is typeof OFFICIAL_EVENT_TYPE {
+  return type === OFFICIAL_EVENT_TYPE;
+}
+
+/**
+ * The kinds a **consumer** may create (P88f). The API's create, copy and
+ * template apply refuse the official kind with 403 `not_permitted` whatever the
+ * caller's plan grants — it is created only through the staff console — so a
+ * consumer form built from {@link CREATABLE_EVENT_TYPES} offers a choice whose
+ * every submit fails. `can()` still filters this list per viewer.
+ */
+export type ConsumerCreatableEventType = Exclude<CreatableEventType, typeof OFFICIAL_EVENT_TYPE>;
+export const CONSUMER_CREATABLE_EVENT_TYPES = CREATABLE_EVENT_TYPES.filter(
+  (type): type is ConsumerCreatableEventType => !isOfficialEventType(type),
+);
+
 /** One row of `event_type_rules`: which capability and which flag a kind needs. */
 export interface EventTypeRule {
   readonly type: EventType;

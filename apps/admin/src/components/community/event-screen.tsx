@@ -11,7 +11,7 @@
  */
 
 import { Button, Input, Select } from '@jeiger/ui';
-import { EVENT_STATUSES, type EventStatus } from '@jeiger/contracts';
+import { EVENT_STATUSES, type AdminEvent, type EventStatus } from '@jeiger/contracts';
 
 import { EventTable } from '@/components/community/event-table';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -24,6 +24,8 @@ export async function EventScreen({
   filter,
   params,
   emptyUnfiltered,
+  hrefFor,
+  children,
 }: {
   readonly title: string;
   readonly description: string;
@@ -32,6 +34,10 @@ export async function EventScreen({
   readonly params: Record<string, string | string[] | undefined>;
   /** What to say when the screen's own filter matched nothing at all. */
   readonly emptyUnfiltered: string;
+  /** Where a row opens, when the screen has a page for it — see `EventTable`. */
+  readonly hrefFor?: (event: AdminEvent) => string | undefined;
+  /** Panels drawn between the header and the list (P88f's official-events console). */
+  readonly children?: React.ReactNode;
 }): Promise<React.JSX.Element> {
   const status = EVENT_STATUSES.find((value) => value === one(params['status']));
   const q = one(params['q']);
@@ -45,6 +51,8 @@ export async function EventScreen({
   return (
     <>
       <PageHeader title={title} description={description} />
+
+      {children}
 
       <Panel
         title="Events"
@@ -75,6 +83,7 @@ export async function EventScreen({
           <EventTable
             events={events.data.items}
             caption={`${title}, with their publication and negotiation state`}
+            {...(hrefFor === undefined ? {} : { hrefFor })}
             empty={
               status === undefined && q === undefined
                 ? emptyUnfiltered

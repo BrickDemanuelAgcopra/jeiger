@@ -43,6 +43,7 @@
 
 import { Injectable } from '@nestjs/common';
 import {
+  OFFICIAL_EVENT_TYPE,
   attributeFeatureKeysFor,
   featureKeyForEventType,
   type EventFormat,
@@ -53,8 +54,8 @@ import { RbacService } from '../../config/rbac/rbac.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import { EventRejectedError } from '../event-errors.js';
 
-/** The kind an official event is. */
-export const OFFICIAL_EVENT_TYPE = 'community' as const;
+/** The kind an official event is — `@jeiger/contracts`' since P88f, which the surfaces label from. */
+export { OFFICIAL_EVENT_TYPE };
 
 /** The permission that runs official events (§38 "Community Manager"). */
 export const COMMUNITY_MANAGE_PERMISSION = 'permission.community.manage';

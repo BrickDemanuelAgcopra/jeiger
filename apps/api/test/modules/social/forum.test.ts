@@ -10,11 +10,13 @@
  * is `test/integration/forum.integration.test.ts`.
  */
 
+import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { DomainEventEnvelope } from '@jeiger/contracts';
 
 import type { DataRightsContributor } from '../../../src/infra/data-rights/data-rights.types.js';
 import { TrustReportRefusedError } from '../../../src/modules/trust/reports/trust-reports.port.js';
+import { AdminForumController } from '../../../src/modules/social/forum/admin-forum.controller.js';
 import { ForumRejectedError } from '../../../src/modules/social/forum/forum-errors.js';
 import { ForumDataRightsContributor } from '../../../src/modules/social/forum/forum-data-rights.contributor.js';
 import { ForumEnforcementListener } from '../../../src/modules/social/forum/forum-enforcement.listener.js';
@@ -664,6 +666,23 @@ describe('a removal', () => {
       reply.id,
     ]);
     expect((await h.service.get(null, thread.id)).author).toBeNull();
+  });
+
+  it('leaves the removed thread readable to a moderator, reason and all (P88f)', async () => {
+    const h = harness();
+    const { thread } = await threadWithReply(h);
+    await h.service.applyRemoval('thread', thread.id, MODERATOR, 'Hate speech');
+    const console = new AdminForumController(h.service, h.store as never, {} as never, {} as never);
+
+    // The public read answers published threads only; the appeal needs this one.
+    expect(await console.thread({ threadId: thread.id })).toMatchObject({
+      id: thread.id,
+      status: 'removed',
+      title: null,
+      removalReason: 'Hate speech',
+      replyCount: 1,
+    });
+    await expect(console.thread({ threadId: MISSING })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('answers false for an id that names nothing', async () => {

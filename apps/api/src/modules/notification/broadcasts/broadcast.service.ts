@@ -64,6 +64,7 @@ import {
 import { NotificationsService } from '../notifications.service.js';
 import {
   BroadcastAudienceRegistry,
+  PLATFORM_SENDER_NAME,
   UnknownBroadcastSubjectError,
   type BroadcastAudienceSource,
   type BroadcastRuleAudience,
@@ -392,7 +393,9 @@ export class BroadcastService {
     const [subjectLimit, senderLimit, senderName] = await Promise.all([
       this.config.get('broadcast.subject_limit', context),
       this.config.get('broadcast.sender_limit', context),
-      this.senderNameOf(actor.userId),
+      subject.sentAs === 'platform'
+        ? Promise.resolve(PLATFORM_SENDER_NAME)
+        : this.senderNameOf(actor.userId),
     ]);
 
     const row = await this.store.transaction(async (manager) => {

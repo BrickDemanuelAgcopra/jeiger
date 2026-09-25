@@ -213,6 +213,13 @@ describe("'use server' modules", () => {
         'actions/locations.actions.ts',
         'actions/maintenance.actions.ts',
         'actions/notifications.actions.ts',
+        /*
+         * P88f · the one Events console that writes: an official event is the
+         * community team's own, so its console creates, edits and moves it
+         * through its lifecycle (ADR-114). Every other Events screen stays
+         * read-only for P55's reason.
+         */
+        'actions/official-events.actions.ts',
         'actions/page-moderation.actions.ts',
         'actions/profiles.actions.ts',
         // P83d · Content ▸ Q&A's two removals.
@@ -222,6 +229,8 @@ describe("'use server' modules", () => {
         // P77 · Money ▸ Cost-Share Settlements' four decisions.
         'actions/settlements.actions.ts',
         'actions/subscriptions.actions.ts',
+        // P88f · Content ▸ Talk's three decisions: remove a thread, a reply; lock.
+        'actions/talk.actions.ts',
         'actions/taxonomy.actions.ts',
         'actions/trust.actions.ts',
         'actions/users.actions.ts',

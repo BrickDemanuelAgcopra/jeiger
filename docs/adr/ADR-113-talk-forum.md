@@ -146,6 +146,20 @@ keeps a fresh install closed is the flag, which is seeded off.
 - TASK-088d builds the surfaces: the consumer board, thread and composer, and
   the admin console's Content ▸ Talk node over these routes.
 
+## Amendment — P88f (TASK-088f): the console, and one more read
+
+Content ▸ Talk is `apps/admin` `/content/talk`: the queue in every status
+(narrowed by status, city and category, the last two from the taxonomy read, so
+the filters only offer places that hold threads), and `/content/talk/:threadId`
+with every reply. That screen needed **`GET /admin/forum/threads/:threadId`**,
+added on the owner: the public thread read answers `published` threads only, and
+the thread a moderator most needs to read is the removed one an appeal is about.
+Same permission (`permission.content.moderate`), no second list route. Every
+decision redirects with a closed-list outcome (`?done=`), because a removed
+thread's form unmounts with it. The rules are explained through their editors'
+panels, which say "you do not hold the permission" to a Community Manager, who
+holds neither `permission.config.read` nor `permission.flag.read` (q708).
+
 ## References
 
 `packages/contracts/src/forum.ts` · `apps/api/src/modules/social/forum/*` ·

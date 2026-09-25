@@ -861,7 +861,7 @@
         "network": "Evento de red",
         "fundraising": "Recaudación de fondos",
         "template": "Evento de plantilla",
-        "community": "Evento comunitario",
+        "community": "Evento oficial",
         "elite_only": "Evento solo Elite"
       },
       "typeHint": {
@@ -1086,7 +1086,8 @@
       "cancel": "Cancelar evento",
       "cancelReason": "¿Por qué se cancela?",
       "cancelYes": "Cancelar evento",
-      "publish": "Publicar"
+      "publish": "Publicar",
+      "officialNote": "Un evento oficial se publica desde la consola del equipo y no se puede copiar. Aquí puedes editarlo, cancelarlo o eliminar un borrador."
     },
     "page": {
       "notFound": "Evento no encontrado",
@@ -1217,7 +1218,8 @@
       "door": "Puerta",
       "manageTickets": "Entradas",
       "boost": "Impulsar",
-      "broadcasts": "Avisos"
+      "broadcasts": "Avisos",
+      "officialHost": "Organizado por JEIGER Community"
     },
     "mine": {
       "heading": "Mis eventos",

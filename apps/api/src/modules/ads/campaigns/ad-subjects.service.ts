@@ -18,7 +18,7 @@
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { AdSubject } from '@jeiger/contracts';
+import { isOfficialEventType, type AdSubject } from '@jeiger/contracts';
 
 import { BusinessService } from '../../business/listing/business.service.js';
 import { HoursService } from '../../business/hours/hours.service.js';
@@ -88,6 +88,18 @@ export class AdSubjectsService {
       throw new AdsRejectedError(
         'subject_not_owned',
         'You can boost only an event you are the organizer of.',
+      );
+    }
+    /*
+     * P88f · an official event's `organizerUserId` names the staff member who
+     * created it and confers nothing (P88c). Letting them boost it would move
+     * the platform's promotion through one employee's card — the reason an
+     * official event is free and books no venue (PRD §12 q701).
+     */
+    if (isOfficialEventType(facts.type)) {
+      throw new AdsRejectedError(
+        'subject_not_owned',
+        'An official event is the platform’s, so it cannot be boosted from a personal account.',
       );
     }
     return facts;

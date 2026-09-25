@@ -22,7 +22,12 @@ import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
-import { isCostShareEventType, type EventStatus, type EventType } from '@jeiger/contracts';
+import {
+  isCostShareEventType,
+  isOfficialEventType,
+  type EventStatus,
+  type EventType,
+} from '@jeiger/contracts';
 
 import {
   cancelEvent,
@@ -101,6 +106,7 @@ export function OrganizerActions({
   const [deleted, deleteAction, deleting] = useActionState(deleteDraft, undefined);
   const [cancelled, cancelAction, cancelling] = useActionState(cancelEvent, undefined);
   const [published, publishAction, publishing] = useActionState(publishEvent, undefined);
+  const official = isOfficialEventType(type);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
 
@@ -120,7 +126,19 @@ export function OrganizerActions({
          * the same thing, one of which leaves the event visible with nobody
          * invited.
          */}
-        {status === 'draft' && !isCostShareEventType(type) ? (
+        {/*
+         * P88f · an official event is published only from the staff console,
+         * and copied not at all: `EventService` refuses the kind through every
+         * consumer door (P88c), so both buttons would be refusals waiting to
+         * happen. Editing, cancelling and deleting a draft stay — any
+         * Community Manager may do those here as an editor.
+         */}
+        {official ? (
+          <p className="text-sm text-foreground-muted" data-testid="official-event-note">
+            {t('officialNote')}
+          </p>
+        ) : null}
+        {status === 'draft' && !isCostShareEventType(type) && !official ? (
           <form action={publishAction}>
             <EventFields csrf={csrf} eventId={eventId} />
             <Button type="submit" size="sm" loading={publishing} data-testid="publish-event">
@@ -129,13 +147,15 @@ export function OrganizerActions({
           </form>
         ) : null}
 
-        <form action={copyAction}>
-          <EventFields csrf={csrf} eventId={eventId} />
-          <input type="hidden" name="type" value={type} />
-          <Button type="submit" variant="secondary" size="sm" loading={copying}>
-            {t('copy')}
-          </Button>
-        </form>
+        {official ? null : (
+          <form action={copyAction}>
+            <EventFields csrf={csrf} eventId={eventId} />
+            <input type="hidden" name="type" value={type} />
+            <Button type="submit" variant="secondary" size="sm" loading={copying}>
+              {t('copy')}
+            </Button>
+          </form>
+        )}
 
         {status === 'draft' ? (
           confirmDelete ? (

@@ -136,6 +136,41 @@ so the Read-only Auditor sees it. Reading the events themselves stays P55's
   wrong-plan question §2 removes elsewhere. Not built; the console (TASK-088d)
   should not offer it.
 
+## Amendment — P88f (TASK-088f): the surfaces, and who a consumer is told runs it
+
+- **The console** is §40 Events ▸ Community/Elite in `apps/admin`. The list stays
+  P55's; an official row opens `/events/community-elite/:eventId`, whose
+  lifecycle controls are `officialEventActions` — `EVENT_STATUS_TRANSITIONS`
+  plus the service's two extra guards (a published event archives only once it
+  has ended; only a draft is deleted). The form is built from `GET …/rules` and
+  has no price, venue, group or repeat control. The edit form reads the event's
+  own `GET /events/:id`, which answers the organizer view because every
+  Community Manager is an editor; the summary reads P55's admin row, so the
+  Read-only Auditor sees the page with no control on it.
+- **Who runs it, to a consumer** (PRD §12 q703). The kind is labelled "Official
+  event" and the page says "Run by JEIGER Community"; nothing presents
+  `organizerUserId`. The API still sends that id on the public read, which is
+  the half of q703 that stays open.
+- **Who a broadcast is from.** The sender's name is frozen on
+  `organizer_broadcasts.sender_name` at send and carried in the push and the
+  inbox copy, so hiding it on a page would leave it in every notification.
+  `BroadcastSubjectDescription` gains an optional `sentAs: 'platform'`, which
+  the `event` source answers for an official event, and the send then freezes
+  `PLATFORM_SENDER_NAME` ("JEIGER Community") instead of the Community
+  Manager's name. `sender_user_id` still records who pressed Send, for the
+  team's own campaign list and the audit. A broadcast sent before P88f keeps
+  the name it was sent under (q707).
+- **A boost is money too.** `AdSubjectsService.assertOrganizerOwned` admitted
+  whoever `organizerUserId` names, which on an official event is the staff
+  member who created it — a promotion of the platform's event on an employee's
+  card, q701's refusal by another door. It now refuses an official event
+  (`subject_not_owned`), and the web page draws no Boost on one.
+- **The consumer create page** offers `CONSUMER_CREATABLE_EVENT_TYPES` —
+  `CREATABLE_EVENT_TYPES` without the official kind — because since P88c a plan
+  granting `event.create.community` offered a choice whose every submit was
+  refused. The organizer controls on an official event offer no Publish and no
+  Copy, for the same reason.
+
 ## References
 
 `apps/api/src/modules/event/official/official-event-rules.ts`,
@@ -145,3 +180,9 @@ so the Read-only Auditor sees it. Reading the events themselves stays P55's
 `packages/contracts/src/admin-community.ts` (`AdminOfficialEventRulesSchema`),
 `apps/api/test/modules/event/event-lifecycle.test.ts` (official community events),
 `apps/api/test/modules/event/admin-official-events.test.ts`.
+P88f: `apps/admin/src/lib/official-events.ts`,
+`apps/admin/src/app/(admin)/events/community-elite/**`,
+`apps/admin/src/actions/official-events.actions.ts`,
+`apps/api/src/modules/notification/broadcasts/broadcast-audience.registry.ts` (`sentAs`),
+`apps/web/src/components/events/organizer-actions.tsx`, `apps/admin/e2e/community-talk.spec.ts`,
+`apps/web/e2e/official-event.spec.ts`.

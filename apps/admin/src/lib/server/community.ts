@@ -38,12 +38,15 @@ import {
   AdminEventTemplatesSchema,
   AdminGroupListSchema,
   AdminGroupSchema,
+  AdminOfficialEventRulesSchema,
   AdminProposalListSchema,
   AdminRsvpListSchema,
   AdminTicketOrderListSchema,
   AdminVenueBookingListSchema,
   AdminWaitlistListSchema,
   EventResponsesViewSchema,
+  LocationSchema,
+  OrganizerEventSchema,
   RoleAssignmentSchema,
   type AdminAttendanceList,
   type AdminEvent,
@@ -54,6 +57,7 @@ import {
   type AdminEventTemplates,
   type AdminGroup,
   type AdminGroupList,
+  type AdminOfficialEventRules,
   type AdminProposalList,
   type AdminRsvpList,
   type AdminTicketOrderList,
@@ -65,6 +69,7 @@ import {
   type CreatableEventType,
   type EventType,
   type EventWaitlistStatus,
+  type OrganizerEvent,
   type GroupStatus,
   type GroupVisibility,
   type RoleAssignment,
@@ -222,6 +227,80 @@ export const EVENT_SCREENS = {
    */
   paid: { isPaid: true },
 } as const satisfies Record<string, EventListQuery>;
+
+/*
+ * ------------------------------------------------------------- official events
+ *
+ * P88f · `SOC-4`, ADR-114. The list is P55's `GET /admin/events?type=community`
+ * (the Community/Elite preset above); these three reads are what the console
+ * needs to *act*.
+ */
+
+/** `GET /admin/community/events/rules` — asked with `permission.community.read`. */
+export async function officialEventRules(): Promise<ReadResult<AdminOfficialEventRules>> {
+  return parsed(
+    await readApi<unknown>('/admin/community/events/rules'),
+    AdminOfficialEventRulesSchema,
+  );
+}
+
+/**
+ * One official event as an editor sees it, through the event's own
+ * `GET /events/:id`.
+ *
+ * There is no admin read with the description, address and online fields, and
+ * adding one would be a second read path over one row. Every holder of
+ * `permission.community.manage` **is** an editor of an official event
+ * (`EventAccess.canEdit`, P88c), so the operator's own token gets the organizer
+ * view — which is parsed with `OrganizerEventSchema` alone: a public body here
+ * means the caller is not an editor, and an edit form built from it would
+ * write blanks over fields it was never shown.
+ */
+export async function readOfficialEvent(eventId: string): Promise<ReadResult<OrganizerEvent>> {
+  return parsed(
+    await readApi<unknown>(`/events/${encodeURIComponent(eventId)}`),
+    OrganizerEventSchema,
+  );
+}
+
+/** The most cities the form offers — `GET /geo/locations`' page ceiling (PRD §12 q706). */
+export const OFFICIAL_EVENT_CITY_MAX = 100;
+
+export interface CityOption {
+  readonly id: string;
+  readonly name: string;
+  readonly timezone: string | null;
+}
+
+/**
+ * The supported cities an official event may be placed in — the platform's
+ * vocabulary (`GET /geo/locations?kind=city&supported=true`), the one the Talk
+ * city picker reads, rather than `/admin/locations`, which a Community Manager
+ * does not hold the permission for. The city decides the event's country, and
+ * the country is what `community_events` is asked for.
+ */
+export async function officialEventCities(): Promise<
+  ReadResult<{ readonly cities: readonly CityOption[]; readonly total: number }>
+> {
+  const result = parsed(
+    await readApi<unknown>(
+      `/geo/locations${queryString({ kind: 'city', supported: 'true', limit: OFFICIAL_EVENT_CITY_MAX })}`,
+    ),
+    z.object({ items: z.array(LocationSchema), total: z.int().min(0) }),
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: {
+      cities: result.data.items.map((city) => ({
+        id: city.id,
+        name: city.name,
+        timezone: city.timezone,
+      })),
+      total: result.data.total,
+    },
+  };
+}
 
 /*
  * ------------------------------------------------------------------- proposals

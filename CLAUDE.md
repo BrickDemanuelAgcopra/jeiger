@@ -1542,6 +1542,30 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   **thread** stays a tombstone if **any** reply row exists — so "has replies" is the replies read's `total`,
   never the thread's published-only `replyCount`. And the old WebKit rule held a third time: a `fill()` on a
   **required** field WebKit then empties blocks the submit silently — every spec fill reads its value back.
+- **A console over rows the platform owns, and a name frozen at send (`apps/admin` official events and Talk,
+  `apps/web`, TASK-088f).** P55 built the Events consoles read-only because every event had an owner; an
+  **official** event's owner is the community team, so its console **writes** — and draws each lifecycle control
+  from the transition table plus the service's own extra guards, over the server's `now`
+  (`officialEventActions`: archive only once ended, delete only a draft), swept for every status. Two reads for
+  two viewers: the summary from the admin row (the Read-only Auditor sees the page, no control), the edit form
+  from the entity's **own** organizer view parsed with the organizer schema alone — a public body would be a
+  form that writes blanks over fields it was never shown. A moderation screen for **one row in any status** needs
+  a narrow admin read on the owner (`GET /admin/forum/threads/:threadId`): the public read answers `published`
+  only, and the thread an appeal is about is the removed one. **A name frozen on a row at send cannot be hidden
+  by a page**: `sender_name` rides the push and the inbox copy too, so "present the platform, not the staff
+  member" is decided **at the send**, through an optional hook on the registry the sender already asks
+  (`BroadcastSubjectDescription.sentAs`), while `sender_user_id` keeps who pressed Send. When a kind becomes
+  staff-only, **every consumer list built from the catalogue must shrink with it** — `/events/new` kept
+  offering `community` (and `template`) from `EVENT_TYPES` after P88c refused both, so the list is now a
+  contracts constant (`CONSUMER_CREATABLE_EVENT_TYPES`) and the organizer controls drop Publish and Copy for
+  the kind. A column that "confers nothing" still opens **every door keyed on it**: an Event Boost is bought by
+  `organizerUserId` alone, so the staff member who created an official event could promote the platform's event
+  on their own card until `assertOrganizerOwned` refused the kind — grep for every check on the column, not
+  only the ones the earlier task changed. Admin forms whose refusal is expected dispatch from `onSubmit` (P88e's rule holds in every app);
+  and after a same-page redirect the previous render stays mounted and hidden, so every e2e locator on a
+  decided row is `.filter({ visible: true })`. A panel that explains rules through another console's permission
+  tells a moderator "you do not hold the permission" — honest, and worth a question (q708) when the people
+  it hides the switch from are the ones who run the feature.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

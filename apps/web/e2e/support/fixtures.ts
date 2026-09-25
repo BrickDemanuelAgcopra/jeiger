@@ -2200,3 +2200,66 @@ export async function supportedCityId(name: string): Promise<string | null> {
     await client.end();
   }
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * P88f · an official event on the consumer surface
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Grant an internal role the way the admin fixtures make their first operator
+ * (there is no other way to), and bust the role cache: `RbacService` reads
+ * `rbac:v1:<userId>` before the table.
+ */
+export async function grantInternalRole(userId: string, role: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, NULL FROM roles WHERE key = $2
+       ON CONFLICT DO NOTHING`,
+      [userId, role],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`rbac:v1:${userId}`]);
+}
+
+/**
+ * A published official event, written as the staff console writes one (P88c):
+ * `community`, free, no venue, no group, `organizer_user_id` naming the staff
+ * member who created it. The console itself is `apps/admin`'s spec; this is
+ * about how the consumer surfaces present what it made.
+ */
+export async function plantOfficialEvent(title: string, creatorId: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO events (type, status, organizer_user_id, title, description, starts_at,
+                           duration_min, timezone, format, is_paid, currency, published_at)
+       VALUES ('community', 'published', $1, $2, 'A picnic for everybody.',
+               now() + interval '10 days', 120, 'Europe/London', 'in_person', false, 'GBP', now())
+       RETURNING id`,
+      [creatorId, title],
+    );
+    return rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The name a broadcast was frozen under at send. */
+export async function broadcastSenderName(broadcastId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ sender_name: string }>(
+      `SELECT sender_name FROM organizer_broadcasts WHERE id = $1`,
+      [broadcastId],
+    );
+    return rows[0]?.sender_name ?? null;
+  } finally {
+    await client.end();
+  }
+}

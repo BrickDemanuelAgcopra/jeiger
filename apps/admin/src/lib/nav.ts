@@ -103,10 +103,19 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * `nav.test.ts` holds every task here to `TASK-\d{3}`.
    */
   'TASK-087',
+  /*
+   * P88f · Content ▸ Talk, over P88b's `/admin/forum`. `TASK-088` for the
+   * reason the six above are three digits: §40's node named the task before
+   * it was split into a…g. Its sibling Notifications ▸ Campaigns also named
+   * TASK-088 and is **not** built by it — P88a's broadcasts are an organizer's,
+   * and a platform-wide campaign is CMS-1's (PRD §12 q700), so that node now
+   * names TASK-090.
+   */
+  'TASK-088',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-087' satisfies NavTask;
+export const THIS_TASK = 'TASK-088' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -354,6 +363,8 @@ const SECTIONS: readonly SectionSource[] = [
       // section, and it is what `/admin/business-posts` asks for both the queue
       // and the two decisions — unlike sponsors, which splits read from manage.
       { label: 'Business Posts', task: 'TASK-082' },
+      // P88f · §19's "forum admin, taxonomy, moderation" over `/admin/forum`,
+      // which asks the section's `permission.content.moderate` throughout.
       { label: 'Talk', task: 'TASK-088' },
       { label: 'Comments', task: 'TASK-050' },
     ],
@@ -578,9 +589,14 @@ const SECTIONS: readonly SectionSource[] = [
       'Push',
       'Inbox',
       'Triggers',
-      // A campaign is an audience plus a schedule, which is P88's broadcast
-      // engine. The template editor here is what one would send.
-      { label: 'Campaigns', task: 'TASK-088' },
+      /*
+       * A campaign is an audience plus a schedule. P31 guessed P88's broadcast
+       * engine; P88 built organizer broadcasts, whose audiences are always a
+       * group's or an event's, and recorded that a message to a population no
+       * organizer owns is `CMS-1`'s "announcements & seasonal campaigns"
+       * (PRD §12 q700) — TASK-090, whose line names campaigns (P88f).
+       */
+      { label: 'Campaigns', task: 'TASK-090' },
     ],
   },
   {

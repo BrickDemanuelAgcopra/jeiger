@@ -108,7 +108,11 @@ describe('GroupBroadcastAudience', () => {
 });
 
 describe('EventBroadcastAudience', () => {
-  function build(role: 'editor' | 'host' | 'none' = 'editor', status = 'published') {
+  function build(
+    role: 'editor' | 'host' | 'none' = 'editor',
+    status = 'published',
+    type = 'standard',
+  ) {
     const store = {
       rsvpCountWith: vi.fn(async () => 4),
       rsvpPageWith: vi.fn(
@@ -133,7 +137,7 @@ describe('EventBroadcastAudience', () => {
     };
     const events: EventRsvpsPort = {
       factsFor: vi.fn(
-        async () => ({ status, title: status === 'archived' ? null : 'Sunset 10k' }) as never,
+        async () => ({ status, type, title: status === 'archived' ? null : 'Sunset 10k' }) as never,
       ),
       visibleTo: vi.fn(),
       roleOf: vi.fn(async () => role),
@@ -185,6 +189,17 @@ describe('EventBroadcastAudience', () => {
       name: 'Sunset 10k',
     });
     expect(await build('editor', 'archived').source.describe(EVENT)).toEqual({ name: 'An event' });
+  });
+
+  it('describes an official event as the platform speaking (P88f, PRD §12 q703)', async () => {
+    expect(await build('editor', 'published', 'community').source.describe(EVENT)).toEqual({
+      name: 'Sunset 10k',
+      sentAs: 'platform',
+    });
+    // Every other kind is its sender's, as before.
+    expect(await build('editor', 'published', 'meetup').source.describe(EVENT)).toEqual({
+      name: 'Sunset 10k',
+    });
   });
 
   it('exports what the attendee list shows', async () => {

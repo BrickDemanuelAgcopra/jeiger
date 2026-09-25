@@ -39,7 +39,23 @@ export type BroadcastRuleAudience = Exclude<BroadcastAudienceKind, 'custom'>;
 export interface BroadcastSubjectDescription {
   /** What a recipient calls the subject: the group's or the event's name. */
   readonly name: string;
+  /**
+   * `'platform'` when a broadcast about this subject is the platform speaking
+   * rather than the person pressing Send — an **official** event (P88f, PRD §12
+   * q703). The sender then goes out under {@link PLATFORM_SENDER_NAME}, frozen
+   * on the row at send like every other name, so the push, the inbox copy and
+   * the recipient's page never name the staff member. Absent means the
+   * sender's own display name, the behaviour before this field existed.
+   */
+  readonly sentAs?: 'platform';
 }
+
+/**
+ * The name a broadcast the platform sends goes out under. One English string,
+ * not a brand-scoped or localised one: no document names the platform's
+ * display name as a config key (PRD §12 q707).
+ */
+export const PLATFORM_SENDER_NAME = 'JEIGER Community';
 
 export interface BroadcastAudiencePage {
   /** Account ids, ascending — the keyset order. */

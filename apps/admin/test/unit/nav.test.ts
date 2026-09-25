@@ -177,7 +177,7 @@ describe('the §40 catalogue', () => {
       // Its siblings Vision and Safety Models each have half a feature and
       // render what is real; this one has a priced feature key and nothing else.
       '/ai/receptionist-host': 'TASK-099',
-      '/content/talk': 'TASK-088',
+      // `/content/talk` left this map at P88f: P88b's `/admin/forum` answers it.
       '/content/comments': 'TASK-050',
       '/subscriptions/lifetime-plans': 'TASK-092',
       /*
@@ -185,7 +185,8 @@ describe('the §40 catalogue', () => {
        * detectors exist and `/admin/trust/detections` answers six routes, so
        * the node is built rather than promised.
        */
-      '/notifications/campaigns': 'TASK-088',
+      // P88f · retasked from TASK-088: a platform-wide campaign is CMS-1's (q700).
+      '/notifications/campaigns': 'TASK-090',
       '/system/experiments': 'TASK-105',
     });
   });

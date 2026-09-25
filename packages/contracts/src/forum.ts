@@ -247,6 +247,43 @@ export const AdminForumTaxonomySchema = z
 export type AdminForumTaxonomy = z.infer<typeof AdminForumTaxonomySchema>;
 
 /*
+ * P88f · the envelopes Content ▸ Talk parses. P51's rule: a `.strict()` schema
+ * nothing parses with has already drifted, so the console reads every one of
+ * P88b's four admin responses through a schema rather than a hand-written type.
+ */
+
+/** `GET /admin/forum/threads`. */
+export const AdminForumThreadPageSchema = z
+  .object({ items: z.array(AdminForumThreadSchema), total: z.int().min(0) })
+  .strict();
+export type AdminForumThreadPage = z.infer<typeof AdminForumThreadPageSchema>;
+
+/** `GET /admin/forum/threads/:threadId/replies`. */
+export const AdminForumReplyPageSchema = z
+  .object({ items: z.array(AdminForumReplySchema), total: z.int().min(0) })
+  .strict();
+export type AdminForumReplyPage = z.infer<typeof AdminForumReplyPageSchema>;
+
+/**
+ * `GET /admin/forum/settings` — the rules behind the forum, resolved, and where
+ * each is edited. `editors` names **API** routes (`/admin/config`,
+ * `/admin/flags`…); a console maps them to its own screens.
+ */
+export const AdminForumSettingsSchema = z
+  .object({
+    limits: ForumLimitsSchema,
+    defaultSort: ForumSortSchema,
+    flagKeys: z.array(z.string()),
+    editors: z.record(z.string(), z.string()),
+  })
+  .strict();
+export type AdminForumSettings = z.infer<typeof AdminForumSettingsSchema>;
+
+/** A removal or a lock: `false` when the post was already in that state, and nothing was written. */
+export const AdminForumDecisionSchema = z.object({ applied: z.boolean() }).strict();
+export type AdminForumDecision = z.infer<typeof AdminForumDecisionSchema>;
+
+/*
  * ---------------------------------------------------------------------------
  * Rules
  * ---------------------------------------------------------------------------

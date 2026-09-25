@@ -861,7 +861,7 @@
         "network": "Network event",
         "fundraising": "Fundraiser",
         "template": "Template event",
-        "community": "Community event",
+        "community": "Official event",
         "elite_only": "Elite-only event"
       },
       "typeHint": {
@@ -1086,7 +1086,8 @@
       "cancel": "Cancel event",
       "cancelReason": "Why is it cancelled?",
       "cancelYes": "Cancel event",
-      "publish": "Publish"
+      "publish": "Publish",
+      "officialNote": "An official event is published from the staff console, and cannot be copied. You can still edit it here, cancel it, or delete a draft."
     },
     "page": {
       "notFound": "Event not found",
@@ -1217,7 +1218,8 @@
       "door": "Door",
       "manageTickets": "Tickets",
       "boost": "Boost",
-      "broadcasts": "Broadcasts"
+      "broadcasts": "Broadcasts",
+      "officialHost": "Run by JEIGER Community"
     },
     "mine": {
       "heading": "My events",

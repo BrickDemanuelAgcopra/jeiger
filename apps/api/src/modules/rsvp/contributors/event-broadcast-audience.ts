@@ -20,13 +20,14 @@
  * `permission.event.edit` at its group (`editor`), and an Event Host
  * (`host` — §10's "on-the-day messages"). On an **official** event the editor
  * is every holder of `permission.community.manage` (P88c), which is all §38's
- * "platform broadcasts" are (PRD §12 q700). The export's columns are what the
- * organizer's attendee list already shows: status, guests, when they answered,
- * and whether they were checked in.
+ * "platform broadcasts" are (PRD §12 q700) — and such a broadcast goes out
+ * under the platform's name rather than the staff member's (`sentAs`, P88f,
+ * q703). The export's columns are what the organizer's attendee list already
+ * shows: status, guests, when they answered, and whether they were checked in.
  */
 
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import { LISTED_RSVP_STATUSES, type RsvpStatus } from '@jeiger/contracts';
+import { LISTED_RSVP_STATUSES, isOfficialEventType, type RsvpStatus } from '@jeiger/contracts';
 
 import { EVENT_RSVPS, type EventRsvpsPort } from '../../event/rsvps/event-rsvps.port.js';
 import {
@@ -68,7 +69,10 @@ export class EventBroadcastAudience implements BroadcastAudienceSource, OnModule
   async describe(eventId: string): Promise<BroadcastSubjectDescription | null> {
     const facts = await this.events.factsFor(eventId);
     if (facts === undefined || facts.status === 'draft') return null;
-    return { name: facts.title ?? UNTITLED_EVENT };
+    const name = facts.title ?? UNTITLED_EVENT;
+    // An official event's broadcast is the platform's, not the Community
+    // Manager's who pressed Send (P88f, PRD §12 q703).
+    return isOfficialEventType(facts.type) ? { name, sentAs: 'platform' } : { name };
   }
 
   async mayBroadcast(userId: string, eventId: string): Promise<boolean> {

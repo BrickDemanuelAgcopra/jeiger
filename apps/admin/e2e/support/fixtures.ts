@@ -1633,3 +1633,158 @@ export async function cleanUpBadges(userId: string): Promise<void> {
     await client.end();
   }
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * P88f · official events and Content ▸ Talk
+ * ---------------------------------------------------------------------------
+ */
+
+/** An official event the console wrote, read straight from the row. */
+export async function officialEventRow(eventId: string): Promise<{
+  readonly type: string;
+  readonly status: string;
+  readonly title: string | null;
+  readonly isPaid: boolean;
+  readonly groupId: string | null;
+  readonly venueBusinessId: string | null;
+  readonly cancelReason: string | null;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      type: string;
+      status: string;
+      title: string | null;
+      is_paid: boolean;
+      group_id: string | null;
+      venue_business_id: string | null;
+      cancel_reason: string | null;
+    }>(
+      `SELECT type, status, title, is_paid, group_id, venue_business_id, cancel_reason
+         FROM events WHERE id = $1`,
+      [eventId],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : {
+          type: row.type,
+          status: row.status,
+          title: row.title,
+          isPaid: row.is_paid,
+          groupId: row.group_id,
+          venueBusinessId: row.venue_business_id,
+          cancelReason: row.cancel_reason,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The official events a run created, by title prefix. `admin_audit` keeps its
+ * rows — it is append-only by trigger, and a fixture able to delete them is the
+ * one thing it must not have.
+ */
+export async function cleanUpOfficialEvents(titlePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM events WHERE type = 'community' AND title LIKE $1`, [
+      `${titlePrefix}%`,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A published Talk thread with two published replies (P88f).
+ *
+ * Straight to the tables, because this spec's subject is **moderating** a
+ * thread; getting one there through the consumer composer is P88e's spec. It
+ * is filed under a supported city and an active category, whichever the local
+ * database has first, so the taxonomy read names both.
+ */
+export async function seedForumThread(prefix: string): Promise<{
+  readonly threadId: string;
+  readonly replyIds: readonly [string, string];
+  readonly title: string;
+  readonly cityId: string;
+}> {
+  const client = await connect();
+  try {
+    const place = await client.query<{ city: string; category: string }>(
+      `SELECT (SELECT id FROM locations WHERE kind = 'city' AND supported ORDER BY name LIMIT 1) AS city,
+              (SELECT id FROM categories WHERE status = 'active' ORDER BY slug LIMIT 1) AS category`,
+    );
+    const { city, category } = place.rows[0] ?? {};
+    if (city === undefined || category === undefined || city === null || category === null) {
+      throw new Error('seedForumThread needs a supported city and an active category (db:seed).');
+    }
+    const title = `${prefix} thread ${randomBytes(3).toString('hex')}`;
+    const thread = await client.query<{ id: string }>(
+      `INSERT INTO forum_threads (location_id, category_id, author_id, title, body, reply_count)
+       VALUES ($1, $2, NULL, $3, 'Where is the best late-night ramen?', 2)
+       RETURNING id`,
+      [city, category, title],
+    );
+    const threadId = thread.rows[0]!.id;
+    const replies = await client.query<{ id: string }>(
+      `INSERT INTO forum_replies (thread_id, author_id, body, created_at)
+       VALUES ($1, NULL, $2, now() - interval '2 minutes'), ($1, NULL, $3, now() - interval '1 minute')
+       RETURNING id`,
+      [threadId, `${prefix} first reply`, `${prefix} second reply`],
+    );
+    const [first, second] = replies.rows.map((row) => row.id);
+    return { threadId, replyIds: [first!, second!], title, cityId: city };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function forumPostRow(
+  table: 'forum_threads' | 'forum_replies',
+  id: string,
+): Promise<{
+  readonly status: string;
+  readonly removalReason: string | null;
+  readonly locked: boolean;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      removal_reason: string | null;
+      locked: boolean;
+    }>(
+      table === 'forum_threads'
+        ? `SELECT status, removal_reason, locked_at IS NOT NULL AS locked FROM forum_threads WHERE id = $1`
+        : `SELECT status, removal_reason, false AS locked FROM forum_replies WHERE id = $1`,
+      [id],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : { status: row.status, removalReason: row.removal_reason, locked: row.locked };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpForumThreads(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    // Replies go with their thread (`ON DELETE CASCADE`); a removed thread has
+    // lost its title, so the prefix is matched on the replies' bodies as well.
+    await client.query(
+      `DELETE FROM forum_threads
+        WHERE title LIKE $1
+           OR id IN (SELECT thread_id FROM forum_replies WHERE body LIKE $1 OR removal_reason LIKE $1)
+           OR removal_reason LIKE $1`,
+      [`${prefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}

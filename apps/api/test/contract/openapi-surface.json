@@ -2644,6 +2644,23 @@
       }
     }
   },
+  "/api/v1/admin/forum/threads/{threadId}": {
+    "get": {
+      "operationId": "AdminForumController_thread_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminForumThreadResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/forum/threads/{threadId}/lock": {
     "post": {
       "operationId": "AdminForumController_lock_v1",

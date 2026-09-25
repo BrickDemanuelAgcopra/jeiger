@@ -24,7 +24,7 @@
  * There is no business- or organizer-side twin: §19 gives that column "—".
  */
 
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DEFAULT_PAGE_SIZE } from '@jeiger/contracts';
 
@@ -43,6 +43,7 @@ import {
   AdminForumSettingsResponse,
   AdminForumTaxonomyResponse,
   AdminForumThreadListResponse,
+  AdminForumThreadResponse,
   ForumReplyIdParamDto,
   ForumThreadIdParamDto,
   LockForumThreadDto,
@@ -100,6 +101,21 @@ export class AdminForumController {
       this.store.countForModeration(filter),
     ]);
     return { items: rows.map((row) => adminThread(row)), total };
+  }
+
+  @Get('threads/:threadId')
+  @RequiresPermission('permission.content.moderate')
+  @ApiOperation({
+    summary: 'One thread, any status (P88f).',
+    description:
+      'What the moderation screen for one thread heads with. The public read answers ' +
+      '`published` threads only, and a moderator reading an appeal needs the removed one.',
+  })
+  @ApiOkResponse({ type: AdminForumThreadResponse })
+  async thread(@Param() params: ForumThreadIdParamDto): Promise<AdminForumThreadResponse> {
+    const row = await this.store.findThread(params.threadId);
+    if (row === undefined) throw new NotFoundException('No such thread.');
+    return adminThread(row);
   }
 
   @Get('threads/:threadId/replies')

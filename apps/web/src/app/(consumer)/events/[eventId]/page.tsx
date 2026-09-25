@@ -39,6 +39,7 @@ import {
   EVENT_STATE_LABELS,
   eventMoneyPagePath,
   isCostShareEventType,
+  isOfficialEventType,
   isOrganizerEvent,
   schemeHidesCostInputs,
   type EventState,
@@ -206,8 +207,13 @@ export default async function EventPage({
   );
   const reviewImages = await cachedImages(reviewPage.items.flatMap((review) => review.mediaIds));
 
-  /** The Boost is the organizer's own purchase, not an editor's (PRD §12 q660). */
-  const isTheOrganizer = viewer !== null && event.organizerUserId === viewer.userId;
+  /**
+   * The Boost is the organizer's own purchase, not an editor's (PRD §12 q660) —
+   * and never on an official event, whose `organizerUserId` is a staff member
+   * the API refuses to let pay for the platform's event (P88f, q701).
+   */
+  const isTheOrganizer =
+    viewer !== null && event.organizerUserId === viewer.userId && !isOfficialEventType(event.type);
   const state: EventState | null = organizer ? event.state : (costShare?.state ?? null);
   /*
    * P72 · `DATE-6` Share Date: offered to the two daters of a confirmed Date
@@ -284,6 +290,17 @@ export default async function EventPage({
         <h1 id="event-title" className="type-h1">
           {event.title ?? t('page.untitled')}
         </h1>
+        {/*
+          P88f · PRD §12 q703: an official event is the platform's, so it is
+          presented as run by JEIGER Community. `organizerUserId` names
+          whichever staff member created it and is never presented as its host;
+          hosts and speakers the team added are listed below as for any event.
+        */}
+        {isOfficialEventType(event.type) ? (
+          <p className="text-sm font-semibold" data-testid="event-official-host">
+            {t('page.officialHost')}
+          </p>
+        ) : null}
         <p className="text-sm" data-testid="event-when">
           {when ?? t('page.noDate')}
         </p>

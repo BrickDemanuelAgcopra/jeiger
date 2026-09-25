@@ -42,36 +42,54 @@ export function EventTable({
   events,
   caption,
   empty,
+  hrefFor,
 }: {
   readonly events: readonly AdminEvent[];
   readonly caption: string;
   readonly empty: React.ReactNode;
+  /**
+   * Where a row opens, when this screen has a page for it (P88f: an official
+   * event opens in its console). `undefined` for a row with nowhere to go —
+   * every other kind is its organizer's, and this console only reads it.
+   */
+  readonly hrefFor?: (event: AdminEvent) => string | undefined;
 }): React.JSX.Element {
-  const rows: Row<Key>[] = events.map((event) => ({
-    key: event.id,
-    cells: {
-      title:
-        event.title === null ? (
-          // A draft has no title yet, and that is a real state rather than
-          // missing data — saying so beats an empty cell.
-          <span className="text-foreground-muted">untitled draft</span>
-        ) : (
-          <span className="font-medium">{event.title}</span>
-        ),
-      type: <Badge tone="neutral">{event.type}</Badge>,
-      status: <Badge tone={statusTone(event.status)}>{event.status}</Badge>,
-      state:
-        event.state === 'Draft' ? (
-          // `Draft` here means "no negotiation has ever started", which is the
-          // normal state for every event that is not a cost share.
-          <span className="text-foreground-muted">—</span>
-        ) : (
-          <Badge tone={event.state === 'Confirmed' ? 'success' : 'warning'}>{event.state}</Badge>
-        ),
-      shape: <Shape event={event} />,
-      starts: event.startsAt === null ? <Dash /> : formatStart(event),
-    },
-  }));
+  const rows: Row<Key>[] = events.map((event) => {
+    const title =
+      event.title === null ? (
+        // A draft has no title yet, and that is a real state rather than
+        // missing data — saying so beats an empty cell.
+        <span className="text-foreground-muted">untitled draft</span>
+      ) : (
+        <span className="font-medium">{event.title}</span>
+      );
+    const href = hrefFor?.(event);
+    return {
+      key: event.id,
+      cells: {
+        title:
+          href === undefined ? (
+            title
+          ) : (
+            <Link href={href as Route} className="underline underline-offset-4">
+              {title}
+            </Link>
+          ),
+        type: <Badge tone="neutral">{event.type}</Badge>,
+        status: <Badge tone={statusTone(event.status)}>{event.status}</Badge>,
+        state:
+          event.state === 'Draft' ? (
+            // `Draft` here means "no negotiation has ever started", which is the
+            // normal state for every event that is not a cost share.
+            <span className="text-foreground-muted">—</span>
+          ) : (
+            <Badge tone={event.state === 'Confirmed' ? 'success' : 'warning'}>{event.state}</Badge>
+          ),
+        shape: <Shape event={event} />,
+        starts: event.startsAt === null ? <Dash /> : formatStart(event),
+      },
+    };
+  });
 
   return <DataTable caption={caption} columns={COLUMNS} rows={rows} empty={empty} />;
 }

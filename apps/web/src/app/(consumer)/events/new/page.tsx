@@ -44,7 +44,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Button, formatMoney } from '@jeiger/ui';
-import { EVENT_TYPES, featureKeyForEventType, type EventType } from '@jeiger/contracts';
+import {
+  CONSUMER_CREATABLE_EVENT_TYPES,
+  featureKeyForEventType,
+  type EventType,
+} from '@jeiger/contracts';
 
 import { NewEventForm } from '@/components/events/new-event-form';
 import { business } from '@/lib/server/business';
@@ -59,13 +63,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Every kind the API will create, in the document's own order.
+ * Every kind the API will create for a consumer, in the document's own order.
  *
  * `can()` filters it per viewer, so a deployment that grants nothing shows
  * nothing and a plan that grants one shows one — the page states no policy of
- * its own about which kinds exist.
+ * its own about which kinds exist. P88f narrowed it from `EVENT_TYPES` to
+ * `CONSUMER_CREATABLE_EVENT_TYPES`: `template` is a capability name no event
+ * row may hold (P87b), and `community` is the official kind the API creates
+ * only through the staff console (P88c) — a plan granting either key offered a
+ * choice whose every submit was refused.
  */
-const KINDS: readonly EventType[] = EVENT_TYPES;
+const KINDS: readonly EventType[] = CONSUMER_CREATABLE_EVENT_TYPES;
 
 export default async function NewEventPage({
   searchParams,

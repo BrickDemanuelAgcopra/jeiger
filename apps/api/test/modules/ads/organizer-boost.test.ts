@@ -22,6 +22,7 @@ import { PromotionService } from '../../../src/modules/ads/promotions/promotion.
 import { SponsoredSubjects } from '../../../src/modules/ads/serving/sponsored-subjects.service.js';
 import { campaignOwnerOf } from '../../../src/modules/ads/ads.views.js';
 import { AdsRejectedError } from '../../../src/modules/ads/ads.errors.js';
+import { AdSubjectsService } from '../../../src/modules/ads/campaigns/ad-subjects.service.js';
 import type { AdCampaignRow } from '../../../src/modules/ads/entities/ads.entities.js';
 import { FakeFlags, fakeConfig } from './support/ads-fakes.js';
 
@@ -371,5 +372,33 @@ describe('the organizer CHECK matches the catalogue', () => {
     const [only] = PERSONAL_PROMOTION_KINDS;
     expect(PROMOTION_RULES[only!].subject).toBe('event');
     expect(migration).toContain(`kind = '${only!}' AND subject_type = 'event'`);
+  });
+});
+
+describe('who may boost an event (AdSubjectsService.assertOrganizerOwned)', () => {
+  function subjects(type: string, organizerUserId: string | null = BUYER): AdSubjectsService {
+    const events = { factsFor: vi.fn(async () => ({ eventId: EVENT, type, organizerUserId })) };
+    return new AdSubjectsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      events as never,
+    );
+  }
+
+  it('admits the organizer of an ordinary event and nobody else', async () => {
+    await expect(subjects('standard').assertOrganizerOwned(BUYER, EVENT)).resolves.toMatchObject({
+      eventId: EVENT,
+    });
+    await expect(subjects('standard').assertOrganizerOwned(STRANGER, EVENT)).rejects.toMatchObject({
+      reason: 'subject_not_owned',
+    });
+  });
+
+  it('refuses the staff member an official event names — its money is not theirs (P88f, q701)', async () => {
+    await expect(subjects('community').assertOrganizerOwned(BUYER, EVENT)).rejects.toMatchObject({
+      reason: 'subject_not_owned',
+    });
   });
 });

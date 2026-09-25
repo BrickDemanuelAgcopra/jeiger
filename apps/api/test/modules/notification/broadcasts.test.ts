@@ -34,8 +34,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   BroadcastAudienceRegistry,
+  PLATFORM_SENDER_NAME,
   type BroadcastAudienceSource,
   type BroadcastRuleAudience,
+  type BroadcastSubjectDescription,
 } from '../../../src/modules/notification/broadcasts/broadcast-audience.registry.js';
 import {
   BroadcastRejectedError,
@@ -55,6 +57,8 @@ import type {
 const GROUP = '11111111-1111-4111-8111-111111111111';
 const OTHER_GROUP = '22222222-2222-4222-8222-222222222222';
 const EVENT = '33333333-3333-4333-8333-333333333333';
+/** An official event: its broadcasts are the platform's (P88f, PRD §12 q703). */
+const OFFICIAL_EVENT = '44444444-4444-4444-8444-444444444444';
 const ORGANIZER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const STRANGER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -77,17 +81,23 @@ class FakeSource implements BroadcastAudienceSource {
 
   constructor(
     readonly subjectType: 'group' | 'event',
-    private readonly subjects: Map<string, { name: string; admins: Set<string> }>,
+    private readonly subjects: Map<
+      string,
+      { name: string; admins: Set<string>; sentAs?: 'platform' }
+    >,
     /** audience → subject → members */
     private readonly audiences: Partial<Record<BroadcastRuleAudience, Map<string, string[]>>>,
     /** subject → population (anybody a rule audience could name) */
     private readonly population: Map<string, string[]>,
   ) {}
 
-  async describe(subjectId: string): Promise<{ name: string } | null> {
+  async describe(subjectId: string): Promise<BroadcastSubjectDescription | null> {
     if (this.describeThrows) throw new Error('group store unreachable');
     const subject = this.subjects.get(subjectId);
-    return subject === undefined ? null : { name: subject.name };
+    if (subject === undefined) return null;
+    return subject.sentAs === undefined
+      ? { name: subject.name }
+      : { name: subject.name, sentAs: subject.sentAs };
   }
 
   async mayBroadcast(userId: string, subjectId: string): Promise<boolean> {
@@ -279,9 +289,18 @@ function harness(): Harness {
   );
   const events = new FakeSource(
     'event',
-    new Map([[EVENT, { name: 'Sunset 10k', admins: new Set([ORGANIZER]) }]]),
+    new Map([
+      [EVENT, { name: 'Sunset 10k', admins: new Set([ORGANIZER]) }],
+      [
+        OFFICIAL_EVENT,
+        { name: 'City Picnic', admins: new Set([ORGANIZER]), sentAs: 'platform' as const },
+      ],
+    ]),
     {
-      attendees: new Map([[EVENT, [member(1), member(2), member(3)]]]),
+      attendees: new Map([
+        [EVENT, [member(1), member(2), member(3)]],
+        [OFFICIAL_EVENT, [member(4)]],
+      ]),
       going: new Map([[EVENT, [member(1), member(2)]]]),
       maybe: new Map([[EVENT, [member(3)]]]),
       waitlist: new Map([[EVENT, [member(8), member(9)]]]),
@@ -487,6 +506,28 @@ describe('BroadcastService — audience resolution', () => {
       member(4),
       ORGANIZER,
     ]);
+  });
+
+  it('sends an official event’s broadcast under the platform’s name, never the staff member’s', async () => {
+    const sent = await send(h, {
+      subjectType: 'event',
+      subjectId: OFFICIAL_EVENT,
+      audience: { kind: 'attendees' },
+    });
+    // Frozen on the row at send, like every other name, so the recipient's
+    // page and the push say the same thing. The team's own campaign list still
+    // carries `senderUserId`: which colleague sent it is the team's to know.
+    expect(h.store.rows[0]?.senderName).toBe(PLATFORM_SENDER_NAME);
+    expect(sent.senderUserId).toBe(ORGANIZER);
+    await drain(h, sent.id);
+    expect(h.trigger).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variables: expect.objectContaining({ senderName: PLATFORM_SENDER_NAME }),
+      }),
+    );
+    // An ordinary event's broadcast still names the organizer.
+    await send(h, { subjectType: 'event', subjectId: EVENT, audience: { kind: 'attendees' } });
+    expect(h.store.rows[1]?.senderName).toBe('Olu');
   });
 
   it('reads the audience as it is when each page runs', async () => {
