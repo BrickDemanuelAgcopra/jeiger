@@ -5,8 +5,7 @@ import 'server-only';
  *
  * ## It reports what the platform can actually answer
  *
- * There is no analytics controller yet — `analytics` is TASK-089 — so the
- * honest set of KPIs today is the set something already computes:
+ * The KPIs are the set something already computes:
  *
  * | Tile | Source |
  * | --- | --- |
@@ -18,8 +17,9 @@ import 'server-only';
  *
  * A tile showing "12,480 active users" would be a number nobody computes, and a
  * dashboard that invents one is worse than a dashboard that says where the
- * number will come from. The two tiles TASK-089 will add — platform usage and
- * revenue — are named on the screen as planned rather than mocked.
+ * number will come from. Usage and revenue came with P89c: the page reads the
+ * Platform and Events & RPS read models itself (`lib/server/analytics.ts`),
+ * with a dash wherever nothing was measured.
  *
  * ## Every tile is read independently and may fail alone
  *

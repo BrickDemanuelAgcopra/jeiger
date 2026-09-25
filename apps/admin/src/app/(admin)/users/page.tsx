@@ -12,11 +12,12 @@
  * ## The seven §40 cohorts are listed and are not tables yet
  *
  * Consumers, Business Owners/Staff, Organizers, Plus/Premium,
- * Elite/Recognitions, Verification and Suspended/Banned are segment queries —
- * the read models TASK-089's analytics module builds, plus TASK-070's
- * verification queue and TASK-085's recognitions. Each cohort page says what
- * the cohort *is* and which task will list it, rather than rendering an empty
- * table that reads as "there is nobody in this group". Recorded in PRD §12.
+ * Elite/Recognitions, Verification and Suspended/Banned are lists of people.
+ * Elite/Recognitions is P85e's badge holders; the rest were once filed under
+ * TASK-089's analytics, which P89c found cannot list anybody — its read models
+ * name nobody by design — so they point at PRD §12 q722. Each cohort page says
+ * what the cohort *is* and where it stands, rather than rendering an empty
+ * table that reads as "there is nobody in this group".
  */
 
 import type { Metadata } from 'next';

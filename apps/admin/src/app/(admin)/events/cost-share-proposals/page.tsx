@@ -14,9 +14,9 @@
  *
  * An acceptance rate is `Accepted / participants` and a counter-proposal rate
  * is `CounterProposed / participants`. Both are countable from the four numbers
- * on every row here, so this screen is `CS-9`'s data and **TASK-089** is its
- * analytics — a rollup computed here would be a second one, staler than the
- * read model P89 builds.
+ * on every row here, so this screen is `CS-9`'s data and **Analytics ▸ Events &
+ * RPS** (P89c) is its analytics — a rollup computed here would be a second
+ * one, staler than that read model.
  *
  * ## Rounds used is per participant, not per event
  *
