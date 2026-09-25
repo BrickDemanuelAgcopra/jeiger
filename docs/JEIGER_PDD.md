@@ -84,7 +84,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising | RSVP-* |
 | **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito, Instant Match at an event | DATE-*, EVT-10 |
 | **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio | REV-*, MED-*, COL-*, QA-* |
-| **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send | SOC-* |
+| **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send, the Talk forum | SOC-* |
 | **services** | Request-a-Quote, leads, appointments, business inbox routing | SVC-*, INB-* |
 | **restaurant** | Reservations, waitlist, Guest Manager, kiosk, menus, venue bookings | RST-* |
 | **commerce** | Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine | PAY-* |
@@ -453,6 +453,8 @@ active_members, super_organizer, featured, suppressed, suppressed_reason, suppre
 removal carries its reason and a suppressed organizer holds no recognition (CHECKs). The rules are the new
 `event.comment*`, `event.chat_*`, `group.discussion*`, `group.statistics_*`, `group.reputation_*` and criteria keys;
 retention periods have no default. ADR-058; PRD §12 q283–298.*
+
+*P88b · `SOC-4` added the Talk forum to the social module: `forum_threads(id, location_id, category_id, author_id, title, body, status published|deleted|removed, reply_count, last_activity_at, locked_at, locked_by, edited_at, removed_by, removal_reason)` and `forum_replies(id, thread_id → forum_threads ON DELETE CASCADE, author_id, body, status, edited_at, removed_by, removal_reason)`. `location_id` is a supported geo `city` and `category_id` an active taxonomy category, checked through `LocationService`/`CategoryService` when written — no foreign key crosses the module boundary and the forum has no vocabulary of its own. A tombstone has neither title nor body, a removal carries its reason, a lock names nobody without a time, and `reply_count` is recomputed under the thread's row lock. There is no report table: a `talk_post` is reported to Trust & Safety alone. ADR-113; PRD §12 q696–699.*
 
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
@@ -1234,6 +1236,8 @@ Slack, `ticket` to Slack only.
 | `broadcast.sender_limit` (region) | `{ max: 10, windowHours: 24 }` | How many broadcasts one account may send in any sliding window, across every subject — P88a (q691, working default) |
 | `broadcast.page_size` | 200 | Recipients one broadcast trigger addresses as the fan-out pages the audience — P88a |
 | `broadcast.title_max_length` / `broadcast.body_max_length` | 120 / 5000 | The broadcast's copy; the title is the email subject and the push title — P88a |
+| `forum.limits` (region) | `{ threadsPerDay: 5, repliesPerDay: 50, titleMax: 200, bodyMax: 10000, replyMax: 5000 }` | What one account may post to the Talk forum per rolling day and how long a title, an opening post and a reply may be; counted from the rows, refused 403 `quota` with `resetsAt` — P88b, ADR-113 (PRD §12 q699, working defaults) |
+| `forum.default_sort` | `activity` | How a Talk board is ordered when the reader does not choose — P88b |
 | `dating.spotlight_minutes` | — (no default; Spotlights refused until set) | One Spotlight window, in minutes; region-scoped — P68, ADR-076 (PRD §12 q390) |
 | `dating.spotlight_multiplier` | — (no default; Spotlights refused until set) | A live Spotlight scores `(1 + score) × multiplier`; region-scoped — P68 (q390) |
 | `discover.compatibility_weights` | every term 0 (a seeded daily draw) | The six ranking terms for Discover's Recommended set — P68, ADR-076 (q391) |

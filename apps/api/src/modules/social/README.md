@@ -17,7 +17,8 @@ and the two WebSocket namespaces PDD §14 names.
 | Business inbox: status taxonomy, search, anti-spam                     | `inbox/`                                          | P24    |
 | `/ws/chat`, `/ws/notifications`                                        | `gateways/`                                       | P24    |
 | `SOC-2` chat extras, Review-Before-You-Send                            | `messaging/extras/`, `messaging/review/`          | P71    |
-| `SOC-4` event comments, group discussions, Talk forum                  | `modules/event`, `modules/group` (Talk: later)    | P50    |
+| `SOC-4` event comments, group discussions                              | `modules/event`, `modules/group`                  | P50    |
+| `SOC-4` the Talk forum — threads, replies, report, Content ▸ Talk      | `forum/`                                          | P88b   |
 | `SOC-4` event chat — the `event` conversation                          | `messaging/event-chats.*` + `modules/event/chat`  | P50    |
 | `INB-1` venue and theme-product routing into this inbox                | `inbox/business-threads.*` + `modules/restaurant` | P44    |
 | `INB-1` filtering the inbox by what a thread is about (`subjectType`)  | `inbox/`, `messaging/conversation.store.ts`       | P54    |
@@ -85,6 +86,27 @@ messaging/review/message-review.port.ts      MESSAGE_REVIEW, for the dating Note
 - **A line on somebody's behalf** (`appendOnBehalf`) is not a move: no gate, no allowance, no chat notice, and
   `message.sent` names the message kind (and, since P71, the author) so the first-move listener skips it.
 
+## P88b · `SOC-4` — the Talk forum (ADR-113)
+
+`forum/` is a provider set inside this module, and it exports nothing: no other
+module asks the forum anything. Four facts decide its shape.
+
+- **No vocabulary of its own.** A thread is filed under a supported geo `city`
+  and an active taxonomy category, both asked of `LocationService` and
+  `CategoryService` when written (q696). A category's board includes its
+  descendants (`forumCategoryScope`).
+- **The flag stops new posts only.** `talk_forum` gates no key, so
+  `ForumService` asks it for the caller and the thread's city at a new thread
+  and a new reply, and nowhere else. Reading, editing, withdrawing and
+  reporting carry on while it is off (403 `flag`, never a 503).
+- **`reply_count` is recomputed under the thread's row lock.** Without the lock,
+  ten concurrent replies counted two: the recount is a subquery and each
+  transaction counted before the others were visible. The integration suite is
+  mutation-checked on exactly that.
+- **No second reader.** Reports go to Trust & Safety alone as `talk_post`, and a
+  `remove_content` decision comes back through `ForumEnforcementListener`.
+  Moderation otherwise is `/admin/forum`, which asks `permission.content.moderate`.
+
 ## The rules, in one place
 
 - **No `@Requires()` on any route, and each controller's header says why.**
@@ -107,11 +129,11 @@ messaging/review/message-review.port.ts      MESSAGE_REVIEW, for the dating Note
 
 PDD §5.1's split, exactly:
 
-| Store                       | Tables                                                                                                             |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL                  | `friendships`, `follows`, `user_blocks`, `user_reports`, `conversations`, `conversation_participants`              |
-| Cassandra (`jeiger_social`) | `messages`, `messages_by_user`, `message_client_tokens`, `conversation_timeline`, `conversation_timeline_position` |
-| Redis                       | three rate-limit counters plus §24's business-thread counter (`social.constants.ts`)                               |
+| Store                       | Tables                                                                                                                                  |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL                  | `friendships`, `follows`, `user_blocks`, `user_reports`, `conversations`, `conversation_participants`, `forum_threads`, `forum_replies` |
+| Cassandra (`jeiger_social`) | `messages`, `messages_by_user`, `message_client_tokens`, `conversation_timeline`, `conversation_timeline_position`                      |
+| Redis                       | three rate-limit counters plus §24's business-thread counter (`social.constants.ts`)                                                    |
 
 Two of the Cassandra tables are not in PDD §5.1 and each has a reason its
 migration header states at length: `messages_by_user` is what makes `AUTH-6`

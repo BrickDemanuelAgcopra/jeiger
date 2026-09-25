@@ -134,6 +134,7 @@ import { TRUST_VERIFICATION_ENTITIES } from '../../modules/trust/verification/pe
 import { TRUST_DETECTION_ENTITIES } from '../../modules/trust/detections/detection.entity.js';
 import { ConversationParticipantRow } from '../../modules/social/entities/conversation-participant.entity.js';
 import { ConversationRow } from '../../modules/social/entities/conversation.entity.js';
+import { ForumReplyRow, ForumThreadRow } from '../../modules/social/entities/forum.entity.js';
 import { FollowRow } from '../../modules/social/entities/follow.entity.js';
 import { FriendshipRow } from '../../modules/social/entities/friendship.entity.js';
 import { UserBlockRow } from '../../modules/social/entities/user-block.entity.js';
@@ -431,4 +432,7 @@ export const ENTITIES = [
   BusinessAnswerRow,
   BusinessAnswerVoteRow,
   BusinessQuestionFollowRow,
+  // P88b · `SOC-4`: the Talk forum.
+  ForumThreadRow,
+  ForumReplyRow,
 ] as const;

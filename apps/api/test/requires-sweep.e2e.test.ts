@@ -606,6 +606,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'QaController', handlers: ['ask'], reason: 'universal' },
   { controller: 'QaController', handlers: ['askAi'], reason: 'ai-prompt' },
   { controller: 'QaThreadController', handlers: 'all', reason: 'universal' },
+  /*
+   * P88b · `SOC-4`. The Talk forum: §29's matrix sells no forum tier, and
+   * starting a thread, replying, editing, withdrawing and reporting are things
+   * every account does. The switch is `talk_forum`, catalogued with `gates: []`
+   * since P08 — so no `@Requires()` could ever ask it, and `ForumService` asks
+   * it at the two acts that begin something (a thread, a reply) and nowhere
+   * else, because the flag stops new posts only (P82b, P86a).
+   */
+  { controller: 'ForumController', handlers: 'all', reason: 'universal' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */

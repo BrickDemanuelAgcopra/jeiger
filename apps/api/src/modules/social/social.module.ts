@@ -85,6 +85,7 @@ import { SocialViewerRelationContributor } from './blocks/social-viewer-relation
 import { ConversationParticipantRow } from './entities/conversation-participant.entity.js';
 import { ConversationRow } from './entities/conversation.entity.js';
 import { FollowRow } from './entities/follow.entity.js';
+import { ForumReplyRow, ForumThreadRow } from './entities/forum.entity.js';
 import { FriendshipRow } from './entities/friendship.entity.js';
 import { UserBlockRow } from './entities/user-block.entity.js';
 import { UserReportRow } from './entities/user-report.entity.js';
@@ -95,6 +96,12 @@ import { FollowService } from './follows/follow.service.js';
 import { FollowStore } from './follows/follow.store.js';
 import { FollowsController } from './follows/follows.controller.js';
 import { UserFollowTargetContributor } from './follows/user-follow-target.contributor.js';
+import { AdminForumController } from './forum/admin-forum.controller.js';
+import { ForumDataRightsContributor } from './forum/forum-data-rights.contributor.js';
+import { ForumEnforcementListener } from './forum/forum-enforcement.listener.js';
+import { ForumController } from './forum/forum.controller.js';
+import { ForumService } from './forum/forum.service.js';
+import { ForumStore } from './forum/forum.store.js';
 import { FriendActivityRegistry } from './friends/friend-activity.registry.js';
 import { FriendService } from './friends/friend.service.js';
 import { FriendStore } from './friends/friend.store.js';
@@ -170,6 +177,9 @@ export class SocialModule {
           UserReportRow,
           ConversationRow,
           ConversationParticipantRow,
+          // P88b · `SOC-4`: the Talk forum.
+          ForumThreadRow,
+          ForumReplyRow,
         ]),
         ...(options.processors ? [BullModule.registerQueue({ name: 'messaging-retention' })] : []),
       ],
@@ -188,6 +198,9 @@ export class SocialModule {
         BusinessInboxController,
         // P71 · `SOC-2`: GIF search and the Question Game catalogue.
         ChatExtrasController,
+        // P88b · `SOC-4`: the Talk forum, and its Content ▸ Talk console.
+        ForumController,
+        AdminForumController,
       ],
       providers: [
         // Stores.
@@ -232,6 +245,17 @@ export class SocialModule {
          * module with the rows answers, the module with the policy asks.
          */
         SupportConversationsService,
+
+        /*
+         * P88b · `SOC-4`. The Talk forum: threads on a city's board, filed
+         * under a taxonomy category. Nothing here is exported — no other module
+         * asks the forum anything; trust decides about a `talk_post` through
+         * `trust.action`, which `ForumEnforcementListener` applies.
+         */
+        ForumStore,
+        ForumService,
+        ForumEnforcementListener,
+        ForumDataRightsContributor,
 
         /*
          * The four registrations into other modules' registries. Each does its

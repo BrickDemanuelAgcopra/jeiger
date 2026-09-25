@@ -1479,6 +1479,21 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   found: `class-transformer` gives a DTO an **own `undefined` property** for every optional field, which a
   `.strict()` zod parse refuses — hand zod a plain object built from the fields that were sent (`audienceOf`); and
   `CODE_BY_STATUS` had no 422, so every rule refusal in twelve modules said `internal_error` (q695).
+- **A board over another module's vocabulary, and a count a lock protects (`modules/social/forum`,
+  TASK-088b).** When a feature names "categories" and "cities" and no document lists any, it is filed
+  under the **platform's** taxonomy and geo, checked through `CategoryService`/`LocationService` at the
+  write and never joined: a second list beside the taxonomy drifts from the one everything else uses, and
+  the admin's "taxonomy" becomes a **read** of which ones are in use (with `null` names where a row stopped
+  resolving) rather than an editor. A category filter walks the tree in a pure contracts function
+  (`forumCategoryScope`, swept against "walk the parents") and falls back to the category alone when the
+  tree cannot be read. A flag that **stops new posts only** is asked at the acts that begin something, for
+  the **subject's** country (the thread's city, not the writer's), and refuses with 403 `flag` rather than a
+  503 whose message the error filter strips. A count **recomputed by subquery** is only right under the
+  parent's row lock: with it removed, ten concurrent replies left `reply_count = 2` — each transaction
+  counted before the others' rows were visible — so the concurrency test is the lock's only witness and is
+  mutation-checked. A surface with **no second reader** (§19's Business column "—") files with trust alone,
+  under the `CASE_ENTITY_TYPES` name the feature map already gave it (`talk_post`), and a removal listener
+  tries the id against each table it owns.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

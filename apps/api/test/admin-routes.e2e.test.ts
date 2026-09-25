@@ -184,6 +184,9 @@ describe('the admin surface', () => {
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',
+        // P88b · `SOC-4`: Content ▸ Talk — the forum's moderation, the
+        // taxonomy read and the explained rules, `permission.content.moderate`.
+        'AdminForumController',
         'AdminVenueBookingsController',
         'AdminRsvpsController',
         // P86a · `RSVP-2`, `RSVP-3`: §40's RSVPs & Attendance ▸ Waitlists, ▸ QR

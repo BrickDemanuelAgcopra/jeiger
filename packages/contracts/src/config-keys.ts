@@ -116,6 +116,7 @@ import {
   COMMUNITY_TITLE_CEILING,
 } from './event-comments.js';
 import { DiscussionSortSchema } from './group-discussions.js';
+import { ForumLimitsSchema, ForumSortSchema } from './forum.js';
 import {
   FeaturedOrganizerCriteriaSchema,
   ReputationScoringSchema,
@@ -7020,6 +7021,52 @@ const broadcastKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * The Talk forum (P88b · `SOC-4`, feature map §19, ADR-113)
+ * ---------------------------------------------------------------------------
+ *
+ * §19's Super Admin column says "Forum admin, taxonomy, moderation" and names
+ * no number, so both rows are ADR-113 working defaults (PRD §12 q699). They
+ * bound a person's writing and decide nothing about whether the forum is
+ * open, which is the `talk_forum` flag — seeded off, so a fresh install has no
+ * forum whatever these say.
+ */
+const forumKeys = [
+  define({
+    key: 'forum.limits',
+    schema: ForumLimitsSchema,
+    /*
+     * The group discussion numbers (`group.discussion_*_max_length`), because
+     * a forum thread is the same shape of writing: a titled opening post that
+     * can carry a proposal, and shorter replies. Five threads and fifty
+     * replies a day is somebody taking part in a conversation rather than
+     * seeding a board.
+     */
+    default: {
+      threadsPerDay: 5,
+      repliesPerDay: 50,
+      titleMax: 200,
+      bodyMax: 10_000,
+      replyMax: 5_000,
+    },
+    scope: 'region',
+    source:
+      'Feature map §19 ("Talk forum … threads, replies"); §19 ("spam rate limits") — ADR-113 working defaults (PRD §12 q699)',
+    description:
+      'How many threads and replies one account may post per day, and how long a title, an opening post and a reply may be.',
+  }),
+  define({
+    key: 'forum.default_sort',
+    schema: ForumSortSchema,
+    default: 'activity',
+    scope: 'brand',
+    source:
+      'Feature map §19 ("Talk forum") — ADR-113 working default, `group.discussion_default_sort`’s',
+    description: 'How a Talk board is ordered when the reader does not choose.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 /*
  * ---------------------------------------------------------------------------
@@ -7402,6 +7449,7 @@ export const CONFIG_KEYS = [
   ...servicesKeys,
   ...restaurantKeys,
   ...broadcastKeys,
+  ...forumKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

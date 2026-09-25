@@ -115,6 +115,7 @@
     "api",
     "system"
   ],
+  "COMMUNITY_POST_STATUSES": ["published", "deleted", "removed"],
   "CONNECT_ACCOUNT_STATUSES": ["pending", "restricted", "enabled", "disabled"],
   "CONSUMABLE_KINDS": ["superswipe", "spotlight", "note"],
   "CONTENT_CATALOGS": [

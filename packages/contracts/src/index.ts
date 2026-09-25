@@ -124,6 +124,8 @@ export * from './ai.js';
 export * from './staging-accounts.js';
 export * from './event-comments.js';
 export * from './group-discussions.js';
+/* P88b · `SOC-4`: the Talk forum. */
+export * from './forum.js';
 export * from './organizer-reputation.js';
 export * from './admin-community.js';
 /* P83a · `QA-1`: business Q&A and its RAG answer. After `event-comments.js`,

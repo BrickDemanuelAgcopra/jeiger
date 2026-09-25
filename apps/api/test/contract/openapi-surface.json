@@ -2441,6 +2441,130 @@
       }
     }
   },
+  "/api/v1/admin/forum/replies/{replyId}/remove": {
+    "post": {
+      "operationId": "AdminForumController_removeReply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:replyId!:string"
+      ],
+      "requestBody": "application/json:ModerateForumPostDto!",
+      "responses": {
+        "200": "application/json:AdminForumDecisionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/forum/settings": {
+    "get": {
+      "operationId": "AdminForumController_settings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminForumSettingsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/forum/taxonomy": {
+    "get": {
+      "operationId": "AdminForumController_taxonomy_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminForumTaxonomyResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/forum/threads": {
+    "get": {
+      "operationId": "AdminForumController_threads_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:categoryId?:string",
+        "query:cityId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminForumThreadListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/forum/threads/{threadId}/lock": {
+    "post": {
+      "operationId": "AdminForumController_lock_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": "application/json:LockForumThreadDto!",
+      "responses": {
+        "200": "application/json:AdminForumDecisionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/forum/threads/{threadId}/remove": {
+    "post": {
+      "operationId": "AdminForumController_removeThread_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": "application/json:ModerateForumPostDto!",
+      "responses": {
+        "200": "application/json:AdminForumDecisionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/forum/threads/{threadId}/replies": {
+    "get": {
+      "operationId": "AdminForumController_replies_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminForumReplyListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/games/cheat-reports": {
     "get": {
       "operationId": "AdminGamesController_cheatReports_v1",
@@ -10061,6 +10185,188 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:FollowerListResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/replies/{replyId}": {
+    "delete": {
+      "operationId": "ForumController_deleteReply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:replyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "ForumController_updateReply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:replyId!:string"
+      ],
+      "requestBody": "application/json:WriteForumReplyDto!",
+      "responses": {
+        "200": "application/json:ForumReplyResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/replies/{replyId}/reports": {
+    "post": {
+      "operationId": "ForumController_reportReply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:replyId!:string"
+      ],
+      "requestBody": "application/json:ReportForumPostDto!",
+      "responses": {
+        "201": "application/json:ForumReportResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/rules": {
+    "get": {
+      "operationId": "ForumController_rules_v1",
+      "security": [],
+      "parameters": [
+        "query:cityId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ForumRulesResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/threads": {
+    "get": {
+      "operationId": "ForumController_board_v1",
+      "security": [],
+      "parameters": [
+        "query:categoryId?:string",
+        "query:cityId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ForumThreadPageResponse"
+      }
+    },
+    "post": {
+      "operationId": "ForumController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateForumThreadDto!",
+      "responses": {
+        "201": "application/json:ForumThreadResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/threads/{threadId}": {
+    "get": {
+      "operationId": "ForumController_get_v1",
+      "security": [],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ForumThreadResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ForumController_delete_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "ForumController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": "application/json:UpdateForumThreadDto!",
+      "responses": {
+        "200": "application/json:ForumThreadResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/threads/{threadId}/replies": {
+    "get": {
+      "operationId": "ForumController_replies_v1",
+      "security": [],
+      "parameters": [
+        "path:threadId!:string",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ForumReplyPageResponse"
+      }
+    },
+    "post": {
+      "operationId": "ForumController_reply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": "application/json:WriteForumReplyDto!",
+      "responses": {
+        "201": "application/json:ForumReplyResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/forum/threads/{threadId}/reports": {
+    "post": {
+      "operationId": "ForumController_reportThread_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:threadId!:string"
+      ],
+      "requestBody": "application/json:ReportForumPostDto!",
+      "responses": {
+        "201": "application/json:ForumReportResponse",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
       }
     }
