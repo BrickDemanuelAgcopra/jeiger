@@ -187,6 +187,12 @@ describe('the admin surface', () => {
         // P88b · `SOC-4`: Content ▸ Talk — the forum's moderation, the
         // taxonomy read and the explained rules, `permission.content.moderate`.
         'AdminForumController',
+        // P88c · `SOC-4`: §19's "events CMS". The one admin controller that
+        // moves an event, and only an official one: §19 makes it the
+        // platform's, so the community team is its organizer rather than an
+        // administrator reaching into somebody's event. Mutations ask
+        // `permission.community.manage`; `GET rules` the read half.
+        'AdminOfficialEventsController',
         'AdminVenueBookingsController',
         'AdminRsvpsController',
         // P86a · `RSVP-2`, `RSVP-3`: §40's RSVPs & Attendance ▸ Waitlists, ▸ QR

@@ -25,6 +25,10 @@ import { EventAccess } from '../../../src/modules/event/access/event-access.serv
 import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
 import { EventOnlineRules } from '../../../src/modules/event/online/event-online-rules.js';
 import {
+  COMMUNITY_MANAGE_PERMISSION,
+  OfficialEventRules,
+} from '../../../src/modules/event/official/official-event-rules.js';
+import {
   assertComplete,
   EventService,
   hasEnded,
@@ -68,15 +72,24 @@ interface Options {
   readonly draft?: Record<string, unknown>;
   readonly markConverted?: boolean;
   readonly locations?: { ancestors: unknown; get: unknown };
+  /** P88c: the accounts holding `permission.community.manage`. Overrides `permissions` for it. */
+  readonly staff?: readonly string[];
+  /** P88c: the feature keys whose flags resolve off. */
+  readonly flagsOff?: readonly string[];
 }
 
 function build(store: FakeEventStore, options: Options = {}) {
   const audit = fakeAudit();
   const events = fakeEvents();
   const rbac = {
-    can: vi.fn(
-      async (_user: string, permission: string) => options.permissions?.[permission] ?? false,
+    can: vi.fn(async (user: string, permission: string) =>
+      permission === COMMUNITY_MANAGE_PERMISSION && options.staff !== undefined
+        ? options.staff.includes(user)
+        : (options.permissions?.[permission] ?? false),
     ),
+  };
+  const flags = {
+    allowsFeature: vi.fn(async (featureKey: string) => !options.flagsOff?.includes(featureKey)),
   };
   const groups = {
     contextFor: vi.fn(async () =>
@@ -161,6 +174,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     seriesStore as never,
     matches as never,
     names as never,
+    new OfficialEventRules(flags as never, rbac as never),
   );
 
   return {
@@ -178,6 +192,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     topics,
     notifications,
     funnel,
+    flags,
   };
 }
 
@@ -414,15 +429,6 @@ describe('groups and kinds (EVT-2)', () => {
     expect(funnel.record.mock.calls).toEqual([
       ['created', { eventId: meetup.id, eventType: 'meetup' }],
     ]);
-  });
-
-  it('makes a community event official: it needs permission.community.manage', async () => {
-    expect(await reasonOf(() => build(store).service.create(ACTOR, { type: 'community' }))).toBe(
-      'not_permitted',
-    );
-
-    const { service } = build(store, { permissions: { 'permission.community.manage': true } });
-    expect((await service.create(ACTOR, { type: 'community' })).type).toBe('community');
   });
 
   it('asks the secondary capabilities about format and price', async () => {
@@ -1050,5 +1056,193 @@ describe('P49: online fields and series links (EVT-8)', () => {
 
     await service.delete(ORGANIZER, draft.id);
     expect(seriesStore.delete).toHaveBeenCalledWith(series, expect.anything());
+  });
+});
+
+/*
+ * P88c · `SOC-4` · official community events (ADR-114). The staff member who
+ * created the event is `ORGANIZER`; `MEMBER` is a colleague on the community
+ * team; `OUTSIDER` holds nothing.
+ */
+describe('official community events (P88c, SOC-4)', () => {
+  const STAFF: EventActor = { ...ACTOR, staff: true };
+  const COLLEAGUE: EventActor = {
+    userId: MEMBER,
+    entitlement: { userId: MEMBER, audience: 'consumer' },
+    staff: true,
+  };
+  const team = { staff: [ORGANIZER, MEMBER] };
+  const official = (overrides: Parameters<typeof eventRow>[0] = {}) =>
+    store.seed(eventRow({ type: 'community', ...overrides }));
+
+  describe('who may make one', () => {
+    it('makes one from the console for a Community Manager, and names them as its organizer', async () => {
+      const { service, audit } = build(store, team);
+      const created = await service.create(STAFF, { type: 'community', title: 'City clean-up' });
+
+      expect(created).toMatchObject({
+        type: 'community',
+        status: 'draft',
+        organizerUserId: ORGANIZER,
+        isPaid: false,
+        groupId: null,
+      });
+      expect(audit.record).toHaveBeenCalled();
+    });
+
+    it('refuses a non-Community-Manager, even through the console', async () => {
+      const { service } = build(store, team);
+      const outsider: EventActor = {
+        userId: OUTSIDER,
+        entitlement: { userId: OUTSIDER },
+        staff: true,
+      };
+      expect(await reasonOf(() => service.create(outsider, { type: 'community' }))).toBe(
+        'not_permitted',
+      );
+      expect(store.eventRows.size).toBe(0);
+    });
+
+    it('refuses an official event through any other door — a create, a copy — even for the team', async () => {
+      const { service } = build(store, team);
+      expect(await reasonOf(() => service.create(ACTOR, { type: 'community' }))).toBe(
+        'not_permitted',
+      );
+
+      official({ status: 'published', publishedAt: new Date() });
+      expect(await reasonOf(() => service.copy(ACTOR, EVENT, 'community'))).toBe('not_permitted');
+    });
+
+    it('refuses the console anything but an official event', async () => {
+      const { service } = build(store, team);
+      expect(await reasonOf(() => service.create(STAFF, { type: 'standard' }))).toBe('invalid');
+    });
+  });
+
+  describe('what one may be (rules 3 and 4)', () => {
+    it.each([
+      ['paid', { isPaid: true }],
+      ['in a group', { groupId: 'a1a1a1a1-0000-4000-8000-000000000001' }],
+      ['at a booked venue', { venueBusinessId: BUSINESS }],
+      ['made from a draft', { draftId: DRAFT }],
+    ])('refuses one that is %s', async (_label, field) => {
+      const { service } = build(store, team);
+      expect(await reasonOf(() => service.create(STAFF, { type: 'community', ...field }))).toBe(
+        'invalid',
+      );
+    });
+
+    it('refuses the same on an edit, through the ordinary route as well', async () => {
+      official();
+      const { service } = build(store, team);
+      expect(await reasonOf(() => service.update(ACTOR, EVENT, { isPaid: true }))).toBe('invalid');
+      expect(
+        await reasonOf(() => service.update(ACTOR, EVENT, { venueBusinessId: BUSINESS })),
+      ).toBe('invalid');
+    });
+  });
+
+  describe('the switch, never the plan (rule 2)', () => {
+    it('refuses a create while community_events is off, with the flag reason can() gives', async () => {
+      const { service } = build(store, { ...team, flagsOff: ['event.create.community'] });
+      const error = await service.create(STAFF, { type: 'community' }).catch((e: unknown) => e);
+      expect(error).toMatchObject({
+        reason: 'capability',
+        details: { featureKey: 'event.create.community', reason: 'flag' },
+      });
+    });
+
+    it('asks an online event’s switch and never the staff member’s plan', async () => {
+      const { service, capabilities, flags } = build(store, {
+        ...team,
+        flagsOff: ['event.online'],
+      });
+      const error = await service
+        .create(STAFF, { type: 'community', format: 'online' })
+        .catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ details: { featureKey: 'event.online', reason: 'flag' } });
+      expect(flags.allowsFeature).toHaveBeenCalledWith('event.online', { userId: ORGANIZER });
+      expect(capabilities.assertAttributes).not.toHaveBeenCalled();
+    });
+
+    it('asks the flags for the event’s own country', async () => {
+      const berlin = {
+        ancestors: vi.fn(async () => [{ id: 'de', kind: 'country', code: 'DE' }]),
+        get: vi.fn(async () => ({ currency: 'EUR' })),
+      };
+      const { service, flags } = build(store, { ...team, locations: berlin });
+      await service.create(STAFF, { type: 'community', locationId: 'berlin' });
+      expect(flags.allowsFeature).toHaveBeenCalledWith('event.create.community', {
+        userId: ORGANIZER,
+        country: 'DE',
+      });
+    });
+  });
+
+  describe('the team runs it (rule 1)', () => {
+    it('lets a colleague edit, cancel and archive what another Community Manager made', async () => {
+      official({ status: 'published', publishedAt: new Date() });
+      const { service } = build(store, team);
+
+      const edited = await service.update(COLLEAGUE, EVENT, { title: 'City clean-up, part 2' });
+      expect(edited.title).toBe('City clean-up, part 2');
+      const cancelled = await service.cancel(MEMBER, EVENT, 'Storm warning');
+      expect(cancelled.status).toBe('cancelled');
+      expect((await service.archive(MEMBER, EVENT)).status).toBe('archived');
+    });
+
+    it('answers a 404 to its creator once they have left the team, and to anybody else', async () => {
+      official();
+      const { service } = build(store, { staff: [MEMBER] });
+      expect(await reasonOf(() => service.update(ACTOR, EVENT, { title: 'Mine' }))).toBe(
+        'not_found',
+      );
+      expect(await reasonOf(() => service.cancel(OUTSIDER, EVENT, 'Because'))).toBe('not_found');
+      expect(await reasonOf(() => service.delete(OUTSIDER, EVENT))).toBe('not_found');
+    });
+
+    it('makes a Community Manager an editor, which is what the RSVP consoles and broadcasts ask', async () => {
+      const row = official();
+      const { rbac, groups } = build(store, team);
+      const access = new EventAccess(store as never, rbac as never, groups as never);
+      expect(await access.canEdit(MEMBER, row)).toBe(true);
+      expect(await access.canEdit(OUTSIDER, row)).toBe(false);
+      expect(rbac.can).toHaveBeenCalledWith(MEMBER, COMMUNITY_MANAGE_PERMISSION);
+    });
+  });
+
+  describe('publication', () => {
+    it('publishes from the console, spending nothing and announcing to nobody', async () => {
+      official();
+      const { service, events, notifications } = build(store, team);
+      const published = await service.publish(COLLEAGUE, EVENT, true);
+
+      expect(published.status).toBe('published');
+      expect(events.published).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT }));
+      expect(notifications.trigger).not.toHaveBeenCalled();
+    });
+
+    it('refuses the ordinary publish route, whose quota is a staff member’s own', async () => {
+      official();
+      const { service } = build(store, team);
+      expect(await reasonOf(() => service.publish(ACTOR, EVENT, false))).toBe('not_permitted');
+      expect(store.eventRows.get(EVENT)?.status).toBe('draft');
+    });
+
+    it('refuses to publish while the switch is off, and still lets the team cancel', async () => {
+      official();
+      const { service } = build(store, { ...team, flagsOff: ['event.create.community'] });
+      expect(await reasonOf(() => service.publish(STAFF, EVENT, false))).toBe('capability');
+
+      store.seed(eventRow({ type: 'community', status: 'published', publishedAt: new Date() }));
+      expect((await service.cancel(ORGANIZER, EVENT, 'Paused')).status).toBe('cancelled');
+    });
+
+    it('refuses the console publishing an ordinary event', async () => {
+      store.seed(eventRow());
+      const { service } = build(store, team);
+      expect(await reasonOf(() => service.publish(STAFF, EVENT, false))).toBe('invalid');
+    });
   });
 });

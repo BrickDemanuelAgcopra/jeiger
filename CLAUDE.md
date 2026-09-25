@@ -1494,6 +1494,22 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   mutation-checked. A surface with **no second reader** (§19's Business column "—") files with trust alone,
   under the `CASE_ENTITY_TYPES` name the feature map already gave it (`talk_post`), and a removal listener
   tries the id against each table it owns.
+- **Something the platform itself runs, through a staff console (`modules/event/official`, TASK-088c).**
+  When a kind of row belongs to **the platform rather than a person** (an official community event),
+  three consumer-shaped assumptions break at once, and each needs its own fix. **Editing belongs to a
+  permission, not to whoever created the row**: `EventAccess.canEdit` answers the kind with
+  `permission.community.manage` alone. Every surface asking "editor?" then follows for free: RSVP
+  consoles, the door, and P88a's broadcasts. That is why "platform broadcasts" needed no new
+  registry entry. **A staff act asks the switch, never the staff member's plan.** `@Requires`
+  resolves the caller's plan, and `events.per_month` spends their allowance, so the row is created
+  and published only by an `@AdminOnly()` + `@RequiresPermission` console that marks the actor
+  (`EventActor.staff`), every other door refuses the kind, and the capabilities are asked at
+  `can()`'s **flag step alone** (`FlagsService.allowsFeature`) for the **row's** country, refusing in
+  `RequiresGuard`'s shape. **Money that would route through a person is refused, not invented**:
+  a paid or venue-booked official event would pay or charge `organizer_user_id`, i.e. one
+  employee. Refuse the fields in the console's DTOs (`OmitType`, so the pipe 400s) **and** in the
+  service for every route, because the kind decides and not the door. And **live-walk the console**:
+  Nest answers a `@Post` transition 201, so a route documenting 200 needs `@HttpCode(OK)`.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

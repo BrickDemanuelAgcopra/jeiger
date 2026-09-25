@@ -15,6 +15,14 @@
  * editor; a host runs the day (`permission.event.host`), and P48 gives them the
  * attendee list.
  *
+ * **An official community event is the community team's** (P88c): anybody
+ * holding `permission.community.manage` may change it, and nobody else — not
+ * even the staff member who created it, once they no longer hold the
+ * permission. Everything that asks "editor?" follows from this one answer: the
+ * edit routes, the RSVP consoles and the door (`EVENT_RSVPS.roleOf`), and so
+ * the event's broadcasts — which is what §38's "platform broadcasts" are
+ * (`OfficialEventRules`, ADR-114).
+ *
  * ## Who may see an event
  *
  * | status | who |
@@ -44,6 +52,10 @@ import { GROUP_EVENTS, type GroupEventsPort } from '../../group/group-events.por
 import type { EventRow } from '../entities/event.entity.js';
 import { EventRejectedError } from '../event-errors.js';
 import { EventStore } from '../event.store.js';
+import {
+  COMMUNITY_MANAGE_PERMISSION,
+  OFFICIAL_EVENT_TYPE,
+} from '../official/official-event-rules.js';
 
 /** The permission that lets a group's organizers run its events. */
 export const EVENT_EDIT_PERMISSION = 'permission.event.edit';
@@ -65,6 +77,9 @@ export class EventAccess {
 
   /** May this account change this event? */
   async canEdit(userId: string, event: EventRow): Promise<boolean> {
+    if (event.type === OFFICIAL_EVENT_TYPE) {
+      return this.rbac.can(userId, COMMUNITY_MANAGE_PERMISSION);
+    }
     if (event.organizerUserId === userId) return true;
     if (event.groupId === null) return false;
     return this.rbac.can(userId, EVENT_EDIT_PERMISSION, event.groupId);

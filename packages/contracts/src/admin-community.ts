@@ -189,6 +189,39 @@ export const AdminEventRulesSchema = z
 export type AdminEventRules = z.infer<typeof AdminEventRulesSchema>;
 
 /**
+ * `GET /admin/community/events/rules` — what the staff console may make an
+ * official community event (P88c · `SOC-4`; ADR-114).
+ *
+ * An official event is asked of **switches, never of a staff member's plan**,
+ * so what the console can offer is three flag resolutions and three fixed
+ * refusals. Resolved at the **global** scope, like `AdminEventRulesSchema`'s
+ * flags: a per-country rollout is System ▸ Feature Flags' to show, and the
+ * create asks again for the event's own country.
+ *
+ * - `flagOn` — `community_events`: off stops new official events (create and
+ *   publish) and nothing already running.
+ * - `formats` — the formats whose switch is on (`in_person` always is).
+ * - `paid`, `venueBooking` — always `false`: nothing names who is paid for an
+ *   official event's tickets or charged a venue's deposit (PRD §12 q701).
+ * - `standalone` — always `true`: an official event is not a group's (q702).
+ * - `limits` — the editor's limits, from the same helper as the consumer form.
+ */
+export const AdminOfficialEventRulesSchema = z
+  .object({
+    featureKey: z.literal('event.create.community'),
+    flagKey: z.literal('community_events'),
+    flagOn: z.boolean(),
+    permission: z.literal('permission.community.manage'),
+    formats: z.array(EventFormatSchema),
+    paid: z.literal(false),
+    venueBooking: z.literal(false),
+    standalone: z.literal(true),
+    limits: EventFormRulesSchema,
+  })
+  .strict();
+export type AdminOfficialEventRules = z.infer<typeof AdminOfficialEventRulesSchema>;
+
+/**
  * Which events an admin list asks for.
  *
  * Every field is a column of `events`, which is what lets the six §40 screens

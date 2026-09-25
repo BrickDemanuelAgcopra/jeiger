@@ -18,7 +18,9 @@
  *
  * Who may broadcast is `EVENT_RSVPS.roleOf`: the organizer and anybody holding
  * `permission.event.edit` at its group (`editor`), and an Event Host
- * (`host` — §10's "on-the-day messages"). The export's columns are what the
+ * (`host` — §10's "on-the-day messages"). On an **official** event the editor
+ * is every holder of `permission.community.manage` (P88c), which is all §38's
+ * "platform broadcasts" are (PRD §12 q700). The export's columns are what the
  * organizer's attendee list already shows: status, guests, when they answered,
  * and whether they were checked in.
  */

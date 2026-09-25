@@ -10,7 +10,11 @@
  * gates on one key (ADR-051). An **official community event** also needs
  * `permission.community.manage`: §11 calls it official, and `rbac.ts` forbids
  * role-gating a key a non-business plan can carry, so the rule lives here as an
- * ordinary permission check rather than as a `gates` entry.
+ * ordinary permission check rather than as a `gates` entry. P88c moved that
+ * check, and the rest of what makes an event official, to
+ * `OfficialEventRules`: an official event is created and published only from
+ * the staff console (`actor.staff`), is free, standalone and venue-less, and
+ * asks its capabilities of the flags rather than of a staff member's plan.
  *
  * **2. A kind never changes.** It is what the event was created under, and an
  * edit that turned a `standard` event into a `fundraising` one would be a
@@ -59,6 +63,7 @@ import {
   type EventHostWrite,
   type EventStatus,
   type EventType,
+  type FlagContext,
 } from '@jeiger/contracts';
 
 import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
@@ -83,6 +88,7 @@ import { EventStore } from '../event.store.js';
 import { EventCapabilities } from '../gating/event-capabilities.service.js';
 import { EventOnlineRules } from '../online/event-online-rules.js';
 import { EventSeriesStore } from '../recurrence/event-series.store.js';
+import { OFFICIAL_EVENT_TYPE, OfficialEventRules } from '../official/official-event-rules.js';
 import { DateEventMatchRegistry } from '../participants/date-event-match.registry.js';
 import {
   PROFILE_NAMES,
@@ -164,6 +170,13 @@ export interface UpdateOptions {
 export interface EventActor {
   readonly userId: string;
   readonly entitlement: EntitlementContext;
+  /**
+   * P88c. Set only by the staff console (`/admin/community/events`), whose
+   * routes carry `@RequiresPermission('permission.community.manage')`. It is
+   * what lets a create or a publish be an official event's — and nothing else
+   * (`OfficialEventRules`, rule 2).
+   */
+  readonly staff?: true;
 }
 
 /**
@@ -180,9 +193,6 @@ const MS_PER_DAY = 86_400_000;
 
 /** How many recipients one announcement trigger carries. The engine enqueues per trigger. */
 const ANNOUNCE_BATCH = 500;
-
-/** The permission that makes a community event official (rule 1). */
-const COMMUNITY_PERMISSION = 'permission.community.manage';
 
 /** The group permission to publish an event in a group (`EVT-2`). */
 const GROUP_CREATE_PERMISSION = 'permission.event.create';
@@ -216,6 +226,7 @@ export class EventService {
     private readonly seriesStore: EventSeriesStore,
     private readonly matches: DateEventMatchRegistry,
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
+    private readonly official: OfficialEventRules,
   ) {}
 
   /*
@@ -223,6 +234,8 @@ export class EventService {
    */
 
   async create(actor: EventActor, input: CreateEventInput): Promise<EventRow> {
+    const official = await this.assertOfficialCreate(actor, input);
+
     const draft =
       input.draftId === undefined
         ? undefined
@@ -245,20 +258,19 @@ export class EventService {
       throw new EventRejectedError('invalid', `A ${input.type} event cannot belong to a group.`);
     }
 
-    if (input.type === 'community' && !(await this.rbac.can(actor.userId, COMMUNITY_PERMISSION))) {
-      throw new EventRejectedError(
-        'not_permitted',
-        'An official community event is created by the community team.',
-      );
-    }
-
     if (input.groupId !== undefined) await this.assertGroupPublishable(actor.userId, input.groupId);
 
     const format = input.format ?? 'in_person';
     const isPaid = input.isPaid ?? false;
-    await this.capabilities.assertAttributes(actor.entitlement, { format, isPaid });
-
     const context = await this.configContext(input.locationId ?? null);
+    if (official) {
+      const flagContext = officialFlagContext(actor.userId, context);
+      await this.official.assertOpen(flagContext);
+      await this.official.assertAttributes(flagContext, { format, isPaid });
+    } else {
+      await this.capabilities.assertAttributes(actor.entitlement, { format, isPaid });
+    }
+
     await this.assertText({ title: input.title, description: input.description }, context);
     const startsAt = parseStart(input.startsAt);
     await this.assertSchedule(startsAt, input.durationMin ?? null, input.timezone ?? null, context);
@@ -406,12 +418,21 @@ export class EventService {
 
     const format = patch.format ?? existing.format;
     const isPaid = patch.isPaid ?? existing.isPaid;
-    if (format !== existing.format || isPaid !== existing.isPaid) {
+    const locationId = patch.locationId === undefined ? existing.locationId : patch.locationId;
+    const context = await this.configContext(locationId);
+    if (existing.type === OFFICIAL_EVENT_TYPE) {
+      // Whichever door the edit came through: the kind decides, not the route.
+      this.official.assertShape({ venueBusinessId: patch.venueBusinessId, isPaid: patch.isPaid });
+      if (format !== existing.format) {
+        await this.official.assertAttributes(officialFlagContext(actor.userId, context), {
+          format,
+          isPaid,
+        });
+      }
+    } else if (format !== existing.format || isPaid !== existing.isPaid) {
       await this.capabilities.assertAttributes(actor.entitlement, { format, isPaid });
     }
 
-    const locationId = patch.locationId === undefined ? existing.locationId : patch.locationId;
-    const context = await this.configContext(locationId);
     await this.assertText(
       { title: patch.title, description: patch.description ?? undefined },
       context,
@@ -547,11 +568,15 @@ export class EventService {
    */
   async publish(actor: EventActor, eventId: string, announce: boolean): Promise<EventRow> {
     const existing = await this.access.loadEditable(actor.userId, eventId);
+    const official = existing.type === OFFICIAL_EVENT_TYPE;
+    if (official !== (actor.staff === true)) throw wrongDoor(official);
     assertTransition(existing.status, 'published');
     assertComplete(existing);
     this.onlineRules.assertPublishable(existing);
 
     const context = await this.configContext(existing.locationId);
+    // P88c: the switch stops new official events, and publishing is one.
+    if (official) await this.official.assertOpen(officialFlagContext(actor.userId, context));
     await this.assertSchedule(existing.startsAt, existing.durationMin, existing.timezone, context);
     await this.assertLeadTime(existing.startsAt, context);
     if (existing.groupId !== null)
@@ -1031,6 +1056,22 @@ export class EventService {
   }
 
   /** The event's country, so a rule can differ by region. Fails soft to the global scope. */
+  /**
+   * P88c. Whether this create is an official event's — refusing the wrong door
+   * either way: an official event from anywhere but the staff console (a
+   * consumer create, a copy, a template), or the console creating anything
+   * else. The console's route already asked the permission; this asks again,
+   * because the service is the last place an `actor.staff` can be checked.
+   */
+  private async assertOfficialCreate(actor: EventActor, input: CreateEventInput): Promise<boolean> {
+    const official = input.type === OFFICIAL_EVENT_TYPE;
+    if (official !== (actor.staff === true)) throw wrongDoor(official);
+    if (!official) return false;
+    await this.official.assertStaff(actor.userId);
+    this.official.assertShape(input);
+    return true;
+  }
+
   private async configContext(locationId: string | null): Promise<ConfigContext> {
     if (locationId === null) return {};
     try {
@@ -1201,4 +1242,23 @@ function projectForAudit(row: EventRow): Record<string, unknown> {
     seriesId: row.seriesId,
     cancelReason: row.cancelReason,
   };
+}
+
+/**
+ * P88c. What an official event's flags are asked for: the event's own country
+ * (its location's), never the staff member's — a Community Manager in one
+ * market may run an event in another.
+ */
+function officialFlagContext(userId: string, context: ConfigContext): FlagContext {
+  return context.region === undefined ? { userId } : { userId, country: context.region };
+}
+
+/** P88c. The refusal for an official event through a member's door, or the reverse. */
+function wrongDoor(official: boolean): EventRejectedError {
+  return official
+    ? new EventRejectedError(
+        'not_permitted',
+        'An official community event is created and published from the community console.',
+      )
+    : new EventRejectedError('invalid', 'The community console runs official events only.');
 }

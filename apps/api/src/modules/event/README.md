@@ -232,6 +232,22 @@ kind (`produces_type`, a column) and the group (chosen at the apply), and carrie
 - §40's console is `GET /admin/events/{templates,templates/:templateId}` on `AdminEventsController`,
   declared before `GET :eventId`. ADR-107; PRD §12 q664–q667.
 
+## Official community events (P88c · `SOC-4`)
+
+`/admin/community/events` (`admin-official-events.controller.ts`) is §19's "events CMS", and the
+rules it and `EventService` share are `official/official-event-rules.ts`:
+
+- **The community team runs it.** `EventAccess.canEdit` answers a `community` event with
+  `permission.community.manage` alone, so any Community Manager edits it, answers its waitlist,
+  runs its door and messages its attendees (P88a's `event` broadcast source asks `roleOf`), and the
+  creator loses it on leaving the team.
+- **Switches, never a staff member's plan.** Created and published only from the console
+  (`EventActor.staff`); every other door refuses the kind. It asks the `community_events` flag and
+  the format flags for the event's own country (`FlagsService.allowsFeature`), never `can()`'s plan
+  step, and its publish spends nobody's `events.per_month`.
+- **Free, venue-less, standalone** — whichever route an edit arrives through. ADR-114; PRD §12
+  q700–q703.
+
 ## Left to later prompts
 
 The UI for all of the above (P52, P55, P56), the Suggest a Date entry point (P72, P73) and the AI
