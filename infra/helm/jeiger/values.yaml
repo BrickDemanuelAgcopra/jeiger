@@ -608,6 +608,8 @@ deployables:
       - verification
       # P68 · `PAY-2`: the consumables wallet's expiry sweep.
       - wallet
+      # P91c · `INT-1`: outbound webhook attempts, their retries and the sweep.
+      - webhooks
     configKeys:
       - AI_DEFAULT_MODEL
       - AI_PROVIDER

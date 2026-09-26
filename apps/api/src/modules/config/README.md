@@ -107,3 +107,19 @@ is no update or delete path in this module, and adding one would fail at the dat
 - **`throttle.buckets` and `security.*` are catalogued but not yet read.** P04's throttler still uses
   `THROTTLE_BUCKETS` directly. ADR-014 §3 requires the consuming prompt to clamp the configured value
   against the code constant so a row can only tighten a control.
+
+## Integrations — the provider registry (P91c · `INT-1`, ADR-120)
+
+- **`integrations/`** holds the editable half of every catalogued provider (`INTEGRATION_PROVIDERS` in
+  contracts): `enabled`, a failover `priority`, a per-minute ceiling, AI failover models, and — only where
+  the secret source is `vault` — a credential sealed through identity's `CREDENTIAL_VAULT`. No row is
+  seeded; a missing row is enabled with no priority, which is how every subsystem behaved before.
+- **`IntegrationRegistry`** (`@Global()`, via `IntegrationRegistryModule`, imported by `ConfigModule` so every
+  root has it) answers `order(kind, primaries)`, `isEnabled`, `settingsOf`, `acquire` (fails **open**) and
+  `recordError` (a code, never a message; never throws). The email, geocoder, AI and CAPTCHA registries
+  inject it as `@Inject(IntegrationRegistry) … IntegrationGate`; tests use `test/support/integration-gate.ts`.
+- **Failover is opt-in**: the subsystem's own choice stays the primary; only providers given a priority are
+  appended. CAPTCHA never fails over; AI never fails `embed` over and needs a model per capability.
+- **`/admin/integrations/{providers,errors}`** (`IntegrationsAdminModule`, `api-core` only): reads
+  `permission.api.read`, writes `permission.api.manage`, audited without the credential. Never read
+  `integration_providers` or `integration_errors` from another module.

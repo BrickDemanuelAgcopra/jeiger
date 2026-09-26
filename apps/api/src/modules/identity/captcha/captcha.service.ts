@@ -25,11 +25,15 @@
  * log line is at `error` for exactly that reason.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
-import type { CaptchaAction, CaptchaProviderName } from '@jeiger/contracts';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { CaptchaAction, CaptchaProviderName, IntegrationProviderKey } from '@jeiger/contracts';
 
 import { EnvService } from '../../../env/env.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import {
+  IntegrationRegistry,
+  type IntegrationGate,
+} from '../../config/integrations/integration-registry.service.js';
 import { CaptchaRejectedError } from '../identity.types.js';
 import type { CaptchaProvider } from './captcha.types.js';
 import { SiteVerifyCaptchaProvider } from './siteverify.adapter.js';
@@ -44,6 +48,14 @@ export class CaptchaService {
   constructor(
     private readonly config: ConfigStore,
     private readonly env: EnvService,
+    /**
+     * P91c: the provider registry (ADR-120). CAPTCHA reads its switch, its
+     * per-minute ceiling and its error log — never a failover order, because a
+     * token is minted by one vendor's widget and no other vendor can verify it
+     * (PRD §12 q767). A disabled or rate-limited provider **fails closed**
+     * (`unavailable`), like an unreachable one.
+     */
+    @Inject(IntegrationRegistry) private readonly integrations: IntegrationGate,
   ) {}
 
   /**
@@ -60,8 +72,22 @@ export class CaptchaService {
     const provider = await this.activeProviderFor(action);
     if (provider === undefined) return;
 
+    const key = `captcha.${provider.name}` as IntegrationProviderKey;
+    if (!(await this.integrations.isEnabled(key))) {
+      this.logger.error(
+        `the ${provider.name} bot check is disabled in the integration registry, so the request is ` +
+          'refused. Set security.captcha_provider = "none" to turn the check off instead.',
+      );
+      throw new CaptchaRejectedError('unavailable');
+    }
+
     if (token === undefined || token.length === 0) {
       throw new CaptchaRejectedError('missing');
+    }
+
+    if (!(await this.integrations.acquire(key))) {
+      await this.integrations.recordError(key, 'verify', 'rate_limited');
+      throw new CaptchaRejectedError('unavailable');
     }
 
     let verdict;
@@ -72,6 +98,7 @@ export class CaptchaService {
         action,
       });
     } catch (error) {
+      await this.integrations.recordError(key, 'verify', error);
       this.logger.error(
         `the ${provider.name} bot check could not be reached, so the request is refused: ` +
           (error instanceof Error ? error.message : 'unknown error') +

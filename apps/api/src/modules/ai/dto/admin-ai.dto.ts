@@ -174,8 +174,9 @@ export class AiCapabilityStatusResponse {
     nullable: true,
     description:
       '`not_selected` (no `ai.providers` entry), `unsupported` (the vendor has no such API), ' +
-      '`no_adapter` (this build does not implement it) or `no_key` (the credential is not ' +
-      'deployed). Four different remedies, so four different answers.',
+      '`no_adapter` (this build does not implement it), `no_key` (the credential is not ' +
+      'deployed) or `disabled` (switched off in the integration registry, P91c). Five different ' +
+      'remedies, so five different answers.',
   })
   reason!: string | null;
 }

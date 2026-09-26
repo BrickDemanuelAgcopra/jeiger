@@ -26,6 +26,16 @@
  * deliberately — being remade by an outage, silently, at three in the morning.
  * An operator who wants a different vendor writes one config row.
  *
+ * **P91c amends this, without reversing it (ADR-120).** A failover exists only
+ * where an administrator wrote one down in advance: an `integration_providers`
+ * row with a **priority** and a **model for the capability** in its settings.
+ * Nothing ships with one, so the paragraph above is still what a fresh
+ * deployment does; what changed is that the residency decision can now be
+ * made ahead of the outage rather than during it. `embed` never fails over —
+ * a vector from another model is not comparable with the ones in the index —
+ * and a disabled primary (`integration_providers.enabled = false`) resolves
+ * `disabled`.
+ *
  * ## The model comes from `ai.models`, not from the adapter
  *
  * `ai.models` is keyed by *purpose* — P07 catalogued it as "Model id per AI
@@ -38,13 +48,20 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   AI_CAPABILITIES,
+  AI_FAILOVER_CAPABILITIES,
   PROVIDER_CAPABILITIES,
+  integrationProviderKeyOf,
   type AiCapability,
   type AiProviderName,
+  type IntegrationProviderKey,
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { ConfigValueUnavailableError } from '../../config/config-store.types.js';
+import {
+  IntegrationRegistry,
+  type IntegrationGate,
+} from '../../config/integrations/integration-registry.service.js';
 import { EnvService } from '../../../env/env.service.js';
 import { AI_PROVIDER_ADAPTERS, type AiProviderAdapter } from './ai-provider.port.js';
 
@@ -57,7 +74,9 @@ export type ProviderUnavailableReason =
   /** The selected vendor has no adapter in this build. */
   | 'no_adapter'
   /** The vendor's API key is not deployed. */
-  | 'no_key';
+  | 'no_key'
+  /** P91c: an administrator disabled the vendor in the integration registry. */
+  | 'disabled';
 
 export class AiProviderUnavailableError extends Error {
   constructor(
@@ -96,8 +115,66 @@ export class ProviderRegistry {
     @Inject(AI_PROVIDER_ADAPTERS) adapters: readonly AiProviderAdapter[],
     private readonly config: ConfigStore,
     private readonly env: EnvService,
+    @Inject(IntegrationRegistry) private readonly integrations: IntegrationGate,
   ) {
     this.byName = new Map(adapters.map((adapter) => [adapter.name, adapter]));
+  }
+
+  /** The integration registry's key for a vendor. */
+  static keyOf(provider: AiProviderName): IntegrationProviderKey {
+    return integrationProviderKeyOf('ai', provider) as IntegrationProviderKey;
+  }
+
+  /**
+   * The primary (when it can answer) followed by every failover an
+   * administrator configured for this capability, in priority order.
+   *
+   * Throws the primary's {@link AiProviderUnavailableError} when nothing can
+   * answer — so a deployment with no failover refuses exactly as before. A
+   * capability with no selected provider has no failover either: there is no
+   * decision for a failover to stand behind.
+   */
+  async resolveChain(
+    capability: AiCapability,
+    modelOverride?: string | null,
+  ): Promise<ResolvedProvider[]> {
+    let primary: ResolvedProvider | null = null;
+    let refusal: AiProviderUnavailableError | null = null;
+    try {
+      primary = await this.resolve(capability, modelOverride);
+    } catch (error) {
+      if (!(error instanceof AiProviderUnavailableError)) throw error;
+      if (error.reason === 'not_selected' || error.provider === null) throw error;
+      refusal = error;
+    }
+    const selected = primary?.provider ?? refusal?.provider ?? null;
+    const chain: ResolvedProvider[] = primary === null ? [] : [primary];
+    if (selected !== null && (AI_FAILOVER_CAPABILITIES as readonly string[]).includes(capability)) {
+      const keys = await this.integrations.order('ai', [ProviderRegistry.keyOf(selected)]);
+      for (const key of keys) {
+        const name = key.slice('ai.'.length) as AiProviderName;
+        if (name === selected) continue;
+        const adapter = this.byName.get(name);
+        if (
+          adapter === undefined ||
+          !PROVIDER_CAPABILITIES[name].includes(capability) ||
+          !adapter.supports(capability) ||
+          !adapter.isConfigured()
+        ) {
+          continue;
+        }
+        // oxlint-disable-next-line no-await-in-loop -- a handful of vendors, each cached.
+        const model = (await this.integrations.settingsOf(key)).models?.[capability];
+        if (model === undefined) continue;
+        chain.push({ adapter, provider: name, model });
+      }
+    }
+    if (chain.length === 0) {
+      throw (
+        refusal ?? new AiProviderUnavailableError(capability, 'not_selected', null, 'No provider.')
+      );
+    }
+    return chain;
   }
 
   /**
@@ -148,6 +225,15 @@ export class ProviderRegistry {
         'no_key',
         provider,
         `No API key is deployed for ${provider}.`,
+      );
+    }
+
+    if (!(await this.integrations.isEnabled(ProviderRegistry.keyOf(provider)))) {
+      throw new AiProviderUnavailableError(
+        capability,
+        'disabled',
+        provider,
+        `${provider} is disabled in the integration registry.`,
       );
     }
 

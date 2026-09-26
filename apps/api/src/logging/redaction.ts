@@ -42,6 +42,10 @@ const SENSITIVE_KEYS = [
   'clientSecret',
   'client_secret',
   'access_token',
+  // P91c · a provider's credential stored in the integration registry
+  // (`PUT /admin/integrations/providers/:key/credential`). A webhook's signing
+  // secret is `secret`, above.
+  'credential',
   // P46 · the invitation link is `/i/{eventId}?t={token}` (PDD §8.4). One
   // letter is broad as a key name, and that is the right trade: a stray `t`
   // redacted in a log costs nothing, a spent-able invitation token in Loki

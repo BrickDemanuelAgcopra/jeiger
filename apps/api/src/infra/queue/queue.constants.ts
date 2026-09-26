@@ -325,6 +325,14 @@ export const QUEUE_NAMES = [
    * integration's month never sits in front of anything a person waits on.
    */
   'public-api',
+  /**
+   * Outbound webhooks (`INT-1`), P91c: one delayed job per delivery attempt,
+   * scheduled from the delivery's own `next_attempt_at`, plus the sweep that
+   * re-enqueues an attempt whose job was lost. Drained by `api-worker` alone.
+   * Its own queue because each job is a request to a server a business chose,
+   * and a slow one must never sit in front of anything JEIGER itself sends.
+   */
+  'webhooks',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

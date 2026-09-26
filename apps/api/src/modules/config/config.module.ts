@@ -38,6 +38,7 @@ import { AdminAuditController } from './admin-audit.controller.js';
 import { AuditService } from './audit.service.js';
 import { ConfigStore } from './config-store.service.js';
 import { IsConfigKeyConstraint, IsConfigScopeConstraint } from './dto/config.dto.js';
+import { IntegrationRegistryModule } from './integrations/integration-registry.module.js';
 import { AdminEligibilityController } from './eligibility/admin-eligibility.controller.js';
 import { EligibilityHook } from './eligibility/eligibility.hook.js';
 import { EligibilityService } from './eligibility/eligibility.service.js';
@@ -72,6 +73,10 @@ import { RbacStagingSeedContributor } from './rbac/staging-seed.contributor.js';
     // became `forRoot({ processors })`, and importing a dynamic module's bare
     // class provides nothing.
     EligibilityRegistriesModule,
+    // P91c: the provider registry every composition root with `ConfigStore`
+    // needs too (the email registry in `notification-worker`, AI in the
+    // indexer). Global itself; imported here so no root can forget it.
+    IntegrationRegistryModule,
     TypeOrmModule.forFeature([
       ConfigSetting,
       AdminAudit,

@@ -68,6 +68,7 @@ import { AnalyticsJobsModule } from './modules/analytics/analytics-jobs.module.j
 import { CmsDataModule } from './modules/cms/cms-data.module.js';
 import { CmsJobsModule } from './modules/cms/cms-jobs.module.js';
 import { PublicApiJobsModule } from './modules/monetization/public-api/public-api-jobs.module.js';
+import { OutboundWebhooksJobsModule } from './modules/notification/webhooks/outbound-webhooks-jobs.module.js';
 import { ContentJobsModule } from './modules/content/content-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -234,6 +235,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `api-core`'s.
      */
     PublicApiJobsModule,
+    /*
+     * P91c · `INT-1`. Outbound webhooks: the bus listener that creates a
+     * delivery per endpoint, the `webhooks` queue's attempts and sweep, and —
+     * through `OutboundWebhooksDataModule` — the erasure contributor for
+     * `webhook_endpoints`. The routes are `api-core`'s.
+     */
+    OutboundWebhooksJobsModule,
     SearchModule.forRoot({ indexer: false }),
     /*
      * P23, and here for the one reason this list exists: `event_drafts.

@@ -100,7 +100,15 @@ export type PiiField =
    * access token can never be replayed as a refresh token by moving bytes.
    */
   | 'event_integration_connections.access_token'
-  | 'event_integration_connections.refresh_token';
+  | 'event_integration_connections.refresh_token'
+  /**
+   * P91c, `INT-1`. A catalogued provider's credential where its secret source is
+   * `vault`, and an outbound webhook's signing secret — both through
+   * `CREDENTIAL_VAULT`, both needed again in clear (to call the vendor, to sign
+   * a delivery), so encrypted rather than hashed.
+   */
+  | 'integration_providers.credential'
+  | 'webhook_endpoints.secret';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

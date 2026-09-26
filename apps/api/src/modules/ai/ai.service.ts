@@ -77,6 +77,10 @@ import {
 import { isFeatureKey } from '@jeiger/contracts';
 
 import { ConfigStore } from '../config/config-store.service.js';
+import {
+  IntegrationRegistry,
+  type IntegrationGate,
+} from '../config/integrations/integration-registry.service.js';
 import { ConfigValueUnavailableError } from '../config/config-store.types.js';
 import { EntitlementResolver } from '../entitlement/can/entitlement-resolver.service.js';
 import {
@@ -113,6 +117,8 @@ export class AiService implements AiEnginePort {
     private readonly usage: UsageService,
     private readonly config: ConfigStore,
     @Inject(EntitlementResolver) private readonly entitlements: EntitlementResolver,
+    /** P91c: each vendor's per-minute ceiling and the integration error log (ADR-120). */
+    @Inject(IntegrationRegistry) private readonly integrations: IntegrationGate,
   ) {}
 
   /** Gate 1, on its own — the one question a caller can ask cheaply. */
@@ -289,94 +295,123 @@ export class AiService implements AiEnginePort {
       throw error;
     }
 
-    const resolved = await this.resolveProvider(promptKey, row.capability, row.model, context);
-    const adapter = resolved.adapter;
-    if (adapter.chat === undefined) {
+    /*
+     * P91c: the primary, then any failover an administrator configured (none by
+     * default — `ProviderRegistry.resolveChain`). One budget for the whole
+     * chain: a failover never makes a caller wait longer than it asked to.
+     */
+    const chain = await this.resolveChainFor(promptKey, row.capability, row.model, context);
+    if (chain.every((candidate) => candidate.adapter.chat === undefined)) {
       await this.refuse(promptKey, 'no_provider', context);
-      throw new AiRefusedError('no_provider', `The ${resolved.provider} adapter cannot chat.`);
+      throw new AiRefusedError(
+        'no_provider',
+        `The ${chain[0]?.provider ?? 'selected'} adapter cannot chat.`,
+      );
     }
+    const deadline = Date.now() + timeoutMs;
 
-    const startedAt = Date.now();
-    try {
-      const answer = await adapter.chat({
-        model: resolved.model,
-        messages: [{ role: 'user', content: guarded.text }],
-        // Every adapter folds these into the last user turn, in order. They are
-        // **not** scrubbed — `scrubPii` reads text, and a face is not something
-        // a regex removes — so what a model may be shown is settled entirely by
-        // the caller. `ai.port.ts` says so where a caller will read it.
-        ...(images.length === 0 ? {} : { images }),
-        ...(system === undefined ? {} : { system }),
-        maxOutputTokens: this.guardrails.outputCeiling(guardrails, maxOutput),
-        ...(row.params.temperature == null ? {} : { temperature: row.params.temperature }),
-        ...(row.params.topP == null ? {} : { topP: row.params.topP }),
-        ...(row.params.stopSequences === undefined
-          ? {}
-          : { stopSequences: row.params.stopSequences }),
-        timeoutMs,
-      });
-
-      this.guardrails.checkOutput(answer.text, guardrails);
-
-      const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
-      const latencyMs = Date.now() - startedAt;
-
-      await this.usage.recordCall({
-        promptKey: row.key,
-        promptVersion: row.version,
-        capability: row.capability,
-        provider: resolved.provider,
-        model: answer.model,
-        userId: context.userId ?? null,
-        region: context.country ?? null,
-        usage: answer.usage,
-        costMicros,
-        currency,
-        latencyMs,
-        redactions: guarded.redactions,
-      });
-
-      return {
-        text: answer.text,
-        promptKey: row.key,
-        promptVersion: row.version,
-        model: answer.model,
-        provider: resolved.provider,
-        usage: answer.usage,
-        costMicros,
-        currency,
-        latencyMs,
-        redactions: guarded.redactions,
-      };
-    } catch (error) {
-      // A guardrail on the *output* is not a provider failure, but the tokens
-      // were still spent — so it is recorded as a call with an error, not as a
-      // refusal.
-      const code = errorCodeOf(error);
-      await this.usage.recordCall({
-        promptKey: row.key,
-        promptVersion: row.version,
-        capability: row.capability,
-        provider: resolved.provider,
-        model: resolved.model,
-        userId: context.userId ?? null,
-        region: context.country ?? null,
-        // Unknown: the provider failed before it reported any. Zero rather than
-        // a guess, because a guessed token count on a cost report is a number
-        // nothing produced.
-        usage: { inputTokens: 0, outputTokens: 0 },
-        costMicros: 0,
-        currency: UNPRICED_CURRENCY,
-        latencyMs: Date.now() - startedAt,
-        redactions: guarded.redactions,
-        error: code,
-      });
-
-      if (error instanceof GuardrailViolationError) {
-        throw new AiRefusedError('guardrail', error.message);
+    for (const resolved of chain) {
+      const chat = resolved.adapter.chat?.bind(resolved.adapter);
+      if (chat === undefined) continue;
+      const key = ProviderRegistry.keyOf(resolved.provider);
+      // oxlint-disable-next-line no-await-in-loop -- failover is sequential by definition.
+      if (!(await this.integrations.acquire(key))) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.integrations.recordError(key, row.capability, 'rate_limited');
+        continue;
       }
-      throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+
+      const startedAt = Date.now();
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const answer = await chat({
+          model: resolved.model,
+          messages: [{ role: 'user', content: guarded.text }],
+          // Every adapter folds these into the last user turn, in order. They are
+          // **not** scrubbed — `scrubPii` reads text, and a face is not something
+          // a regex removes — so what a model may be shown is settled entirely by
+          // the caller. `ai.port.ts` says so where a caller will read it.
+          ...(images.length === 0 ? {} : { images }),
+          ...(system === undefined ? {} : { system }),
+          maxOutputTokens: this.guardrails.outputCeiling(guardrails, maxOutput),
+          ...(row.params.temperature == null ? {} : { temperature: row.params.temperature }),
+          ...(row.params.topP == null ? {} : { topP: row.params.topP }),
+          ...(row.params.stopSequences === undefined
+            ? {}
+            : { stopSequences: row.params.stopSequences }),
+          timeoutMs: remaining,
+        });
+
+        this.guardrails.checkOutput(answer.text, guardrails);
+
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
+        const latencyMs = Date.now() - startedAt;
+
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.usage.recordCall({
+          promptKey: row.key,
+          promptVersion: row.version,
+          capability: row.capability,
+          provider: resolved.provider,
+          model: answer.model,
+          userId: context.userId ?? null,
+          region: context.country ?? null,
+          usage: answer.usage,
+          costMicros,
+          currency,
+          latencyMs,
+          redactions: guarded.redactions,
+        });
+
+        return {
+          text: answer.text,
+          promptKey: row.key,
+          promptVersion: row.version,
+          model: answer.model,
+          provider: resolved.provider,
+          usage: answer.usage,
+          costMicros,
+          currency,
+          latencyMs,
+          redactions: guarded.redactions,
+        };
+      } catch (error) {
+        // A guardrail on the *output* is not a provider failure, but the tokens
+        // were still spent — so it is recorded as a call with an error, not as a
+        // refusal.
+        const code = errorCodeOf(error);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.usage.recordCall({
+          promptKey: row.key,
+          promptVersion: row.version,
+          capability: row.capability,
+          provider: resolved.provider,
+          model: resolved.model,
+          userId: context.userId ?? null,
+          region: context.country ?? null,
+          // Unknown: the provider failed before it reported any. Zero rather than
+          // a guess, because a guessed token count on a cost report is a number
+          // nothing produced.
+          usage: { inputTokens: 0, outputTokens: 0 },
+          costMicros: 0,
+          currency: UNPRICED_CURRENCY,
+          latencyMs: Date.now() - startedAt,
+          redactions: guarded.redactions,
+          error: code,
+        });
+
+        // A guardrail is the answer's fault, not the vendor's: no failover.
+        if (error instanceof GuardrailViolationError) {
+          throw new AiRefusedError('guardrail', error.message);
+        }
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.integrations.recordError(key, row.capability, code);
+      }
     }
+    throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
   }
 
   async embed(
@@ -391,6 +426,14 @@ export class AiService implements AiEnginePort {
     const resolved = await this.resolveProvider('embed', 'embed', null, context);
     if (resolved.adapter.embed === undefined) {
       throw new AiRefusedError('no_provider', `The ${resolved.provider} adapter cannot embed.`);
+    }
+
+    // P91c: the registry's ceiling and error log, and **no** failover — a
+    // vector from another model is not comparable with the index.
+    const key = ProviderRegistry.keyOf(resolved.provider);
+    if (!(await this.integrations.acquire(key))) {
+      await this.integrations.recordError(key, 'embed', 'rate_limited');
+      throw new AiRefusedError('provider_error', 'The AI provider is at its rate limit.');
     }
 
     const timeoutMs = await this.config.get('ai.timeout_ms');
@@ -448,6 +491,7 @@ export class AiService implements AiEnginePort {
         redactions: {},
         error: errorCodeOf(error),
       });
+      await this.integrations.recordError(key, 'embed', errorCodeOf(error));
       throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
     }
   }
@@ -481,72 +525,94 @@ export class AiService implements AiEnginePort {
     await this.assertEnabled('transcribe', context);
     await this.assertGateKey('transcribe', featureKey, context);
 
-    const resolved = await this.resolveProvider('transcribe', 'transcribe', null, context);
-    if (resolved.adapter.transcribe === undefined) {
+    const chain = await this.resolveChainFor('transcribe', 'transcribe', null, context);
+    if (chain.every((candidate) => candidate.adapter.transcribe === undefined)) {
       throw new AiRefusedError(
         'no_provider',
-        `The ${resolved.provider} adapter cannot transcribe.`,
+        `The ${chain[0]?.provider ?? 'selected'} adapter cannot transcribe.`,
       );
     }
 
     const ceiling = await this.config.get('ai.timeout_ms');
     // The caller may lower the bound and never raise it — the rule
     // `min(ai_prompts.token_limit, ai.max_input_tokens)` states for input size.
-    const timeoutMs = Math.min(options.timeoutMs ?? ceiling, ceiling);
-    const startedAt = Date.now();
+    // P91c: one budget for the whole failover chain.
+    const deadline = Date.now() + Math.min(options.timeoutMs ?? ceiling, ceiling);
 
-    try {
-      const answer = await resolved.adapter.transcribe({
-        model: resolved.model,
-        audio,
-        mimeType,
-        ...(options.language === undefined ? {} : { language: options.language }),
-        timeoutMs,
-      });
+    for (const resolved of chain) {
+      const transcribeWith = resolved.adapter.transcribe?.bind(resolved.adapter);
+      if (transcribeWith === undefined) continue;
+      const key = ProviderRegistry.keyOf(resolved.provider);
+      // oxlint-disable-next-line no-await-in-loop -- failover is sequential by definition.
+      if (!(await this.integrations.acquire(key))) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.integrations.recordError(key, 'transcribe', 'rate_limited');
+        continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const startedAt = Date.now();
 
-      const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const answer = await transcribeWith({
+          model: resolved.model,
+          audio,
+          mimeType,
+          ...(options.language === undefined ? {} : { language: options.language }),
+          timeoutMs: remaining,
+        });
 
-      await this.usage.recordCall({
-        promptKey: 'transcribe',
-        promptVersion: null,
-        capability: 'transcribe',
-        provider: resolved.provider,
-        model: answer.model,
-        userId: context.userId ?? null,
-        region: context.country ?? null,
-        usage: answer.usage,
-        costMicros,
-        currency,
-        latencyMs: Date.now() - startedAt,
-        redactions: {},
-      });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
 
-      return {
-        text: answer.text,
-        model: answer.model,
-        provider: resolved.provider,
-        usage: answer.usage,
-        costMicros,
-        currency,
-      };
-    } catch (error) {
-      await this.usage.recordCall({
-        promptKey: 'transcribe',
-        promptVersion: null,
-        capability: 'transcribe',
-        provider: resolved.provider,
-        model: resolved.model,
-        userId: context.userId ?? null,
-        region: context.country ?? null,
-        usage: { inputTokens: 0, outputTokens: 0 },
-        costMicros: 0,
-        currency: UNPRICED_CURRENCY,
-        latencyMs: Date.now() - startedAt,
-        redactions: {},
-        error: errorCodeOf(error),
-      });
-      throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.usage.recordCall({
+          promptKey: 'transcribe',
+          promptVersion: null,
+          capability: 'transcribe',
+          provider: resolved.provider,
+          model: answer.model,
+          userId: context.userId ?? null,
+          region: context.country ?? null,
+          usage: answer.usage,
+          costMicros,
+          currency,
+          latencyMs: Date.now() - startedAt,
+          redactions: {},
+        });
+
+        return {
+          text: answer.text,
+          model: answer.model,
+          provider: resolved.provider,
+          usage: answer.usage,
+          costMicros,
+          currency,
+        };
+      } catch (error) {
+        const code = errorCodeOf(error);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.usage.recordCall({
+          promptKey: 'transcribe',
+          promptVersion: null,
+          capability: 'transcribe',
+          provider: resolved.provider,
+          model: resolved.model,
+          userId: context.userId ?? null,
+          region: context.country ?? null,
+          usage: { inputTokens: 0, outputTokens: 0 },
+          costMicros: 0,
+          currency: UNPRICED_CURRENCY,
+          latencyMs: Date.now() - startedAt,
+          redactions: {},
+          error: code,
+        });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.integrations.recordError(key, 'transcribe', code);
+      }
     }
+    throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
   }
 
   /* ---------------------------------------------------------------- gates */
@@ -667,6 +733,27 @@ export class AiService implements AiEnginePort {
   ) {
     try {
       return await this.providers.resolve(capability, modelOverride);
+    } catch (error) {
+      if (
+        error instanceof AiProviderUnavailableError ||
+        error instanceof AiProviderNotConfiguredError
+      ) {
+        await this.refuse(promptKey, 'no_provider', context);
+        throw new AiRefusedError('no_provider', error.message);
+      }
+      throw error;
+    }
+  }
+
+  /** `resolveProvider` for a failover chain (P91c): the same refusal when nothing can answer. */
+  private async resolveChainFor(
+    promptKey: string,
+    capability: AiCapability,
+    modelOverride: string | null,
+    context: AiCallContext,
+  ) {
+    try {
+      return await this.providers.resolveChain(capability, modelOverride);
     } catch (error) {
       if (
         error instanceof AiProviderUnavailableError ||

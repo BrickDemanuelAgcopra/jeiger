@@ -19,7 +19,12 @@
 
 /** The columns this vault may seal. One per `PiiField` entry it is allowed to use. */
 export type CredentialField =
-  'event_integration_connections.access_token' | 'event_integration_connections.refresh_token';
+  | 'event_integration_connections.access_token'
+  | 'event_integration_connections.refresh_token'
+  /** P91c: a provider's secret where no environment variable exists for it (ADR-120). */
+  | 'integration_providers.credential'
+  /** P91c: an outbound webhook's signing secret — sealed, not hashed, because every delivery signs with it. */
+  | 'webhook_endpoints.secret';
 
 export interface CredentialVault {
   /** `version || iv || tag || ciphertext`, for a `bytea` column. */

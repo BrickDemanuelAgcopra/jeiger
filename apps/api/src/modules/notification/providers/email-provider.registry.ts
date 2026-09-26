@@ -29,11 +29,24 @@
  * read — one Redis `MGET` that is already cached there — and caching it a second
  * time here would mean an operator changing the order during an incident waits
  * for a TTL nobody can see.
+ *
+ * **P91c: the provider registry (ADR-120).** The config order is still the
+ * primary list; `IntegrationRegistry.order('email', …)` drops a provider an
+ * administrator **disabled** and appends the enabled ones given a failover
+ * **priority** (none by default, so nothing changes until somebody writes
+ * one). Each adapter is asked `acquire()` — its per-minute ceiling — before
+ * it is tried, and a refusal is a skip like a throw; every failure is written
+ * to the integration error log as a code.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { integrationProviderKeyOf, type IntegrationProviderKey } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import {
+  IntegrationRegistry,
+  type IntegrationGate,
+} from '../../config/integrations/integration-registry.service.js';
 import { EnvService } from '../../../env/env.service.js';
 import { NotificationMetrics } from '../notification-metrics.js';
 import {
@@ -59,6 +72,7 @@ export class EmailProviderRegistry {
     private readonly config: ConfigStore,
     private readonly metrics: NotificationMetrics,
     providers: readonly EmailProvider[],
+    @Inject(IntegrationRegistry) private readonly integrations: IntegrationGate,
   ) {
     this.byName = new Map(providers.map((provider) => [provider.name, provider]));
   }
@@ -77,17 +91,27 @@ export class EmailProviderRegistry {
       brandId === undefined ? {} : { brandId },
     );
 
-    const chain = order
-      .map((name) => this.byName.get(name))
+    const keys = await this.integrations.order(
+      'email',
+      order.flatMap((name) => keyOf(name) ?? []),
+    );
+    const chain = keys
+      .map((key) => this.byName.get(key.slice('email.'.length)))
       .filter((provider): provider is EmailProvider => provider !== undefined)
       .filter((provider) => provider.isConfigured());
 
     if (chain.length > 0) return chain;
 
     // Nothing in the configured order has credentials. Fall back to the
-    // provider this deployment declares — locally, `smtp` → Mailpit.
+    // provider this deployment declares — locally, `smtp` → Mailpit — unless
+    // an administrator disabled it.
     const declared = this.byName.get(this.env.get('EMAIL_PROVIDER'));
-    return declared !== undefined && declared.isConfigured() ? [declared] : [];
+    const declaredKey = declared === undefined ? undefined : keyOf(declared.name);
+    return declared !== undefined &&
+      declared.isConfigured() &&
+      (declaredKey === undefined || (await this.integrations.isEnabled(declaredKey)))
+      ? [declared]
+      : [];
   }
 
   /**
@@ -104,6 +128,15 @@ export class EmailProviderRegistry {
     const failures: { provider: string; error: string }[] = [];
 
     for (const provider of chain) {
+      const key = keyOf(provider.name);
+      if (key !== undefined && !(await this.integrations.acquire(key))) {
+        // Over its per-minute ceiling: a skip, like a failure, so the next
+        // provider takes the message.
+        this.logger.warn(`email provider ${provider.name} is at its rate limit, trying the next`);
+        await this.integrations.recordError(key, 'send', 'rate_limited');
+        failures.push({ provider: provider.name, error: 'rate_limited' });
+        continue;
+      }
       const startedAt = Date.now();
       try {
         const result = await provider.send(message);
@@ -136,10 +169,15 @@ export class EmailProviderRegistry {
           template: 'provider_attempt',
         });
         this.logger.warn(`email provider ${provider.name} failed, trying the next: ${reason}`);
+        if (key !== undefined) await this.integrations.recordError(key, 'send', error);
         failures.push({ provider: provider.name, error: reason });
       }
     }
 
     throw new AllProvidersFailedError('email', failures);
   }
+}
+
+function keyOf(name: string): IntegrationProviderKey | undefined {
+  return integrationProviderKeyOf('email', name);
 }

@@ -264,15 +264,16 @@ export const CAPABILITY_BLURB: Readonly<Record<string, string>> = {
 /**
  * Why a capability is unavailable, in words an operator can act on.
  *
- * Four reasons because there are four different remedies — the API's own
- * argument for answering them separately rather than as one `available:
- * false`.
+ * One reason per remedy — the API's own argument for answering them
+ * separately rather than as one `available: false`. P91c added the fifth: a
+ * vendor an administrator disabled in the integration registry.
  */
 export const CAPABILITY_REASON: Readonly<Record<string, string>> = {
   not_selected: 'No provider is chosen for it in `ai.providers`.',
   unsupported: 'The chosen vendor has no such API.',
   no_adapter: 'This build does not implement it for that vendor.',
   no_key: 'The credential is not deployed. It is an environment value, never a config row.',
+  disabled: 'The vendor is switched off in Integrations (the provider registry).',
 };
 
 /** Config keys typed against the catalogue, for the two exported lists above. */

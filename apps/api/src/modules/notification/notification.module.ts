@@ -49,6 +49,7 @@ import { EnvService } from '../../env/env.service.js';
 import { REDIS_TOKENS } from '../../infra/redis/redis.constants.js';
 import type { RedisCounter } from '../../infra/redis/redis.types.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { IntegrationRegistry } from '../config/integrations/integration-registry.service.js';
 import { AdminNotificationTemplatesController } from './admin-notification-templates.controller.js';
 import { BroadcastAudienceRegistry } from './broadcasts/broadcast-audience.registry.js';
 import {
@@ -205,6 +206,7 @@ export class NotificationModule {
             SmtpEmailAdapter,
             SendGridEmailAdapter,
             BrevoEmailAdapter,
+            IntegrationRegistry,
           ],
           useFactory: (
             env: EnvService,
@@ -213,7 +215,9 @@ export class NotificationModule {
             smtp: SmtpEmailAdapter,
             sendgrid: SendGridEmailAdapter,
             brevo: BrevoEmailAdapter,
-          ) => new EmailProviderRegistry(env, config, metrics, [smtp, sendgrid, brevo]),
+            integrations: IntegrationRegistry,
+          ) =>
+            new EmailProviderRegistry(env, config, metrics, [smtp, sendgrid, brevo], integrations),
         },
         SmsProviderRegistry,
         VoiceOtpService,

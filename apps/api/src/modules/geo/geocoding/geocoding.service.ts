@@ -20,6 +20,10 @@
  * bill for each. The key is rounded to `REVERSE_GEOCODE_KEY_PRECISION`
  * (~11m); the coordinate sent to the provider is the caller's own.
  *
+ * **P91c: failover (ADR-120).** The selected provider is tried first; a
+ * provider an administrator gave a failover priority in
+ * `integration_providers` answers when it throws. None has one by default.
+ *
  * **`none` is refused, not answered empty.** When no provider is selected —
  * the shipped default — this raises rather than returning `[]`, because those
  * two are different things and a client that cannot tell them apart will render
@@ -35,6 +39,7 @@ import type {
   GeocodeResponse,
   GeocodeResult,
   GeocoderProvider,
+  IntegrationProviderKey,
 } from '@jeiger/contracts';
 import { GeocodeResultSchema } from '@jeiger/contracts';
 
@@ -42,6 +47,10 @@ import { EnvService } from '../../../env/env.service.js';
 import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
 import type { RedisKeyValue } from '../../../infra/redis/redis.types.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import {
+  IntegrationRegistry,
+  type IntegrationGate,
+} from '../../config/integrations/integration-registry.service.js';
 import {
   GEOCODE_CACHE_PREFIX,
   GEO_FETCH,
@@ -88,74 +97,128 @@ export class GeocodingService {
      * and `Function` is not a provider.
      */
     @Inject(GEO_FETCH) private readonly fetchImpl: GeoFetch,
+    /** P91c: the provider registry — failover order, per-minute ceiling, error log. */
+    @Inject(IntegrationRegistry) private readonly integrations: IntegrationGate,
   ) {}
 
   /** Free-text address → candidate places, best first. */
   async geocode(query: string, limit = DEFAULT_GEOCODE_LIMIT): Promise<GeocodeResponse> {
-    const provider = await this.activeProvider();
+    const chain = await this.chain();
     const capped = Math.min(Math.max(limit, 1), MAX_GEOCODE_LIMIT);
     // Normalised so "  Berlin " and "berlin" are one cache entry rather than
     // three; the provider is sent the normalised form too, because whitespace
     // and case change no vendor's answer.
     const normalised = query.trim().replaceAll(/\s+/gu, ' ').toLowerCase();
-    const key = `${GEOCODE_CACHE_PREFIX}:${provider.name}:${digest(`${normalised}|${String(capped)}`)}`;
-
-    return this.throughCache(provider.name, key, async () => provider.geocode(normalised, capped));
+    return this.firstAnswer(chain, 'geocode', (provider) => ({
+      key: `${GEOCODE_CACHE_PREFIX}:${provider.name}:${digest(`${normalised}|${String(capped)}`)}`,
+      fetch: async () => provider.geocode(normalised, capped),
+    }));
   }
 
   /** A point → the place at it. */
   async reverse(point: Coordinates): Promise<GeocodeResponse> {
-    const provider = await this.activeProvider();
-    const key =
-      `${REVERSE_GEOCODE_CACHE_PREFIX}:${provider.name}:` +
-      `${point.latitude.toFixed(REVERSE_GEOCODE_KEY_PRECISION)},` +
-      `${point.longitude.toFixed(REVERSE_GEOCODE_KEY_PRECISION)}`;
-
-    return this.throughCache(provider.name, key, async () => provider.reverse(point));
+    const chain = await this.chain();
+    return this.firstAnswer(chain, 'reverse', (provider) => ({
+      key:
+        `${REVERSE_GEOCODE_CACHE_PREFIX}:${provider.name}:` +
+        `${point.latitude.toFixed(REVERSE_GEOCODE_KEY_PRECISION)},` +
+        `${point.longitude.toFixed(REVERSE_GEOCODE_KEY_PRECISION)}`,
+      fetch: async () => provider.reverse(point),
+    }));
   }
 
   /* ---------------------------------------------------------------- private */
 
-  private async throughCache(
-    provider: GeocodeResponse['provider'],
-    key: string,
-    fetchResults: () => Promise<GeocodeResult[]>,
+  /**
+   * P91c: try the chain in order. Each provider's own cache first (its key
+   * carries its name), then its per-minute ceiling, then the vendor; a throw
+   * is logged to the integration error log and the next provider answers. With
+   * one provider — the shipped state — a throw propagates exactly as before.
+   */
+  private async firstAnswer(
+    chain: readonly GeocodingProvider[],
+    operation: 'geocode' | 'reverse',
+    request: (provider: GeocodingProvider) => {
+      readonly key: string;
+      readonly fetch: () => Promise<GeocodeResult[]>;
+    },
   ): Promise<GeocodeResponse> {
-    const cached = await this.readCache(key);
-    if (cached !== undefined) return { provider, cached: true, results: cached };
+    let lastError: unknown;
+    for (const provider of chain) {
+      const { key, fetch } = request(provider);
+      // oxlint-disable-next-line no-await-in-loop -- failover is sequential by definition.
+      const cached = await this.readCache(key);
+      if (cached !== undefined) return { provider: provider.name, cached: true, results: cached };
 
-    const results = await fetchResults();
-    await this.writeCache(key, results);
-    return { provider, cached: false, results };
+      const integrationKey = `geocoder.${provider.name}` as IntegrationProviderKey;
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      if (!(await this.integrations.acquire(integrationKey))) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.integrations.recordError(integrationKey, operation, 'rate_limited');
+        lastError = new GeocodingUnavailableError(provider.name);
+        continue;
+      }
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const results = await fetch();
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.writeCache(key, results);
+        return { provider: provider.name, cached: false, results };
+      } catch (error) {
+        lastError = error;
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await this.integrations.recordError(integrationKey, operation, error);
+        if (chain.length > 1) {
+          this.logger.warn(
+            `geocoder ${provider.name} failed, trying the next: ` +
+              (error instanceof Error ? error.message : 'unknown error'),
+          );
+        }
+      }
+    }
+    throw lastError instanceof Error ? lastError : new GeocodingUnavailableError('none');
   }
 
   /**
-   * Which adapter answers, or a throw.
+   * The adapters to try, in order, or a throw.
    *
-   * A selected provider whose credential is missing raises rather than falling
-   * back to another — the failure is a deployment mistake, and silently
-   * geocoding through a vendor nobody chose (and nobody is paying) would hide
-   * it. The log line is at `error` for the same reason `CaptchaService`'s is.
+   * `none` is the off switch and nothing fails over from it. Otherwise the
+   * selected provider comes first — unless an administrator disabled it — then
+   * whatever `integration_providers` gives a failover priority (P91c; none by
+   * default), each kept only if its credential is deployed. A selected
+   * provider whose credential is missing is still an `error` log line, for
+   * `CaptchaService`'s reason: a deployment mistake should be loud, whether or
+   * not a secondary happens to rescue it.
    */
-  private async activeProvider(): Promise<GeocodingProvider> {
+  private async chain(): Promise<GeocodingProvider[]> {
     const name = await this.config.get('geo.geocoder_provider');
     if (name === 'none') throw new GeocodingUnavailableError('none');
 
+    const keys = await this.integrations.order('geocoder', [
+      `geocoder.${name}` as IntegrationProviderKey,
+    ]);
+    const chain: GeocodingProvider[] = [];
+    for (const key of keys) {
+      const vendor = key.slice('geocoder.'.length) as Exclude<GeocoderProvider, 'none'>;
+      // oxlint-disable-next-line no-await-in-loop -- built once per vendor, then cached.
+      const provider = await this.providerFor(vendor);
+      if (provider.isConfigured()) {
+        chain.push(provider);
+      } else if (vendor === name) {
+        this.logger.error(
+          `geo.geocoder_provider is "${name}" but its credential is not deployed; ` +
+            'geocoding is unavailable until it is, or until the key is set back to "none".',
+        );
+      }
+    }
+    if (chain.length === 0) throw new GeocodingUnavailableError(name);
+    return chain;
+  }
+
+  private async providerFor(name: Exclude<GeocoderProvider, 'none'>): Promise<GeocodingProvider> {
     const existing = this.providers.get(name);
-    if (existing !== undefined) {
-      if (!existing.isConfigured()) throw new GeocodingUnavailableError(name);
-      return existing;
-    }
-
+    if (existing !== undefined) return existing;
     const created = await this.build(name);
-    if (!created.isConfigured()) {
-      this.logger.error(
-        `geo.geocoder_provider is "${name}" but its credential is not deployed; ` +
-          'geocoding is unavailable until it is, or until the key is set back to "none".',
-      );
-      throw new GeocodingUnavailableError(name);
-    }
-
     this.providers.set(name, created);
     return created;
   }

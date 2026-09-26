@@ -193,3 +193,18 @@ lives in one country or city.
   The send is `@RequiresIdempotencyKey()`, asks `permission.campaign.send`, and is refused while the flag
   `marketing_campaigns` is off for the place's country.
 - **No table names a recipient.** Erasure detaches the operator who sent a campaign and keeps it.
+
+## Outbound webhooks (P91c · `INT-1`, ADR-120)
+
+- **`webhooks/`**: a business's endpoints (`/businesses/:id/developer/webhooks`, `permission.developer.manage`)
+  and the platform's (`/admin/integrations/webhooks`, `permission.api.*`, audited). A topic is a domain event
+  about a business (`WEBHOOK_TOPIC_RULES`), projected onto its listed fields — never a user id.
+- **`OutboundWebhooksJobsModule`** (`api-worker` only): `WebhookFanoutListener` creates one delivery per
+  subscribed endpoint and event (UNIQUE, so a redelivered event creates nothing); the `webhooks` queue attempts
+  it, claiming the row by the instant the job carries, and a receiver's failure is an attempt row and a
+  rescheduled job, never a throw. `webhook-sweep` re-enqueues lost jobs and prunes finished deliveries.
+- **The URL is a request from inside the network**: `https`, every resolved address public, checked at save
+  and at every attempt, the socket pinned to the checked address, no redirects (`webhook-transport.ts`).
+- **The signing secret** is `whsec_…`, shown once, sealed (AAD `webhook_endpoints.secret`), and signs
+  `t=…,v1=…` over the exact body (`@jeiger/contracts/webhook-crypto`). A new topic needs a method on
+  `WebhookFanoutListener`; the unit test fails until it has one.

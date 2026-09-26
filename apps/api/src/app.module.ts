@@ -132,6 +132,8 @@ import { CampaignModule } from './modules/notification/campaigns/campaign.module
 import { GroupModule } from './modules/group/group.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { PublicApiModule } from './modules/monetization/public-api/public-api.module.js';
+import { IntegrationsAdminModule } from './modules/config/integrations/integrations-admin.module.js';
+import { OutboundWebhooksModule } from './modules/notification/webhooks/outbound-webhooks.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -230,6 +232,13 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * engine; it imports `ServicesModule` itself, a static module.
      */
     PublicApiModule,
+    /*
+     * P91c · `INT-1`. The provider registry's console (`/admin/integrations`)
+     * and outbound webhooks' routes. The registry itself comes with
+     * `ConfigModule`; the webhook deliveries run in `api-worker`.
+     */
+    IntegrationsAdminModule,
+    OutboundWebhooksModule,
     /*
      * P42 · `GRP-1`..`GRP-3`. After `SearchModule` and `ContentModule`, whose
      * registries it claims two entries in, and after `ProfileModule`, whose
