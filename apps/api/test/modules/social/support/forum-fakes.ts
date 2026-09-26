@@ -69,11 +69,18 @@ export class FakeForumStore {
   /** Every lock taken, in order — so a test can see the parent is locked first. */
   readonly locks: string[] = [];
   private tick = 0;
+  /**
+   * An hour before the store was made. Relative to the real clock, because
+   * `ForumService` measures "the last day" from `Date.now()`: a fixed date here
+   * made the daily-allowance test start failing the day after it was written
+   * (found at TASK-091b).
+   */
+  private readonly origin = Date.now() - 3_600_000;
 
   /** A strictly increasing clock, so ordering by time is deterministic. */
   private now(): Date {
     this.tick += 1;
-    return new Date(Date.UTC(2026, 8, 25, 10, 0, 0) + this.tick * 1000);
+    return new Date(this.origin + this.tick * 1000);
   }
 
   async transaction<T>(work: (manager: never) => Promise<T>): Promise<T> {
