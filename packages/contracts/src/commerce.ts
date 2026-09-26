@@ -275,6 +275,11 @@ export const LedgerEntryInputSchema = z
     parentTransactionId: IdSchema.nullish(),
     /** The `fee_schedule` row that priced this, for "why was I charged this". */
     feeScheduleId: IdSchema.nullish(),
+    /**
+     * P92a · the partner whose `fee_schedule` row priced this, copied from that
+     * row. `null` means no partner — every row until `MON-4`'s registry exists.
+     */
+    partnerId: IdSchema.nullish(),
     /** Free-form, small, never rendered as HTML. */
     metadata: z.record(z.string(), z.string().max(500)).default({}),
   })
@@ -317,6 +322,8 @@ export const TransactionSchema = z
     status: TransactionStatusSchema,
     parentTransactionId: IdSchema.nullable(),
     feeScheduleId: IdSchema.nullable(),
+    /** P92a · see {@link LedgerEntryInputSchema}. */
+    partnerId: IdSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })
@@ -1049,8 +1056,18 @@ export const FRAUD_ALERT_EVENT_PREFIXES = ['radar.', 'review.'] as const;
  * ---------------------------------------------------------------------------
  */
 
-/** How a finance query is sliced. `MON-5`: "by stream/region/plan/surface". */
-export const REVENUE_DIMENSIONS = ['stream', 'region', 'plan', 'surface', 'type'] as const;
+/**
+ * How a finance query is sliced. `MON-5`: "by stream/region/plan/surface"; P92a
+ * adds `partner`, the fifth attribution dimension P92 names.
+ */
+export const REVENUE_DIMENSIONS = [
+  'stream',
+  'region',
+  'plan',
+  'surface',
+  'type',
+  'partner',
+] as const;
 export const RevenueDimensionSchema = z.enum(REVENUE_DIMENSIONS);
 export type RevenueDimension = z.infer<typeof RevenueDimensionSchema>;
 

@@ -62,6 +62,7 @@ function transaction(overrides: Partial<Transaction> = {}): Transaction {
     status: 'succeeded',
     parentTransactionId: null,
     feeScheduleId: null,
+    partnerId: null,
     createdAt: '2026-06-01T00:00:00.000Z',
     updatedAt: '2026-06-01T00:00:00.000Z',
     ...overrides,
