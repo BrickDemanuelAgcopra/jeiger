@@ -1854,3 +1854,66 @@ export async function removePlantedFacts(planted: PlantedFacts | undefined): Pro
     await client.end();
   }
 }
+
+/**
+ * Give an account a home, as onboarding would (P90e · TASK-090e).
+ *
+ * Registration creates no `profiles` row, so an account that never onboarded
+ * has no home and is in no place — a campaign's audience is its consenting
+ * accounts **by home location** (ADR-117 §2), and P90d's live walk found the
+ * empty count this leaves. Consent itself is given through the API, as the
+ * account would give it.
+ */
+export async function giveHome(userId: string, locationId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO profiles (user_id, display_name, home_location_id)
+       VALUES ($1, 'P90e resident', $2)
+       ON CONFLICT (user_id) DO UPDATE SET home_location_id = EXCLUDED.home_location_id`,
+      [userId, locationId],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** A flag's stored state, so a spec can put back exactly what it found. */
+export async function flagState(key: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ state: string }>(
+      `SELECT state FROM feature_flags WHERE key = $1`,
+      [key],
+    );
+    return rows[0]?.state;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put a flag back to a state {@link flagState} read. */
+export async function restoreFlagState(key: string, state: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/**
+ * Remove the campaigns a spec sent to its own seeded city (their pages
+ * cascade). The `admin_audit` rows stay: they are append-only.
+ */
+export async function cleanUpCampaigns(placeLocationId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM marketing_campaigns WHERE place_location_id = $1`, [
+      placeLocationId,
+    ]);
+  } finally {
+    await client.end();
+  }
+}

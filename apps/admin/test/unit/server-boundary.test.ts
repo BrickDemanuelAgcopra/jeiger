@@ -187,6 +187,9 @@ describe("'use server' modules", () => {
         'actions/advertising.actions.ts',
         'actions/ai.actions.ts',
         'actions/businesses.actions.ts',
+        // P90e · email and push campaigns: the audience count (permission.notification.read)
+        // and the send (permission.campaign.send).
+        'actions/campaigns.actions.ts',
         // P90c · the CMS consoles: create, save, publish, unpublish, restore,
         // delete — each asking permission.cms.manage.
         'actions/cms.actions.ts',

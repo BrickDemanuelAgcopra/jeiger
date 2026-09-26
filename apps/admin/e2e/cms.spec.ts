@@ -411,13 +411,14 @@ test.describe('CMS ▸ Navigation', () => {
 });
 
 test.describe('Notifications ▸ Campaigns', () => {
-  test('puts an announcement live and takes it down, and says email and push are not built', async ({
+  test('puts an announcement live and takes it down, beside the email and push campaigns', async ({
     page,
     browserName,
   }) => {
     await useSession(page, editorSession);
     await page.goto('/notifications/campaigns');
-    await expect(page.getByText('Not built yet — TASK-090d, PRD §12 q731.')).toBeVisible();
+    // P90e: the planned panel became the email and push half (e2e/campaigns.spec.ts).
+    await expect(page.getByRole('heading', { name: 'Email and push campaigns' })).toBeVisible();
 
     const slug = `${PREFIX}-${browserName}-${RUN}`;
     await createDraft(page, {

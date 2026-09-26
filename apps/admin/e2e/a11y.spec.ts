@@ -203,7 +203,9 @@ const PAGES = [
   ['/cms/navigation', 'the menus'],
   ['/cms/seo', 'the SEO entries'],
   ['/cms/localization', 'the language coverage'],
-  ['/notifications/campaigns', 'the in-app announcements'],
+  ['/notifications/campaigns', 'the in-app announcements and email/push campaigns'],
+  ['/notifications/campaigns/email-push', 'every email and push campaign'],
+  ['/notifications/campaigns/email-push/new', 'the email and push composer'],
   ['/restaurants/kiosks', 'a planned sub-section'],
 ] as const;
 
