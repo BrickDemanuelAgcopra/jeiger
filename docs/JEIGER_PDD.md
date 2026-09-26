@@ -209,7 +209,9 @@ store_accounts(user_id PK, app_account_token uuid UNIQUE)   -- P78 (ADR-086): si
 fee_schedule(id, stream, region, plan_id NULL, partner_id NULL, effective_date,
              fee_type, value, currency, min, max, active)
 transactions(id, type, payer_id, payee_id, event_id NULL, gift_id NULL, amount, fee_amount,
-             currency, provider, provider_ref, status, created_at)
+             currency, provider, provider_ref, status, created_at,
+             stream, surface, region, plan_id, partner_id, fee_schedule_id)  -- P92a (ADR-121): the
+             attribution, written once; required per type by `requiredAttributionOf`
 consumable_skus(id, code UNIQUE, kind superswipe|spotlight|note, quantity, expiry_days NULL, active,
   store_products)                                  -- P68: created off sale; kind and quantity never change
 consumable_sku_prices(id, sku_id, country NULL, currency, amount, UNIQUE NULLS NOT DISTINCT (sku_id, country))
@@ -773,7 +775,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 
 ## 13. Commerce and Monetization (`PAY-*`, `MON-*`)
 
-- **Fee engine:** `resolveFee(stream, region, planId, partnerId, at)` selects the most specific active `fee_schedule` row (partner > plan > region > global) effective on date. All charges record `fee_amount` for attribution.
+- **Fee engine:** `resolveFee(stream, region, planId, partnerId, at)` selects the most specific active `fee_schedule` row (partner > plan > region > global) effective on date. All charges record `fee_amount` for attribution. **P92a (ADR-121):** the ledger fills the payer's plan in force (`PLAN_IN_FORCE`) and region (sale country, else billing country) *before* resolving the fee, copies `partner_id` off the cited row, counts any required dimension still missing (`jeiger.commerce.ledger_unattributed`) without refusing the record, and `GET /admin/finance/attribution` reports coverage.
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
   - **As built (P77, ADR-085).** `SettlementEventListener` opens a `settlements` row on `event.confirmed` (unique per event;
     terms fixed: `COST_SHARE_SETTLEMENT`'s final cost and parties, the venue and its country, `depositPct`, the stream —
