@@ -22,11 +22,26 @@
  * identifiers. Four bespoke sub-forms would be four things to keep in step with
  * four schemas; a textarea validated by the schema itself is honest about what
  * the value is, and the error carries the path.
+ *
+ * ## Every field the API replaces is on the form (TASK-092e)
+ *
+ * A save is a full replace (ADR-125), so the per-group quantity rule and the
+ * first-time-free switch TASK-092f added are here even on a plan they do not
+ * apply to: a builder without them reset a per-group, first-time-free plan to
+ * flat and paid on every save. `lib/plan-form.ts` reads them and its test
+ * holds the round trip.
  */
 
 import { useActionState } from 'react';
 import { Button, Checkbox, Input, Select } from '@jeiger/ui';
-import { FEATURE_AUDIENCES, PLAN_INTERVALS, PLAN_STATUSES, type Plan } from '@jeiger/contracts';
+import {
+  FEATURE_AUDIENCES,
+  PLAN_INTERVALS,
+  PLAN_STATUSES,
+  type FeatureAudience,
+  type Plan,
+  type PlanInterval,
+} from '@jeiger/contracts';
 
 import type { ActionResult } from '@/actions/action-result';
 import {
@@ -35,14 +50,25 @@ import {
   type PlanWriteResult,
 } from '@/actions/subscriptions.actions';
 import { FormMessage } from '@/components/form-message';
+import { selectError } from '@/components/select-error';
+import { DEFAULT_PLAN_INTERVAL, type PlanFormReturn } from '@/lib/plan-form';
 
 export function PlanForm({
   plan,
   csrfField,
+  initialInterval = DEFAULT_PLAN_INTERVAL,
+  initialAudience,
+  returnTo = 'plans',
 }: {
   /** The plan being edited, or `undefined` to create one. */
   readonly plan?: Plan;
   readonly csrfField: React.ReactNode;
+  /** A new plan's interval — `lifetime` on Lifetime Plans. Ignored when editing. */
+  readonly initialInterval?: PlanInterval;
+  /** A new plan's audience. Ignored when editing. */
+  readonly initialAudience?: FeatureAudience;
+  /** The page a create or a save goes back to, with its outcome. */
+  readonly returnTo?: PlanFormReturn;
 }): React.JSX.Element {
   const editing = plan !== undefined;
 
@@ -54,7 +80,13 @@ export function PlanForm({
   return (
     <form action={action} className="space-y-3">
       {csrfField}
-      {editing ? <input type="hidden" name="id" value={plan.id} /> : null}
+      <input type="hidden" name="returnTo" value={returnTo} />
+      {editing ? (
+        <>
+          <input type="hidden" name="id" value={plan.id} />
+          <input type="hidden" name="returnAudience" value={plan.audience} />
+        </>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {editing ? null : (
@@ -70,6 +102,7 @@ export function PlanForm({
             <Select
               name="audience"
               label="Audience"
+              defaultValue={initialAudience ?? FEATURE_AUDIENCES[0]}
               options={FEATURE_AUDIENCES.map((value) => ({ value, label: value }))}
               hint="Which builder this plan belongs to. Also fixed."
             />
@@ -86,9 +119,12 @@ export function PlanForm({
         <Select
           name="interval"
           label="Interval"
-          defaultValue={plan?.interval ?? 'month'}
+          defaultValue={plan?.interval ?? initialInterval}
           options={PLAN_INTERVALS.map((value) => ({ value, label: value }))}
-          hint="The audience default must be lifetime."
+          hint={selectError(
+            fieldError(state, 'plan.interval'),
+            'lifetime is one payment that never renews. The audience default must be lifetime.',
+          )}
         />
         <Select
           name="status"
@@ -163,7 +199,7 @@ export function PlanForm({
           name="introOffer"
           label="Intro offer"
           mono
-          defaultValue={plan?.introOffer === null ? '' : JSON.stringify(plan?.introOffer ?? '')}
+          defaultValue={jsonDefault(plan?.introOffer)}
           hint='{"price":{"amount":99,"currency":"GBP"},"periods":3}'
           error={fieldError(state, 'plan.introOffer')}
         />
@@ -171,7 +207,7 @@ export function PlanForm({
           name="tax"
           label="Tax"
           mono
-          defaultValue={plan?.tax === null ? '' : JSON.stringify(plan?.tax ?? '')}
+          defaultValue={jsonDefault(plan?.tax)}
           hint='{"category":"…","pricesIncludeTax":false} — a category, never a rate.'
           error={fieldError(state, 'plan.tax')}
         />
@@ -179,9 +215,7 @@ export function PlanForm({
           name="storeProducts"
           label="Store products"
           mono
-          defaultValue={
-            plan?.storeProducts === null ? '' : JSON.stringify(plan?.storeProducts ?? '')
-          }
+          defaultValue={jsonDefault(plan?.storeProducts)}
           hint='{"apple":"…","google":"…"} — PAY-1 receipt mapping.'
           error={fieldError(state, 'plan.storeProducts')}
         />
@@ -209,6 +243,46 @@ export function PlanForm({
         />
       </div>
 
+      <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="mb-2 text-sm font-medium">Organizer pricing</legend>
+        <Select
+          name="quantityModel"
+          label="Price model"
+          defaultValue={plan?.quantityRule?.model ?? 'flat'}
+          options={[
+            { value: 'flat', label: 'flat — the price once' },
+            { value: 'per_group', label: 'per_group — the price per approved group' },
+          ]}
+          hint={selectError(
+            fieldError(state, 'plan.quantityRule'),
+            'Organizer plans only. Not on a lifetime or store-sold plan.',
+          )}
+        />
+        <Input
+          name="minimumQuantity"
+          label="Minimum groups billed"
+          type="number"
+          min={1}
+          max={1000}
+          mono
+          defaultValue={plan?.quantityRule?.minimumQuantity ?? 1}
+          hint="Per-group only. A subscriber with fewer groups is billed this many."
+          error={fieldError(state, 'plan.quantityRule.minimumQuantity')}
+        />
+        <Checkbox
+          name="firstTimeFree"
+          label="Free for first-time organizers"
+          description="Granted free, once, to an account that has never held an organizer subscription. Organizer plans only; never the audience default or a lifetime plan."
+          defaultChecked={plan?.firstTimeFree ?? false}
+          containerClassName="sm:col-span-2"
+        />
+        {fieldError(state, 'plan.firstTimeFree') === undefined ? null : (
+          <p className="text-sm text-danger sm:col-span-4">
+            {fieldError(state, 'plan.firstTimeFree')}
+          </p>
+        )}
+      </fieldset>
+
       <div className="flex flex-wrap items-center gap-6">
         <Checkbox
           name="isDefault"
@@ -221,12 +295,23 @@ export function PlanForm({
         </Button>
       </div>
 
-      <FormMessage
-        state={state}
-        success={editing ? 'Saved. The diff is in the audit log.' : 'Created.'}
-      />
+      {/* A success redirects, and the page says so (`PLAN_FORM_OUTCOMES`). */}
+      <FormMessage state={state} />
     </form>
   );
+}
+
+/**
+ * A nullable JSON field's starting text: empty when there is no value.
+ *
+ * TASK-092e · it was `plan?.tax === null ? '' : JSON.stringify(plan?.tax ?? '')`,
+ * which for a **new** plan (`plan` undefined, so not `=== null`) wrote `""` —
+ * the JSON of an empty string — into three fields, and `PlanInputSchema`
+ * refused every create with "expected object, received string". The
+ * Monetization e2e found it; the builder had never created a plan.
+ */
+function jsonDefault(value: unknown): string {
+  return value === null || value === undefined ? '' : JSON.stringify(value);
 }
 
 function fieldError(state: ActionResult<unknown> | undefined, field: string): string | undefined {

@@ -117,7 +117,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the twenty sections TASK-032 through TASK-091d add, and P31’s three, and nothing else', () => {
+  it('builds the twenty-one sections TASK-032 through TASK-092e add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -143,6 +143,8 @@ describe('the §40 catalogue', () => {
         // P84d · §40's AI section, retasked here from TASK-095 by P84a.
         'AI',
         'Subscriptions',
+        // P92e · §40's Monetization section, over TASK-092a–d's routes.
+        'Monetization',
         'Trust & Safety',
         'Notifications',
         // P90c · §40's CMS section, over P90a's `/admin/cms`.
@@ -185,7 +187,22 @@ describe('the §40 catalogue', () => {
       '/ai/receptionist-host': 'TASK-099',
       // `/content/talk` left this map at P88f: P88b's `/admin/forum` answers it.
       '/content/comments': 'TASK-050',
-      '/subscriptions/lifetime-plans': 'TASK-092e',
+      // `/subscriptions/lifetime-plans` left this map at P92e: TASK-092b's
+      // lifetime plans exist, and the node is a view of the plan builder.
+      /*
+       * P92e · Monetization is built (Revenue Streams, Dynamic Pricing and
+       * P91d's API Plans & Metering); its other seven children are the tasks
+       * whose features they are. The auction is explained with the rest of
+       * Advertising (TASK-095's P79 line), four are TASK-106's `MON-3`/`MON-4`
+       * line, virtual goods TASK-102's (`RPS-8`) and brands TASK-107's.
+       */
+      '/monetization/ad-auction-cpc': 'TASK-095',
+      '/monetization/commissions-rev-share': 'TASK-106',
+      '/monetization/certified-partner-program': 'TASK-106',
+      '/monetization/data-licensing': 'TASK-106',
+      '/monetization/partnerships-affiliates': 'TASK-106',
+      '/monetization/virtual-goods': 'TASK-102',
+      '/monetization/white-label-brands': 'TASK-107',
       /*
        * `/trust-safety/spam-fraud-deception` left this map at P85e: the nine
        * detectors exist and `/admin/trust/detections` answers six routes, so
@@ -235,11 +252,9 @@ describe('the §40 catalogue', () => {
        */
       '/advertising/boosts-spotlights': 'TASK-087',
       /*
-       * P91d · the public API's plan builder, invoices and findings, ahead of
-       * the rest of Monetization (TASK-092): `api_plans` ships empty and
-       * nothing else writes a tier. Asks `permission.api.read`.
+       * `/monetization/api-plans-metering` (P91d) left this map at P92e, when
+       * its section was built around it. It still asks `permission.api.read`.
        */
-      '/monetization/api-plans-metering': 'TASK-091d',
     });
   });
 

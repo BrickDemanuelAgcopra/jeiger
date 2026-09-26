@@ -25,6 +25,7 @@ import { DataTable } from '@/components/table';
 import { can } from '@/lib/operator';
 import { currentSession } from '@/lib/server/roles';
 import { listPlans } from '@/lib/server/subscriptions';
+import { PLAN_FORM_OUTCOMES, planFormOutcomeOf } from '@/lib/plan-form';
 
 export const metadata: Metadata = { title: 'Plans' };
 
@@ -36,6 +37,7 @@ export default async function PlansPage({
   const params = await searchParams;
   const audience = pickAudience(one(params['audience']));
   const editing = one(params['edit']);
+  const outcome = planFormOutcomeOf(one(params['done']));
 
   const [session, plans] = await Promise.all([currentSession(), listPlans(audience)]);
   const canEdit = session !== undefined && can(session, 'permission.plan.edit');
@@ -65,6 +67,10 @@ export default async function PlansPage({
           </nav>
         }
       />
+
+      {outcome === undefined ? null : (
+        <output className="block text-sm text-success">{PLAN_FORM_OUTCOMES[outcome]}</output>
+      )}
 
       <Panel
         title={`${audience} plans`}
@@ -145,7 +151,7 @@ export default async function PlansPage({
               : 'Slug and audience are absent because they cannot change: a slug is cached in every upgradePath a client holds.'
           }
         >
-          <PlanForm plan={target} csrfField={<CsrfField />} />
+          <PlanForm plan={target} csrfField={<CsrfField />} initialAudience={audience} />
         </Panel>
       ) : (
         <output className="block text-sm text-foreground-muted">

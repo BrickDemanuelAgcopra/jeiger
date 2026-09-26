@@ -2,7 +2,7 @@
  * Monetization ▸ API Plans & Metering and Integrations ▸ APIs/Keys/OAuth — the
  * decisions a test can hold still (P91d · TASK-091d; ADR-118).
  *
- * 1. **the node** is a built child of an unbuilt section and asks the read
+ * 1. **the node** is a built child of Monetization (built at P92e) and asks the read
  *    permission its routes ask;
  * 2. **the tier form is the API's body**, parsed by the API's schema — and a
  *    ticked scope with no field ticked still sells its resource, because
@@ -53,7 +53,7 @@ function tierForm(overrides: Record<string, string | readonly string[]> = {}): F
 }
 
 describe('the API Plans & Metering node', () => {
-  it('is built by this task, inside Monetization, which is not', () => {
+  it('is built by this task, inside Monetization (built around it at P92e)', () => {
     const node = navNodeAt(API_PLANS_PATH);
     expect(node?.label).toBe('API Plans & Metering');
     expect(node?.built).toBe(true);
@@ -61,7 +61,7 @@ describe('the API Plans & Metering node', () => {
     expect(node?.permission).toBe('permission.api.read');
     const section = navSectionOf(API_PLANS_PATH);
     expect(section?.label).toBe('Monetization');
-    expect(section?.built).toBe(false);
+    expect(section?.built).toBe(true);
   });
 });
 

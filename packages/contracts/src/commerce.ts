@@ -1122,6 +1122,16 @@ export const RevenueBucketSchema = z
 export type RevenueBucket = z.infer<typeof RevenueBucketSchema>;
 
 /**
+ * `GET /admin/finance/revenue` — one bucket per dimension value and currency.
+ *
+ * TASK-092e · the wire shape the Monetization console parses with. The route
+ * has answered `{ items }` since P28 with no contracts schema beside it, and a
+ * response nothing parses with drifts silently (P51).
+ */
+export const RevenueBreakdownSchema = z.object({ items: z.array(RevenueBucketSchema) }).strict();
+export type RevenueBreakdown = z.infer<typeof RevenueBreakdownSchema>;
+
+/**
  * Feature map §28's "MRR/ARR".
  *
  * Normalised to a month: a weekly plan counts 52/12 of its price and an annual

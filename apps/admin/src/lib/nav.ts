@@ -133,6 +133,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * after the split (P91a), so the letter is what they name.
    */
   'TASK-091d',
+  /*
+   * P92e · Monetization ▸ Revenue Streams and ▸ Dynamic Pricing, and
+   * Subscriptions ▸ Lifetime Plans, over TASK-092a–d's routes. Named with its
+   * letter for 091d's reason: the nodes were retasked to `TASK-092e` when
+   * TASK-092 was split (P92a).
+   */
+  'TASK-092e',
 ];
 
 /** This task, for the sections it introduces. */
@@ -211,7 +218,7 @@ interface SectionSource {
  * TASK-087's); TASK-064 Games;
  * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091d Integrations (P91
  * was split, and 091a built the API behind it);
- * TASK-092e Monetization (P92 was split, and 092a–d build the API); TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
+ * TASK-092e Monetization (P92 was split, and 092a–d build the API; built at P92e); TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
  *
  * **A `task` on a *child* overrides its section's**, and several do. A section
@@ -534,8 +541,7 @@ const SECTIONS: readonly SectionSource[] = [
       { label: 'Consumables', task: 'TASK-068' },
       'Pricing/Geo',
       // `MON-3`'s "lifetime plan never renews" is TASK-092b's API and this
-      // console TASK-092e's; a plan builder that offered the switch before the
-      // renewal rule exists would sell it.
+      // console TASK-092e's, built once the database refused a renewal on it.
       { label: 'Lifetime Plans', task: 'TASK-092e' },
       'Trials/Coupons',
       'History',
@@ -543,24 +549,37 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'Monetization',
-    // TASK-092 was split (a–e); its consoles are 092e's.
+    // TASK-092 was split (a–h); its consoles are 092e's. Two children are
+    // built by it; the rest name the task whose *feature* they are (P55's
+    // rule), because an empty table here would read as "JEIGER earns nothing
+    // from this" rather than "this is not built".
     task: 'TASK-092e',
     permission: 'permission.finance.manage',
     children: [
-      'Revenue Streams',
-      'Ad Auction & CPC',
-      'Commissions & Rev-Share',
-      'Certified Partner Program',
-      'Data Licensing',
+      // P92e · asks `permission.plan.read`, what `GET /admin/fee-schedule/streams`
+      // asks; its attribution and partner panels ask `…analytics.view` and say
+      // so when refused. Its fee-row forms are drawn on `…finance.manage`.
+      { label: 'Revenue Streams', permission: 'permission.plan.read' },
+      // P79 · the auction is explained from `GET /admin/ads/rules` with the rest
+      // of Advertising (TASK-095's P79 line).
+      { label: 'Ad Auction & CPC', task: 'TASK-095' },
+      // The commission engine per partner, partner contracts and reconciliation
+      // (feature map §39) — TASK-106's. Commission *rows* are priced on Revenue
+      // Streams today, like every other fee.
+      { label: 'Commissions & Rev-Share', task: 'TASK-106' },
+      { label: 'Certified Partner Program', task: 'TASK-106' },
+      { label: 'Data Licensing', task: 'TASK-106' },
       // P91d · the plan builder, invoices and findings over P91a/b's
       // `/admin/api/*`, ahead of the rest of Monetization (TASK-092) — `api_plans`
       // ships empty and nothing else writes a tier. Its reads ask
       // `permission.api.read`, not the section's `…finance.manage`.
       { label: 'API Plans & Metering', task: 'TASK-091d', permission: 'permission.api.read' },
-      'Partnerships/Affiliates',
-      'Dynamic Pricing',
-      'Virtual Goods',
-      'White-label Brands',
+      { label: 'Partnerships/Affiliates', task: 'TASK-106' },
+      // P92e · the price book, price tests, quote and parity: every read asks
+      // `permission.plan.read`, every write `…plan.edit`.
+      { label: 'Dynamic Pricing', permission: 'permission.plan.read' },
+      { label: 'Virtual Goods', task: 'TASK-102' },
+      { label: 'White-label Brands', task: 'TASK-107' },
     ],
   },
   {

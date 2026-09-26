@@ -2130,3 +2130,100 @@ export async function restoreIntegrationProvider(
     await client.end();
   }
 }
+
+/* ------------------------------------------------- P92e · monetization */
+
+/** The columns a plan save must not reset (ADR-125), as stored. */
+export async function planRowBySlug(slug: string): Promise<
+  | {
+      readonly id: string;
+      readonly name: string;
+      readonly interval: string;
+      readonly quantityRule: unknown;
+      readonly firstTimeFree: boolean;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      name: string;
+      interval: string;
+      quantity_rule_json: unknown;
+      first_time_free: boolean;
+    }>(
+      `SELECT id, name, interval, quantity_rule_json, first_time_free FROM plans WHERE slug = $1`,
+      [slug],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          id: row.id,
+          name: row.name,
+          interval: row.interval,
+          quantityRule: row.quantity_rule_json,
+          firstTimeFree: row.first_time_free,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many book rows a plan still has — `0` once a spec withdrew what it scheduled. */
+export async function planPriceRowCount(planId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM plan_prices WHERE plan_id = $1`,
+      [planId],
+    );
+    return Number(rows[0]?.count ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A fee row a spec wrote, found by its note. */
+export async function feeRowByNote(
+  note: string,
+): Promise<{ readonly id: string; readonly active: boolean } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; active: boolean }>(
+      `SELECT id, active FROM fee_schedule WHERE note = $1`,
+      [note],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * What the Monetization spec made: fee rows by note, the price tests and the
+ * plans by slug prefix. A spec only ever schedules *future* book rows and
+ * withdraws them, because `plan_prices_frozen` refuses to delete a price that
+ * has taken effect — and `plan_prices.plan_id` is `ON DELETE RESTRICT`, so one
+ * live row would keep the plan for ever.
+ */
+export async function cleanUpMonetization(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM fee_schedule WHERE note LIKE $1`, [`${prefix}%`]);
+    await client.query(
+      `DELETE FROM plan_prices
+        WHERE effective_from > now()
+          AND plan_id IN (SELECT id FROM plans WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(
+      `DELETE FROM price_tests WHERE plan_id IN (SELECT id FROM plans WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+  await cleanUpPlans(prefix);
+}

@@ -32,8 +32,11 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import type { Route } from 'next';
 import {
   CouponInputSchema,
+  FEATURE_AUDIENCES,
   PlanEntitlementsInputSchema,
   PlanInputSchema,
   entitlementValueSchemaFor,
@@ -47,6 +50,8 @@ import { failure, fromZod, success, type ActionResult } from '@/actions/action-r
 import { authorise } from '@/actions/guard';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import { LIFETIME_PLANS_PATH } from '@/lib/monetization-consoles';
+import { planFormReturnHref, planInputFromForm } from '@/lib/plan-form';
 
 const PLANS_PATH = '/subscriptions/plans';
 const MATRIX_PATH = '/subscriptions/entitlements';
@@ -61,7 +66,7 @@ export interface PlanWriteResult {
 
 const CreatePlanSchema = z.object({
   slug: z.string().regex(/^[a-z][a-z0-9_]{1,60}$/u, 'A slug is lower_snake_case.'),
-  audience: z.enum(['consumer', 'business', 'organizer']),
+  audience: z.enum(FEATURE_AUDIENCES),
   plan: PlanInputSchema,
 });
 
@@ -75,24 +80,38 @@ export async function createPlanAction(
   const parsed = CreatePlanSchema.safeParse({
     slug: text(form, 'slug'),
     audience: form.get('audience'),
-    plan: planFromForm(form),
+    plan: planInputFromForm(form),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That plan could not be created.');
 
   try {
-    const created = await apiFetch<PlanWriteResult>({
+    await apiFetch<PlanWriteResult>({
       method: 'POST',
       path: '/admin/plans',
       body: parsed.data,
       accessToken: guard.auth.token,
       forward: await forwardedFromHeaders(),
     });
-
-    revalidatePath(PLANS_PATH);
-    return success(created);
   } catch (error) {
     return apiFailure(error, 'That plan could not be created.');
   }
+
+  /*
+   * TASK-092e · the list above the form must show the new row, and neither
+   * `revalidatePath` nor `refresh()` after a returned success did — the
+   * Monetization e2e saw "Created." over a list without the plan. So both
+   * pages navigate, to a URL that differs by its outcome (P52, P85e).
+   */
+  revalidatePath(PLANS_PATH);
+  revalidatePath(LIFETIME_PLANS_PATH);
+  redirect(
+    planFormReturnHref({
+      returnTo: form.get('returnTo'),
+      audience: parsed.data.audience,
+      planId: undefined,
+      outcome: 'plan_created',
+    }) as Route,
+  );
 }
 
 export async function updatePlanAction(
@@ -105,24 +124,35 @@ export async function updatePlanAction(
   const id = String(form.get('id') ?? '');
   if (id.length === 0) return failure('That plan could not be identified.');
 
-  const parsed = PlanInputSchema.safeParse(planFromForm(form));
+  // Wrapped as the body is, so a refusal's path is `plan.<field>` — the path
+  // the builder draws its errors on, and the one the API's own refusal names.
+  const parsed = z.object({ plan: PlanInputSchema }).safeParse({ plan: planInputFromForm(form) });
   if (!parsed.success) return fromZod(parsed.error, 'That plan could not be saved.');
 
   try {
-    const updated = await apiFetch<PlanWriteResult>({
+    await apiFetch<PlanWriteResult>({
       method: 'PUT',
       path: `/admin/plans/${encodeURIComponent(id)}`,
-      body: { plan: parsed.data },
+      body: parsed.data,
       accessToken: guard.auth.token,
       forward: await forwardedFromHeaders(),
     });
-
-    revalidatePath(PLANS_PATH);
-    revalidatePath('/subscriptions/pricing-geo');
-    return success(updated);
   } catch (error) {
     return apiFailure(error, 'That plan could not be saved.');
   }
+
+  revalidatePath(PLANS_PATH);
+  revalidatePath('/subscriptions/pricing-geo');
+  revalidatePath(LIFETIME_PLANS_PATH);
+  const audience = z.enum(FEATURE_AUDIENCES).safeParse(form.get('returnAudience'));
+  redirect(
+    planFormReturnHref({
+      returnTo: form.get('returnTo'),
+      audience: audience.success ? audience.data : undefined,
+      planId: id,
+      outcome: 'plan_saved',
+    }) as Route,
+  );
 }
 
 /* ----------------------------------------------------------- the matrix */
@@ -310,35 +340,6 @@ export async function setCouponActiveAction(
 
 /* ----------------------------------------------------------------- shared */
 
-/** The whole `PlanInput`, built from the builder's fields. */
-function planFromForm(form: FormData): unknown {
-  const amount = number(form, 'priceAmount');
-  const currency = text(form, 'priceCurrency');
-
-  return {
-    name: text(form, 'name') ?? '',
-    description: text(form, 'description') ?? null,
-    // A plan with no price is a draft. Both halves must be present or the price
-    // is absent entirely — half a price is not a value the schema has.
-    price: amount === undefined || currency === undefined ? null : { amount, currency },
-    interval: form.get('interval'),
-    geoPricing: json(form.get('geoPricing')) ?? {},
-    trialDays: number(form, 'trialDays') ?? 0,
-    introOffer: json(form.get('introOffer')) ?? null,
-    addons: list(form, 'addons') ?? [],
-    upgradePath: text(form, 'upgradePath') ?? null,
-    graceDays: number(form, 'graceDays') ?? 0,
-    tax: json(form.get('tax')) ?? null,
-    categoryEligibility: list(form, 'categoryEligibility') ?? [],
-    countryEligibility: (list(form, 'countryEligibility') ?? []).map((entry) =>
-      entry.toUpperCase(),
-    ),
-    storeProducts: json(form.get('storeProducts')) ?? null,
-    status: form.get('status'),
-    isDefault: form.get('isDefault') !== null,
-  };
-}
-
 function text(form: FormData, name: string): string | undefined {
   const value = form.get(name);
   if (typeof value !== 'string') return undefined;
@@ -358,15 +359,6 @@ function list(form: FormData, name: string): string[] | undefined {
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
-}
-
-function json(value: FormDataEntryValue | null): unknown {
-  if (typeof value !== 'string' || value.trim().length === 0) return undefined;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return undefined;
-  }
 }
 
 function apiFailure(error: unknown, fallback: string): ActionResult<never> {

@@ -227,6 +227,12 @@ describe("'use server' modules", () => {
         'actions/integrations.actions.ts',
         'actions/locations.actions.ts',
         'actions/maintenance.actions.ts',
+        /*
+         * P92e · Monetization: schedule, end and withdraw a price and create or
+         * move a price test (permission.plan.edit); write or deactivate a fee
+         * row (permission.finance.manage).
+         */
+        'actions/monetization.actions.ts',
         'actions/notifications.actions.ts',
         /*
          * P88f · the one Events console that writes: an official event is the
