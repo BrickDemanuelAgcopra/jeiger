@@ -1,0 +1,77 @@
+/** P91 · `INT-1`, `MON-3` — the public API's names, keys and bounds (ADR-118). */
+
+import type { PermissionKey, PublicApiResource } from '@jeiger/contracts';
+
+/** The business-scoped permission every developer-portal route asks. */
+export const DEVELOPER_PERMISSION = 'permission.developer.manage' satisfies PermissionKey;
+
+/** The header a key may travel in; `Authorization: Bearer` is the other door. */
+export const API_KEY_HEADER = 'x-jeiger-api-key';
+
+export const PUBLIC_API_QUEUE = 'public-api';
+export const PUBLIC_API_FLUSH_JOB = 'public-api-flush';
+export const PUBLIC_API_ROLLUP_JOB = 'public-api-rollup';
+export const PUBLIC_API_FLUSH_SCHEDULER_ID = 'public-api-flush-scheduler';
+export const PUBLIC_API_ROLLUP_SCHEDULER_ID = 'public-api-rollup-scheduler';
+
+/** Dirty `(day, application)` pairs copied per flush run. */
+export const METER_FLUSH_BATCH = 500;
+
+/**
+ * How long a day's counters outlive the day in Redis — long enough for a
+ * worker outage of a week to lose nothing, short enough that Redis never holds
+ * a month of history. PostgreSQL is where usage is kept.
+ */
+export const METER_RETENTION_SECONDS = 8 * 24 * 60 * 60;
+
+/** How long an "is this business allowed the public API" answer is reused. PDD §20: ≤ 60 s. */
+export const ACCESS_CACHE_SECONDS = 60;
+
+/** `last_used_at` is written at most this often per key — a hot key is not a write per call. */
+export const KEY_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+
+export const DEFAULT_PUBLIC_PAGE_SIZE = 25;
+
+export const AUDIT_ENTITY = {
+  plan: 'api_plan',
+  application: 'api_application',
+  key: 'api_key',
+  client: 'api_oauth_client',
+} as const;
+
+export const AUDIT_ACTION = {
+  planCreate: 'api.plan.create',
+  planUpdate: 'api.plan.update',
+  planStatus: 'api.plan.status',
+  applicationSuspend: 'api.application.suspend',
+  applicationReinstate: 'api.application.reinstate',
+  keyRevoke: 'api.key.revoke',
+  clientRevoke: 'api.client.revoke',
+} as const;
+
+export const redisKeys = {
+  meter: (day: string, applicationId: string): string => `api:meter:${day}:${applicationId}`,
+  meterDirty: (): string => 'api:meter:dirty',
+  rate: (applicationId: string, minute: number): string =>
+    `api:rate:${applicationId}:${String(minute)}`,
+  token: (hash: string): string => `api:oauth:${hash}`,
+  access: (businessId: string): string => `api:access:${businessId}`,
+} as const;
+
+export function dirtyMember(day: string, applicationId: string): string {
+  return `${day}|${applicationId}`;
+}
+
+export function parseDirtyMember(
+  member: string,
+): { readonly day: string; readonly applicationId: string } | null {
+  const [day, applicationId, extra] = member.split('|');
+  if (extra !== undefined || day === undefined || applicationId === undefined) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(day) || applicationId.length === 0) return null;
+  return { day, applicationId };
+}
+
+/** Which resource a metered hash field names — anything else in a hash is ignored. */
+export function isMeteredResource(value: string): value is PublicApiResource {
+  return value === 'places' || value === 'events' || value === 'products' || value === 'leads';
+}

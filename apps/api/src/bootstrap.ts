@@ -50,6 +50,10 @@ export const buildOpenApiDocument = (app: INestApplication): OpenAPIObject =>
         .setDescription('Consumer, Business/Organizer Dashboard and Super Admin surfaces.')
         .setVersion('1')
         .addBearerAuth()
+        // P91 · the public API's credential (`ApiKeyGuard`): a key in this header,
+        // or a key or OAuth token as a Bearer. Each tier's own document is
+        // `GET /api/v1/public/openapi.json`.
+        .addApiKey({ type: 'apiKey', in: 'header', name: 'x-jeiger-api-key' }, 'apiKey')
         .build(),
       {
         // The error envelope is referenced by `applyGlobalResponses` rather than

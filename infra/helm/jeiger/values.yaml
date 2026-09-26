@@ -583,6 +583,8 @@ deployables:
       - invoice
       # P90d · `CMS-1` §35 row 6: platform marketing campaigns, one consenting page per job.
       - marketing
+      # P91 · `MON-3`: the public API's meter flush (minutely) and monthly rollup (hourly).
+      - public-api
       - media
       - messaging-retention
       - product-stats

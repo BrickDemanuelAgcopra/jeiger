@@ -37,6 +37,11 @@ const SENSITIVE_KEYS = [
   'idToken',
   'apiKey',
   'inviteToken',
+  // P91 · the public API: an OAuth client secret travels in a token request's
+  // body (RFC 6749 §2.3.1), and an access token in its answer.
+  'clientSecret',
+  'client_secret',
+  'access_token',
   // P46 · the invitation link is `/i/{eventId}?t={token}` (PDD §8.4). One
   // letter is broad as a key name, and that is the right trade: a stray `t`
   // redacted in a log costs nothing, a spent-able invitation token in Loki
@@ -82,6 +87,8 @@ export const REDACT_PATHS: readonly string[] = [
   'req.headers["x-jeiger-invite-token"]',
   // P81 · a restaurant kiosk's device token (`KioskGuard`).
   'req.headers["x-jeiger-kiosk-token"]',
+  // P91 · a public API key (`ApiKeyGuard`).
+  'req.headers["x-jeiger-api-key"]',
   'res.headers["set-cookie"]',
   ...CONTAINERS.flatMap((container) => SENSITIVE_KEYS.map((key) => `${container}.${key}`)),
 ];

@@ -67,6 +67,7 @@ import { BusinessPostJobsModule } from './modules/business/posts/business-post-j
 import { AnalyticsJobsModule } from './modules/analytics/analytics-jobs.module.js';
 import { CmsDataModule } from './modules/cms/cms-data.module.js';
 import { CmsJobsModule } from './modules/cms/cms-jobs.module.js';
+import { PublicApiJobsModule } from './modules/monetization/public-api/public-api-jobs.module.js';
 import { ContentJobsModule } from './modules/content/content-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -225,6 +226,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      */
     CmsDataModule,
     CmsJobsModule,
+    /*
+     * P91 · `INT-1`, `MON-3`. `PublicApiJobsModule` for the meter flush and the
+     * monthly rollup; it imports `PublicApiDataModule`, whose erasure
+     * contributor detaches a person from the applications and keys they made.
+     * `PublicApiModule` is not here: the gateway and its controllers are
+     * `api-core`'s.
+     */
+    PublicApiJobsModule,
     SearchModule.forRoot({ indexer: false }),
     /*
      * P23, and here for the one reason this list exists: `event_drafts.

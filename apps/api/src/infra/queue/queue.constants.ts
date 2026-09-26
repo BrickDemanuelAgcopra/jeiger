@@ -318,6 +318,13 @@ export const QUEUE_NAMES = [
    * organizer's broadcast about tonight — nor the other way round.
    */
   'marketing',
+  /**
+   * The public API's metering (`MON-3`), P91: the minutely copy of the Redis
+   * call counters into `api_usage_daily` and the hourly monthly rollup.
+   * Drained by `api-worker` alone. Its own queue so a slow rollup over every
+   * integration's month never sits in front of anything a person waits on.
+   */
+  'public-api',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

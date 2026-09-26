@@ -131,6 +131,7 @@ import { BroadcastModule } from './modules/notification/broadcasts/broadcast.mod
 import { CampaignModule } from './modules/notification/campaigns/campaign.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
+import { PublicApiModule } from './modules/monetization/public-api/public-api.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -222,6 +223,13 @@ import { ThrottlingModule } from './security/throttling.module.js';
      */
     CmsModule,
     EventModule,
+    /*
+     * P91 · `INT-1`, `MON-3`. The public API: its gateway reads the business,
+     * event and services modules' narrow ports (`BUSINESS_PUBLIC_API`,
+     * `PUBLIC_EVENTS`, `BUSINESS_LEADS`) and prices overage through the fee
+     * engine; it imports `ServicesModule` itself, a static module.
+     */
+    PublicApiModule,
     /*
      * P42 · `GRP-1`..`GRP-3`. After `SearchModule` and `ContentModule`, whose
      * registries it claims two entries in, and after `ProfileModule`, whose
