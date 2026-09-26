@@ -259,6 +259,40 @@ export class ProductStore {
   }
 
   /** One page of products for the dashboard and the §40 queue. */
+  /**
+   * P91 · `INT-1`: active products on **published** listings, keyset on the
+   * primary key — the public Products API's page (or, with `ids`, one row).
+   */
+  async publicPage(
+    query: {
+      readonly after: string | null;
+      readonly limit: number;
+      readonly ids?: readonly string[] | undefined;
+      readonly businessId?: string | undefined;
+      readonly categoryId?: string | undefined;
+    },
+    manager?: EntityManager,
+  ): Promise<ProductRow[]> {
+    const builder = this.manager(manager)
+      .getRepository(ProductRow)
+      .createQueryBuilder('p')
+      .innerJoin('businesses', 'b', 'b.id = p.business_id AND b.status IN (:...businessStatuses)', {
+        businessStatuses: [...PUBLIC_BUSINESS_STATUSES],
+      })
+      .where('p.status IN (:...statuses)', { statuses: [...PUBLIC_PRODUCT_STATUSES] })
+      .orderBy('p.id', 'ASC')
+      .take(query.limit);
+    if (query.ids !== undefined) builder.andWhere('p.id IN (:...ids)', { ids: [...query.ids] });
+    if (query.after !== null) builder.andWhere('p.id > :after', { after: query.after });
+    if (query.businessId !== undefined) {
+      builder.andWhere('p.business_id = :businessId', { businessId: query.businessId });
+    }
+    if (query.categoryId !== undefined) {
+      builder.andWhere('p.category_id = :categoryId', { categoryId: query.categoryId });
+    }
+    return builder.getMany();
+  }
+
   async list(
     filter: ProductListFilter,
     manager?: EntityManager,

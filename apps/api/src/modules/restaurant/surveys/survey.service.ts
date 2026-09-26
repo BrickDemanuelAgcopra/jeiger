@@ -52,7 +52,11 @@ import {
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
-import { hashBearerToken, looksLikeBearerToken, mintBearerToken } from '../bearer-token.js';
+import {
+  hashBearerToken,
+  looksLikeBearerToken,
+  mintBearerToken,
+} from '../../../common/bearer-token.js';
 import { openGuestContact } from '../guest-contact.js';
 import { GuestSurveyRow, ReservationRow } from '../entities/restaurant.entities.js';
 import { RestaurantAnnouncer, type GuestContact } from '../restaurant.announcer.js';

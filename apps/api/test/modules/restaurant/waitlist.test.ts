@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { hashBearerToken } from '../../../src/modules/restaurant/bearer-token.js';
+import { hashBearerToken } from '../../../src/common/bearer-token.js';
 import { BUSINESS, GUEST, HOST, NOW, harness } from './support/restaurant-suite-harness.js';
 
 const appCaller = {

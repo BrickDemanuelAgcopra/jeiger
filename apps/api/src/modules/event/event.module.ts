@@ -61,6 +61,8 @@ import { EVENT_AI_DRAFTER } from './ai/event-ai-drafter.js';
 import { AiEventDrafter } from './ai/ai-event-drafter.js';
 import { EventPlannerService } from './ai/event-planner.service.js';
 import { EVENT_BOOKINGS } from './bookings/event-bookings.port.js';
+import { PUBLIC_EVENTS } from './public-api/public-events.port.js';
+import { PublicEventsSource } from './public-api/public-events.source.js';
 import { EventBookingsProvider } from './bookings/event-bookings.provider.js';
 import { EVENT_DATE_FACTS } from './share/event-date-facts.port.js';
 import { EventDateFactsProvider } from './share/event-date-facts.provider.js';
@@ -246,6 +248,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EventAttendanceRegistry,
     EventBookingsProvider,
     { provide: EVENT_BOOKINGS, useExisting: EventBookingsProvider },
+    // P91 · `INT-1`: what the public Events API may read — `canView(null)`'s answer, whole.
+    PublicEventsSource,
+    { provide: PUBLIC_EVENTS, useExisting: PublicEventsSource },
     // P69. Share Date (modules/dating) reads a Date Event's slot, place and people.
     EventDateFactsProvider,
     { provide: EVENT_DATE_FACTS, useExisting: EventDateFactsProvider },
@@ -302,6 +307,7 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
   ],
   exports: [
     EVENT_BOOKINGS,
+    PUBLIC_EVENTS,
     EVENT_DATE_FACTS,
     EVENT_NEGOTIATION,
     EVENT_RSVPS,

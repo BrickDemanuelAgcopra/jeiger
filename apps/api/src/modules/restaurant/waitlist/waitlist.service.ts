@@ -57,7 +57,11 @@ import {
 import type { ServiceProviderFacts } from '../../business/service-providers/service-providers.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
-import { hashBearerToken, looksLikeBearerToken, mintBearerToken } from '../bearer-token.js';
+import {
+  hashBearerToken,
+  looksLikeBearerToken,
+  mintBearerToken,
+} from '../../../common/bearer-token.js';
 import type { WaitlistPartyRow } from '../entities/restaurant.entities.js';
 import {
   RestaurantAnnouncer,

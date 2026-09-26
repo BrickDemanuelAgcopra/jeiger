@@ -516,6 +516,26 @@ export class ServicesStore {
     return { items, total };
   }
 
+  /**
+   * P91 · `INT-1`: a business's leads as a keyset page on the primary key — the
+   * public Leads API's read (`BUSINESS_LEADS`). Every status; reading marks
+   * nothing viewed.
+   */
+  async leadsPageOfBusiness(
+    businessId: string,
+    query: { readonly after: string | null; readonly limit: number; readonly id?: string },
+  ): Promise<ServiceLeadRow[]> {
+    const builder = this.manager()
+      .getRepository(ServiceLeadRow)
+      .createQueryBuilder('l')
+      .where('l.business_id = :businessId', { businessId })
+      .orderBy('l.id', 'ASC')
+      .take(query.limit);
+    if (query.id !== undefined) builder.andWhere('l.id = :id', { id: query.id });
+    if (query.after !== null) builder.andWhere('l.id > :after', { after: query.after });
+    return builder.getMany();
+  }
+
   async adminLeads(
     filter: { readonly status?: ServiceLeadStatus | undefined; readonly businessId?: string },
     page: Page,

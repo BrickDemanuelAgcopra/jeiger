@@ -48,6 +48,8 @@ import { ServiceSettingsService } from './settings/service-settings.service.js';
 import { ServiceSuggestionService } from './suggest/service-suggestion.service.js';
 import { ServiceTargetsService } from './targets/service-targets.service.js';
 import { ServicesAnalyticsSource } from './analytics/services-analytics.source.js';
+import { BUSINESS_LEADS } from './public-api/business-leads.port.js';
+import { BusinessLeadsSource } from './public-api/business-leads.source.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature(SERVICES_ENTITIES)],
@@ -80,10 +82,14 @@ import { ServicesAnalyticsSource } from './analytics/services-analytics.source.j
     // Registered into other modules' registries in their own `onModuleInit`. Injected by nothing.
     ServiceProjectMediaOwnerContributor,
     ServicesDataRightsContributor,
+    // P91 · `INT-1`: a business's own leads, for the public Leads API.
+    BusinessLeadsSource,
+    { provide: BUSINESS_LEADS, useExisting: BusinessLeadsSource },
   ],
-  // The one export, for `ServicesJobsModule`. `ServicesModule` is a static
-  // module, so importing it there yields Nest's cached instance rather than a
-  // second graph — the `forRoot` hazard P64 records does not apply.
-  exports: [LeadSummaryService],
+  // `LeadSummaryService` for `ServicesJobsModule`, and (P91) `BUSINESS_LEADS` for
+  // `PublicApiModule`. `ServicesModule` is a static module, so importing it there
+  // yields Nest's cached instance rather than a second graph — the `forRoot`
+  // hazard P64 records does not apply.
+  exports: [LeadSummaryService, BUSINESS_LEADS],
 })
 export class ServicesModule {}

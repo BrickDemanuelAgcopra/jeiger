@@ -300,6 +300,42 @@ export class EventStore {
     return rows.map((row) => row.event_id);
   }
 
+  /**
+   * P91 · `INT-1`: a keyset page of events the public Events API may consider —
+   * the given statuses, never an unindexed kind. Group visibility is **not**
+   * decided here: it is `EventAccess.canView`'s, which reads the group's port,
+   * and the caller asks it of every row this returns.
+   */
+  async publicPage(
+    query: {
+      readonly after: string | null;
+      readonly limit: number;
+      readonly statuses: readonly EventStatus[];
+      readonly excludedTypes: readonly EventType[];
+      readonly categoryId?: string | undefined;
+      readonly locationId?: string | undefined;
+    },
+    manager?: EntityManager,
+  ): Promise<EventRow[]> {
+    const builder = this.manager(manager)
+      .getRepository(EventRow)
+      .createQueryBuilder('e')
+      .where('e.status IN (:...statuses)', { statuses: [...query.statuses] })
+      .orderBy('e.id', 'ASC')
+      .take(query.limit);
+    if (query.excludedTypes.length > 0) {
+      builder.andWhere('e.type NOT IN (:...excluded)', { excluded: [...query.excludedTypes] });
+    }
+    if (query.after !== null) builder.andWhere('e.id > :after', { after: query.after });
+    if (query.categoryId !== undefined) {
+      builder.andWhere('e.category_id = :categoryId', { categoryId: query.categoryId });
+    }
+    if (query.locationId !== undefined) {
+      builder.andWhere('e.location_id = :locationId', { locationId: query.locationId });
+    }
+    return builder.getMany();
+  }
+
   async scanIds(after: string | null, limit: number, manager?: EntityManager): Promise<string[]> {
     const rows = await this.manager(manager)
       .getRepository(EventRow)

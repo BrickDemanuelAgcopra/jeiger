@@ -30,7 +30,11 @@ import {
   type KioskWaitlistResult,
 } from '@jeiger/contracts';
 
-import { hashBearerToken, looksLikeBearerToken, mintBearerToken } from '../bearer-token.js';
+import {
+  hashBearerToken,
+  looksLikeBearerToken,
+  mintBearerToken,
+} from '../../../common/bearer-token.js';
 import type { RestaurantKioskRow } from '../entities/restaurant.entities.js';
 import { RestaurantCapabilities } from '../restaurant-capabilities.service.js';
 import { RestaurantRejectedError, parse } from '../restaurant.errors.js';

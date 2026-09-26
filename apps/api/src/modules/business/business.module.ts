@@ -116,6 +116,8 @@ import { BusinessSearchContributor } from './search/business-search.contributor.
 import { ProductSearchContributor } from './search/product-search.contributor.js';
 import { PRODUCT_FEED } from './products/product-feed.port.js';
 import { SERVICE_PROVIDERS } from './service-providers/service-providers.port.js';
+import { BUSINESS_PUBLIC_API } from './public-api/business-public-api.port.js';
+import { BusinessPublicApiSource } from './public-api/business-public-api.source.js';
 import { ServiceProvidersSource } from './service-providers/service-providers.source.js';
 import { BUSINESS_DIGESTS } from './digest/business-digest.port.js';
 import { BusinessDigestListener } from './digest/business-digest.listener.js';
@@ -349,6 +351,13 @@ export class BusinessModule {
         ServiceProvidersSource,
         { provide: SERVICE_PROVIDERS, useExisting: ServiceProvidersSource },
         /*
+         * P91 · `INT-1`, `MON-3`. What the public Places and Products APIs read:
+         * published listings and their active products, whole. The tier's field
+         * mask is the caller's (`modules/monetization/public-api`).
+         */
+        BusinessPublicApiSource,
+        { provide: BUSINESS_PUBLIC_API, useExisting: BusinessPublicApiSource },
+        /*
          * P83a's one. `modules/content` may not read `businesses` either, and a
          * Q&A section is about one: whether it is public, what it is called and
          * slugged, which categories decide whether it has a section at all, and
@@ -407,6 +416,7 @@ export class BusinessModule {
         ProductService,
         PRODUCT_FEED,
         SERVICE_PROVIDERS,
+        BUSINESS_PUBLIC_API,
         BUSINESS_QA,
         // P84b: the port `modules/search` decorates its cards from, and the
         // service `BusinessDigestJobsModule` drives — which imports nothing.

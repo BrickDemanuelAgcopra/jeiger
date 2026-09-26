@@ -34,18 +34,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager } from 'typeorm';
-import type {
-  BusinessReportKind,
-  BusinessReportStatus,
-  BusinessStatus,
-  BusinessSubmissionKind,
-  Coordinates,
-  DatedHours,
-  HoursClosure,
-  SubmissionStatus,
-  VerificationKind,
-  VerificationStatus,
-  VerificationSubjectType,
+import {
+  PUBLIC_BUSINESS_STATUSES,
+  type BusinessReportKind,
+  type BusinessReportStatus,
+  type BusinessStatus,
+  type BusinessSubmissionKind,
+  type Coordinates,
+  type DatedHours,
+  type HoursClosure,
+  type SubmissionStatus,
+  type VerificationKind,
+  type VerificationStatus,
+  type VerificationSubjectType,
 } from '@jeiger/contracts';
 
 import { BusinessRow } from './entities/business.entity.js';
@@ -269,6 +270,40 @@ export class BusinessStore {
       .getRawMany<{ id: string }>();
 
     return rows.map((row) => row.id);
+  }
+
+  /**
+   * P91 · `INT-1`: a page of **published** listing ids for the public Places
+   * API, keyset on the primary key (the `scanIds` argument: an offset re-scans
+   * everything before it, and a walk ordered by id is stable under writes).
+   */
+  async publicPage(
+    query: {
+      readonly after: string | null;
+      readonly limit: number;
+      readonly categoryId?: string | undefined;
+      readonly locationId?: string | undefined;
+    },
+    manager?: EntityManager,
+  ): Promise<string[]> {
+    const builder = this.manager(manager)
+      .getRepository(BusinessRow)
+      .createQueryBuilder('b')
+      .select('b.id', 'id')
+      .where('b.status IN (:...statuses)', { statuses: [...PUBLIC_BUSINESS_STATUSES] })
+      .orderBy('b.id', 'ASC')
+      .limit(query.limit);
+    if (query.after !== null) builder.andWhere('b.id > :after', { after: query.after });
+    if (query.locationId !== undefined) {
+      builder.andWhere('b.location_id = :locationId', { locationId: query.locationId });
+    }
+    if (query.categoryId !== undefined) {
+      builder.andWhere(
+        'EXISTS (SELECT 1 FROM business_categories bc WHERE bc.business_id = b.id AND bc.category_id = :categoryId)',
+        { categoryId: query.categoryId },
+      );
+    }
+    return (await builder.getRawMany<{ id: string }>()).map((row) => row.id);
   }
 
   /** Whether a slug is taken, ignoring one listing (so a rename can keep its own). */
