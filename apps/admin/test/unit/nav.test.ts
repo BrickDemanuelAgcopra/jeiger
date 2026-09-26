@@ -185,7 +185,7 @@ describe('the §40 catalogue', () => {
       '/ai/receptionist-host': 'TASK-099',
       // `/content/talk` left this map at P88f: P88b's `/admin/forum` answers it.
       '/content/comments': 'TASK-050',
-      '/subscriptions/lifetime-plans': 'TASK-092',
+      '/subscriptions/lifetime-plans': 'TASK-092e',
       /*
        * `/trust-safety/spam-fraud-deception` left this map at P85e: the nine
        * detectors exist and `/admin/trust/detections` answers six routes, so

@@ -254,6 +254,7 @@ test.describe('the public API console', () => {
         signal: AbortSignal.timeout(15_000),
       });
       expect(response.status, path).toBe(200);
+      // eslint-disable-next-line no-await-in-loop -- the same read's body
       const parsed = schema.safeParse(await response.json());
       expect(parsed.success, `${path}: ${parsed.error?.message ?? ''}`).toBe(true);
     }

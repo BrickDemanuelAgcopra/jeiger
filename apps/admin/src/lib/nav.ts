@@ -211,7 +211,7 @@ interface SectionSource {
  * TASK-087's); TASK-064 Games;
  * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091d Integrations (P91
  * was split, and 091a built the API behind it);
- * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
+ * TASK-092e Monetization (P92 was split, and 092a–d build the API); TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
  *
  * **A `task` on a *child* overrides its section's**, and several do. A section
@@ -533,16 +533,18 @@ const SECTIONS: readonly SectionSource[] = [
       // grant is the matrix's cells; the page says so rather than restating them.
       { label: 'Consumables', task: 'TASK-068' },
       'Pricing/Geo',
-      // `MON-2`'s "lifetime plan never renews" is P92's, and a plan builder
-      // that offered the switch before the renewal rule exists would sell it.
-      { label: 'Lifetime Plans', task: 'TASK-092' },
+      // `MON-3`'s "lifetime plan never renews" is TASK-092b's API and this
+      // console TASK-092e's; a plan builder that offered the switch before the
+      // renewal rule exists would sell it.
+      { label: 'Lifetime Plans', task: 'TASK-092e' },
       'Trials/Coupons',
       'History',
     ],
   },
   {
     label: 'Monetization',
-    task: 'TASK-092',
+    // TASK-092 was split (a–e); its consoles are 092e's.
+    task: 'TASK-092e',
     permission: 'permission.finance.manage',
     children: [
       'Revenue Streams',
