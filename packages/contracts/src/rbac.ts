@@ -463,6 +463,17 @@ const internalPermissions = [
     source: 'Feature map §32; §38',
   }),
   permission({
+    key: 'permission.campaign.send',
+    label: 'Send marketing campaigns',
+    description:
+      'Send an email and push campaign to every account in a country or a city that opted in to marketing. ' +
+      'Reading campaigns is permission.notification.read.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §35 row 6, §40 (Notifications ▸ Campaigns); PRD §12 q731, q741',
+  }),
+  permission({
     key: 'permission.user.read',
     label: 'Search and view accounts',
     description: 'The support console: find an account by id, phone or address and read its state.',

@@ -797,6 +797,20 @@ const sectionGatedKeys = [
     source: 'Feature map §32 ("Organizer broadcasts"); PRD NOT-1, SOC-4',
     gates: [],
   }),
+  /*
+   * P90d · §35 row 6's email and push campaigns. A capability §29 sells no
+   * tier of, so it gates no feature key and the campaign service asks it
+   * itself (P82b). Off: nothing new is sent; campaigns already sent stay
+   * readable and a fan-out in flight finishes.
+   */
+  define({
+    key: 'marketing_campaigns',
+    description:
+      'Platform email and push campaigns to every account that opted in to marketing in a country or a city. ' +
+      'Off: nothing new can be sent; campaigns already sent stay readable.',
+    source: 'Feature map §35 row 6, §40 (Notifications ▸ Campaigns); PRD CMS-1; PRD §12 q731',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

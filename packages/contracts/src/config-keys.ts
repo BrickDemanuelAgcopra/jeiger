@@ -52,6 +52,7 @@ import {
   DEFAULT_BROADCAST_SENDER_LIMIT,
   DEFAULT_BROADCAST_SUBJECT_LIMIT,
 } from './broadcasts.js';
+import { DEFAULT_MARKETING_CAMPAIGN_LIMIT } from './marketing-campaigns.js';
 import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
@@ -6970,6 +6971,30 @@ const feedKeys = [
  * closed on a fresh install is the `organizer_broadcasts` flag.
  */
 
+/** P90d · platform campaigns (feature map §35 row 6; PRD §12 q731, q740). */
+const marketingKeys = [
+  define({
+    key: 'marketing.campaign_limit',
+    schema: BroadcastWindowLimitSchema,
+    default: DEFAULT_MARKETING_CAMPAIGN_LIMIT,
+    scope: 'global',
+    source: 'Feature map §35 row 6 — P90d working default (PRD §12 q740)',
+    description:
+      'How many campaigns one country or city may be sent in a sliding window, whoever sends them.',
+  }),
+  define({
+    key: 'marketing.page_size',
+    schema: z.int().min(1).max(1_000),
+    // `broadcast.page_size`'s two hundred, for its reason: one sentence for
+    // everybody, so one trigger per page.
+    default: 200,
+    scope: 'global',
+    source: 'Feature map §35 row 6 — P90d working default',
+    description:
+      'Consenting accounts read, filtered by place and handed to the notification engine per fan-out page.',
+  }),
+] as const;
+
 const broadcastKeys = [
   define({
     key: 'broadcast.subject_limit',
@@ -7518,6 +7543,7 @@ export const CONFIG_KEYS = [
   ...servicesKeys,
   ...restaurantKeys,
   ...broadcastKeys,
+  ...marketingKeys,
   ...forumKeys,
   ...analyticsKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];

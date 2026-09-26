@@ -72,9 +72,35 @@ export const NOTIFICATION_CATEGORIES = [
   'events',
   'dating',
   'new',
+  /**
+   * P90d · §35 row 6's email and push campaigns. **Opt-in everywhere**
+   * (PRD §12 q731, decided 2026-09-26): nothing in this family is sent to an
+   * account until that account has turned `marketingOptIn` on for it — see
+   * {@link NOTIFICATION_OPT_IN_CATEGORIES}.
+   */
+  'marketing',
 ] as const;
 export const NotificationCategorySchema = z.enum(NOTIFICATION_CATEGORIES);
 export type NotificationCategory = z.infer<typeof NotificationCategorySchema>;
+
+/**
+ * The families whose messages need **consent**, not merely an unswitched-off
+ * channel (P90d · PRD §12 q731).
+ *
+ * For every other family a channel toggle that is on is enough: the account
+ * asked for those messages by using the product. For these, the account's
+ * `marketingOptIn` on that family must also be on, and it defaults off — so a
+ * fresh account receives nothing from them, in every region. The rule is
+ * {@link notificationPreferenceAllows}, the only place it is decided.
+ */
+export const NOTIFICATION_OPT_IN_CATEGORIES = [
+  'marketing',
+] as const satisfies readonly NotificationCategory[];
+
+/** Is this family consent-only? */
+export function isOptInCategory(category: NotificationCategory): boolean {
+  return (NOTIFICATION_OPT_IN_CATEGORIES as readonly string[]).includes(category);
+}
 
 /**
  * A BCP-47 language tag, or a bare ISO-639-1 code.
@@ -317,6 +343,28 @@ export const DEFAULT_PREFERENCE: Omit<NotificationPreference, 'category'> = Obje
   inbox: true,
   marketingOptIn: false,
 });
+
+/**
+ * Does this preference let this message through on this channel? (P90d)
+ *
+ * - A **transactional** template ignores the toggles (the catalogue marks only
+ *   the Account family so); suppression still applies, elsewhere.
+ * - An **opt-in** family ({@link NOTIFICATION_OPT_IN_CATEGORIES}) needs the
+ *   family's `marketingOptIn` **and** the channel — consent, then the channel
+ *   the account agreed to be reached on.
+ * - Every other family needs the channel.
+ *
+ * Pure, so the dispatcher and the campaign fan-out cannot disagree.
+ */
+export function notificationPreferenceAllows(
+  preference: Omit<NotificationPreference, 'category'>,
+  channel: NotificationChannel,
+  template: { readonly category: NotificationCategory; readonly transactional: boolean },
+): boolean {
+  if (template.transactional) return true;
+  if (isOptInCategory(template.category) && !preference.marketingOptIn) return false;
+  return preference[channel];
+}
 
 /**
  * Why an address is on the suppression list.

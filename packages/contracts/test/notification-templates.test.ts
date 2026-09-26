@@ -230,6 +230,8 @@ describe('placeholder and transactional flags', () => {
       'new.gift_received',
       'new.gift_redeemed',
       'new.wishlist_item_gifted',
+      // P90d · a platform campaign: the copy is the campaign's own words.
+      'marketing.campaign',
     ]);
   });
 

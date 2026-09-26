@@ -27,7 +27,7 @@ describe('channels and categories', () => {
     expect([...NOTIFICATION_CHANNELS]).toEqual(['email', 'sms', 'push', 'inbox']);
   });
 
-  it('is exactly the six feature map §32 trigger families', () => {
+  it('is exactly the six feature map §32 trigger families, and P90d’s opt-in marketing family', () => {
     expect([...NOTIFICATION_CATEGORIES]).toEqual([
       'account',
       'reviews_content',
@@ -35,6 +35,7 @@ describe('channels and categories', () => {
       'events',
       'dating',
       'new',
+      'marketing',
     ]);
   });
 

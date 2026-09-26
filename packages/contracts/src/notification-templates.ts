@@ -1367,6 +1367,29 @@ const newFamilyTemplates = [
   }),
 ] as const;
 
+/**
+ * P90d · §35 row 6: a platform campaign, email and push (the in-app half is
+ * P90a's CMS announcements). One template, because the copy is the campaign's
+ * own title and body. **No SMS**: a marketing text is the channel with the
+ * strictest consent rules and nobody asked for it. Consent-only by family
+ * (`NOTIFICATION_OPT_IN_CATEGORIES`), so the catalogue's `transactional: false`
+ * is the least of what stands between it and an account.
+ */
+const marketingTemplates = [
+  define({
+    key: 'marketing.campaign',
+    category: 'marketing',
+    description:
+      'A platform campaign to every consenting account in a country or a city. Sent only to accounts that opted in to marketing.',
+    source:
+      'Feature map §35 row 6 ("Email/push/app announcements, seasonal campaigns"); PRD CMS-1; PRD §12 q731',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['title', 'body', 'campaignId'],
+    transactional: false,
+    placeholder: false,
+  }),
+] as const;
+
 /** Every notification template JEIGER knows about. */
 export const NOTIFICATION_TEMPLATES = [
   ...accountTemplates,
@@ -1375,6 +1398,7 @@ export const NOTIFICATION_TEMPLATES = [
   ...eventTemplates,
   ...datingTemplates,
   ...newFamilyTemplates,
+  ...marketingTemplates,
 ] as const satisfies readonly NotificationTemplateDefinition[];
 
 export type NotificationTemplateKey = (typeof NOTIFICATION_TEMPLATES)[number]['key'];

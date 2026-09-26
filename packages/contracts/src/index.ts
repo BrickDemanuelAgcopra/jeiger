@@ -176,3 +176,4 @@ export * from './analytics-presentation.js';
    announcements and SEO — one document model, the visibility rule and the cache
    tags the API and `apps/web` share. The signature is `@jeiger/contracts/cms-crypto`. */
 export * from './cms.js';
+export * from './marketing-campaigns.js';
