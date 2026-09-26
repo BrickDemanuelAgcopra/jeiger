@@ -24,6 +24,7 @@ import { z } from 'zod';
 
 import { BroadcastWindowLimitSchema, type BroadcastWindowLimit } from './broadcasts.js';
 import { CountryCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
+import { detailFieldErrorsOf, type FieldError } from './errors.js';
 
 /** The channels a campaign may use — `marketing.campaign`'s catalogue channels. */
 export const MARKETING_CAMPAIGN_CHANNELS = ['email', 'push', 'inbox'] as const;
@@ -133,4 +134,94 @@ export const DEFAULT_MARKETING_CAMPAIGN_LIMIT: BroadcastWindowLimit = { max: 1, 
 /** The idempotency key of one fan-out page: a redelivered page sends one trigger. */
 export function marketingFanoutKey(campaignId: string, page: number): string {
   return `campaign:${campaignId}:page:${String(page)}`;
+}
+
+/**
+ * The 429's `details` as `campaign-errors.ts` writes them (P90e · TASK-090e):
+ * `{ reason: 'throttled', scope: 'place', resetsAt, max, windowHours }`.
+ *
+ * Its own schema rather than a wider {@link BroadcastThrottleDetailsSchema}: a
+ * campaign's window is per **place**, which no broadcast has, and a broadcast
+ * reader that accepted `place` would word an organizer's wait as a city's.
+ * Not `.strict()`, for the reason the broadcast one gives — a throttle a
+ * console could not read would be worded "something went wrong".
+ */
+export const MarketingCampaignThrottleDetailsSchema = z.object({
+  reason: z.literal('throttled'),
+  scope: z.literal('place'),
+  resetsAt: IsoDateTimeSchema,
+  max: z.int().min(1),
+  windowHours: z.int().min(1),
+});
+export type MarketingCampaignThrottleDetails = z.infer<
+  typeof MarketingCampaignThrottleDetailsSchema
+>;
+
+/** A 429's details, or `undefined` when they are not a campaign's place window. */
+export function marketingCampaignThrottleOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): MarketingCampaignThrottleDetails | undefined {
+  const parsed = MarketingCampaignThrottleDetailsSchema.safeParse(details);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * What a refused campaign send means, from the status and `details.reason` —
+ * one reading for every console, so none guesses a 403 it does not recognise to
+ * be the switch (P88e's `forumRefusalOf`):
+ *
+ * - `flag` — `marketing_campaigns` is off for the place's country;
+ * - `empty_audience` — nobody there has opted in on the chosen channels;
+ * - `throttled` — the place's window is spent (read the wait with
+ *   {@link marketingCampaignThrottleOf});
+ * - `invalid` — a 400 or a 422 with field errors ({@link marketingCampaignFieldErrorsOf});
+ * - `forbidden` — any other 403: the operator lacks `permission.campaign.send`;
+ * - `other` — anything else, worded by its status.
+ */
+export type MarketingCampaignRefusal =
+  'flag' | 'empty_audience' | 'throttled' | 'invalid' | 'forbidden' | 'other';
+
+export function marketingCampaignRefusalOf(
+  status: number,
+  details: Readonly<Record<string, unknown>> | undefined,
+): MarketingCampaignRefusal {
+  const reason = details?.['reason'];
+  switch (status) {
+    case 400: {
+      return 'invalid';
+    }
+    case 403: {
+      return reason === 'flag' ? 'flag' : 'forbidden';
+    }
+    case 422: {
+      return reason === 'empty_audience' ? 'empty_audience' : 'invalid';
+    }
+    case 429: {
+      return marketingCampaignThrottleOf(details) === undefined ? 'other' : 'throttled';
+    }
+    default: {
+      return 'other';
+    }
+  }
+}
+
+/**
+ * The 422's field errors (`details.fieldErrors`, keyed `field`) as the
+ * platform's {@link FieldError}. The paths are the request's: `title`, `body`,
+ * `channels` and `audience` (an unknown place is `audience`).
+ */
+export function marketingCampaignFieldErrorsOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): readonly FieldError[] {
+  return detailFieldErrorsOf(details);
+}
+
+/** `GET /admin/campaigns/audience`'s query for an audience. */
+export function marketingAudienceQuery(audience: MarketingAudience): string {
+  const search = new URLSearchParams(
+    audience.kind === 'country'
+      ? { kind: 'country', country: audience.country }
+      : { kind: 'city', locationId: audience.locationId },
+  );
+  return `?${search.toString()}`;
 }

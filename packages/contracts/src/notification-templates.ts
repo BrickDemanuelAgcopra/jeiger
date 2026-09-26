@@ -45,7 +45,11 @@
  * unsubscribe) is *never* ignored — see `docs/adr/ADR-016-notification-engine.md`.
  */
 
-import type { NotificationCategory, NotificationChannel } from './notifications.js';
+import {
+  NOTIFICATION_CHANNELS,
+  type NotificationCategory,
+  type NotificationChannel,
+} from './notifications.js';
 
 export interface NotificationTemplateDefinition {
   /** `<family>.<trigger>` — the key the code fires and the table is keyed by. */
@@ -1422,6 +1426,24 @@ export function templatesInCategory(
   category: NotificationCategory,
 ): readonly NotificationTemplateDefinition[] {
   return NOTIFICATION_TEMPLATES.filter((definition) => definition.category === category);
+}
+
+/**
+ * The channels anything in a family can actually be sent on, in
+ * `NOTIFICATION_CHANNELS` order (P90e · TASK-090e).
+ *
+ * A preference screen draws a toggle per channel, and a toggle for a channel no
+ * template in the family uses is a switch that decides nothing: the marketing
+ * family has no SMS (`marketing.campaign` lists none), and an "SMS" switch under
+ * a consent heading would read as a promise the platform might text somebody
+ * offers. Derived from the catalogue so a template that gains a channel gains
+ * its toggle; the stored preference keeps every column either way.
+ */
+export function notificationFamilyChannels(
+  category: NotificationCategory,
+): readonly NotificationChannel[] {
+  const used = new Set(templatesInCategory(category).flatMap((definition) => definition.channels));
+  return NOTIFICATION_CHANNELS.filter((channel) => used.has(channel));
 }
 
 /**
