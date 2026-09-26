@@ -93,6 +93,13 @@ const MATRIX_PLANS: Readonly<Record<FeatureAudience, string>> = {
   organizer: 'organizer_starter',
 };
 
+/**
+ * TASK-092d · the ledger kind every catalogued plan's id is published under, by
+ * slug, so a contributor that prices a plan (the staging fee fixtures) never
+ * reads `plans`.
+ */
+export const SEED_PLAN_KIND = 'plan';
+
 /** The plan the organizer accounts are subscribed to, because that audience has no default. */
 const ORGANIZER_PLAN = MATRIX_PLANS.organizer;
 
@@ -141,6 +148,8 @@ export class EntitlementStagingSeedContributor implements OnModuleInit, StagingS
     }
 
     subscribed = await this.subscribeOrganizers(ledger);
+
+    for (const plan of await this.planRows.find()) ledger.put(SEED_PLAN_KIND, plan.slug, plan.id);
 
     this.logger.log(
       `staging seed: ${String(cells)} entitlement cell(s), ${String(subscribed)} organizer subscription(s)`,

@@ -2817,6 +2817,23 @@
       }
     }
   },
+  "/api/v1/admin/fee-schedule/streams": {
+    "get": {
+      "operationId": "AdminFeesController_streams_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:at?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RevenueStreamsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/feed/card-actions": {
     "get": {
       "operationId": "AdminFeedController_cardActions_v1",

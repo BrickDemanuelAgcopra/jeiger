@@ -279,15 +279,20 @@ describe('seedId', () => {
     // The first run of this shipped `s0000001-…`, which PostgreSQL refused with
     // "invalid input syntax for type uuid". `s` is not a hex digit.
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-    for (const kind of ['business', 'product', 'media'] as const) {
+    for (const kind of ['business', 'product', 'media', 'fee'] as const) {
       expect(seedId(kind, 0), `${kind} 0`).toMatch(uuid);
       expect(seedId(kind, 11), `${kind} 11`).toMatch(uuid);
     }
   });
 
   it('keeps the three kinds in separate spaces, and away from the load fixture', () => {
-    const ids = new Set([seedId('business', 3), seedId('product', 3), seedId('media', 3)]);
-    expect(ids.size).toBe(3);
+    const ids = new Set([
+      seedId('business', 3),
+      seedId('product', 3),
+      seedId('media', 3),
+      seedId('fee', 3),
+    ]);
+    expect(ids.size).toBe(4);
     // `db:seed:load`'s `CLEAN=1` deletes exactly the `f0000…` space; a staging
     // account's business must not be in it.
     for (const id of ids) expect(id.startsWith('f0000')).toBe(false);
@@ -481,6 +486,10 @@ describe('the contributor set (P41 · TASK-041a)', () => {
       ],
       ['modules/business/staging-seed.contributor.ts', 'modules/business/business.module.ts'],
       ['modules/content/media/staging-seed.contributor.ts', 'modules/content/content.module.ts'],
+      [
+        'modules/monetization/staging-seed.contributor.ts',
+        'modules/monetization/monetization.module.ts',
+      ],
     ] as const;
 
     for (const [contributor, module] of expected) {
@@ -509,6 +518,7 @@ describe('the contributor set (P41 · TASK-041a)', () => {
       'modules/entitlement/staging-seed.contributor.ts',
       'modules/business/staging-seed.contributor.ts',
       'modules/content/media/staging-seed.contributor.ts',
+      'modules/monetization/staging-seed.contributor.ts',
     ]) {
       const source = readFileSync(resolve(repoRoot, 'apps/api/src', file), 'utf8');
       expect(source, `${file} never registers itself`).toMatch(

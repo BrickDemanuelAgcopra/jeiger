@@ -56,6 +56,13 @@ table that looks like it is working. Every stream therefore resolves to a fee of
 database, recorded as `fee_amount = 0` on the `transactions` row — which the finance console shows
 as exactly what it is, revenue nobody has priced yet.
 
+**TASK-092d (ADR-124).** `GET /admin/fee-schedule/streams` makes that absence a value: every
+`FEE_STREAMS` stream, by the `MON-*` line that names it, with each row's state and the stream
+`priced`, `scheduled` or `unpriced`. Staging — and only staging, through `db:seed:staging`'s guard —
+gets fixture rows from `MonetizationStagingSeedContributor`: a `CA`/`CAD` row per launch stream,
+two plan variants, **no global row** (a row in another currency fails `LedgerService.recordPriced`,
+q808), each noted as a fixture and written once by derived id.
+
 ## Rows are never edited
 
 A price that changed is a **new row** with a later `effective_date`; the old one is deactivated.

@@ -23,7 +23,13 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { FeeScheduleInputSchema, type FeeScheduleRow, type FeeStream } from '@jeiger/contracts';
+import {
+  FeeScheduleInputSchema,
+  revenueStreamsOf,
+  type FeeScheduleRow,
+  type FeeStream,
+  type RevenueStreamsResponse,
+} from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { FeeStore } from './fee.store.js';
@@ -32,6 +38,8 @@ import { FeeStore } from './fee.store.js';
 export const FEE_AUDIT_ENTITY_TYPE = 'fee_schedule';
 export const FEE_AUDIT_ACTIONS = {
   create: 'fee_schedule.create',
+  /** TASK-092d · a staging fixture row, written by `db:seed:staging` with no actor. */
+  seed: 'fee_schedule.seed',
   deactivate: 'fee_schedule.deactivate',
 } as const;
 
@@ -57,6 +65,15 @@ export class FeeService {
 
   list(stream?: FeeStream): Promise<FeeScheduleRow[]> {
     return this.store.list(stream);
+  }
+
+  /**
+   * TASK-092d · every fee stream with its rows and whether it is priced at
+   * `at` (`revenueStreamsOf`). The whole table is read: the console's list
+   * already does, and the schedule is one row per key per price change.
+   */
+  async streams(at: Date): Promise<RevenueStreamsResponse> {
+    return revenueStreamsOf(await this.store.list(), at);
   }
 
   async create(input: unknown, actorId: string | null): Promise<FeeScheduleRow> {
@@ -100,6 +117,50 @@ export class FeeService {
       );
 
       return created;
+    });
+  }
+
+  /**
+   * TASK-092d · write staging fixtures, each once, in one transaction with an
+   * audit row per row written. Every input is parsed by the same schema the
+   * console's write is, so a fixture cannot be a fee the console would refuse.
+   *
+   * @returns how many rows this call wrote (zero on a rerun).
+   */
+  async seedFixtures(fixtures: readonly { id: string; input: unknown }[]): Promise<number> {
+    const parsed = fixtures.map((fixture) => ({
+      id: fixture.id,
+      input: FeeScheduleInputSchema.parse(fixture.input),
+    }));
+
+    return this.dataSource.transaction(async (manager) => {
+      let written = 0;
+      for (const { id, input } of parsed) {
+        // oxlint-disable-next-line no-await-in-loop -- one transaction, in order.
+        if (!(await this.store.insertFixture(manager, id, input, null))) continue;
+        written += 1;
+        // oxlint-disable-next-line no-await-in-loop -- the audit row commits with its fee row.
+        await this.audit.record(
+          {
+            actorId: null,
+            action: FEE_AUDIT_ACTIONS.seed,
+            entityType: FEE_AUDIT_ENTITY_TYPE,
+            entityId: id,
+            before: null,
+            after: {
+              stream: input.stream,
+              feeType: input.feeType,
+              value: input.value ?? null,
+              currency: input.currency,
+              region: input.region ?? null,
+              planId: input.planId ?? null,
+              effectiveDate: input.effectiveDate,
+            },
+          },
+          manager,
+        );
+      }
+      return written;
     });
   }
 

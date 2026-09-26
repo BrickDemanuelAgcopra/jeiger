@@ -51,6 +51,7 @@ import { FeeResolverService } from './fees/fee-resolver.service.js';
 import { FEE_ENGINE } from './fees/fee.port.js';
 import { FeeService } from './fees/fee.service.js';
 import { FeeStore } from './fees/fee.store.js';
+import { MonetizationStagingSeedContributor } from './staging-seed.contributor.js';
 
 @Global()
 @Module({
@@ -61,6 +62,8 @@ import { FeeStore } from './fees/fee.store.js';
     FeeResolverService,
     FeeService,
     { provide: FEE_ENGINE, useExisting: FeeResolverService },
+    // TASK-092d · staging `fee_schedule` fixtures (PRD §12 q789).
+    MonetizationStagingSeedContributor,
   ],
   exports: [
     // The one seam, and nothing else. `FeeResolverService` itself is exported

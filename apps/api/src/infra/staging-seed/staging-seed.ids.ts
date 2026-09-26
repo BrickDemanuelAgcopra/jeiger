@@ -25,7 +25,7 @@
  */
 
 /** The kinds that have their own id space. The first group keeps them apart. */
-export const SEED_ID_KINDS = ['business', 'product', 'media'] as const;
+export const SEED_ID_KINDS = ['business', 'product', 'media', 'fee'] as const;
 export type SeedIdKind = (typeof SEED_ID_KINDS)[number];
 
 /**
@@ -40,6 +40,8 @@ const KIND_PREFIX: Readonly<Record<SeedIdKind, string>> = {
   business: '5eed0001',
   product: '5eed0002',
   media: '5eed0003',
+  /** TASK-092d · staging `fee_schedule` fixtures. */
+  fee: '5eed0004',
 };
 
 /**

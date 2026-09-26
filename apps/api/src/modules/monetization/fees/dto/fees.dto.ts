@@ -12,7 +12,20 @@
  * what a fee is and the web and mobile clients validate against the same one.
  */
 
-import { FEE_STREAMS, FEE_TYPES, type FeeStream, type FeeType } from '@jeiger/contracts';
+import {
+  FEE_DIMENSIONS,
+  FEE_ROW_STATES,
+  FEE_STREAMS,
+  FEE_TYPES,
+  REVENUE_STREAM_STATUSES,
+  REVENUE_WAVES,
+  type FeeDimension,
+  type FeeRowState,
+  type FeeStream,
+  type FeeType,
+  type RevenueStreamStatus,
+  type RevenueWave,
+} from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -226,4 +239,78 @@ export class FeePreviewResponse {
     description: 'Every applicable row, most specific first. The first is the one that applied.',
   })
   candidates!: FeeScheduleResponse[];
+}
+
+/** TASK-092d · `GET /admin/fee-schedule/streams`. */
+export class RevenueStreamsQueryDto {
+  @ApiPropertyOptional({ description: 'Read the schedule as of this instant rather than now.' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  at?: string;
+}
+
+export class RevenueStreamRowResponse {
+  @ApiProperty({ type: FeeScheduleResponse }) row!: FeeScheduleResponse;
+  @ApiProperty({
+    enum: FEE_ROW_STATES,
+    description:
+      '`in_force`: the latest active row for its region × plan × partner to have taken effect; `superseded`: replaced for that key; `scheduled`: active, not yet in effect; `inactive`: deactivated.',
+  })
+  state!: FeeRowState;
+  @ApiProperty({ enum: FEE_DIMENSIONS, description: 'The rung the row competes on.' })
+  dimension!: FeeDimension;
+}
+
+export class RevenueStreamCoverageResponse {
+  @ApiProperty({ description: 'A row in force names no region, plan or partner.' })
+  global!: boolean;
+  @ApiProperty({ type: [String] }) regions!: string[];
+  @ApiProperty({ type: [String] }) planIds!: string[];
+  @ApiProperty({ type: [String] }) partnerIds!: string[];
+  @ApiProperty({ type: [String] }) currencies!: string[];
+}
+
+export class RevenueStreamResponse {
+  @ApiProperty({ enum: FEE_STREAMS }) stream!: FeeStream;
+  @ApiProperty({
+    enum: REVENUE_WAVES,
+    nullable: true,
+    description:
+      '`launch` = MON-2, `second_wave` = MON-3, `later` = MON-4; `null` when no MON line names the stream.',
+  })
+  wave!: RevenueWave | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The words the requirement names it by.',
+  })
+  named!: string | null;
+  @ApiProperty({
+    enum: REVENUE_STREAM_STATUSES,
+    description:
+      '`priced`: a row is in force; `scheduled`: none is, one will take effect; `unpriced`: a charge on it records no fee.',
+  })
+  status!: RevenueStreamStatus;
+  @ApiProperty({ type: RevenueStreamCoverageResponse }) coverage!: RevenueStreamCoverageResponse;
+  @ApiProperty({ type: String, nullable: true }) nextChangeAt!: string | null;
+  @ApiProperty({ type: [RevenueStreamRowResponse] }) rows!: RevenueStreamRowResponse[];
+}
+
+export class RevenueStreamLaunchCountsResponse {
+  @ApiProperty() total!: number;
+  @ApiProperty() priced!: number;
+  @ApiProperty() scheduled!: number;
+  @ApiProperty() unpriced!: number;
+}
+
+export class RevenueStreamsResponse {
+  @ApiProperty() at!: string;
+  @ApiProperty({
+    type: [RevenueStreamResponse],
+    description:
+      'Every fee stream in catalogue order; an unpriced stream is listed, never omitted.',
+  })
+  streams!: RevenueStreamResponse[];
+  @ApiProperty({ type: RevenueStreamLaunchCountsResponse })
+  launch!: RevenueStreamLaunchCountsResponse;
 }

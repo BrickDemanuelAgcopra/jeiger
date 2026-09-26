@@ -60,6 +60,8 @@ import {
   FeeScheduleListResponse,
   FeeScheduleQueryDto,
   FeeScheduleResponse,
+  RevenueStreamsQueryDto,
+  RevenueStreamsResponse,
 } from './dto/fees.dto.js';
 
 @ApiTags('admin')
@@ -83,6 +85,26 @@ export class AdminFeesController {
   async list(@Query() query: FeeScheduleQueryDto): Promise<FeeScheduleListResponse> {
     const items = await this.fees.list(query.stream);
     return { items: items as unknown as FeeScheduleResponse[] };
+  }
+
+  /**
+   * TASK-092d · Monetization ▸ Revenue Streams: every fee stream, the
+   * requirement that names it, its rows and whether it is priced — an
+   * unpriced stream is listed rather than absent, which is what a fresh
+   * deployment is for every stream (PRD §12 q33, q789). A read, so the
+   * auditor may run it.
+   */
+  @Get('streams')
+  @RequiresPermission('permission.plan.read')
+  @ApiOperation({
+    summary: 'Every fee stream, whether it is priced, and the rows that price it.',
+    description:
+      'Every `FEE_STREAMS` stream in catalogue order with its wave (`launch` = MON-2), the state of each `fee_schedule` row at `at` and what the rows in force cover. Whether a given charge reaches a row is the preview’s question.',
+  })
+  @ApiOkResponse({ type: RevenueStreamsResponse })
+  async streams(@Query() query: RevenueStreamsQueryDto): Promise<RevenueStreamsResponse> {
+    const read = await this.fees.streams(query.at === undefined ? new Date() : new Date(query.at));
+    return read as unknown as RevenueStreamsResponse;
   }
 
   /**

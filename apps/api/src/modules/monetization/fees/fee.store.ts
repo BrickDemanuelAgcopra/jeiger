@@ -93,6 +93,48 @@ export class FeeStore {
   }
 
   /**
+   * TASK-092d · write a staging fixture under a derived id, once.
+   *
+   * `ON CONFLICT (id) DO NOTHING` rather than an upsert: a fee row is never
+   * edited (see `deactivate`), so a rerun leaves the row it wrote — even one an
+   * operator has since deactivated — and a changed fixture is a new id.
+   *
+   * @returns whether this call wrote the row.
+   */
+  async insertFixture(
+    manager: EntityManager,
+    id: string,
+    input: FeeScheduleInput,
+    actorId: string | null,
+  ): Promise<boolean> {
+    const result = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(FeeScheduleRowEntity)
+      .values({
+        id,
+        stream: input.stream,
+        region: input.region ?? null,
+        planId: input.planId ?? null,
+        partnerId: input.partnerId ?? null,
+        effectiveDate: new Date(input.effectiveDate),
+        feeType: input.feeType,
+        value: input.value ?? null,
+        tiersJson: input.tiers ?? null,
+        currency: input.currency,
+        min: input.min == null ? null : String(input.min),
+        max: input.max == null ? null : String(input.max),
+        active: input.active,
+        note: input.note ?? null,
+        updatedBy: actorId,
+      })
+      .orIgnore()
+      .returning(['id'])
+      .execute();
+    return result.raw.length > 0;
+  }
+
+  /**
    * Deactivate a row.
    *
    * The only edit the console offers, and the entity header says why: a price
