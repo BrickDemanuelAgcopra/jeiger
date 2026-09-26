@@ -126,6 +126,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * the Campaigns page names them in a `PlannedPanel` rather than as a node.
    */
   'TASK-090',
+  /*
+   * P91d · the Integrations section and Monetization ▸ API Plans & Metering,
+   * over P91a–c's `/admin/api/*` and `/admin/integrations/*`. Named with its
+   * letter, unlike the nine above: §40's nodes were retasked to `TASK-091d`
+   * after the split (P91a), so the letter is what they name.
+   */
+  'TASK-091d',
 ];
 
 /** This task, for the sections it introduces. */
@@ -543,8 +550,10 @@ const SECTIONS: readonly SectionSource[] = [
       'Commissions & Rev-Share',
       'Certified Partner Program',
       'Data Licensing',
-      // P91a built the API (`/admin/api/plans`, applications, usage, ADR-118);
-      // the console is TASK-091d's, and its reads ask `permission.api.read`.
+      // P91d · the plan builder, invoices and findings over P91a/b's
+      // `/admin/api/*`, ahead of the rest of Monetization (TASK-092) — `api_plans`
+      // ships empty and nothing else writes a tier. Its reads ask
+      // `permission.api.read`, not the section's `…finance.manage`.
       { label: 'API Plans & Metering', task: 'TASK-091d', permission: 'permission.api.read' },
       'Partnerships/Affiliates',
       'Dynamic Pricing',
@@ -660,10 +669,11 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'Integrations',
-    // P91 was split: 091a built the public API behind APIs/Keys/OAuth
-    // (`/admin/api/*`), 091c builds the provider registry and webhooks, and
-    // 091d these consoles. The node asks the **read** permission its routes ask
-    // (the P55 rule), so the Read-only Auditor sees it.
+    // P91d · over P91a's `/admin/api/*` (APIs/Keys/OAuth) and P91c's
+    // `/admin/integrations/*` (providers, errors, webhooks). Seven children are
+    // one providers list filtered by kind (`lib/integration-consoles.ts`). The
+    // node asks the **read** permission its routes ask (the P55 rule), so the
+    // Read-only Auditor sees it.
     task: 'TASK-091d',
     permission: 'permission.api.read',
     children: [
