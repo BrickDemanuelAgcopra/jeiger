@@ -1719,6 +1719,24 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   re-created in the watched `${list(X)}` form when it first has to widen. And **the live walk found the gap
   fakes hide**: registration creates no `profiles` row, so an account with no onboarding has no home and is in
   no place — seed a profile, as onboarding would, before believing an empty count.
+- **A composer over a mass send, and a consent screen that stops promising (`apps/admin` Campaigns, `apps/web` and
+  `apps/mobile` settings, TASK-090e).** A composer whose place is chosen **inside** the form asks its live count
+  through a **read-only Server Action** (the route's own read permission), because a navigation to re-read it takes
+  the words with it; a search that must navigate (the city search) goes **above** the form and says "search first".
+  **Send is offered only from a preview** that re-reads the count, never at 0, and the Idempotency-Key is minted
+  **in the submit handler** (a ref read during render is a lint error) and kept while a fingerprint of words,
+  channels and place is unchanged. A module refusal gets **one contracts reader over status and
+  `details.reason`** (`marketingCampaignRefusalOf`), and a throttle whose scope no earlier reader knows
+  (`place`) gets **its own schema** rather than widening the broadcast one. Each refusal says whether anything
+  was sent. A settings row stops drawing a switch that **decides nothing** (the six families' `marketingOptIn`)
+  and a channel **no template in the family uses** (`notificationFamilyChannels`, derived from the catalogue),
+  but **submits the stored value back unchanged**, so saving one row never rewrites a column its owner cannot
+  see. Prove that with `new FormData(form)` in the unit test and mutation-check it. Two browser facts: a
+  `<label>` that wraps its hint makes the hint part of the **accessible name** (`getByLabel(…, {exact})` fails,
+  and so does a screen reader) — label by `htmlFor`, hint outside. A `DataTable`'s **sr-only caption** repeats
+  its panel title, so `getByText(title, {exact})` is a strict-mode violation — assert the heading by role. And
+  a spec whose proof is a worker's write (the inbox) is **mutation-checked by stopping that worker**, with a
+  test timeout longer than its poll.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

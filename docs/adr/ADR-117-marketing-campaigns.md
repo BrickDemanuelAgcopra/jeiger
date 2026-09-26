@@ -90,3 +90,49 @@ No SMS: the catalogue lists none for `marketing.campaign`.
 - The composer, the opt-in wording on web and phone, and a consumer campaign page are TASK-090e.
 - q247 stays open for every other family; this ADR is the first place an account's own address leaves
   identity, and it is deliberately one caller wide.
+
+## Addendum — P90e · TASK-090e: the composer and the consent
+
+**Admin.** Notifications ▸ Campaigns keeps its in-app announcements and replaces the planned panel with the
+email and push half: the latest campaigns with their counts, every campaign at
+`/notifications/campaigns/email-push`, one campaign's counts at `…/email-push/:id`, and the composer at
+`…/email-push/new`.
+
+- **Permissions.** Reads draw on `permission.notification.read`; the composer and its link only on
+  `permission.campaign.send`. The Read-only Auditor reads and is told which permission sends.
+- **Bounds.** The composer is bounded by `GET …/rules` — the lengths, the channels, the window, and the switch
+  (worded "for the platform as a whole", because the send asks it for the place's country; q745).
+- **Places.** A country select and a city search draw from the public `GET /geo/locations`, so a reader
+  without `permission.location.read` can still compose.
+- **Count.** Choosing a place asks `GET …/audience` through a read-only action, so the words typed survive.
+- **Preview.** The message is shown as each chosen channel carries it, with the count re-read at that moment.
+  Send is offered only from the preview, and never at a count of 0.
+- **Idempotency-Key.** Minted at the press and kept while the words, channels and place are unchanged, so a
+  retry after a timeout is one campaign.
+- **Refusals.** Each is read by `marketingCampaignRefusalOf` over status and `details.reason` in contracts:
+  `flag`, `empty_audience`, the place window (`marketingCampaignThrottleOf`, its own schema because
+  `scope: 'place'` is no broadcast's), `invalid` bound to the control that holds the field, `forbidden`. Each
+  has its own sentence saying that nothing was sent. The form keeps what was typed, dispatching from
+  `onSubmit` in a transition (P88e).
+- **No link.** A campaign carries no call-to-action (q742 decided).
+
+**Consumer.** `apps/web` and `apps/mobile` notification settings now word consent as a family:
+
+- **The consent switch.** An opt-in family (`isOptInCategory`) draws one switch, "Send me news and offers
+  from JEIGER", with what it means.
+- **The other six families.** They draw no switch that decides nothing, and send their stored
+  `marketingOptIn` back unchanged (q743).
+- **Channels.** Every family draws only the channels its templates use (`notificationFamilyChannels`: no SMS
+  under the marketing consent; q744).
+
+**Proved.** Playwright ran against a live `api-core`, `api-worker` and `notification-worker`:
+
+- **Switch off.** With `marketing_campaigns` off the send is refused and the title is kept.
+- **Switch on.** The one consenting account in the city gets the inbox item, and the account beside it that
+  never opted in gets nothing.
+- **Window.** A second send to the city is refused with the wait.
+- **Auditor.** The Read-only Auditor reads and cannot compose.
+- **Mutation check.** With `notification-worker` stopped, the inbox assertion fails.
+
+Detox: a fresh phone account has no marketing row, sees the consent switch and no SMS switch under it, and
+turning it on and off stores `marketing_opt_in` true then false.
