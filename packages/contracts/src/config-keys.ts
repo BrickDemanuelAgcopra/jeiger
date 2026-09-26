@@ -7430,6 +7430,55 @@ const reviewRecognitionKeys = [
  * and no period, schedule or retention for any of them; these are the rules the
  * rollups run by (ADR-115).
  */
+/*
+ * ---------------------------------------------------------------------------
+ * P91 · `INT-1`, `MON-3` — the public API (ADR-118)
+ *
+ * What a *tier* decides (calls, rate, fields, price) is an `api_plans` row,
+ * never a key here. These are the platform's bounds around every tier, and no
+ * document states any of them, so each default is a working value that errs
+ * towards less: an hour-long token, a handful of applications, a page no larger
+ * than the internal APIs'.
+ * ---------------------------------------------------------------------------
+ */
+const publicApiKeys = [
+  define({
+    key: 'public_api.oauth_token_ttl_seconds',
+    schema: z.int().min(60).max(86_400),
+    default: 3_600,
+    scope: 'global',
+    source: 'Feature map §36 row 2 ("OAuth clients/secrets") — P91 working default (ADR-118)',
+    description:
+      'How long an access token from the client-credentials grant lives. Revoking the client ends it sooner.',
+  }),
+  define({
+    key: 'public_api.applications_max_per_business',
+    schema: z.int().min(1).max(100),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §36 row 2 ("applications") — P91 working default (ADR-118)',
+    description: 'API applications one business may hold at once. Suspended ones count.',
+  }),
+  define({
+    key: 'public_api.credentials_max_per_application',
+    schema: z.int().min(1).max(100),
+    default: 10,
+    scope: 'global',
+    source: 'Feature map §36 row 2 ("keys, OAuth clients") — P91 working default (ADR-118)',
+    description:
+      'Live API keys plus live OAuth clients one application may hold. Revoked ones do not count.',
+  }),
+  define({
+    key: 'public_api.page_size_max',
+    schema: z.int().min(1).max(500),
+    default: 100,
+    scope: 'global',
+    source: 'PDD §14 (public API) — P91 working default (ADR-118)',
+    description:
+      'The largest `limit` a public list answers. A list is one metered call, however many records it holds.',
+  }),
+] as const;
+
 const analyticsKeys = [
   define({
     key: 'analytics.event_ttl_days',
@@ -7546,6 +7595,7 @@ export const CONFIG_KEYS = [
   ...marketingKeys,
   ...forumKeys,
   ...analyticsKeys,
+  ...publicApiKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

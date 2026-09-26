@@ -96,6 +96,8 @@ export const BUSINESS_MODULES = [
   'analytics',
   'billing',
   'team',
+  // P91: the developer portal — API applications, keys and OAuth clients.
+  'developer',
 ] as const;
 export const BusinessModuleSchema = z.enum(BUSINESS_MODULES);
 export type BusinessModule = z.infer<typeof BusinessModuleSchema>;
@@ -963,6 +965,19 @@ const internalPermissions = [
     gates: [],
     source: 'Feature map §27; §38 role "Enterprise Account Manager"',
   }),
+  /*
+   * P91: the read half of the Integrations and API consoles — non-mutating, so
+   * the Read-only Auditor (derived) can see them (the P55 split).
+   */
+  permission({
+    key: 'permission.api.read',
+    label: 'View integrations and the public API',
+    description: 'API tiers, applications, credentials (never their secrets) and metered usage.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §36; §39 ("usage dashboards"); §38 role "Developer/API"',
+  }),
   permission({
     key: 'permission.api.manage',
     label: 'Administer integrations and the public API',
@@ -1280,6 +1295,24 @@ const businessPermissions = [
     module: 'analytics',
     source: 'Feature map §34; §38 role "Analyst"',
   }),
+  /*
+   * P91 · `INT-1`: the developer portal. Its own permission rather than
+   * `billing.manage` or `inbox.manage`, because a key is a credential that reads
+   * the business's leads *and* spends its money on overage — two things no
+   * existing rung grants together. Owner and Administrator hold it by the
+   * ladder's derivation (PRD §12 q748).
+   */
+  permission({
+    key: 'permission.developer.manage',
+    label: 'Manage API access',
+    description: 'API applications, keys and OAuth clients, and the usage they are billed for.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'developer',
+    source:
+      'Feature map §36 row 2 ("Developer console"); §39 ("Developer portal: pick plan, keys, usage & billing")',
+  }),
 ] as const;
 
 /** Every permission, in one list. */
@@ -1582,7 +1615,7 @@ const internalRoles = [
     scope: 'internal',
     label: 'Developer/API',
     description: 'Integration console, webhooks, API tiers, keys and metering.',
-    permissions: ['permission.admin.access', 'permission.api.manage'],
+    permissions: ['permission.admin.access', 'permission.api.read', 'permission.api.manage'],
     source: 'Feature map §38; §36',
   }),
   role({

@@ -177,3 +177,8 @@ export * from './analytics-presentation.js';
    tags the API and `apps/web` share. The signature is `@jeiger/contracts/cms-crypto`. */
 export * from './cms.js';
 export * from './marketing-campaigns.js';
+
+/* P91 · `INT-1`, `MON-3`: the public API — scopes, the four resources' record
+   schemas, tiers, credentials, masking, the monthly rollup and the per-tier
+   OpenAPI document. */
+export * from './public-api.js';
