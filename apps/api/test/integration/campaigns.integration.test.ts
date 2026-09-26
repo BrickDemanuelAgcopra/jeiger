@@ -268,13 +268,13 @@ describe('platform campaigns against PostgreSQL', () => {
     // place lock, all five would pass (mutation-checked).
     let waiting = 0;
     // Not `Promise.withResolvers`: that is ES2024, and the workspace's lib is ES2023.
-    let releaseAll: () => void = () => undefined;
+    const release: { all?: () => void } = {};
     const allRead = {
       promise: new Promise<void>((resolve) => {
-        releaseAll = resolve;
+        release.all = resolve;
       }),
       resolve: () => {
-        releaseAll();
+        release.all?.();
       },
     };
     class PausingStore extends CampaignStore {
