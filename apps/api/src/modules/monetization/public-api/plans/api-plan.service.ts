@@ -12,6 +12,7 @@
 
 import { Injectable } from '@nestjs/common';
 import {
+  API_PLAN_TRANSITIONS,
   ApiPlanInputSchema,
   type ApiPlan,
   type ApiPlanInput,
@@ -25,13 +26,6 @@ import { PublicApiRejectedError } from '../public-api.errors.js';
 import { PublicApiStore } from '../public-api.store.js';
 import type { ApiPlanRow } from '../public-api.types.js';
 import { toApiPlan, toPublicApiPlan } from '../public-api.views.js';
-
-/** Which status may follow which. A draft never returns once it has been on sale. */
-const PLAN_TRANSITIONS: Readonly<Record<ApiPlanStatus, readonly ApiPlanStatus[]>> = {
-  draft: ['active'],
-  active: ['retired'],
-  retired: ['active'],
-};
 
 @Injectable()
 export class ApiPlanService {
@@ -118,7 +112,7 @@ export class ApiPlanService {
       if (before === null) {
         throw new PublicApiRejectedError('not_found', 'There is no such API plan.');
       }
-      if (!PLAN_TRANSITIONS[before.status].includes(status)) {
+      if (!API_PLAN_TRANSITIONS[before.status].includes(status)) {
         throw new PublicApiRejectedError(
           'wrong_state',
           `An API plan cannot go from ${before.status} to ${status}.`,

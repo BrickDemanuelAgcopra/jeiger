@@ -451,6 +451,9 @@ export const IntegrationProviderSchema = z.strictObject({
 });
 export type IntegrationProvider = z.infer<typeof IntegrationProviderSchema>;
 
+/** `GET /admin/integrations/providers` — every catalogued provider, in catalogue order. */
+export const IntegrationProviderListSchema = z.array(IntegrationProviderSchema);
+
 /** One provider failure — a code, never the vendor's message (it can carry a recipient or a prompt). */
 export const IntegrationErrorSchema = z.strictObject({
   id: z.string(),
@@ -461,6 +464,13 @@ export const IntegrationErrorSchema = z.strictObject({
   occurredAt: IsoDateTimeSchema,
 });
 export type IntegrationError = z.infer<typeof IntegrationErrorSchema>;
+
+/** `GET /admin/integrations/errors` — newest first; `nextCursor` pages further back. */
+export const IntegrationErrorPageSchema = z.strictObject({
+  items: z.array(IntegrationErrorSchema),
+  nextCursor: z.string().nullable(),
+});
+export type IntegrationErrorPage = z.infer<typeof IntegrationErrorPageSchema>;
 
 /** A short machine code: what the error log stores instead of a message. */
 export const IntegrationErrorCodeSchema = z.string().regex(/^[a-z0-9_]{1,64}$/u);

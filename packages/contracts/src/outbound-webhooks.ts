@@ -263,6 +263,13 @@ export const WebhookDeliverySchema = z.strictObject({
 });
 export type WebhookDelivery = z.infer<typeof WebhookDeliverySchema>;
 
+/** `GET …/webhooks/:endpointId/deliveries` — newest first; `nextCursor` pages further back. */
+export const WebhookDeliveryPageSchema = z.strictObject({
+  items: z.array(WebhookDeliverySchema),
+  nextCursor: z.string().nullable(),
+});
+export type WebhookDeliveryPage = z.infer<typeof WebhookDeliveryPageSchema>;
+
 export const WebhookAttemptSchema = z.strictObject({
   attempt: z.int().min(1),
   attemptedAt: IsoDateTimeSchema,
@@ -279,3 +286,11 @@ export const WebhookDeliveryDetailSchema = z.strictObject({
   attempts: z.array(WebhookAttemptSchema),
 });
 export type WebhookDeliveryDetail = z.infer<typeof WebhookDeliveryDetailSchema>;
+
+/** `GET …/webhook-topics` — what an endpoint may hear, and the fields each topic carries. */
+export const WebhookTopicViewSchema = z.strictObject({
+  topic: WebhookTopicSchema,
+  description: z.string(),
+  fields: z.array(z.string()),
+});
+export type WebhookTopicView = z.infer<typeof WebhookTopicViewSchema>;

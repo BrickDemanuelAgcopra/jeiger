@@ -219,6 +219,18 @@ export type ApiPlanStatus = (typeof API_PLAN_STATUSES)[number];
 export const ApiPlanStatusSchema = z.enum(API_PLAN_STATUSES);
 
 /**
+ * Which status may follow which. A draft never returns once it has been on
+ * sale. `ApiPlanService.setStatus` refuses anything else with `wrong_state`,
+ * and the console draws a status control only for a move listed here (P81b:
+ * one table, so "offered" and "accepted" cannot drift).
+ */
+export const API_PLAN_TRANSITIONS: Readonly<Record<ApiPlanStatus, readonly ApiPlanStatus[]>> = {
+  draft: ['active'],
+  active: ['retired'],
+  retired: ['active'],
+};
+
+/**
  * What a tier exposes, per resource. A resource absent from the map is a
  * resource the tier does not sell, whatever its scopes say; a field not in the
  * catalogue is refused rather than ignored, because a typo in a plan builder is
@@ -401,6 +413,12 @@ export const ApiApplicationSchema = z
   })
   .strict();
 export type ApiApplication = z.infer<typeof ApiApplicationSchema>;
+
+/** `GET /admin/api/applications` — one page, and how many match (P91d's console parses with it). */
+export const ApiApplicationPageSchema = z
+  .object({ items: z.array(ApiApplicationSchema), total: z.int().min(0) })
+  .strict();
+export type ApiApplicationPage = z.infer<typeof ApiApplicationPageSchema>;
 
 export const ApiApplicationInputSchema = z
   .object({
@@ -641,6 +659,12 @@ export const ApiInvoiceSchema = z
   .strict();
 export type ApiInvoice = z.infer<typeof ApiInvoiceSchema>;
 
+/** `GET /admin/api/invoices` — one page, and how many match. */
+export const ApiInvoicePageSchema = z
+  .object({ items: z.array(ApiInvoiceSchema), total: z.int().min(0) })
+  .strict();
+export type ApiInvoicePage = z.infer<typeof ApiInvoicePageSchema>;
+
 /** Who pays for a business's API use, and whether anything is unpaid. */
 export const ApiBillingAccountSchema = z
   .object({
@@ -747,6 +771,12 @@ export const ApiAbuseDetectionSchema = z
   })
   .strict();
 export type ApiAbuseDetection = z.infer<typeof ApiAbuseDetectionSchema>;
+
+/** `GET /admin/api/detections` — one page, and how many match. */
+export const ApiAbuseDetectionPageSchema = z
+  .object({ items: z.array(ApiAbuseDetectionSchema), total: z.int().min(0) })
+  .strict();
+export type ApiAbuseDetectionPage = z.infer<typeof ApiAbuseDetectionPageSchema>;
 
 /* ---------------------------------------------------- usage alerts (P91b) */
 
