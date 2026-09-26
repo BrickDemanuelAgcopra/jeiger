@@ -52,6 +52,13 @@ response metrics and the Guaranteed standing, appointments, and the service sugg
   here and deliberately not re-asked there.
 - **Written once**, when the thread opens. A project edited afterwards is not re-summarised (q590).
 
+## The public Leads API (P91 · `INT-1`; ADR-118)
+
+`BUSINESS_LEADS` (`public-api/`) answers a business's own leads for its CRM: keyset pages by id, every status,
+**marking nothing viewed** (a sync is not a person opening a lead), and less than the dashboard sees — no answers,
+photos, thread or quote. The caller is always scoped to the credential's business by
+`modules/monetization/public-api`. Exported beside `LeadSummaryService`.
+
 ## Composition roots
 
 `app.module.ts` (routes, the listener), `api-worker.module.ts` (the data-rights contributor must be where

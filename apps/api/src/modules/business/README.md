@@ -119,6 +119,13 @@ that list is a module whose rows survive an erasure, silently. The product contr
 from the business one rather than a section of it, because the two erase different things in
 different stores for different reasons — a listing is _unclaimed_, a browsing history is _deleted_.
 
+## The public API's port (P91 · `INT-1`, `MON-3`; ADR-118)
+
+`BUSINESS_PUBLIC_API` (`public-api/`) answers the public Places and Products APIs: published listings and
+active products on published listings, whole, as keyset pages on the primary key. The tier's field mask is
+`modules/monetization/public-api`'s, and `business.api_fields` is its ceiling on listing fields. It throws on a
+failed read rather than answering a short page.
+
 ## Gating
 
 | Surface                                                                                                                                  | Gate                                                                                          |

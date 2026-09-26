@@ -3,8 +3,9 @@
 **PRD areas:** `MON-1` · **Implemented by:** P26 · TASK-026 (the fee engine); P79, P91, P92, P106 for
 the rest · **Source of truth:** PDD §4, §13
 
-`fee_schedule` and `resolveFee`. Everything else PDD §4 files here — the ad auction, API metering,
-dynamic pricing, partner programs — is a later prompt.
+`fee_schedule` and `resolveFee`. **P91a** added the public API and its metering in
+[`public-api/`](public-api/README.md) (ADR-118), as its own modules so this one stays `@Global()` and
+import-free. The rest PDD §4 files here — dynamic pricing, partner programs — is a later prompt.
 
 ## Why the fee engine came first
 

@@ -57,6 +57,13 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
   composition root with no ads module indexes the event unfeatured rather than failing the document.
   `event.published`, `event.updated` and `event.cancelled` wake the indexer.
 
+## What it exports (P91)
+
+`PUBLIC_EVENTS` (`public-api/`) — the public Events API's read: `EventAccess.canView(null)`'s answer, whole,
+published **and cancelled** (so an integrator's copy learns of a cancellation), never an unindexed kind, never
+the online link or the organizer. Keyset pages by id; a page may be short while its cursor is set, because group
+visibility is decided after the read.
+
 ## What it exports (P44)
 
 `EVENT_BOOKINGS` — `@Global()`, one read port: an event's kind, status, state, organizer, venue,

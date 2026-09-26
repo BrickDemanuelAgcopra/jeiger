@@ -89,7 +89,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **restaurant** | Reservations, waitlist, Guest Manager, kiosk, menus, venue bookings | RST-* |
 | **commerce** | Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine | PAY-* |
 | **entitlement** | Plan builder, entitlement matrix, quotas, weekly reset, `can()` resolver | PLAN-* |
-| **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing | MON-* |
+| **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing — P91a: the public API (`public-api/`: `api_plans` tiers, applications, keys and OAuth client-credentials, `ApiKeyGuard`, per-tier Redis rate limit, Redis metering → `api_usage_daily` → hourly `api_usage_monthly` priced through `fee_schedule` `api_overage`; ADR-118) | MON-*, INT-1 |
 | **ads** | Campaigns, placements, boosts, targeting, pacing, attribution | ADS-* |
 | **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
 | **notification** | Template pipeline, channel adapters, preferences, throttling, retries | NOT-* |
@@ -104,9 +104,9 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 ### 5.1 Storage assignment
 | Store | Entities |
 |---|---|
-| PostgreSQL | users, profiles, profile_fields, businesses, products, venues, groups, memberships, events, event_participants, cost_share_proposals, proposal_rounds, rps_games, rsvps, tickets, matches, reviews, collections, gifts, plans, entitlements, fee_schedule, transactions, cases, flags, config, admin_audit, analytics_facts + analytics_rollup_runs (P89: the rollups; no row names a person) |
+| PostgreSQL | users, profiles, profile_fields, businesses, products, venues, groups, memberships, events, event_participants, cost_share_proposals, proposal_rounds, rps_games, rsvps, tickets, matches, reviews, collections, gifts, plans, entitlements, fee_schedule, transactions, cases, flags, config, admin_audit, analytics_facts + analytics_rollup_runs (P89: the rollups; no row names a person); P91a: api_plans, api_applications, api_keys, api_oauth_clients, api_usage_daily, api_usage_monthly |
 | Cassandra | swipe_actions, feed_impressions, product_action_log (likes/wishlists/rates by time), messages (P71: + `payload`, a chat extra's JSON), conversation_timeline, notification_log, rps_game_log (commit/reveal), user_audit_trail, analytics_events |
-| Redis | sessions, otp_codes, like_quota:{userId}, rate_limit:*, masonry_seed:{region}:{date}, entitlement_cache:{userId}, rps_cycle_timer:{gameId}, queues |
+| Redis | sessions, otp_codes, like_quota:{userId}, rate_limit:*, masonry_seed:{region}:{date}, entitlement_cache:{userId}, rps_cycle_timer:{gameId}, queues; P91a: `api:rate:{app}:{minute}`, `api:meter:{day}:{app}` + `api:meter:dirty`, `api:oauth:{tokenHash}`, `api:access:{businessId}` |
 | OpenSearch | business_index, product_index, group_index, event_index, people_index (dating candidates), with geo_point and dense_vector fields |
 
 ### 5.2 Core relational schema (abridged)
@@ -908,7 +908,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 
 - REST under `/api/v1`, versioned; resources mirror modules (`/businesses`, `/products`, `/events`, `/events/:id/participants`, `/events/:id/proposals`, `/games`, `/matches`, `/gifts`, `/plans`, `/admin/*`).
 - WebSocket namespaces: `/ws/chat`, `/ws/notifications`; game traffic goes to Colyseus on a separate host/port.
-- Public API (Places-style, Leads, Events, Products) exposed through the gateway with API keys, scopes, metering (`MON-3`).
+- Public API (Places-style, Leads, Events, Products) exposed through the gateway with API keys, scopes, metering (`MON-3`). **P91a (ADR-118):** `/api/v1/public/{places,events,products,leads}[/:id]` behind `ApiKeyGuard` (a `jk_` key in `x-jeiger-api-key` or a `Bearer`, or a `jat_` token from `POST /public/oauth/token`, client credentials); records are masked to the caller's tier (`maskPublicRecord`: an unsold field is absent, never null; Places capped by `business.api_fields`); `GET /public/openapi.json` is the caller's tier's document and `GET /developer/api-plans/:slug/openapi.json` a tier on sale; the developer portal's API is `/businesses/:id/developer/*` (`permission.developer.manage`) and the plan builder `/admin/api/*`.
 - Every mutating endpoint is guarded by `@Requires(featureKey)` and emits a domain event; idempotency keys required for payment and invitation endpoints.
 
 ## 15. Security and Privacy
@@ -1309,3 +1309,10 @@ Slack, `ticket` to Slack only.
 | `review.elite_criteria` | `{ windowDays: 365, gold: { minReviews: 20, keepReviews: 15, … }, black: { minReviews: 50, keepReviews: 40, … } }` | When each Elite tier is earned and kept (`REV-3`). Working numbers with hysteresis, on `group.super_organizer_criteria`' terms: awarding a badge harms nobody and a tier that flickers night to night is worse than no tier. The two tiers are **exclusive** — Elite Black replaces Elite rather than stacking — and `maxNotRecommended` is the one place `REV-2` and `REV-3` meet — P85c, ADR-101 §2 (q620) |
 | `review.review_of_the_day` | `{ lookbackDays: 30, minLength: 200, minRating: 4, minHelpfulVotes: 0, requireMedia: false, weights: { helpful: 0, length: 0, recency: 0, rating: 0 } }` | Which reviews may be Review of the Day, and how the day's pick is ordered **inside** that pool. A pool and an order, kept apart (ADR-094 §2): the pool is what the feature's name promises and has defaults, every weight is zero because a weight is an invented ordering, and with nothing weighted the pick is a **seeded draw** on `(day, reviewId)` reporting a null score — P85c, ADR-101 §4 (q622) |
 | `review.recognition_cron` | `40 4 * * *` | When the nightly pass recomputes reviewer recognitions and picks the Review of the Day. One job, two steps in that order — P85c |
+| `public_api.base_url` | `https://api.jeiger.app` | Public origin the public API's documents and token URL are written against — never the request's Host — P91a, ADR-118 |
+| `public_api.oauth_token_ttl_seconds` | `3600` | Lifetime of a client-credentials access token; revoking the client ends it sooner — P91a |
+| `public_api.applications_max_per_business` | `5` | API applications one business may hold (suspended ones count) — P91a |
+| `public_api.credentials_max_per_application` | `10` | Live keys plus live OAuth clients per application — P91a |
+| `public_api.page_size_max` | `100` | Largest `limit` a public list answers; a list is one metered call — P91a |
+| `public_api.flush_cron` | `* * * * *` | When Redis call counters are copied into `api_usage_daily` (UTC) — P91a |
+| `public_api.rollup_cron` | `5 * * * *` | When each application's month is recomputed and ended months are closed (UTC) — P91a |

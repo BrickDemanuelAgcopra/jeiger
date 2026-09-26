@@ -1,0 +1,58 @@
+# `monetization/public-api`
+
+**PRD areas:** `INT-1` (public API, developer console), `MON-3` (Places-style API tiers), `MON-1` (`api_overage`)
+· **Implemented by:** P91 · TASK-091a · **Source of truth:** PDD §4 (`monetization`: "API metering"), §14, §18
+· feature map §36 row 2, §39, §7 · ADR-118
+
+The public API: tiers, applications, credentials, the gateway, metering and the monthly rollup.
+
+## Status
+
+**The API is complete for 091a.** Nothing is sold on a fresh install: `api_plans` is empty,
+`business.api_fields` is empty (Places serve ids only), and `api.access` is a plan cell no default plan grants.
+Invoicing and abuse detection are TASK-091b, the provider registry and outbound webhooks TASK-091c, the
+Integrations and API Plans consoles TASK-091d, the developer portal's screens TASK-093.
+
+## The shape
+
+| Piece        | Where                                                | What                                                                                             |
+| ------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Tiers        | `plans/api-plan.service.ts`                          | the plan builder: draft → active ⇄ retired, audited; fields checked against the catalogue        |
+| Access       | `access/api-access.service.ts`                       | `can('api.access', {consume:false})` of the owner's business plan; cached a minute               |
+| Applications | `applications/application.service.ts`                | a business's integrations, on a tier on sale and a served version; capped; suspended by an admin |
+| Credentials  | `credentials/credential.service.ts`                  | keys and OAuth clients: shown once, SHA-256 stored, scopes bounded by the tier, capped           |
+| Tokens       | `gateway/oauth-token.service.ts`                     | client credentials → an opaque token in Redis under its hash; dies with its client               |
+| Gateway      | `gateway/api-key.guard.ts`, `api-caller.resolver.ts` | `@PublicApiRoute(resource)`: who, suspended?, CIDRs, version, access, scope, rate                |
+| Rate limit   | `gateway/rate-limiter.service.ts`                    | one Redis minute per application; fails closed                                                   |
+| Meter        | `usage/meter.service.ts`                             | `HINCRBY` per served call; the flush copies with `GREATEST`                                      |
+| Rollup       | `usage/usage-rollup.service.ts`                      | recompute each month hourly, price overage via `FEE_ENGINE` `api_overage`, close ended months    |
+| Resources    | `resources/public-resources.service.ts`              | the owners' ports, masked to the tier (`maskPublicRecord`)                                       |
+| Jobs         | `public-api-jobs.module.ts`                          | `public-api` queue, `api-worker` only                                                            |
+
+## Things to know before changing anything
+
+1. **A field a tier does not buy is absent, never `null`.** `maskPublicRecord` and `publicApiOpenApiFor` are one
+   pair in `@jeiger/contracts`; the contract test holds each tier's document to the keys its response carries.
+   Change a record schema there, and regenerate the snapshots with `UPDATE_OPENAPI_SNAPSHOT=1`.
+2. **Nothing here reads another module's table.** Places and products come from `BUSINESS_PUBLIC_API`, events
+   from `PUBLIC_EVENTS`, leads from `BUSINESS_LEADS` (always the credential's own business), a business's owner,
+   country and categories from `SERVICE_PROVIDERS`. Nothing outside this folder reads `api_*`.
+3. **Redis is the counting truth, PostgreSQL the billing truth.** The limiter and the token store fail
+   **closed**; the meter never fails a call it is counting. A lost Redis loses at most one flush of unbilled calls.
+4. **A month is recomputed, never incremented, and frozen once it ends.** `writeMonth` never touches a closed row;
+   TASK-091b invoices closed months.
+5. **The overage base is a call count** (q749): a `pct` row's basis points are ten-thousandths of a minor unit per
+   call. An empty `fee_schedule` prices it at zero and the month records `fee_schedule_id: null`.
+6. **Stores are plain SQL, no entities** — every table has a composite or natural key a `@PrimaryColumn` would guess
+   at (q681).
+
+## Boundary rules
+
+- `/api/v1/public/*` is `@Public()` + `ApiKeyGuard` + `@SkipThrottle()` (the tier's limiter replaces the
+  platform's per-address bucket); reads only. `POST /public/oauth/token` is `@Public()`, `AuthThrottle`, waived
+  `no-principal`.
+- `/businesses/:businessId/developer/*` names `permission.developer.manage` at the business and carries no
+  `@Requires()`; the service asks `api.access` at every write that creates something.
+- `/admin/api/*` is `@AdminOnly()`; reads `permission.api.read`, writes `permission.api.manage`, audited in their
+  transaction.
+- `AUTH-6`: `PublicApiDataModule` (both roots) detaches a person from what they created or revoked and keeps the rows.
