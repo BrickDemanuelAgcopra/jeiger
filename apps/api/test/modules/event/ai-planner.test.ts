@@ -32,6 +32,7 @@ import {
   promptRow,
 } from '../ai/support/ai-fakes.js';
 import { EVENT, eventRow, ORGANIZER } from './support/event-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const VENUE = 'bbbbbbbb-8484-4848-8484-848484848484';
 const PRODUCT = 'cccccccc-8484-4848-8484-848484848484';
@@ -123,6 +124,7 @@ describe('EventPlannerService', () => {
         new FakeUsageService() as never,
         config as never,
         entitlements as never,
+        openIntegrationGate(),
       ),
       venueIndex as never,
       products as never,

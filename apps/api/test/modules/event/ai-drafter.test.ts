@@ -34,6 +34,7 @@ import {
   FakeUsageService,
   promptRow,
 } from '../ai/support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const DRAFT = JSON.stringify({
   title: 'Sunday roast at The Ivy',
@@ -81,6 +82,7 @@ describe('AiEventDrafter', () => {
         new FakeUsageService() as never,
         config as never,
         entitlements as never,
+        openIntegrationGate(),
       ),
     );
   };

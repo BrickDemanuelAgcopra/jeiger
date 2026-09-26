@@ -72,6 +72,18 @@ describe('log redaction', () => {
     expect(line).toContain('Ada');
   });
 
+  it('masks a provider credential and a webhook secret (P91c)', () => {
+    const line = serialise({
+      req: { body: { credential: 'zap-live-credential' } },
+      res: {
+        body: { secret: 'whsec_shown-once', endpoint: { url: 'https://hooks.example.com/' } },
+      },
+    });
+    expect(line).not.toContain('zap-live-credential');
+    expect(line).not.toContain('whsec_shown-once');
+    expect(line).toContain('hooks.example.com');
+  });
+
   it('masks card-shaped fields, which should never reach us at all', () => {
     const line = serialise({
       req: { body: { cardNumber: '4242424242424242', cvc: '737', iban: 'GB33BUKB20201555555555' } },

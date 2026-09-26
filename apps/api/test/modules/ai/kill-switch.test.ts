@@ -29,6 +29,7 @@ import {
   FakeUsageService,
   promptRow,
 } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 describe('the AI kill switch', () => {
   let provider: FakeAiProvider;
@@ -46,6 +47,7 @@ describe('the AI kill switch', () => {
       usage as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
   beforeEach(() => {
@@ -116,6 +118,7 @@ describe('the AI kill switch', () => {
       usage as never,
       unreadable as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
     expect(await ai.isEnabled()).toBe(false);
@@ -139,6 +142,7 @@ describe('the AI kill switch', () => {
       usage as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
     await expect(ai.run('test.summarise', { text: 'x' }, { userId: ALICE })).rejects.toMatchObject({

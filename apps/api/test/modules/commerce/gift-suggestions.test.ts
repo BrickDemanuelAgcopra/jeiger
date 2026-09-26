@@ -30,6 +30,7 @@ import {
   FakeUsageService,
   promptRow,
 } from '../ai/support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const BOB = 'bbbbbbbb-8484-4848-8484-848484848484';
 const CANDLE = 'cccccccc-8484-4848-8484-848484848484';
@@ -109,6 +110,7 @@ describe('GiftSuggestionsService', () => {
         new FakeUsageService() as never,
         config as never,
         entitlements as never,
+        openIntegrationGate(),
       ),
       products as never,
       wishlists as never,

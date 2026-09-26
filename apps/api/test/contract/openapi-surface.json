@@ -3762,6 +3762,251 @@
       }
     }
   },
+  "/api/v1/admin/integrations/errors": {
+    "get": {
+      "operationId": "AdminIntegrationsController_errors_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:kind?:string",
+        "query:limit?:number",
+        "query:provider?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:IntegrationErrorPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/providers": {
+    "get": {
+      "operationId": "AdminIntegrationsController_providers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:IntegrationProviderResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/providers/{providerKey}": {
+    "patch": {
+      "operationId": "AdminIntegrationsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:providerKey!:string"
+      ],
+      "requestBody": "application/json:UpdateIntegrationProviderDto!",
+      "responses": {
+        "200": "application/json:IntegrationProviderResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/providers/{providerKey}/credential": {
+    "put": {
+      "operationId": "AdminIntegrationsController_setCredential_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:providerKey!:string"
+      ],
+      "requestBody": "application/json:SetIntegrationCredentialDto!",
+      "responses": {
+        "200": "application/json:IntegrationProviderResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "AdminIntegrationsController_clearCredential_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:providerKey!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:IntegrationProviderResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhook-topics": {
+    "get": {
+      "operationId": "AdminWebhooksController_topics_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookTopicResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhooks": {
+    "get": {
+      "operationId": "AdminWebhooksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:ownerType?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookEndpointResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminWebhooksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateWebhookEndpointDto!",
+      "responses": {
+        "201": "application/json:WebhookEndpointWithSecretResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhooks/{endpointId}": {
+    "delete": {
+      "operationId": "AdminWebhooksController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "AdminWebhooksController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string"
+      ],
+      "requestBody": "application/json:UpdateWebhookEndpointDto!",
+      "responses": {
+        "200": "application/json:WebhookEndpointResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhooks/{endpointId}/deliveries": {
+    "get": {
+      "operationId": "AdminWebhooksController_deliveries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string",
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhooks/{endpointId}/deliveries/{deliveryId}": {
+    "get": {
+      "operationId": "AdminWebhooksController_delivery_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:deliveryId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhooks/{endpointId}/deliveries/{deliveryId}/redeliver": {
+    "post": {
+      "operationId": "AdminWebhooksController_redeliver_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:deliveryId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/integrations/webhooks/{endpointId}/rotate-secret": {
+    "post": {
+      "operationId": "AdminWebhooksController_rotate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookEndpointWithSecretResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/locations": {
     "get": {
       "operationId": "AdminLocationsController_list_v1",
@@ -7214,6 +7459,170 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:ApiPlanResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhook-topics": {
+    "get": {
+      "operationId": "BusinessWebhooksController_topics_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookTopicResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhooks": {
+    "get": {
+      "operationId": "BusinessWebhooksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookEndpointResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessWebhooksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:CreateWebhookEndpointDto!",
+      "responses": {
+        "201": "application/json:WebhookEndpointWithSecretResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhooks/{endpointId}": {
+    "delete": {
+      "operationId": "BusinessWebhooksController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "BusinessWebhooksController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": "application/json:UpdateWebhookEndpointDto!",
+      "responses": {
+        "200": "application/json:WebhookEndpointResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhooks/{endpointId}/deliveries": {
+    "get": {
+      "operationId": "BusinessWebhooksController_deliveries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:endpointId!:string",
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhooks/{endpointId}/deliveries/{deliveryId}": {
+    "get": {
+      "operationId": "BusinessWebhooksController_delivery_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:deliveryId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhooks/{endpointId}/deliveries/{deliveryId}/redeliver": {
+    "post": {
+      "operationId": "BusinessWebhooksController_redeliver_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:deliveryId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/webhooks/{endpointId}/rotate-secret": {
+    "post": {
+      "operationId": "BusinessWebhooksController_rotate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:endpointId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookEndpointWithSecretResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

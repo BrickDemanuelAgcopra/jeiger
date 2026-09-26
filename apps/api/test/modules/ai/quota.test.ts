@@ -34,6 +34,7 @@ import {
   FakeUsageService,
   promptRow,
 } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 describe('AI quotas', () => {
   let provider: FakeAiProvider;
@@ -50,6 +51,7 @@ describe('AI quotas', () => {
       usage as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
   beforeEach(() => {

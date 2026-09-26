@@ -44,6 +44,7 @@ import type {
   OutboundEmail,
   ProviderSendResult,
 } from '../../src/modules/notification/providers/provider.types.js';
+import { openIntegrationGate } from '../support/integration-gate.js';
 
 const KEYSPACE = process.env['CASSANDRA_KEYSPACE_CORE'] ?? 'jeiger_core';
 const MAILPIT = process.env['MAILPIT_API_URL'] ?? '';
@@ -119,7 +120,14 @@ beforeAll(async () => {
         config: ConfigStore,
         metrics: NotificationMetrics,
         smtp: SmtpEmailAdapter,
-      ) => new EmailProviderRegistry(env, config, metrics, [failingPrimary, smtp]),
+      ) =>
+        new EmailProviderRegistry(
+          env,
+          config,
+          metrics,
+          [failingPrimary, smtp],
+          openIntegrationGate(),
+        ),
     })
     .compile();
 

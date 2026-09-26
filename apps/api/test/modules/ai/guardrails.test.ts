@@ -41,6 +41,7 @@ import {
   FakeUsageService,
   promptRow,
 } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 describe('scrubPii', () => {
   it('removes an address and counts it', () => {
@@ -184,6 +185,7 @@ describe('the scrubbed text is what the provider receives', () => {
       usage as never,
       config as never,
       new FakeEntitlements() as never,
+      openIntegrationGate(),
     );
 
   beforeEach(() => {

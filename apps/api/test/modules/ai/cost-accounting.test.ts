@@ -33,6 +33,7 @@ import {
   pricing,
   promptRow,
 } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 describe('the cost arithmetic', () => {
   it('divides last, so a single cheap call is not rounded to nothing', () => {
@@ -93,6 +94,7 @@ describe('cost accounting through a mocked provider', () => {
       usage as never,
       config as never,
       new FakeEntitlements() as never,
+      openIntegrationGate(),
     );
 
   beforeEach(() => {

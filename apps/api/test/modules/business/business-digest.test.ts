@@ -35,6 +35,7 @@ import {
   promptRow,
 } from '../ai/support/ai-fakes.js';
 import { BUSINESS, FakeConfigStore, businessRow } from './support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const REVIEW_A = '11111111-1111-4111-8111-111111111111';
 const REVIEW_B = '22222222-2222-4222-8222-222222222222';
@@ -117,6 +118,7 @@ describe('BusinessDigestService', () => {
       new FakeUsageService() as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
     return new BusinessDigestService(

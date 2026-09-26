@@ -37,10 +37,14 @@ import {
   pricing,
   promptRow,
 } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 /** A provider registry that cannot resolve anything. */
 const failing = (error: Error) => ({
   resolve: async () => {
+    throw error;
+  },
+  resolveChain: async () => {
     throw error;
   },
 });
@@ -63,6 +67,7 @@ describe('AiService between the gates', () => {
       usage as never,
       store as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
   beforeEach(() => {

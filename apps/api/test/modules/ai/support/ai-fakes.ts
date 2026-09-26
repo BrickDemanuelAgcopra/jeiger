@@ -350,6 +350,14 @@ export class FakeProviderRegistry {
     };
   }
 
+  /** P91c: the chain is the primary alone — no failover configured. */
+  async resolveChain(
+    capability: AiCapability,
+    modelOverride?: string | null,
+  ): Promise<{ adapter: AiProviderAdapter; provider: AiProviderName; model: string }[]> {
+    return [await this.resolve(capability, modelOverride)];
+  }
+
   async statuses(): Promise<
     {
       capability: AiCapability;

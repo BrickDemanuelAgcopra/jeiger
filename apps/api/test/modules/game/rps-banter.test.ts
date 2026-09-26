@@ -30,6 +30,7 @@ import {
   promptRow,
 } from '../ai/support/ai-fakes.js';
 import { FakeConfigStore } from '../business/support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const GAME = '11111111-6060-4060-8060-606060606060';
 const CHALLENGER = 'aaaaaaaa-6060-4060-8060-606060606060';
@@ -150,6 +151,7 @@ describe('the RPS trash-talk bot (P84c)', () => {
       new FakeUsageService() as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
     return new RpsBanterService(store as never, config as never, flags as never, ai);
   };

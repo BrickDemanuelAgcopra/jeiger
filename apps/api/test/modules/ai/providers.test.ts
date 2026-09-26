@@ -29,6 +29,7 @@ import {
   ProviderRegistry,
 } from '../../../src/modules/ai/providers/provider-registry.service.js';
 import { FakeAiProvider, FakeConfigStore } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 /** An `EnvService` answering only the three keys the registry reads. */
 const fakeEnv = (values: Record<string, string>) =>
@@ -66,7 +67,12 @@ describe('ProviderRegistry', () => {
     adapters: FakeAiProvider[],
     overrides: Record<string, unknown> = {},
   ): ProviderRegistry =>
-    new ProviderRegistry(adapters as never, new FakeConfigStore(overrides as never) as never, env);
+    new ProviderRegistry(
+      adapters as never,
+      new FakeConfigStore(overrides as never) as never,
+      env,
+      openIntegrationGate(),
+    );
 
   it('resolves the selected provider and the configured model', async () => {
     const registry = build([new FakeAiProvider({ name: 'openai' })], {

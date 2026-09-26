@@ -31,6 +31,7 @@ import {
   fakeFetch,
 } from './support/fakes.js';
 import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 /** An `EnvService` that answers with whatever credentials a test deploys. */
 function fakeEnv(values: Record<string, string | undefined> = {}): EnvService {
@@ -59,6 +60,7 @@ function harness(
     fakeEnv(overrides.env),
     redis,
     fakeFetch([]),
+    openIntegrationGate(),
   );
 
   return { service, config, redis };

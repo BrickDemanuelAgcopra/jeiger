@@ -30,6 +30,7 @@ import {
   FakeUsageService,
   promptRow,
 } from './support/ai-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 describe('AiService.run options', () => {
   let provider: FakeAiProvider;
@@ -48,6 +49,7 @@ describe('AiService.run options', () => {
       new FakeUsageService() as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
   });
 

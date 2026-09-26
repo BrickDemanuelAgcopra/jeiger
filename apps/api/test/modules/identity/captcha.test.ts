@@ -25,6 +25,7 @@ import {
 } from '../../../src/modules/identity/captcha/siteverify.adapter.js';
 import { CaptchaRejectedError } from '../../../src/modules/identity/identity.types.js';
 import { FakeConfig } from './support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 /** The typed shape of the two arguments `CaptchaService.assertSatisfied` takes. */
 type AssertArgs = [action: CaptchaAction, token: string | undefined, ip: string | undefined];
@@ -129,7 +130,11 @@ describe('CaptchaService', () => {
   // `undefined` explicitly to a defaulted parameter would take the default,
   // which is exactly the case the "secret not deployed" test needs.
   const service = (config: Partial<Record<string, unknown>>, secret?: string) =>
-    new CaptchaService(new FakeConfig(config as never) as never, env(secret));
+    new CaptchaService(
+      new FakeConfig(config as never) as never,
+      env(secret),
+      openIntegrationGate(),
+    );
 
   it('demands nothing at all with the shipped configuration', async () => {
     // `security.captcha_provider` defaults to `none`: a provider selected before

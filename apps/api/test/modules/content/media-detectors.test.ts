@@ -33,6 +33,7 @@ import {
   promptRow,
 } from '../ai/support/ai-fakes.js';
 import { FakeConfigStore } from '../business/support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const MEDIA_ID = '66666666-8585-4855-8855-858585858585';
 const OWNER = '11111111-8585-4855-8855-858585858585';
@@ -138,6 +139,7 @@ describe('MED-1’s media detectors (P85a)', () => {
       new FakeUsageService() as never,
       config as never,
       new FakeEntitlements() as never,
+      openIntegrationGate(),
     );
     return new MediaDetectorPass(
       new RulesOnlyModerationPass(config as never, rejected as never),

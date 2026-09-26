@@ -31,6 +31,7 @@ import {
   promptRow,
 } from '../ai/support/ai-fakes.js';
 import { FakeConfigStore } from '../business/support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const ALICE = 'aaaaaaaa-8484-4844-8844-848484848484';
 const PHOTO_A = '11111111-8484-4844-8844-848484848484';
@@ -142,6 +143,7 @@ describe('PROF-4’s AI half (P84c)', () => {
       new FakeUsageService() as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
     return new ProfileInsightsService(

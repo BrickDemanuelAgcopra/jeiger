@@ -40,6 +40,7 @@ import {
   type TwilioLikeClient,
 } from '../../../src/modules/notification/providers/twilio-sms.adapter.js';
 import { FakeEmailProvider, FakeMeter } from './support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 /** An `EnvService` backed by a plain map. */
 function fakeEnv(values: Record<string, string | undefined>, production = false): EnvService {
@@ -79,6 +80,7 @@ function registry(
       fakeConfig(order),
       new NotificationMetrics(meter as never),
       providers,
+      openIntegrationGate(),
     ),
     meter,
   };

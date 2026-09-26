@@ -42,6 +42,7 @@ import {
 } from '../ai/support/ai-fakes.js';
 import { FakeConfigStore } from '../business/support/fakes.js';
 import { ALICE, BOB, CAROL, MODERATOR as DAVE } from './support/trust-fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const REVIEW = '11111111-8585-4b58-8b58-858585858585';
 
@@ -157,6 +158,7 @@ describe('TS-3’s text detectors (P85b)', () => {
       new FakeUsageService() as never,
       config as never,
       new FakeEntitlements() as never,
+      openIntegrationGate(),
     );
     return new PolicyDetectorPass(
       new PolicyScanService(config as never),

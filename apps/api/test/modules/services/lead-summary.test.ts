@@ -29,6 +29,7 @@ import {
   promptRow,
 } from '../ai/support/ai-fakes.js';
 import { FakeConfigStore } from '../business/support/fakes.js';
+import { openIntegrationGate } from '../../support/integration-gate.js';
 
 const LEAD = '11111111-1111-4111-8111-111111111111';
 const PROJECT = '22222222-2222-4222-8222-222222222222';
@@ -108,6 +109,7 @@ describe('LeadSummaryService', () => {
       new FakeUsageService() as never,
       config as never,
       entitlements as never,
+      openIntegrationGate(),
     );
 
     return new LeadSummaryService(
@@ -266,6 +268,7 @@ describe('LeadSummaryService', () => {
         new FakeUsageService() as never,
         config as never,
         entitlements as never,
+        openIntegrationGate(),
       ),
       {
         setAiSummary: async (conversationId: string, summary: string | null) => {

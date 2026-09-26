@@ -57,6 +57,7 @@ import type { AuditService } from '../../src/modules/config/audit.service.js';
 import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
 import type { EnvService } from '../../src/env/env.service.js';
 import { CountingGeocodingProvider, FakeConfigStore } from '../modules/geo/support/fakes.js';
+import { openIntegrationGate } from '../support/integration-gate.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -458,6 +459,7 @@ describe('the geo module', () => {
         (async () => {
           throw new Error('the adapter should not reach the network');
         }) as never,
+        openIntegrationGate(),
       );
     }
 
