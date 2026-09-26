@@ -237,15 +237,25 @@ describe('the published OpenAPI contract', () => {
     expect(digest).toEqual(committed);
   });
 
-  it('describes itself as version 1 of the JEIGER API, with a bearer scheme', () => {
+  it('describes itself as version 1 of the JEIGER API, with a bearer and an API-key scheme', () => {
     // The document metadata is part of the contract: a client generator uses the
     // title for its package name and the security scheme for its auth plumbing.
     expect(document.info.title).toBe('JEIGER API');
     expect(document.info.version).toBe('1');
-    expect(Object.keys(document.components?.securitySchemes ?? {})).toEqual(['bearer']);
+    // P91 added the public API's key (`ApiKeyGuard`); each tier's own document is
+    // `GET /api/v1/public/openapi.json`, snapshotted in `openapi-tiers.e2e.test.ts`.
+    expect(Object.keys(document.components?.securitySchemes ?? {}).sort()).toEqual([
+      'apiKey',
+      'bearer',
+    ]);
     expect(document.components?.securitySchemes?.['bearer']).toMatchObject({
       type: 'http',
       scheme: 'bearer',
+    });
+    expect(document.components?.securitySchemes?.['apiKey']).toMatchObject({
+      type: 'apiKey',
+      in: 'header',
+      name: 'x-jeiger-api-key',
     });
   });
 

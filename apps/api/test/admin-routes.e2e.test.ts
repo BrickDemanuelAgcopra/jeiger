@@ -169,6 +169,7 @@ describe('the admin surface', () => {
         // Reads only, on `permission.analytics.view` — non-mutating, so the
         // Analytics role and the Read-only Auditor both reach it.
         'AdminAnalyticsController',
+        'AdminApiController',
         // P42 · §40's Groups section and §10's approval queue. Its decisions
         // name `permission.community.manage` — §38's Community Manager key, and
         // the same one `ENFORCEMENT_PERMISSION` uses for `suspend_group`.

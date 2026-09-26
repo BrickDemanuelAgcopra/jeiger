@@ -44,6 +44,10 @@
     "dating"
   ],
   "ANALYTICS_SUBJECT_TYPES": ["platform", "business", "group", "product"],
+  "API_APPLICATION_STATUSES": ["active", "suspended"],
+  "API_CREDENTIAL_STATUSES": ["active", "revoked"],
+  "API_PLAN_STATUSES": ["draft", "active", "retired"],
+  "API_USAGE_MONTH_STATUSES": ["open", "closed"],
   "APPEAL_STATUSES": ["none", "requested", "under_review", "upheld", "overturned", "withdrawn"],
   "APPOINTMENT_MODES": ["off", "booking_url", "jeiger"],
   "APPOINTMENT_STATUSES": ["requested", "confirmed", "declined", "cancelled", "completed"],
@@ -305,6 +309,7 @@
   "PROFILE_FIELD_VISIBILITIES": ["public", "matches", "hidden"],
   "PROPOSAL_ROUND_KINDS": ["counter"],
   "PROPOSAL_ROUND_STATUSES": ["pending", "approved", "rejected", "expired"],
+  "PUBLIC_API_RESOURCES": ["places", "events", "products", "leads"],
   "REPLY_VISIBILITIES": ["public", "private"],
   "REPORT_STATES": ["open", "actioned", "dismissed"],
   "RESERVATION_CANCELLERS": ["guest", "business", "system"],

@@ -471,6 +471,257 @@
       }
     }
   },
+  "/api/v1/admin/api/applications": {
+    "get": {
+      "operationId": "AdminApiController_applicationsList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminApiApplicationListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}": {
+    "get": {
+      "operationId": "AdminApiController_application_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiApplicationResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}/keys": {
+    "get": {
+      "operationId": "AdminApiController_applicationKeys_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiKeyResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}/months": {
+    "get": {
+      "operationId": "AdminApiController_applicationMonths_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiUsageMonthResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}/oauth-clients": {
+    "get": {
+      "operationId": "AdminApiController_applicationClients_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiOauthClientResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}/reinstate": {
+    "post": {
+      "operationId": "AdminApiController_reinstate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiApplicationResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}/suspend": {
+    "post": {
+      "operationId": "AdminApiController_suspend_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string"
+      ],
+      "requestBody": "application/json:ApiSuspendBodyDto!",
+      "responses": {
+        "200": "application/json:ApiApplicationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/applications/{applicationId}/usage": {
+    "get": {
+      "operationId": "AdminApiController_applicationUsage_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "query:month?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiUsageReportResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/keys/{credentialId}/revoke": {
+    "post": {
+      "operationId": "AdminApiController_revokeKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:credentialId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/oauth-clients/{credentialId}/revoke": {
+    "post": {
+      "operationId": "AdminApiController_revokeClient_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:credentialId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/plans": {
+    "get": {
+      "operationId": "AdminApiController_plansList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminApiPlanResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminApiController_createPlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:ApiPlanBodyDto!",
+      "responses": {
+        "201": "application/json:AdminApiPlanResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/plans/{planId}": {
+    "put": {
+      "operationId": "AdminApiController_updatePlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:planId!:string"
+      ],
+      "requestBody": "application/json:ApiPlanBodyDto!",
+      "responses": {
+        "200": "application/json:AdminApiPlanResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/plans/{planId}/status": {
+    "post": {
+      "operationId": "AdminApiController_setPlanStatus_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:planId!:string"
+      ],
+      "requestBody": "application/json:ApiPlanStatusBodyDto!",
+      "responses": {
+        "200": "application/json:AdminApiPlanResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/appeals": {
     "get": {
       "operationId": "AdminAppealsController_list_v1",
@@ -6657,6 +6908,208 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/developer/applications": {
+    "get": {
+      "operationId": "DeveloperController_applicationsOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiApplicationResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "DeveloperController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ApiApplicationBodyDto!",
+      "responses": {
+        "201": "application/json:ApiApplicationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/applications/{applicationId}": {
+    "put": {
+      "operationId": "DeveloperController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ApiApplicationBodyDto!",
+      "responses": {
+        "200": "application/json:ApiApplicationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/applications/{applicationId}/keys": {
+    "get": {
+      "operationId": "DeveloperController_keys_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiKeyResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "DeveloperController_createKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ApiKeyBodyDto!",
+      "responses": {
+        "201": "application/json:ApiKeyCreatedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/applications/{applicationId}/keys/{credentialId}": {
+    "delete": {
+      "operationId": "DeveloperController_revokeKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string",
+        "path:credentialId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/applications/{applicationId}/oauth-clients": {
+    "get": {
+      "operationId": "DeveloperController_clients_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiOauthClientResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "DeveloperController_createClient_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ApiOauthClientBodyDto!",
+      "responses": {
+        "201": "application/json:ApiOauthClientCreatedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/applications/{applicationId}/oauth-clients/{credentialId}": {
+    "delete": {
+      "operationId": "DeveloperController_revokeClient_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string",
+        "path:credentialId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/applications/{applicationId}/usage": {
+    "get": {
+      "operationId": "DeveloperController_usageOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:businessId!:string",
+        "query:month?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiUsageReportResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/plans": {
+    "get": {
+      "operationId": "DeveloperController_onSale_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiPlanResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/gifts": {
     "get": {
       "operationId": "BusinessGiftsController_list_v1",
@@ -9182,6 +9635,31 @@
         "204": "empty",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/developer/api-plans": {
+    "get": {
+      "operationId": "DeveloperDocsController_plansOnSale_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiPlanResponse[]"
+      }
+    }
+  },
+  "/api/v1/developer/api-plans/{slug}/openapi.json": {
+    "get": {
+      "operationId": "DeveloperDocsController_document_v1",
+      "security": [],
+      "parameters": [
+        "path:slug!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -15401,6 +15879,204 @@
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/events": {
+    "get": {
+      "operationId": "PublicApiController_events_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "query:categoryId?:string",
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:locationId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/events/{id}": {
+    "get": {
+      "operationId": "PublicApiController_event_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/leads": {
+    "get": {
+      "operationId": "PublicApiController_leads_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/leads/{id}": {
+    "get": {
+      "operationId": "PublicApiController_lead_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/oauth/token": {
+    "post": {
+      "operationId": "PublicOauthController_token_v1",
+      "security": [],
+      "parameters": [
+        "header:authorization!:string"
+      ],
+      "requestBody": "application/json:OauthTokenBodyDto!",
+      "responses": {
+        "200": "application/json:ApiTokenResponseDto",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/openapi.json": {
+    "get": {
+      "operationId": "PublicApiController_document_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/places": {
+    "get": {
+      "operationId": "PublicApiController_places_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "query:categoryId?:string",
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:locationId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/places/{id}": {
+    "get": {
+      "operationId": "PublicApiController_place_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/products": {
+    "get": {
+      "operationId": "PublicApiController_products_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:categoryId?:string",
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/products/{id}": {
+    "get": {
+      "operationId": "PublicApiController_product_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PublicRecordResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },

@@ -142,6 +142,9 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'no-principal',
   },
   { controller: 'OauthController', handlers: ['start', 'callback'], reason: 'no-principal' },
+  // P91 · the public API's client-credentials grant: exchanging a client's
+  // secret for a token is authentication, of a server rather than a person.
+  { controller: 'PublicOauthController', handlers: ['token'], reason: 'no-principal' },
   {
     controller: 'BusinessSubmissionsController',
     handlers: ['verify'],
