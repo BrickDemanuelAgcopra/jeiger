@@ -39,6 +39,7 @@ function transaction(id: string, type: TransactionRow['type']): TransactionRow {
     status: 'succeeded',
     parentTransactionId: null,
     feeScheduleId: null,
+    partnerId: null,
     createdAt: AT,
     updatedAt: AT,
   } as unknown as TransactionRow;

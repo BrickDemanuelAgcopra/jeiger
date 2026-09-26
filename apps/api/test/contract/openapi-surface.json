@@ -2887,6 +2887,24 @@
       }
     }
   },
+  "/api/v1/admin/finance/attribution": {
+    "get": {
+      "operationId": "AdminFinanceController_attribution_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AttributionCoverageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/disputes": {
     "get": {
       "operationId": "AdminLedgerController_listDisputes_v1",

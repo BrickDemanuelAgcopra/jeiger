@@ -272,13 +272,32 @@
       "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
     },
     {
+      "type": "timeseries",
+      "title": "Ledger rows missing attribution (MON-5)",
+      "description": "P92a · one increment per required dimension a ledger row was written without (attributionGapsOf): a sale needs stream, region and surface, plus the plan in force when an account paid; a payout or adjustment needs stream and region only when it earned a fee. The row is always written. Zero is \"every transaction attributed\"; anything else names the transaction type and the dimension to chase (GET /admin/finance/attribution).",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 37 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (type, dimension) (increase(jeiger_commerce_ledger_unattributed_total[$__rate_interval]))",
+          "legendFormat": "{{type}} {{dimension}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 25, "lineWidth": 2 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
       "type": "text",
       "title": "Revenue by stream",
-      "description": "A deliberate placeholder.",
-      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 37 },
+      "description": "Where the revenue figures live.",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 45 },
       "options": {
         "mode": "markdown",
-        "content": "### Revenue by stream — P89 · TASK-089 (`MON-5`, `ANA-1`)\n\nSettlement lag and payout status are live above since P77. Revenue by stream is a read model over the ledger that P89 builds; until then the finance console's `/admin/finance/revenue` answers it from `transactions` directly. Every metric name lives in `apps/api/src/telemetry/metrics.constants.ts`, which is what lets `test/infra/observability.test.ts` fail when a panel and an instrument disagree."
+        "content": "### Revenue by stream (`MON-5`, `ANA-1`)\n\nRevenue is a read model over the ledger, not a Prometheus series: Analytics ▸ Revenue (P89) and `/admin/finance/revenue` split GMV and net by stream, region, plan, surface, type and partner, and `/admin/finance/attribution` (P92a) reports how much of the ledger carries those dimensions. Every metric name lives in `apps/api/src/telemetry/metrics.constants.ts`, which is what lets `test/infra/observability.test.ts` fail when a panel and an instrument disagree."
       }
     }
   ]

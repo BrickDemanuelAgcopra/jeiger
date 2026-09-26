@@ -67,6 +67,18 @@ export class FeeResolverService implements FeeEnginePort {
     return ranked.map((entry) => entry.row);
   }
 
+  async partnerOf(feeScheduleId: string): Promise<string | null> {
+    try {
+      return (await this.store.findById(feeScheduleId))?.partnerId ?? null;
+    } catch (error) {
+      this.logger.error(
+        `could not read fee_schedule row ${feeScheduleId} for its partner; recording none. ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return null;
+    }
+  }
+
   private async winnerFor(query: FeeQuery): Promise<FeeScheduleRow | null> {
     const ranked = await this.rank(query);
     return ranked[0]?.row ?? null;

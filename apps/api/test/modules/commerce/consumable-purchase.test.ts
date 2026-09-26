@@ -70,6 +70,7 @@ class FakeLedger {
       status: entry.status,
       parentTransactionId: null,
       feeScheduleId: null,
+      partnerId: null,
       createdAt: NOW.toISOString(),
       updatedAt: NOW.toISOString(),
       metadata: { ...entry.metadata },

@@ -192,6 +192,7 @@ class FakeSubscriptionStore {
       cancelReason: null,
       cancelledAt: null,
       currency: 'USD',
+      region: 'GB',
     } as unknown as BillingSubscriptionRow;
     const merged = { ...row, ...overrides };
     this.rows.set(merged.id, merged);
@@ -356,7 +357,12 @@ describe('invoice.*', () => {
       recordPriced: vi.fn(async (_entry: Record<string, unknown>) => ({ id: 'txn-1' })),
     };
     const queues = new FakeQueue();
-    const pricing = new FakePlanPricing().set({ planId: PREMIUM_PLAN, audience: 'consumer' });
+    // P92a · whose plan it is, whatever its status; unknown plans answer null.
+    const plans = {
+      planInForce: vi.fn(async () => null),
+      audienceOf: vi.fn(async (planId: string) => (planId === PREMIUM_PLAN ? 'consumer' : null)),
+    };
+    const billing = { findProfile: vi.fn(async () => ({ country: 'FR' })) };
 
     const handler = new InvoiceWebhookHandler(
       invoices as never,
@@ -365,10 +371,11 @@ describe('invoice.*', () => {
       dunning as never,
       ledger as never,
       queues as never,
-      pricing,
+      plans as never,
+      billing as never,
     );
 
-    return { handler, subscriptions, invoices, lifecycle, dunning, ledger, queues };
+    return { handler, subscriptions, invoices, lifecycle, dunning, ledger, queues, billing };
   }
 
   it('records the money, closes recovery, re-projects and enqueues the PDF archive', async () => {
@@ -380,6 +387,9 @@ describe('invoice.*', () => {
     const entry = ledger.recordPriced.mock.calls[0]?.[0];
     expect(entry?.['amount']).toBe(1_000);
     expect(entry?.['stream']).toBe('subscription_consumer');
+    // P92a · attributed where it was sold, to the plan it charged for.
+    expect(entry?.['region']).toBe('GB');
+    expect(entry?.['planId']).toBe(PREMIUM_PLAN);
     expect(entry?.['providerRef']).toBe('pi_1');
     // Feature map §28's "taxes": `total_taxes[]`, summed.
     expect(entry?.['taxAmount']).toBe(80);
@@ -422,7 +432,23 @@ describe('invoice.*', () => {
 
     const entry = ledger.recordPriced.mock.calls[0]?.[0];
     expect(entry?.['status']).toBe('failed');
+    // P92a · a failed attempt is attributed like the charge it tried to be —
+    // before, it had no payer and no stream.
+    expect(entry?.['payerId']).toBe(ALICE);
+    expect(entry?.['stream']).toBe('subscription_consumer');
+    expect(entry?.['region']).toBe('GB');
+    expect(entry?.['planId']).toBe(PREMIUM_PLAN);
     expect(dunning.onPaymentFailed).toHaveBeenCalledOnce();
+  });
+
+  it('attributes a renewal of a row older than its region to the billing country', async () => {
+    const { handler, subscriptions, ledger, billing } = build();
+    subscriptions.seed({ region: null });
+
+    await handler.handle('invoice.paid', stripeEvent('invoice.paid', invoiceObject()));
+
+    expect(billing.findProfile).toHaveBeenCalledWith(ALICE);
+    expect(ledger.recordPriced.mock.calls[0]?.[0]?.['region']).toBe('FR');
   });
 
   it('records no stream for a plan whose audience it cannot resolve', async () => {

@@ -84,6 +84,7 @@ export class CommerceMetrics {
   private readonly settlementLag: Histogram;
   private readonly settlementPayouts: Counter;
   private readonly storePriceParity: Counter;
+  private readonly ledgerUnattributed: Counter;
 
   /**
    * @param meter injected by the tests; `@Optional()` is what makes the default
@@ -110,6 +111,17 @@ export class CommerceMetrics {
       description:
         'App Store and Play charges by whether the store charged the catalogue price: match, mismatch, unknown.',
     });
+    // P92a · `MON-5`: ledger rows missing a dimension their type requires.
+    this.ledgerUnattributed = meter.createCounter(METRICS.ledgerUnattributed.name, {
+      description:
+        'Ledger rows written without a dimension their type requires, one per missing dimension. ' +
+        'Zero is "every transaction attributed".',
+    });
+  }
+
+  /** P92a · both labels are closed catalogues (`TRANSACTION_TYPES`, `ATTRIBUTION_DIMENSIONS`). */
+  recordUnattributed(type: string, dimension: string): void {
+    this.ledgerUnattributed.add(1, { type, dimension });
   }
 
   /**

@@ -66,6 +66,7 @@ export class LedgerStore {
         status: entry.status,
         parentTransactionId: entry.parentTransactionId ?? null,
         feeScheduleId: entry.feeScheduleId ?? null,
+        partnerId: entry.partnerId ?? null,
         metadata: { ...entry.metadata },
       })
       .orIgnore('ON CONSTRAINT transactions_provider_ref_unique')
@@ -222,6 +223,7 @@ export function toContract(row: TransactionRow): Transaction {
     status: row.status,
     parentTransactionId: row.parentTransactionId,
     feeScheduleId: row.feeScheduleId,
+    partnerId: row.partnerId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

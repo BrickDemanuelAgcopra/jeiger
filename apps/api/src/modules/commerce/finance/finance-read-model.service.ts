@@ -46,12 +46,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   FRAUD_ALERT_EVENT_PREFIXES,
+  attributionCoverageOf,
   ledgerViolations,
+  type AttributionCoverage,
   type PlanInterval,
   type ReconciliationReport,
   type RecurringRevenue,
   type RevenueBucket,
   type RevenueDimension,
+  type TransactionType,
   type WebhookStatus,
 } from '@jeiger/contracts';
 
@@ -79,7 +82,34 @@ const DIMENSION_COLUMN: Readonly<Record<RevenueDimension, string>> = {
   plan: 't.plan_id',
   surface: 't.surface',
   type: 't.type',
+  // P92a · the fifth attribution dimension.
+  partner: 't.partner_id',
 };
+
+/**
+ * What a `NULL` reads as in a breakdown. For four dimensions a missing value is
+ * a gap; for `partner` it is the ordinary case — no partner priced the row.
+ */
+const NULL_KEY: Readonly<Record<RevenueDimension, string>> = {
+  stream: 'unattributed',
+  region: 'unattributed',
+  plan: 'unattributed',
+  surface: 'unattributed',
+  type: 'unattributed',
+  partner: 'none',
+};
+
+/** One shape of row, counted — the input `attributionCoverageOf` sums. */
+interface RawAttributionRow {
+  type: TransactionType;
+  fee_amount: string;
+  payer_id: string | null;
+  stream: string | null;
+  region: string | null;
+  plan_id: string | null;
+  surface: string | null;
+  count: number;
+}
 
 @Injectable()
 export class FinanceReadModelService {
@@ -107,7 +137,7 @@ export class FinanceReadModelService {
 
     const rows = (await this.transactions
       .createQueryBuilder('t')
-      .select(`COALESCE(${column}::text, 'unattributed')`, 'key')
+      .select(`COALESCE(${column}::text, '${NULL_KEY[dimension]}')`, 'key')
       .addSelect('t.currency', 'currency')
       // Gross and net count only movements that are *not* reversals: a refund
       // row's `amount` is money going the other way and adding it to GMV would
@@ -149,6 +179,46 @@ export class FinanceReadModelService {
       tax: minorUnits(row.tax) ?? 0,
       count: row.count,
     }));
+  }
+
+  /**
+   * P92a · `MON-5`: how much of the window's ledger is attributed, by type and
+   * missing dimension (`GET /admin/finance/attribution`).
+   *
+   * The SQL only reduces each row to its *shape* — which dimensions are present,
+   * whether it earned a fee, whether an account paid — and counts identical
+   * shapes; the rule itself is `attributionCoverageOf`, the same function the
+   * ledger asks on every write, so the report and the counter cannot disagree.
+   * Every status counts: a failed attempt is a movement the console splits too.
+   */
+  async attribution(window: FinanceWindow): Promise<AttributionCoverage> {
+    const rows = await this.transactions.manager.query<RawAttributionRow[]>(
+      `SELECT type,
+              CASE WHEN fee_amount > 0 THEN '1' ELSE '0' END AS fee_amount,
+              CASE WHEN payer_id IS NULL THEN NULL ELSE 'x' END AS payer_id,
+              CASE WHEN stream IS NULL THEN NULL ELSE 'x' END AS stream,
+              CASE WHEN region IS NULL THEN NULL ELSE 'x' END AS region,
+              CASE WHEN plan_id IS NULL THEN NULL ELSE 'x' END AS plan_id,
+              CASE WHEN surface IS NULL THEN NULL ELSE 'x' END AS surface,
+              COUNT(*)::int AS count
+         FROM transactions
+        WHERE created_at >= $1 AND created_at < $2
+        GROUP BY 1, 2, 3, 4, 5, 6, 7`,
+      [window.from, window.to],
+    );
+    const coverage = attributionCoverageOf(
+      rows.map((row) => ({
+        type: row.type,
+        feeAmount: Number(row.fee_amount),
+        payerId: row.payer_id,
+        stream: row.stream,
+        region: row.region,
+        planId: row.plan_id,
+        surface: row.surface,
+        count: row.count,
+      })),
+    );
+    return { from: window.from.toISOString(), to: window.to.toISOString(), ...coverage };
   }
 
   /**

@@ -129,6 +129,14 @@ export class BillingSubscriptionRow {
   @Column({ name: 'plan_id', type: 'uuid' })
   planId!: string;
 
+  /**
+   * P92a · `MON-5`: the country the subscription was priced and sold for, so a
+   * renewal nobody was on a screen for is attributed where it was sold. `null`
+   * for a row older than the column and for a buyer who could not be placed.
+   */
+  @Column({ type: 'char', length: 2, nullable: true })
+  region!: string | null;
+
   /** The JEIGER vocabulary, not Stripe's — `subscriptionStatusFromStripe` translates. */
   @Column({ type: 'text' })
   status!: SubscriptionStatus;

@@ -29,15 +29,16 @@
  * of code.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { CommerceSurface, CurrencyCode, FeeStream, InvoiceStatus } from '@jeiger/contracts';
 
 import { QueueService } from '../../../../infra/queue/queue.service.js';
 import {
-  PLAN_PRICING,
-  type PlanPricingPort,
-} from '../../../entitlement/subscriptions/plan-pricing.port.js';
-import { Inject } from '@nestjs/common';
+  PLAN_IN_FORCE,
+  type PlanInForcePort,
+} from '../../../entitlement/subscriptions/plan-in-force.port.js';
+import { BillingStore } from '../../billing/billing.store.js';
+import type { BillingSubscriptionRow } from '../../entities/billing.entity.js';
 import {
   INVOICE_ARCHIVE_JOB,
   type InvoiceArchiveJob,
@@ -72,7 +73,8 @@ export class InvoiceWebhookHandler {
     private readonly dunning: DunningService,
     private readonly ledger: LedgerService,
     private readonly queues: QueueService,
-    @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
+    @Inject(PLAN_IN_FORCE) private readonly plans: PlanInForcePort,
+    private readonly billing: BillingStore,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -129,13 +131,12 @@ export class InvoiceWebhookHandler {
   }
 
   private async onPaid(
-    row: { id: string; userId: string; planId: string; currency: string },
+    row: BillingSubscriptionRow,
     invoice: Record<string, unknown>,
     stripeInvoiceId: string,
   ): Promise<void> {
     const amountPaid = num(invoice, 'amount_paid') ?? 0;
     const paymentIntentId = idOf(invoice, 'payment_intent');
-    const plan = await this.pricing.priceFor(row.planId);
 
     if (amountPaid > 0) {
       // Idempotent on the PaymentIntent: a redelivered `invoice.paid` finds the
@@ -147,9 +148,8 @@ export class InvoiceWebhookHandler {
         amount: amountPaid,
         taxAmount: invoiceTax(invoice),
         currency: currencyOf(invoice) as CurrencyCode,
-        stream: streamFor(plan?.audience),
+        ...(await this.attributionOf(row)),
         surface: WEBHOOK_SURFACE,
-        planId: row.planId,
         provider: 'stripe',
         providerRef: paymentIntentId ?? stripeInvoiceId,
         status: 'succeeded',
@@ -171,8 +171,31 @@ export class InvoiceWebhookHandler {
     }
   }
 
+  /**
+   * P92a · `MON-5`. What a renewal is attributed to: the plan charged, its
+   * audience's stream (whatever the plan's status — a retired plan still
+   * renews), and the country it was sold for, falling back to the billing
+   * profile's for a row older than `billing_subscriptions.region`.
+   */
+  private async attributionOf(row: BillingSubscriptionRow): Promise<{
+    stream: FeeStream | null;
+    region?: string;
+    planId: string;
+  }> {
+    const [audience, profile] = await Promise.all([
+      this.plans.audienceOf(row.planId),
+      row.region === null ? this.billing.findProfile(row.userId) : Promise.resolve(null),
+    ]);
+    const region = row.region ?? profile?.country ?? null;
+    return {
+      stream: streamFor(audience ?? undefined),
+      ...(region === null ? {} : { region }),
+      planId: row.planId,
+    };
+  }
+
   private async onFailed(
-    row: { id: string },
+    row: BillingSubscriptionRow,
     invoice: Record<string, unknown>,
     stripeInvoiceId: string,
   ): Promise<void> {
@@ -189,11 +212,13 @@ export class InvoiceWebhookHandler {
     if (amountDue > 0 && paymentIntentId !== null) {
       await this.ledger.recordPriced({
         type: 'subscription',
-        payerId: null,
+        payerId: row.userId,
         amount: amountDue,
         taxAmount: 0,
         currency: currencyOf(invoice) as CurrencyCode,
-        stream: null,
+        // P92a · a failed attempt is attributed like the charge it tried to be,
+        // so the finance console's failures split by stream, region and plan too.
+        ...(await this.attributionOf(row)),
         surface: WEBHOOK_SURFACE,
         provider: 'stripe',
         providerRef: paymentIntentId,

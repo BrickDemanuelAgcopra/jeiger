@@ -5,8 +5,10 @@
  *
  * **The money columns are immutable in the database**, not by convention: the
  * `transactions_no_money_edit` trigger refuses any UPDATE that touches `type`,
- * `amount`, `fee_amount`, `tax_amount`, `currency`, `payer_id`, `payee_id`,
- * `stream`, `surface`, `provider`, `parent_transaction_id` or `created_at`.
+ * `amount`, `fee_amount`, `tax_amount`, `currency`, `stream`, `surface`,
+ * `provider`, `parent_transaction_id` or `created_at` — and, since P92a, the
+ * attribution (`region`, `plan_id`, `partner_id`, `fee_schedule_id`), which is
+ * written once like the money it describes.
  * That is CLAUDE.md's "never mutate audit/ledger/game-log rows" made
  * enforceable while leaving `status` — which genuinely has a lifecycle — free to
  * move. Code here must therefore never `save()` a whole loaded entity back: a
@@ -108,6 +110,13 @@ export class TransactionRow {
   /** The `fee_schedule` row that priced this, for "why was I charged this". */
   @Column({ name: 'fee_schedule_id', type: 'uuid', nullable: true })
   feeScheduleId!: string | null;
+
+  /**
+   * P92a · the partner the cited `fee_schedule` row is keyed on. No foreign key,
+   * for `fee_schedule.partner_id`'s reason: there is no partner registry yet.
+   */
+  @Column({ name: 'partner_id', type: 'uuid', nullable: true })
+  partnerId!: string | null;
 
   @Column({ type: 'jsonb', default: () => `'{}'::jsonb` })
   metadata!: Record<string, string>;

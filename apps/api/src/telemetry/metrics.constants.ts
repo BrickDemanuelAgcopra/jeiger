@@ -243,6 +243,17 @@ export const METRICS = {
     unit: '',
     attributes: ['store', 'result'],
   },
+  /**
+   * P92a · `MON-5`: a ledger row written without a dimension its type requires
+   * (`attributionGapsOf`), one per missing dimension. The row is still written;
+   * this is how "100% attributed" is watched in production.
+   */
+  ledgerUnattributed: {
+    name: 'jeiger.commerce.ledger_unattributed',
+    kind: 'counter',
+    unit: '',
+    attributes: ['type', 'dimension'],
+  },
 
   /**
    * PDD §17's Event funnel row — "created → sent → accepted → confirmed,

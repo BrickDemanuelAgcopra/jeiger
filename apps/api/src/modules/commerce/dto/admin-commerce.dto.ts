@@ -7,6 +7,7 @@ import {
   COUPON_DURATIONS,
   COUPON_KINDS,
   REVENUE_DIMENSIONS,
+  TRANSACTION_TYPES,
   WEBHOOK_STATUSES,
   type CouponDuration,
   type CouponKind,
@@ -51,7 +52,8 @@ export class FinanceWindowQueryDto {
 export class RevenueQueryDto extends FinanceWindowQueryDto {
   @ApiProperty({
     enum: REVENUE_DIMENSIONS,
-    description: '`MON-5`: revenue by stream, region, plan, surface or transaction type.',
+    description:
+      '`MON-5`: revenue by stream, region, plan, surface, transaction type or partner (P92a; `none` = no partner).',
   })
   @IsIn(REVENUE_DIMENSIONS)
   dimension!: RevenueDimension;
@@ -92,6 +94,38 @@ export class RevenueBucketResponse {
 
 export class RevenueResponse {
   @ApiProperty({ type: [RevenueBucketResponse] }) items!: RevenueBucketResponse[];
+}
+
+/** P92a · rows missing each required dimension. `partner` is never required, so it is absent. */
+export class AttributionGapCountsResponse {
+  @ApiProperty() stream!: number;
+  @ApiProperty() region!: number;
+  @ApiProperty() plan!: number;
+  @ApiProperty() surface!: number;
+}
+
+export class AttributionTypeCoverageResponse {
+  @ApiProperty({ enum: TRANSACTION_TYPES }) type!: string;
+  @ApiProperty() rows!: number;
+  @ApiProperty({ description: 'Rows carrying every dimension their type requires.' })
+  attributed!: number;
+  @ApiProperty({ type: AttributionGapCountsResponse }) gaps!: AttributionGapCountsResponse;
+}
+
+/** P92a · `GET /admin/finance/attribution` (`AttributionCoverageSchema`). */
+export class AttributionCoverageResponse {
+  @ApiProperty() from!: string;
+  @ApiProperty() to!: string;
+  @ApiProperty() rows!: number;
+  @ApiProperty() attributed!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'attributed / rows, 0…1; `null` when the window holds no rows.',
+  })
+  coverage!: number | null;
+  @ApiProperty({ type: [AttributionTypeCoverageResponse] })
+  byType!: AttributionTypeCoverageResponse[];
 }
 
 export class RecurringRevenueResponse {

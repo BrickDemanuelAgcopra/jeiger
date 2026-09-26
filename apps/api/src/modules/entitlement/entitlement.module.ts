@@ -79,6 +79,8 @@ import { AdminPlansController } from './plans/admin-plans.controller.js';
 import { PlansController } from './plans/plans.controller.js';
 import { PlanService } from './plans/plan.service.js';
 import { PLAN_PRICING } from './subscriptions/plan-pricing.port.js';
+import { PLAN_IN_FORCE } from './subscriptions/plan-in-force.port.js';
+import { PlanInForceService } from './subscriptions/plan-in-force.service.js';
 import { PlanPricingService } from './subscriptions/plan-pricing.service.js';
 import { SUBSCRIPTION_WRITER } from './subscriptions/subscription-writer.port.js';
 import { SubscriptionWriterService } from './subscriptions/subscription-writer.service.js';
@@ -155,6 +157,9 @@ export class EntitlementModule {
         // intro offer, so `commerce` cannot get that precedence wrong.
         PlanPricingService,
         { provide: PLAN_PRICING, useExisting: PlanPricingService },
+        // P92a · `MON-5`: the one plan a ledger row is attributed to.
+        PlanInForceService,
+        { provide: PLAN_IN_FORCE, useExisting: PlanInForceService },
         /*
          * P25 · feature map §38. Two of the support console's nine panels —
          * "subscription status" and "entitlement status" — answered by the
@@ -184,6 +189,7 @@ export class EntitlementModule {
         // store subscription into `user_subscriptions`; see its port.
         SUBSCRIPTION_WRITER,
         PLAN_PRICING,
+        PLAN_IN_FORCE,
       ],
     };
   }

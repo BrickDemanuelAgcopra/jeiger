@@ -24,10 +24,15 @@ import {
   LedgerParentMissingError,
   LedgerReversalTooLargeError,
 } from '../../../src/modules/commerce/ledger/ledger.port.js';
+import { CommerceMetrics } from '../../../src/modules/commerce/webhooks/commerce-metrics.js';
+import { FakeMeter } from '../../support/fake-meter.js';
 import { ALICE, TXN, fakeDataSource } from './support/commerce-fakes.js';
 
 /** The `fee_schedule` row a priced entry cites. A real uuid — the schema checks. */
 const FEE_ROW = '22222222-2626-4626-8626-262626262626';
+/** P92a · the plan in force and a partner a fee row is keyed on. */
+const PLAN = '33333333-2626-4626-8626-262626262626';
+const PARTNER = '44444444-2626-4626-8626-262626262626';
 
 /** An in-memory `LedgerStore` with the four methods the service uses. */
 class FakeLedgerStore {
@@ -118,17 +123,53 @@ function transaction(overrides: Partial<Transaction> & { id?: string } = {}): Tr
     status: 'succeeded',
     parentTransactionId: null,
     feeScheduleId: null,
+    partnerId: null,
     createdAt: '2026-06-01T00:00:00.000Z',
     updatedAt: '2026-06-01T00:00:00.000Z',
     ...overrides,
   };
 }
 
-function build(fee = { feeAmount: 0, rawAmount: 0, clampedBy: null, row: null, currency: 'USD' }) {
+function build(
+  fee: {
+    feeAmount: number;
+    rawAmount: number;
+    clampedBy: null;
+    row: { id: string; partnerId?: string | null } | null;
+    currency: string;
+  } = { feeAmount: 0, rawAmount: 0, clampedBy: null, row: null, currency: 'USD' },
+  attribution: { plan?: string | null; planThrows?: boolean; country?: string | null } = {},
+) {
   const store = new FakeLedgerStore();
-  const fees = { resolveFee: vi.fn(async () => fee), explain: vi.fn(async () => []) };
-  const service = new LedgerService(store as never, fakeDataSource(), fees as never);
-  return { service, store, fees };
+  const fees = {
+    resolveFee: vi.fn(
+      async (_query: Record<string, unknown>, _amount: number, _currency: string) => fee,
+    ),
+    explain: vi.fn(async () => []),
+    partnerOf: vi.fn(async (_id: string) => PARTNER as string | null),
+  };
+  const plans = {
+    planInForce: vi.fn(async (_userId: string, _audiences: readonly string[]) => {
+      if (attribution.planThrows === true) throw new Error('plans unreachable');
+      return attribution.plan === undefined ? PLAN : attribution.plan;
+    }),
+    audienceOf: vi.fn(async () => null),
+  };
+  const billing = {
+    findProfile: vi.fn(async (_userId: string) =>
+      attribution.country === null ? null : { country: attribution.country ?? 'DE' },
+    ),
+  };
+  const meter = new FakeMeter();
+  const service = new LedgerService(
+    store as never,
+    fakeDataSource(),
+    fees as never,
+    plans as never,
+    new CommerceMetrics(meter as never),
+    billing as never,
+  );
+  return { service, store, fees, plans, billing, meter };
 }
 
 describe('LedgerService.record', () => {
@@ -397,5 +438,149 @@ describe('LedgerService.advance', () => {
   it('answers null for a transaction it does not hold', async () => {
     const { service } = build();
     expect(await service.advance(TXN, 'succeeded')).toBeNull();
+  });
+});
+
+/*
+ * P92a · TASK-092a — rule 4: the ledger fills what it can, cites the partner and
+ * counts what is still missing, and never refuses money over a report.
+ */
+describe('attribution (MON-5)', () => {
+  const sale = {
+    type: 'consumable',
+    payerId: ALICE,
+    amount: 599,
+    taxAmount: 0,
+    currency: 'USD',
+    stream: 'consumables',
+    surface: 'checkout',
+    provider: 'stripe',
+    status: 'pending',
+  } as const;
+
+  const UNATTRIBUTED = 'jeiger.commerce.ledger_unattributed';
+
+  it('fills the payer’s plan in force before resolving the fee, so a plan-keyed row can apply', async () => {
+    const { service, fees, plans } = build();
+
+    const recorded = await service.recordPriced({ ...sale, region: 'US' } as never);
+
+    expect(plans.planInForce).toHaveBeenCalledWith(ALICE, ['consumer']);
+    expect(fees.resolveFee.mock.calls[0]?.[0]).toMatchObject({ planId: PLAN, region: 'US' });
+    expect(recorded.planId).toBe(PLAN);
+  });
+
+  it('believes a plan the caller named and does not ask for another', async () => {
+    const { service, plans } = build();
+    const other = '55555555-2626-4626-8626-262626262626';
+
+    const recorded = await service.recordPriced({ ...sale, region: 'US', planId: other } as never);
+
+    expect(plans.planInForce).not.toHaveBeenCalled();
+    expect(recorded.planId).toBe(other);
+  });
+
+  it('falls back to the billing country when the request could not be placed', async () => {
+    const { service, fees, billing } = build();
+
+    const recorded = await service.recordPriced({ ...sale } as never);
+
+    expect(billing.findProfile).toHaveBeenCalledWith(ALICE);
+    expect(fees.resolveFee.mock.calls[0]?.[0]).toMatchObject({ region: 'DE' });
+    expect(recorded.region).toBe('DE');
+  });
+
+  it('copies the partner off the fee row that priced it', async () => {
+    const { service } = build({
+      feeAmount: 30,
+      rawAmount: 30,
+      clampedBy: null,
+      row: { id: FEE_ROW, partnerId: PARTNER },
+      currency: 'USD',
+    });
+
+    const recorded = await service.recordPriced({ ...sale, region: 'US' } as never);
+
+    expect(recorded.feeScheduleId).toBe(FEE_ROW);
+    expect(recorded.partnerId).toBe(PARTNER);
+  });
+
+  it('asks the fee engine for the partner of a row a caller cited itself', async () => {
+    const { service, fees } = build();
+
+    const recorded = await service.record({
+      ...sale,
+      region: 'US',
+      feeAmount: 30,
+      feeScheduleId: FEE_ROW,
+      metadata: {},
+    } as LedgerEntryInput);
+
+    expect(fees.partnerOf).toHaveBeenCalledWith(FEE_ROW);
+    expect(recorded.partnerId).toBe(PARTNER);
+  });
+
+  it('counts a gap and still records the money when a dimension cannot be found', async () => {
+    const { service, store, meter } = build(undefined, { plan: null, country: null });
+
+    const recorded = await service.recordPriced({ ...sale } as never);
+
+    expect(store.rows.get(recorded.id)).toBeDefined();
+    const gaps = meter.added.filter((entry) => entry.name === UNATTRIBUTED);
+    expect(gaps.map((entry) => entry.attributes['dimension']).toSorted()).toEqual([
+      'plan',
+      'region',
+    ]);
+    expect(gaps.every((entry) => entry.attributes['type'] === 'consumable')).toBe(true);
+  });
+
+  it('treats an unreachable plan store as a gap, never as a failed record', async () => {
+    const { service, meter } = build(undefined, { planThrows: true });
+
+    const recorded = await service.recordPriced({ ...sale, region: 'US' } as never);
+
+    expect(recorded.planId).toBeNull();
+    expect(meter.added.find((entry) => entry.name === UNATTRIBUTED)?.attributes).toEqual({
+      type: 'consumable',
+      dimension: 'plan',
+    });
+  });
+
+  it('asks for no plan and no region on a payout that earned nothing', async () => {
+    const { service, plans, billing, meter } = build();
+
+    await service.record({
+      type: 'payout',
+      payeeId: ALICE,
+      amount: 1_000,
+      feeAmount: 0,
+      taxAmount: 0,
+      currency: 'USD',
+      surface: 'system',
+      provider: 'stripe',
+      status: 'pending',
+      metadata: {},
+    } as LedgerEntryInput);
+
+    expect(plans.planInForce).not.toHaveBeenCalled();
+    expect(billing.findProfile).not.toHaveBeenCalled();
+    expect(meter.added.filter((entry) => entry.name === UNATTRIBUTED)).toEqual([]);
+  });
+
+  it('carries the parent’s partner onto a reversal', async () => {
+    const { service, store } = build();
+    store.seed({ id: TXN, partnerId: PARTNER, planId: PLAN });
+
+    const reversal = await service.recordReversal({
+      parentTransactionId: TXN,
+      type: 'refund',
+      amount: 100,
+      surface: 'admin',
+      provider: 'stripe',
+      status: 'succeeded',
+    } as never);
+
+    expect(reversal.partnerId).toBe(PARTNER);
+    expect(reversal.planId).toBe(PLAN);
   });
 });

@@ -74,6 +74,8 @@ export class SubscriptionStore {
       readonly trialEndsAt: Date | null;
       readonly couponId: string | null;
       readonly currency: CurrencyCode;
+      /** P92a · where it was sold; `null` when the buyer could not be placed. */
+      readonly region: string | null;
     },
     manager?: EntityManager,
   ): Promise<BillingSubscriptionRow> {
@@ -112,6 +114,8 @@ export class SubscriptionStore {
       storeStateAt: Date | null;
       autoRenew: boolean;
       userId: string;
+      // P92a · the country a plan change was priced for.
+      region: string | null;
     }>,
     manager?: EntityManager,
   ): Promise<void> {
@@ -166,6 +170,8 @@ export class SubscriptionStore {
       readonly trialEndsAt: Date | null;
       readonly graceEndsAt: Date | null;
       readonly currency: CurrencyCode;
+      /** P92a · the storefront the store sold it in, when it said. */
+      readonly region: string | null;
     },
   ): Promise<BillingSubscriptionRow> {
     const repository = manager.getRepository(BillingSubscriptionRow);

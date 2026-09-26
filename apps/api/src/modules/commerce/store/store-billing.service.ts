@@ -46,6 +46,7 @@
  * pack still needs a transaction to be credited against (q493).
  */
 
+import countries from 'i18n-iso-countries';
 import { createHash } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
@@ -339,7 +340,7 @@ export class StoreBillingService {
           environment,
           charged: appleMilliunitsToMinor(sent.price, sent.currency),
           accountToken: sent.appAccountToken ?? null,
-          region: context.region ?? null,
+          region: storefrontRegion(sent.storefront) ?? context.region ?? null,
           revoked: sent.revocationDate != null,
         },
         context,
@@ -409,7 +410,10 @@ export class StoreBillingService {
         periodEnd: instantOf(transaction.expiresDate),
         trialEndsAt: freeTrial ? instantOf(transaction.expiresDate) : null,
         accountToken: transaction.appAccountToken ?? renewal?.appAccountToken ?? null,
-        region: context.region ?? null,
+        // P92a · the storefront Apple sold it in, ahead of the request's country:
+        // a renewal notification has no request, and a phone abroad is not where
+        // the Apple account bills.
+        region: storefrontRegion(transaction.storefront) ?? context.region ?? null,
         charge:
           transaction.transactionId === undefined
             ? null
@@ -666,6 +670,7 @@ export class StoreBillingService {
           storeOriginalId: snapshot.originalId,
           storeEnvironment: snapshot.environment,
           currency,
+          region: snapshot.region,
         });
         return { row: created, outcome: 'applied' as const };
       }
@@ -679,7 +684,12 @@ export class StoreBillingService {
         !sameInstant(existing.graceEndsAt, fields.graceEndsAt);
       await this.subscriptionRows.patch(
         existing.id,
-        { ...fields, cancelAtPeriodEnd: snapshot.answer.cancelAtPeriodEnd },
+        {
+          ...fields,
+          cancelAtPeriodEnd: snapshot.answer.cancelAtPeriodEnd,
+          // P92a · a storefront the store named replaces one it did not.
+          ...(snapshot.region === null ? {} : { region: snapshot.region }),
+        },
         manager,
       );
       return { row: existing, outcome: changed ? ('applied' as const) : ('unchanged' as const) };
@@ -1005,6 +1015,16 @@ class NobodyYetError extends Error {
  * @throws {StoreRejectedError} `owned_elsewhere`
  * @throws {NobodyYetError} a notification for a purchase nobody has presented
  */
+/**
+ * P92a · `MON-5`. Apple names the storefront in ISO 3166-1 **alpha-3** (`GBR`);
+ * every region column in JEIGER is alpha-2. `null` for an absent or unknown
+ * code, so the caller falls back rather than recording a guess.
+ */
+export function storefrontRegion(storefront: string | undefined | null): string | null {
+  if (storefront === undefined || storefront === null) return null;
+  return countries.alpha3ToAlpha2(storefront.trim().toUpperCase()) ?? null;
+}
+
 export function ownerOf(input: {
   readonly existingOwner: string | null;
   readonly hasToken: boolean;

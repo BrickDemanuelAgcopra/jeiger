@@ -200,6 +200,7 @@ export class SubscriptionService {
       trialEndsAt: remote.trialEnd,
       couponId: coupon?.couponId ?? null,
       currency: plan.currency,
+      region: args.region ?? null,
     });
 
     await this.project(row.id);
@@ -257,6 +258,8 @@ export class SubscriptionService {
 
     await this.store.patch(existing.id, {
       planId: plan.planId,
+      // The new price was resolved for this country, so its renewals are sold here.
+      ...(args.region === undefined ? {} : { region: args.region }),
       status: this.statusOf(remote, existing.graceEndsAt),
       currentPeriodStart: remote.currentPeriodStart,
       currentPeriodEnd: remote.currentPeriodEnd,

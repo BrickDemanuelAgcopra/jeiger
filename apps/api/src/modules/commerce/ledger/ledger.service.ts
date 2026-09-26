@@ -13,6 +13,16 @@
  *    run for it, which is what makes "every charge resolves via `fee_schedule`"
  *    true without seven modules each remembering to do it.
  * 3. **Keep a refund and its parent consistent**, in one transaction.
+ * 4. **Attribute the row** (P92a · `MON-5`): fill the payer's plan in force
+ *    (`PLAN_IN_FORCE`) where the type requires one and the caller gave none —
+ *    *before* the fee is resolved, so a plan-keyed `fee_schedule` row applies —
+ *    fall back to the payer's billing country where the request could not be
+ *    placed (a charge is attributed where the payer bills, not nowhere), copy
+ *    the partner off the `fee_schedule` row it cites, and count every
+ *    dimension still missing (`attributionGapsOf`). A gap is a warning and a
+ *    counter, **never a refusal**: a ledger that refused to record a charge
+ *    because a report could not split it would be the one place the money
+ *    disappeared (the same reason an unresolvable fee is a fee of zero).
  *
  * It does not charge anybody. Taking money is the Stripe gateway's; this
  * records that it happened.
@@ -23,14 +33,23 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
   LedgerEntryInputSchema,
+  attributionGapsOf,
   canTransitionTransaction,
+  payerAudiencesOf,
   refundedStatusFor,
+  requiredAttributionOf,
   type LedgerEntryInput,
   type Transaction,
   type TransactionStatus,
 } from '@jeiger/contracts';
 
+import {
+  PLAN_IN_FORCE,
+  type PlanInForcePort,
+} from '../../entitlement/subscriptions/plan-in-force.port.js';
 import { FEE_ENGINE, type FeeEnginePort } from '../../monetization/fees/fee.port.js';
+import { BillingStore } from '../billing/billing.store.js';
+import { CommerceMetrics } from '../webhooks/commerce-metrics.js';
 import {
   LedgerParentMissingError,
   LedgerReversalTooLargeError,
@@ -74,10 +93,14 @@ export class LedgerService implements LedgerPort {
     private readonly store: LedgerStore,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(FEE_ENGINE) private readonly fees: FeeEnginePort,
+    @Inject(PLAN_IN_FORCE) private readonly plans: PlanInForcePort,
+    private readonly metrics: CommerceMetrics,
+    private readonly billing: BillingStore,
   ) {}
 
   async record(entry: LedgerEntryInput): Promise<Transaction> {
-    const parsed = LedgerEntryInputSchema.parse(entry);
+    const parsed = LedgerEntryInputSchema.parse(await this.attribute(entry));
+    this.measure(parsed);
     return this.store.insert(parsed);
   }
 
@@ -95,14 +118,17 @@ export class LedgerService implements LedgerPort {
    * one place the money disappeared.
    */
   async recordPriced(entry: UnpricedLedgerEntry): Promise<Transaction> {
+    // The plan and the region first: both are inputs to the fee (rule 4).
+    const planId = entry.planId ?? (await this.planFor(entry));
+    const region = entry.region ?? (await this.regionFor(entry));
     const resolved =
       entry.stream == null
         ? null
         : await this.fees.resolveFee(
             {
               stream: entry.stream,
-              ...(entry.region == null ? {} : { region: entry.region }),
-              ...(entry.planId == null ? {} : { planId: entry.planId }),
+              ...(region == null ? {} : { region }),
+              ...(planId == null ? {} : { planId }),
             },
             entry.amount,
             entry.currency,
@@ -110,10 +136,89 @@ export class LedgerService implements LedgerPort {
 
     return this.record({
       ...entry,
+      ...(planId == null ? {} : { planId }),
+      ...(region == null ? {} : { region }),
       feeAmount: resolved?.feeAmount ?? 0,
       metadata: { ...entry.metadata },
-      ...(resolved?.row == null ? {} : { feeScheduleId: resolved.row.id }),
+      ...(resolved?.row == null
+        ? {}
+        : { feeScheduleId: resolved.row.id, partnerId: resolved.row.partnerId }),
     } as LedgerEntryInput);
+  }
+
+  /**
+   * Rule 4's filling half. Only what the caller left out is filled, so a caller
+   * that knows better (a subscription charge naming the plan it charged for) is
+   * believed, exactly as an explicit `feeAmount` is.
+   */
+  private async attribute(entry: LedgerEntryInput): Promise<LedgerEntryInput> {
+    const planId = entry.planId ?? (await this.planFor(entry));
+    const region = entry.region ?? (await this.regionFor(entry));
+    const partnerId =
+      entry.partnerId !== undefined || entry.feeScheduleId == null
+        ? entry.partnerId
+        : await this.fees.partnerOf(entry.feeScheduleId);
+    return {
+      ...entry,
+      ...(planId == null ? {} : { planId }),
+      ...(region == null ? {} : { region }),
+      ...(partnerId == null ? {} : { partnerId }),
+    };
+  }
+
+  /**
+   * The payer's billing country, when the row requires a region and the
+   * request could not be placed. `billing_profiles` is this module's own table;
+   * a failure is an unattributed region, never a failed record.
+   */
+  private async regionFor(
+    entry: Pick<LedgerEntryInput, 'type' | 'payerId'> & { readonly feeAmount?: number },
+  ): Promise<string | null> {
+    if (entry.payerId == null) return null;
+    const required = requiredAttributionOf(entry.type, entry.feeAmount ?? 0, true);
+    if (!required.includes('region')) return null;
+    try {
+      return (await this.billing.findProfile(entry.payerId))?.country ?? null;
+    } catch (error) {
+      this.logger.warn(
+        `could not read the billing country for a ${entry.type} row; recording none: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return null;
+    }
+  }
+
+  /**
+   * The payer's plan in force, when the row's type requires one and a stream
+   * says whose plan to look for. A failure is an unattributed plan, logged and
+   * counted by `measure`, never a failed record.
+   */
+  private async planFor(
+    entry: Pick<LedgerEntryInput, 'type' | 'payerId' | 'stream'>,
+  ): Promise<string | null> {
+    if (entry.payerId == null) return null;
+    if (!requiredAttributionOf(entry.type, 0, true).includes('plan')) return null;
+    const audiences = payerAudiencesOf(entry.stream);
+    if (audiences.length === 0) return null;
+    try {
+      return await this.plans.planInForce(entry.payerId, audiences);
+    } catch (error) {
+      this.logger.warn(
+        `could not read the plan in force for a ${entry.type} row; recording none: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return null;
+    }
+  }
+
+  /** Rule 4's measuring half. Never ids in a label or a log line — types and dimensions only. */
+  private measure(entry: LedgerEntryInput): void {
+    const gaps = attributionGapsOf(entry);
+    if (gaps.length === 0) return;
+    for (const gap of gaps) this.metrics.recordUnattributed(entry.type, gap);
+    this.logger.warn(
+      `a ${entry.type} row on stream ${entry.stream ?? 'none'} was recorded without: ${gaps.join(', ')}`,
+    );
   }
 
   /**
@@ -160,6 +265,7 @@ export class LedgerService implements LedgerPort {
           surface: input.surface,
           region: parent.region,
           planId: parent.planId,
+          partnerId: parent.partnerId,
           provider: input.provider,
           providerRef: input.providerRef ?? null,
           status: input.status,

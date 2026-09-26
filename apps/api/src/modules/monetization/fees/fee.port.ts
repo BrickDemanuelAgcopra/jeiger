@@ -101,4 +101,14 @@ export interface FeeEnginePort {
    * explanation costs a second call rather than every charge paying for it.
    */
   explain(query: FeeQuery): Promise<readonly FeeScheduleRow[]>;
+
+  /**
+   * P92a · `MON-5`. The partner a `fee_schedule` row is keyed on, so a
+   * `transactions` row that cites the row carries the partner too.
+   *
+   * `null` for no such row, a row keyed on no partner, or a store that cannot
+   * answer — never a throw, for `resolveFee`'s reason: attributing a charge must
+   * not stop it being recorded.
+   */
+  partnerOf(feeScheduleId: string): Promise<string | null>;
 }

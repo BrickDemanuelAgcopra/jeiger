@@ -54,6 +54,7 @@ import type { Principal } from '../../identity/identity.types.js';
 import { ConnectStore, toPayoutAccount } from '../connect/connect.store.js';
 import {
   AdminRefundDto,
+  AttributionCoverageResponse,
   FailureSummaryResponse,
   FinanceWindowQueryDto,
   PayoutListResponse,
@@ -106,6 +107,18 @@ export class AdminFinanceController {
       to: new Date(query.to),
     });
     return { items: items as unknown as RevenueResponse['items'] };
+  }
+
+  @Get('attribution')
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'How much of the ledger is attributed, by transaction type and missing dimension.',
+    description:
+      'P92a · `MON-5`. A row is attributed when it carries every dimension its type requires (`attributionGapsOf`): a sale needs stream, region and surface, plus the plan in force when an account paid; a payout or adjustment needs stream and region only when it earned a fee. `partner` is never required. Every status counts.',
+  })
+  @ApiOkResponse({ type: AttributionCoverageResponse })
+  async attribution(@Query() query: FinanceWindowQueryDto): Promise<AttributionCoverageResponse> {
+    return this.finance.attribution({ from: new Date(query.from), to: new Date(query.to) });
   }
 
   @Get('mrr')
