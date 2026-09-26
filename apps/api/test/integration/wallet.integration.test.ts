@@ -27,7 +27,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   CONSUMABLE_KINDS,
   walletViolations,
@@ -40,11 +40,11 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
-import { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
 import { LedgerStore } from '../../src/modules/commerce/ledger/ledger.store.js';
 import { ConsumableCatalogService } from '../../src/modules/commerce/wallet/consumable-catalog.service.js';
 import { ConsumablePurchaseService } from '../../src/modules/commerce/wallet/consumable-purchase.service.js';
@@ -56,6 +56,10 @@ import { FeeResolverService } from '../../src/modules/monetization/fees/fee-reso
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
 import { FakeStripeGateway, fakeConfig } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -118,12 +122,19 @@ beforeAll(async () => {
     CreateWallet1789004300000,
     // P78: the `revoke` reason, so the invariant runs against today's constraints.
     WalletRevokeReason1789005910000,
+    // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+    TransactionAttribution1789008500000,
   ]) {
     await new Migration().up(runner);
   }
   await runner.release();
   store = new WalletStore(dataSource);
 }, 120_000);
+
+// P92a · TASK-092a's acceptance: every row a test left is attributed.
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
 
 afterAll(async () => {
   if (dataSource.isInitialized) await dataSource.destroy();
@@ -332,9 +343,9 @@ describe('a purchase', () => {
 
     const ledgerStore = new LedgerStore(dataSource.getRepository(TransactionRow), dataSource);
     const config = fakeConfig();
-    const ledger = new LedgerService(
-      ledgerStore,
+    const ledger = attributedLedger(
       dataSource,
+      ledgerStore,
       new FeeResolverService(new FeeStore(dataSource.getRepository(FeeScheduleRowEntity)), config),
     );
     const stripe = new FakeStripeGateway();

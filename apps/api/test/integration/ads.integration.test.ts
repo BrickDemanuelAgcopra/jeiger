@@ -23,13 +23,14 @@ import { randomUUID } from 'node:crypto';
 import { Redis } from 'ioredis';
 import { Stripe } from 'stripe';
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AdCampaignWrite, DomainEventEnvelope } from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { CreateAds1789006000000 } from '../../src/migrations/1789006000000-CreateAds.js';
 import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
 import { OrganizerEventBoost1789007300000 } from '../../src/migrations/1789007300000-OrganizerEventBoost.js';
@@ -76,6 +77,10 @@ import {
   signedStripeDelivery,
   stripeEvent,
 } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -214,12 +219,19 @@ beforeAll(async () => {
     AdsFeeStreams1789006010000,
     CreateAds1789006000000,
     OrganizerEventBoost1789007300000,
+    // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+    TransactionAttribution1789008500000,
   ]) {
     await new Migration().up(runner);
   }
   await runner.release();
   redis = new Redis(process.env['REDIS_URL'] ?? 'redis://localhost:6379');
 }, 120_000);
+
+// P92a · TASK-092a's acceptance: every row a test left is attributed.
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
 
 afterAll(async () => {
   redis?.disconnect();
@@ -233,7 +245,8 @@ beforeEach(async () => {
   }
   await dataSource.query(
     `TRUNCATE ad_daily_stats, ad_invoices, ad_campaign_transitions, ad_campaigns, ad_package_prices,
-              ad_packages, advertisers, webhook_events, transactions, fee_schedule, admin_audit CASCADE`,
+              ad_packages, advertisers, webhook_events, transactions, fee_schedule, admin_audit,
+              billing_profiles CASCADE`,
   );
   for (const table of ['ad_campaign_transitions', 'transactions', 'admin_audit']) {
     await dataSource.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
@@ -257,7 +270,7 @@ beforeEach(async () => {
     config as never,
   );
   const ledgerStore = new LedgerStore(dataSource.getRepository(TransactionRow), dataSource);
-  ledger = new LedgerService(ledgerStore, dataSource, fees);
+  ledger = attributedLedger(dataSource, ledgerStore, fees);
   const audit = new AuditService(dataSource);
   const refunds = new RefundService(ledger, ledgerStore, config as never, audit, stripe);
   const billingMember = {
@@ -527,6 +540,14 @@ describe('clicks, the flush and the report', () => {
 describe('billing completed days', () => {
   async function spendYesterday(millis: number) {
     await advertisers.setBillingMember(BAKERY, OWNER);
+    // The profile `ensureCustomer` writes when the member saves their card. An
+    // off-session invoice has no request to place, so its ledger row is
+    // attributed to the payer's billing country (P92a).
+    await dataSource.query(
+      `INSERT INTO billing_profiles (user_id, country, currency) VALUES ($1, 'GB', 'GBP')
+       ON CONFLICT (user_id) DO NOTHING`,
+      [OWNER],
+    );
     const id = await liveCampaign();
     await dataSource.query(
       `INSERT INTO ad_daily_stats (campaign_id, day, placement, impressions, spend_millis)

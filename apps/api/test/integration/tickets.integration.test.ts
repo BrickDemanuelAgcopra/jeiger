@@ -35,6 +35,7 @@ import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/178
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import {
@@ -91,6 +92,8 @@ describe('paid tickets', () => {
         CreateRsvpTables1789003000000,
         CreateEventWaitlistAndCheckIns1789007100000,
         CreateEventTickets1789007200000,
+        // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+        TransactionAttribution1789008500000,
       ]) {
         await new Migration().up(runner);
       }

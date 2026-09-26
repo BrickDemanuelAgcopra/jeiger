@@ -23,20 +23,20 @@ import { generateKeyPairSync, randomUUID, sign as signWith } from 'node:crypto';
 
 import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { subscriptionEntitles, walletViolations } from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
 import { BillingSubscriptionRow } from '../../src/modules/commerce/entities/billing.entity.js';
 import { WebhookEventRow } from '../../src/modules/commerce/entities/commerce-ops.entity.js';
 import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
-import { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
 import { LedgerStore, toContract } from '../../src/modules/commerce/ledger/ledger.store.js';
 import { AppleSignedData } from '../../src/modules/commerce/store/apple-signed-data.js';
 import type {
@@ -81,6 +81,10 @@ import {
   type AppleTestChain,
 } from '../support/apple-signing.js';
 import { FakeStripeGateway, fakeConfig } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -156,6 +160,8 @@ beforeAll(async () => {
     CreateWallet1789004300000,
     StoreBilling1789005900000,
     WalletRevokeReason1789005910000,
+    // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+    TransactionAttribution1789008500000,
   ]) {
     await new Migration().up(runner);
   }
@@ -177,6 +183,11 @@ beforeAll(async () => {
 
   chain = await appleTestChain();
 }, 300_000);
+
+// P92a · TASK-092a's acceptance: every row a test left is attributed.
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
 
 afterAll(async () => {
   if (dataSource.isInitialized) await dataSource.destroy();
@@ -240,9 +251,9 @@ beforeEach(async () => {
     writer,
   );
   ledgerStore = new LedgerStore(dataSource.getRepository(TransactionRow), dataSource);
-  const ledger = new LedgerService(
-    ledgerStore,
+  const ledger = attributedLedger(
     dataSource,
+    ledgerStore,
     new FeeResolverService(new FeeStore(dataSource.getRepository(FeeScheduleRowEntity)), config),
   );
   walletStore = new WalletStore(dataSource);

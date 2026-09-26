@@ -33,13 +33,14 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Stripe } from 'stripe';
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DomainEventEnvelope } from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { CreateGifts1789005700000 } from '../../src/migrations/1789005700000-CreateGifts.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import {
@@ -76,6 +77,10 @@ import {
   signedStripeDelivery,
   stripeEvent,
 } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -185,11 +190,18 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateGifts1789005700000,
+    // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+    TransactionAttribution1789008500000,
   ]) {
     await new Migration().up(runner);
   }
   await runner.release();
 }, 120_000);
+
+// P92a · TASK-092a's acceptance: every row a test left is attributed.
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
 
 afterAll(async () => {
   if (dataSource.isInitialized) await dataSource.destroy();
@@ -221,7 +233,7 @@ beforeEach(async () => {
     new FeeStore(dataSource.getRepository(FeeScheduleRowEntity)),
     config as never,
   );
-  ledger = new LedgerService(ledgerStore, dataSource, fees);
+  ledger = attributedLedger(dataSource, ledgerStore, fees);
   const audit = new AuditService(dataSource);
   const refunds = new RefundService(ledger, ledgerStore, config as never, audit, stripe);
   const connect = {

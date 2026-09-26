@@ -45,6 +45,7 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { CreateSettlements1789005800000 } from '../../src/migrations/1789005800000-CreateSettlements.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import type {
@@ -88,6 +89,10 @@ import {
   signedStripeDelivery,
   stripeEvent,
 } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -268,11 +273,18 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateSettlements1789005800000,
+    // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+    TransactionAttribution1789008500000,
   ]) {
     await new Migration().up(runner);
   }
   await runner.release();
 }, 120_000);
+
+// P92a · TASK-092a's acceptance: every row a test left is attributed.
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
 
 afterAll(async () => {
   if (dataSource.isInitialized) await dataSource.destroy();
@@ -308,7 +320,7 @@ beforeEach(async () => {
     new FeeStore(dataSource.getRepository(FeeScheduleRowEntity)),
     config as never,
   );
-  ledger = new LedgerService(ledgerStore, dataSource, fees);
+  ledger = attributedLedger(dataSource, ledgerStore, fees);
   const audit = new AuditService(dataSource);
   const refunds = new RefundService(ledger, ledgerStore, config as never, audit, stripe);
   const connect = {

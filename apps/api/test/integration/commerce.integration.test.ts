@@ -45,12 +45,13 @@ import { randomUUID } from 'node:crypto';
 
 import { DataSource } from 'typeorm';
 import { Stripe } from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import {
   BillingProfileRow,
@@ -81,6 +82,7 @@ import { FeeResolverService } from '../../src/modules/monetization/fees/fee-reso
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
 import { Plan } from '../../src/modules/entitlement/entities/plan.entity.js';
+import { FinanceReadModelService } from '../../src/modules/commerce/finance/finance-read-model.service.js';
 import { UserSubscriptionRow } from '../../src/modules/entitlement/entities/user-subscription.entity.js';
 import { SubscriptionWriterService } from '../../src/modules/entitlement/subscriptions/subscription-writer.service.js';
 import {
@@ -92,6 +94,10 @@ import {
   signedStripeDelivery,
   stripeEvent,
 } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -139,6 +145,8 @@ beforeAll(async () => {
     CreateCommerceTables1789001900000,
     // P78: `BillingSubscriptionRow` maps the store columns.
     StoreBilling1789005900000,
+    // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
+    TransactionAttribution1789008500000,
   ]) {
     await new Migration().up(runner);
   }
@@ -161,7 +169,7 @@ beforeAll(async () => {
   ledgerStore = new LedgerStore(dataSource.getRepository(TransactionRow), dataSource);
   feeStore = new FeeStore(dataSource.getRepository(FeeScheduleRowEntity));
   fees = new FeeResolverService(feeStore, config);
-  ledger = new LedgerService(ledgerStore, dataSource, fees);
+  ledger = attributedLedger(dataSource, ledgerStore, fees);
 
   publishes = [];
   const events = {
@@ -240,6 +248,11 @@ beforeAll(async () => {
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
   );
 }, 300_000);
+
+// P92a · TASK-092a's acceptance: every row a test left is attributed.
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
 
 afterAll(async () => {
   if (dataSource.isInitialized) await dataSource.destroy();
@@ -479,6 +492,8 @@ describe('the ledger', () => {
       currency: 'USD',
       stream: 'commission_costshare',
       surface: 'event',
+      // P92a · a sale is attributed to where it happened (the sweep in afterEach).
+      region: 'US',
       provider: 'stripe',
       providerRef,
       status: 'succeeded',
@@ -496,6 +511,23 @@ describe('the ledger', () => {
     await expect(
       dataSource.query('UPDATE transactions SET currency = $1 WHERE id = $2', ['EUR', row.id]),
     ).rejects.toThrow(/append-only ledger/);
+  });
+
+  it('refuses to rewrite a row’s attribution after insert (P92a)', async () => {
+    // A revenue split that could be rewritten after the fact records nothing.
+    const row = await charge();
+
+    for (const [column, value] of [
+      ['region', 'FR'],
+      ['plan_id', randomUUID()],
+      ['partner_id', randomUUID()],
+      ['fee_schedule_id', randomUUID()],
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop -- four refusals, each reported by name
+      await expect(
+        dataSource.query(`UPDATE transactions SET ${column} = $1 WHERE id = $2`, [value, row.id]),
+      ).rejects.toThrow(/append-only ledger/);
+    }
   });
 
   it('permits the status and the payer/payee nulling an erasure does', async () => {
@@ -719,6 +751,7 @@ describe('fee resolution', () => {
       currency: 'USD',
       stream: 'commission_costshare',
       surface: 'event',
+      region: 'US',
       provider: 'stripe',
       providerRef: `pi_${randomUUID()}`,
       status: 'succeeded',
@@ -1046,6 +1079,144 @@ describe('the upserts and races the SQL owns', () => {
     expect(alerts.map((row) => row.type).toSorted()).toEqual([
       'radar.early_fraud_warning.created',
       'review.opened',
+    ]);
+  });
+});
+
+/* ========================================================================== */
+/* P92a · revenue attribution — the plan in force, the billing country, the   */
+/* partner, and the coverage the finance console reports                      */
+/* ========================================================================== */
+
+describe('revenue attribution (P92a)', () => {
+  const consumable = {
+    type: 'consumable',
+    payerId: ALICE,
+    amount: 10_000,
+    taxAmount: 0,
+    currency: 'USD',
+    stream: 'consumables',
+    surface: 'checkout',
+    provider: 'stripe',
+    status: 'succeeded',
+  } as const;
+
+  /** The consumer default `insertPlanDefaults` seeds active — every account holds it. */
+  async function withDefaultPlan<T>(run: (defaultPlanId: string) => Promise<T>): Promise<T> {
+    const [row] = (await dataSource.query(
+      `SELECT id FROM plans WHERE audience = 'consumer' AND is_default AND status = 'active'`,
+    )) as { id: string }[];
+    expect(row).toBeDefined();
+    return run(row?.id ?? '');
+  }
+
+  it('attributes a sale to the audience default plan when the payer subscribes to nothing', async () => {
+    await withDefaultPlan(async (defaultPlanId) => {
+      const recorded = await ledger.recordPriced({
+        ...consumable,
+        region: 'US',
+        providerRef: `pi_${randomUUID()}`,
+      } as never);
+      expect(recorded.planId).toBe(defaultPlanId);
+    });
+  });
+
+  it('attributes a sale to the plan the payer subscribes to, and prices it with that plan’s row', async () => {
+    await withDefaultPlan(async () => {
+      await dataSource.query(
+        `INSERT INTO user_subscriptions (user_id, plan_id, status) VALUES ($1, $2, 'active')`,
+        [ALICE, premiumPlanId],
+      );
+      await dataSource.query(
+        `INSERT INTO fee_schedule (stream, plan_id, effective_date, fee_type, value, currency)
+         VALUES ('consumables', $1, '2026-01-01', 'pct', 1000, 'USD')`,
+        [premiumPlanId],
+      );
+
+      const recorded = await ledger.recordPriced({
+        ...consumable,
+        region: 'US',
+        providerRef: `pi_${randomUUID()}`,
+      } as never);
+
+      expect(recorded.planId).toBe(premiumPlanId);
+      // The plan-keyed row applied — before P92a no consumable carried a plan.
+      expect(recorded.feeAmount).toBe(1_000);
+    });
+  });
+
+  it('attributes a charge nobody could place to the payer’s billing country', async () => {
+    await withDefaultPlan(async () => {
+      await dataSource.query(
+        `INSERT INTO billing_profiles (user_id, country, currency) VALUES ($1, 'CA', 'USD')`,
+        [ALICE],
+      );
+      const recorded = await ledger.recordPriced({
+        ...consumable,
+        providerRef: `pi_${randomUUID()}`,
+      } as never);
+      expect(recorded.region).toBe('CA');
+    });
+  });
+
+  it('carries the partner of the fee row a caller cites', async () => {
+    const partnerId = randomUUID();
+    const [row] = (await dataSource.query(
+      `INSERT INTO fee_schedule (stream, partner_id, effective_date, fee_type, value, currency)
+       VALUES ('commission_gift', $1, '2026-01-01', 'pct', 500, 'USD') RETURNING id`,
+      [partnerId],
+    )) as { id: string }[];
+
+    const recorded = await ledger.record({
+      type: 'payout',
+      payeeId: VENUE,
+      amount: 10_000,
+      feeAmount: 500,
+      taxAmount: 0,
+      currency: 'USD',
+      stream: 'commission_gift',
+      surface: 'system',
+      region: 'US',
+      provider: 'stripe',
+      status: 'pending',
+      feeScheduleId: row?.id,
+      metadata: {},
+    } as never);
+
+    expect(recorded.partnerId).toBe(partnerId);
+    const [stored] = (await dataSource.query('SELECT partner_id FROM transactions WHERE id = $1', [
+      recorded.id,
+    ])) as { partner_id: string }[];
+    expect(stored?.partner_id).toBe(partnerId);
+  });
+
+  it('reports coverage over the window from the rows themselves', async () => {
+    const finance = new FinanceReadModelService(
+      dataSource.getRepository(TransactionRow),
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const window = { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) };
+    expect((await finance.attribution(window)).coverage).toBeNull();
+
+    await withDefaultPlan(async () => {
+      await ledger.recordPriced({
+        ...consumable,
+        region: 'US',
+        providerRef: `pi_${randomUUID()}`,
+      } as never);
+    });
+    const report = await finance.attribution(window);
+    expect(report).toMatchObject({ rows: 1, attributed: 1, coverage: 1 });
+    expect(report.byType).toEqual([
+      {
+        type: 'consumable',
+        rows: 1,
+        attributed: 1,
+        gaps: { stream: 0, region: 0, plan: 0, surface: 0 },
+      },
     ]);
   });
 });

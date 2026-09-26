@@ -33,7 +33,7 @@ import { pathToFileURL } from 'node:url';
 import { Redis } from 'ioredis';
 import { Stripe } from 'stripe';
 import { DataSource, type MigrationInterface } from 'typeorm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { DomainEventEnvelope } from '@jeiger/contracts';
 
 import { mintPrefixedSecret } from '../../src/common/bearer-token.js';
@@ -76,6 +76,10 @@ import {
   stripeEvent,
 } from '../modules/commerce/support/commerce-fakes.js';
 import { FakeConfigStore } from '../modules/entitlement/support/fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -253,7 +257,7 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
       config as unknown as ConfigStore,
     );
     const ledgerStore = new LedgerStore(dataSource.getRepository(TransactionRow), dataSource);
-    ledger = new LedgerService(ledgerStore, dataSource, fees);
+    ledger = attributedLedger(dataSource, ledgerStore, fees);
     const refunds = new RefundService(
       ledger,
       ledgerStore,
@@ -335,6 +339,11 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
       { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
     );
   }, 240_000);
+
+  // P92a · TASK-092a's acceptance: every row a test left is attributed.
+  afterEach(async () => {
+    await expectEveryTransactionAttributed(dataSource);
+  });
 
   afterAll(async () => {
     await redis.del(redisKeys.meterDirty());
