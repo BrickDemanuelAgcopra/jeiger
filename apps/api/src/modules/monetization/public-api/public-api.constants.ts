@@ -13,6 +13,11 @@ export const PUBLIC_API_FLUSH_JOB = 'public-api-flush';
 export const PUBLIC_API_ROLLUP_JOB = 'public-api-rollup';
 export const PUBLIC_API_FLUSH_SCHEDULER_ID = 'public-api-flush-scheduler';
 export const PUBLIC_API_ROLLUP_SCHEDULER_ID = 'public-api-rollup-scheduler';
+/** P91b · invoicing and detection. */
+export const PUBLIC_API_BILLING_JOB = 'public-api-billing';
+export const PUBLIC_API_ABUSE_SCAN_JOB = 'public-api-abuse-scan';
+export const PUBLIC_API_BILLING_SCHEDULER_ID = 'public-api-billing-scheduler';
+export const PUBLIC_API_ABUSE_SCAN_SCHEDULER_ID = 'public-api-abuse-scan-scheduler';
 
 /** Dirty `(day, application)` pairs copied per flush run. */
 export const METER_FLUSH_BATCH = 500;

@@ -5,7 +5,10 @@
  */
 
 import type {
+  ApiAbuseKind,
   ApiApplicationStatus,
+  ApiBillingStatus,
+  ApiInvoiceStatus,
   ApiCredentialStatus,
   ApiPlanFields,
   ApiPlanStatus,
@@ -40,6 +43,8 @@ export interface ApiApplicationRow {
   readonly status: ApiApplicationStatus;
   readonly suspendedReason: string | null;
   readonly suspendedAt: Date | null;
+  /** P91b · `past_due` while a failed invoice is unpaid; the gateway answers 402. */
+  readonly billingStatus: ApiBillingStatus;
   readonly apiVersion: string;
   readonly createdBy: string | null;
   readonly createdAt: Date;
@@ -93,6 +98,49 @@ export interface ApiUsageMonthlyRow {
   readonly status: ApiUsageMonthStatus;
   readonly computedAt: Date;
   readonly closedAt: Date | null;
+}
+
+/** P91b · who pays for a business's API use. */
+export interface ApiBillingAccountRow {
+  readonly businessId: string;
+  readonly billingUserId: string | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** P91b · one closed application-month, its terms fixed when it was raised. */
+export interface ApiInvoiceRow {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly month: string;
+  readonly businessId: string;
+  readonly apiPlanId: string;
+  readonly planPriceMinor: number;
+  readonly overageCalls: number;
+  readonly overageAmountMinor: number;
+  readonly amountMinor: number;
+  readonly currency: CurrencyCode;
+  readonly billingUserId: string | null;
+  readonly status: ApiInvoiceStatus;
+  readonly attempts: number;
+  readonly transactionId: string | null;
+  readonly lastError: string | null;
+  readonly paidAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** P91b · a detector's finding, recorded before it is filed. */
+export interface ApiAbuseDetectionRow {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly businessId: string;
+  readonly day: string;
+  readonly kind: ApiAbuseKind;
+  readonly observed: number;
+  readonly threshold: number;
+  readonly caseId: string | null;
+  readonly createdAt: Date;
 }
 
 /** Who is calling: the credential, its application and its tier, read in one query. */

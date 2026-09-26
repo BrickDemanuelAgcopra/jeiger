@@ -15,6 +15,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import type {
   ApiApplicationStatus,
+  ApiBillingStatus,
   ApiPlanFields,
   ApiPlanInput,
   ApiPlanStatus,
@@ -72,6 +73,7 @@ function toApplication(row: Raw, prefix = ''): ApiApplicationRow {
     status: text(row[`${prefix}status`]) as ApiApplicationStatus,
     suspendedReason: textOrNull(row[`${prefix}suspended_reason`]),
     suspendedAt: dateOrNull(row[`${prefix}suspended_at`]),
+    billingStatus: text(row[`${prefix}billing_status`]) as ApiBillingStatus,
     apiVersion: text(row[`${prefix}api_version`]),
     createdBy: textOrNull(row[`${prefix}created_by`]),
     createdAt: date(row[`${prefix}created_at`]),
@@ -137,6 +139,7 @@ const APPLICATION_COLUMNS = [
   'status',
   'suspended_reason',
   'suspended_at',
+  'billing_status',
   'api_version',
   'created_by',
   'created_at',

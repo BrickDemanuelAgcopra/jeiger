@@ -60,6 +60,7 @@ import { SERVICES_COPY } from './services-copy.js';
 import { QA_COPY } from './qa-copy.js';
 import { BROADCAST_COPY } from './broadcast-copy.js';
 import { MARKETING_COPY } from './marketing-copy.js';
+import { PUBLIC_API_COPY } from './public-api-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -115,6 +116,8 @@ const SEEDED_COPY = {
   ...BROADCAST_COPY,
   // P90d · a platform campaign, email/push/inbox (opt-in family `marketing`).
   ...MARKETING_COPY,
+  // P91b · `MON-3`: a failed API invoice and a usage alert, to the billing member.
+  ...PUBLIC_API_COPY,
 };
 
 /**

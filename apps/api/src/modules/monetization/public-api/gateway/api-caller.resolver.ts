@@ -7,7 +7,8 @@
  * in the order a client can act on them:
  *
  * 1. the credential exists and is live (401 `invalid_credential`);
- * 2. the application is not suspended (403 `suspended`);
+ * 2. the application is not suspended (403 `suspended`), and has no unpaid
+ *    invoice (402 `past_due`, P91b — lifted the moment the last one is paid);
  * 3. a key's address allow-list admits the caller (403 `address_not_allowed`);
  * 4. the application's pinned version is still served (403 `version_retired`);
  * 5. the business may still hold API access (403 `access_denied`, `can()`'s step
@@ -65,6 +66,12 @@ export class ApiCallerResolver {
       throw new PublicApiRejectedError('suspended', 'This application is suspended.', {
         suspendedReason: caller.application.suspendedReason,
       });
+    }
+    if (caller.application.billingStatus === 'past_due') {
+      throw new PublicApiRejectedError(
+        'past_due',
+        'An invoice for this application is unpaid. Pay it in the developer portal to resume calls.',
+      );
     }
 
     const [supported, deprecatedVersions] = await Promise.all([

@@ -7,11 +7,12 @@
 
 import { Module } from '@nestjs/common';
 
+import { ApiBillingStore } from './billing/api-billing.store.js';
 import { PublicApiDataRightsContributor } from './public-api-data-rights.contributor.js';
 import { PublicApiStore } from './public-api.store.js';
 
 @Module({
-  providers: [PublicApiStore, PublicApiDataRightsContributor],
-  exports: [PublicApiStore],
+  providers: [PublicApiStore, ApiBillingStore, PublicApiDataRightsContributor],
+  exports: [PublicApiStore, ApiBillingStore],
 })
 export class PublicApiDataModule {}

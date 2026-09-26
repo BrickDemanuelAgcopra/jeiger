@@ -9,8 +9,10 @@
  *   module absent there is a module whose rows survive one.
  * - `PublicApiModule` — the gateway, the developer portal, the docs and the
  *   admin console. `api-core` only.
- * - `PublicApiJobsModule` — the minutely meter flush and the hourly rollup.
- *   `api-worker` only.
+ * - `PublicApiJobsModule` — the minutely meter flush, the hourly rollup (and its
+ *   usage alerts), the billing run and the abuse scan. `api-worker` only.
+ * - `PublicApiBillingModule` (P91b) — invoices, the billing member and the
+ *   `api.payment.updated` listener, in **both** roots.
  *
  * `MonetizationModule` stays `@Global()` and free of imports; this lives beside
  * it rather than inside it so the fee engine every module asks does not pull
@@ -20,7 +22,9 @@
  * `BUSINESS_PUBLIC_API`, `SERVICE_PROVIDERS` (business, `@Global()`),
  * `PUBLIC_EVENTS` (event, `@Global()`), `BUSINESS_LEADS` (services — a static
  * module, imported, so Nest shares its instance), `FEE_ENGINE`,
- * `EntitlementResolver`, `RbacService`, `ConfigStore`, `AuditService`.
+ * `EntitlementResolver`, `RbacService`, `ConfigStore`, `AuditService` — and, from
+ * P91b, `API_BILLING` (commerce), `TRUST_DETECTIONS` (trust) and
+ * `NotificationsService`.
  */
 
 import { Module } from '@nestjs/common';
@@ -28,7 +32,9 @@ import { Module } from '@nestjs/common';
 import { ServicesModule } from '../../services/services.module.js';
 import { ApiAccessService } from './access/api-access.service.js';
 import { ApplicationService } from './applications/application.service.js';
+import { AdminApiBillingController } from './controllers/admin-api-billing.controller.js';
 import { AdminApiController } from './controllers/admin-api.controller.js';
+import { DeveloperBillingController } from './controllers/developer-billing.controller.js';
 import { DeveloperDocsController } from './controllers/developer-docs.controller.js';
 import { DeveloperController } from './controllers/developer.controller.js';
 import { PublicApiController } from './controllers/public-api.controller.js';
@@ -39,19 +45,22 @@ import { ApiKeyGuard, MeterInterceptor } from './gateway/api-key.guard.js';
 import { OauthTokenService } from './gateway/oauth-token.service.js';
 import { RateLimiterService } from './gateway/rate-limiter.service.js';
 import { ApiPlanService } from './plans/api-plan.service.js';
+import { PublicApiBillingModule } from './public-api-billing.module.js';
 import { PublicApiDataModule } from './public-api-data.module.js';
 import { PublicResourcesService } from './resources/public-resources.service.js';
 import { MeterService } from './usage/meter.service.js';
 import { UsageReadService } from './usage/usage-read.service.js';
 
 @Module({
-  imports: [PublicApiDataModule, ServicesModule],
+  imports: [PublicApiDataModule, PublicApiBillingModule, ServicesModule],
   controllers: [
     PublicApiController,
     PublicOauthController,
     DeveloperController,
+    DeveloperBillingController,
     DeveloperDocsController,
     AdminApiController,
+    AdminApiBillingController,
   ],
   providers: [
     ApiAccessService,

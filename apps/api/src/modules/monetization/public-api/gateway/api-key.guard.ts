@@ -10,6 +10,10 @@
  * meter runs after the handler (`MeterInterceptor`), so only a served call is
  * counted.
  *
+ * P91b: a refusal by the rate limit is counted as the `rate_limited` detector
+ * signal, and a served list call carrying a `cursor` as `paged` — never as a
+ * billed call.
+ *
  * `@PublicApiRoute(resource)` bundles all of it; `resource: null` is a route
  * that needs a caller but serves no resource (the tier's own OpenAPI document)
  * and is neither scoped nor metered.
@@ -30,6 +34,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import {
   ApiForbiddenResponse,
+  ApiResponse as ApiDocumentedResponse,
   ApiSecurity,
   ApiServiceUnavailableResponse,
   ApiTooManyRequestsResponse,
@@ -51,6 +56,7 @@ export const PUBLIC_API_RESOURCE = 'jeiger:public-api:resource';
 
 interface ApiRequest {
   headers: Record<string, string | string[] | undefined>;
+  query?: Record<string, unknown>;
   ip?: string;
   apiCaller?: ApiCaller;
 }
@@ -75,6 +81,7 @@ export class ApiKeyGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly callers: ApiCallerResolver,
     private readonly limiter: RateLimiterService,
+    private readonly meter: MeterService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -112,6 +119,8 @@ export class ApiKeyGuard implements CanActivate {
           const resetsAt = new Date(String(error.details?.['resetsAt']));
           setRateHeaders(response, caller.plan.rateLimitPerMinute, 0, resetsAt, now);
           response.setHeader('Retry-After', String(secondsUntil(resetsAt, now)));
+          // P91b · the burst detector's signal; never awaited, never failing the answer.
+          void this.meter.signal(caller.application.id, 'rate_limited', now);
         }
         throw error;
       }
@@ -137,15 +146,25 @@ export class MeterInterceptor implements NestInterceptor {
       PUBLIC_API_RESOURCE,
       [context.getHandler(), context.getClass()],
     );
-    const caller = context.switchToHttp().getRequest<ApiRequest>().apiCaller;
+    const request = context.switchToHttp().getRequest<ApiRequest>();
+    const caller = request.apiCaller;
+    const paged = isPagedRequest(request.query);
     return next.handle().pipe(
       tap(() => {
         if (caller !== undefined && resource !== undefined && resource !== null) {
           void this.meter.record(caller.application.id, resource);
+          // P91b · the scrape detector's signal: a served page after the first.
+          if (paged) void this.meter.signal(caller.application.id, 'paged');
         }
       }),
     );
   }
+}
+
+/** A list call that asked for a page after the first — the one shape a catalogue walk cannot avoid. */
+export function isPagedRequest(query: Record<string, unknown> | undefined): boolean {
+  const cursor = query?.['cursor'];
+  return typeof cursor === 'string' && cursor.length > 0;
 }
 
 const NOT_AUTHENTICATED = {
@@ -173,6 +192,11 @@ export const PublicApiRoute = (resource: PublicApiResource | null): MethodDecora
         '`details.reason`: `scope` (the credential lacks the route’s scope), `suspended`, ' +
         '`address_not_allowed`, `version_retired`, or `access_denied` (the business’s plan no ' +
         'longer includes API access; `details.denied` is the `can()` step).',
+    }),
+    ApiDocumentedResponse({
+      status: 402,
+      description:
+        '`past_due`: an invoice for this application could not be charged. Calls resume when it is paid.',
     }),
     ApiTooManyRequestsResponse({
       description:

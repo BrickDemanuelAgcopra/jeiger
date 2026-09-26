@@ -4,7 +4,12 @@
  * - `public-api-flush` (`public_api.flush_cron`, minutely) — copy the Redis call
  *   counters into `api_usage_daily`;
  * - `public-api-rollup` (`public_api.rollup_cron`, hourly) — flush what is left,
- *   then recompute each application's month and close the months that ended.
+ *   then recompute each application's month and close the months that ended
+ *   (and, P91b, tell billing members about usage thresholds reached);
+ * - `public-api-billing` (`public_api.billing_cron`, hourly, P91b) — invoice the
+ *   closed months, charge them, reconcile charges in flight;
+ * - `public-api-abuse-scan` (`public_api.abuse_scan_cron`, hourly, P91b) — the
+ *   burst and scrape detectors, which ask nothing while no threshold is set.
  *
  * The ads shape (P79): a scheduler upserts both at boot, a failure to do so is
  * logged and retried on the next boot, and a job name this worker does not know
@@ -18,16 +23,24 @@ import type { Job } from 'bullmq';
 import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { ApiAbuseScanService } from './abuse/api-abuse-scan.service.js';
+import { ApiInvoiceService } from './billing/api-invoice.service.js';
 import {
   METER_FLUSH_BATCH,
+  PUBLIC_API_ABUSE_SCAN_JOB,
+  PUBLIC_API_ABUSE_SCAN_SCHEDULER_ID,
+  PUBLIC_API_BILLING_JOB,
+  PUBLIC_API_BILLING_SCHEDULER_ID,
   PUBLIC_API_FLUSH_JOB,
   PUBLIC_API_FLUSH_SCHEDULER_ID,
   PUBLIC_API_QUEUE,
   PUBLIC_API_ROLLUP_JOB,
   PUBLIC_API_ROLLUP_SCHEDULER_ID,
 } from './public-api.constants.js';
+import { PublicApiBillingModule } from './public-api-billing.module.js';
 import { PublicApiDataModule } from './public-api-data.module.js';
 import { MeterService } from './usage/meter.service.js';
+import { UsageAlertService } from './usage/usage-alert.service.js';
 import { UsageRollupService } from './usage/usage-rollup.service.js';
 
 export interface PublicApiJobResult {
@@ -44,6 +57,8 @@ export class PublicApiProcessor extends JeigerWorkerHost<undefined, PublicApiJob
     queues: QueueService,
     private readonly meter: MeterService,
     private readonly rollup: UsageRollupService,
+    private readonly invoices: ApiInvoiceService,
+    private readonly abuse: ApiAbuseScanService,
   ) {
     super(queues);
   }
@@ -69,6 +84,20 @@ export class PublicApiProcessor extends JeigerWorkerHost<undefined, PublicApiJob
       const result = await this.rollup.run(now);
       return { job: job.name, count: result.written };
     }
+    if (job.name === PUBLIC_API_BILLING_JOB) {
+      const result = await this.invoices.run(now);
+      return { job: job.name, count: result.raised + result.charged + result.reconciled };
+    }
+    if (job.name === PUBLIC_API_ABUSE_SCAN_JOB) {
+      // Copy the latest signals first, so the scan sees this minute's refusals.
+      let more = true;
+      while (more) {
+        // oxlint-disable-next-line no-await-in-loop -- drain the dirty set before scanning.
+        more = (await this.meter.flush(METER_FLUSH_BATCH)).more;
+      }
+      const result = await this.abuse.scan(now);
+      return { job: job.name, count: result.findings };
+    }
     throw new Error(`${PUBLIC_API_QUEUE} received an unknown job name: ${job.name}`);
   }
 }
@@ -93,12 +122,26 @@ export class PublicApiScheduler implements OnApplicationBootstrap {
       PUBLIC_API_ROLLUP_JOB,
       'public_api.rollup_cron',
     );
+    await this.schedule(
+      PUBLIC_API_BILLING_SCHEDULER_ID,
+      PUBLIC_API_BILLING_JOB,
+      'public_api.billing_cron',
+    );
+    await this.schedule(
+      PUBLIC_API_ABUSE_SCAN_SCHEDULER_ID,
+      PUBLIC_API_ABUSE_SCAN_JOB,
+      'public_api.abuse_scan_cron',
+    );
   }
 
   private async schedule(
     id: string,
     name: string,
-    key: 'public_api.flush_cron' | 'public_api.rollup_cron',
+    key:
+      | 'public_api.flush_cron'
+      | 'public_api.rollup_cron'
+      | 'public_api.billing_cron'
+      | 'public_api.abuse_scan_cron',
   ): Promise<void> {
     try {
       const pattern = await this.config.get(key);
@@ -116,7 +159,18 @@ export class PublicApiScheduler implements OnApplicationBootstrap {
 }
 
 @Module({
-  imports: [BullModule.registerQueue({ name: PUBLIC_API_QUEUE }), PublicApiDataModule],
-  providers: [PublicApiProcessor, PublicApiScheduler, MeterService, UsageRollupService],
+  imports: [
+    BullModule.registerQueue({ name: PUBLIC_API_QUEUE }),
+    PublicApiDataModule,
+    PublicApiBillingModule,
+  ],
+  providers: [
+    PublicApiProcessor,
+    PublicApiScheduler,
+    MeterService,
+    UsageRollupService,
+    UsageAlertService,
+    ApiAbuseScanService,
+  ],
 })
 export class PublicApiJobsModule {}

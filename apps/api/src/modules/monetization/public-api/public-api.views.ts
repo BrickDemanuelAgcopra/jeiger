@@ -1,7 +1,9 @@
 /** Rows → the `@jeiger/contracts` wire shapes. No secret or hash ever crosses this line. */
 
 import type {
+  ApiAbuseDetection,
   ApiApplication,
+  ApiInvoice,
   ApiKey,
   ApiOauthClient,
   ApiPlan,
@@ -10,7 +12,9 @@ import type {
 } from '@jeiger/contracts';
 
 import type {
+  ApiAbuseDetectionRow,
   ApiApplicationRow,
+  ApiInvoiceRow,
   ApiKeyRow,
   ApiOauthClientRow,
   ApiPlanRow,
@@ -49,6 +53,7 @@ export function toApiApplication(row: ApiApplicationRow): ApiApplication {
     description: row.description,
     status: row.status,
     suspendedReason: row.suspendedReason,
+    billingStatus: row.billingStatus,
     apiPlanId: row.apiPlanId,
     apiVersion: row.apiVersion,
     createdAt: row.createdAt.toISOString(),
@@ -97,5 +102,39 @@ export function toApiUsageMonth(row: ApiUsageMonthlyRow): ApiUsageMonth {
     feeScheduleId: row.feeScheduleId,
     status: row.status,
     computedAt: row.computedAt.toISOString(),
+  };
+}
+
+export function toApiInvoice(row: ApiInvoiceRow): ApiInvoice {
+  return {
+    id: row.id,
+    applicationId: row.applicationId,
+    businessId: row.businessId,
+    month: row.month,
+    apiPlanId: row.apiPlanId,
+    planPriceMinor: row.planPriceMinor,
+    overageCalls: row.overageCalls,
+    overageAmountMinor: row.overageAmountMinor,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    status: row.status,
+    attempts: row.attempts,
+    lastError: row.lastError,
+    createdAt: row.createdAt.toISOString(),
+    paidAt: row.paidAt?.toISOString() ?? null,
+  };
+}
+
+export function toApiAbuseDetection(row: ApiAbuseDetectionRow): ApiAbuseDetection {
+  return {
+    id: row.id,
+    applicationId: row.applicationId,
+    businessId: row.businessId,
+    day: row.day,
+    kind: row.kind,
+    observed: row.observed,
+    threshold: row.threshold,
+    caseId: row.caseId,
+    createdAt: row.createdAt.toISOString(),
   };
 }

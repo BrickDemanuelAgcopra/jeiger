@@ -20,6 +20,8 @@ import {
 } from '@nestjs/common';
 import type { DenyReason } from '@jeiger/contracts';
 
+import { ApiBillingRejectedError } from '../../commerce/api-billing/api-billing.port.js';
+
 export type PublicApiRejection =
   /** 404 — no such plan, application, credential or record. */
   | 'not_found'
@@ -52,7 +54,13 @@ export type PublicApiRejection =
   /** 503 — the counting store cannot be reached, so the call cannot be metered. */
   | 'unmetered'
   /** 400 — a cursor this API did not issue. */
-  | 'bad_cursor';
+  | 'bad_cursor'
+  /** 402 — P91b: the application has a failed invoice; pay it to resume calls. */
+  | 'past_due'
+  /** 403 — P91b: the member chosen to pay does not manage billing at the business. */
+  | 'billing_member_not_allowed'
+  /** 409 — P91b: an invoice that is not `failed` cannot be paid by hand. */
+  | 'not_payable';
 
 export class PublicApiRejectedError extends Error {
   constructor(
@@ -88,6 +96,10 @@ export function toHttpException(error: PublicApiRejectedError): HttpException {
     case 'invalid_credential': {
       return new UnauthorizedException(body);
     }
+    case 'past_due': {
+      return new HttpException(body, HttpStatus.PAYMENT_REQUIRED);
+    }
+    case 'billing_member_not_allowed':
     case 'access_denied':
     case 'scope':
     case 'suspended':
@@ -105,6 +117,7 @@ export function toHttpException(error: PublicApiRejectedError): HttpException {
     case 'plan_unavailable':
     case 'version_unsupported':
     case 'limit_reached':
+    case 'not_payable':
     case 'wrong_state': {
       return new ConflictException(body);
     }
@@ -116,6 +129,13 @@ export async function translatePublicApiError<T>(run: () => Promise<T>): Promise
     return await run();
   } catch (error) {
     if (error instanceof PublicApiRejectedError) throw toHttpException(error);
+    // P91b: commerce's refusal of a pay-by-hand, answered as the ads module answers it.
+    if (error instanceof ApiBillingRejectedError) {
+      const body = { message: error.message, reason: error.reason };
+      if (error.reason === 'not_configured') throw new ServiceUnavailableException(body);
+      if (error.reason === 'unknown_method') throw new NotFoundException(body);
+      throw new ForbiddenException(body);
+    }
     throw error;
   }
 }

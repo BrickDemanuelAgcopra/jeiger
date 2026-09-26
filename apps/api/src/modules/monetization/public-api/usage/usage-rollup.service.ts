@@ -16,13 +16,17 @@
  * and an invoice must not move under it. Counters the flush copies *after* the
  * close stay in the daily table, unbilled (q753).
  *
+ * P91b: after an **open** month is written, `UsageAlertService` tells the
+ * billing member when a share of the tier's included calls is reached — after
+ * commit, and never failing the rollup.
+ *
  * The fee and the country are asked **before** the row lock (P60: nothing that
  * needs a connection runs while a lock is held). A failure for one application
  * leaves its month open for the next run and does not stop the others; the job
  * then fails so the retry and the alert see it.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   apiOverageBase,
   apiUsageMonthBounds,
@@ -37,6 +41,7 @@ import {
 } from '../../../business/service-providers/service-providers.port.js';
 import { FEE_ENGINE, type FeeEnginePort } from '../../fees/fee.port.js';
 import { PublicApiStore } from '../public-api.store.js';
+import { UsageAlertService } from './usage-alert.service.js';
 
 export interface RollupResult {
   readonly months: readonly string[];
@@ -52,6 +57,7 @@ export class UsageRollupService {
     private readonly store: PublicApiStore,
     @Inject(FEE_ENGINE) private readonly fees: FeeEnginePort,
     @Inject(SERVICE_PROVIDERS) private readonly providers: ServiceProvidersPort,
+    @Optional() private readonly alerts?: UsageAlertService,
   ) {}
 
   async run(now = new Date()): Promise<RollupResult> {
@@ -122,7 +128,7 @@ export class UsageRollupService {
       plan.currency,
     );
 
-    return this.store.transaction(async (manager) => {
+    const written = await this.store.transaction(async (manager) => {
       const existing = await this.store.lockMonth(applicationId, month, manager);
       if (existing?.status === 'closed') return false;
       await this.store.writeMonth(
@@ -143,5 +149,9 @@ export class UsageRollupService {
       );
       return true;
     });
+    if (written && status === 'open' && this.alerts !== undefined) {
+      await this.alerts.check(application, month, totals.calls, plan.includedCallsPerMonth);
+    }
+    return written;
   }
 }

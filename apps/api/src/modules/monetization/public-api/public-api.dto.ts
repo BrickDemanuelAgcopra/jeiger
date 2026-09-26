@@ -26,13 +26,17 @@ import {
   MinLength,
 } from 'class-validator';
 import {
+  API_ABUSE_KINDS,
   API_APPLICATION_STATUSES,
+  API_BILLING_STATUSES,
   API_CREDENTIAL_STATUSES,
+  API_INVOICE_STATUSES,
   API_PLAN_STATUSES,
   API_USAGE_MONTH_STATUSES,
   PUBLIC_API_RESOURCES,
   PUBLIC_API_SCOPES,
   type ApiApplicationStatus,
+  type ApiInvoiceStatus,
   type ApiPlanFields,
   type ApiPlanStatus,
   type PublicApiScope,
@@ -168,7 +172,66 @@ export class AdminApiApplicationsQueryDto {
   offset?: number;
 }
 
+/** P91b · `GET /admin/api/invoices`. */
+export class AdminApiInvoicesQueryDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() businessId?: string;
+
+  @ApiPropertyOptional({ enum: API_INVOICE_STATUSES })
+  @IsOptional()
+  @IsIn(API_INVOICE_STATUSES)
+  status?: ApiInvoiceStatus;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/** P91b · `GET /admin/api/detections`. */
+export class AdminApiDetectionsQueryDto {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() applicationId?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/** P91b · `POST …/developer/invoices/:invoiceId/pay`. */
+export class ApiInvoiceParamDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() businessId!: string;
+  @ApiProperty({ format: 'uuid' }) @IsUUID() invoiceId!: string;
+}
+
 /* ------------------------------------------------------------------- bodies */
+
+/** P91b · paying a failed invoice by hand. Omit the method to confirm with Stripe Elements. */
+export class ApiPayInvoiceBodyDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'One of the caller’s own saved methods.' })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
+}
 
 export class ApiPlanBodyDto {
   @ApiProperty({ example: 'base' }) @IsString() @Matches(/^[a-z][a-z0-9_]{1,40}$/u) slug!: string;
@@ -314,10 +377,68 @@ export class ApiApplicationResponse {
   @ApiProperty({ type: String, nullable: true }) description!: string | null;
   @ApiProperty({ enum: API_APPLICATION_STATUSES }) status!: string;
   @ApiProperty({ type: String, nullable: true }) suspendedReason!: string | null;
+  @ApiProperty({ enum: API_BILLING_STATUSES }) billingStatus!: string;
   @ApiProperty({ format: 'uuid' }) apiPlanId!: string;
   @ApiProperty() apiVersion!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;
+}
+
+/** P91b. */
+export class ApiInvoiceResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) applicationId!: string;
+  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ example: '2026-08' }) month!: string;
+  @ApiProperty({ format: 'uuid' }) apiPlanId!: string;
+  @ApiProperty() planPriceMinor!: number;
+  @ApiProperty() overageCalls!: number;
+  @ApiProperty() overageAmountMinor!: number;
+  @ApiProperty() amountMinor!: number;
+  @ApiProperty({ example: 'EUR' }) currency!: string;
+  @ApiProperty({ enum: API_INVOICE_STATUSES }) status!: string;
+  @ApiProperty() attempts!: number;
+  @ApiProperty({ type: String, nullable: true }) lastError!: string | null;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) paidAt!: string | null;
+}
+
+export class ApiInvoiceListResponse {
+  @ApiProperty({ type: [ApiInvoiceResponse] }) items!: ApiInvoiceResponse[];
+}
+
+export class AdminApiInvoiceListResponse extends ApiInvoiceListResponse {
+  @ApiProperty() total!: number;
+}
+
+export class ApiBillingAccountResponse {
+  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) billingUserId!: string | null;
+  @ApiProperty() hasPaymentMethod!: boolean;
+  @ApiProperty({ type: [String] }) pastDueApplicationIds!: string[];
+}
+
+export class ApiInvoicePaymentResponse {
+  @ApiProperty({ format: 'uuid' }) transactionId!: string;
+  @ApiProperty({ enum: ['pending', 'requires_action', 'succeeded', 'cancelled'] }) status!: string;
+  @ApiProperty({ type: String, nullable: true }) clientSecret!: string | null;
+}
+
+export class ApiAbuseDetectionResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) applicationId!: string;
+  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ format: 'date' }) day!: string;
+  @ApiProperty({ enum: API_ABUSE_KINDS }) kind!: string;
+  @ApiProperty() observed!: number;
+  @ApiProperty() threshold!: number;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) caseId!: string | null;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+}
+
+export class AdminApiDetectionListResponse {
+  @ApiProperty({ type: [ApiAbuseDetectionResponse] }) items!: ApiAbuseDetectionResponse[];
+  @ApiProperty() total!: number;
 }
 
 export class AdminApiApplicationListResponse {

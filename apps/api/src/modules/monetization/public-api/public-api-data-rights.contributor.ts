@@ -7,12 +7,20 @@
  * them (`created_by`, `revoked_by`, `updated_by` → `NULL`) and keeps every row —
  * the colleagues still running the integration keep their keys (ADR-026's
  * "released, not deleted") — and the export lists what they did.
+ *
+ * P91b adds the one place a person is more than an actor: the **billing
+ * member** whose card pays. Erasure makes the business choose another
+ * (`api_billing_accounts.billing_user_id` → `NULL`, so the next invoice fails as
+ * `no_billing_member` rather than charging a card that is gone) and detaches the
+ * payer from past invoices, which keep their figures — they are the business's
+ * records, and the ledger row that paid one is commerce's to keep.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../../infra/data-rights/data-rights.types.js';
+import { ApiBillingStore } from './billing/api-billing.store.js';
 import { PublicApiStore } from './public-api.store.js';
 
 @Injectable()
@@ -20,6 +28,7 @@ export class PublicApiDataRightsContributor implements OnModuleInit {
   constructor(
     private readonly registry: DataRightsRegistry,
     private readonly store: PublicApiStore,
+    private readonly billing: ApiBillingStore,
   ) {}
 
   onModuleInit(): void {
@@ -32,12 +41,31 @@ export class PublicApiDataRightsContributor implements OnModuleInit {
 
   private async erase(userId: string): Promise<ErasureOutcome> {
     const detached = await this.store.detachActor(userId);
-    return { removed: {}, retained: { public_api_actor_references: detached } };
+    const payer = await this.billing.detachPayer(userId);
+    return {
+      removed: {},
+      retained: { public_api_actor_references: detached, public_api_payer_references: payer },
+    };
   }
 
   private async exportFor(userId: string): Promise<Record<string, unknown>> {
-    const rows = await this.store.actorRowsOf(userId);
+    const [rows, billing] = await Promise.all([
+      this.store.actorRowsOf(userId),
+      this.billing.billingRowsOf(userId),
+    ]);
     return {
+      billingMemberOf: billing.accounts.map((row) => ({
+        businessId: row.businessId,
+        since: row.updatedAt.toISOString(),
+      })),
+      invoicesChargedToYou: billing.invoices.map((row) => ({
+        id: row.id,
+        businessId: row.businessId,
+        month: row.month,
+        amountMinor: row.amountMinor,
+        currency: row.currency,
+        status: row.status,
+      })),
       applicationsCreated: rows.applications.map((row) => ({
         id: row.id,
         businessId: row.businessId,
