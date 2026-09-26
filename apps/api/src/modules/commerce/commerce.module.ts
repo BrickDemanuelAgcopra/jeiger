@@ -23,6 +23,7 @@
  * | `STRIPE_GATEWAY` | mobile billing (P78) for receipt validation, settlements (P77) for transfers | talk to Stripe through a narrow port |
  * | `WALLET` | dating (P68) for SuperSwipes, Spotlights and Notes | spend a consumable credit, or hand one back |
  * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
+ * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  *
  * No store is exported and no service is. A module that wants to charge
@@ -66,6 +67,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdBillingService } from './ad-billing/ad-billing.service.js';
 import { AD_BILLING } from './ad-billing/ad-billing.port.js';
+import { API_BILLING } from './api-billing/api-billing.port.js';
+import { ApiBillingService } from './api-billing/api-billing.service.js';
+import { ApiPaymentAnnouncer } from './api-billing/api-payment.announcer.js';
 import { CARD_HOLDS } from './card-holds/card-holds.port.js';
 import { CardHoldsService } from './card-holds/card-holds.service.js';
 import { AdPaymentAnnouncer } from './ad-billing/ad-payment.announcer.js';
@@ -324,6 +328,11 @@ export class CommerceModule {
         { provide: AD_BILLING, useExisting: AdBillingService },
         AdPaymentAnnouncer,
 
+        // P91b · `MON-3`: how the public API invoices a closed month, and hears it settled.
+        ApiBillingService,
+        { provide: API_BILLING, useExisting: ApiBillingService },
+        ApiPaymentAnnouncer,
+
         // P81 · `RST-1`: a reservation's card hold names one of the guest's saved methods.
         CardHoldsService,
         { provide: CARD_HOLDS, useExisting: CardHoldsService },
@@ -357,6 +366,8 @@ export class CommerceModule {
         WALLET,
         // P79: what `modules/ads` bills an advertiser's member and sells a promotion through.
         AD_BILLING,
+        // P91b: what the public API charges an application's billing member through.
+        API_BILLING,
         // P81: whether a reservation's card hold names one of the guest's own saved cards.
         CARD_HOLDS,
         // P86b: whether an event's organizer can be paid, before a ticket is sold.

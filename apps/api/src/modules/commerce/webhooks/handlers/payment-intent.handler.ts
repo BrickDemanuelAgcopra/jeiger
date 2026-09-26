@@ -29,6 +29,11 @@ import type { Transaction } from '@jeiger/contracts';
 
 import { AD_PAYMENT_TYPES, AdPaymentAnnouncer } from '../../ad-billing/ad-payment.announcer.js';
 import {
+  API_INVOICE_INTENT_KEY,
+  API_INVOICE_TRANSACTION_TYPE,
+} from '../../api-billing/api-billing.service.js';
+import { ApiPaymentAnnouncer } from '../../api-billing/api-payment.announcer.js';
+import {
   TICKET_TRANSACTION_TYPE,
   TicketPaymentAnnouncer,
 } from '../../tickets/ticket-payment.announcer.js';
@@ -49,6 +54,7 @@ export class PaymentIntentWebhookHandler {
     private readonly settlements: SettlementService,
     private readonly adPayments: AdPaymentAnnouncer,
     private readonly ticketPayments: TicketPaymentAnnouncer,
+    private readonly apiPayments: ApiPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -93,6 +99,8 @@ export class PaymentIntentWebhookHandler {
       // than calls. `ticket-order-settle` re-reads this row if the envelope is
       // lost.
       await this.ticketPayments.announce(existing, 'succeeded');
+      // P91b: an API invoice is the public API module's; `api.payment.updated`.
+      await this.apiPayments.announce(existing, 'succeeded', apiInvoiceOf(intent));
       return;
     }
     if (type === 'payment_intent.payment_failed') {
@@ -102,6 +110,11 @@ export class PaymentIntentWebhookHandler {
       // (An off-session invoice charge's decline is recorded where it is made.)
       if (AD_PAYMENT_TYPES.includes(existing.type)) {
         await this.adPayments.announce(existing, 'failed', adReferenceOf(intent));
+        return;
+      }
+      // P91b: an API invoice paid by hand survives a declined card the same way.
+      if (existing.type === API_INVOICE_TRANSACTION_TYPE) {
+        await this.apiPayments.announce(existing, 'failed', apiInvoiceOf(intent));
         return;
       }
       await this.ledger.advance(existing.id, 'failed');
@@ -117,6 +130,7 @@ export class PaymentIntentWebhookHandler {
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.adPayments.announce(existing, 'cancelled', adReferenceOf(intent));
       await this.ticketPayments.announce(existing, 'cancelled');
+      await this.apiPayments.announce(existing, 'cancelled', apiInvoiceOf(intent));
       return;
     }
     if (type === 'payment_intent.requires_action') {
@@ -160,12 +174,18 @@ export class PaymentIntentWebhookHandler {
     // P76: a gift's charge is raised the same way and races the same way.
     // P77: a settlement share's intent is raised the same way.
     // P79: so are an advertising invoice's and a promotion's.
-    // P86b: so is a ticket order's.
+    // P86b: so is a ticket order's. P91b: and an API invoice's.
     if (
       row === null ||
-      !['consumable', 'gift', 'settlement', 'ad_spend', 'boost', TICKET_TRANSACTION_TYPE].includes(
-        row.type,
-      )
+      ![
+        'consumable',
+        'gift',
+        'settlement',
+        'ad_spend',
+        'boost',
+        TICKET_TRANSACTION_TYPE,
+        API_INVOICE_TRANSACTION_TYPE,
+      ].includes(row.type)
     ) {
       return null;
     }
@@ -177,4 +197,9 @@ export class PaymentIntentWebhookHandler {
 /** The invoice or campaign an advertising payment is for, as P79 set it on the intent. */
 function adReferenceOf(intent: Record<string, unknown>): string | null {
   return str(nested(intent, 'metadata'), 'jeiger_ad_reference');
+}
+
+/** The API invoice a payment is for, as P91b set it on the intent. */
+function apiInvoiceOf(intent: Record<string, unknown>): string | null {
+  return str(nested(intent, 'metadata'), API_INVOICE_INTENT_KEY);
 }

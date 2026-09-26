@@ -27,6 +27,7 @@ modules read it and none of them should have to import this one.
 | `STRIPE_GATEWAY`  | settlements (P77) for transfers                                                    | talk to Stripe through a narrow port                                                                                                          |
 | `WALLET`          | dating (P68) for SuperSwipes, Spotlights and Notes                                 | spend a consumable credit before the caller's write, release it after                                                                         |
 | `AD_BILLING`      | ads (P79)                                                                          | charge an advertiser's billing member for a day of spend, sell a promotion, refund one                                                        |
+| `API_BILLING`     | public API (P91b)                                                                  | charge an API billing member for a closed month, take a failed invoice by hand, refund a duplicate, read a charge's status                    |
 | `PAYOUT_ACCOUNTS` | rsvp (P86b) for ticket payouts                                                     | may this owner be paid, and to which Stripe account                                                                                           |
 
 No store is exported and no service is. A module that wants to charge somebody records a ledger row
@@ -138,6 +139,13 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
 - **The webhook** announces `ad.payment.updated` for both types with the intent's `jeiger_ad_reference`, and — the
   P77 pay-link rule — keeps an advertising row open through a browser-side decline, because the buyer may try
   another card on the same intent.
+- **`API_BILLING`** (P91b, ADR-119) is `AD_BILLING`'s shape for the public API's monthly invoices:
+  `chargeSaved`, `checkout` (pay-by-hand), `refund` (money for an invoice already paid), `hasSavedMethod` and
+  `statusOf` (the billing run reconciles pending charges from the ledger). Rows are `api_overage` on stream
+  `api_overage`, tier price and overage together (q759), with `api_invoice` in the metadata; the webhook announces
+  `api.payment.updated` with the intent's `jeiger_api_invoice` and keeps an on-session row open through a decline.
+  Both ports delegate to **`PlatformChargeService`** (`ad-billing/platform-charge.service.ts`), so the two platform
+  sales keep one set of ledger, off-session and 3-D Secure rules.
 
 ## Store billing (P78, ADR-086)
 
