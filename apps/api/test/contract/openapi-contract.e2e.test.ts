@@ -244,7 +244,7 @@ describe('the published OpenAPI contract', () => {
     expect(document.info.version).toBe('1');
     // P91 added the public API's key (`ApiKeyGuard`); each tier's own document is
     // `GET /api/v1/public/openapi.json`, snapshotted in `openapi-tiers.e2e.test.ts`.
-    expect(Object.keys(document.components?.securitySchemes ?? {}).sort()).toEqual([
+    expect(Object.keys(document.components?.securitySchemes ?? {}).toSorted()).toEqual([
       'apiKey',
       'bearer',
     ]);

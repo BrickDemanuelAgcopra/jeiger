@@ -146,7 +146,7 @@ describe('ApiCallerResolver', () => {
     // The key holds leads:read; the tier sells places and events only.
     const { resolver } = resolverFor({ key: join(), touched: [] });
     const { caller } = await resolver.resolve(KEY.token, undefined);
-    expect([...caller.scopes].sort()).toEqual(['events:read', 'places:read']);
+    expect([...caller.scopes].toSorted()).toEqual(['events:read', 'places:read']);
   });
 
   it('refuses no credential, a malformed one, an unknown one and a revoked one alike', async () => {
@@ -235,7 +235,7 @@ describe('the client-credentials grant', () => {
     const granted = await tokens.grant({ clientId: 'jci_abc', clientSecret: CLIENT_SECRET.token });
     expect(granted.token_type).toBe('Bearer');
     expect(granted.expires_in).toBe(3_600);
-    expect(granted.scope.split(' ').sort()).toEqual(['events:read', 'places:read']);
+    expect(granted.scope.split(' ').toSorted()).toEqual(['events:read', 'places:read']);
     // Only the hash of the token is a key; the token itself is nowhere in Redis.
     expect([...redis.strings.keys()]).toEqual([
       `api:oauth:${hashBearerToken(granted.access_token)}`,
@@ -328,26 +328,26 @@ describe('RateLimiterService — the tier’s per-minute limit', () => {
   });
 });
 
-describe('ApiKeyGuard', () => {
-  function contextFor(headers: Record<string, string>, resource: string | null) {
-    const request: Record<string, unknown> = { headers, ip: '203.0.113.9' };
-    const responseHeaders: Record<string, string> = {};
-    const context = {
-      switchToHttp: () => ({
-        getRequest: () => request,
-        getResponse: () => ({
-          setHeader: (name: string, value: string) => {
-            responseHeaders[name] = value;
-          },
-        }),
+function contextFor(headers: Record<string, string>, resource: string | null) {
+  const request: Record<string, unknown> = { headers, ip: '203.0.113.9' };
+  const responseHeaders: Record<string, string> = {};
+  const context = {
+    switchToHttp: () => ({
+      getRequest: () => request,
+      getResponse: () => ({
+        setHeader: (name: string, value: string) => {
+          responseHeaders[name] = value;
+        },
       }),
-      getHandler: () => undefined,
-      getClass: () => undefined,
-    } as unknown as ExecutionContext;
-    const reflector = { getAllAndOverride: () => resource } as unknown as Reflector;
-    return { context, request, responseHeaders, reflector };
-  }
+    }),
+    getHandler: () => undefined,
+    getClass: () => undefined,
+  } as unknown as ExecutionContext;
+  const reflector = { getAllAndOverride: () => resource } as unknown as Reflector;
+  return { context, request, responseHeaders, reflector };
+}
 
+describe('ApiKeyGuard', () => {
   function guardFor(resource: string | null) {
     const world: World = {
       key: { credential: keyRow(), application: applicationRow(), plan: planRow() },

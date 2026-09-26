@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -53,8 +53,8 @@ describe('the field catalogue', () => {
     for (const resource of PUBLIC_API_RESOURCES) {
       const keys = Object.keys(PUBLIC_API_RECORD_SCHEMAS[resource].shape);
       expect(keys).toContain('id');
-      expect([...PUBLIC_API_FIELDS[resource]].sort()).toEqual(
-        keys.filter((key) => key !== 'id').sort(),
+      expect([...PUBLIC_API_FIELDS[resource]].toSorted()).toEqual(
+        keys.filter((key) => key !== 'id').toSorted(),
       );
     }
   });
@@ -161,7 +161,9 @@ describe('effectivePublicFields and planSellsScope', () => {
   });
 
   it('maps every resource to its own read scope', () => {
-    expect(Object.values(PUBLIC_API_SCOPE_OF).sort()).toEqual([...PUBLIC_API_SCOPES].sort());
+    expect(Object.values(PUBLIC_API_SCOPE_OF).toSorted()).toEqual(
+      [...PUBLIC_API_SCOPES].toSorted(),
+    );
   });
 });
 
@@ -181,7 +183,7 @@ describe('apiUsageRollup — the metering rollup', () => {
       fc.property(days, fc.nat({ max: 5_000_000 }), (calls, included) => {
         const rows = calls.map((value) => ({ calls: value }));
         const forward = apiUsageRollup(rows, included);
-        const backward = apiUsageRollup([...rows].reverse(), included);
+        const backward = apiUsageRollup([...rows].toReversed(), included);
         expect(backward).toEqual(forward);
         const total = calls.reduce((sum, value) => sum + value, 0);
         expect(forward.calls).toBe(total);
@@ -227,8 +229,8 @@ describe('publicApiOpenApiFor — the per-tier document', () => {
       paths: Record<string, unknown>;
       components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
     };
-    expect(Object.keys(doc.paths).sort()).toEqual(['/places', '/places/{id}']);
-    expect(Object.keys(doc.components.schemas['Place']?.properties ?? {}).sort()).toEqual([
+    expect(Object.keys(doc.paths).toSorted()).toEqual(['/places', '/places/{id}']);
+    expect(Object.keys(doc.components.schemas['Place']?.properties ?? {}).toSorted()).toEqual([
       'id',
       'name',
       'phone',
@@ -241,7 +243,7 @@ describe('publicApiOpenApiFor — the per-tier document', () => {
       ...options,
       ceilings: { places: ['name'] },
     }) as { components: { schemas: Record<string, { properties?: Record<string, unknown> }> } };
-    expect(Object.keys(doc.components.schemas['Place']?.properties ?? {}).sort()).toEqual([
+    expect(Object.keys(doc.components.schemas['Place']?.properties ?? {}).toSorted()).toEqual([
       'id',
       'name',
     ]);

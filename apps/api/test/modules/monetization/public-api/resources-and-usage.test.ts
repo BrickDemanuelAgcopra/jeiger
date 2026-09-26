@@ -259,38 +259,38 @@ describe('MeterService', () => {
   });
 });
 
+function rollupWith(store: UsageFakeStore, bps: number | null) {
+  const asked: FeeQuery[] = [];
+  const fees = {
+    resolveFee: async (query: FeeQuery, base: number, currency: string) => {
+      asked.push(query);
+      return {
+        feeAmount: bps === null ? 0 : Math.round((base * bps) / 10_000),
+        rawAmount: 0,
+        clampedBy: null,
+        currency,
+        row: bps === null ? null : { id: 'fee-row' },
+      };
+    },
+    explain: async () => [],
+  } as unknown as FeeEnginePort;
+  const providers = {
+    describe: async () => new Map([[BUSINESS, { country: 'GB' }]]),
+  } as unknown as ServiceProvidersPort;
+  return {
+    rollup: new UsageRollupService(store as unknown as PublicApiStore, fees, providers),
+    asked,
+  };
+}
+
+const september = (day: number, calls: number): ApiUsageDailyRow => ({
+  applicationId: APPLICATION,
+  day: `2026-09-${String(day).padStart(2, '0')}`,
+  resource: 'places',
+  calls,
+});
+
 describe('UsageRollupService — the monthly rollup', () => {
-  function rollupWith(store: UsageFakeStore, bps: number | null) {
-    const asked: FeeQuery[] = [];
-    const fees = {
-      resolveFee: async (query: FeeQuery, base: number, currency: string) => {
-        asked.push(query);
-        return {
-          feeAmount: bps === null ? 0 : Math.round((base * bps) / 10_000),
-          rawAmount: 0,
-          clampedBy: null,
-          currency,
-          row: bps === null ? null : { id: 'fee-row' },
-        };
-      },
-      explain: async () => [],
-    } as unknown as FeeEnginePort;
-    const providers = {
-      describe: async () => new Map([[BUSINESS, { country: 'GB' }]]),
-    } as unknown as ServiceProvidersPort;
-    return {
-      rollup: new UsageRollupService(store as unknown as PublicApiStore, fees, providers),
-      asked,
-    };
-  }
-
-  const september = (day: number, calls: number): ApiUsageDailyRow => ({
-    applicationId: APPLICATION,
-    day: `2026-09-${String(day).padStart(2, '0')}`,
-    resource: 'places',
-    calls,
-  });
-
   it('sums the month, bills calls past the allowance through api_overage, and keeps it open', async () => {
     const store = new UsageFakeStore();
     store.daily = [september(1, 4), september(2, 3)];

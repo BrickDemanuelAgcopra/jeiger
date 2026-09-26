@@ -201,7 +201,9 @@ describe('the public API’s OpenAPI document, per tier', () => {
           resource === 'places' ? PLACES_CEILING : undefined,
         );
         const masked = maskPublicRecord(resource, FULL[resource] as never, fields);
-        expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(Object.keys(masked).sort());
+        expect(Object.keys(schema?.properties ?? {}).toSorted()).toEqual(
+          Object.keys(masked).toSorted(),
+        );
       }
     },
   );

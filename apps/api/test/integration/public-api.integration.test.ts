@@ -290,6 +290,7 @@ describe('the public API against PostgreSQL and Redis', () => {
     expect((await store.findApplication(applicationId))?.createdBy).toBeNull();
     // The key still works for the colleagues who run the integration.
     expect((await store.keyByHash(key.hash))?.credential.status).toBe('active');
-    expect(((await contributor?.exportFor(ACTOR)) as { keys: unknown[] }).keys).toHaveLength(0);
+    const after = (await contributor?.exportFor(ACTOR)) as { keys: unknown[] } | undefined;
+    expect(after?.keys).toHaveLength(0);
   });
 });
