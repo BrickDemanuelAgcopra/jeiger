@@ -834,7 +834,7 @@ export class StoreBillingService {
           productId: snapshot.productId,
           environment: snapshot.environment,
           charged: snapshot.charge.charged,
-          catalogue: await this.planPrice(plan, snapshot.region),
+          catalogue: await this.planPrice(plan, snapshot.region, snapshot.store),
           stream: subscriptionStreamOf(plan.audience),
           region: snapshot.region,
           planId: plan.planId,
@@ -987,7 +987,7 @@ export class StoreBillingService {
       productId: event.productId,
       environment: event.environment,
       charged: event.charged,
-      catalogue: await this.planPrice(plan, event.region),
+      catalogue: await this.planPrice(plan, event.region, event.store),
       stream: subscriptionStreamOf(plan.audience),
       region: event.region,
       planId: plan.planId,
@@ -1057,7 +1057,11 @@ export class StoreBillingService {
       return { transaction: existing, created: false };
     }
 
-    const parity = storePriceParity(args.catalogue, args.charged);
+    const parity = storePriceParity(
+      args.catalogue,
+      args.charged,
+      await this.config.get('billing.store_price_parity_tolerance_bps', {}),
+    );
     this.metrics.recordStorePriceParity(args.store, parity);
     if (parity === 'mismatch') {
       this.logger.warn(
@@ -1207,18 +1211,27 @@ export class StoreBillingService {
     }
   }
 
+  /**
+   * The catalogue price a store charge is compared with — TASK-092c: the price
+   * book's answer **for that store**, so a store price set apart from the web
+   * one on purpose is a book row rather than a standing mismatch.
+   */
   private async planPrice(
     plan: StorePlan,
     region: string | null,
+    store: BillingStore,
   ): Promise<{ amount: number; currency: string } | null> {
-    const price = await this.pricing.priceFor(plan.planId, region ?? undefined);
+    const price = await this.pricing.quote(plan.planId, {
+      country: region ?? undefined,
+      platform: store,
+    });
     return price === null ? null : { amount: price.amount, currency: price.currency };
   }
 
   private async currencyFor(plan: StorePlan, snapshot: SubscriptionSnapshot) {
     return (
       snapshot.charge?.charged?.currency ??
-      (await this.planPrice(plan, snapshot.region))?.currency ??
+      (await this.planPrice(plan, snapshot.region, snapshot.store))?.currency ??
       (await this.config.get(
         'billing.default_currency',
         snapshot.region === null ? {} : { region: snapshot.region },

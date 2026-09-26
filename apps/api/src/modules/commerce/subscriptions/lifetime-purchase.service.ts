@@ -102,7 +102,7 @@ export class LifetimePurchaseService {
     this.billing.assertConfigured();
 
     // 2.
-    const plan = await this.lifetimePlan(request.planId, region);
+    const plan = await this.lifetimePlan(request.planId, region, userId);
 
     // 3. Cheap and not the guarantee — `fulfil`'s lock is.
     if ((await this.rows.findLive(userId, plan.planId)) !== null) {
@@ -135,7 +135,15 @@ export class LifetimePurchaseService {
       planId: plan.planId,
       provider: 'stripe',
       status: 'pending',
-      metadata: { [LIFETIME_SALE_KEY]: plan.planId },
+      // TASK-092c · the price-book row and test variant it was sold on, which
+      // `fulfil` copies onto the perpetual row.
+      metadata: {
+        [LIFETIME_SALE_KEY]: plan.planId,
+        ...(plan.priceRowId === null ? {} : { price_row_id: plan.priceRowId }),
+        ...(plan.priceTest === null
+          ? {}
+          : { price_test_id: plan.priceTest.testId, price_variant: plan.priceTest.variant }),
+      },
     });
 
     // 5.
@@ -209,7 +217,8 @@ export class LifetimePurchaseService {
     const transaction = await this.ledger.findById(transactionId);
     if (transaction === null || transaction.status !== 'succeeded') return null;
     if (transaction.payerId === null || transaction.provider !== 'stripe') return null;
-    const planId = (await this.ledgerStore.metadataOf(transactionId))?.[LIFETIME_SALE_KEY];
+    const terms = await this.ledgerStore.metadataOf(transactionId);
+    const planId = terms?.[LIFETIME_SALE_KEY];
     if (transaction.type !== 'subscription' || planId === undefined) return null;
     const payerId = transaction.payerId;
 
@@ -231,6 +240,9 @@ export class LifetimePurchaseService {
         currency: transaction.currency as CurrencyCode,
         region: transaction.region,
         stripeCustomerId: customerId,
+        priceRowId: terms?.['price_row_id'] ?? null,
+        priceTestId: terms?.['price_test_id'] ?? null,
+        priceVariant: terms?.['price_variant'] ?? null,
       });
       return { row, created: true, duplicate: false };
     });
@@ -360,8 +372,12 @@ export class LifetimePurchaseService {
     return toBillingSubscription((await this.rows.findById(row.id)) ?? row);
   }
 
-  private async lifetimePlan(planId: string, region?: string): Promise<ResolvedPlanPrice> {
-    const plan = await this.pricing.priceFor(planId, region);
+  private async lifetimePlan(
+    planId: string,
+    region: string | undefined,
+    userId: string,
+  ): Promise<ResolvedPlanPrice> {
+    const plan = await this.pricing.quote(planId, { country: region, platform: 'web', userId });
     if (plan === null) {
       throw new SubscriptionRejectedError('not_sellable', 'That plan cannot be bought from here.');
     }

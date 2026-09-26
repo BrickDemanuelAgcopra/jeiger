@@ -52,6 +52,10 @@ import { PlanEntitlementRow } from '../../src/modules/entitlement/entities/plan-
 import { UserSubscriptionRow } from '../../src/modules/entitlement/entities/user-subscription.entity.js';
 import { PlanService } from '../../src/modules/entitlement/plans/plan.service.js';
 import { PlanPricingService } from '../../src/modules/entitlement/subscriptions/plan-pricing.service.js';
+import {
+  PlanPriceRow,
+  PriceTestRow,
+} from '../../src/modules/entitlement/entities/price-book.entity.js';
 import { SubscriptionWriterService } from '../../src/modules/entitlement/subscriptions/subscription-writer.service.js';
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
@@ -160,7 +164,11 @@ beforeAll(async () => {
   );
   const events = { publish: vi.fn(async () => ({ envelope: {}, streamId: '1-0' })) };
   const writer = new SubscriptionWriterService(dataSource, events as never);
-  const pricing = new PlanPricingService(planRepository);
+  const pricing = new PlanPricingService(
+    planRepository,
+    dataSource.getRepository(PlanPriceRow),
+    dataSource.getRepository(PriceTestRow),
+  );
   rows = new SubscriptionStore(dataSource.getRepository(BillingSubscriptionRow), dataSource);
   const billing = {
     assertNotFrozen: async () => undefined,

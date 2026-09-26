@@ -71,6 +71,7 @@ import { MeCanController } from './can/me-can.controller.js';
 import { RequiresGuard } from './can/requires.guard.js';
 import { PlanEntitlementRow } from './entities/plan-entitlement.entity.js';
 import { Plan } from './entities/plan.entity.js';
+import { PlanPriceRow, PriceTestRow } from './entities/price-book.entity.js';
 import { QuotaRowEntity } from './entities/quota.entity.js';
 import { UserSubscriptionRow } from './entities/user-subscription.entity.js';
 import { EntitlementMatrixService } from './matrix/entitlement-matrix.service.js';
@@ -82,6 +83,8 @@ import { PLAN_PRICING } from './subscriptions/plan-pricing.port.js';
 import { PLAN_IN_FORCE } from './subscriptions/plan-in-force.port.js';
 import { PlanInForceService } from './subscriptions/plan-in-force.service.js';
 import { PlanPricingService } from './subscriptions/plan-pricing.service.js';
+import { AdminPriceBookController } from './pricing/admin-price-book.controller.js';
+import { PriceBookService } from './pricing/price-book.service.js';
 import { SUBSCRIPTION_WRITER } from './subscriptions/subscription-writer.port.js';
 import { SubscriptionWriterService } from './subscriptions/subscription-writer.service.js';
 import { EntitlementSupportContributor } from './support/entitlement-support.contributor.js';
@@ -119,14 +122,27 @@ export class EntitlementModule {
         // and is loaded by `notification-worker` for `ConfigStore` alone — can
         // import them without importing this dynamic module; see that file.
         EligibilityRegistriesModule,
-        TypeOrmModule.forFeature([Plan, PlanEntitlementRow, UserSubscriptionRow, QuotaRowEntity]),
+        TypeOrmModule.forFeature([
+          Plan,
+          PlanEntitlementRow,
+          UserSubscriptionRow,
+          QuotaRowEntity,
+          // TASK-092c · the price book.
+          PlanPriceRow,
+          PriceTestRow,
+        ]),
         // See the header: this is what registers BullModule's explorer, and the
         // explorer is what turns a `@Processor()` provider into a running worker.
         ...(options.processors
           ? [BullModule.registerQueue(...ENTITLEMENT_QUEUE_NAMES.map((name) => ({ name })))]
           : []),
       ],
-      controllers: [MeCanController, PlansController, AdminPlansController],
+      controllers: [
+        MeCanController,
+        PlansController,
+        AdminPlansController,
+        AdminPriceBookController,
+      ],
       providers: [
         EntitlementMatrixService,
         SubscriptionChangedListener,
@@ -157,6 +173,8 @@ export class EntitlementModule {
         // intro offer, so `commerce` cannot get that precedence wrong.
         PlanPricingService,
         { provide: PLAN_PRICING, useExisting: PlanPricingService },
+        // TASK-092c · `MON-3`: the price book's console writes and reads.
+        PriceBookService,
         // P92a · `MON-5`: the one plan a ledger row is attributed to.
         PlanInForceService,
         { provide: PLAN_IN_FORCE, useExisting: PlanInForceService },

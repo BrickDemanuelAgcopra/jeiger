@@ -104,6 +104,8 @@ export * from './commerce.js';
 export * from './revenue-attribution.js';
 /* TASK-092b · `MON-3`: after `commerce.js`, whose `BillingSubscriptionSchema` it embeds. */
 export * from './lifetime-plans.js';
+/* TASK-092c · `MON-3`: the price book, after `plans.js` whose durations it reads. */
+export * from './price-books.js';
 export * from './wallet.js';
 export * from './store-billing.js';
 export * from './gifts.js';

@@ -4473,6 +4473,25 @@ const billingKeys = [
       'How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan.',
   }),
   define({
+    key: 'billing.store_price_parity_tolerance_bps',
+    schema: z.int().min(0).max(5_000),
+    /*
+     * TASK-092c · feature map §39's "store-price parity rules". App Store and
+     * Play prices come from price tiers that rarely land on the catalogue's
+     * exact amount; a store charge (and the book's store price) within this
+     * share of the catalogue price is parity. `0` — exact — is the shipped
+     * rule because it reports every difference and hides none; a market that
+     * tolerates tier rounding raises it. Global rather than region-scoped: the
+     * tolerance is a property of how stores price, not of a market.
+     */
+    default: 0,
+    scope: 'global',
+    source:
+      'Feature map §39 ("store-price parity rules") — no tolerance stated; ADR-123 working default (exact), PRD §12 q803',
+    description:
+      'How far, in basis points of the catalogue price, a store price may differ and still count as parity.',
+  }),
+  define({
     key: 'billing.connect_countries',
     schema: z.array(CountryCodeSchema).max(250),
     // No default. Feature map §28 says "country restrictions" and names no

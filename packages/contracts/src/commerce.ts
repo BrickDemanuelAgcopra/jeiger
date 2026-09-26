@@ -789,6 +789,12 @@ export const COUPON_REJECTIONS = [
   'already_redeemed',
   'wrong_plan',
   'wrong_country',
+  /**
+   * TASK-092c · a repeating coupon on a plan whose period is not a whole number
+   * of months (weekly): Stripe counts a repeating discount in months, so the
+   * coupon's periods cannot be charged exactly (PRD §12 q802).
+   */
+  'wrong_interval',
 ] as const;
 export const CouponRejectionSchema = z.enum(COUPON_REJECTIONS);
 export type CouponRejection = z.infer<typeof CouponRejectionSchema>;

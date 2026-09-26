@@ -180,6 +180,10 @@ import { RolePermission } from '../../modules/config/rbac/entities/role-permissi
 import { Role } from '../../modules/config/rbac/entities/role.entity.js';
 import { UserRole } from '../../modules/config/rbac/entities/user-role.entity.js';
 import { PlanEntitlementRow } from '../../modules/entitlement/entities/plan-entitlement.entity.js';
+import {
+  PlanPriceRow,
+  PriceTestRow,
+} from '../../modules/entitlement/entities/price-book.entity.js';
 import { Plan } from '../../modules/entitlement/entities/plan.entity.js';
 import { QuotaRowEntity } from '../../modules/entitlement/entities/quota.entity.js';
 import { UserSubscriptionRow } from '../../modules/entitlement/entities/user-subscription.entity.js';
@@ -241,6 +245,9 @@ export const ENTITIES = [
   FeatureFlag,
   Plan,
   PlanEntitlementRow,
+  // TASK-092c · the price book.
+  PlanPriceRow,
+  PriceTestRow,
   UserSubscriptionRow,
   QuotaRowEntity,
   LocationRow,

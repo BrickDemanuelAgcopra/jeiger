@@ -54,6 +54,7 @@ import type {
 } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import { StripeCallError } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import type {
+  PriceQuoteContext,
   ResolvedPlanPrice,
   StorePlan,
 } from '../../../../src/modules/entitlement/subscriptions/plan-pricing.port.js';
@@ -471,13 +472,11 @@ export class FakeStripeGateway implements StripeGatewayPort {
     return refund;
   }
 
-  async ensureCoupon(args: { code: string }): Promise<string> {
+  async ensureCoupon(args: { id: string }): Promise<string> {
     this.record('ensureCoupon', args);
-    const existing = this.coupons.get(args.code);
-    if (existing !== undefined) return existing;
-    const id = `coupon_${args.code}`;
-    this.coupons.set(args.code, id);
-    return id;
+    // TASK-092c · keyed by the caller's deterministic id, as Stripe's is.
+    this.coupons.set(args.id, args.id);
+    return args.id;
   }
 
   async createConnectAccount(args: {
@@ -575,6 +574,10 @@ export class FakePlanPricing {
       currency: 'USD',
       listAmount: 1_000,
       introPeriods: 0,
+      introAmount: null,
+      platform: 'web',
+      priceRowId: null,
+      priceTest: null,
       trialDays: 0,
       graceDays: 0,
       countryEligibility: [],
@@ -608,6 +611,14 @@ export class FakePlanPricing {
     return [...this.storeProducts.entries()]
       .filter(([key]) => key.startsWith(`${store}:`))
       .map(([, plan]) => plan);
+  }
+
+  /** TASK-092c · the book's per-buyer read; the fake prices every buyer alike. */
+  readonly quotes: { planId: string; context: PriceQuoteContext }[] = [];
+  async quote(planId: string, context: PriceQuoteContext): Promise<ResolvedPlanPrice | null> {
+    this.quotes.push({ planId, context });
+    const plan = await this.priceFor(planId, context.country);
+    return plan === null ? null : { ...plan, platform: context.platform ?? 'web' };
   }
 
   async priceFor(planId: string, country?: string): Promise<ResolvedPlanPrice | null> {

@@ -1,43 +1,67 @@
 /**
  * The `PLAN_PRICING` implementation — see the port for why it exists.
  *
- * The whole of it is one precedence rule, stated once so `modules/commerce`
- * cannot get it wrong and P92's price book can change it without touching the
- * module that charges:
+ * Since TASK-092c (ADR-123) a plan's price is the answer of its **price book**:
+ * the plan builder's own fields read as the book's oldest rows
+ * (`legacyPriceRows`: the list price, one row per `geo_pricing_json` country,
+ * the intro offer on the rows in its own currency) plus every `plan_prices` row,
+ * resolved by `resolvePriceBook` for the buyer's country, platform and
+ * price-test variant at an instant. The P26 precedence — intro offer on top of
+ * the country's price, on top of the list price — is what that rule gives a
+ * plan with no book rows, so every earlier caller prices exactly as before.
  *
- * > **intro offer > geo pricing > list price.**
+ * **An intro offer has its own currency and it is not converted.** An intro
+ * price written in USD on a plan that sells in GBP applies nowhere; billing does
+ * not paper over a plan-builder mistake by converting.
  *
- * The order is the one the plan builder's own fields imply. `geo_pricing_json`
- * is "the price in this country" — a *different* list price, not a discount —
- * so it replaces `price_json` wherever it has an entry. `intro_offer_json` is
- * "cheaper for the first N periods", which is a discount on whatever the list
- * price turned out to be, so it wins over both. A country with its own price
- * and an intro offer therefore pays the intro amount, and `listAmount` reports
- * the country's price rather than the global one — which is what a client
- * showing "£4 for three months, then £8" needs.
- *
- * **An intro offer has its own currency and it is not converted.** If an
- * administrator writes an intro price in USD on a plan that sells in GBP, this
- * returns the *list* price rather than a number in the wrong currency: the
- * charge would otherwise be silently wrong in one market. The mismatch is a
- * plan-builder mistake and the console shows it; billing does not paper over it.
+ * **A price test assigns by the flags' hash.** A buyer's variant is
+ * `rolloutBucket(userId, 'price_test:<key>')` laid over the variants' shares
+ * (`assignPriceVariant`), so the same person is quoted the same price on every
+ * page and every pod — which is what makes the price shown the price charged. A
+ * visitor has no id and is always priced as control.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, Repository } from 'typeorm';
-import type { BillingStore } from '@jeiger/contracts';
+import {
+  assignPriceVariant,
+  introOfferExpressible,
+  legacyPriceRows,
+  resolvePriceBook,
+  type BillingStore,
+  type CurrencyCode,
+  type PriceBookRow,
+} from '@jeiger/contracts';
 
+import { rolloutBucket } from '../../../common/rollout-bucket.js';
 import { Plan } from '../entities/plan.entity.js';
-import type { PlanPricingPort, ResolvedPlanPrice, StorePlan } from './plan-pricing.port.js';
+import { PlanPriceRow, PriceTestRow } from '../entities/price-book.entity.js';
+import type {
+  PlanPricingPort,
+  PriceQuoteContext,
+  ResolvedPlanPrice,
+  StorePlan,
+} from './plan-pricing.port.js';
+
+/** The salt a price test's cohort hash carries, so it never shares a flag's bucket. */
+export const priceTestBucketKey = (testKey: string): string => `price_test:${testKey}`;
 
 @Injectable()
 export class PlanPricingService implements PlanPricingPort {
   private readonly logger = new Logger(PlanPricingService.name);
 
-  constructor(@InjectRepository(Plan) private readonly plans: Repository<Plan>) {}
+  constructor(
+    @InjectRepository(Plan) private readonly plans: Repository<Plan>,
+    @InjectRepository(PlanPriceRow) private readonly prices: Repository<PlanPriceRow>,
+    @InjectRepository(PriceTestRow) private readonly tests: Repository<PriceTestRow>,
+  ) {}
 
-  async priceFor(planId: string, country?: string): Promise<ResolvedPlanPrice | null> {
+  priceFor(planId: string, country?: string): Promise<ResolvedPlanPrice | null> {
+    return this.quote(planId, { country });
+  }
+
+  async quote(planId: string, context: PriceQuoteContext): Promise<ResolvedPlanPrice | null> {
     const plan = await this.plans.findOne({ where: { id: planId } });
     if (plan === null) return null;
 
@@ -47,6 +71,7 @@ export class PlanPricingService implements PlanPricingPort {
     // by guessing its id.
     if (plan.status !== 'active' || plan.isDefault) return null;
 
+    const { country } = context;
     if (
       plan.countryEligibility.length > 0 &&
       (country === undefined || !plan.countryEligibility.includes(country))
@@ -54,16 +79,47 @@ export class PlanPricingService implements PlanPricingPort {
       return null;
     }
 
-    const geo = country === undefined ? undefined : plan.geoPricingJson[country];
-    const list = geo ?? plan.priceJson;
-    if (list == null) return null;
+    const platform = context.platform ?? 'web';
+    const [rows, running] = await Promise.all([
+      this.prices.find({ where: { planId } }),
+      this.tests.findOne({ where: { planId, status: 'running' } }),
+    ]);
 
-    const intro = plan.introOfferJson;
-    const introApplies = intro != null && intro.price.currency === list.currency;
-    if (intro != null && !introApplies) {
+    const userId = context.userId ?? null;
+    const variant =
+      running === null || userId === null
+        ? null
+        : assignPriceVariant(
+            rolloutBucket(userId, priceTestBucketKey(running.key)),
+            running.variants,
+          );
+
+    const book: PriceBookRow[] = [
+      ...legacyPriceRows({
+        price: plan.priceJson,
+        geoPricing: plan.geoPricingJson,
+        introOffer: plan.introOfferJson,
+      }),
+      ...rows.map(toBookRow),
+    ];
+    const row = resolvePriceBook(book, {
+      country,
+      platform,
+      at: context.at ?? new Date(),
+      variants: running === null || variant === null ? new Map() : new Map([[running.id, variant]]),
+    });
+    if (row === null) return null;
+
+    if (row.id === null && plan.introOfferJson != null && row.intro === null) {
       this.logger.warn(
-        `plan ${plan.id} has an intro offer in ${intro.price.currency} but sells in ${list.currency}; ` +
+        `plan ${plan.id} has an intro offer in ${plan.introOfferJson.price.currency} but sells in ${row.currency}; ` +
           'charging the list price. Fix the plan rather than converting.',
+      );
+    }
+    const intro = row.intro !== null && introOfferExpressible(plan.interval) ? row.intro : null;
+    if (row.intro !== null && intro === null) {
+      this.logger.warn(
+        `plan ${plan.id} is billed ${plan.interval}, which cannot carry an intro offer; charging the list price`,
       );
     }
 
@@ -72,10 +128,14 @@ export class PlanPricingService implements PlanPricingPort {
       name: plan.name,
       audience: plan.audience,
       interval: plan.interval,
-      amount: introApplies ? intro.price.amount : list.amount,
-      currency: list.currency,
-      listAmount: list.amount,
-      introPeriods: introApplies ? intro.periods : 0,
+      amount: intro === null ? row.amount : intro.amount,
+      currency: row.currency as CurrencyCode,
+      listAmount: row.amount,
+      introPeriods: intro === null ? 0 : intro.periods,
+      introAmount: intro === null ? null : intro.amount,
+      platform,
+      priceRowId: row.id,
+      priceTest: running === null || variant === null ? null : { testId: running.id, variant },
       trialDays: plan.trialDays,
       graceDays: plan.graceDays,
       countryEligibility: plan.countryEligibility,
@@ -107,6 +167,24 @@ export class PlanPricingService implements PlanPricingPort {
       .map((plan) => toStorePlan(plan, store))
       .filter((plan): plan is StorePlan => plan !== null);
   }
+}
+
+export function toBookRow(row: PlanPriceRow): PriceBookRow {
+  return {
+    id: row.id,
+    country: row.country,
+    platform: row.platform,
+    currency: row.currency,
+    amount: row.amount,
+    intro:
+      row.introAmount === null || row.introPeriods === null
+        ? null
+        : { amount: row.introAmount, periods: row.introPeriods },
+    priceTestId: row.priceTestId,
+    variant: row.variant,
+    effectiveFrom: row.effectiveFrom,
+    effectiveUntil: row.effectiveUntil,
+  };
 }
 
 function toStorePlan(plan: Plan, store: BillingStore): StorePlan | null {

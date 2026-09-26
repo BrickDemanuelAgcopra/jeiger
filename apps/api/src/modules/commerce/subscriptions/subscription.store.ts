@@ -76,6 +76,10 @@ export class SubscriptionStore {
       readonly currency: CurrencyCode;
       /** P92a · where it was sold; `null` when the buyer could not be placed. */
       readonly region: string | null;
+      /** TASK-092c · the price book row and price-test variant it was sold on. */
+      readonly priceRowId?: string | null;
+      readonly priceTestId?: string | null;
+      readonly priceVariant?: string | null;
     },
     manager?: EntityManager,
   ): Promise<BillingSubscriptionRow> {
@@ -116,6 +120,10 @@ export class SubscriptionStore {
       userId: string;
       // P92a · the country a plan change was priced for.
       region: string | null;
+      // TASK-092c · the price book row and test variant a plan change was sold on.
+      priceRowId: string | null;
+      priceTestId: string | null;
+      priceVariant: string | null;
     }>,
     manager?: EntityManager,
   ): Promise<void> {
@@ -239,6 +247,10 @@ export class SubscriptionStore {
       readonly currency: CurrencyCode;
       readonly region: string | null;
       readonly stripeCustomerId: string | null;
+      /** TASK-092c · the price-book row and test variant it was sold on. */
+      readonly priceRowId?: string | null;
+      readonly priceTestId?: string | null;
+      readonly priceVariant?: string | null;
       /** A store purchase: Apple's `originalTransactionId`, Play's purchase token. */
       readonly store?: {
         readonly store: 'apple' | 'google';
@@ -270,6 +282,9 @@ export class SubscriptionStore {
         nextRetryAt: null,
         currency: input.currency,
         region: input.region,
+        priceRowId: input.priceRowId ?? null,
+        priceTestId: input.priceTestId ?? null,
+        priceVariant: input.priceVariant ?? null,
         store: input.store?.store ?? 'web',
         storeOriginalId: input.store?.originalId ?? null,
         storeProductId: input.store?.productId ?? null,
@@ -298,6 +313,28 @@ export class SubscriptionStore {
     return this.rows.find({
       where: { status: In(['trialing', 'active', 'grace']) },
     });
+  }
+
+  /**
+   * TASK-092c · what a price test sold: per variant, the subscriptions started
+   * under it (web, store and lifetime alike) and how many still entitle.
+   * Counted from this table's own copy of the test and variant, so no module
+   * reads another's rows and an ended test's sales keep their variant.
+   */
+  async priceTestResults(
+    testId: string,
+  ): Promise<{ variant: string; subscriptions: number; active: number }[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT price_variant AS variant,
+              count(*)::int AS subscriptions,
+              count(*) FILTER (WHERE status IN ('trialing', 'active', 'grace'))::int AS active
+         FROM billing_subscriptions
+        WHERE price_test_id = $1
+        GROUP BY price_variant
+        ORDER BY price_variant`,
+      [testId],
+    )) as { variant: string; subscriptions: number; active: number }[];
+    return rows;
   }
 
   /** `AUTH-6`. */

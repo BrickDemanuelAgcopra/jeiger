@@ -103,6 +103,7 @@ import {
 } from './entities/commerce-ops.entity.js';
 import { TransactionRow } from './entities/transaction.entity.js';
 import { AdminFinanceController } from './finance/admin-finance.controller.js';
+import { AdminPriceTestsController } from './finance/admin-price-tests.controller.js';
 import { AdminLedgerController } from './finance/admin-ledger.controller.js';
 import { FinanceReadModelService } from './finance/finance-read-model.service.js';
 import { InvoicePdfProcessor } from './invoices/invoice-pdf.processor.js';
@@ -242,6 +243,8 @@ export class CommerceModule {
         BusinessPayoutsController,
         StripeWebhookController,
         AdminFinanceController,
+        // TASK-092c · what each variant of a price test sold.
+        AdminPriceTestsController,
         // P77 · Money ▸ Refunds, ▸ Payouts, ▸ Disputes: two narrow ledger reads.
         AdminLedgerController,
         AdminCouponsController,

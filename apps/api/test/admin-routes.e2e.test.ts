@@ -231,6 +231,10 @@ describe('the admin surface', () => {
         // P69 · Dating ▸ Share Date: rules, the list, and link revocation.
         'AdminShareDateController',
         'AdminStoreParityController',
+        // TASK-092c · `MON-3`: the price book (schedule, end, withdraw, quote,
+        // tests, parity) and what each price-test variant sold.
+        'AdminPriceBookController',
+        'AdminPriceTestsController',
         // P70 · `VER-1`: the person verification review queue; `GEO-3`: the
         // Travel Mode city catalogue.
         'AdminVerificationController',

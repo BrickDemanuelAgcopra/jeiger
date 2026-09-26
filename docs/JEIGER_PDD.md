@@ -205,7 +205,12 @@ plans(id, audience, name, price_json, interval, geo_pricing_json, trial_days, st
                                        --   semiannual|annual|lifetime (PLAN_DURATIONS)
 entitlements(plan_id, feature_key, value_json)         -- e.g. ('date_events', true), ('events_per_month', 10)
 user_subscriptions(user_id, plan_id, status, renews_at, store, external_id)
-billing_subscriptions(…, perpetual, purchase_transaction_id UNIQUE NULL → transactions)
+plan_prices(id, plan_id, country NULL, platform web|apple|google NULL, currency, amount, intro_amount NULL,
+  intro_periods NULL, price_test_id NULL, variant NULL, effective_from, effective_until NULL)
+                                       -- TASK-092c (ADR-123): the price book; frozen but for its end
+price_tests(id, key UNIQUE, plan_id, status draft|running|ended, variants_json, one running per plan)
+billing_subscriptions(…, perpetual, purchase_transaction_id UNIQUE NULL → transactions,
+  price_row_id, price_test_id, price_variant)   -- TASK-092c: the terms a sale was made on
                                        -- TASK-092b: a lifetime purchase; billing_subscriptions_
                                        --   perpetual_check refuses every renewal column on it
 quotas(user_id, feature_key, used, resets_at)
@@ -868,6 +873,19 @@ trigger event → template lookup → audience resolution → preference & suppr
     what is left of the pack (`wallet_ledger` reason `revoke`). Ownership is the account's
     `store_accounts.app_account_token`, signed back by the store (q491). Store subscriptions are managed at the
     store (`409 managed_by_store`). PRD §12 q491–q499.
+- **Dynamic pricing (TASK-092c, ADR-123, `MON-3`).** `PLAN_PRICING.quote(planId, { country, platform, userId, at })`
+  resolves the **price book**: `plan_prices` rows (country, platform `web|apple|google`, price-test variant; in
+  force `effective_from`..`effective_until`) plus the plan's own fields as its oldest rows, by `resolvePriceBook`
+  (variant > country > platform; then the latest to take effect). A price is frozen by `plan_prices_frozen` (only its
+  end moves; only a future one is withdrawn); `/admin/plans/:id/prices` schedules, ends and withdraws (audited,
+  database "now"), `/admin/plans/:id/quote` previews. **Price tests** (`/admin/pricing/tests`; one running per plan)
+  assign a buyer by the flags' hash (`rolloutBucket(userId, 'price_test:<key>')`), a visitor as control; the sale
+  records its book row and variant on `billing_subscriptions`, counted by `/admin/finance/price-tests/:id/results`.
+  The checkout charges the **list** price with an intro offer as a repeating Stripe discount (months =
+  periods × months-per-period; none on a weekly plan), and a repeating coupon is mirrored per length in months
+  (`wrong_interval` on a weekly plan). Store parity compares with the book's price for that store within
+  `billing.store_price_parity_tolerance_bps`; `/admin/pricing/parity` reports the book's web vs store prices.
+  `GET /plans` quotes the viewer. PRD §12 q797–q806.
 - **Bundles and lifetime plans (TASK-092b, ADR-122, `MON-3`).** The duration catalogue is `PLAN_INTERVALS`
   (`weekly`, `monthly`, `quarterly`, `semiannual`, `annual`, `lifetime`) with `PLAN_DURATIONS` saying what a
   provider bills (`{ unit, count }`, Stripe's `interval`/`interval_count`; `null` for lifetime) and
@@ -1357,4 +1375,5 @@ Slack, `ticket` to Slack only.
 | `webhooks.max_endpoints_per_owner` | `10` | Webhook endpoints one business (or the platform) may register — P91c |
 | `webhooks.delivery_retention_days` | `30` | How long a finished delivery and its attempt log are kept — P91c |
 | `webhooks.sweep_cron` | `*/5 * * * *` | When overdue deliveries are re-enqueued and finished ones pruned (UTC) — P91c |
+| `billing.store_price_parity_tolerance_bps` | `0` | How far (bps of the catalogue price) a store price may differ and still be parity — TASK-092c, ADR-123, q803 |
 | `billing.lifetime_refund_policy` | `{ windowDays: 14, revokeOn: 'full_refund' }` | How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan (a full refund or a lost dispute always does); region-scoped — TASK-092b, ADR-122, q791 |

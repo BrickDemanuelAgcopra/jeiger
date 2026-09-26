@@ -29,7 +29,7 @@ const plan = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'plan-premium',
   name: 'Premium',
   audience: 'consumer',
-  interval: 'month',
+  interval: 'monthly',
   status: 'active',
   isDefault: false,
   priceJson: { amount: 800, currency: 'GBP' },
@@ -45,12 +45,18 @@ const serviceFor = (
   row: Record<string, unknown> | null,
 ): { service: PlanPricingService; logged: string[]; queries: unknown[] } => {
   const queries: unknown[] = [];
-  const service = new PlanPricingService({
-    findOne: async (options: unknown) => {
-      queries.push(options);
-      return row;
-    },
-  } as never);
+  // TASK-092c · no book rows and no running test: the plan's own fields are
+  // the whole book, which is what these four arms are about.
+  const service = new PlanPricingService(
+    {
+      findOne: async (options: unknown) => {
+        queries.push(options);
+        return row;
+      },
+    } as never,
+    { find: async () => [] } as never,
+    { findOne: async () => null } as never,
+  );
 
   const logged: string[] = [];
   const logger = (service as unknown as { logger: { warn: (message: string) => void } }).logger;
@@ -69,11 +75,16 @@ describe('a plan that is for sale', () => {
       planId: 'plan-premium',
       name: 'Premium',
       audience: 'consumer',
-      interval: 'month',
+      interval: 'monthly',
       amount: 800,
       currency: 'GBP',
       listAmount: 800,
       introPeriods: 0,
+      // TASK-092c · the book's facts: no intro, the web, the plan's own fields.
+      introAmount: null,
+      platform: 'web',
+      priceRowId: null,
+      priceTest: null,
       trialDays: 7,
       graceDays: 3,
       countryEligibility: [],

@@ -233,6 +233,22 @@ export class BillingSubscriptionRow {
   @Column({ type: 'boolean', default: false })
   perpetual!: boolean;
 
+  /**
+   * TASK-092c · the price-book row it was sold on (`null`: the plan's own
+   * fields, or a sale older than the book), and the price test and variant the
+   * buyer was in — copied at the sale, so a later price change or a test that
+   * has ended cannot rewrite what was sold. No foreign key: the book is
+   * `modules/entitlement`'s table.
+   */
+  @Column({ name: 'price_row_id', type: 'uuid', nullable: true })
+  priceRowId!: string | null;
+
+  @Column({ name: 'price_test_id', type: 'uuid', nullable: true })
+  priceTestId!: string | null;
+
+  @Column({ name: 'price_variant', type: 'text', nullable: true })
+  priceVariant!: string | null;
+
   /** The charge a perpetual row was bought with. Unique; set exactly when `perpetual`. */
   @Column({ name: 'purchase_transaction_id', type: 'uuid', nullable: true, unique: true })
   purchaseTransactionId!: string | null;

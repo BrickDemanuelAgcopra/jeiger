@@ -34,21 +34,37 @@
  * one — `can()` already answers "may I do this" for the plan somebody is on,
  * which is what a dashboard actually gates on. PRD §12 records that a feature
  * comparison needs this route to grow an `entitlements` field first.
+ *
+ * ## The price is the viewer's quote (TASK-092c)
+ *
+ * The price and intro offer are what the price book charges **this** viewer:
+ * their country (the edge's), the web platform, and — when signed in — their
+ * price-test variant; a visitor is priced as control. A page that showed the
+ * plan's global price while the checkout charged the book's would be a price
+ * shown and a different price taken. A plan that is not sold to the viewer
+ * (country eligibility, no price in force) is left out, and the audience
+ * default is listed as it always was: nobody buys it.
  */
 
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { FeatureAudience } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
+import type { RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Plan } from '../entities/plan.entity.js';
+import type { ResolvedPlanPrice } from '../subscriptions/plan-pricing.port.js';
+import { PlanPricingService } from '../subscriptions/plan-pricing.service.js';
 import { ListPlansQueryDto, PublicPlanResponse } from './dto/plans.dto.js';
 import { PlanService } from './plan.service.js';
 
 @ApiTags('plans')
 @Controller({ path: 'plans', version: '1' })
 export class PlansController {
-  constructor(private readonly plans: PlanService) {}
+  constructor(
+    private readonly plans: PlanService,
+    private readonly pricing: PlanPricingService,
+  ) {}
 
   @Get()
   @Public()
@@ -62,23 +78,51 @@ export class PlansController {
       'capability is available.',
   })
   @ApiOkResponse({ type: [PublicPlanResponse] })
-  async list(@Query() query: ListPlansQueryDto): Promise<PublicPlanResponse[]> {
+  async list(
+    @Query() query: ListPlansQueryDto,
+    // `@Req()` rather than `@CurrentUser()`: this route is `@Public()`, and the
+    // parameter decorator refuses a request with no principal (P86c).
+    @Req() request: RequestWithPrincipal & { geo?: { country?: string } },
+  ): Promise<PublicPlanResponse[]> {
     const plans = await this.plans.list(query.audience as FeatureAudience | undefined);
-    return plans.filter((plan) => plan.status === 'active').map((plan) => toPublicPlan(plan));
+    const country = request.geo?.country;
+    const userId = request.user?.id ?? null;
+    const listed = await Promise.all(
+      plans
+        .filter((plan) => plan.status === 'active')
+        .map(async (plan) => {
+          if (plan.isDefault) return toPublicPlan(plan, null);
+          const quote = await this.pricing.quote(plan.id, {
+            country: typeof country === 'string' && country.length === 2 ? country : undefined,
+            platform: 'web',
+            userId,
+          });
+          return quote === null ? null : toPublicPlan(plan, quote);
+        }),
+    );
+    return listed.filter((plan): plan is PublicPlanResponse => plan !== null);
   }
 }
 
-function toPublicPlan(plan: Plan): PublicPlanResponse {
+function toPublicPlan(plan: Plan, quote: ResolvedPlanPrice | null): PublicPlanResponse {
   return {
     id: plan.id,
     slug: plan.slug,
     audience: plan.audience,
     name: plan.name,
     description: plan.description,
-    price: plan.priceJson,
+    price: quote === null ? plan.priceJson : { amount: quote.listAmount, currency: quote.currency },
     interval: plan.interval,
     trialDays: plan.trialDays,
-    introOffer: plan.introOfferJson,
+    introOffer:
+      quote === null
+        ? plan.introOfferJson
+        : quote.introAmount === null
+          ? null
+          : {
+              price: { amount: quote.introAmount, currency: quote.currency },
+              periods: quote.introPeriods,
+            },
     upgradePath: plan.upgradePath,
     isDefault: plan.isDefault,
   } as PublicPlanResponse;

@@ -480,6 +480,14 @@ export const PlanInputSchema = z
     message: 'A lifetime plan is one payment and cannot have an intro offer.',
     path: ['introOffer'],
   })
+  /*
+   * TASK-092c · an intro offer is charged as a repeating discount, which Stripe
+   * counts in months; a week is not a whole number of them (PRD §12 q801).
+   */
+  .refine((input) => input.interval !== 'weekly' || input.introOffer == null, {
+    message: 'A weekly plan cannot carry an intro offer: discounts are counted in months.',
+    path: ['introOffer'],
+  })
   .refine((input) => input.interval !== 'lifetime' || input.graceDays === 0, {
     message: 'A lifetime plan never renews, so it has no grace period.',
     path: ['graceDays'],

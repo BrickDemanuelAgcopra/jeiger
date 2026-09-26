@@ -32,6 +32,7 @@ import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/17890007
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-LifetimePlans.js';
+import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-PriceBooks.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
@@ -72,6 +73,10 @@ import { WebhookLogStore } from '../../src/modules/commerce/webhooks/webhook-log
 import { Plan } from '../../src/modules/entitlement/entities/plan.entity.js';
 import { UserSubscriptionRow } from '../../src/modules/entitlement/entities/user-subscription.entity.js';
 import { PlanPricingService } from '../../src/modules/entitlement/subscriptions/plan-pricing.service.js';
+import {
+  PlanPriceRow,
+  PriceTestRow,
+} from '../../src/modules/entitlement/entities/price-book.entity.js';
 import { SubscriptionWriterService } from '../../src/modules/entitlement/subscriptions/subscription-writer.service.js';
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
@@ -171,6 +176,8 @@ beforeAll(async () => {
     TransactionAttribution1789008500000,
     // TASK-092b · `perpetual`, `purchase_transaction_id`, the 3- and 6-month intervals.
     LifetimePlans1789008600000,
+    // TASK-092c · `plan_prices`, `price_tests`, the sale's price row and test variant.
+    PriceBooks1789008700000,
   ]) {
     await new Migration().up(runner);
   }
@@ -257,7 +264,11 @@ beforeEach(async () => {
     }),
   };
   const writer = new SubscriptionWriterService(dataSource, events as never);
-  const pricing = new PlanPricingService(dataSource.getRepository(Plan));
+  const pricing = new PlanPricingService(
+    dataSource.getRepository(Plan),
+    dataSource.getRepository(PlanPriceRow),
+    dataSource.getRepository(PriceTestRow),
+  );
   const subscriptionStore = new SubscriptionStore(
     dataSource.getRepository(BillingSubscriptionRow),
     dataSource,

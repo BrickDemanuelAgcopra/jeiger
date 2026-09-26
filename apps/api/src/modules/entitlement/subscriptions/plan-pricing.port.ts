@@ -20,7 +20,13 @@
  * price by guessing its id.
  */
 
-import type { BillingStore, CurrencyCode, FeatureAudience, PlanInterval } from '@jeiger/contracts';
+import type {
+  BillingStore,
+  CurrencyCode,
+  FeatureAudience,
+  PlanInterval,
+  PricePlatform,
+} from '@jeiger/contracts';
 
 export const PLAN_PRICING = Symbol('PLAN_PRICING');
 
@@ -37,6 +43,18 @@ export interface ResolvedPlanPrice {
   readonly listAmount: number;
   /** Billing periods the intro price applies for; `0` when there is no intro offer. */
   readonly introPeriods: number;
+  /** TASK-092c · the intro price per period, or `null`; charged as a discount on `listAmount`. */
+  readonly introAmount: number | null;
+  /** TASK-092c · where the price is paid; the book may price a store differently. */
+  readonly platform: PricePlatform;
+  /** TASK-092c · the `plan_prices` row that priced it; `null` for the plan's own fields. */
+  readonly priceRowId: string | null;
+  /**
+   * TASK-092c · the running price test on this plan and the buyer's variant in
+   * it, or `null` (no test, or a visitor, who is always priced as control).
+   * Recorded on the sale, so a test's results are counted from what was sold.
+   */
+  readonly priceTest: { readonly testId: string; readonly variant: string } | null;
   readonly trialDays: number;
   /** How long a failed renewal keeps entitling — feature map §29's "grace period". */
   readonly graceDays: number;
@@ -44,7 +62,26 @@ export interface ResolvedPlanPrice {
   readonly countryEligibility: readonly string[];
 }
 
+/** TASK-092c · who is being quoted, where, on what, and when. */
+export interface PriceQuoteContext {
+  /** ISO-3166-1 alpha-2; omitted prices as a buyer who could not be placed. */
+  readonly country?: string | undefined;
+  /** Defaults to `web`. */
+  readonly platform?: PricePlatform | undefined;
+  /** The buyer, for a running price test's cohort; omitted is a visitor (control). */
+  readonly userId?: string | null | undefined;
+  /** Defaults to now; a scheduled price is in force from its own instant. */
+  readonly at?: Date | undefined;
+}
+
 export interface PlanPricingPort {
+  /**
+   * TASK-092c · the price book's answer for one buyer: the most specific row in
+   * force (`resolvePriceBook`) for their country, platform and price-test
+   * variant, or `null` when the plan is not sellable to them.
+   */
+  quote(planId: string, context: PriceQuoteContext): Promise<ResolvedPlanPrice | null>;
+
   /**
    * The resolved price for one plan in one country, or `null` when the plan is
    * unknown, not sellable, or not sold there.

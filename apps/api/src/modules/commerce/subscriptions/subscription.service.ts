@@ -42,6 +42,7 @@
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  introDiscountOf,
   subscriptionStatusFromStripe,
   type BillingSubscription,
   type CancelSubscriptionInput,
@@ -139,8 +140,9 @@ export class SubscriptionService {
     await this.billing.assertNotFrozen(userId);
     this.billing.assertConfigured();
 
-    // 2. The plan, and what it costs here.
-    const plan = await this.resolvePlan(input.planId, args.region);
+    // 2. The plan, and what it costs this buyer here (TASK-092c: the price
+    //    book, including their price-test variant).
+    const plan = await this.resolvePlan(input.planId, args.region, userId);
     assertRecurring(plan);
 
     // 3. One live subscription per account per plan. The database enforces it
@@ -174,26 +176,44 @@ export class SubscriptionService {
     const coupon =
       input.couponCode == null
         ? null
-        : await this.claimCoupon(input.couponCode, userId, plan.planId, args.region);
+        : await this.claimCoupon(input.couponCode, userId, plan, args.region);
 
     // 6. Stripe. `idempotencyKey` reaches the provider as well as the platform's
     //    own interceptor — two different guarantees, both needed.
+    //
+    //    TASK-092c: the recurring price is the **list** price. An intro offer is
+    //    a repeating discount on it for the offer's periods — before this, the
+    //    intro amount was the Stripe price itself, so an intro subscriber paid
+    //    the intro price for ever.
     const price = await this.stripe.ensurePrice({
       planId: plan.planId,
       planName: plan.name,
-      amount: plan.amount,
+      amount: plan.listAmount,
       currency: plan.currency,
       interval: plan.interval,
     });
+    const intro = await this.introCoupon(plan);
 
+    const couponIds = [intro, coupon?.stripeCouponId ?? null].filter(
+      (id): id is string => id !== null,
+    );
     const remote = await this.stripe.createSubscription({
       customerId,
       priceId: price.id,
       ...(paymentMethodId === null ? {} : { paymentMethodId }),
-      ...(coupon?.stripeCouponId == null ? {} : { couponId: coupon.stripeCouponId }),
+      ...(couponIds.length === 0 ? {} : { couponIds }),
       ...(plan.trialDays === 0 ? {} : { trialDays: plan.trialDays }),
       ...(args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey }),
-      metadata: { jeiger_user_id: userId, jeiger_plan_id: plan.planId },
+      metadata: {
+        jeiger_user_id: userId,
+        jeiger_plan_id: plan.planId,
+        ...(plan.priceTest === null
+          ? {}
+          : {
+              jeiger_price_test: plan.priceTest.testId,
+              jeiger_price_variant: plan.priceTest.variant,
+            }),
+      },
     });
 
     // 7. Both rows, in the fixed order.
@@ -209,6 +229,10 @@ export class SubscriptionService {
       couponId: coupon?.couponId ?? null,
       currency: plan.currency,
       region: args.region ?? null,
+      // TASK-092c · the terms it was sold on, so a test's results count sales.
+      priceRowId: plan.priceRowId,
+      priceTestId: plan.priceTest?.testId ?? null,
+      priceVariant: plan.priceTest?.variant ?? null,
     });
 
     await this.project(row.id);
@@ -245,16 +269,18 @@ export class SubscriptionService {
     await this.billing.assertNotFrozen(args.userId);
     this.billing.assertConfigured();
 
-    const plan = await this.resolvePlan(args.planId, args.region);
+    const plan = await this.resolvePlan(args.planId, args.region, args.userId);
     assertRecurring(plan);
     const prorationBehavior = await this.config.get('billing.proration_behavior', {
       planId: args.planId,
     });
 
+    // TASK-092c: the list price. An intro offer is for somebody joining, not
+    // somebody moving between plans.
     const price = await this.stripe.ensurePrice({
       planId: plan.planId,
       planName: plan.name,
-      amount: plan.amount,
+      amount: plan.listAmount,
       currency: plan.currency,
       interval: plan.interval,
     });
@@ -269,6 +295,9 @@ export class SubscriptionService {
       planId: plan.planId,
       // The new price was resolved for this country, so its renewals are sold here.
       ...(args.region === undefined ? {} : { region: args.region }),
+      priceRowId: plan.priceRowId,
+      priceTestId: plan.priceTest?.testId ?? null,
+      priceVariant: plan.priceTest?.variant ?? null,
       status: this.statusOf(remote, existing.graceEndsAt),
       currentPeriodStart: remote.currentPeriodStart,
       currentPeriodEnd: remote.currentPeriodEnd,
@@ -474,8 +503,12 @@ export class SubscriptionService {
     return row;
   }
 
-  private async resolvePlan(planId: string, region?: string): Promise<ResolvedPlanPrice> {
-    const plan = await this.pricing.priceFor(planId, region);
+  private async resolvePlan(
+    planId: string,
+    region: string | undefined,
+    userId: string,
+  ): Promise<ResolvedPlanPrice> {
+    const plan = await this.pricing.quote(planId, { country: region, platform: 'web', userId });
     if (plan === null) {
       throw new SubscriptionRejectedError(
         'not_sellable',
@@ -485,16 +518,46 @@ export class SubscriptionService {
     return plan;
   }
 
+  /**
+   * TASK-092c · the Stripe coupon that charges an intro offer: the list price
+   * less the intro price, for the offer's periods expressed in months. Keyed by
+   * everything that decides it, so every subscriber on the same offer shares
+   * one Stripe coupon. `null` when there is no offer (or Stripe is not set up —
+   * `assertConfigured` has already refused that on this path).
+   */
+  private async introCoupon(plan: ResolvedPlanPrice): Promise<string | null> {
+    if (plan.introAmount === null) return null;
+    const discount = introDiscountOf(
+      {
+        amount: plan.listAmount,
+        currency: plan.currency,
+        intro: { amount: plan.introAmount, periods: plan.introPeriods },
+      },
+      plan.interval,
+    );
+    if (discount === null) return null;
+    return this.stripe.ensureCoupon({
+      id: `jeiger_intro_${plan.planId}_${discount.currency}_${discount.amountOff}_${discount.months}m`,
+      name: `${plan.name} intro offer`,
+      kind: 'fixed',
+      value: discount.amountOff,
+      currency: plan.currency,
+      duration: 'repeating',
+      durationInMonths: discount.months,
+    });
+  }
+
   private async claimCoupon(
     code: string,
     userId: string,
-    planId: string,
+    plan: ResolvedPlanPrice,
     country: string | undefined,
   ): Promise<{ couponId: string; stripeCouponId: string | null }> {
     const check = await this.coupons.validate({
       code,
       userId,
-      planId,
+      planId: plan.planId,
+      interval: plan.interval,
       ...(country === undefined ? {} : { country }),
     });
     if (!check.ok) {
@@ -505,6 +568,7 @@ export class SubscriptionService {
       coupon: check.coupon,
       userId,
       billingSubscriptionId: null,
+      interval: plan.interval,
     });
     if (claimed === null) {
       // Somebody took the last redemption between the check and here.

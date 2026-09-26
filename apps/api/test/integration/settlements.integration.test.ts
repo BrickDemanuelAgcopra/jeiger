@@ -48,6 +48,7 @@ import { CreateCommerceTables1789001900000 } from '../../src/migrations/17890019
 import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-LifetimePlans.js';
+import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-PriceBooks.js';
 import { CreateSettlements1789005800000 } from '../../src/migrations/1789005800000-CreateSettlements.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import type {
@@ -281,6 +282,8 @@ beforeAll(async () => {
     StoreBilling1789005900000,
     // TASK-092b · `perpetual`, `purchase_transaction_id`, the 3- and 6-month intervals.
     LifetimePlans1789008600000,
+    // TASK-092c · `plan_prices`, `price_tests`, the sale's price row and test variant.
+    PriceBooks1789008700000,
   ]) {
     await new Migration().up(runner);
   }

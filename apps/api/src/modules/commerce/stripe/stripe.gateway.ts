@@ -159,7 +159,11 @@ export interface CreateSubscriptionArgs {
   readonly customerId: string;
   readonly priceId: string;
   readonly paymentMethodId?: string | undefined;
-  readonly couponId?: string | undefined;
+  /**
+   * TASK-092c · every discount on the subscription, in the order Stripe applies
+   * them: an intro offer's repeating discount, then a subscriber's coupon.
+   */
+  readonly couponIds?: readonly string[] | undefined;
   readonly trialDays?: number | undefined;
   /** Passed to Stripe as its own idempotency key — see the adapter. */
   readonly idempotencyKey?: string | undefined;
@@ -280,14 +284,23 @@ export interface StripeGatewayPort {
     readonly idempotencyKey?: string | undefined;
   }): Promise<GatewayRefund>;
 
-  /** Mirror a JEIGER coupon into Stripe so the thing that bills applies it. */
+  /**
+   * Mirror a discount into Stripe so the thing that bills applies it — a JEIGER
+   * coupon, or (TASK-092c) an intro offer's repeating discount.
+   *
+   * Keyed by `id`, which the caller derives from everything that decides the
+   * discount: an existing Stripe coupon with that id is returned, so a retry, a
+   * second pod or a second subscriber never creates a second one. Stripe counts
+   * a repeating discount in **months**; the caller converts a plan's periods.
+   */
   ensureCoupon(args: {
-    readonly code: string;
+    readonly id: string;
+    readonly name: string;
     readonly kind: 'pct' | 'fixed';
     readonly value: number;
     readonly currency: CurrencyCode | null;
     readonly duration: 'once' | 'repeating' | 'forever';
-    readonly durationInPeriods: number | null;
+    readonly durationInMonths: number | null;
   }): Promise<string>;
 
   createConnectAccount(args: {

@@ -238,7 +238,9 @@ export class StripeClient implements StripeGatewayPort {
           ...(args.paymentMethodId === undefined
             ? {}
             : { default_payment_method: args.paymentMethodId }),
-          ...(args.couponId === undefined ? {} : { discounts: [{ coupon: args.couponId }] }),
+          ...(args.couponIds === undefined || args.couponIds.length === 0
+            ? {}
+            : { discounts: args.couponIds.map((coupon) => ({ coupon })) }),
           ...(args.trialDays === undefined || args.trialDays === 0
             ? {}
             : { trial_period_days: args.trialDays }),
@@ -468,16 +470,35 @@ export class StripeClient implements StripeGatewayPort {
   }
 
   async ensureCoupon(args: {
-    readonly code: string;
+    readonly id: string;
+    readonly name: string;
     readonly kind: 'pct' | 'fixed';
     readonly value: number;
     readonly currency: CurrencyCode | null;
     readonly duration: 'once' | 'repeating' | 'forever';
-    readonly durationInPeriods: number | null;
+    readonly durationInMonths: number | null;
   }): Promise<string> {
     return this.call('coupons.create', async () => {
-      const coupon = await this.client().coupons.create(
+      const stripe = this.client();
+      /*
+       * TASK-092c · the id is the key. A Stripe idempotency key lives 24 hours,
+       * so it cannot be what stops a second coupon being created next week; the
+       * coupon's own id can, and a retrieve that finds it is the whole of the
+       * "already mirrored" case.
+       */
+      try {
+        return (await stripe.coupons.retrieve(args.id)).id;
+      } catch (error) {
+        if (
+          !(error instanceof Stripe.errors.StripeInvalidRequestError) ||
+          error.code !== 'resource_missing'
+        ) {
+          throw error;
+        }
+      }
+      const coupon = await stripe.coupons.create(
         {
+          id: args.id,
           // JEIGER stores a percentage in basis points; Stripe wants a
           // percentage. The division is the only place a fraction appears in
           // this module, and it is on the way *out* to a vendor that models it
@@ -485,13 +506,13 @@ export class StripeClient implements StripeGatewayPort {
           ...(args.kind === 'pct'
             ? { percent_off: args.value / 100 }
             : { amount_off: args.value, currency: (args.currency ?? 'USD').toLowerCase() }),
-          duration: args.duration === 'repeating' ? 'repeating' : args.duration,
-          ...(args.durationInPeriods === null
+          duration: args.duration,
+          ...(args.duration !== 'repeating' || args.durationInMonths === null
             ? {}
-            : { duration_in_months: args.durationInPeriods }),
-          name: args.code,
+            : { duration_in_months: args.durationInMonths }),
+          name: args.name,
         },
-        { idempotencyKey: `coupon:${args.code}:${args.kind}:${args.value}` },
+        { idempotencyKey: `coupon:${args.id}` },
       );
       return coupon.id;
     });

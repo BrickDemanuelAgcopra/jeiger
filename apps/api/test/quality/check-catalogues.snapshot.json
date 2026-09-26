@@ -281,6 +281,8 @@
   "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],
   "PAYOUT_ACCOUNT_OWNERS": ["business", "user"],
   "PAYOUT_STATUSES": ["pending", "in_transit", "paid", "failed", "canceled"],
+  "PRICE_PLATFORMS": ["web", "apple", "google"],
+  "PRICE_TEST_STATUSES": ["draft", "running", "ended"],
   "PLAN_INTERVALS": ["weekly", "monthly", "quarterly", "semiannual", "annual", "lifetime"],
   "POLICY_FINDING_KINDS": [
     "contact_details",

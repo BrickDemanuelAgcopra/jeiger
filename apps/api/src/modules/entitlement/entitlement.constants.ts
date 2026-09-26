@@ -58,6 +58,21 @@ export const PLAN_AUDIT_ACTIONS = {
   unsubscribe: 'subscription.revoke',
 } as const;
 
+/**
+ * TASK-092c · the price book's writes, each an `admin_audit` row in the write's
+ * own transaction: a price scheduled, ended early or withdrawn before it took
+ * effect, and a price test created or moved through its lifecycle.
+ */
+export const PRICE_BOOK_AUDIT_ACTIONS = {
+  schedule: 'plan_price.schedule',
+  end: 'plan_price.end',
+  withdraw: 'plan_price.withdraw',
+  createTest: 'price_test.create',
+  testStatus: 'price_test.status',
+} as const;
+export const PLAN_PRICE_AUDIT_ENTITY_TYPE = 'plan_price';
+export const PRICE_TEST_AUDIT_ENTITY_TYPE = 'price_test';
+
 /** Audit `entity_type` for a plan row; the entity id is the plan id. */
 export const PLAN_AUDIT_ENTITY_TYPE = 'plan';
 

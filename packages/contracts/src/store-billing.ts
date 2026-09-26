@@ -408,9 +408,16 @@ export type StorePriceParity = (typeof STORE_PRICE_PARITY)[number];
 export function storePriceParity(
   catalogue: { readonly amount: number; readonly currency: string } | null,
   charged: { readonly amount: number; readonly currency: string } | null,
+  /**
+   * TASK-092c · `billing.store_price_parity_tolerance_bps`: a store's price
+   * tiers rarely land on the catalogue's exact amount, so a difference within
+   * this share of the catalogue price is a match. `0` (the default) is exact.
+   */
+  toleranceBps = 0,
 ): StorePriceParity {
   if (catalogue === null || charged === null) return 'unknown';
-  return catalogue.amount === charged.amount && catalogue.currency === charged.currency
+  if (catalogue.currency !== charged.currency) return 'mismatch';
+  return Math.abs(catalogue.amount - charged.amount) * 10_000 <= toleranceBps * catalogue.amount
     ? 'match'
     : 'mismatch';
 }

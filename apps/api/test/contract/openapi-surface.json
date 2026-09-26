@@ -3019,6 +3019,23 @@
       }
     }
   },
+  "/api/v1/admin/finance/price-tests/{testId}/results": {
+    "get": {
+      "operationId": "AdminPriceTestsController_results_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:testId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PriceTestResultsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/reconciliation": {
     "get": {
       "operationId": "AdminFinanceController_reconcile_v1",
@@ -4454,6 +4471,161 @@
       "requestBody": "application/json:SetEntitlementsDto!",
       "responses": {
         "200": "application/json:PlanWithMatrixResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/plans/{id}/prices": {
+    "get": {
+      "operationId": "AdminPriceBookController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PriceRowListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminPriceBookController_schedule_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": "application/json:SchedulePriceDto!",
+      "responses": {
+        "201": "application/json:PriceRowResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/plans/{id}/prices/{priceId}": {
+    "delete": {
+      "operationId": "AdminPriceBookController_withdraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string",
+        "path:priceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "AdminPriceBookController_end_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string",
+        "path:priceId!:string"
+      ],
+      "requestBody": "application/json:EndPriceDto!",
+      "responses": {
+        "200": "application/json:PriceRowResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/plans/{id}/quote": {
+    "get": {
+      "operationId": "AdminPriceBookController_quote_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string",
+        "query:at?:string",
+        "query:country?:string",
+        "query:platform?:string",
+        "query:userId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PriceQuoteResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/pricing/parity": {
+    "get": {
+      "operationId": "AdminPriceBookController_parity_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:planId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PriceParityReportResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/pricing/tests": {
+    "get": {
+      "operationId": "AdminPriceBookController_tests_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:planId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PriceTestListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminPriceBookController_createTest_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreatePriceTestDto!",
+      "responses": {
+        "201": "application/json:PriceTestResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/pricing/tests/{testId}/status": {
+    "post": {
+      "operationId": "AdminPriceBookController_setStatus_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:testId!:string"
+      ],
+      "requestBody": "application/json:PriceTestStatusDto!",
+      "responses": {
+        "200": "application/json:PriceTestResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"

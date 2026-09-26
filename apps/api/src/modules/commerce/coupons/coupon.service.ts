@@ -25,7 +25,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { CouponInputSchema, type Coupon, type CouponRejection } from '@jeiger/contracts';
+import {
+  CouponInputSchema,
+  repeatingCouponMonths,
+  type Coupon,
+  type CouponRejection,
+  type PlanInterval,
+} from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
@@ -76,6 +82,8 @@ export class CouponService {
     readonly userId: string;
     readonly planId: string;
     readonly country?: string | undefined;
+    /** TASK-092c · the plan's interval, which a repeating coupon must be expressible on. */
+    readonly interval?: PlanInterval | undefined;
   }): Promise<CouponCheck> {
     const row = await this.store.findByCode(args.code);
     if (row === null) return { ok: false, reason: 'unknown' };
@@ -103,6 +111,15 @@ export class CouponService {
     ) {
       return { ok: false, reason: 'wrong_country' };
     }
+    // TASK-092c · Stripe counts a repeating discount in months, so a coupon for
+    // N periods can only be charged exactly on a plan billed in months (q802).
+    if (
+      row.duration === 'repeating' &&
+      args.interval !== undefined &&
+      repeatingCouponMonths(row.durationInPeriods ?? 1, args.interval) === null
+    ) {
+      return { ok: false, reason: 'wrong_interval' };
+    }
 
     return { ok: true, coupon: toCoupon(row) };
   }
@@ -118,11 +135,13 @@ export class CouponService {
     readonly coupon: Coupon;
     readonly userId: string;
     readonly billingSubscriptionId: string | null;
+    /** TASK-092c · the plan's interval: a repeating coupon's periods become months for it. */
+    readonly interval: PlanInterval;
   }): Promise<{ readonly stripeCouponId: string | null } | null> {
     const claimed = await this.store.claim(args.coupon.id, args.userId, args.billingSubscriptionId);
     if (!claimed) return null;
 
-    return { stripeCouponId: await this.ensureMirrored(args.coupon) };
+    return { stripeCouponId: await this.ensureMirrored(args.coupon, args.interval) };
   }
 
   /**
@@ -132,17 +151,41 @@ export class CouponService {
    * can still write coupons in the console — the discount only has to exist at
    * Stripe when somebody actually subscribes with it.
    */
-  private async ensureMirrored(coupon: Coupon): Promise<string | null> {
-    if (coupon.stripeCouponId !== null) return coupon.stripeCouponId;
+  private async ensureMirrored(coupon: Coupon, interval: PlanInterval): Promise<string | null> {
     if (!this.stripe.isConfigured()) return null;
 
+    /*
+     * TASK-092c · a repeating coupon is one Stripe coupon **per length in
+     * months**: "three periods" is three months on a monthly plan and three
+     * years on an annual one, and Stripe has only months. Before this, the
+     * periods were sent as months whatever the plan, so a three-period coupon
+     * on an annual plan discounted one invoice. Its id carries the months, so
+     * each length is created once and found afterwards; the cached column
+     * keeps the once/forever mirror, which does not depend on the plan.
+     */
+    if (coupon.duration === 'repeating') {
+      const months = repeatingCouponMonths(coupon.durationInPeriods ?? 1, interval);
+      if (months === null) return null;
+      return this.stripe.ensureCoupon({
+        id: `jeiger_coupon_${coupon.id}_${months}m`,
+        name: coupon.code,
+        kind: coupon.kind,
+        value: coupon.value,
+        currency: coupon.currency,
+        duration: 'repeating',
+        durationInMonths: months,
+      });
+    }
+
+    if (coupon.stripeCouponId !== null) return coupon.stripeCouponId;
     const stripeCouponId = await this.stripe.ensureCoupon({
-      code: coupon.code,
+      id: `jeiger_coupon_${coupon.id}`,
+      name: coupon.code,
       kind: coupon.kind,
       value: coupon.value,
       currency: coupon.currency,
       duration: coupon.duration,
-      durationInPeriods: coupon.durationInPeriods,
+      durationInMonths: null,
     });
     await this.store.setStripeCouponId(coupon.id, stripeCouponId);
     return stripeCouponId;

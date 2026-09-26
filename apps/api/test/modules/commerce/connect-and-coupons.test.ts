@@ -415,16 +415,67 @@ describe('coupons', () => {
       coupon: check.coupon,
       userId: ALICE,
       billingSubscriptionId: null,
+      interval: 'monthly',
     });
-    expect(first?.stripeCouponId).toBe('coupon_WELCOME');
+    // TASK-092c · keyed by the coupon's own id, not its code.
+    expect(first?.stripeCouponId).toBe('jeiger_coupon_coupon-1');
     expect(stripe.countOf('ensureCoupon')).toBe(1);
 
     const second = await service.redeem({
       coupon: check.coupon,
       userId: ALICE,
       billingSubscriptionId: null,
+      interval: 'monthly',
     });
     expect(second).toBeNull();
+  });
+
+  it('mirrors a repeating coupon per length in months, so three periods mean three invoices (TASK-092c)', async () => {
+    // Before TASK-092c the periods were sent to Stripe as months whatever the
+    // plan: a three-period coupon on an annual plan discounted one invoice.
+    const { service, store, stripe } = buildCoupons();
+    store.seed({ duration: 'repeating', durationInPeriods: 3 } as never);
+    const check = await service.validate({ code: 'WELCOME', userId: ALICE, planId: PREMIUM_PLAN });
+    if (!check.ok) throw new Error('expected the coupon to validate');
+
+    const annual = await service.redeem({
+      coupon: check.coupon,
+      userId: ALICE,
+      billingSubscriptionId: null,
+      interval: 'annual',
+    });
+    expect(annual?.stripeCouponId).toBe('jeiger_coupon_coupon-1_36m');
+    expect(stripe.calls.findLast((call) => call.method === 'ensureCoupon')?.args).toMatchObject({
+      duration: 'repeating',
+      durationInMonths: 36,
+    });
+    // Not cached on the row: the next plan's length is a different coupon.
+    expect(store.coupons[0]?.stripeCouponId).toBeNull();
+  });
+
+  it('refuses a repeating coupon on a weekly plan, and nothing else about it changes (q802)', async () => {
+    const { service, store } = buildCoupons();
+    store.seed({ duration: 'repeating', durationInPeriods: 2 } as never);
+    store.seed({ code: 'ONCE' } as never);
+
+    expect(
+      await service.validate({
+        code: 'WELCOME',
+        userId: ALICE,
+        planId: PREMIUM_PLAN,
+        interval: 'weekly',
+      }),
+    ).toEqual({ ok: false, reason: 'wrong_interval' });
+    expect(
+      (
+        await service.validate({
+          code: 'ONCE',
+          userId: ALICE,
+          planId: PREMIUM_PLAN,
+          interval: 'weekly',
+        })
+      ).ok,
+    ).toBe(true);
   });
 
   it('does not mirror into Stripe when the deployment has no credentials', async () => {
@@ -440,6 +491,7 @@ describe('coupons', () => {
       coupon: check.coupon,
       userId: ALICE,
       billingSubscriptionId: null,
+      interval: 'monthly',
     });
     expect(claimed?.stripeCouponId).toBeNull();
   });

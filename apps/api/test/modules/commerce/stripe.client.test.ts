@@ -54,6 +54,15 @@ const env = (key: string = SECRET): never => ({ get: () => key }) as never;
  * Returns the recorded calls so a test can assert on what was sent, which is
  * half of what this file is about.
  */
+/** TASK-092c · Stripe answers a missing coupon id with `resource_missing`. */
+const missing = () => {
+  throw new Stripe.errors.StripeInvalidRequestError({
+    type: 'invalid_request_error',
+    code: 'resource_missing',
+    message: 'No such coupon',
+  });
+};
+
 const clientWith = (
   sdk: Record<string, unknown>,
 ): { client: StripeClient; calls: { method: string; args: unknown[] }[] } => {
@@ -356,7 +365,7 @@ describe('subscriptions', () => {
       customerId: 'cus_1',
       priceId: 'price_1',
       paymentMethodId: 'pm_1',
-      couponId: 'co_1',
+      couponIds: ['co_intro', 'co_1'],
       trialDays: 7,
       metadata: { jeiger_plan_id: 'plan_1' },
       idempotencyKey: 'sub:u1:plan_1',
@@ -364,7 +373,7 @@ describe('subscriptions', () => {
 
     expect(calls[0]?.args[0]).toMatchObject({
       default_payment_method: 'pm_1',
-      discounts: [{ coupon: 'co_1' }],
+      discounts: [{ coupon: 'co_intro' }, { coupon: 'co_1' }],
       trial_period_days: 7,
       metadata: { jeiger_plan_id: 'plan_1' },
     });
@@ -711,53 +720,84 @@ describe('refunds and coupons', () => {
   it('converts basis points to a percentage for a percentage coupon', async () => {
     // The only fraction in the module, and it is on the way *out* to a vendor
     // that models a discount that way.
-    const { client, calls } = clientWith({ coupons: { create: { id: 'co_1' } } });
+    const { client, calls } = clientWith({
+      coupons: { retrieve: missing, create: { id: 'jeiger_coupon_c1' } },
+    });
 
     await client.ensureCoupon({
-      code: 'LAUNCH20',
+      id: 'jeiger_coupon_c1',
+      name: 'LAUNCH20',
       kind: 'pct',
       value: 2000,
       currency: null,
       duration: 'once',
-      durationInPeriods: null,
+      durationInMonths: null,
     });
 
-    expect(calls[0]?.args[0]).toEqual({
+    expect(calls.map((call) => call.method)).toEqual(['coupons.retrieve', 'coupons.create']);
+    expect(calls[1]?.args[0]).toEqual({
+      id: 'jeiger_coupon_c1',
       percent_off: 20,
       duration: 'once',
       name: 'LAUNCH20',
     });
-    expect(calls[0]?.args[1]).toEqual({ idempotencyKey: 'coupon:LAUNCH20:pct:2000' });
+    expect(calls[1]?.args[1]).toEqual({ idempotencyKey: 'coupon:jeiger_coupon_c1' });
   });
 
-  it('sends a fixed coupon in minor units with its currency, defaulting to USD', async () => {
-    const { client, calls } = clientWith({ coupons: { create: { id: 'co_1' } } });
+  it('sends a fixed coupon in minor units with its currency and months, defaulting to USD', async () => {
+    const { client, calls } = clientWith({
+      coupons: { retrieve: missing, create: { id: 'co_1' } },
+    });
 
     await client.ensureCoupon({
-      code: 'FIVEOFF',
+      id: 'jeiger_coupon_c2_36m',
+      name: 'FIVEOFF',
       kind: 'fixed',
       value: 500,
       currency: 'GBP',
       duration: 'repeating',
-      durationInPeriods: 3,
+      durationInMonths: 36,
     });
     await client.ensureCoupon({
-      code: 'FIVEOFF2',
+      id: 'jeiger_coupon_c3',
+      name: 'FIVEOFF2',
       kind: 'fixed',
       value: 500,
       currency: null,
       duration: 'forever',
-      durationInPeriods: null,
+      durationInMonths: null,
     });
 
-    expect(calls[0]?.args[0]).toEqual({
+    expect(calls[1]?.args[0]).toEqual({
+      id: 'jeiger_coupon_c2_36m',
       amount_off: 500,
       currency: 'gbp',
       duration: 'repeating',
-      duration_in_months: 3,
+      duration_in_months: 36,
       name: 'FIVEOFF',
     });
-    expect(calls[1]?.args[0]).toMatchObject({ currency: 'usd', duration: 'forever' });
+    expect(calls[3]?.args[0]).toMatchObject({ currency: 'usd', duration: 'forever' });
+  });
+
+  it('returns a coupon Stripe already holds under that id rather than creating a second', async () => {
+    // A Stripe idempotency key lives a day; the coupon's own id is what makes
+    // next week's subscriber share this week's coupon.
+    const { client, calls } = clientWith({
+      coupons: { retrieve: { id: 'jeiger_intro_p_GBP_400_3m' }, create: { id: 'never' } },
+    });
+
+    const id = await client.ensureCoupon({
+      id: 'jeiger_intro_p_GBP_400_3m',
+      name: 'Premium intro offer',
+      kind: 'fixed',
+      value: 400,
+      currency: 'GBP',
+      duration: 'repeating',
+      durationInMonths: 3,
+    });
+
+    expect(id).toBe('jeiger_intro_p_GBP_400_3m');
+    expect(calls.map((call) => call.method)).toEqual(['coupons.retrieve']);
   });
 });
 
