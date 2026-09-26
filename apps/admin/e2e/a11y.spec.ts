@@ -187,6 +187,23 @@ const PAGES = [
   ['/notifications/push', 'the push channel'],
   ['/notifications/inbox', 'the inbox channel'],
   ['/notifications/triggers', 'the trigger catalogue'],
+  /*
+   * P90c · the CMS section and Campaigns: status-filter navs of links,
+   * tables of badges, the "new" form's selects, a planned panel, and on
+   * Localization a coverage table. The editor itself is swept by
+   * `cms.spec.ts`, which has a document to open.
+   */
+  ['/cms', 'the CMS'],
+  ['/cms/homepage', 'the homepage bands'],
+  ['/cms/landing-pages', 'the landing pages'],
+  ['/cms/featured-content', 'the featured-content bands'],
+  ['/cms/help-faq', 'the help and FAQ pages'],
+  ['/cms/help-faq/new', 'the new-page form'],
+  ['/cms/legal', 'the legal documents and their acceptances'],
+  ['/cms/navigation', 'the menus'],
+  ['/cms/seo', 'the SEO entries'],
+  ['/cms/localization', 'the language coverage'],
+  ['/notifications/campaigns', 'the in-app announcements'],
   ['/restaurants/kiosks', 'a planned sub-section'],
 ] as const;
 

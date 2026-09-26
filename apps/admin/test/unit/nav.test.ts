@@ -117,7 +117,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the eighteen sections TASK-032 through TASK-089 add, and P31’s three, and nothing else', () => {
+  it('builds the nineteen sections TASK-032 through TASK-090 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -145,6 +145,8 @@ describe('the §40 catalogue', () => {
         'Subscriptions',
         'Trust & Safety',
         'Notifications',
+        // P90c · §40's CMS section, over P90a's `/admin/cms`.
+        'CMS',
         // P89c · §40's Analytics section, over P89a's read models.
         'Analytics',
         'Locations',
@@ -187,8 +189,9 @@ describe('the §40 catalogue', () => {
        * detectors exist and `/admin/trust/detections` answers six routes, so
        * the node is built rather than promised.
        */
-      // P88f · retasked from TASK-088: a platform-wide campaign is CMS-1's (q700).
-      '/notifications/campaigns': 'TASK-090',
+      // `/notifications/campaigns` left this map at P90c: the in-app announcements
+      // console is built, and email/push campaigns are a `PlannedPanel` on it
+      // naming TASK-090d and PRD §12 q731.
       '/system/experiments': 'TASK-105',
     });
   });

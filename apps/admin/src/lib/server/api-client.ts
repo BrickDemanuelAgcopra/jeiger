@@ -22,12 +22,14 @@ import 'server-only';
  * keeps them off the public ingress and means a server render does not depend
  * on the app's own hostname resolving from inside the pod.
  *
- * ## What is deliberately absent
+ * ## `rawBody` is for one route
  *
- * `apps/web`'s client carries a `rawBody` escape hatch for `POST /media`, the
- * one multipart route. This console uploads nothing — an operator does not
- * publish media — so there is no raw-body path here at all, and adding one
- * would be the visible change that says a console started accepting files.
+ * Until P90c this console uploaded nothing. The CMS is the one place an
+ * operator publishes media — a page's image block, a home-page band's picture
+ * — so `rawBody` carries a multipart body to `POST /media`, the API's one
+ * multipart route, and `app/api/media/route.ts` is its only caller. It forwards
+ * the browser's bytes untouched: `MED-1` decides what a file is from its magic
+ * bytes, in the API, and nothing here looks at them.
  */
 
 import { ErrorEnvelopeSchema, type ErrorEnvelope, type FieldError } from '@jeiger/contracts';
@@ -77,6 +79,8 @@ export interface ApiRequest {
   readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly body?: unknown;
+  /** A multipart body sent as it is — `POST /media` only (see the header). */
+  readonly rawBody?: FormData | undefined;
   /** The caller's access token, when the route needs one. */
   readonly accessToken?: string | undefined;
   /** Forwarded so the API's throttler and audit trail see the real client. */
@@ -131,6 +135,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     method = 'GET',
     path,
     body,
+    rawBody,
     accessToken,
     forward,
     timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -139,7 +144,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
   } = request;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && rawBody === undefined) headers['Content-Type'] = 'application/json';
   if (accessToken !== undefined) headers['Authorization'] = `Bearer ${accessToken}`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
   if (forward?.userAgent !== undefined) headers['User-Agent'] = forward.userAgent;
@@ -153,7 +158,12 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     return await fetch(`${apiBaseUrl()}${path}`, {
       method,
       headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      // A `FormData` body sets its own multipart boundary, so no Content-Type.
+      ...(rawBody === undefined
+        ? body === undefined
+          ? {}
+          : { body: JSON.stringify(body) }
+        : { body: rawBody }),
       signal: combined,
       /*
        * Never cached by Next's fetch layer.

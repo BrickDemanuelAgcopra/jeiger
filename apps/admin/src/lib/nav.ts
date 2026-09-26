@@ -118,10 +118,18 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * it was split into a/b/c.
    */
   'TASK-089',
+  /*
+   * P90c · the CMS section and Notifications ▸ Campaigns (the in-app half of
+   * §35 row 6), over P90a's `/admin/cms`. `TASK-090` for the reason the eight
+   * above are three digits: §40's node named the task before it was split
+   * into a…d. Email and push campaigns stay TASK-090d's (PRD §12 q731), and
+   * the Campaigns page names them in a `PlannedPanel` rather than as a node.
+   */
+  'TASK-090',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-089' satisfies NavTask;
+export const THIS_TASK = 'TASK-090' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;

@@ -187,6 +187,9 @@ describe("'use server' modules", () => {
         'actions/advertising.actions.ts',
         'actions/ai.actions.ts',
         'actions/businesses.actions.ts',
+        // P90c · the CMS consoles: create, save, publish, unpublish, restore,
+        // delete — each asking permission.cms.manage.
+        'actions/cms.actions.ts',
         // P55 · §40's Groups approval decisions and the cost-share scheme
         // catalogue. The Events, Proposals, Venue Bookings and RSVPs screens
         // add none: their sections' Super Admin columns are rules, which are
