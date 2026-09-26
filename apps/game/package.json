@@ -14,19 +14,19 @@
     "load": "tsc --project tsconfig.load.json && node --enable-source-maps .load-dist/load/rooms.load.js"
   },
   "devDependencies": {
-    "@colyseus/sdk": "0.18.2",
-    "@types/node": "26.6.2",
+    "@colyseus/sdk": "0.18.4",
+    "@types/node": "26.6.3",
     "@types/ws": "8.18.1",
     "typescript": "7.0.2",
     "vitest": "5.0.2",
     "ws": "8.21.3"
   },
   "dependencies": {
-    "@colyseus/core": "0.18.16",
-    "@colyseus/redis-driver": "0.18.3",
+    "@colyseus/core": "0.18.17",
+    "@colyseus/redis-driver": "0.18.4",
     "@colyseus/redis-presence": "0.18.5",
     "@colyseus/schema": "5.0.34",
-    "@colyseus/ws-transport": "0.18.3",
+    "@colyseus/ws-transport": "0.18.4",
     "@jeiger/config": "workspace:*",
     "@jeiger/contracts": "workspace:*",
     "@opentelemetry/api": "1.9.1",
