@@ -30,7 +30,7 @@ import type { ConfigStore } from '../../src/modules/config/config-store.service.
 import { CmsDocumentService } from '../../src/modules/cms/cms-document.service.js';
 import { CmsStore } from '../../src/modules/cms/cms.store.js';
 import { LegalAcceptanceService } from '../../src/modules/cms/legal-acceptance.service.js';
-import { legalBody, pageBody } from '../modules/cms/support/cms-bodies.js';
+import { legalBody, pageBody, seoBody } from '../modules/cms/support/cms-bodies.js';
 import { RecordingAnnouncer, RegionalConfigStore } from '../modules/cms/support/cms-fakes.js';
 
 const env = {
@@ -151,6 +151,33 @@ describe('the CMS against PostgreSQL', () => {
       [id],
     )) as { action: string }[];
     expect(audit.map((row) => row.action)).toEqual(['cms.document.create', 'cms.document.publish']);
+  });
+
+  it('filters the console list by the draft’s kind, and reports it on each row', async () => {
+    // P90c · Homepage and Featured Content are one type split by kind; the
+    // filter is `draft_json->>'kind'`, which only the real database can check.
+    const help = await documents.create(
+      'page',
+      'integration-help',
+      pageBody({ kind: 'help' }),
+      EDITOR,
+    );
+    await documents.create('seo', '/integration-kind', seoBody(), EDITOR);
+
+    const onlyHelp = await documents.list({
+      type: 'page',
+      kinds: ['help', 'faq'],
+      limit: 50,
+      offset: 0,
+    });
+    expect(onlyHelp.items.map((item) => item.id)).toContain(help.id);
+    expect(onlyHelp.items.every((item) => item.kind === 'help' || item.kind === 'faq')).toBe(true);
+    expect(onlyHelp.total).toBe(onlyHelp.items.length);
+
+    const seo = await documents.list({ type: 'seo', limit: 50, offset: 0 });
+    expect(seo.items.find((item) => item.key === '/integration-kind')?.kind).toBeNull();
+    const noneMatch = await documents.list({ type: 'seo', kinds: ['help'], limit: 50, offset: 0 });
+    expect(noneMatch.items).toEqual([]);
   });
 
   it('refuses to rewrite, remove or truncate a revision', async () => {

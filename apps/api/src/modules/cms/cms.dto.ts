@@ -6,8 +6,9 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsIn,
   IsInt,
   IsObject,
@@ -21,6 +22,7 @@ import {
 import {
   CATALOG_LOCALE_PATTERN,
   CMS_ANNOUNCEMENT_TONES,
+  CMS_DOCUMENT_KINDS,
   CMS_DOCUMENT_STATUSES,
   CMS_DOCUMENT_TYPES,
   CMS_NAV_MENUS,
@@ -28,6 +30,7 @@ import {
   FLAG_PLATFORMS,
   LEGAL_DOCUMENT_KINDS,
   MAX_PAGE_SIZE,
+  type CmsDocumentKind,
   type CmsDocumentStatus,
   type CmsDocumentType,
   type CmsNavMenu,
@@ -85,6 +88,20 @@ export class AdminCmsDocumentsQueryDto {
   @IsOptional()
   @IsIn(CMS_DOCUMENT_STATUSES)
   status?: CmsDocumentStatus;
+
+  /**
+   * P90c · the draft's kind, any of these (repeat the parameter). A page's and a
+   * band's vocabularies are disjoint, so the console's Homepage and Featured
+   * Content — two §40 nodes over one type — each page through their own rows.
+   */
+  @ApiPropertyOptional({ enum: CMS_DOCUMENT_KINDS, isArray: true })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === undefined || value === null ? undefined : Array.isArray(value) ? value : [value],
+  )
+  @IsArray()
+  @IsIn(CMS_DOCUMENT_KINDS, { each: true })
+  kind?: CmsDocumentKind[];
 
   @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_SIZE })
   @IsOptional()
@@ -327,6 +344,7 @@ export class CmsDocumentSummaryResponse {
   @ApiProperty({ enum: CMS_DOCUMENT_TYPES }) type!: string;
   @ApiProperty() key!: string;
   @ApiProperty({ enum: CMS_DOCUMENT_STATUSES }) status!: string;
+  @ApiProperty({ enum: CMS_DOCUMENT_KINDS, nullable: true }) kind!: string | null;
   @ApiProperty({ type: Number, nullable: true }) publishedVersion!: number | null;
   @ApiProperty({ type: String, nullable: true, format: 'date-time' }) publishedAt!: string | null;
   @ApiProperty() hasUnpublishedChanges!: boolean;

@@ -24,6 +24,8 @@ import { CmsDocumentRow, CmsRevisionRow, LegalAcceptanceRow } from './entities/c
 export interface CmsListFilter {
   readonly type?: CmsDocumentType | undefined;
   readonly status?: CmsDocumentStatus | undefined;
+  /** The draft's `kind` (a page's or a band's), any of these. */
+  readonly kinds?: readonly string[] | undefined;
   readonly limit: number;
   readonly offset: number;
 }
@@ -211,6 +213,9 @@ export class CmsStore {
     if (filter.type !== undefined) query.andWhere('document.type = :type', { type: filter.type });
     if (filter.status !== undefined) {
       query.andWhere('document.status = :status', { status: filter.status });
+    }
+    if (filter.kinds !== undefined && filter.kinds.length > 0) {
+      query.andWhere("document.draft_json->>'kind' IN (:...kinds)", { kinds: [...filter.kinds] });
     }
     const [rows, total] = await query.getManyAndCount();
     return { rows, total };

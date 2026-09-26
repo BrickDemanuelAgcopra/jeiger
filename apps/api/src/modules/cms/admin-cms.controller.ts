@@ -87,6 +87,7 @@ export class AdminCmsController {
     return this.documents.list({
       type: query.type,
       status: query.status,
+      kinds: query.kind,
       limit: query.limit ?? CMS_DEFAULT_PAGE_SIZE,
       offset: query.offset ?? 0,
     });

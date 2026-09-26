@@ -165,7 +165,10 @@ export class FakeCmsStore {
     const all = [...this.state.documents.values()].filter(
       (row) =>
         (filter.type === undefined || row.type === filter.type) &&
-        (filter.status === undefined || row.status === filter.status),
+        (filter.status === undefined || row.status === filter.status) &&
+        (filter.kinds === undefined ||
+          filter.kinds.length === 0 ||
+          filter.kinds.includes(String((row.draftJson as { kind?: unknown }).kind))),
     );
     return {
       rows: all

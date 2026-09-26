@@ -1467,6 +1467,7 @@
         "bearer"
       ],
       "parameters": [
+        "query:kind?:string[]",
         "query:limit?:number",
         "query:offset?:number",
         "query:status?:string",

@@ -57,6 +57,8 @@ describe('CmsDocumentService', () => {
       expect(created.status).toBe('draft');
       expect(created.published).toBeNull();
       expect(created.hasUnpublishedChanges).toBe(true);
+      // P90c: the console splits a type's nodes by the draft's kind.
+      expect(created.kind).toBe('about');
       expect(audit.records).toEqual([{ action: 'cms.document.create', entityId: created.id }]);
       expect(announcer.changes).toEqual([]);
     });

@@ -189,8 +189,15 @@ export const CmsHttpsUrlSchema = z
   .url({ protocol: /^https$/u, hostname: z.regexes.domain })
   .max(1_000);
 
-/** Where a page, a menu item or an announcement may link: a path, or `https:`. */
-export const CmsLinkSchema = z.union([CmsPathSchema, CmsHttpsUrlSchema]);
+/**
+ * Where a page, a menu item or an announcement may link: a path, or `https:`.
+ *
+ * The union's own message, because zod's default for a union is "Invalid
+ * input" — which tells an editor who typed `javascript:` nothing (P90c).
+ */
+export const CmsLinkSchema = z.union([CmsPathSchema, CmsHttpsUrlSchema], {
+  error: 'Expected a path beginning with a single "/", or an https:// address',
+});
 
 /** Whether a stored link leaves the site — a surface adds `rel="noopener"` and an icon. */
 export function cmsLinkIsExternal(href: string): boolean {
@@ -594,6 +601,28 @@ export const CMS_KEY_SCHEMAS = {
   seo: CmsPathSchema,
 } as const satisfies Record<CmsDocumentType, z.ZodType<string>>;
 
+/**
+ * Every kind a document can carry — a page's (`CMS_PAGE_KINDS`) or a homepage
+ * band's (`CMS_HOME_SECTION_KINDS`). The two vocabularies are disjoint, so one
+ * list filters both (P90c: the console's Homepage and Featured Content, Landing
+ * Pages and Help/FAQ are one type each, split by kind).
+ */
+export const CMS_DOCUMENT_KINDS = [...CMS_PAGE_KINDS, ...CMS_HOME_SECTION_KINDS] as const;
+export const CmsDocumentKindSchema = z.enum(CMS_DOCUMENT_KINDS);
+export type CmsDocumentKind = z.infer<typeof CmsDocumentKindSchema>;
+
+/**
+ * The kind a body carries, or `null` for a type that has none. Read off the
+ * stored JSON, so a draft saved before a schema change answers `null` rather
+ * than throwing — the console list is a coverage aid, not a place to fail.
+ */
+export function cmsBodyKind(type: CmsDocumentType, body: unknown): CmsDocumentKind | null {
+  if (type !== 'page' && type !== 'home_section') return null;
+  if (typeof body !== 'object' || body === null) return null;
+  const parsed = CmsDocumentKindSchema.safeParse((body as { kind?: unknown }).kind);
+  return parsed.success ? parsed.data : null;
+}
+
 /** The locales a body carries, whatever its type. */
 export function cmsBodyLocales(type: CmsDocumentType, body: unknown): string[] {
   if (type === 'nav_menu') {
@@ -912,6 +941,8 @@ export const CmsDocumentSummarySchema = z.strictObject({
   type: CmsDocumentTypeSchema,
   key: z.string(),
   status: CmsDocumentStatusSchema,
+  /** The draft's `kind` for a page or a band (`cmsBodyKind`); `null` for every other type. */
+  kind: CmsDocumentKindSchema.nullable(),
   /** The newest published version, `null` if never published. */
   publishedVersion: z.int().positive().nullable(),
   publishedAt: IsoDateTimeSchema.nullable(),

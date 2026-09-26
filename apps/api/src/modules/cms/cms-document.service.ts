@@ -33,9 +33,11 @@ import { Injectable } from '@nestjs/common';
 import {
   CMS_BODY_SCHEMAS,
   CMS_KEY_SCHEMAS,
+  cmsBodyKind,
   cmsBodyLocales,
   cmsMissingLocale,
   type CmsDocumentDetail,
+  type CmsDocumentKind,
   type CmsDocumentList,
   type CmsDocumentStatus,
   type CmsDocumentSummary,
@@ -63,6 +65,7 @@ import type { CmsDocumentRow, CmsRevisionRow } from './entities/cms.entities.js'
 export interface CmsListQuery {
   readonly type?: CmsDocumentType | undefined;
   readonly status?: CmsDocumentStatus | undefined;
+  readonly kinds?: readonly CmsDocumentKind[] | undefined;
   readonly limit: number;
   readonly offset: number;
 }
@@ -370,6 +373,7 @@ export function summaryOf(row: CmsDocumentRow): CmsDocumentSummary {
     type: row.type,
     key: row.key,
     status: row.status,
+    kind: cmsBodyKind(row.type, row.draftJson),
     publishedVersion: row.publishedVersion,
     publishedAt: row.publishedAt?.toISOString() ?? null,
     hasUnpublishedChanges:
