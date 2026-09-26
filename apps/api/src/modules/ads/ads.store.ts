@@ -14,8 +14,10 @@ import type {
   AdInvoiceStatus,
   AdPackageWrite,
   AdPlacement,
+  AdRevenueLine,
   AdSubjectType,
 } from '@jeiger/contracts';
+import { adInvoiceSplit } from '@jeiger/contracts';
 
 import {
   AdCampaignRow,
@@ -681,10 +683,54 @@ export class AdsStore {
             AND s.day < ($4::timestamptz AT TIME ZONE c.timezone)::date`,
         [id, businessId, group.currency, now],
       );
+      // TASK-092h · the CPC/CPM and per-market split of this one charge, from
+      // the rows it just claimed, frozen with the invoice (q512, q786).
+      // oxlint-disable-next-line no-await-in-loop
+      const parts = (await manager.query(
+        `SELECT c.bid_model, c.region, sum(s.spend_millis)::text AS spend_millis
+           FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
+          WHERE s.invoice_id = $1 AND c.bid_model IS NOT NULL
+          GROUP BY c.bid_model, c.region`,
+        [id],
+      )) as { bid_model: AdRevenueLine; region: string | null; spend_millis: string }[];
+      const split = adInvoiceSplit(
+        amount,
+        parts.map((part) => ({
+          bidModel: part.bid_model,
+          market: part.region === null ? null : part.region.trim(),
+          spendMillis: Number(part.spend_millis),
+        })),
+      );
+      // oxlint-disable-next-line no-await-in-loop
+      await manager.query(`UPDATE ad_invoices SET split_json = $2::jsonb WHERE id = $1`, [
+        id,
+        JSON.stringify(split),
+      ]);
       // oxlint-disable-next-line no-await-in-loop
       invoices.push(await repository.findOneByOrFail({ id }));
     }
     return invoices;
+  }
+
+  /**
+   * TASK-092h · paid invoices whose payment landed in `[from, to)`, with their
+   * split — raw, because the column is read by this report alone.
+   */
+  async paidInvoicesBetween(
+    from: Date,
+    to: Date,
+  ): Promise<{ currency: string; amount: number; split: unknown }[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT currency, amount_minor::text AS amount, split_json
+         FROM ad_invoices
+        WHERE status = 'paid' AND paid_at >= $1 AND paid_at < $2`,
+      [from, to],
+    )) as { currency: string; amount: string; split_json: unknown }[];
+    return rows.map((row) => ({
+      currency: row.currency,
+      amount: Number(row.amount),
+      split: row.split_json,
+    }));
   }
 
   async findInvoice(id: string, manager?: EntityManager): Promise<AdInvoiceRow | null> {

@@ -35,6 +35,8 @@ import type { RedisHyperLogLog } from '../../infra/redis/redis.types.js';
 
 export const ACTIVE_KEY_PREFIX = 'analytics:active:';
 const KEY_TTL_SECONDS = 32 * 86_400;
+/** Days whose keys are certainly still there: the TTL less the day the key was created on. */
+export const KEPT_DAYS = 31;
 /** Accounts one pod remembers having added today. */
 const SEEN_CAP = 100_000;
 
@@ -74,6 +76,27 @@ export class ActiveUsersService {
         );
       }
     })();
+  }
+
+  /**
+   * TASK-092h · distinct active accounts over the UTC days `fromDay`..`toDay`
+   * inclusive — the union of their HyperLogLogs, which is what an ARPU divides
+   * by. `null` when the window starts before the oldest day still kept (each
+   * key lives {@link KEPT_DAYS} days) or runs past `today`: a count over days
+   * whose keys have expired would be a smaller number presented as the real one.
+   * Throws when Redis cannot answer.
+   */
+  async accountsBetween(fromDay: string, toDay: string, today: string): Promise<number | null> {
+    if (fromDay > toDay || toDay > today) return null;
+    const span =
+      Math.round(
+        (Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / 86_400_000,
+      ) + 1;
+    const age = Math.round(
+      (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / 86_400_000,
+    );
+    if (age >= KEPT_DAYS) return null;
+    return this.redis.pfcount(...trailingDays(toDay, span).map(activeKeyOf));
   }
 
   /** DAU, WAU and MAU as of the end of `day` (UTC). Throws when Redis cannot answer. */

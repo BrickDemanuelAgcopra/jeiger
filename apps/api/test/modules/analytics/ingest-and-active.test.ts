@@ -178,6 +178,23 @@ describe('ActiveUsersService', () => {
     const counts = await new ActiveUsersService(redis).countsFor('2026-09-23');
     expect(counts).toEqual({ dau: 1, wau: 2, mau: 3 });
   });
+
+  it('counts a window as the union of its days, and refuses one older than the keys are kept (TASK-092h)', async () => {
+    const redis = new FakeHll();
+    await redis.pfadd(activeKeyOf('2026-09-01'), 'ada', 'bo');
+    await redis.pfadd(activeKeyOf('2026-09-10'), 'ada', 'cy');
+    await redis.pfadd(activeKeyOf('2026-09-11'), 'dee');
+    const service = new ActiveUsersService(redis);
+
+    expect(await service.accountsBetween('2026-09-01', '2026-09-10', '2026-09-23')).toBe(3);
+    expect(await service.accountsBetween('2026-09-01', '2026-09-11', '2026-09-23')).toBe(4);
+    // 2026-08-23 is 31 days before the 23rd: its key may already be gone.
+    expect(await service.accountsBetween('2026-08-23', '2026-09-10', '2026-09-23')).toBeNull();
+    expect(await service.accountsBetween('2026-08-24', '2026-09-10', '2026-09-23')).toBe(3);
+    // A window into the future, or backwards, counts nothing it could vouch for.
+    expect(await service.accountsBetween('2026-09-20', '2026-09-24', '2026-09-23')).toBeNull();
+    expect(await service.accountsBetween('2026-09-10', '2026-09-01', '2026-09-23')).toBeNull();
+  });
 });
 
 const principal = (impersonatedBy: string | null): Principal =>

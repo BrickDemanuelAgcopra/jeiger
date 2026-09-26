@@ -66,6 +66,7 @@ const controllerWith = (parts: {
   storage?: Record<string, unknown>;
   lifetime?: Record<string, unknown>;
   checkouts?: Record<string, unknown>;
+  analytics?: Record<string, unknown>;
 }): AdminFinanceController =>
   new AdminFinanceController(
     {
@@ -86,6 +87,8 @@ const controllerWith = (parts: {
     { reconcile: async () => undefined, ...parts.lifetime } as never,
     // TASK-092g · the ad-free conversion report.
     { conversions: async () => undefined, ...parts.checkouts } as never,
+    // TASK-092h · ARPU/ARPPU, cohorts, the forecast.
+    { unitEconomics: async () => undefined, ...parts.analytics } as never,
   );
 
 const payout = (over: Record<string, unknown>): Record<string, unknown> => ({

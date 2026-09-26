@@ -175,6 +175,24 @@
       }
     }
   },
+  "/api/v1/admin/ads/revenue-split": {
+    "get": {
+      "operationId": "AdminAdsController_revenueSplit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/rules": {
     "get": {
       "operationId": "AdminAdsController_rules_v1",
@@ -2940,6 +2958,25 @@
       }
     }
   },
+  "/api/v1/admin/finance/cohorts": {
+    "get": {
+      "operationId": "AdminFinanceController_cohorts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:asOf?:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/disputes": {
     "get": {
       "operationId": "AdminLedgerController_listDisputes_v1",
@@ -2972,6 +3009,24 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:FailureSummaryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/finance/forecast": {
+    "get": {
+      "operationId": "AdminFinanceController_forecast_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:horizon?:number",
+        "query:months?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -3176,6 +3231,24 @@
       "responses": {
         "201": "application/json:TransactionResponse",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/finance/unit-economics": {
+    "get": {
+      "operationId": "AdminFinanceController_unitEconomics_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

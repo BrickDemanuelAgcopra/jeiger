@@ -29,8 +29,10 @@ import {
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   AdPackageWriteSchema,
+  summariseAdRevenue,
   type AdCampaign,
   type AdPackage,
+  type AdRevenueSplitReport,
   type ConfigKey,
 } from '@jeiger/contracts';
 
@@ -47,6 +49,7 @@ import {
   AdminQualityDto,
   AdminReviewDto,
   AdPackageWriteDto,
+  AdRevenueSplitQueryDto,
 } from './ads.dto.js';
 import { AdsRejectedError, answer } from './ads.errors.js';
 import { AdsStore } from './ads.store.js';
@@ -90,6 +93,29 @@ export class AdminAdsController {
     private readonly config: ConfigStore,
     private readonly audit: AuditService,
   ) {}
+
+  /**
+   * TASK-092h · `MON-5` (q512, q786). Advertising revenue by line and market:
+   * paid invoices whose payment landed in the window, each split when it was
+   * raised. Reporting only — each invoice was one charge, as it always was.
+   */
+  @Get('revenue-split')
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'Paid advertising invoices split into CPC and CPM lines and by campaign market.',
+    description:
+      'An invoice’s split is apportioned from the spend each campaign accrued and frozen when it is raised; one raised before TASK-092h counts as `unsplit`. `market: null` is spend by campaigns confined to no region. Currencies are never added together.',
+  })
+  @ApiOkResponse({ description: '`AdRevenueSplitReportSchema`.' })
+  async revenueSplit(@Query() query: AdRevenueSplitQueryDto): Promise<AdRevenueSplitReport> {
+    const from = new Date(query.from);
+    const to = new Date(query.to);
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      currencies: summariseAdRevenue(await this.store.paidInvoicesBetween(from, to)),
+    };
+  }
 
   @Get('advertisers')
   @RequiresPermission(READ)

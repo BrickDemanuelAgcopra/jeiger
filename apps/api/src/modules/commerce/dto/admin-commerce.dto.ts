@@ -5,6 +5,8 @@
 
 import {
   AD_PLACEMENTS,
+  FORECAST_HISTORY_MONTHS,
+  FORECAST_HORIZON_MONTHS,
   COUPON_DURATIONS,
   COUPON_KINDS,
   REVENUE_DIMENSIONS,
@@ -48,6 +50,59 @@ export class FinanceWindowQueryDto {
   @ApiProperty({ description: 'Exclusive upper bound, ISO-8601.' })
   @IsISO8601({ strict: true })
   to!: string;
+}
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/u;
+
+/** TASK-092h · `GET /admin/finance/cohorts`. */
+export class CohortQueryDto {
+  @ApiProperty({ example: '2026-01', description: 'First cohort month, `YYYY-MM` (UTC).' })
+  @Matches(MONTH)
+  from!: string;
+
+  @ApiProperty({
+    example: '2026-06',
+    description: 'Last cohort month, `YYYY-MM`; at most 24 cohorts.',
+  })
+  @Matches(MONTH)
+  to!: string;
+
+  @ApiPropertyOptional({
+    example: '2026-09',
+    description: 'The month LTV is accumulated up to; omitted, the current UTC month.',
+  })
+  @IsOptional()
+  @Matches(MONTH)
+  asOf?: string;
+}
+
+/** TASK-092h · `GET /admin/finance/forecast`. */
+export class ForecastQueryDto {
+  @ApiPropertyOptional({
+    minimum: FORECAST_HISTORY_MONTHS.min,
+    maximum: FORECAST_HISTORY_MONTHS.max,
+    default: FORECAST_HISTORY_MONTHS.default,
+    description: 'Complete months of history the trend is drawn through.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(FORECAST_HISTORY_MONTHS.min)
+  @Max(FORECAST_HISTORY_MONTHS.max)
+  months?: number;
+
+  @ApiPropertyOptional({
+    minimum: FORECAST_HORIZON_MONTHS.min,
+    maximum: FORECAST_HORIZON_MONTHS.max,
+    default: FORECAST_HORIZON_MONTHS.default,
+    description: 'Months projected, the current one first.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(FORECAST_HORIZON_MONTHS.min)
+  @Max(FORECAST_HORIZON_MONTHS.max)
+  horizon?: number;
 }
 
 export class RevenueQueryDto extends FinanceWindowQueryDto {

@@ -201,3 +201,7 @@ export * from './outbound-webhooks.js';
 /* TASK-092g · `MON-2`, `PLAN-2`: feature map §39's value drivers — the ad-free
    conversion report, support tiers and their queue order. After `ads.js`. */
 export * from './value-drivers.js';
+
+/* TASK-092h · `MON-5`: ARPU/ARPPU, cohort LTV, a linear-trend forecast and the
+   advertising invoice's CPC/CPM and per-market split — pure functions over rows. */
+export * from './finance-analytics.js';

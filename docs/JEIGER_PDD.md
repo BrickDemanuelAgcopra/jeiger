@@ -219,6 +219,7 @@ plans(…, quantity_rule_json NULL, first_time_free)     -- TASK-092f: per_group
 subscription_attributions(subscription_id PK, surface, ad_prompt_id, ad_placement, ad_served_at)  -- TASK-092g
 support_requests(id, user_id, subject, body, tier, status, due_at, closed_at, closed_by)       -- TASK-092g
 consumable_skus(…, boost_json NULL) · dating_spotlights(…, multiplier NULL)                 -- TASK-092g: boost SKUs
+ad_invoices(…, split_json NULL)      -- TASK-092h: CPC/CPM and per-market split, frozen when raised (reporting only)
 quotas(user_id, feature_key, used, resets_at)
 store_accounts(user_id PK, app_account_token uuid UNIQUE)   -- P78 (ADR-086): signed back into every store purchase
 

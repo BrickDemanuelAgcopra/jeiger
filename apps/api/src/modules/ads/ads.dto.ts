@@ -353,6 +353,17 @@ export class AdReportQueryDto {
   to!: string;
 }
 
+/** TASK-092h · `GET /admin/ads/revenue-split`: `[from, to)`, instants. */
+export class AdRevenueSplitQueryDto {
+  @ApiProperty({ description: 'Inclusive lower bound, ISO-8601.' })
+  @IsISO8601({ strict: true })
+  from!: string;
+
+  @ApiProperty({ description: 'Exclusive upper bound, ISO-8601.' })
+  @IsISO8601({ strict: true })
+  to!: string;
+}
+
 export class AdServeQueryDto {
   @ApiProperty({ enum: AD_PLACEMENTS })
   @IsIn(AD_PLACEMENTS)

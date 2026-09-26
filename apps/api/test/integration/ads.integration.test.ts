@@ -37,6 +37,7 @@ import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-Pric
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateAds1789006000000 } from '../../src/migrations/1789006000000-CreateAds.js';
+import { AdInvoiceSplit1789008940000 } from '../../src/migrations/1789008940000-AdInvoiceSplit.js';
 import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
 import { OrganizerEventBoost1789007300000 } from '../../src/migrations/1789007300000-OrganizerEventBoost.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
@@ -223,6 +224,8 @@ beforeAll(async () => {
     CreateCommerceTables1789001900000,
     AdsFeeStreams1789006010000,
     CreateAds1789006000000,
+    // TASK-092h · an invoice's CPC/CPM and per-market split, written when it is raised.
+    AdInvoiceSplit1789008940000,
     OrganizerEventBoost1789007300000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,

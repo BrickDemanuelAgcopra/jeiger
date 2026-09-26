@@ -46,7 +46,17 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  FORECAST_HISTORY_MONTHS,
+  FORECAST_HORIZON_MONTHS,
+  monthsBetween,
+  utcMonthOf,
+  type CohortLtvReport,
+  type RevenueForecastReport,
+  type UnitEconomicsReport,
+} from '@jeiger/contracts';
 
+import { ValidationFailedException } from '../../../common/exceptions/validation-failed.exception.js';
 import { StorageService } from '../../../infra/storage/storage.service.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
@@ -55,6 +65,8 @@ import { ConnectStore, toPayoutAccount } from '../connect/connect.store.js';
 import {
   AdFreeConversionReportResponse,
   AdminRefundDto,
+  CohortQueryDto,
+  ForecastQueryDto,
   AttributionCoverageResponse,
   FailureSummaryResponse,
   FinanceWindowQueryDto,
@@ -78,7 +90,11 @@ import { minorUnits } from '../entities/transaction.entity.js';
 import { RefundRejectedError, RefundService } from '../refunds/refund.service.js';
 import { LifetimePurchaseService } from '../subscriptions/lifetime-purchase.service.js';
 import { SubscriptionAttributionService } from '../subscriptions/subscription-attribution.service.js';
+import { FinanceAnalyticsService } from './finance-analytics.service.js';
 import { FinanceReadModelService } from './finance-read-model.service.js';
+
+/** TASK-092h · how many cohorts one LTV read carries. */
+const MAX_COHORTS = 24;
 
 /** How long an invoice download link lives. Long enough to click, short enough to expire. */
 const INVOICE_URL_TTL_SECONDS = 300;
@@ -96,6 +112,7 @@ export class AdminFinanceController {
     private readonly storage: StorageService,
     private readonly lifetime: LifetimePurchaseService,
     private readonly checkouts: SubscriptionAttributionService,
+    private readonly analytics: FinanceAnalyticsService,
   ) {}
 
   @Get('revenue')
@@ -138,6 +155,64 @@ export class AdminFinanceController {
     @Query() query: FinanceWindowQueryDto,
   ): Promise<AdFreeConversionReportResponse> {
     return this.checkouts.conversions({ from: new Date(query.from), to: new Date(query.to) });
+  }
+
+  @Get('unit-economics')
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'ARPU and ARPPU per currency over a window.',
+    description:
+      'TASK-092h · `MON-5`. Revenue is gross (what payers paid) and net (the platform’s fee) on sales — not reversals, in a status that took money. ARPU divides by the distinct active accounts over the window’s UTC days and is `null` when they cannot be counted (a window older than 31 days); ARPPU divides by the accounts that paid. Currencies are never added together.',
+  })
+  @ApiOkResponse({ description: '`UnitEconomicsReportSchema`.' })
+  async unitEconomics(@Query() query: FinanceWindowQueryDto): Promise<UnitEconomicsReport> {
+    return this.analytics.unitEconomics({ from: new Date(query.from), to: new Date(query.to) });
+  }
+
+  @Get('cohorts')
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'Cohort LTV: cumulative revenue per payer, by the month of their first sale.',
+    description:
+      'TASK-092h · `MON-5`. A payer’s cohort is the UTC month of their first sale in that currency; lapsed payers stay in the cohort’s size. Month 0 is the cohort’s own.',
+  })
+  @ApiOkResponse({ description: '`CohortLtvReportSchema`.' })
+  async cohorts(@Query() query: CohortQueryDto): Promise<CohortLtvReport> {
+    const asOf = query.asOf ?? utcMonthOf(new Date());
+    if (query.from > query.to || monthsBetween(query.from, query.to) >= MAX_COHORTS) {
+      throw new ValidationFailedException([
+        {
+          path: 'to',
+          code: 'cohort_range',
+          message: `Choose between 1 and ${MAX_COHORTS} cohort months, from before to.`,
+        },
+      ]);
+    }
+    if (query.to > asOf) {
+      throw new ValidationFailedException([
+        {
+          path: 'asOf',
+          code: 'cohort_as_of',
+          message: 'LTV is accumulated up to a month no earlier than the last cohort.',
+        },
+      ]);
+    }
+    return this.analytics.cohorts({ fromCohort: query.from, toCohort: query.to, asOf });
+  }
+
+  @Get('forecast')
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'A linear-trend forecast of monthly net revenue per currency.',
+    description:
+      'TASK-092h · `MON-5`. An ordinary least-squares line through the last `months` complete UTC months, extended `horizon` months and never below zero. `projection` is `null` below three months. It knows nothing of seasonality, prices or launches.',
+  })
+  @ApiOkResponse({ description: '`RevenueForecastReportSchema`.' })
+  async forecast(@Query() query: ForecastQueryDto): Promise<RevenueForecastReport> {
+    return this.analytics.forecast({
+      months: query.months ?? FORECAST_HISTORY_MONTHS.default,
+      horizon: query.horizon ?? FORECAST_HORIZON_MONTHS.default,
+    });
   }
 
   @Get('mrr')
