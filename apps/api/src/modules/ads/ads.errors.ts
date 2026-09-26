@@ -13,33 +13,12 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
+import type { AdRejectReason } from '@jeiger/contracts';
+
 import { AdBillingRejectedError } from '../commerce/ad-billing/ad-billing.port.js';
 
-export type AdsRejectReason =
-  | 'not_found'
-  | 'subject_not_owned'
-  | 'image_not_owned'
-  | 'placement_not_sold'
-  | 'bid_below_floor'
-  | 'budget_out_of_range'
-  | 'currency_mismatch'
-  | 'unconfigured'
-  | 'no_billing'
-  | 'billing_member_not_allowed'
-  | 'invalid_transition'
-  | 'creative_locked'
-  | 'not_sold_here'
-  | 'package_inactive'
-  | 'not_payable'
-  | 'invalid_quality'
-  | 'package_code_taken'
-  /* P87a. The `event_boost` or `ads` flag is off; a 404, so an operator's
-     switch does not advertise the feature it has switched off. */
-  | 'boost_unavailable'
-  /* P87a. The event is not published, or has already happened. */
-  | 'subject_not_live'
-  /* P87a. `ads.organizer_boosts_max` for this organizer. */
-  | 'too_many_boosts';
+/** The closed set lives in contracts (P93a), where every surface that words it reads it. */
+export type AdsRejectReason = AdRejectReason;
 
 export class AdsRejectedError extends Error {
   constructor(

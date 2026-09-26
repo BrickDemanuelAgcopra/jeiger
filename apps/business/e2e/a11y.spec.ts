@@ -70,7 +70,13 @@ const SECTIONS = [
   ['/activity', 'the activity log'],
   ['/settings', 'settings'],
   ['/analytics', 'analytics'],
-  ['/ads', 'a planned section'],
+  // P93a's Ads section: its four routes. With `ads` off for this owner they draw
+  // the "not available" sentence; `ads.spec.ts` sweeps the forms themselves.
+  ['/ads', 'the ads campaigns'],
+  ['/ads/new', 'a new campaign'],
+  ['/ads/promotions', 'the promotions'],
+  ['/ads/billing', 'who pays for ads'],
+  ['/quotes', 'a planned section'],
 ] as const;
 
 /** The screens that are not under a listing. */

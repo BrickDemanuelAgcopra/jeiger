@@ -18,7 +18,8 @@
  * say which is which.
  */
 
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
@@ -34,6 +35,7 @@ import {
 import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
+import { adsTabPath } from '@/lib/ads-nav';
 import { can } from '@/lib/membership';
 import {
   businessPlans,
@@ -59,9 +61,10 @@ export default async function BillingPage({
   readonly params: Promise<{ businessId: string }>;
 }): Promise<React.JSX.Element> {
   const { businessId } = await params;
-  const [mine, t, locale] = await Promise.all([
+  const [mine, t, tAds, locale] = await Promise.all([
     membership(businessId),
     getTranslations('billing'),
+    getTranslations('ads'),
     getLocale(),
   ]);
   if (mine === undefined) notFound();
@@ -135,11 +138,28 @@ export default async function BillingPage({
       </Panel>
 
       <Panel title={t('invoices')}>
-        {bills.ok ? (
-          <InvoiceTable invoices={bills.data.items} locale={locale} />
-        ) : (
-          <ReadNotice reason={bills.reason} />
-        )}
+        <div className="space-y-3">
+          {bills.ok ? (
+            <InvoiceTable invoices={bills.data.items} locale={locale} />
+          ) : (
+            <ReadNotice reason={bills.reason} />
+          )}
+          {/*
+           * P93a: advertising is billed separately — daily, to whichever member
+           * pays for this listing's ads — under the same permission, so a
+           * Billing Only member reaches it from here without the Ads node.
+           */}
+          <p className="text-sm text-foreground-muted">
+            {tAds('billing.fromBilling')}{' '}
+            <Link
+              href={adsTabPath(businessId, 'billing') as Route}
+              className="text-link underline underline-offset-2"
+              data-testid="billing-ads-link"
+            >
+              {tAds('tabs.billing')}
+            </Link>
+          </p>
+        </div>
       </Panel>
 
       <Panel title={t('payouts')}>

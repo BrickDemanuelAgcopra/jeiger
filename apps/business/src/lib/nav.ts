@@ -45,12 +45,10 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-082b',
   'TASK-083d',
   'TASK-089b',
+  'TASK-093a',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
-
-/** Everything Phase 4 adds to this dashboard (`Pending_Tasks.md`). */
-const PHASE_FOUR = 'TASK-093' satisfies NavTask;
 
 function isBuilt(task: NavTask): boolean {
   return BUILT_TASKS.includes(task);
@@ -236,19 +234,39 @@ const SECTIONS: readonly NavSource[] = [
 
   /* ------------------------------------------------- Phase 4 (`TASK-093`) */
 
+  /*
+   * P93a · `ADS-1`, `ADS-2` (feature map §26 "Campaign wizard & analytics",
+   * "Buy"): campaigns, promotions and who pays. Drawn on
+   * `permission.marketing.manage`, which is what the campaign and promotion
+   * routes ask; the section's Billing tab asks `permission.billing.manage`
+   * like its routes do, and is linked from Billing so a Billing Only member
+   * reaches it without this node (`lib/ads-nav.ts`).
+   */
   {
     label: 'Ads',
     segment: 'ads',
     messageKey: 'nav.ads',
     permission: 'permission.marketing.manage',
-    task: PHASE_FOUR,
+    task: 'TASK-093a',
   },
   {
     label: 'Quotes',
     segment: 'quotes',
     messageKey: 'nav.quotes',
     permission: 'permission.inbox.manage',
-    task: PHASE_FOUR,
+    task: 'TASK-093b',
+  },
+  /*
+   * P91a's Developer portal (`/businesses/:id/developer/*`, which asks
+   * `permission.developer.manage`). Listed ahead of its screens so the catch-all
+   * names the task that builds them rather than answering a 404.
+   */
+  {
+    label: 'Developer',
+    segment: 'developer',
+    messageKey: 'nav.developer',
+    permission: 'permission.developer.manage',
+    task: 'TASK-093c',
   },
   /*
    * P81b · `RST-1`: the Restaurant Suite's own table book (feature map §22
@@ -305,7 +323,7 @@ const SECTIONS: readonly NavSource[] = [
    * P77 · `CS-8`, `PAY-3` "Receive payouts" (feature map §28): the cost-share
    * payouts a venue is owed and was paid, beside the payout account on Billing
    * and under the same permission. Built ahead of the rest of Phase 4, as Gifts
-   * was; TASK-093 adds ticket sales and dues to the same screen.
+   * was; TASK-093d adds ticket sales to the same screen (dues are TASK-103).
    */
   {
     label: 'Money',

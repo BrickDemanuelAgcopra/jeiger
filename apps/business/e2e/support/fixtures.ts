@@ -1487,3 +1487,133 @@ export async function setAnalyticsExportCell(
   }
   await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
 }
+
+/* ---------------------------------------------------- advertising (P93a · ADS-1) */
+
+/** What `allowAds` changed, so `restoreAds` can put exactly that back. */
+export interface AdsRestore {
+  readonly flag: string;
+  readonly cell: unknown;
+  readonly budgetLimits: unknown;
+}
+
+/**
+ * Everything an auction campaign needs before it can be submitted, that a
+ * fresh database gives nobody (P93a):
+ *
+ * - **`user_type = 'business'`** for each account that will start one — PRD
+ *   §12 q543, the account half of q216; `ads.campaigns` is a business-audience
+ *   key and PDD §6 step 4 resolves plans by `userType`;
+ * - **`ads.campaigns`** on the business audience's default plan (the matrix
+ *   ships empty);
+ * - **the `ads` flag**, which gates that key at `can()` step 1 and ships off;
+ * - **`ads.budget_limits`** at the global scope, which ships with no default
+ *   (q506): without it a submission answers `unconfigured` (503), and it is also
+ *   what decides the currency a new draft is priced in.
+ *
+ * Every one is returned as it was found, for `restoreAds`.
+ */
+export async function allowAds(
+  userIds: readonly string[],
+  budgetLimits: unknown,
+): Promise<AdsRestore> {
+  const client = await connect();
+  let cell: unknown;
+  try {
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = ANY($1::uuid[])`, [
+      userIds,
+    ]);
+    const before = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = 'ads.campaigns'`,
+    );
+    cell = before.rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+
+  for (const userId of userIds) {
+    // oxlint-disable-next-line no-await-in-loop -- one cell, each account's cache busted in order.
+    await grantEntitlementOnDefaultPlan({
+      audience: 'business',
+      featureKey: 'ads.campaigns',
+      value: true,
+      userId,
+    });
+  }
+  const previousLimits = await setGlobalConfig('ads.budget_limits', budgetLimits);
+  const flag = await setFlagState('ads', 'enabled');
+  return { flag, cell, budgetLimits: previousLimits };
+}
+
+export async function restoreAds(previous: AdsRestore, userIds: readonly string[]): Promise<void> {
+  await setFlagState('ads', previous.flag === 'enabled' ? 'enabled' : 'disabled');
+  await restoreGlobalConfig('ads.budget_limits', previous.budgetLimits);
+  const client = await connect();
+  try {
+    if (previous.cell === undefined) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'ads.campaigns'`,
+      );
+    } else {
+      await client.query(
+        `UPDATE entitlements e SET value_json = $1::jsonb FROM plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'ads.campaigns'`,
+        [JSON.stringify(previous.cell)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
+}
+
+/**
+ * A saved card on an account, as `POST /me/billing/sync` would have recorded
+ * it after Stripe Elements — which needs a real Stripe account this machine
+ * does not have.
+ *
+ * Only what Stripe answers *about* a card (brand, last four) and a provider id
+ * that exists nowhere; no card number is anywhere in this suite. It is what
+ * `AdvertiserService.assertBillable` asks ("does the billing member have a
+ * saved card?"), and nothing here ever charges it.
+ */
+export async function plantSavedCard(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO payment_methods (user_id, stripe_payment_method_id, kind, brand, last4, is_default)
+       VALUES ($1, $2, 'card', 'visa', '4242', true)`,
+      [userId, `pm_e2e_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** One campaign as the API stores it, read as its owner — the assertion is the row, not the text. */
+export async function adCampaignStatus(
+  account: Account,
+  businessId: string,
+  campaignId: string,
+): Promise<{ status: string; dailyBudgetMinor: number | null }> {
+  const response = await apiAs(account, `/businesses/${businessId}/ads/campaigns/${campaignId}`);
+  if (!response.ok) throw new Error(`Could not read campaign ${campaignId}: ${response.status}`);
+  return (await response.json()) as { status: string; dailyBudgetMinor: number | null };
+}
+
+/** The cards `plantSavedCard` left — `payment_methods` has no foreign key to cascade from. */
+export async function removeSavedCards(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM payment_methods WHERE user_id = $1 AND stripe_payment_method_id LIKE 'pm_e2e_%'`,
+      [userId],
+    );
+  } finally {
+    await client.end();
+  }
+}

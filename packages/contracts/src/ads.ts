@@ -596,6 +596,9 @@ export const AdInvoiceSchema = z
   .strict();
 export type AdInvoice = z.infer<typeof AdInvoiceSchema>;
 
+/** `GET /businesses/:id/ads/invoices` (P93a: its first caller). */
+export const AdInvoiceListSchema = z.object({ items: z.array(AdInvoiceSchema) }).strict();
+
 /*
  * ---------------------------------------------------------------------------
  * Wire — promotion packages (`ADS-2`)
@@ -729,6 +732,43 @@ export const AdPromotionPurchaseResultSchema = z
   })
   .strict();
 export type AdPromotionPurchaseResult = z.infer<typeof AdPromotionPurchaseResultSchema>;
+
+/**
+ * Every `reason` the ads module refuses with — `AdsRejectedError`'s closed set.
+ *
+ * Here since P93a, when the business dashboard became the second surface to
+ * word them: `apps/api`'s `AdsRejectReason` is now this list's type, so a
+ * reason the module learns is a reason every surface's sweep is told about
+ * rather than one that arrives as the API's raw sentence on one screen and a
+ * translated one on another.
+ */
+export const AD_REJECT_REASONS = [
+  'not_found',
+  'subject_not_owned',
+  'image_not_owned',
+  'placement_not_sold',
+  'bid_below_floor',
+  'budget_out_of_range',
+  'currency_mismatch',
+  'unconfigured',
+  'no_billing',
+  'billing_member_not_allowed',
+  'invalid_transition',
+  'creative_locked',
+  'not_sold_here',
+  'package_inactive',
+  'not_payable',
+  'invalid_quality',
+  'package_code_taken',
+  /* P87a. The `event_boost` or `ads` flag is off; a 404, so an operator's
+     switch does not advertise the feature it has switched off. */
+  'boost_unavailable',
+  /* P87a. The event is not published, or has already happened. */
+  'subject_not_live',
+  /* P87a. `ads.organizer_boosts_max` for this organizer. */
+  'too_many_boosts',
+] as const;
+export type AdRejectReason = (typeof AD_REJECT_REASONS)[number];
 
 /**
  * Why an organizer could not buy a boost — the closed set a surface has a
@@ -950,6 +990,9 @@ export const AdSuggestionSchema = z
   })
   .strict();
 export type AdSuggestion = z.infer<typeof AdSuggestionSchema>;
+
+/** `GET /businesses/:id/ads/campaigns/:id/suggestions` (P93a). */
+export const AdSuggestionListSchema = z.object({ items: z.array(AdSuggestionSchema) }).strict();
 
 /*
  * ---------------------------------------------------------------------------
