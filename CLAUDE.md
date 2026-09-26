@@ -1702,6 +1702,23 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   RSC payload embeds it and an unknown route answers **200** — render each link and read its `h1`. `Date`
   parses nearly anything (`"not a date:00Z"` is a date in V8): a `datetime-local` value is checked against its
   exact shape before it is converted.
+- **Consent as a family, a population as a filter, and an address that leaves identity for one caller
+  (`modules/notification/campaigns`, TASK-090d).** When a message may only go to people who **agreed** to it,
+  consent is a notification **family** (`NOTIFICATION_OPT_IN_CATEGORIES`) decided by **one pure rule**
+  (`notificationPreferenceAllows`: transactional ignores toggles, an opt-in family needs consent **and** the
+  channel) that the dispatcher asks per recipient per channel — so an opt-out between page and send is
+  refused and logged. Grep for the flag you think decides it: `marketingOptIn` had been stored and rendered
+  since P09 and **no send path read it**. A population that belongs to two modules (consent here, homes in
+  profile) is paged from the **smaller, owned** set (consenters, empty by default) and narrowed by the other
+  owner's **filter port** (`PLACE_RESIDENTS.among(place, ids)`: walk each home **up** the tree, bounded by the
+  page × depth, never a country's subtree), which cannot enumerate anybody. An **account's own address**
+  leaves identity through a closed port with **one caller** (`ACCOUNT_CONTACTS`: verified, active), resolved in
+  the process that holds the keys (`api-worker`), never `notification-worker`. A per-subject window is an
+  advisory lock + the broadcast throttle's pure decision, proved by a store that **pauses between read and
+  insert** (five overlapping sends → one; without the lock, five). A literal CHECK over a catalogue is
+  re-created in the watched `${list(X)}` form when it first has to widen. And **the live walk found the gap
+  fakes hide**: registration creates no `profiles` row, so an account with no onboarding has no home and is in
+  no place — seed a profile, as onboarding would, before believing an empty count.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
