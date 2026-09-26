@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import {
   NOTIFICATION_CHANNELS,
+  isOptInCategory,
+  notificationFamilyChannels,
   type NotificationCategory,
   type NotificationChannel,
   type NotificationPreference,
@@ -40,6 +42,18 @@ export interface PreferenceGridProps {
  * Only that family is `transactional`, and a transactional template ignores
  * these settings entirely. Rendering switches that quietly do nothing would be
  * a promise the engine does not keep.
+ *
+ * ## Consent is one family's switch, and only that family's (P90e · q742)
+ *
+ * `marketingOptIn` is stored per family, but only an opt-in family
+ * (`isOptInCategory` — today `marketing`) reads it: there it is the consent
+ * without which nothing in the family is sent, whatever the channels say
+ * (`notificationPreferenceAllows`). On the six other families it has decided
+ * nothing since P09, so a switch labelled "also send me offers about this" was
+ * a promise nobody kept. Those rows no longer draw it; the stored value rides a
+ * hidden field unchanged, so saving a family never rewrites what it cannot see.
+ * The same goes for a channel no template in the family uses
+ * (`notificationFamilyChannels`: no SMS for marketing or reviews).
  */
 export function PreferenceGrid({ preferences, csrf }: PreferenceGridProps): React.JSX.Element {
   const t = useTranslations('settings.notifications');
@@ -66,6 +80,8 @@ function FamilyRow({
   const [result, formAction, pending] = useActionState(saveNotificationPreference, undefined);
 
   const transactional = preference.category === TRANSACTIONAL_CATEGORY;
+  const optIn = isOptInCategory(preference.category);
+  const offered = notificationFamilyChannels(preference.category);
   const current =
     result?.ok === true
       ? (result.data.find((entry) => entry.category === preference.category) ?? preference)
@@ -88,36 +104,54 @@ function FamilyRow({
         <p className="type-body-sm text-foreground-muted">{t('alwaysSent')}</p>
       ) : null}
 
-      <fieldset className="flex flex-wrap gap-4" disabled={transactional}>
-        <legend className="sr-only">{t('channelsLegend')}</legend>
-
-        {NOTIFICATION_CHANNELS.map((channel) => (
-          <label key={channel} className="flex items-center gap-2 type-body-sm text-foreground">
-            {/* See the header: an unchecked box submits nothing. */}
-            <input type="hidden" name={channel} value="false" />
+      {optIn ? (
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 type-body-sm font-medium text-foreground">
+            <input type="hidden" name="marketingOptIn" value="false" />
             <input
               type="checkbox"
-              name={channel}
+              name="marketingOptIn"
               value="true"
-              defaultChecked={current[channel as NotificationChannel]}
+              defaultChecked={current.marketingOptIn}
             />
-            {t(`channels.${channel}` as `channels.${NotificationChannel}`)}
+            {t('consent')}
           </label>
-        ))}
-      </fieldset>
-
-      {transactional ? null : (
-        <label className="flex items-center gap-2 type-body-sm text-foreground">
-          <input type="hidden" name="marketingOptIn" value="false" />
-          <input
-            type="checkbox"
-            name="marketingOptIn"
-            value="true"
-            defaultChecked={current.marketingOptIn}
-          />
-          {t('marketing')}
-        </label>
+          <p className="type-caption text-foreground-muted">{t('consentHint')}</p>
+        </div>
+      ) : (
+        // Decides nothing on this family (q742); kept as stored, never rewritten.
+        <input type="hidden" name="marketingOptIn" value={String(current.marketingOptIn)} />
       )}
+
+      <fieldset className="flex flex-wrap gap-4" disabled={transactional}>
+        <legend className={optIn ? 'type-caption text-foreground-muted' : 'sr-only'}>
+          {optIn ? t('consentChannelsLegend') : t('channelsLegend')}
+        </legend>
+
+        {NOTIFICATION_CHANNELS.map((channel) =>
+          offered.includes(channel) ? (
+            <label key={channel} className="flex items-center gap-2 type-body-sm text-foreground">
+              {/* See the header: an unchecked box submits nothing. */}
+              <input type="hidden" name={channel} value="false" />
+              <input
+                type="checkbox"
+                name={channel}
+                value="true"
+                defaultChecked={current[channel as NotificationChannel]}
+              />
+              {t(`channels.${channel}` as `channels.${NotificationChannel}`)}
+            </label>
+          ) : (
+            // Nothing in this family is sent on it: kept as stored.
+            <input
+              key={channel}
+              type="hidden"
+              name={channel}
+              value={String(current[channel as NotificationChannel])}
+            />
+          ),
+        )}
+      </fieldset>
 
       <FormError result={result} />
 

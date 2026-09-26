@@ -21,6 +21,17 @@
  * user cannot receive makes the account unverifiable. So the Account row is
  * shown with that stated rather than rendered as a switch that appears to work
  * and does not.
+ *
+ * ## Consent is one family's switch (P90e · PRD §12 q742)
+ *
+ * `marketingOptIn` is stored per family, but only an opt-in family
+ * (`isOptInCategory` — today `marketing`) reads it: there it is the consent
+ * without which nothing in the family is sent (`notificationPreferenceAllows`).
+ * On every other family it has decided nothing since P09, so this screen no
+ * longer draws a "Marketing and offers" switch under them — a write sends the
+ * stored value back unchanged. A family shows only the channels its templates
+ * use (`notificationFamilyChannels`: no SMS under the marketing consent). The
+ * web's settings page says the same thing in the same words.
  */
 
 import { useCallback, useState } from 'react';
@@ -28,6 +39,8 @@ import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import {
   NOTIFICATION_CATEGORIES,
+  isOptInCategory,
+  notificationFamilyChannels,
   type NotificationCategory,
   type NotificationChannel,
   type NotificationPreference,
@@ -46,7 +59,7 @@ const FAMILY_LABELS: Readonly<Record<NotificationCategory, string>> = {
   events: 'Events and invitations',
   dating: 'Dating',
   new: 'What’s new at JEIGER',
-  // P90d · opt-in only: nothing arrives until its "Marketing and offers" is on.
+  // P90d · opt-in only: nothing arrives until its consent switch is on.
   marketing: 'News and offers from JEIGER',
 };
 
@@ -143,6 +156,8 @@ export default function NotificationSettingsScreen() {
           if (preference === undefined) return null;
 
           const transactional = category === TRANSACTIONAL;
+          const optIn = isOptInCategory(category);
+          const offered = notificationFamilyChannels(category);
 
           return (
             <Card key={category} testID={`preferences-${category}`}>
@@ -161,7 +176,25 @@ export default function NotificationSettingsScreen() {
                   </Text>
                 ) : null}
 
-                {CHANNELS.map((channel) => (
+                {optIn ? (
+                  <View style={{ gap: theme.space[1] }}>
+                    <Switch
+                      label="Send me news and offers from JEIGER"
+                      checked={preference.marketingOptIn}
+                      onChange={(next) => void write(preference, { marketingOptIn: next })}
+                      testID={`pref-${category}-consent`}
+                    />
+                    <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>
+                      Off until you turn it on. Campaigns go only to people who have agreed, and you
+                      can turn this off here or from any campaign email.
+                    </Text>
+                    <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+                      Where to send them once you agree:
+                    </Text>
+                  </View>
+                ) : null}
+
+                {CHANNELS.filter((channel) => offered.includes(channel.key)).map((channel) => (
                   <Switch
                     key={channel.key}
                     label={channel.label}
@@ -171,19 +204,6 @@ export default function NotificationSettingsScreen() {
                     testID={`pref-${category}-${channel.key}`}
                   />
                 ))}
-
-                {/*
-                  Consent, not a preference — which is why it defaults to false
-                  while the four channels default to true. Offered for every
-                  family including the transactional one: marketing inside the
-                  Account family is still marketing.
-                */}
-                <Switch
-                  label="Marketing and offers"
-                  checked={preference.marketingOptIn}
-                  onChange={(next) => void write(preference, { marketingOptIn: next })}
-                  testID={`pref-${category}-marketing`}
-                />
               </View>
             </Card>
           );

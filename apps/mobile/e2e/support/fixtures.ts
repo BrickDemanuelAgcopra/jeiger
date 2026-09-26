@@ -1704,3 +1704,41 @@ export function recordedEvents(
   }
   return found;
 }
+
+/* ------------------------------------------------ P90e marketing consent */
+
+/**
+ * The account's stored marketing preference (P90e · TASK-090e), or `null`
+ * when it never saved one — the shipped default, consent off.
+ */
+export async function marketingPreference(userId: string): Promise<{
+  readonly marketingOptIn: boolean;
+  readonly sms: boolean;
+} | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ marketing_opt_in: boolean; sms: boolean }>(
+      `SELECT marketing_opt_in, sms FROM notification_preferences
+        WHERE user_id = $1 AND category = 'marketing'`,
+      [userId],
+    );
+    const row = found.rows[0];
+    return row === undefined ? null : { marketingOptIn: row.marketing_opt_in, sms: row.sms };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Another family's stored consent column, which decides nothing (q742) and must not move. */
+export async function familyOptIn(userId: string, category: string): Promise<boolean | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ marketing_opt_in: boolean }>(
+      `SELECT marketing_opt_in FROM notification_preferences WHERE user_id = $1 AND category = $2`,
+      [userId, category],
+    );
+    return found.rows[0]?.marketing_opt_in ?? null;
+  } finally {
+    await client.end();
+  }
+}
