@@ -46,6 +46,8 @@ const FAMILY_LABELS: Readonly<Record<NotificationCategory, string>> = {
   events: 'Events and invitations',
   dating: 'Dating',
   new: 'What’s new at JEIGER',
+  // P90d · opt-in only: nothing arrives until its "Marketing and offers" is on.
+  marketing: 'News and offers from JEIGER',
 };
 
 /** The four channels, in the order the grid shows them. */

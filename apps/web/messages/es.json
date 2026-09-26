@@ -295,7 +295,8 @@
         "business": "Negocios",
         "events": "Eventos",
         "dating": "Citas",
-        "new": "Invitaciones, juegos y regalos"
+        "new": "Invitaciones, juegos y regalos",
+        "marketing": "Novedades y ofertas"
       }
     },
     "verification": {
@@ -1928,7 +1929,8 @@
       "business": "Negocios",
       "events": "Eventos",
       "dating": "Citas",
-      "new": "Invitaciones, juegos y regalos"
+      "new": "Invitaciones, juegos y regalos",
+      "marketing": "Novedades y ofertas"
     }
   },
   "social": {
