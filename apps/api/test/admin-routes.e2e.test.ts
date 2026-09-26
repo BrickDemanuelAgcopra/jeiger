@@ -107,6 +107,8 @@ describe('the admin surface', () => {
         'AdminBadgesController',
         // P90 · `CMS-1`: §40's CMS console.
         'AdminCmsController',
+        // P90d · Notifications ▸ Campaigns, the email and push half.
+        'AdminCampaignsController',
         // P85e · the list side of §40's Users ▸ Elite/Recognitions. Its own
         // controller because its subject is a badge, where `AdminBadges`' is an
         // account — and both of its routes read, so both are

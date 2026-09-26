@@ -28,6 +28,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import {
+  notificationPreferenceAllows,
   DEFAULT_PREFERENCE,
   NOTIFICATION_CATEGORIES,
   type NotificationCategory,
@@ -105,7 +106,11 @@ export class PreferencesService {
   ): Promise<PreferenceVerdict> {
     if (transactional) return 'allowed';
     const preference = await this.forCategory(userId, category);
-    return preference[channel] ? 'allowed' : 'opted_out';
+    // P90d · an opt-in family (marketing) also needs `marketingOptIn`, which
+    // defaults off — the rule is the contracts' so the fan-out agrees with it.
+    return notificationPreferenceAllows(preference, channel, { category, transactional })
+      ? 'allowed'
+      : 'opted_out';
   }
 
   /**

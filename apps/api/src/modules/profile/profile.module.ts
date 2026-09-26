@@ -35,6 +35,7 @@
  * | `ViewerRelationRegistry` | in | `matches` from P65, blocks from P24 |
  * | `MESSAGING_POLICY` | out | `PROF-5`'s `dmControl`, decided — P24 enforces it |
  * | `PEOPLE_DISCOVERY` | out | feature map §19's nearby discovery, a `profiles ⋈ locations` query |
+ * | `PLACE_RESIDENTS` | out | P90d · which of these accounts live in a country or city — a filter, never a list |
  * | `PROFILE_NAMES` | out | display names, batched — P42's join-request notification has to name who asked |
  *
  * **P17 claimed the `profile` media owner and P18 takes it back**, which is the
@@ -84,6 +85,8 @@ import { ProfilePrivacyService } from './privacy/profile-privacy.service.js';
 import { MESSAGING_POLICY } from './privacy/messaging-policy.port.js';
 import { MessagingPolicyService } from './privacy/messaging-policy.service.js';
 import { PEOPLE_DISCOVERY } from './discovery/people-discovery.port.js';
+import { PLACE_RESIDENTS } from './discovery/place-residents.port.js';
+import { PlaceResidentsService } from './discovery/place-residents.service.js';
 import { PROFILE_NAMES } from './directory/profile-names.port.js';
 import { PROFILE_ATTRIBUTES } from './directory/profile-attributes.port.js';
 import { ProfileAttributesService } from './directory/profile-attributes.service.js';
@@ -199,6 +202,9 @@ import { TravelService } from './travel/travel.service.js';
     PeopleDiscoveryService,
     { provide: MESSAGING_POLICY, useExisting: MessagingPolicyService },
     { provide: PEOPLE_DISCOVERY, useExisting: PeopleDiscoveryService },
+    // P90d · narrows a campaign's consenting ids to one country or city.
+    PlaceResidentsService,
+    { provide: PLACE_RESIDENTS, useExisting: PlaceResidentsService },
     /*
      * P42's one. `profiles.display_name` is this module's column and a
      * notification *about* somebody has to name them — `events.join_request`
@@ -260,6 +266,7 @@ import { TravelService } from './travel/travel.service.js';
     ProfileAgeService,
     MESSAGING_POLICY,
     PEOPLE_DISCOVERY,
+    PLACE_RESIDENTS,
     PROFILE_NAMES,
     EARNED_BADGES,
     VERIFICATION_BADGES,

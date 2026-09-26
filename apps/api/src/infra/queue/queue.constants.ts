@@ -310,6 +310,14 @@ export const QUEUE_NAMES = [
    * waiting on.
    */
   'analytics',
+  /**
+   * Platform marketing campaigns (`CMS-1` §35 row 6), P90d: the fan-out that
+   * walks the accounts opted in to marketing a page at a time, keeps those in
+   * the campaign's country or city, and triggers one notification per page.
+   * Its own queue so a campaign to a whole country never sits in front of an
+   * organizer's broadcast about tonight — nor the other way round.
+   */
+  'marketing',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

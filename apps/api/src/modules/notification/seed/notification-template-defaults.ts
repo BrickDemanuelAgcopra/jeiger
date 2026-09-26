@@ -59,6 +59,7 @@ import { SURVEY_COPY } from './survey-copy.js';
 import { SERVICES_COPY } from './services-copy.js';
 import { QA_COPY } from './qa-copy.js';
 import { BROADCAST_COPY } from './broadcast-copy.js';
+import { MARKETING_COPY } from './marketing-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -112,6 +113,8 @@ const SEEDED_COPY = {
   ...QA_COPY,
   // P88a · `NOT-1`: the organizer broadcast.
   ...BROADCAST_COPY,
+  // P90d · a platform campaign, email/push/inbox (opt-in family `marketing`).
+  ...MARKETING_COPY,
 };
 
 /**

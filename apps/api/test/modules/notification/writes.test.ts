@@ -350,7 +350,8 @@ describe('PreferencesService.optOutOfChannel', () => {
       marketingOptIn: boolean;
     }[];
 
-    expect(rows).toHaveLength(6);
+    // One row per family, P90d's `marketing` included.
+    expect(rows).toHaveLength(7);
     for (const row of rows) {
       expect(row.email).toBe(false);
       expect(row.marketingOptIn).toBe(false);

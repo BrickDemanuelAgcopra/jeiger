@@ -1081,6 +1081,92 @@
       }
     }
   },
+  "/api/v1/admin/campaigns": {
+    "get": {
+      "operationId": "AdminCampaignsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MarketingCampaignListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminCampaignsController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SendCampaignDto!",
+      "responses": {
+        "201": "application/json:MarketingCampaignResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/campaigns/{id}": {
+    "get": {
+      "operationId": "AdminCampaignsController_detail_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MarketingCampaignResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/campaigns/audience": {
+    "get": {
+      "operationId": "AdminCampaignsController_audience_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:country?:string",
+        "query:kind!:string",
+        "query:locationId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MarketingAudiencePreviewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/campaigns/rules": {
+    "get": {
+      "operationId": "AdminCampaignsController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MarketingCampaignRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/cases": {
     "get": {
       "operationId": "AdminCasesController_list_v1",

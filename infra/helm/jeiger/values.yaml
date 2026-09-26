@@ -581,6 +581,8 @@ deployables:
       - gift
       - group-insights
       - invoice
+      # P90d · `CMS-1` §35 row 6: platform marketing campaigns, one consenting page per job.
+      - marketing
       - media
       - messaging-retention
       - product-stats

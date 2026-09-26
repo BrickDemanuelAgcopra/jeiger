@@ -168,3 +168,28 @@ catalogue entry first, then seeding the row (`db:seed`), then writing the copy t
   `/admin/notifications/templates` carries `@AdminOnly()`.
 - **No `@Requires()`**: PDD §6's `can()` decorator is P14's, and there is no feature key to decorate
   with — reading your own notifications is not a plan capability.
+
+## Platform campaigns (P90d · TASK-090d, ADR-117)
+
+`campaigns/` sends one platform email/push campaign to every account that **opted in to marketing** and
+lives in one country or city.
+
+- **Consent is a family.** `marketing` is in `NOTIFICATION_OPT_IN_CATEGORIES`, so
+  `notificationPreferenceAllows` (and therefore `PreferencesService.allows`, the dispatcher's step) needs
+  that family's `marketingOptIn` **and** the channel. It defaults off in every region. An unsubscribe link
+  withdraws it.
+- **The fan-out pages consent, then narrows by place.** `CampaignStore.optedInPage` keysets this module's
+  own `notification_preferences`; profile's `PLACE_RESIDENTS.among` keeps the ids whose home is inside the
+  place. It is a filter over ids it is handed, never a list of a place's people.
+- **Email only through identity.** `ACCOUNT_CONTACTS.verifiedContactsOf` answers verified addresses of active
+  accounts, to this fan-out and nothing else (q247 stays open for every other family). That is why
+  `CampaignModule` is in `AppModule` and `ApiWorkerModule` and **never** in `notification-worker`, which
+  holds no PII key material.
+- **`CampaignJobsModule`** is the `marketing` worker (`api-worker`). Each page:
+  1. records its count once (`marketing_campaign_pages`, through a CTE);
+  2. triggers `marketing.campaign` keyed on the page, on every live attempt;
+  3. self-enqueues the next page.
+- **One campaign per place per window** (`marketing.campaign_limit`), under an advisory lock on the place.
+  The send is `@RequiresIdempotencyKey()`, asks `permission.campaign.send`, and is refused while the flag
+  `marketing_campaigns` is off for the place's country.
+- **No table names a recipient.** Erasure detaches the operator who sent a campaign and keeps it.

@@ -248,6 +248,8 @@
   "INVOICE_STATUSES": ["draft", "open", "paid", "uncollectible", "void"],
   "LEADERBOARD_PERIODS": ["weekly", "all_time"],
   "LEGAL_DOCUMENT_KINDS": ["terms", "privacy", "community_guidelines", "safety_policy"],
+  "MARKETING_AUDIENCE_KINDS": ["country", "city"],
+  "MARKETING_CAMPAIGN_STATUSES": ["queued", "sending", "sent", "failed"],
   "MATCH_ORIGINS": ["mutual_like", "event_qr"],
   "MEDIA_KINDS": ["image", "video", "audio"],
   "MEDIA_OWNER_TYPES": [
@@ -263,6 +265,15 @@
     "cms"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
+  "NOTIFICATION_CATEGORIES": [
+    "account",
+    "reviews_content",
+    "business",
+    "events",
+    "dating",
+    "new",
+    "marketing"
+  ],
   "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],
   "PAYOUT_ACCOUNT_OWNERS": ["business", "user"],
   "PAYOUT_STATUSES": ["pending", "in_transit", "paid", "failed", "canceled"],

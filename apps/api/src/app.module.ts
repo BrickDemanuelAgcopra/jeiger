@@ -128,6 +128,7 @@ import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { BroadcastModule } from './modules/notification/broadcasts/broadcast.module.js';
+import { CampaignModule } from './modules/notification/campaigns/campaign.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
@@ -305,6 +306,8 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * `api-worker`.
      */
     BroadcastModule,
+    // P90d · platform email/push campaigns (the admin routes).
+    CampaignModule,
     /*
      * P65 · `DATE-2`. After `ProfileModule` (`DATING_PROFILES`,
      * `ProfileFieldService`), `SocialModule` (`SOCIAL_GRAPH`) and

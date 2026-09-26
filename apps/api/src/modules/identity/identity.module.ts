@@ -94,6 +94,8 @@ import { BlindIndex } from './crypto/blind-index.js';
 import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
 import { CREDENTIAL_VAULT } from './crypto/credential-vault.port.js';
 import { ROOM_TOKENS } from './tokens/room-token.port.js';
+import { ACCOUNT_CONTACTS } from './account/account-contacts.port.js';
+import { AccountContactsProvider } from './account/account-contacts.provider.js';
 import { ACCOUNT_SIGNALS } from './account/account-signals.port.js';
 import { AccountSignalsProvider } from './account/account-signals.provider.js';
 import { RoomTokenService } from './tokens/room-token.service.js';
@@ -236,6 +238,9 @@ export class IdentityModule {
          */
         AccountSignalsProvider,
         { provide: ACCOUNT_SIGNALS, useExisting: AccountSignalsProvider },
+        // P90d · verified addresses for the marketing fan-out only (q731, q247).
+        AccountContactsProvider,
+        { provide: ACCOUNT_CONTACTS, useExisting: AccountContactsProvider },
         RequestFingerprint,
         PasswordHasher,
         AccessTokenService,
@@ -327,6 +332,7 @@ export class IdentityModule {
         CREDENTIAL_VAULT,
         ROOM_TOKENS,
         ACCOUNT_SIGNALS,
+        ACCOUNT_CONTACTS,
       ],
     };
   }

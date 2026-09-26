@@ -393,11 +393,12 @@ function preferencesService(rows: NotificationPreferenceRow[] = []) {
 }
 
 describe('PreferencesService', () => {
-  it('returns all six families, with defaults for anything never saved', async () => {
+  it('returns all seven families, with defaults for anything never saved', async () => {
     const { service } = preferencesService([preferenceRow({ category: 'dating', push: false })]);
     const preferences = await service.forUser('u1');
 
-    expect(preferences).toHaveLength(6);
+    // Six §32 families and P90d's opt-in `marketing`.
+    expect(preferences).toHaveLength(7);
     expect(preferences.find((preference) => preference.category === 'dating')?.push).toBe(false);
     expect(preferences.find((preference) => preference.category === 'events')).toEqual({
       category: 'events',
@@ -407,6 +408,21 @@ describe('PreferencesService', () => {
       inbox: true,
       marketingOptIn: false,
     });
+  });
+
+  it('refuses the marketing family until the account opts in, whatever its channels say (P90d)', async () => {
+    const fresh = preferencesService();
+    expect(await fresh.service.allows('u1', 'marketing', 'email', false)).toBe('opted_out');
+    expect(await fresh.service.allows('u1', 'marketing', 'push', false)).toBe('opted_out');
+    // Every other family still needs only the channel.
+    expect(await fresh.service.allows('u1', 'events', 'email', false)).toBe('allowed');
+
+    const consented = preferencesService([
+      preferenceRow({ category: 'marketing', marketingOptIn: true, push: false }),
+    ]);
+    expect(await consented.service.allows('u1', 'marketing', 'email', false)).toBe('allowed');
+    // Consent is not a channel: an account that switched push off is not pushed.
+    expect(await consented.service.allows('u1', 'marketing', 'push', false)).toBe('opted_out');
   });
 
   it('defaults marketing off and the channels on', async () => {

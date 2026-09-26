@@ -75,6 +75,8 @@ import { GroupJobsModule } from './modules/group/insights/group-jobs.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { BroadcastJobsModule } from './modules/notification/broadcasts/broadcast-jobs.module.js';
 import { BroadcastModule } from './modules/notification/broadcasts/broadcast.module.js';
+import { CampaignJobsModule } from './modules/notification/campaigns/campaign-jobs.module.js';
+import { CampaignModule } from './modules/notification/campaigns/campaign.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -325,6 +327,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      */
     BroadcastModule,
     BroadcastJobsModule,
+    /*
+     * P90d · platform campaigns: the `marketing` fan-out drains here, beside
+     * identity (whose `ACCOUNT_CONTACTS` it asks for verified addresses) and
+     * profile (whose `PLACE_RESIDENTS` narrows each page to the place). Its
+     * erasure contributor detaches the sender.
+     */
+    CampaignModule,
+    CampaignJobsModule,
     /*
      * P65 · `DATE-2`. Here for the reason `ProfileModule` is:
      * `DatingDataRightsContributor` answers for `dating_preferences`, and a
