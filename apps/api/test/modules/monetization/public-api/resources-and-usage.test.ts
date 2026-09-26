@@ -13,6 +13,7 @@ import type {
   FeeQuery,
 } from '../../../../src/modules/monetization/fees/fee.port.js';
 import { PublicApiRejectedError } from '../../../../src/modules/monetization/public-api/public-api.errors.js';
+import type { ApiBillingStore } from '../../../../src/modules/monetization/public-api/billing/api-billing.store.js';
 import type { PublicApiStore } from '../../../../src/modules/monetization/public-api/public-api.store.js';
 import type {
   ApiCaller,
@@ -221,11 +222,14 @@ class UsageFakeStore {
   }
 }
 
+/** The detector signals' store, for tests that meter no signal. */
+const NO_SIGNALS = { upsertSignals: async () => undefined } as unknown as ApiBillingStore;
+
 describe('MeterService', () => {
   it('counts a served call per day and resource, and the flush copies it', async () => {
     const redis = new FakeRedis();
     const store = new UsageFakeStore();
-    const meter = new MeterService(redis, store as unknown as PublicApiStore);
+    const meter = new MeterService(redis, store as unknown as PublicApiStore, NO_SIGNALS);
     const day = new Date('2026-09-26T10:00:00.000Z');
     await meter.record(APPLICATION, 'places', day);
     await meter.record(APPLICATION, 'places', day);
@@ -243,7 +247,7 @@ describe('MeterService', () => {
   it('puts the dirty pairs back when the database refuses, so nothing is lost', async () => {
     const redis = new FakeRedis();
     const store = new UsageFakeStore();
-    const meter = new MeterService(redis, store as unknown as PublicApiStore);
+    const meter = new MeterService(redis, store as unknown as PublicApiStore, NO_SIGNALS);
     await meter.record(APPLICATION, 'places', new Date('2026-09-26T10:00:00Z'));
     store.failNextUpsert = true;
     await expect(meter.flush()).rejects.toThrow('database is down');
@@ -251,10 +255,40 @@ describe('MeterService', () => {
     expect(store.daily).toHaveLength(1);
   });
 
+  it('flushes detector signals into their own table and never into the billed one (P91b)', async () => {
+    const redis = new FakeRedis();
+    const store = new UsageFakeStore();
+    const signals: unknown[] = [];
+    const meter = new MeterService(
+      redis,
+      store as unknown as PublicApiStore,
+      {
+        upsertSignals: async (rows: readonly unknown[]) => {
+          signals.push(...rows);
+        },
+      } as unknown as ApiBillingStore,
+    );
+    const day = new Date('2026-09-26T10:00:00.000Z');
+    await meter.signal(APPLICATION, 'rate_limited', day);
+    await meter.signal(APPLICATION, 'rate_limited', day);
+    await meter.record(APPLICATION, 'places', day);
+    await meter.flush();
+    expect(store.daily).toEqual([
+      { applicationId: APPLICATION, day: '2026-09-26', resource: 'places', calls: 1 },
+    ]);
+    expect(signals).toEqual([
+      { applicationId: APPLICATION, day: '2026-09-26', signal: 'rate_limited', count: 2 },
+    ]);
+  });
+
   it('never fails the call it is counting', async () => {
     const redis = new FakeRedis();
     redis.broken = true;
-    const meter = new MeterService(redis, new UsageFakeStore() as unknown as PublicApiStore);
+    const meter = new MeterService(
+      redis,
+      new UsageFakeStore() as unknown as PublicApiStore,
+      NO_SIGNALS,
+    );
     await expect(meter.record(APPLICATION, 'places')).resolves.toBeUndefined();
   });
 });

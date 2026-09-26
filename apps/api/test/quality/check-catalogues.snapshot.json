@@ -443,5 +443,9 @@
   ],
   "WALLET_LOT_SOURCES": ["grant", "purchase", "adjustment"],
   "WEBHOOK_PROVIDERS": ["stripe", "apple", "google"],
-  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"]
+  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"],
+  "API_ABUSE_KINDS": ["burst", "scrape"],
+  "API_BILLING_STATUSES": ["current", "past_due"],
+  "API_INVOICE_STATUSES": ["pending", "paid", "failed", "nothing_due"],
+  "API_USAGE_SIGNALS": ["rate_limited", "paged"]
 }

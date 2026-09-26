@@ -169,6 +169,8 @@ const harness = (
     { announce: async () => undefined } as never,
     // P86b: the ticket announcer — it ignores every row that is not a ticket.
     { announce: async () => undefined } as never,
+    // P91b: the API invoice announcer — it ignores every row that is not an API invoice.
+    { announce: async () => undefined } as never,
   );
 
   const logger = (

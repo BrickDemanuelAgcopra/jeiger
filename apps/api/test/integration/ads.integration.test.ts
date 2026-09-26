@@ -366,6 +366,8 @@ beforeEach(async () => {
       new AdPaymentAnnouncer(events as never),
       // P86b: the ticket announcer, which an advertising row never reaches.
       { announce: async () => undefined } as never,
+      // P91b: the API invoice announcer — it ignores every row that is not an API invoice.
+      { announce: async () => undefined } as never,
     ),
     noop as never,
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

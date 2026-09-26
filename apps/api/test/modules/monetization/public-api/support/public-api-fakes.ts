@@ -44,6 +44,7 @@ export function applicationRow(overrides: Partial<ApiApplicationRow> = {}): ApiA
     status: 'active',
     suspendedReason: null,
     suspendedAt: null,
+    billingStatus: 'current',
     apiVersion: '1',
     createdBy: ACTOR,
     createdAt: AT,

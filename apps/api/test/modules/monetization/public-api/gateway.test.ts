@@ -7,6 +7,7 @@
 import { HttpException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
+import { lastValueFrom, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { hashBearerToken, mintPrefixedSecret } from '../../../../src/common/bearer-token.js';
@@ -17,10 +18,14 @@ import {
 } from '../../../../src/modules/monetization/public-api/gateway/api-caller.resolver.js';
 import {
   ApiKeyGuard,
+  MeterInterceptor,
   credentialOf,
+  isPagedRequest,
 } from '../../../../src/modules/monetization/public-api/gateway/api-key.guard.js';
 import { OauthTokenService } from '../../../../src/modules/monetization/public-api/gateway/oauth-token.service.js';
 import { RateLimiterService } from '../../../../src/modules/monetization/public-api/gateway/rate-limiter.service.js';
+import { MeterService } from '../../../../src/modules/monetization/public-api/usage/meter.service.js';
+import { redisKeys } from '../../../../src/modules/monetization/public-api/public-api.constants.js';
 import { PublicApiRejectedError } from '../../../../src/modules/monetization/public-api/public-api.errors.js';
 import type {
   CredentialJoin,
@@ -31,6 +36,7 @@ import type {
   ApiOauthClientRow,
 } from '../../../../src/modules/monetization/public-api/public-api.types.js';
 import {
+  APPLICATION,
   DEFAULT_CONFIG,
   FakeRedis,
   applicationRow,
@@ -357,7 +363,13 @@ describe('ApiKeyGuard', () => {
     const parts = contextFor({ 'x-jeiger-api-key': KEY.token }, resource);
     return {
       ...parts,
-      guard: new ApiKeyGuard(parts.reflector, resolver, new RateLimiterService(redis)),
+      guard: new ApiKeyGuard(
+        parts.reflector,
+        resolver,
+        new RateLimiterService(redis),
+        new MeterService(redis, {} as never, {} as never),
+      ),
+      redis,
     };
   }
 
@@ -378,7 +390,7 @@ describe('ApiKeyGuard', () => {
   });
 
   it('answers 429 with Retry-After once the tier’s minute is spent', async () => {
-    const { guard, context, responseHeaders } = guardFor('places');
+    const { guard, context, responseHeaders, redis } = guardFor('places');
     for (let index = 0; index < 3; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- sequential calls are the point.
       await guard.canActivate(context);
@@ -388,12 +400,23 @@ describe('ApiKeyGuard', () => {
     expect((error as HttpException).getResponse()).toMatchObject({ reason: 'rate_limited' });
     expect(responseHeaders['RateLimit-Remaining']).toBe('0');
     expect(Number(responseHeaders['Retry-After'])).toBeGreaterThanOrEqual(0);
+    // P91b · the refusal is the burst detector's signal — and never a billed call.
+    await new Promise((resolve) => setImmediate(resolve));
+    const day = new Date().toISOString().slice(0, 10);
+    const counted = redis.hashes.get(redisKeys.meter(day, APPLICATION));
+    expect(counted?.get('signal:rate_limited')).toBe(1);
+    expect(counted?.get('places')).toBeUndefined();
   });
 
   it('refuses a request with no credential with 401', async () => {
     const { reflector } = contextFor({}, 'places');
     const { resolver, redis } = resolverFor({ touched: [] });
-    const guard = new ApiKeyGuard(reflector, resolver, new RateLimiterService(redis));
+    const guard = new ApiKeyGuard(
+      reflector,
+      resolver,
+      new RateLimiterService(redis),
+      new MeterService(redis, {} as never, {} as never),
+    );
     const error = await guard
       .canActivate(contextFor({}, 'places').context)
       .catch((caught: unknown) => caught);
@@ -414,5 +437,39 @@ describe('credentialOf and addressAllowed', () => {
     expect(addressAllowed('2001:db8::1', ['2001:db8::/32'])).toBe(true);
     expect(addressAllowed('2001:db9::1', ['2001:db8::/32'])).toBe(false);
     expect(addressAllowed('garbage', ['0.0.0.0/0'])).toBe(false);
+  });
+});
+
+describe('MeterInterceptor (P91b signals)', () => {
+  it('counts a served page after the first as the scrape detector’s signal', async () => {
+    const redis = new FakeRedis();
+    const meter = new MeterService(redis, {} as never, {} as never);
+    const caller = { application: applicationRow() };
+    const run = async (query: Record<string, unknown>) => {
+      const context = {
+        switchToHttp: () => ({ getRequest: () => ({ headers: {}, query, apiCaller: caller }) }),
+        getHandler: () => undefined,
+        getClass: () => undefined,
+      } as unknown as ExecutionContext;
+      const reflector = { getAllAndOverride: () => 'places' } as unknown as Reflector;
+      await lastValueFrom(
+        new MeterInterceptor(reflector, meter).intercept(context, { handle: () => of([]) }),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    await run({});
+    await run({ cursor: 'abc' });
+    await run({ cursor: '' });
+    const day = new Date().toISOString().slice(0, 10);
+    const counted = redis.hashes.get(redisKeys.meter(day, APPLICATION));
+    expect(counted?.get('places')).toBe(3);
+    expect(counted?.get('signal:paged')).toBe(1);
+  });
+
+  it('reads only a non-empty string cursor as a page after the first', () => {
+    expect(isPagedRequest(undefined)).toBe(false);
+    expect(isPagedRequest({ cursor: '' })).toBe(false);
+    expect(isPagedRequest({ cursor: ['a'] })).toBe(false);
+    expect(isPagedRequest({ cursor: 'eyJ' })).toBe(true);
   });
 });

@@ -170,6 +170,8 @@ describe('the admin surface', () => {
         // Analytics role and the Read-only Auditor both reach it.
         'AdminAnalyticsController',
         'AdminApiController',
+        // P91b · API invoices and the abuse detectors' findings.
+        'AdminApiBillingController',
         // P42 · §40's Groups section and §10's approval queue. Its decisions
         // name `permission.community.manage` — §38's Community Manager key, and
         // the same one `ENFORCEMENT_PERMISSION` uses for `suspend_group`.

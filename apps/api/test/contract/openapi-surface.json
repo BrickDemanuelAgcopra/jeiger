@@ -614,6 +614,45 @@
       }
     }
   },
+  "/api/v1/admin/api/detections": {
+    "get": {
+      "operationId": "AdminApiBillingController_detections_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:applicationId?:string",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminApiDetectionListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/api/invoices": {
+    "get": {
+      "operationId": "AdminApiBillingController_invoices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminApiInvoiceListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/api/keys/{credentialId}/revoke": {
     "post": {
       "operationId": "AdminApiController_revokeKey_v1",
@@ -7092,6 +7131,76 @@
         "200": "application/json:ApiUsageReportResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/billing": {
+    "get": {
+      "operationId": "DeveloperBillingController_billing_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiBillingAccountResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "DeveloperBillingController_becomeBillingMember_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiBillingAccountResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/invoices": {
+    "get": {
+      "operationId": "DeveloperBillingController_listInvoices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiInvoiceListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/developer/invoices/{invoiceId}/pay": {
+    "post": {
+      "operationId": "DeveloperBillingController_payInvoice_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:invoiceId!:string"
+      ],
+      "requestBody": "application/json:ApiPayInvoiceBodyDto!",
+      "responses": {
+        "200": "application/json:ApiInvoicePaymentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -15898,6 +16007,7 @@
       "responses": {
         "200": "application/json:PublicRecordPageResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
@@ -15917,6 +16027,7 @@
       "responses": {
         "200": "application/json:PublicRecordResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
@@ -15938,6 +16049,7 @@
       "responses": {
         "200": "application/json:PublicRecordPageResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
@@ -15957,6 +16069,7 @@
       "responses": {
         "200": "application/json:PublicRecordResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
@@ -15990,6 +16103,7 @@
       "responses": {
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
@@ -16012,6 +16126,7 @@
       "responses": {
         "200": "application/json:PublicRecordPageResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
@@ -16031,6 +16146,7 @@
       "responses": {
         "200": "application/json:PublicRecordResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
@@ -16054,6 +16170,7 @@
       "responses": {
         "200": "application/json:PublicRecordPageResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
@@ -16073,6 +16190,7 @@
       "responses": {
         "200": "application/json:PublicRecordResponse",
         "401": "application/json:ErrorResponseDto",
+        "402": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto",

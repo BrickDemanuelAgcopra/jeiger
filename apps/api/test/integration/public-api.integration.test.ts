@@ -29,6 +29,7 @@ import type { ConfigStore } from '../../src/modules/config/config-store.service.
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
 import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
+import { ApiBillingStore } from '../../src/modules/monetization/public-api/billing/api-billing.store.js';
 import { RateLimiterService } from '../../src/modules/monetization/public-api/gateway/rate-limiter.service.js';
 import { PublicApiDataRightsContributor } from '../../src/modules/monetization/public-api/public-api-data-rights.contributor.js';
 import { redisKeys } from '../../src/modules/monetization/public-api/public-api.constants.js';
@@ -202,7 +203,11 @@ describe('the public API against PostgreSQL and Redis', () => {
   });
 
   it('meters served calls into the daily table, and a replay neither lowers nor doubles them', async () => {
-    const meter = new MeterService(redis as unknown as PublicApiRedis, store);
+    const meter = new MeterService(
+      redis as unknown as PublicApiRedis,
+      store,
+      new ApiBillingStore(dataSource),
+    );
     const day = new Date('2026-09-10T12:00:00.000Z');
     for (let call = 0; call < 4; call += 1) await meter.record(applicationId, 'places', day);
     let more = true;
@@ -279,7 +284,11 @@ describe('the public API against PostgreSQL and Redis', () => {
     const registry = {
       register: (entry: DataRightsContributor) => registered.push(entry),
     } as unknown as DataRightsRegistry;
-    new PublicApiDataRightsContributor(registry, store).onModuleInit();
+    new PublicApiDataRightsContributor(
+      registry,
+      store,
+      new ApiBillingStore(dataSource),
+    ).onModuleInit();
     const contributor = registered[0];
     const exported = (await contributor?.exportFor(ACTOR)) as { keys: unknown[] };
     expect(exported.keys).toHaveLength(1);

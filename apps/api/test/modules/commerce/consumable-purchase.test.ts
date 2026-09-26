@@ -160,6 +160,8 @@ beforeEach(() => {
     { announce: async () => undefined } as never,
     // P86b: the ticket announcer, never reached by a consumable row.
     { announce: async () => undefined } as never,
+    // P91b: the API invoice announcer — it ignores every row that is not an API invoice.
+    { announce: async () => undefined } as never,
   );
 });
 
