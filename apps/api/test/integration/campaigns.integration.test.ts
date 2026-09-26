@@ -267,7 +267,16 @@ describe('platform campaigns against PostgreSQL', () => {
     // send has read "nothing sent yet" before any has written — without the
     // place lock, all five would pass (mutation-checked).
     let waiting = 0;
-    const allRead = Promise.withResolvers<void>();
+    // Not `Promise.withResolvers`: that is ES2024, and the workspace's lib is ES2023.
+    let releaseAll: () => void = () => undefined;
+    const allRead = {
+      promise: new Promise<void>((resolve) => {
+        releaseAll = resolve;
+      }),
+      resolve: () => {
+        releaseAll();
+      },
+    };
     class PausingStore extends CampaignStore {
       override async placeSentSince(
         ...args: Parameters<CampaignStore['placeSentSince']>
