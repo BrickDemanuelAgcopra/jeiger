@@ -56,6 +56,7 @@ export default async function ConsumablesPage(): Promise<React.JSX.Element> {
               { key: 'kind', header: 'Kind' },
               { key: 'quantity', header: 'Credits', numeric: true },
               { key: 'expiry', header: 'Expiry' },
+              { key: 'boost', header: 'Boost' },
               { key: 'prices', header: 'Prices' },
               { key: 'state', header: 'State' },
             ]}
@@ -74,6 +75,15 @@ export default async function ConsumablesPage(): Promise<React.JSX.Element> {
                     <span className="text-foreground-subtle">never</span>
                   ) : (
                     <span className="font-mono text-xs">{`${sku.expiryDays} days`}</span>
+                  ),
+                // TASK-092i · a Spotlight pack's own terms (TASK-092g), or the region's.
+                boost:
+                  sku.boost === null ? (
+                    <span className="text-foreground-subtle">
+                      {sku.kind === 'spotlight' ? "region's terms" : '—'}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs">{`${sku.boost.minutes} min × ${sku.boost.multiplier}`}</span>
                   ),
                 prices:
                   sku.prices.length === 0 ? (

@@ -134,6 +134,16 @@ export class CreateSubscriptionDto {
   @IsOptional()
   @IsIn(COMMERCE_SURFACES)
   surface?: CommerceSurface;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    pattern: '^[A-Za-z0-9_-]{22}$',
+    description:
+      'TASK-092g · the `upgradePrompt.promptId` of the "remove ads" prompt that brought the buyer here. Attributed when it is theirs, unexpired and the plan grants `ads.free`; ignored otherwise, never refused.',
+  })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{22}$/u)
+  adPromptId?: string | null;
 }
 
 export class ChangeSubscriptionDto {
@@ -248,6 +258,16 @@ export class LifetimePurchaseDto {
   @IsOptional()
   @IsIn(COMMERCE_SURFACES)
   surface?: CommerceSurface;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    pattern: '^[A-Za-z0-9_-]{22}$',
+    description:
+      'TASK-092g · the `upgradePrompt.promptId` of the "remove ads" prompt that brought the buyer here. Attributed when it is theirs, unexpired and the plan grants `ads.free`; ignored otherwise, never refused.',
+  })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{22}$/u)
+  adPromptId?: string | null;
 }
 
 export class LifetimePurchasePlanResponse {

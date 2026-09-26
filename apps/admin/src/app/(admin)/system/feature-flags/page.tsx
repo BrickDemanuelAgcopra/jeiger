@@ -22,7 +22,10 @@ import { notFound } from 'next/navigation';
 import { CsrfField } from '@/components/csrf-field';
 import { FlagRow } from '@/components/flags/flag-row';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import Link from 'next/link';
+
 import { can } from '@/lib/operator';
+import { earlyAccessFlagKeys } from '@/lib/value-driver-consoles';
 import { evaluateFlags, listFlags } from '@/lib/server/flags';
 import { currentSession } from '@/lib/server/roles';
 
@@ -85,6 +88,46 @@ export default async function FeatureFlagsPage(): Promise<React.JSX.Element> {
         ) : (
           <ReadNotice reason={flags.reason} />
         )}
+      </Panel>
+
+      {/*
+       * TASK-092i · feature map §39 "early-access flags" (TASK-092g, PRD §12
+       * q822). Explained here, edited where each half lives: the targeting in
+       * the rows above, the grant on the plan's entitlement matrix.
+       */}
+      <Panel
+        title="Early access"
+        description="How a plan's subscribers see a feature before everybody else."
+      >
+        <div className="space-y-2 text-sm">
+          <p>
+            Give a flag the targeting <span className="font-mono">{'{"earlyAccess": true}'}</span>{' '}
+            and it matches only signed-in callers whose plan grants the{' '}
+            <span className="font-mono">early_access</span> feature key. Like every dimension it is
+            AND-ed with the others, and a caller the platform cannot answer for — signed out, or a
+            plan that could not be read — does not match. Only{' '}
+            <span className="font-mono">true</span> is accepted: &ldquo;everyone without early
+            access&rdquo; is not a segment anybody sells.
+          </p>
+          <p>
+            No plan grants <span className="font-mono">early_access</span> until somebody sets that
+            cell on its{' '}
+            <Link
+              className="text-link underline underline-offset-2"
+              href="/subscriptions/entitlements"
+            >
+              entitlement matrix
+            </Link>{' '}
+            (PRD §12 q822), so a flag targeted this way is on for nobody until then.
+          </p>
+          <p data-testid="early-access-flags">
+            {flags.ok
+              ? earlyAccessFlagKeys(flags.data).length === 0
+                ? 'No flag is targeted at early access.'
+                : `Targeted at early access: ${earlyAccessFlagKeys(flags.data).join(', ')}.`
+              : 'The flags could not be read, so which are targeted at early access is unknown.'}
+          </p>
+        </div>
       </Panel>
 
       <Panel title="What the public route sees">

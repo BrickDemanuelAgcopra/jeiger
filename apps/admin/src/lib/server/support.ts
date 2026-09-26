@@ -27,9 +27,16 @@ import 'server-only';
  * only when an agent explicitly opens that panel.
  */
 
-import { SUPPORT_SECTIONS, type SupportDossier, type SupportSection } from '@jeiger/contracts';
+import {
+  AdminSupportQueueSchema,
+  SUPPORT_SECTIONS,
+  type AdminSupportQueue,
+  type SupportDossier,
+  type SupportRequestStatus,
+  type SupportSection,
+} from '@jeiger/contracts';
 
-import { readApi, type ReadResult } from '@/lib/server/read';
+import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
 /** One account's dossier — every panel the registry could answer. */
 export async function supportDossier(userId: string): Promise<ReadResult<SupportDossier>> {
@@ -82,3 +89,20 @@ export function unavailableReason(reason: 'unclaimed' | 'forbidden' | 'failed' |
 
 export { SUPPORT_SECTIONS };
 export type { SupportDossier, SupportSection };
+
+/**
+ * TASK-092i · the support **queue** (`GET /admin/support/requests`, TASK-092g;
+ * feature map §39 "support-tier routing (priority queue SLA)"). In
+ * `compareSupportQueue` order — priority first, then the earliest deadline —
+ * with `overdue` judged at the server's `now`, which the response carries so
+ * the console never judges a deadline by the operator's clock. Parsed with the
+ * contracts wire schema (P51). `status` omitted is every request not closed.
+ */
+export async function supportQueue(
+  status?: SupportRequestStatus,
+): Promise<ReadResult<AdminSupportQueue>> {
+  const result = await readApi<unknown>(`/admin/support/requests${queryString({ status })}`);
+  if (!result.ok) return result;
+  const parsed = AdminSupportQueueSchema.safeParse(result.data);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
+}

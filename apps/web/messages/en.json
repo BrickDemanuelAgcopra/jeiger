@@ -157,6 +157,33 @@
     },
     "sectionsLabel": "Settings sections",
     "backToSettings": "Back to settings",
+    "support": {
+      "title": "Help and support",
+      "backToSettings": "Back to settings",
+      "newHeading": "Ask for help",
+      "intro": "Tell us what's wrong. If your plan includes priority support, your request goes ahead of the queue.",
+      "form": "Ask for help",
+      "subject": "Subject",
+      "body": "What happened?",
+      "submit": "Send request",
+      "sending": "Sending…",
+      "filed": "Sent. We'll get back to you.",
+      "closed": "We aren't taking new requests here right now. Anything you've already sent is still being looked at.",
+      "refusedFlag": "We aren't taking new requests here right now. Nothing was sent.",
+      "refusedTooMany": "You already have as many open requests as we can take. Nothing was sent — we'll answer the ones you have first.",
+      "listHeading": "Your requests",
+      "none": "You haven't asked for help yet.",
+      "unreadable": "Your requests could not be loaded just now.",
+      "priority": "Priority",
+      "sent": "Sent {when}",
+      "due": "we aim to answer by {when}",
+      "howWeAnswer": "We answer by email or in your messages, not on this page.",
+      "status": {
+        "open": "Waiting",
+        "in_progress": "Being looked at",
+        "closed": "Closed"
+      }
+    },
     "index": {
       "account": {
         "title": "Account",
@@ -181,6 +208,10 @@
       "recommendations": {
         "title": "Recommendation links",
         "detail": "Profiles you've handed to a friend, and what became of each."
+      },
+      "support": {
+        "title": "Help and support",
+        "detail": "Ask us for help, and see what you've asked."
       },
       "danger": {
         "title": "Delete your account",

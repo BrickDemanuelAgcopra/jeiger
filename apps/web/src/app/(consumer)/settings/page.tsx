@@ -33,6 +33,8 @@ const SECTIONS = [
    * than something to do from somebody else's page.
    */
   { href: '/settings/recommendations', key: 'recommendations' },
+  // TASK-092i · feature map §39 "support-tier routing": ask for help, see what you asked.
+  { href: '/settings/support', key: 'support' },
   { href: '/settings/danger', key: 'danger' },
 ] as const;
 

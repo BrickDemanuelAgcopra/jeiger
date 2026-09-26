@@ -22,6 +22,7 @@ import {
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { parsePriceLines } from '@/lib/consumables';
+import { readBoostTerms } from '@/lib/value-driver-consoles';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 
@@ -40,6 +41,15 @@ export async function createSkuAction(
   if (!guard.ok) return guard;
 
   const expiry = text(form, 'expiryDays');
+  // TASK-092i · a Spotlight pack's own boost terms (TASK-092g). Set here or
+  // never: the database freezes them with the pack, like kind and quantity.
+  const boost = readBoostTerms(text(form, 'boostMinutes'), text(form, 'boostMultiplier'));
+  if (!boost.ok) {
+    return failure('That pack could not be created.', {
+      fieldErrors: [{ path: boost.field, code: 'incomplete', message: boost.message }],
+      code: 'validation_failed',
+    });
+  }
   const parsed = AdminCreateConsumableSkuSchema.safeParse({
     code: text(form, 'code') ?? '',
     kind: form.get('kind'),
@@ -49,6 +59,7 @@ export async function createSkuAction(
       ...(text(form, 'apple') === undefined ? {} : { apple: text(form, 'apple') }),
       ...(text(form, 'google') === undefined ? {} : { google: text(form, 'google') }),
     },
+    boost: boost.boost,
   });
   if (!parsed.success) return fromZod(parsed.error, 'That pack could not be created.');
 

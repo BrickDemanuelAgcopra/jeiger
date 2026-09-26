@@ -56,6 +56,8 @@ import { CancelSubscriptionInputSchema } from '@jeiger/contracts';
 import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { mapBillingError } from '../billing/me-billing.controller.js';
+import { BillingRejectedError } from '../billing/billing.service.js';
 import { idempotencyKeyOf, regionOf, type CommerceRequestContext } from '../commerce-context.js';
 import {
   CancelSubscriptionDto,
@@ -119,6 +121,7 @@ export class MeSubscriptionsController {
           ...(body.paymentMethodId == null ? {} : { paymentMethodId: body.paymentMethodId }),
           ...(body.couponCode == null ? {} : { couponCode: body.couponCode }),
           surface: body.surface ?? 'checkout',
+          ...(body.adPromptId == null ? {} : { adPromptId: body.adPromptId }),
         },
         ...(regionOf(request) === undefined ? {} : { region: regionOf(request) }),
         ...(idempotencyKeyOf(request, 'subscribe') === undefined
@@ -163,6 +166,7 @@ export class MeSubscriptionsController {
           planId: body.planId,
           ...(body.paymentMethodId == null ? {} : { paymentMethodId: body.paymentMethodId }),
           surface: body.surface ?? 'checkout',
+          ...(body.adPromptId == null ? {} : { adPromptId: body.adPromptId }),
         },
         ...(regionOf(request) === undefined ? {} : { region: regionOf(request) }),
         ...(idempotencyKeyOf(request, 'lifetime') === undefined
@@ -320,6 +324,11 @@ export class MeSubscriptionsController {
 
 /** Each refusal reason maps to the status a client can act on. */
 export function mapSubscriptionError(error: unknown): unknown {
+  // TASK-092i · `subscribe` and `purchase` open with `BillingService`'s own
+  // checks (`assertNotFrozen`, `assertConfigured`), whose refusal is a
+  // `BillingRejectedError` — left unmapped it reached the client as a 500, so a
+  // deployment without Stripe and a frozen account both read as a crash.
+  if (error instanceof BillingRejectedError) return mapBillingError(error);
   if (!(error instanceof SubscriptionRejectedError)) return error;
   switch (error.reason) {
     case 'payments_frozen':

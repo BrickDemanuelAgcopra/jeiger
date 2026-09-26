@@ -157,6 +157,33 @@
     },
     "sectionsLabel": "Secciones de ajustes",
     "backToSettings": "Volver a ajustes",
+    "support": {
+      "title": "Ayuda y soporte",
+      "backToSettings": "Volver a ajustes",
+      "newHeading": "Pedir ayuda",
+      "intro": "Cuéntanos qué pasa. Si tu plan incluye soporte prioritario, tu solicitud pasa por delante de la cola.",
+      "form": "Pedir ayuda",
+      "subject": "Asunto",
+      "body": "¿Qué ha pasado?",
+      "submit": "Enviar solicitud",
+      "sending": "Enviando…",
+      "filed": "Enviada. Te responderemos.",
+      "closed": "Ahora mismo no aceptamos solicitudes nuevas aquí. Lo que ya enviaste se sigue revisando.",
+      "refusedFlag": "Ahora mismo no aceptamos solicitudes nuevas aquí. No se ha enviado nada.",
+      "refusedTooMany": "Ya tienes tantas solicitudes abiertas como podemos atender. No se ha enviado nada: primero responderemos a las que tienes.",
+      "listHeading": "Tus solicitudes",
+      "none": "Todavía no has pedido ayuda.",
+      "unreadable": "No se han podido cargar tus solicitudes ahora mismo.",
+      "priority": "Prioritaria",
+      "sent": "Enviada {when}",
+      "due": "intentaremos responder antes del {when}",
+      "howWeAnswer": "Respondemos por correo o en tus mensajes, no en esta página.",
+      "status": {
+        "open": "En espera",
+        "in_progress": "En revisión",
+        "closed": "Cerrada"
+      }
+    },
     "index": {
       "account": {
         "title": "Cuenta",
@@ -181,6 +208,10 @@
       "recommendations": {
         "title": "Enlaces de recomendación",
         "detail": "Perfiles que has compartido con alguien y qué fue de cada uno."
+      },
+      "support": {
+        "title": "Ayuda y soporte",
+        "detail": "Pídenos ayuda y consulta lo que has pedido."
       },
       "danger": {
         "title": "Eliminar tu cuenta",

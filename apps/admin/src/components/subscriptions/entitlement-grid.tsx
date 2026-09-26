@@ -41,6 +41,7 @@ import type { ActionResult } from '@/actions/action-result';
 import { setEntitlementsAction, type MatrixWriteResult } from '@/actions/subscriptions.actions';
 import { FormMessage } from '@/components/form-message';
 import { TableScroll } from '@/components/panel';
+import { ENTITLEMENT_KEY_NOTES } from '@/lib/entitlement-matrix';
 import type { MatrixKey } from '@/lib/server/subscriptions';
 
 /**
@@ -117,6 +118,11 @@ export function EntitlementGrid({
                 <tr key={entry.key} className="border-t border-border align-top">
                   <th scope="row" className="py-2 pr-4 text-left font-mono text-xs font-normal">
                     {entry.key}
+                    {ENTITLEMENT_KEY_NOTES[entry.key] === undefined ? null : (
+                      <span className="mt-1 block max-w-xs font-sans text-foreground-muted">
+                        {ENTITLEMENT_KEY_NOTES[entry.key]}
+                      </span>
+                    )}
                   </th>
                   <td className="py-2 pr-4">
                     <Badge mono size="sm">

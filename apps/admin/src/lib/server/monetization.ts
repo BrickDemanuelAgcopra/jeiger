@@ -15,15 +15,23 @@ import 'server-only';
  */
 
 import {
+  AdFreeConversionReportSchema,
+  AdRevenueSplitReportSchema,
   AttributionCoverageSchema,
+  CohortLtvReportSchema,
   PriceParityReportSchema,
   PriceQuoteSchema,
   PriceRowListSchema,
   PriceTestListSchema,
   PriceTestResultsSchema,
   RevenueBreakdownSchema,
+  RevenueForecastReportSchema,
   RevenueStreamsResponseSchema,
+  UnitEconomicsReportSchema,
+  type AdFreeConversionReport,
+  type AdRevenueSplitReport,
   type AttributionCoverage,
+  type CohortLtvReport,
   type PricePlatform,
   type PriceParityReport,
   type PriceQuote,
@@ -32,7 +40,9 @@ import {
   type PriceTestResults,
   type RevenueBreakdown,
   type RevenueDimension,
+  type RevenueForecastReport,
   type RevenueStreamsResponse,
+  type UnitEconomicsReport,
 } from '@jeiger/contracts';
 import type { z } from 'zod';
 
@@ -107,5 +117,54 @@ export function priceQuote(planId: string, request: QuoteRequest): Promise<ReadR
   return parsed(
     `/admin/plans/${encodeURIComponent(planId)}/quote${queryString({ ...request })}`,
     PriceQuoteSchema,
+  );
+}
+
+/* ------------------------------------- value drivers and finance analytics */
+
+/*
+ * TASK-092i · TASK-092g's ad-free conversions and TASK-092h's unit economics,
+ * cohorts, forecast and advertising split. Every one asks
+ * `permission.analytics.view`, the Analytics node's permission, which is why
+ * they are drawn beneath Analytics ▸ Revenue.
+ */
+
+type Window = { readonly fromIso: string; readonly toIso: string };
+
+/** `GET /admin/finance/ad-free-conversions` — upgrades per impression, by placement. */
+export function adFreeConversions(window: Window): Promise<ReadResult<AdFreeConversionReport>> {
+  return parsed(
+    `/admin/finance/ad-free-conversions${queryString({ from: window.fromIso, to: window.toIso })}`,
+    AdFreeConversionReportSchema,
+  );
+}
+
+/** `GET /admin/finance/unit-economics` — ARPU and ARPPU per currency. */
+export function unitEconomics(window: Window): Promise<ReadResult<UnitEconomicsReport>> {
+  return parsed(
+    `/admin/finance/unit-economics${queryString({ from: window.fromIso, to: window.toIso })}`,
+    UnitEconomicsReportSchema,
+  );
+}
+
+/** `GET /admin/finance/cohorts` — cumulative revenue per cohort member. */
+export function cohortLtv(range: {
+  readonly from: string;
+  readonly to: string;
+  readonly asOf: string;
+}): Promise<ReadResult<CohortLtvReport>> {
+  return parsed(`/admin/finance/cohorts${queryString({ ...range })}`, CohortLtvReportSchema);
+}
+
+/** `GET /admin/finance/forecast` at the route's own defaults (six months, three ahead). */
+export function revenueForecast(): Promise<ReadResult<RevenueForecastReport>> {
+  return parsed('/admin/finance/forecast', RevenueForecastReportSchema);
+}
+
+/** `GET /admin/ads/revenue-split` — paid advertising invoices, CPC/CPM and by market. */
+export function adRevenueSplit(window: Window): Promise<ReadResult<AdRevenueSplitReport>> {
+  return parsed(
+    `/admin/ads/revenue-split${queryString({ from: window.fromIso, to: window.toIso })}`,
+    AdRevenueSplitReportSchema,
   );
 }

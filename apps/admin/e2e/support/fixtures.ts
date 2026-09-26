@@ -2227,3 +2227,90 @@ export async function cleanUpMonetization(prefix: string): Promise<void> {
   }
   await cleanUpPlans(prefix);
 }
+
+/* ------------------------------------------------ TASK-092i value drivers */
+
+/**
+ * A support request as the member's filing would leave it. Planted rather than
+ * filed through the API so a spec can put a *priority* request behind a
+ * standard one in time — the queue order is the thing under test, and the tier
+ * is decided by a plan grant no fixture account holds.
+ */
+export async function seedSupportRequest(options: {
+  readonly userId: string;
+  readonly subject: string;
+  readonly tier: 'priority' | 'standard';
+  readonly createdMinutesAgo: number;
+  readonly dueMinutesFromNow: number | null;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO support_requests (user_id, subject, body, tier, due_at, created_at, updated_at)
+       VALUES ($1, $2, 'The app will not let me change my photo.', $3,
+               CASE WHEN $4::int IS NULL THEN NULL ELSE now() + make_interval(mins => $4::int) END,
+               now() - make_interval(mins => $5::int), now() - make_interval(mins => $5::int))
+       RETURNING id`,
+      [
+        options.userId,
+        options.subject,
+        options.tier,
+        options.dueMinutesFromNow,
+        options.createdMinutesAgo,
+      ],
+    );
+    return rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function supportRequestRow(
+  id: string,
+): Promise<{ readonly status: string; readonly closedAt: Date | null } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string; closed_at: Date | null }>(
+      `SELECT status, closed_at FROM support_requests WHERE id = $1`,
+      [id],
+    );
+    const row = rows[0];
+    return row === undefined ? undefined : { status: row.status, closedAt: row.closed_at };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpSupportRequests(subjectPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM support_requests WHERE subject LIKE $1`, [`${subjectPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A pack's stored boost terms, `null` for none, `undefined` when there is no such pack. */
+export async function consumableSkuBoost(
+  code: string,
+): Promise<{ readonly minutes: number; readonly multiplier: number } | null | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      boost_json: { minutes: number; multiplier: number } | null;
+    }>(`SELECT boost_json FROM consumable_skus WHERE code = $1`, [code]);
+    return rows[0] === undefined ? undefined : rows[0].boost_json;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Packs a spec created — never sold, so deleting them removes nobody's credit. */
+export async function cleanUpConsumableSkus(codePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM consumable_skus WHERE code LIKE $1`, [`${codePrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}

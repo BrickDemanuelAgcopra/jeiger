@@ -250,6 +250,8 @@ describe("'use server' modules", () => {
         // P77 · Money ▸ Cost-Share Settlements' four decisions.
         'actions/settlements.actions.ts',
         'actions/subscriptions.actions.ts',
+        // P92i · System ▸ Support Console's queue: take, return, close a request.
+        'actions/support.actions.ts',
         // P88f · Content ▸ Talk's three decisions: remove a thread, a reply; lock.
         'actions/talk.actions.ts',
         'actions/taxonomy.actions.ts',

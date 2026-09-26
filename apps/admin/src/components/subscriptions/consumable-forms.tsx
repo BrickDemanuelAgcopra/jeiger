@@ -70,6 +70,37 @@ export function CreateSkuForm({
         <Input name="apple" label="App Store product" mono hint="Optional; P78 maps receipts." />
         <Input name="google" label="Play Store product" mono hint="Optional; P78 maps receipts." />
       </div>
+      <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="type-caption mb-1 text-foreground-muted">
+          Boost terms — Spotlight packs only, and fixed for good. Leave both empty for the
+          region&rsquo;s terms (<span className="font-mono">dating.spotlight_*</span>).
+        </legend>
+        <Input
+          name="boostMinutes"
+          label="Boost minutes"
+          type="number"
+          min={1}
+          max={10_080}
+          mono
+          hint="How long one credit runs, up to a week."
+          error={fieldError(state, 'boostMinutes') ?? fieldError(state, 'boost.minutes')}
+        />
+        <Input
+          name="boostMultiplier"
+          label="Boost multiplier"
+          type="number"
+          step="0.1"
+          min={1.1}
+          max={100}
+          mono
+          hint="More than 1 — how much further up the deck."
+          error={
+            fieldError(state, 'boostMultiplier') ??
+            fieldError(state, 'boost.multiplier') ??
+            fieldError(state, 'boost')
+          }
+        />
+      </fieldset>
       <Button type="submit" loading={pending}>
         Create pack (off sale)
       </Button>

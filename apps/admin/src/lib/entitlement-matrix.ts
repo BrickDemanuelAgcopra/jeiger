@@ -39,3 +39,19 @@ export function keysForAudience(audience: FeatureAudience): readonly MatrixKey[]
 export function quotaKeys(audience: FeatureAudience): readonly MatrixKey[] {
   return keysForAudience(audience).filter((entry) => entry.kind === 'quota');
 }
+
+/**
+ * TASK-092i · a sentence under the cells whose effect is not visible from the
+ * key alone (feature map §39 "Premium value drivers"). Each names what reads
+ * the grant, because a boolean cell that switches something on elsewhere is
+ * otherwise indistinguishable from one nothing reads. Held to the catalogue by
+ * `test/unit/value-driver-consoles.test.ts`.
+ */
+export const ENTITLEMENT_KEY_NOTES: Readonly<Partial<Record<FeatureKey, string>>> = {
+  early_access:
+    'Admits this plan’s subscribers to every feature flag targeted {"earlyAccess": true} (System ▸ Feature Flags). No plan holds it by default (PRD §12 q822).',
+  'support.priority':
+    'Files this plan’s support requests in the priority queue, ahead of standard ones (System ▸ Support Console). Decided when a request is filed and kept.',
+  'ads.free':
+    'Hides advertising; a “remove ads” prompt is credited when a checkout for a plan granting it carries one (Analytics ▸ Revenue).',
+};

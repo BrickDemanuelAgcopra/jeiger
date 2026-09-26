@@ -2312,3 +2312,51 @@ export async function legalAcceptancesOf(
     await client.end();
   }
 }
+
+/* ------------------------------------------- TASK-092i support requests */
+
+/** The support requests an account has filed, as stored — newest first. */
+export async function supportRequestsOf(
+  userId: string,
+): Promise<
+  readonly { readonly subject: string; readonly status: string; readonly tier: string }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ subject: string; status: string; tier: string }>(
+      `SELECT subject, status, tier FROM support_requests WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Open requests planted up to a count, so the next filing meets
+ * `support.open_requests_max` (5 shipped, PRD §12 q821) without five browser
+ * round trips.
+ */
+export async function plantOpenSupportRequests(userId: string, count: number): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO support_requests (user_id, subject, body, tier)
+       SELECT $1, 'Planted request ' || n, 'Planted so the next filing meets the cap.', 'standard'
+         FROM generate_series(1, $2::int) AS n`,
+      [userId, count],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpSupportRequestsOf(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM support_requests WHERE user_id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}
