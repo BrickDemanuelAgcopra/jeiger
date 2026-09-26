@@ -118,6 +118,7 @@ import {
 } from './event-comments.js';
 import { DiscussionSortSchema } from './group-discussions.js';
 import { ForumLimitsSchema, ForumSortSchema } from './forum.js';
+import { ApiAbuseThresholdsSchema } from './public-api.js';
 import {
   FeaturedOrganizerCriteriaSchema,
   ReputationScoringSchema,
@@ -7519,6 +7520,72 @@ const publicApiKeys = [
     source: 'MON-3 ("metering + monthly rollup") — P91 working default (ADR-118)',
     description:
       'How often each application’s month is recomputed from its daily usage, and ended months are closed (UTC).',
+  }),
+  /*
+   * P91b · invoicing, detection and alerts (ADR-119).
+   */
+  define({
+    key: 'public_api.billing_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Hourly, a quarter of an hour after the rollup, so a month that closed at :05
+    // is invoiced by :20 of the same hour. Each run also reconciles charges a
+    // lost webhook left pending.
+    default: '20 * * * *',
+    scope: 'global',
+    source: 'MON-3 ("overage via fee_schedule"), MON-1 — P91b working default (ADR-119)',
+    description:
+      'How often closed API usage months are invoiced and charged, and pending charges reconciled (UTC).',
+  }),
+  define({
+    key: 'public_api.abuse_scan_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    default: '35 * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("abuse controls") — P91b working default (ADR-119)',
+    description:
+      'How often the burst and scrape detectors read today’s and yesterday’s API counters (UTC). Asks nothing while no threshold is set.',
+  }),
+  define({
+    key: 'public_api.abuse_thresholds',
+    schema: ApiAbuseThresholdsSchema,
+    /*
+     * No default (P85b): a number that opens a case *against* a business is a
+     * decision, and none of the documents makes it. Unset — or both `null` — the
+     * scan reads nothing and files nothing.
+     */
+    scope: 'global',
+    source: 'Feature map §39 ("abuse controls") — no documented value (PRD §12 q762)',
+    description:
+      'Per application and UTC day: `burst` is how many rate-limited refusals, `scrape` how many cursor-paged list calls, open a Trust & Safety case about the business. `null` disables that detector.',
+  }),
+  define({
+    key: 'public_api.abuse_report_reason',
+    schema: z.string().min(1).max(100),
+    default: 'api_abuse',
+    scope: 'global',
+    source: 'Mirrors rps.cheat_report_reason and gift.dispute_report_reason — P91b (ADR-119)',
+    description:
+      'The report_reasons key an API abuse finding is filed to Trust & Safety under; `trust.routing_rules` routes on it.',
+  }),
+  define({
+    key: 'public_api.usage_alert_percents',
+    schema: z.array(z.int().min(1).max(1_000)).max(10),
+    // An alert only tells the billing member something; it decides nothing
+    // against anybody, so a working default ships (P85c's "grants may ship").
+    default: [80, 100],
+    scope: 'global',
+    source:
+      'Feature map §39 ("usage dashboards"); TASK-091b ("usage alerts to the billing member") — P91b working default (ADR-119)',
+    description:
+      'Percentages of a tier’s included calls at which the billing member is told, once per application and month. Empty: no alerts.',
   }),
 ] as const;
 

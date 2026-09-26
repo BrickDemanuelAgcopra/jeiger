@@ -236,6 +236,11 @@ describe('CONFIG_KEYS', () => {
       // product decision, and with neither map set no model is asked at all.
       'moderation.blur_thresholds',
       'moderation.thresholds',
+      // P91b. Feature map §39 says "abuse controls" and names no pattern or
+      // number. A count that opens a Trust & Safety case about a business is
+      // `trust.detector_thresholds`' decision again; unset, the scan reads
+      // nothing (PRD §12 q762).
+      'public_api.abuse_thresholds',
       'ranking.weights',
       'recommendation.weights',
       // P85c. The confidence at which a machine decides that what somebody

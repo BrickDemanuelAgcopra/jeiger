@@ -743,6 +743,32 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P91b · `MON-3`. The public API's two notices to a business's billing member.
+   * No deep link: the developer portal's screens are TASK-093's, and a link to a
+   * path that answers nothing is q541's silent dead end.
+   */
+  define({
+    key: 'business.api_payment_failed',
+    category: 'business',
+    description:
+      'A month of public API use could not be charged; the application’s calls are refused until it is paid.',
+    source: 'Feature map §39 ("invoicing"); PRD MON-3; TASK-091b',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'applicationName', 'month', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.api_usage_alert',
+    category: 'business',
+    description: 'An API application has used a set share of its tier’s included calls this month.',
+    source: 'Feature map §39 ("usage dashboards"); PRD MON-3; TASK-091b ("usage alerts")',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'applicationName', 'month', 'percent', 'calls', 'includedCalls'],
+    transactional: false,
+    placeholder: false,
+  }),
 ] as const;
 
 /*

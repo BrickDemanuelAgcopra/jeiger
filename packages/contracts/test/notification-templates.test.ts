@@ -175,6 +175,9 @@ describe('placeholder and transactional flags', () => {
       // P79's review outcome and failed-charge notices fire from `modules/ads`.
       'business.ad_reviewed',
       'business.ad_payment_failed',
+      // P91b's failed-invoice notice and usage alert fire from `modules/monetization/public-api`.
+      'business.api_payment_failed',
+      'business.api_usage_alert',
       // Catalogue order, not prompt order: P43's `events.new_event` is declared
       // before P42's two join templates.
       'events.new_event',

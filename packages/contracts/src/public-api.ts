@@ -353,6 +353,11 @@ export const API_APPLICATION_STATUSES = ['active', 'suspended'] as const;
 export type ApiApplicationStatus = (typeof API_APPLICATION_STATUSES)[number];
 export const ApiApplicationStatusSchema = z.enum(API_APPLICATION_STATUSES);
 
+/** P91b · whether an application's invoices are paid (see `ApiApplicationSchema.billingStatus`). */
+export const API_BILLING_STATUSES = ['current', 'past_due'] as const;
+export type ApiBillingStatus = (typeof API_BILLING_STATUSES)[number];
+export const ApiBillingStatusSchema = z.enum(API_BILLING_STATUSES);
+
 export const API_CREDENTIAL_STATUSES = ['active', 'revoked'] as const;
 export type ApiCredentialStatus = (typeof API_CREDENTIAL_STATUSES)[number];
 export const ApiCredentialStatusSchema = z.enum(API_CREDENTIAL_STATUSES);
@@ -382,6 +387,12 @@ export const ApiApplicationSchema = z
     description: z.string().nullable(),
     status: ApiApplicationStatusSchema,
     suspendedReason: z.string().nullable(),
+    /**
+     * P91b · a second machine beside `status`: an administrator's suspension and
+     * an unpaid invoice fail separately and are lifted separately (the P76 rule).
+     * `past_due` refuses every call with 402 until the unpaid invoices are paid.
+     */
+    billingStatus: ApiBillingStatusSchema,
     apiPlanId: IdSchema,
     /** The version this application is pinned to — one of `api.supported_versions`. */
     apiVersion: z.string(),
@@ -546,6 +557,226 @@ export function apiUsageMonthBounds(month: string): {
   const [year, index] = month.split('-').map(Number) as [number, number];
   const next = new Date(Date.UTC(year, index, 1));
   return { from: `${month}-01`, until: next.toISOString().slice(0, 10) };
+}
+
+/* ------------------------------------------------------ invoicing (P91b) */
+
+/*
+ * `MON-3`'s "per-call overage" and §39's tier price become money once a month
+ * has **closed** (ADR-118 §9): one invoice per application-month, charged
+ * off-session to the business's **billing member** — the person whose saved
+ * card pays, because every card JEIGER holds is a person's (the ads arrangement,
+ * PRD §12 q501). A decline makes the application `past_due` and the gateway
+ * answers 402 until somebody pays by hand; nothing is re-charged automatically
+ * (q516's rule; ADR-119).
+ */
+
+/**
+ * - `pending` — raised, not yet settled (a charge may be in flight);
+ * - `paid` — the charge succeeded;
+ * - `failed` — declined, no card or no billing member; the application is `past_due`;
+ * - `nothing_due` — the month cost nothing (a free tier within its allowance, or
+ *   an unpriced overage). Kept so "was this month billed?" always has a row.
+ */
+export const API_INVOICE_STATUSES = ['pending', 'paid', 'failed', 'nothing_due'] as const;
+export type ApiInvoiceStatus = (typeof API_INVOICE_STATUSES)[number];
+export const ApiInvoiceStatusSchema = z.enum(API_INVOICE_STATUSES);
+
+export interface ApiInvoiceTerms {
+  readonly planPriceMinor: number;
+  readonly overageAmountMinor: number;
+  readonly amountMinor: number;
+  readonly status: Extract<ApiInvoiceStatus, 'pending' | 'nothing_due'>;
+}
+
+/**
+ * What a closed month costs: the tier's monthly price plus the overage the
+ * rollup already priced, in the month's currency. Integer minor units and no
+ * rounding (both halves are already whole). A month that costs nothing is
+ * `nothing_due` rather than a charge Stripe would refuse.
+ *
+ * @throws RangeError on a negative or unsafe amount — a row that says so is a bug upstream.
+ */
+export function apiInvoiceTerms(
+  planPriceMinor: number,
+  overageAmountMinor: number,
+): ApiInvoiceTerms {
+  for (const value of [planPriceMinor, overageAmountMinor]) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new RangeError(
+        `an invoice amount must be a non-negative integer, got ${String(value)}`,
+      );
+    }
+  }
+  const amountMinor = planPriceMinor + overageAmountMinor;
+  if (!Number.isSafeInteger(amountMinor)) throw new RangeError('the invoice total overflows');
+  return {
+    planPriceMinor,
+    overageAmountMinor,
+    amountMinor,
+    status: amountMinor === 0 ? 'nothing_due' : 'pending',
+  };
+}
+
+export const ApiInvoiceSchema = z
+  .object({
+    id: IdSchema,
+    applicationId: IdSchema,
+    businessId: IdSchema,
+    /** `YYYY-MM`, UTC — the closed month it bills. */
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u),
+    apiPlanId: IdSchema,
+    planPriceMinor: MinorUnitsSchema.nonnegative(),
+    overageCalls: z.int().min(0),
+    overageAmountMinor: MinorUnitsSchema.nonnegative(),
+    amountMinor: MinorUnitsSchema.nonnegative(),
+    currency: CurrencyCodeSchema,
+    status: ApiInvoiceStatusSchema,
+    attempts: z.int().min(0),
+    /** A decline code, `no_method` or `no_billing_member` for a `failed` invoice. */
+    lastError: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    paidAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type ApiInvoice = z.infer<typeof ApiInvoiceSchema>;
+
+/** Who pays for a business's API use, and whether anything is unpaid. */
+export const ApiBillingAccountSchema = z
+  .object({
+    businessId: IdSchema,
+    /** The member whose default saved card is charged; `null` until somebody chooses to pay. */
+    billingUserId: IdSchema.nullable(),
+    hasPaymentMethod: z.boolean(),
+    /** Applications refused with 402 until their failed invoices are paid. */
+    pastDueApplicationIds: z.array(IdSchema),
+  })
+  .strict();
+export type ApiBillingAccount = z.infer<typeof ApiBillingAccountSchema>;
+
+/** A pay-by-hand attempt: confirm `clientSecret` with Stripe Elements when no saved card was named. */
+export const ApiInvoicePaymentSchema = z
+  .object({
+    transactionId: IdSchema,
+    status: z.enum(['pending', 'requires_action', 'succeeded', 'cancelled']),
+    clientSecret: z.string().nullable(),
+  })
+  .strict();
+export type ApiInvoicePayment = z.infer<typeof ApiInvoicePaymentSchema>;
+
+/* ------------------------------------------------- abuse detection (P91b) */
+
+/*
+ * The meter counts what was **served**; two more counters record what a
+ * detector needs and nothing else (ADR-119 §5):
+ *
+ * - `rate_limited` — calls the tier's per-minute limit refused. An integration
+ *   that keeps hitting the ceiling all day is hammering, whatever it pays.
+ * - `paged` — list calls that carried a `cursor`: walking a whole catalogue
+ *   page after page is the shape of a scrape.
+ *
+ * Neither threshold has a default (P85b: a number that decides *against*
+ * somebody ships unset), so a fresh deployment asks nothing. A finding opens a
+ * Trust & Safety case about the **business** — it never suspends, throttles or
+ * revokes anything; `TS-2`'s actions are a moderator's.
+ */
+export const API_USAGE_SIGNALS = ['rate_limited', 'paged'] as const;
+export type ApiUsageSignal = (typeof API_USAGE_SIGNALS)[number];
+
+export const API_ABUSE_KINDS = ['burst', 'scrape'] as const;
+export type ApiAbuseKind = (typeof API_ABUSE_KINDS)[number];
+
+/** The one signal each detector reads. */
+export const API_ABUSE_SIGNAL_OF: Readonly<Record<ApiAbuseKind, ApiUsageSignal>> = {
+  burst: 'rate_limited',
+  scrape: 'paged',
+};
+
+/** `public_api.abuse_thresholds`: per UTC day, per application; `null` asks nothing. */
+export const ApiAbuseThresholdsSchema = z
+  .object({
+    burst: z.int().min(1).max(100_000_000).nullable(),
+    scrape: z.int().min(1).max(100_000_000).nullable(),
+  })
+  .strict();
+export type ApiAbuseThresholds = z.infer<typeof ApiAbuseThresholdsSchema>;
+
+export interface ApiAbuseFinding {
+  readonly kind: ApiAbuseKind;
+  readonly signal: ApiUsageSignal;
+  readonly observed: number;
+  /** The threshold in force — recorded beside the count, so a later edit does not rewrite why it filed. */
+  readonly threshold: number;
+}
+
+/** A day's findings for one application: every detector whose threshold is set and reached. */
+export function detectApiAbuse(
+  counts: Readonly<Partial<Record<ApiUsageSignal, number>>>,
+  thresholds: ApiAbuseThresholds,
+): ApiAbuseFinding[] {
+  const findings: ApiAbuseFinding[] = [];
+  for (const kind of API_ABUSE_KINDS) {
+    const threshold = thresholds[kind];
+    if (threshold === null) continue;
+    const signal = API_ABUSE_SIGNAL_OF[kind];
+    const observed = counts[signal] ?? 0;
+    if (Number.isSafeInteger(observed) && observed >= threshold) {
+      findings.push({ kind, signal, observed, threshold });
+    }
+  }
+  return findings;
+}
+
+/** `true` when some detector could file — the scan asks this before reading anything. */
+export function apiAbuseScanConfigured(thresholds: ApiAbuseThresholds): boolean {
+  return API_ABUSE_KINDS.some((kind) => thresholds[kind] !== null);
+}
+
+export const ApiAbuseDetectionSchema = z
+  .object({
+    id: IdSchema,
+    applicationId: IdSchema,
+    businessId: IdSchema,
+    day: CalendarDateSchema,
+    kind: z.enum(API_ABUSE_KINDS),
+    observed: z.int().min(0),
+    threshold: z.int().min(1),
+    /** `null` while the finding is recorded but not (yet) filed with Trust & Safety. */
+    caseId: IdSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type ApiAbuseDetection = z.infer<typeof ApiAbuseDetectionSchema>;
+
+/* ---------------------------------------------------- usage alerts (P91b) */
+
+export interface ApiUsageAlertPlan {
+  /** The one percentage to tell the billing member about now, or `null`. */
+  readonly notify: number | null;
+  /** Every percentage reached and not yet recorded — all are recorded, one is sent. */
+  readonly record: readonly number[];
+}
+
+/**
+ * Which of `public_api.usage_alert_percents` a month's calls have reached that
+ * were not already recorded. Integer arithmetic (`calls × 100 ≥ included × p`),
+ * so 80% of 7 calls is reached at 6, never at 5.6. Two thresholds crossed by one
+ * rollup are **one** message about the higher (q342: two messages about one
+ * instant are one message). A tier with no allowance has nothing to alert on.
+ */
+export function apiUsageAlertsDue(
+  calls: number,
+  includedCalls: number,
+  percents: readonly number[],
+  alreadyRecorded: readonly number[],
+): ApiUsageAlertPlan {
+  if (includedCalls <= 0 || calls <= 0) return { notify: null, record: [] };
+  const recorded = new Set(alreadyRecorded);
+  const record = [...new Set(percents)]
+    .filter((percent) => Number.isSafeInteger(percent) && percent > 0 && !recorded.has(percent))
+    .filter((percent) => calls * 100 >= includedCalls * percent)
+    .toSorted((a, b) => a - b);
+  return { notify: record.at(-1) ?? null, record };
 }
 
 /* --------------------------------------------------------- per-tier OpenAPI */

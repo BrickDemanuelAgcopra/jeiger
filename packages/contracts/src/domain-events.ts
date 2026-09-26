@@ -48,6 +48,7 @@
  * | `rsvp.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P48 |
  * | `rsvp.waitlist_updated`        | PDD §14; PRD `RSVP-2` (feature map §14 "auto-promotion", "claim window"); P86a |
  * | `rsvp.attendance_recorded`     | PDD §14; PRD `RSVP-3` (feature map §14 "manual check-in", "statuses"); P86a |
+ * | `api.payment.updated`          | PDD §14; PRD `MON-3` (feature map §39 "invoicing"); P91b |
  * | `ticket.payment.updated`       | PDD §14; PRD `RSVP-4` (feature map §14 "Stripe checkout"); P86b |
  * | `ticket.order_updated`         | PDD §14; PRD `RSVP-4` (feature map §14 "refunds", "disputes"); P86b |
  * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
@@ -389,6 +390,16 @@ export const DOMAIN_EVENT_NAMES = [
    * how the ads module learns an outcome without reading `transactions`.
    */
   'ad.payment.updated',
+  /*
+   * P91b · `MON-3`. Commerce saw a payment for a public API invoice settle
+   * (ledger type `api_overage`). Subject `transaction`; payload
+   * `{ transactionId, status, reference }` where `reference` is the invoice id
+   * the public API module set in the intent's metadata — `ad.payment.updated`'s
+   * shape, for its reason: an off-session charge is cited on the invoice only
+   * after the intent exists. The billing run's reconciliation, not this, is
+   * the guarantee.
+   */
+  'api.payment.updated',
   /*
    * P80 · `SVC-1`. A Request-a-Quote project changed (`change`: `sent | resent
    * | hired | closed | cancelled | expired | broadcast`). Subject
