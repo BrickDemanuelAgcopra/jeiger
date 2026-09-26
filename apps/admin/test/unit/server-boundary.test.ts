@@ -186,6 +186,12 @@ describe("'use server' modules", () => {
          */
         'actions/advertising.actions.ts',
         'actions/ai.actions.ts',
+        /*
+         * P91d · the public API's tiers and abuse controls: create, save and
+         * move a tier; suspend, reinstate; revoke a key or an OAuth client —
+         * each asking permission.api.manage.
+         */
+        'actions/api-plans.actions.ts',
         'actions/businesses.actions.ts',
         // P90e · email and push campaigns: the audience count (permission.notification.read)
         // and the send (permission.campaign.send).
@@ -216,6 +222,9 @@ describe("'use server' modules", () => {
         // P64 · the Games console's one write, the leaderboard rebuild.
         'actions/games.actions.ts',
         'actions/gifts.actions.ts',
+        // P91d · Integrations: a provider row and its sealed credential, and the
+        // platform's webhook endpoints — permission.api.manage.
+        'actions/integrations.actions.ts',
         'actions/locations.actions.ts',
         'actions/maintenance.actions.ts',
         'actions/notifications.actions.ts',

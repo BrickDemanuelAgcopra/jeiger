@@ -63,6 +63,9 @@ const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
 /** The API mounts everything under `/api/v1` — URI versioning (CLAUDE.md). */
 const API_BASE = `${API_URL}/api/v1`;
 
+/** The API root the specs call directly, for a read the console itself makes. */
+export const API_BASE_URL = API_BASE;
+
 export const STACK_REQUIRED =
   'These specs need the local stack and a running API. Start them with:\n' +
   '  pnpm infra:up\n' +
@@ -1913,6 +1916,216 @@ export async function cleanUpCampaigns(placeLocationId: string): Promise<void> {
     await client.query(`DELETE FROM marketing_campaigns WHERE place_location_id = $1`, [
       placeLocationId,
     ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------- P91d · a public API caller */
+
+/**
+ * A business that may hold public-API credentials, and its owner (P91d ·
+ * TASK-091d).
+ *
+ * `api.access` is asked **service-side of the owner's business plan** at every
+ * credential write and on every call (ADR-118 §3), so four things must be true
+ * and none of them is on a fresh database: the owner's account is in the
+ * `business` audience (PRD §12 q543 — registration never promotes anybody),
+ * the listing is published and owned, the owner holds `business.owner` there
+ * (for `permission.developer.manage`), and some business plan the owner holds
+ * sells `api.access`. The plan is this spec's own, so the shared default plan
+ * is never touched.
+ */
+export async function seedApiCaller(prefix: string): Promise<{
+  readonly owner: StaffAccount;
+  readonly businessId: string;
+}> {
+  const owner = await seedConsumer(prefix);
+  const client = await connect();
+  let businessId: string;
+  try {
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [owner.userId]);
+
+    const business = await client.query<{ id: string }>(
+      `INSERT INTO businesses (name, slug, status, address_json, geom, timezone, owner_user_id,
+                               claimed_at, website, phone_e164)
+       VALUES ($1, $2, 'published',
+               '{"line1":"1 High Street","locality":"London","country":"GB"}'::jsonb,
+               ST_SetSRID(ST_MakePoint(-0.0785, 51.5265), 4326),
+               'Europe/London', $3, now(), 'https://example.com/koya', '+442079460000')
+       RETURNING id`,
+      [`${prefix} Koya Place`, `${prefix}-koya-place`, owner.userId],
+    );
+    businessId = business.rows[0]?.id ?? '';
+    if (businessId.length === 0) throw new Error('Could not seed the API business.');
+
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = 'business.owner'`,
+      [owner.userId, businessId],
+    );
+
+    const plan = await client.query<{ id: string }>(
+      `INSERT INTO plans (slug, audience, name, interval, price_json, status)
+       VALUES ($1, 'business', $1, 'monthly', '{"amount":999,"currency":"GBP"}'::jsonb, 'active')
+       RETURNING id`,
+      [`${prefix}_api_biz`],
+    );
+    const planId = plan.rows[0]?.id ?? '';
+    // A `quota` cell is `{ "limit": n }`; `api.access` is asked with `consume: false`.
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       VALUES ($1, 'api.access', '{"limit": 5}'::jsonb)`,
+      [planId],
+    );
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       VALUES ($1, $2, 'active', 'admin')`,
+      [owner.userId, planId],
+    );
+  } finally {
+    await client.end();
+  }
+
+  await redisDel([`entitlement:v1:${owner.userId}`, `rbac:v1:${owner.userId}`]);
+  return { owner, businessId };
+}
+
+/**
+ * An application on `apiPlanId` and one key for it, made the way a business
+ * makes them — on its developer portal's API, as its owner — so the key is a
+ * real one and its secret is the create's answer, as it is for anybody.
+ */
+export async function mintApiKey(options: {
+  readonly owner: StaffAccount;
+  readonly businessId: string;
+  readonly apiPlanId: string;
+  readonly scopes: readonly string[];
+}): Promise<{ readonly applicationId: string; readonly secret: string }> {
+  const token = await accessTokenFor(options.owner);
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const base = `${API_BASE}/businesses/${options.businessId}/developer`;
+
+  const application = await fetch(`${base}/applications`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      name: 'Menu sync',
+      description: null,
+      apiPlanId: options.apiPlanId,
+      apiVersion: '1',
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (application.status !== 201) {
+    throw new Error(
+      `Could not make an application: ${application.status} ${await application.text()}`,
+    );
+  }
+  const { id: applicationId } = (await application.json()) as { id: string };
+
+  const key = await fetch(`${base}/applications/${applicationId}/keys`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ name: 'server', scopes: options.scopes, allowedCidrs: [] }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (key.status !== 201)
+    throw new Error(`Could not make a key: ${key.status} ${await key.text()}`);
+  const { secret } = (await key.json()) as { secret: string };
+  return { applicationId, secret };
+}
+
+/** One public-API read with a key, answered as the gateway answers it. */
+export async function publicApiRead(
+  path: string,
+  secret: string,
+): Promise<{ readonly status: number; readonly body: Record<string, unknown> }> {
+  const response = await fetch(`${API_BASE}/public${path}`, {
+    headers: { 'x-jeiger-api-key': secret },
+    signal: AbortSignal.timeout(15_000),
+  });
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+/** The id of a tier the console created, by its slug. */
+export async function apiPlanIdOf(slug: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM api_plans WHERE slug = $1`,
+      [slug],
+    );
+    return rows[0]?.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Everything {@link seedApiCaller}, {@link mintApiKey} and the console made, in
+ * the order the foreign keys allow: applications (their keys, usage and
+ * findings cascade), the tiers, the listing, the business plan. `admin_audit`
+ * stays — it is append-only.
+ */
+export async function cleanUpApiCallers(prefix: string, tierSlugPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM api_applications
+        WHERE business_id IN (SELECT id FROM businesses WHERE slug LIKE $1)
+           OR api_plan_id IN (SELECT id FROM api_plans WHERE slug LIKE $2)`,
+      [`${prefix}%`, `${tierSlugPrefix}%`],
+    );
+    await client.query(`DELETE FROM api_plans WHERE slug LIKE $1`, [`${tierSlugPrefix}%`]);
+    await client.query(`DELETE FROM businesses WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+  await cleanUpPlans(prefix);
+}
+
+/** A provider row as it stands, so a spec that edits one can put it back. */
+export async function integrationProviderRow(
+  key: string,
+): Promise<{ enabled: boolean; priority: number | null; rate: number | null } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      enabled: boolean;
+      priority: number | null;
+      rate_limit_per_minute: number | null;
+    }>(
+      `SELECT enabled, priority, rate_limit_per_minute FROM integration_providers
+        WHERE provider_key = $1`,
+      [key],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : { enabled: row.enabled, priority: row.priority, rate: row.rate_limit_per_minute };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put a provider row back as {@link integrationProviderRow} found it — or remove the one a spec made. */
+export async function restoreIntegrationProvider(
+  key: string,
+  before: { enabled: boolean; priority: number | null; rate: number | null } | undefined,
+): Promise<void> {
+  const client = await connect();
+  try {
+    if (before === undefined) {
+      await client.query(`DELETE FROM integration_providers WHERE provider_key = $1`, [key]);
+    } else {
+      await client.query(
+        `UPDATE integration_providers
+            SET enabled = $2, priority = $3, rate_limit_per_minute = $4
+          WHERE provider_key = $1`,
+        [key, before.enabled, before.priority, before.rate],
+      );
+    }
   } finally {
     await client.end();
   }

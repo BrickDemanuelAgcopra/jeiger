@@ -117,7 +117,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the nineteen sections TASK-032 through TASK-090 add, and P31’s three, and nothing else', () => {
+  it('builds the twenty sections TASK-032 through TASK-091d add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -150,6 +150,8 @@ describe('the §40 catalogue', () => {
         // P89c · §40's Analytics section, over P89a's read models.
         'Analytics',
         'Locations',
+        // P91d · §40's Integrations section, over P91a–c's routes.
+        'Integrations',
         'System',
       ],
     );
@@ -232,6 +234,12 @@ describe('the §40 catalogue', () => {
        * `…manage`, which is asserted below.
        */
       '/advertising/boosts-spotlights': 'TASK-087',
+      /*
+       * P91d · the public API's plan builder, invoices and findings, ahead of
+       * the rest of Monetization (TASK-092): `api_plans` ships empty and
+       * nothing else writes a tier. Asks `permission.api.read`.
+       */
+      '/monetization/api-plans-metering': 'TASK-091d',
     });
   });
 
