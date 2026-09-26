@@ -202,7 +202,8 @@ interface SectionSource {
  * Notifications; TASK-055 the Groups/Events/RSVP consoles (minus the six
  * children whose *features* came later: five are TASK-086's and Templates is
  * TASK-087's); TASK-064 Games;
- * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
+ * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091d Integrations (P91
+ * was split, and 091a built the API behind it);
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
  *
@@ -542,7 +543,9 @@ const SECTIONS: readonly SectionSource[] = [
       'Commissions & Rev-Share',
       'Certified Partner Program',
       'Data Licensing',
-      'API Plans & Metering',
+      // P91a built the API (`/admin/api/plans`, applications, usage, ADR-118);
+      // the console is TASK-091d's, and its reads ask `permission.api.read`.
+      { label: 'API Plans & Metering', task: 'TASK-091d', permission: 'permission.api.read' },
       'Partnerships/Affiliates',
       'Dynamic Pricing',
       'Virtual Goods',
@@ -657,8 +660,12 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'Integrations',
-    task: 'TASK-091',
-    permission: 'permission.api.manage',
+    // P91 was split: 091a built the public API behind APIs/Keys/OAuth
+    // (`/admin/api/*`), 091c builds the provider registry and webhooks, and
+    // 091d these consoles. The node asks the **read** permission its routes ask
+    // (the P55 rule), so the Read-only Auditor sees it.
+    task: 'TASK-091d',
+    permission: 'permission.api.read',
     children: [
       'APIs/Keys/OAuth',
       'Webhooks',
