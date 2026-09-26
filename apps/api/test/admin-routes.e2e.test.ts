@@ -140,6 +140,8 @@ describe('the admin surface', () => {
         'AdminRestrictionsController',
         'AdminModerationQueuesController',
         'AdminSupportController',
+        // TASK-092g · the support queue `support.priority` routes.
+        'AdminSupportRequestsController',
         // P85b · `TS-3`. What the detectors found, the false-positive record
         // and the Deception Detector's model versions. It cannot act: deciding
         // a case stays `AdminCasesController`'s, behind that desk's permission.

@@ -493,5 +493,7 @@
     "service_appointment.updated",
     "gift.redeemed",
     "gift.updated"
-  ]
+  ],
+  "SUPPORT_REQUEST_STATUSES": ["open", "in_progress", "closed"],
+  "SUPPORT_TIERS": ["priority", "standard"]
 }

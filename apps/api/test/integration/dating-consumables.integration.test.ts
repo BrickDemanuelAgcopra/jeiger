@@ -29,6 +29,7 @@ import { DatingLikedYouBlurredPageSchema, DatingLikedYouFullPageSchema } from '@
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
+import { SpotlightMultiplier1789008930000 } from '../../src/migrations/1789008930000-SpotlightMultiplier.js';
 import type {
   WalletReceipt,
   WalletSpendRequest,
@@ -78,6 +79,7 @@ class RecordingWallet {
       from: 'purchase',
       available: 9,
       lotId: 'lot',
+      boost: null,
       idempotencyKey: request.idempotencyKey,
     };
   }
@@ -107,6 +109,8 @@ beforeAll(async () => {
   const runner = dataSource.createQueryRunner();
   await new CreateDatingSwipes1789004000000().up(runner);
   await new CreateDatingConsumables1789004400000().up(runner);
+  // TASK-092g · a window records the multiplier it was bought at.
+  await new SpotlightMultiplier1789008930000().up(runner);
   await runner.release();
   swipes = new SwipeStore(dataSource);
   store = new DatingConsumablesStore(dataSource);

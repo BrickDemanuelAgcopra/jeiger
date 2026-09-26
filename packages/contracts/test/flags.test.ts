@@ -30,13 +30,14 @@ describe('vocabulary', () => {
     expect(FLAG_USER_TYPES).toBe(FEATURE_AUDIENCES);
   });
 
-  it('names all nine feature map §37 targeting dimensions plus the beta cohort', () => {
+  it('names all nine feature map §37 targeting dimensions plus the beta cohort and early access', () => {
     expect([...FLAG_TARGETING_DIMENSIONS].toSorted()).toEqual([
       'businessCategories',
       'cities',
       'cohort',
       'countries',
       'devices',
+      'earlyAccess',
       'groups',
       'networks',
       'plans',

@@ -24,6 +24,7 @@ const SKU: ConsumableSku = {
   kind: 'superswipe',
   quantity: 5,
   expiryDays: 30,
+  boost: null,
   active: true,
   storeProducts: {},
   prices: [

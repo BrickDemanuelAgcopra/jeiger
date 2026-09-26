@@ -485,6 +485,16 @@ const internalPermissions = [
     source: 'Feature map §38 ("Customer support console: user search (ID/phone/email)")',
   }),
   permission({
+    key: 'permission.support.manage',
+    label: 'Work support requests',
+    description:
+      'Take, return and close requests in the support queue. Reading the queue is the support console’s floor, `permission.user.read`.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §39 ("support-tier routing (priority queue SLA)"), §38; TASK-092g',
+  }),
+  permission({
     key: 'permission.user.suspend',
     label: 'Suspend and lift a suspension',
     description: 'Put an account out of use temporarily, with a reason, and reverse it.',
@@ -1484,6 +1494,8 @@ const internalRoles = [
       'permission.user.impersonate',
       'permission.user.data_request',
       'permission.refund.issue',
+      // TASK-092g · the queue `support.priority` routes — the support desk's own work.
+      'permission.support.manage',
       // §38's support console lists "moderation history" and "appeals" as
       // panels. Reading, never deciding: a support agent who could work a case
       // would be an enforcement role by another name.

@@ -1,8 +1,8 @@
 /**
  * Spotlight and Discover (P68 · `DATE-5`, `DATE-3`; ADR-076 §8, §9).
  *
- * Spotlight: refused before any credit is spent while its two numbers have no
- * row; a window used during a running one queues behind it. Discover: one set
+ * Spotlight: refused, its credit handed back, while neither the credit's pack
+ * nor the region has terms (TASK-092g: a pack's own terms win); a window used during a running one queues behind it. Discover: one set
  * per person per Discover day — drawn once, stored, the same all day, a new
  * one from the refresh time — with acted-on people kept and marked.
  */
@@ -40,6 +40,8 @@ const actor = {
 class FakeWallet {
   readonly spent: WalletSpendRequest[] = [];
   readonly released: WalletReceipt[] = [];
+  /** TASK-092g · the terms of the pack the next credit comes from. */
+  boost: WalletReceipt['boost'] = null;
   async spend(request: WalletSpendRequest): Promise<WalletReceipt> {
     this.spent.push(request);
     return {
@@ -48,6 +50,7 @@ class FakeWallet {
       from: 'purchase',
       available: 0,
       lotId: 'lot',
+      boost: this.boost,
       idempotencyKey: request.idempotencyKey,
     };
   }
@@ -71,9 +74,17 @@ class FakeConsumables {
       ? null
       : new Date(Math.max(...mine.map((window) => window.endsAt.getTime())));
   }
-  async insertSpotlight(_manager: unknown, userId: string, window: SpotlightWindow): Promise<void> {
+  readonly multipliers: (number | null)[] = [];
+  async insertSpotlight(
+    _manager: unknown,
+    userId: string,
+    window: SpotlightWindow,
+    _at?: Date,
+    multiplier: number | null = null,
+  ): Promise<void> {
     if (this.failSpotlightWrite) throw new Error('postgres is down');
     this.windows.push({ userId, ...window });
+    this.multipliers.push(multiplier);
   }
   async currentSpotlight(userId: string, now: Date): Promise<SpotlightWindow | null> {
     return (
@@ -123,15 +134,41 @@ describe('Spotlight', () => {
     );
   });
 
-  it('is refused 503 unconfigured, spending nothing, until both numbers have a row', async () => {
+  it('is refused 503 unconfigured, the credit handed back, until both numbers have a row', async () => {
     await expect(service.use(actor, now)).rejects.toMatchObject({
       reason: 'unavailable',
       details: { reason: 'unconfigured' },
     });
     config.set('dating.spotlight_minutes', 'global', 30);
     await expect(service.use(actor, now)).rejects.toMatchObject({ reason: 'unavailable' });
-    expect(wallet.spent).toEqual([]);
+    expect(wallet.released.map((receipt) => receipt.idempotencyKey)).toEqual(
+      wallet.spent.map((request) => request.idempotencyKey),
+    );
     expect((await service.status(actor, now)).configured).toBe(false);
+  });
+
+  it('runs a credit from a boost pack on the pack’s own terms, with or without the region’s (TASK-092g)', async () => {
+    wallet.boost = { minutes: 180, multiplier: 1.5 };
+    const packed = await service.use(actor, now);
+    expect(packed.multiplier).toBe(1.5);
+    expect(new Date(packed.endsAt).getTime() - new Date(packed.startsAt).getTime()).toBe(
+      180 * 60_000,
+    );
+    expect(wallet.released).toEqual([]);
+
+    config.set('dating.spotlight_minutes', 'global', 30);
+    config.set('dating.spotlight_multiplier', 'global', 2);
+    const second = await service.use(actor, now);
+    // The pack wins over the region, and queues behind the running window.
+    expect(second.multiplier).toBe(1.5);
+    expect(second.startsAt).toBe(packed.endsAt);
+
+    wallet.boost = null;
+    const regional = await service.use(actor, now);
+    expect(regional.multiplier).toBe(2);
+    // The window records a pack's multiplier so ranking applies it; a regional
+    // window stores none and ranks at the viewer's region's.
+    expect(consumables.multipliers).toEqual([1.5, 1.5, null]);
   });
 
   it('opens a window now, and queues a second behind the running one', async () => {

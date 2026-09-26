@@ -29,6 +29,7 @@ import type { RedisMultiKeyValue } from '../../src/infra/redis/redis.types.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrations/1789000100000-CreateFeatureFlagsAndExperiments.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
+import { EarlyAccessRegistry } from '../../src/modules/flags/early-access.registry.js';
 import { FeatureFlag } from '../../src/modules/flags/entities/feature-flag.entity.js';
 import { flagCacheKey } from '../../src/modules/flags/flag-cache.js';
 import { FlagsService } from '../../src/modules/flags/flags.service.js';
@@ -250,6 +251,7 @@ describe('feature_flags and experiments', () => {
         cache,
         new AuditService(dataSource),
         publisher as unknown as EventBusPublisher,
+        new EarlyAccessRegistry(),
       );
     });
 

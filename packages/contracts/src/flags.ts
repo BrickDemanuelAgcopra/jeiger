@@ -107,6 +107,12 @@ export const FlagTargetingSchema = z
      * that names users directly instead of describing them.
      */
     cohort: targetList(IdSchema).optional(),
+    /**
+     * TASK-092g · feature map §39 "early-access flags": matches a caller whose
+     * plan grants the `early_access` feature key. `true` or absent — "only
+     * people *without* early access" is a segment nobody sells.
+     */
+    earlyAccess: z.literal(true).optional(),
   })
   .readonly();
 export type FlagTargeting = z.infer<typeof FlagTargetingSchema>;
@@ -123,6 +129,7 @@ export const FLAG_TARGETING_DIMENSIONS = [
   'devices',
   'platforms',
   'cohort',
+  'earlyAccess',
 ] as const satisfies readonly (keyof FlagTargeting)[];
 
 /**
@@ -183,6 +190,12 @@ export interface FlagContext {
   readonly networkIds?: readonly string[] | undefined;
   readonly device?: string | undefined;
   readonly platform?: FlagPlatform | undefined;
+  /**
+   * TASK-092g · whether the caller's plan grants `early_access`. Callers leave
+   * it out; `FlagsService` answers it — only for a flag whose targeting asks,
+   * and only for a signed-in caller — through `EarlyAccessRegistry`.
+   */
+  readonly earlyAccess?: boolean | undefined;
 }
 
 /**

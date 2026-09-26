@@ -60,6 +60,7 @@ import {
   IsoDateTimeSchema,
   MinorUnitsSchema,
 } from './primitives.js';
+import { AdUpgradePromptIdSchema } from './ad-tracking.js';
 import { FeeStreamSchema } from './fees.js';
 import { FreeGrantSchema } from './organizer-pricing.js';
 import { SubscriptionStatusSchema, type SubscriptionStatus } from './plans.js';
@@ -666,6 +667,13 @@ export const CreateSubscriptionInputSchema = z
     paymentMethodId: IdSchema.nullish(),
     couponCode: z.string().trim().min(1).max(64).nullish(),
     surface: CommerceSurfaceSchema.default('checkout'),
+    /**
+     * TASK-092g · the "remove ads" prompt that brought the buyer here, when one
+     * did. Attributed only when it is theirs, unexpired and the plan grants
+     * `ads.free`; anything else is ignored, never refused — a stale prompt
+     * must not cost somebody their upgrade.
+     */
+    adPromptId: AdUpgradePromptIdSchema.nullish(),
   })
   .strict();
 export type CreateSubscriptionInput = z.infer<typeof CreateSubscriptionInputSchema>;

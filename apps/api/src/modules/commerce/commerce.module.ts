@@ -121,6 +121,7 @@ import { OrganizerSeatsService } from './subscriptions/organizer-seats.service.j
 import { DunningService } from './subscriptions/dunning.service.js';
 import { MeSubscriptionsController } from './subscriptions/me-subscriptions.controller.js';
 import { LifetimePurchaseService } from './subscriptions/lifetime-purchase.service.js';
+import { SubscriptionAttributionService } from './subscriptions/subscription-attribution.service.js';
 import { SubscriptionService } from './subscriptions/subscription.service.js';
 import { SubscriptionStore } from './subscriptions/subscription.store.js';
 import { AccountWebhookHandler } from './webhooks/handlers/account.handler.js';
@@ -293,6 +294,9 @@ export class CommerceModule {
         SubscriptionService,
         // TASK-092b · `MON-3`: a lifetime plan, sold once and held for good.
         LifetimePurchaseService,
+        // TASK-092g · the checkout's surface and "remove ads" prompt, and the
+        // ad-free conversion report.
+        SubscriptionAttributionService,
         DunningService,
         ConnectService,
         // P86b: whether an organizer can be paid, for `modules/rsvp`'s tickets.

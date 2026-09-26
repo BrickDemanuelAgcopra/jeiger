@@ -576,6 +576,7 @@ function adsFor(productIds: string[], fail = false) {
       if (fail) throw new Error('the ads module is down');
       return {
         adFree: false,
+        upgradePrompt: null,
         units: productIds.map((id, index) => ({
           impressionId: `imp${String(index).padStart(19, '0')}`,
           placement: 'home_masonry',

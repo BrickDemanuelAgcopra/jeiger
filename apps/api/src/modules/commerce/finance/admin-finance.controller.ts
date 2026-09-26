@@ -53,6 +53,7 @@ import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { ConnectStore, toPayoutAccount } from '../connect/connect.store.js';
 import {
+  AdFreeConversionReportResponse,
   AdminRefundDto,
   AttributionCoverageResponse,
   FailureSummaryResponse,
@@ -76,6 +77,7 @@ import { InvoiceStore, toInvoice } from '../invoices/invoice.store.js';
 import { minorUnits } from '../entities/transaction.entity.js';
 import { RefundRejectedError, RefundService } from '../refunds/refund.service.js';
 import { LifetimePurchaseService } from '../subscriptions/lifetime-purchase.service.js';
+import { SubscriptionAttributionService } from '../subscriptions/subscription-attribution.service.js';
 import { FinanceReadModelService } from './finance-read-model.service.js';
 
 /** How long an invoice download link lives. Long enough to click, short enough to expire. */
@@ -93,6 +95,7 @@ export class AdminFinanceController {
     private readonly refunds: RefundService,
     private readonly storage: StorageService,
     private readonly lifetime: LifetimePurchaseService,
+    private readonly checkouts: SubscriptionAttributionService,
   ) {}
 
   @Get('revenue')
@@ -121,6 +124,20 @@ export class AdminFinanceController {
   @ApiOkResponse({ type: AttributionCoverageResponse })
   async attribution(@Query() query: FinanceWindowQueryDto): Promise<AttributionCoverageResponse> {
     return this.finance.attribution({ from: new Date(query.from), to: new Date(query.to) });
+  }
+
+  @Get('ad-free-conversions')
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'Ad-free upgrades credited to the "remove ads" prompt that sold them, per placement.',
+    description:
+      'TASK-092g · feature map §39 "conversion analytics (ad impression → upgrade)". Conversions are succeeded subscription charges carrying a prompt (a web subscription’s first charge, a lifetime sale) created in the window; impressions are the placement’s served impressions on the UTC days the window touches (campaign-local days, q709). `rate` is `null` where nothing was served.',
+  })
+  @ApiOkResponse({ type: AdFreeConversionReportResponse })
+  async adFreeConversions(
+    @Query() query: FinanceWindowQueryDto,
+  ): Promise<AdFreeConversionReportResponse> {
+    return this.checkouts.conversions({ from: new Date(query.from), to: new Date(query.to) });
   }
 
   @Get('mrr')

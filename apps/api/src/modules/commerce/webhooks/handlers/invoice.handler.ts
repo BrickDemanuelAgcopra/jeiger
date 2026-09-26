@@ -29,7 +29,7 @@
  * of code.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   subscriptionStreamOf,
   type CommerceSurface,
@@ -52,6 +52,10 @@ import {
 import { InvoiceStore } from '../../invoices/invoice.store.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { DunningService } from '../../subscriptions/dunning.service.js';
+import {
+  adPromptMetadata,
+  SubscriptionAttributionService,
+} from '../../subscriptions/subscription-attribution.service.js';
 import { SubscriptionService } from '../../subscriptions/subscription.service.js';
 import { SubscriptionStore } from '../../subscriptions/subscription.store.js';
 import {
@@ -81,6 +85,8 @@ export class InvoiceWebhookHandler {
     private readonly queues: QueueService,
     @Inject(PLAN_IN_FORCE) private readonly plans: PlanInForcePort,
     private readonly billing: BillingStore,
+    // TASK-092g · optional for the suites that build the handler by hand.
+    @Optional() private readonly checkouts?: SubscriptionAttributionService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -155,11 +161,10 @@ export class InvoiceWebhookHandler {
         taxAmount: invoiceTax(invoice),
         currency: currencyOf(invoice) as CurrencyCode,
         ...(await this.attributionOf(row)),
-        surface: WEBHOOK_SURFACE,
+        ...(await this.checkoutOf(row, invoice)),
         provider: 'stripe',
         providerRef: paymentIntentId ?? stripeInvoiceId,
         status: 'succeeded',
-        metadata: { stripe_invoice_id: stripeInvoiceId },
       });
     }
 
@@ -200,6 +205,30 @@ export class InvoiceWebhookHandler {
     };
   }
 
+  /**
+   * TASK-092g · the surface and metadata of a charge. The **first** invoice
+   * (`billing_reason: subscription_create`) was caused by a checkout, so it
+   * carries what that checkout recorded — its surface and, when one sold it,
+   * the "remove ads" prompt. Every later invoice is a renewal nobody was on a
+   * screen for, and stays `system`.
+   */
+  private async checkoutOf(
+    row: BillingSubscriptionRow,
+    invoice: Record<string, unknown>,
+  ): Promise<{ surface: CommerceSurface; metadata: Record<string, string> }> {
+    const stripeInvoiceId = str(invoice, 'id') ?? '';
+    const base = { surface: WEBHOOK_SURFACE, metadata: { stripe_invoice_id: stripeInvoiceId } };
+    if (this.checkouts === undefined || str(invoice, 'billing_reason') !== 'subscription_create') {
+      return base;
+    }
+    const checkout = await this.checkouts.checkoutOf(row.id);
+    if (checkout === null) return base;
+    return {
+      surface: checkout.surface,
+      metadata: { ...base.metadata, ...adPromptMetadata(checkout.prompt) },
+    };
+  }
+
   private async onFailed(
     row: BillingSubscriptionRow,
     invoice: Record<string, unknown>,
@@ -225,11 +254,10 @@ export class InvoiceWebhookHandler {
         // P92a · a failed attempt is attributed like the charge it tried to be,
         // so the finance console's failures split by stream, region and plan too.
         ...(await this.attributionOf(row)),
-        surface: WEBHOOK_SURFACE,
+        ...(await this.checkoutOf(row, invoice)),
         provider: 'stripe',
         providerRef: paymentIntentId,
         status: 'failed',
-        metadata: { stripe_invoice_id: stripeInvoiceId },
       });
     }
 

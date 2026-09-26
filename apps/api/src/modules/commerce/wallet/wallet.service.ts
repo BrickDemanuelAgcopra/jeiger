@@ -44,6 +44,7 @@ import {
   type WalletReceipt,
   type WalletSpendRequest,
 } from './wallet.port.js';
+import { boostOf } from './consumable-catalog.service.js';
 import { WalletStore, type StoredLot } from './wallet.store.js';
 
 /** The ledger rows a wallet view carries. */
@@ -86,6 +87,7 @@ export class WalletService implements WalletPort {
         from: 'unlimited',
         available: null,
         lotId: null,
+        boost: null,
         idempotencyKey: request.idempotencyKey,
       };
     }
@@ -107,6 +109,7 @@ export class WalletService implements WalletPort {
             from: source,
             available: availableCredits(lots, now),
             lotId: replay.lotId,
+            boost: boostOf(await this.store.boostOfLot(manager, replay.lotId)),
             idempotencyKey: request.idempotencyKey,
           };
         }
@@ -144,6 +147,7 @@ export class WalletService implements WalletPort {
           from: lot.source,
           available: availableCredits(lots, now) - 1,
           lotId: lot.id,
+          boost: boostOf(await this.store.boostOfLot(manager, lot.id)),
           idempotencyKey: request.idempotencyKey,
         };
       },

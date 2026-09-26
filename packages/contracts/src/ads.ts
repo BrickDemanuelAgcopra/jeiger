@@ -40,7 +40,7 @@
  */
 
 import { z } from 'zod';
-import { AdImpressionIdSchema } from './ad-tracking.js';
+import { AdImpressionIdSchema, AdUpgradePromptSchema } from './ad-tracking.js';
 import { DENY_REASONS } from './entitlement.js';
 import { FlagPlatformSchema, type FlagPlatform } from './flags.js';
 import { MasonryImageSchema } from './feed.js';
@@ -891,6 +891,12 @@ export const AdServeResponseSchema = z
     units: z.array(AdUnitSchema),
     /** The viewer holds `ads.free`; no unit was served (`ADS-2`). */
     adFree: z.boolean(),
+    /**
+     * TASK-092g · a "remove ads" prompt to draw beside the units, or `null`:
+     * minted only for a signed-in viewer who was served something while the
+     * `ads_free_upsell` flag is on.
+     */
+    upgradePrompt: AdUpgradePromptSchema.nullable(),
   })
   .strict();
 export type AdServeResponse = z.infer<typeof AdServeResponseSchema>;

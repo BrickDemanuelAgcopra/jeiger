@@ -58,6 +58,8 @@ import { AdCountersService } from './serving/ad-counters.service.js';
 import { AdServer } from './serving/ad-server.service.js';
 import { ClickService } from './serving/click.service.js';
 import { SPONSORED_UNITS } from './serving/sponsored-units.port.js';
+import { AD_UPGRADE_PROMPTS } from './serving/upgrade-prompts.port.js';
+import { AdUpgradePromptService } from './serving/upgrade-prompts.service.js';
 import { SPONSORED_SUBJECTS } from './serving/sponsored-subjects.port.js';
 import { SponsoredSubjects } from './serving/sponsored-subjects.service.js';
 import { MeAdsController } from './me-ads.controller.js';
@@ -98,6 +100,10 @@ export class AdsModule {
         AdCandidateCache,
         AdServer,
         { provide: SPONSORED_UNITS, useExisting: AdServer },
+        // TASK-092g · the "remove ads" prompt, minted by the serve and claimed by
+        // `modules/commerce`'s checkout through the port.
+        AdUpgradePromptService,
+        { provide: AD_UPGRADE_PROMPTS, useExisting: AdUpgradePromptService },
         SponsoredSubjects,
         { provide: SPONSORED_SUBJECTS, useExisting: SponsoredSubjects },
         ClickService,
@@ -107,7 +113,7 @@ export class AdsModule {
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),
       ],
-      exports: [SPONSORED_UNITS, SPONSORED_SUBJECTS],
+      exports: [SPONSORED_UNITS, SPONSORED_SUBJECTS, AD_UPGRADE_PROMPTS],
     };
   }
 }

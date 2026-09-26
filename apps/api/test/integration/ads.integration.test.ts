@@ -507,7 +507,11 @@ describe('serving through the real auction and Redis budget', () => {
     await advertisers.setBillingMember(BAKERY, OWNER);
     await liveCampaign();
     entitlements.granted.add('ads.free');
-    expect(await server.unitsFor(serveRequest())).toEqual({ units: [], adFree: true });
+    expect(await server.unitsFor(serveRequest())).toEqual({
+      units: [],
+      adFree: true,
+      upgradePrompt: null,
+    });
   });
 
   it('stops serving a paused campaign at the next cache build', async () => {

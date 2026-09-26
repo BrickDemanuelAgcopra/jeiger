@@ -39,7 +39,9 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { boostAllowedFor } from '@jeiger/contracts';
 
+import { ValidationFailedException } from '../../../common/exceptions/validation-failed.exception.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -82,6 +84,27 @@ export class AdminConsumablesController {
     @CurrentUser() principal: Principal,
     @Body() body: CreateConsumableSkuDto,
   ): Promise<ConsumableSkuResponse> {
+    // TASK-092g · the two rules a decorator cannot state: only a Spotlight is a
+    // boost, and a multiplier of 1 boosts nothing.
+    const boost = body.boost ?? null;
+    if (boost !== null && !boostAllowedFor(body.kind)) {
+      throw new ValidationFailedException([
+        {
+          path: 'boost',
+          code: 'boost_kind',
+          message: 'Only a Spotlight pack carries boost terms.',
+        },
+      ]);
+    }
+    if (boost !== null && boost.multiplier <= 1) {
+      throw new ValidationFailedException([
+        {
+          path: 'boost.multiplier',
+          code: 'boost_multiplier',
+          message: 'A boost multiplies by more than 1.',
+        },
+      ]);
+    }
     try {
       return await this.catalog.create(
         {
@@ -90,6 +113,7 @@ export class AdminConsumablesController {
           quantity: body.quantity,
           expiryDays: body.expiryDays,
           storeProducts: { ...body.storeProducts },
+          boost: boost === null ? null : { minutes: boost.minutes, multiplier: boost.multiplier },
         },
         principal.id,
       );

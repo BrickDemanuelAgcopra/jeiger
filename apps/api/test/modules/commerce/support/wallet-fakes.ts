@@ -31,6 +31,7 @@ interface MutableLot {
   expiresAt: Date | null;
   grantKey: string | null;
   transactionId: string | null;
+  skuId: string | null;
   createdAt: Date;
 }
 
@@ -102,6 +103,7 @@ export class FakeWalletStore {
       expiresAt: lot.expiresAt,
       grantKey: lot.grantKey ?? null,
       transactionId: lot.transactionId ?? null,
+      skuId: lot.skuId ?? null,
       createdAt: lot.at,
     });
     return id;
@@ -162,6 +164,14 @@ export class FakeWalletStore {
 
   async lotSource(_manager: unknown, lotId: string): Promise<WalletLotSource | null> {
     return this.lots.find((lot) => lot.id === lotId)?.source ?? null;
+  }
+
+  /** TASK-092g · a pack's boost terms, by the lot's SKU id. */
+  readonly skuBoosts = new Map<string, unknown>();
+
+  async boostOfLot(_manager: unknown, lotId: string): Promise<unknown> {
+    const skuId = this.lots.find((lot) => lot.id === lotId)?.skuId;
+    return skuId == null ? null : (this.skuBoosts.get(skuId) ?? null);
   }
 
   async balanceOf(userId: string, kind: ConsumableKind): Promise<number> {

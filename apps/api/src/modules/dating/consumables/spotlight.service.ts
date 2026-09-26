@@ -10,6 +10,12 @@
  * refused 503 `unconfigured` until an administrator writes them (PRD §12 q390)
  * — checked **before** the credit is spent.
  *
+ * TASK-092g · feature map §39 "Boost SKUs, duration/multiplier": a credit
+ * bought from a Spotlight pack with its own terms runs on those
+ * (`WalletReceipt.boost`) — the region's rows are then not needed, so the
+ * `unconfigured` refusal is decided **after** the spend, and the credit handed
+ * back, only when neither the credit nor the region has terms.
+ *
  * A window used while one is running starts when that one ends
  * (`spotlightWindow`), written under the swipe actor lock so two credits
  * spent at once queue rather than overlap. The boost reaches viewers as their
@@ -66,17 +72,26 @@ export class SpotlightService {
     const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
     if (viewer === null || !viewer.datingEnabled) throw modeOff();
 
-    const rules = await this.rulesFor(actor);
-    if (rules === null) throw spotlightUnconfigured();
-
+    const regional = await this.rulesFor(actor);
     const receipt = await this.spend(actor);
+    const rules = receipt.boost ?? regional;
+    if (rules === null) {
+      await this.wallet.release(receipt, now);
+      throw spotlightUnconfigured();
+    }
     let window: { startsAt: Date; endsAt: Date };
     try {
       window = await this.swipeStore.transaction(async (manager) => {
         await this.swipeStore.lockActor(manager, actor.userId);
         const latest = await this.store.latestSpotlightEnd(manager, actor.userId);
         const next = spotlightWindow(latest, now, rules.minutes);
-        await this.store.insertSpotlight(manager, actor.userId, next, now);
+        await this.store.insertSpotlight(
+          manager,
+          actor.userId,
+          next,
+          now,
+          receipt.boost?.multiplier ?? null,
+        );
         return next;
       });
     } catch (error) {

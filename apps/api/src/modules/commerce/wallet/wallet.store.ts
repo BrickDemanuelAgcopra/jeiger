@@ -273,6 +273,23 @@ export class WalletStore {
     return rows[0]?.source ?? null;
   }
 
+  /**
+   * TASK-092g · the boost terms of the SKU a lot was bought from, raw — `null`
+   * for a grant, an adjustment or a pack sold on the region's terms. Read
+   * through `sku_id` rather than copied onto the lot: the trigger freezes a
+   * SKU's terms, so the join answers what was sold.
+   */
+  async boostOfLot(manager: EntityManager, lotId: string): Promise<unknown> {
+    const rows = await manager.query<{ boost_json: unknown }[]>(
+      `SELECT s.boost_json
+         FROM wallet_lots l
+         JOIN consumable_skus s ON s.id = l.sku_id
+        WHERE l.id = $1`,
+      [lotId],
+    );
+    return rows[0]?.boost_json ?? null;
+  }
+
   async balances(userId: string, manager?: EntityManager): Promise<Map<ConsumableKind, number>> {
     const rows = await (manager ?? this.dataSource).query<
       { kind: ConsumableKind; balance: number }[]

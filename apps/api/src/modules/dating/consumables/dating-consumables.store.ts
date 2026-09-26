@@ -164,10 +164,13 @@ export class DatingConsumablesStore {
     userId: string,
     window: SpotlightWindow,
     at: Date,
+    /** TASK-092g · a boost pack's own multiplier; `null` is the viewer's region's. */
+    multiplier: number | null = null,
   ): Promise<void> {
     await manager.query(
-      `INSERT INTO dating_spotlights (user_id, starts_at, ends_at, created_at) VALUES ($1, $2, $3, $4)`,
-      [userId, window.startsAt, window.endsAt, at],
+      `INSERT INTO dating_spotlights (user_id, starts_at, ends_at, created_at, multiplier)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [userId, window.startsAt, window.endsAt, at, multiplier],
     );
   }
 
@@ -192,6 +195,25 @@ export class DatingConsumablesStore {
       [[...userIds], now],
     );
     return new Set(rows.map((row) => row.user_id));
+  }
+
+  /**
+   * TASK-092g · the live windows among `userIds` that were bought from a boost
+   * pack with its own multiplier — the rest rank at the viewer's region's.
+   */
+  async spotlightMultipliersAmong(
+    userIds: readonly string[],
+    now: Date,
+  ): Promise<Map<string, number>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.dataSource.query<{ user_id: string; multiplier: string }[]>(
+      `SELECT user_id, max(multiplier)::text AS multiplier FROM dating_spotlights
+        WHERE user_id = ANY($1::uuid[]) AND starts_at <= $2 AND ends_at > $2
+          AND multiplier IS NOT NULL
+        GROUP BY user_id`,
+      [[...userIds], now],
+    );
+    return new Map(rows.map((row) => [row.user_id, Number(row.multiplier)]));
   }
 
   /* --------------------------------------------------------------- discover */

@@ -22,7 +22,7 @@
  *    that expires soonest (`spendOrder`), or refuse `insufficient`.
  */
 
-import type { ConsumableKind, DenyReason, WalletView } from '@jeiger/contracts';
+import type { ConsumableBoost, ConsumableKind, DenyReason, WalletView } from '@jeiger/contracts';
 
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
 
@@ -51,6 +51,12 @@ export interface WalletReceipt {
   readonly available: number | null;
   /** The lot spent from; `null` when nothing was counted. */
   readonly lotId: string | null;
+  /**
+   * TASK-092g · the boost terms the spent credit was bought under (a Spotlight
+   * pack's own), or `null` — a grant, an unlimited plan, an adjustment or a
+   * pack sold on the region's terms.
+   */
+  readonly boost: ConsumableBoost | null;
   readonly idempotencyKey: string;
 }
 

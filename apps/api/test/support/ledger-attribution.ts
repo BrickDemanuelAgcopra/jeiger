@@ -40,7 +40,8 @@ export function attributedLedger(
     store,
     dataSource,
     fees,
-    new PlanInForceService(dataSource),
+    // TASK-092g · the ledger never asks `grantsFeature`; the matrix is not wired here.
+    new PlanInForceService(dataSource, { planGrants: async () => false } as never),
     new CommerceMetrics(new FakeMeter() as never),
     new BillingStore(
       dataSource.getRepository(BillingProfileRow),

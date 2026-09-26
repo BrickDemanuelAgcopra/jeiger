@@ -92,7 +92,10 @@ beforeEach(() => {
     new CandidateCache(redis),
     config as never,
     resolver as never,
-    { spotlightedAmong: async () => new Set<string>() } as never,
+    {
+      spotlightedAmong: async () => new Set<string>(),
+      spotlightMultipliersAmong: async () => new Map<string, number>(),
+    } as never,
     visibility as never,
   );
 });

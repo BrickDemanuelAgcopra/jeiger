@@ -829,6 +829,30 @@ const sectionGatedKeys = [
     source: 'Feature map §36 row 1 ("webhooks (retries, logs)"); PRD INT-1',
     gates: [],
   }),
+  /*
+   * TASK-092g · feature map §39's value drivers. Both gate no feature key and
+   * are asked in the service (P82b): a viewer does not *hold* the right to be
+   * asked to go ad-free, and every account may ask for help — `support.priority`
+   * decides the queue, never whether a request may be filed.
+   */
+  define({
+    key: 'ads_free_upsell',
+    description:
+      'A "remove ads" prompt served beside sponsored units to a signed-in viewer, and an ad-free ' +
+      'upgrade credited to the serve that prompted it. Off: no prompt is minted; checkouts carrying ' +
+      'an older one are still credited until it expires.',
+    source:
+      'Feature map §39 ("Pay-to-remove-ads conversion … Upgrade prompt on ad slots"); PRD MON-2',
+    gates: [],
+  }),
+  define({
+    key: 'support_requests',
+    description:
+      'Members filing support requests from the app, routed by `support.priority` into the ' +
+      'priority or standard queue. Off: no new request can be filed; the queue keeps working.',
+    source: 'Feature map §39 ("support-tier routing (priority queue SLA)"), §38; PRD PLAN-2',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

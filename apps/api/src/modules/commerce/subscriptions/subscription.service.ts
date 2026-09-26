@@ -40,7 +40,7 @@
  * itself a free upgrade.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   introDiscountOf,
   subscriptionStatusFromStripe,
@@ -68,6 +68,7 @@ import {
   type StripeGatewayPort,
 } from '../stripe/stripe.gateway.js';
 import { OrganizerSeatsService } from './organizer-seats.service.js';
+import { SubscriptionAttributionService } from './subscription-attribution.service.js';
 import { SubscriptionStore, toBillingSubscription } from './subscription.store.js';
 
 /** A refusal the controller renders as a 400, 402, 403, 409 or 503. */
@@ -114,6 +115,9 @@ export class SubscriptionService {
     @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
     @Inject(SUBSCRIPTION_WRITER) private readonly writer: SubscriptionWriterPort,
     private readonly seats: OrganizerSeatsService,
+    // TASK-092g · optional so the suites that build the service by hand keep
+    // working; without it nothing is attributed, exactly as before.
+    @Optional() private readonly attribution?: SubscriptionAttributionService,
   ) {}
 
   /** Feature map §29's "purchase history" — everything the account has held. */
@@ -186,6 +190,13 @@ export class SubscriptionService {
         ? null
         : await this.claimCoupon(input.couponCode, userId, plan, args.region);
 
+    // 5b. TASK-092g · the "remove ads" prompt that brought them, when it counts.
+    //     Never throws: attribution must not cost anybody their upgrade.
+    const adPrompt =
+      this.attribution === undefined
+        ? null
+        : await this.attribution.resolvePrompt(userId, plan.planId, input.adPromptId);
+
     // 6. Stripe. `idempotencyKey` reaches the provider as well as the platform's
     //    own interceptor — two different guarantees, both needed.
     //
@@ -247,6 +258,7 @@ export class SubscriptionService {
       priceVariant: plan.priceTest?.variant ?? null,
       quantity,
     });
+    await this.attribution?.record(row.id, { surface: input.surface, prompt: adPrompt });
 
     await this.project(row.id);
     return toBillingSubscription((await this.store.findById(row.id)) ?? row);

@@ -131,6 +131,7 @@ import {
   ReviewRecommendationThresholdsSchema,
 } from './review-recognition.js';
 import { CaseRoutingRulesSchema } from './trust.js';
+import { SupportSlaSchema } from './value-drivers.js';
 import {
   DEFAULT_PHOTO_VERIFICATION_RULES,
   FaceCompareProviderSchema,
@@ -3694,6 +3695,55 @@ const adsKeys = [
       'Feature map §11 ("Promotion product, **limits**, approval, featured override") — ADR-106 working default',
     description:
       'How many Event Boosts one organizer may have awaiting payment, in review or running at once.',
+  }),
+  define({
+    key: 'ads.upgrade_prompt_hours',
+    schema: z
+      .int()
+      .min(1)
+      .max(24 * 30),
+    /*
+     * TASK-092g. An attribution window, not a commercial number: it decides
+     * which serve an upgrade is credited to, never whether anybody may buy or
+     * what they pay. 24 hours restates `ads.attribution_window_hours`, the
+     * window P79 already credits a click's lead in (PRD §12 q818).
+     */
+    default: 24,
+    scope: 'global',
+    source:
+      'Feature map §39 ("Pay-to-remove-ads conversion … conversion analytics") — TASK-092g working default (PRD §12 q818)',
+    description:
+      'How long after a "remove ads" prompt is served a checkout carrying it is credited to that serve.',
+  }),
+  define({
+    key: 'support.response_sla_hours',
+    schema: SupportSlaSchema,
+    /*
+     * TASK-092g · feature map §39 names a "priority queue SLA" and states no
+     * hours. A promise to a customer is not a number to invent, so neither tier
+     * has one until an operator writes it: requests are still ordered priority
+     * first, and carry no deadline (PRD §12 q820).
+     */
+    default: { priority: null, standard: null },
+    scope: 'region',
+    source:
+      'Feature map §39 ("support-tier routing (priority queue SLA)") — no documented value (PRD §12 q820)',
+    description:
+      'Hours to a first answer for a support request, per tier. Unset: the queue is ordered but promises no deadline.',
+  }),
+  define({
+    key: 'support.open_requests_max',
+    schema: z.int().min(1).max(100),
+    /*
+     * TASK-092g. An anti-spam bound rather than a commercial number, which is
+     * why it ships with a value (the `ads.organizer_boosts_max` argument): it
+     * decides nothing about who is answered first, only how many requests one
+     * account may hold open at once — a queue, not a chat.
+     */
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §39 ("support-tier routing") — TASK-092g working default (PRD §12 q821)',
+    description: 'How many support requests one account may have open at once.',
   }),
 ] as const;
 

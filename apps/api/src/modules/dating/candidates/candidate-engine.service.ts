@@ -352,14 +352,20 @@ export class CandidateEngine {
   ): Promise<DatingCandidate[]> {
     if (hits.length === 0) return [];
     const ids = hits.map((hit) => hit.id);
+    // TASK-092g · read even when the region has no multiplier: a window bought
+    // from a boost pack carries its own.
     const [liked, spotlit] = await Promise.all([
       this.likes.likedBy(viewer.userId, ids),
-      spotlightMultiplier === 1 ? new Set<string>() : this.spotlitAmong(ids, now),
+      this.spotlitAmong(ids, now),
     ]);
-    const pool: RankableCandidate[] = hits.map((hit) => ({
-      ...toRankable(hit, liked.has(hit.id)),
-      spotlight: spotlit.has(hit.id),
-    }));
+    const pool: RankableCandidate[] = hits.map((hit) => {
+      const own = spotlit.multipliers.get(hit.id);
+      return {
+        ...toRankable(hit, liked.has(hit.id)),
+        spotlight: spotlit.live.has(hit.id),
+        ...(own === undefined ? {} : { spotlightMultiplier: own }),
+      };
+    });
     return rankCandidates(
       pool,
       weights,
@@ -399,15 +405,22 @@ export class CandidateEngine {
    * Who in the pool is inside a Spotlight window. A boost is an addition to
    * the page, never a condition of it: a failed read ranks without it.
    */
-  private async spotlitAmong(ids: readonly string[], now: Date): Promise<Set<string>> {
+  private async spotlitAmong(
+    ids: readonly string[],
+    now: Date,
+  ): Promise<{ live: Set<string>; multipliers: Map<string, number> }> {
     try {
-      return await this.consumables.spotlightedAmong(ids, now);
+      const [live, multipliers] = await Promise.all([
+        this.consumables.spotlightedAmong(ids, now),
+        this.consumables.spotlightMultipliersAmong(ids, now),
+      ]);
+      return { live, multipliers };
     } catch (error) {
       this.logger.warn(
         `could not read Spotlight windows; ranking without them: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
-      return new Set();
+      return { live: new Set(), multipliers: new Map() };
     }
   }
 

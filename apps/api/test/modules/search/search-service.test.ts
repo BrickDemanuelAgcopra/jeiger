@@ -439,6 +439,7 @@ function adsPort(subjectIds: { type: 'business' | 'product' | 'event'; id: strin
       asked.push(request);
       return {
         adFree: false,
+        upgradePrompt: null,
         units: subjectIds.map((subject, index) => ({
           impressionId: `imp${String(index).padStart(19, '0')}`,
           placement: 'search',

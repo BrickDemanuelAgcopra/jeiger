@@ -22,6 +22,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminFlagsController } from './admin-flags.controller.js';
 import { IsFlagKeyConstraint, IsFlagTargetingConstraint } from './dto/flags.dto.js';
+import { EarlyAccessRegistry } from './early-access.registry.js';
 import { FeatureFlag } from './entities/feature-flag.entity.js';
 import { FlagsController } from './flags.controller.js';
 import { FlagsService } from './flags.service.js';
@@ -33,6 +34,8 @@ import { FlagsStagingSeedContributor } from './staging-seed.contributor.js';
   controllers: [FlagsController, AdminFlagsController],
   providers: [
     FlagsService,
+    // TASK-092g · filled by the entitlement module; see its header.
+    EarlyAccessRegistry,
     // Registered as providers so `class-validator`'s container can resolve them,
     // as in `ConfigModule`.
     IsFlagKeyConstraint,
@@ -41,6 +44,6 @@ import { FlagsStagingSeedContributor } from './staging-seed.contributor.js';
     // (P41 · TASK-041a).
     FlagsStagingSeedContributor,
   ],
-  exports: [FlagsService],
+  exports: [FlagsService, EarlyAccessRegistry],
 })
 export class FlagsModule {}

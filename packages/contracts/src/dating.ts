@@ -133,6 +133,12 @@ export interface RankableCandidate {
    * before P68 ranks exactly as it did.
    */
   readonly spotlight?: boolean;
+  /**
+   * TASK-092g · the multiplier the live window was bought at, when it came from
+   * a boost pack with its own terms (feature map §39 "Boost SKUs,
+   * duration/multiplier"). Absent: the viewer's region's `spotlightMultiplier`.
+   */
+  readonly spotlightMultiplier?: number;
 }
 
 export interface RankedCandidate {
@@ -233,7 +239,8 @@ export function rankCandidates(
       weights.recency * recency +
       weights.sharedInterests * Math.min(1, shared) +
       weights.verified * (candidate.verified ? 1 : 0);
-    const score = candidate.spotlight === true && multiplier !== 1 ? (1 + base) * multiplier : base;
+    const own = candidate.spotlightMultiplier ?? multiplier;
+    const score = candidate.spotlight === true && own !== 1 ? (1 + base) * own : base;
 
     return {
       userId: candidate.userId,

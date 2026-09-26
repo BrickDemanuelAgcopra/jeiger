@@ -4,6 +4,7 @@
  */
 
 import {
+  AD_PLACEMENTS,
   COUPON_DURATIONS,
   COUPON_KINDS,
   REVENUE_DIMENSIONS,
@@ -126,6 +127,34 @@ export class AttributionCoverageResponse {
   coverage!: number | null;
   @ApiProperty({ type: [AttributionTypeCoverageResponse] })
   byType!: AttributionTypeCoverageResponse[];
+}
+
+export class AdFreeRevenueResponse {
+  @ApiProperty() currency!: string;
+  @ApiProperty({ description: 'Minor units.' }) amount!: number;
+}
+
+export class AdFreeConversionRowResponse {
+  @ApiProperty({ enum: [...AD_PLACEMENTS, 'unknown'] }) placement!: string;
+  @ApiProperty() impressions!: number;
+  @ApiProperty() conversions!: number;
+  @ApiProperty({ type: Number, nullable: true, description: '`null` where nothing was served.' })
+  rate!: number | null;
+  @ApiProperty({ type: [AdFreeRevenueResponse] }) revenue!: AdFreeRevenueResponse[];
+}
+
+export class AdFreeConversionTotalsResponse {
+  @ApiProperty() impressions!: number;
+  @ApiProperty() conversions!: number;
+  @ApiProperty({ type: Number, nullable: true }) rate!: number | null;
+}
+
+/** TASK-092g · `GET /admin/finance/ad-free-conversions` (`AdFreeConversionReportSchema`). */
+export class AdFreeConversionReportResponse {
+  @ApiProperty() from!: string;
+  @ApiProperty() to!: string;
+  @ApiProperty({ type: [AdFreeConversionRowResponse] }) placements!: AdFreeConversionRowResponse[];
+  @ApiProperty({ type: AdFreeConversionTotalsResponse }) totals!: AdFreeConversionTotalsResponse;
 }
 
 export class RecurringRevenueResponse {

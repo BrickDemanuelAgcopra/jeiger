@@ -48,6 +48,8 @@ export const adKeys = {
   frequency: (viewerKey: string, cid: string, day: string) =>
     `${P}:freq:${viewerKey}:${cid}:${day}`,
   impression: (impressionId: string) => `${P}:i:${impressionId}`,
+  /** TASK-092g · one "remove ads" prompt: the account, placement and instant it was served. */
+  upgradePrompt: (promptId: string) => `${P}:up:${promptId}`,
   clicked: (impressionId: string) => `${P}:ic:${impressionId}`,
   viewerClicks: (viewerKey: string, cid: string, day: string) =>
     `${P}:vc:${viewerKey}:${cid}:${day}`,

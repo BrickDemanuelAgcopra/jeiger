@@ -197,3 +197,7 @@ export * from './public-api.js';
    signature is `@jeiger/contracts/webhook-crypto`. */
 export * from './integrations.js';
 export * from './outbound-webhooks.js';
+
+/* TASK-092g · `MON-2`, `PLAN-2`: feature map §39's value drivers — the ad-free
+   conversion report, support tiers and their queue order. After `ads.js`. */
+export * from './value-drivers.js';

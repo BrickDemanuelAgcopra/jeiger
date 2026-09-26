@@ -44,6 +44,7 @@ import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
 import { InstantMatchAtEvents1789007500000 } from '../../src/migrations/1789007500000-InstantMatchAtEvents.js';
 import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
+import { SpotlightMultiplier1789008930000 } from '../../src/migrations/1789008930000-SpotlightMultiplier.js';
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
@@ -164,6 +165,8 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       // P87c: `matches.origin` is NOT NULL with no default, and the erasure reads `event_dating_codes`.
       await new InstantMatchAtEvents1789007500000().up(runner);
       await new CreateDatingConsumables1789004400000().up(runner);
+      // TASK-092g · a window records the multiplier it was bought at.
+      await new SpotlightMultiplier1789008930000().up(runner);
       await new CreateDateShares1789004700000().up(runner);
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
       await new CreateProfileTravel1789005100000().up(runner);

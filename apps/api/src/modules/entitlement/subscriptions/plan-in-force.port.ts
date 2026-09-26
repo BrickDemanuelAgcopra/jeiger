@@ -23,7 +23,7 @@
  * across currencies to decide.
  */
 
-import type { FeatureAudience } from '@jeiger/contracts';
+import type { FeatureAudience, FeatureKey } from '@jeiger/contracts';
 
 export const PLAN_IN_FORCE = Symbol('PLAN_IN_FORCE');
 
@@ -48,4 +48,11 @@ export interface PlanInForcePort {
    * `null` for an unknown plan.
    */
   audienceOf(planId: string): Promise<FeatureAudience | null>;
+
+  /**
+   * TASK-092g · whether `planId` itself grants `featureKey` — "is this an
+   * ad-free plan?" for attributing an upgrade to the prompt that sold it.
+   * `false` for an unknown plan or a cell that grants nothing. May throw.
+   */
+  grantsFeature(planId: string, featureKey: FeatureKey): Promise<boolean>;
 }

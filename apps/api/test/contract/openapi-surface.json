@@ -2904,6 +2904,24 @@
       }
     }
   },
+  "/api/v1/admin/finance/ad-free-conversions": {
+    "get": {
+      "operationId": "AdminFinanceController_adFreeConversions_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdFreeConversionReportResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/attribution": {
     "get": {
       "operationId": "AdminFinanceController_attribution_v1",
@@ -5632,6 +5650,41 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/support/requests": {
+    "get": {
+      "operationId": "AdminSupportRequestsController_queue_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/support/requests/{requestId}/status": {
+    "post": {
+      "operationId": "AdminSupportRequestsController_move_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:requestId!:string"
+      ],
+      "requestBody": "application/json:SupportStatusDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -16131,6 +16184,33 @@
       "requestBody": "application/json:SnoozeSubscriptionDto!",
       "responses": {
         "200": "application/json:SubscriptionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/support-requests": {
+    "get": {
+      "operationId": "MeSupportRequestsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "MeSupportRequestsController_file_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateSupportRequestDto!",
+      "responses": {
+        "201": "empty",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
       }

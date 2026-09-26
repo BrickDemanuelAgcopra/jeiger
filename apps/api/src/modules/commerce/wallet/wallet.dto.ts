@@ -21,6 +21,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -70,6 +71,29 @@ export class StoreProductsDto {
   google?: string;
 }
 
+/** TASK-092g · a Spotlight pack's own boost terms (`ConsumableBoostSchema`). */
+export class ConsumableBoostDto {
+  @ApiProperty({
+    minimum: 1,
+    maximum: 10_080,
+    description: 'How long one credit boosts, in minutes.',
+  })
+  @IsInt()
+  @Min(1)
+  @Max(10_080)
+  minutes!: number;
+
+  @ApiProperty({
+    minimum: 1,
+    exclusiveMinimum: true,
+    maximum: 100,
+    description: 'The ranking multiplier, as (1 + score) × multiplier. More than 1.',
+  })
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Max(100)
+  multiplier!: number;
+}
+
 export class CreateConsumableSkuDto {
   @ApiProperty({ example: 'superswipe-5' })
   @IsString()
@@ -103,6 +127,17 @@ export class CreateConsumableSkuDto {
   @ValidateNested()
   @Type(() => StoreProductsDto)
   storeProducts?: StoreProductsDto;
+
+  @ApiPropertyOptional({
+    type: ConsumableBoostDto,
+    nullable: true,
+    description:
+      'TASK-092g · a Spotlight pack only: its own duration and multiplier. Omitted or null: the region’s. Never editable.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ConsumableBoostDto)
+  boost?: ConsumableBoostDto | null;
 }
 
 export class UpdateConsumableSkuDto {
@@ -179,6 +214,7 @@ export class ConsumableSkuResponse {
   @ApiProperty({ enum: CONSUMABLE_KINDS }) kind!: ConsumableKind;
   @ApiProperty() quantity!: number;
   @ApiProperty({ nullable: true }) expiryDays!: number | null;
+  @ApiProperty({ type: ConsumableBoostDto, nullable: true }) boost!: ConsumableBoostDto | null;
   @ApiProperty() active!: boolean;
   @ApiProperty({ type: StoreProductsDto }) storeProducts!: StoreProductsDto;
   @ApiProperty({ type: [ConsumablePriceDto] }) prices!: ConsumablePriceDto[];
@@ -195,6 +231,7 @@ export class PricedConsumableSkuResponse {
   @ApiProperty({ enum: CONSUMABLE_KINDS }) kind!: ConsumableKind;
   @ApiProperty() quantity!: number;
   @ApiProperty({ nullable: true }) expiryDays!: number | null;
+  @ApiProperty({ type: ConsumableBoostDto, nullable: true }) boost!: ConsumableBoostDto | null;
   @ApiProperty() currency!: string;
   @ApiProperty({ description: 'Minor units.' }) amount!: number;
 }

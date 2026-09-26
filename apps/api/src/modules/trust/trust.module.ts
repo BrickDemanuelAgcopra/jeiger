@@ -110,6 +110,11 @@ import { TRUST_REPORTS } from './reports/trust-reports.port.js';
 import { ReportStore } from './reports/report.store.js';
 import { ReportsController } from './reports/reports.controller.js';
 import { AdminSupportController } from './support/admin-support.controller.js';
+import {
+  AdminSupportRequestsController,
+  MeSupportRequestsController,
+} from './support/support-requests.controller.js';
+import { SupportRequestService } from './support/support-requests.service.js';
 import { SupportConsoleRegistry } from './support/support-console.registry.js';
 import { TrustDataRightsContributor } from './trust-data-rights.contributor.js';
 import { TrustSupportContributor } from './trust-support.contributor.js';
@@ -143,6 +148,9 @@ import { TrustAnalyticsSource } from './analytics/trust-analytics.source.js';
     ]),
   ],
   controllers: [
+    // TASK-092g · the support queue `support.priority` routes.
+    MeSupportRequestsController,
+    AdminSupportRequestsController,
     ReportsController,
     MeAppealsController,
     AdminCasesController,
@@ -159,6 +167,7 @@ import { TrustAnalyticsSource } from './analytics/trust-analytics.source.js';
     AdminDetectionsController,
   ],
   providers: [
+    SupportRequestService,
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
     TrustAnalyticsSource,
     // Stores.

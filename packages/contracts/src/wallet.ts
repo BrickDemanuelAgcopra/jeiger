@@ -290,6 +290,26 @@ export const ConsumableStoreProductsSchema = z
   .strict();
 export type ConsumableStoreProducts = z.infer<typeof ConsumableStoreProductsSchema>;
 
+/**
+ * TASK-092g · feature map §39 "Visibility boosts & profile promotion … Boost
+ * SKUs, duration/multiplier". A Spotlight pack's own boost terms: each credit
+ * bought from it runs this long at this multiplier. `null` on a SKU is the
+ * region's `dating.spotlight_minutes`/`dating.spotlight_multiplier`, as before.
+ * Part of what was sold, so it is set when the SKU is created and never edited.
+ */
+export const ConsumableBoostSchema = z
+  .object({
+    minutes: z.int().min(1).max(10_080),
+    multiplier: z.number().gt(1).max(100),
+  })
+  .strict();
+export type ConsumableBoost = z.infer<typeof ConsumableBoostSchema>;
+
+/** Only a Spotlight is a boost; every other kind carries no terms. */
+export function boostAllowedFor(kind: ConsumableKind): boolean {
+  return kind === 'spotlight';
+}
+
 export const ConsumableSkuSchema = z
   .object({
     id: IdSchema,
@@ -299,6 +319,8 @@ export const ConsumableSkuSchema = z
     quantity: z.int().min(1).max(10_000),
     /** Days after purchase the credits expire; `null` never. */
     expiryDays: z.int().min(1).max(3_650).nullable(),
+    /** TASK-092g · a Spotlight pack's own terms, or `null` for the region's. */
+    boost: ConsumableBoostSchema.nullable(),
     active: z.boolean(),
     storeProducts: ConsumableStoreProductsSchema,
     prices: z.array(ConsumableSkuPriceSchema),
@@ -316,8 +338,13 @@ export const AdminCreateConsumableSkuSchema = z
     quantity: z.int().min(1).max(10_000),
     expiryDays: z.int().min(1).max(3_650).nullable(),
     storeProducts: ConsumableStoreProductsSchema.default({}),
+    boost: ConsumableBoostSchema.nullable().default(null),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.boost === null || boostAllowedFor(body.kind), {
+    message: 'Only a Spotlight pack carries boost terms.',
+    path: ['boost'],
+  });
 export type AdminCreateConsumableSku = z.infer<typeof AdminCreateConsumableSkuSchema>;
 
 /** `PATCH /admin/consumables/skus/:id`. Kind and quantity are what was sold; they never change. */
@@ -369,6 +396,8 @@ export const PricedConsumableSkuSchema = z
     kind: ConsumableKindSchema,
     quantity: z.int().positive(),
     expiryDays: z.int().positive().nullable(),
+    /** TASK-092g · what one credit from this pack runs for; `null` is the region's terms. */
+    boost: ConsumableBoostSchema.nullable(),
     currency: CurrencyCodeSchema,
     amount: MinorUnitsSchema.positive(),
   })

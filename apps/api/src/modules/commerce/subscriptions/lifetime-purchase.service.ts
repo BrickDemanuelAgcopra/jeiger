@@ -40,7 +40,7 @@
  * ledger, so it only ever revokes.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
@@ -65,6 +65,10 @@ import { LedgerService } from '../ledger/ledger.service.js';
 import { LedgerStore } from '../ledger/ledger.store.js';
 import { RefundService } from '../refunds/refund.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
+import {
+  adPromptMetadata,
+  SubscriptionAttributionService,
+} from './subscription-attribution.service.js';
 import { SubscriptionRejectedError, SubscriptionService } from './subscription.service.js';
 import { SubscriptionStore, toBillingSubscription } from './subscription.store.js';
 
@@ -86,6 +90,8 @@ export class LifetimePurchaseService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
+    // TASK-092g · optional for the suites that build the service by hand.
+    @Optional() private readonly attribution?: SubscriptionAttributionService,
   ) {}
 
   /** `POST /me/lifetime-purchases`. */
@@ -122,7 +128,12 @@ export class LifetimePurchaseService {
       paymentMethodId = provider;
     }
 
-    // 4.
+    // 4. TASK-092g · the sale row carries the "remove ads" prompt that sold it,
+    //    when it counts — there is no later invoice to put it on.
+    const adPrompt =
+      this.attribution === undefined
+        ? null
+        : await this.attribution.resolvePrompt(userId, plan.planId, request.adPromptId);
     const transaction = await this.ledger.recordPriced({
       type: 'subscription',
       payerId: userId,
@@ -143,6 +154,7 @@ export class LifetimePurchaseService {
         ...(plan.priceTest === null
           ? {}
           : { price_test_id: plan.priceTest.testId, price_variant: plan.priceTest.variant }),
+        ...adPromptMetadata(adPrompt),
       },
     });
 

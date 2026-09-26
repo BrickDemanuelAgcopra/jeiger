@@ -194,6 +194,17 @@ export class EntitlementMatrixService {
     return chooseUpgradePath(heldPlanIds, granting, byId);
   }
 
+  /**
+   * TASK-092g · whether `planId`'s own cell grants `featureKey` — not an
+   * account's union, one plan. A missing or schema-invalid cell grants nothing.
+   */
+  async planGrants(planId: string, featureKey: FeatureKey): Promise<boolean> {
+    const cell = await this.cells.findOne({ where: { planId, featureKey } });
+    if (cell === null) return false;
+    const value = this.cellValue(featureKey, cell.valueJson);
+    return value !== undefined && grants(value);
+  }
+
   /** Drop one account's entry. Called by the `subscription.changed` listener. */
   async invalidate(userId: string): Promise<void> {
     try {

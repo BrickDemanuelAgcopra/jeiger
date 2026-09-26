@@ -213,6 +213,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * organizer, decided through `EVENT_BOOKINGS`.
    */
   { controller: 'MeAdsController', handlers: 'all', reason: 'universal' },
+  /*
+   * TASK-092g · `PLAN-2`. Every account may ask for help; `support.priority`
+   * decides the queue, never whether (feature map §39 "support-tier routing").
+   * The `support_requests` flag is asked in `SupportRequestService.file`.
+   */
+  { controller: 'MeSupportRequestsController', handlers: 'all', reason: 'universal' },
   { controller: 'MeDatingSwipesController', handlers: ['swipe'], reason: 'universal' },
   /*
    * P71 · `DATE-7`. Snoozing: feature map §29 sells no tier of Snooze (it is

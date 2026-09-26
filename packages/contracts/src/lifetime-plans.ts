@@ -29,6 +29,7 @@
 
 import { z } from 'zod';
 
+import { AdUpgradePromptIdSchema } from './ad-tracking.js';
 import { BillingSubscriptionSchema, CommerceSurfaceSchema } from './commerce.js';
 import type { TransactionStatus } from './commerce.js';
 import { CurrencyCodeSchema, IdSchema, MinorUnitsSchema } from './primitives.js';
@@ -132,6 +133,8 @@ export const LifetimePurchaseRequestSchema = z
     /** A saved method; omitted means Elements confirms with the client secret. */
     paymentMethodId: IdSchema.nullish(),
     surface: CommerceSurfaceSchema.default('checkout'),
+    /** TASK-092g · as on `POST /me/subscriptions`: attributed when valid, ignored otherwise. */
+    adPromptId: AdUpgradePromptIdSchema.nullish(),
   })
   .strict();
 export type LifetimePurchaseRequest = z.infer<typeof LifetimePurchaseRequestSchema>;

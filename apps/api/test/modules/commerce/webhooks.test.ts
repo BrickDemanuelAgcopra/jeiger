@@ -340,7 +340,7 @@ function invoiceObject(overrides: Record<string, unknown> = {}): Record<string, 
 }
 
 describe('invoice.*', () => {
-  function build() {
+  function build(checkouts?: unknown) {
     const subscriptions = new FakeSubscriptionStore();
     const invoices = {
       // Typed parameters, so `mock.calls[0][0]` is the recorded argument rather
@@ -373,10 +373,67 @@ describe('invoice.*', () => {
       queues as never,
       plans as never,
       billing as never,
+      checkouts as never,
     );
 
     return { handler, subscriptions, invoices, lifecycle, dunning, ledger, queues, billing };
   }
+
+  describe('the checkout a first charge came from (TASK-092g)', () => {
+    const prompt = {
+      promptId: 'P'.repeat(22),
+      placement: 'home_masonry',
+      servedAt: new Date('2026-09-26T10:00:00Z'),
+    };
+
+    it('puts the checkout’s surface and the "remove ads" prompt on the first charge', async () => {
+      const checkouts = {
+        checkoutOf: vi.fn(async () => ({ surface: 'dating', prompt })),
+      };
+      const { handler, subscriptions, ledger } = build(checkouts);
+      subscriptions.seed();
+
+      await handler.handle(
+        'invoice.paid',
+        stripeEvent('invoice.paid', invoiceObject({ billing_reason: 'subscription_create' })),
+      );
+
+      const entry = ledger.recordPriced.mock.calls[0]?.[0];
+      expect(checkouts.checkoutOf).toHaveBeenCalledWith('row-1');
+      expect(entry?.['surface']).toBe('dating');
+      expect(entry?.['metadata']).toEqual({
+        stripe_invoice_id: 'in_1',
+        ad_prompt_id: 'P'.repeat(22),
+        ad_placement: 'home_masonry',
+      });
+    });
+
+    it('leaves a renewal `system`, unprompted, without asking', async () => {
+      const checkouts = { checkoutOf: vi.fn(async () => ({ surface: 'dating', prompt })) };
+      const { handler, subscriptions, ledger } = build(checkouts);
+      subscriptions.seed();
+
+      await handler.handle(
+        'invoice.paid',
+        stripeEvent('invoice.paid', invoiceObject({ billing_reason: 'subscription_cycle' })),
+      );
+
+      const entry = ledger.recordPriced.mock.calls[0]?.[0];
+      expect(checkouts.checkoutOf).not.toHaveBeenCalled();
+      expect(entry?.['surface']).toBe('system');
+      expect(entry?.['metadata']).toEqual({ stripe_invoice_id: 'in_1' });
+    });
+
+    it('a first charge with nothing recorded is `system`, as every charge was before', async () => {
+      const { handler, subscriptions, ledger } = build({ checkoutOf: async () => null });
+      subscriptions.seed();
+      await handler.handle(
+        'invoice.paid',
+        stripeEvent('invoice.paid', invoiceObject({ billing_reason: 'subscription_create' })),
+      );
+      expect(ledger.recordPriced.mock.calls[0]?.[0]?.['surface']).toBe('system');
+    });
+  });
 
   it('records the money, closes recovery, re-projects and enqueues the PDF archive', async () => {
     const { handler, subscriptions, ledger, dunning, lifecycle, queues } = build();

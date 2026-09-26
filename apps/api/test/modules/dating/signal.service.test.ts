@@ -69,6 +69,7 @@ class FakeWallet {
       from: 'grant',
       available: 2,
       lotId: 'lot-1',
+      boost: null,
       idempotencyKey: request.idempotencyKey,
     };
   }

@@ -63,6 +63,9 @@ export const FEATURE_KEYS = [
   'badges',
   'app_icons',
   'support.priority',
+  // TASK-092g · feature map §39 "Premium value drivers … early access": a tier
+  // that includes it is admitted to a flag targeted `earlyAccess: true`.
+  'early_access',
   'first_announcements',
   'dm.unlimited',
   'waitlist.priority',
@@ -214,6 +217,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   badges: { kind: 'boolean', audience: ['consumer'] },
   app_icons: { kind: 'boolean', audience: ['consumer'] },
   'support.priority': { kind: 'boolean', audience: ['consumer', 'business', 'organizer'] },
+  early_access: { kind: 'boolean', audience: ['consumer', 'business', 'organizer'] },
   first_announcements: { kind: 'boolean', audience: ['consumer'] },
   'dm.unlimited': { kind: 'boolean', audience: ['consumer'] },
   'waitlist.priority': { kind: 'boolean', audience: ['consumer'] },

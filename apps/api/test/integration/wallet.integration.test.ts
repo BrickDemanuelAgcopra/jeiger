@@ -47,6 +47,7 @@ import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-Pric
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
+import { ConsumableBoostTerms1789008910000 } from '../../src/migrations/1789008910000-ConsumableBoostTerms.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
@@ -125,6 +126,8 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateWallet1789004300000,
+    // TASK-092g · the catalogue reads `consumable_skus.boost_json`.
+    ConsumableBoostTerms1789008910000,
     // P78: the `revoke` reason, so the invariant runs against today's constraints.
     WalletRevokeReason1789005910000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
@@ -225,7 +228,14 @@ describe('the tables refuse what the rules forbid', () => {
   it('holds one price per country and one global price per pack', async () => {
     const catalog = new ConsumableCatalogService(dataSource, new AuditService(dataSource));
     const sku = await catalog.create(
-      { code: 'note-3', kind: 'note', quantity: 3, expiryDays: null, storeProducts: {} },
+      {
+        code: 'note-3',
+        kind: 'note',
+        quantity: 3,
+        expiryDays: null,
+        storeProducts: {},
+        boost: null,
+      },
       ADMIN,
     );
     expect(sku.active).toBe(false);
@@ -348,7 +358,14 @@ describe('a purchase', () => {
   it('is recorded pending before Stripe and credited once on payment_intent.succeeded', async () => {
     const catalog = new ConsumableCatalogService(dataSource, new AuditService(dataSource));
     const sku = await catalog.create(
-      { code: 'spotlight-2', kind: 'spotlight', quantity: 2, expiryDays: 30, storeProducts: {} },
+      {
+        code: 'spotlight-2',
+        kind: 'spotlight',
+        quantity: 2,
+        expiryDays: 30,
+        storeProducts: {},
+        boost: null,
+      },
       ADMIN,
     );
     await catalog.setPrices(sku.id, [{ country: null, currency: 'USD', amount: 599 }], ADMIN);

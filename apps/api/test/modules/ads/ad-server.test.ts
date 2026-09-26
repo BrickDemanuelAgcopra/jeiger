@@ -21,6 +21,7 @@ import {
   type ImpressionRecord,
 } from '../../../src/modules/ads/serving/ad-server.service.js';
 import type { SponsoredUnitsRequest } from '../../../src/modules/ads/serving/sponsored-units.port.js';
+import { AdUpgradePromptService } from '../../../src/modules/ads/serving/upgrade-prompts.service.js';
 import { ViewerKeysService } from '../../../src/modules/ads/serving/viewer-keys.service.js';
 import {
   FakeAdsRedis,
@@ -81,6 +82,7 @@ function harness(
     placement?: AdPlacement;
     slots?: number;
     cap?: number | null;
+    prompts?: boolean;
   } = {},
 ) {
   const redis = new FakeAdsRedis();
@@ -95,6 +97,10 @@ function harness(
     ),
     ...options.config,
   });
+  const prompts =
+    options.prompts === true
+      ? new AdUpgradePromptService(counters, flags as never, config as never, {} as never)
+      : undefined;
   const server = new AdServer(
     { candidates: async () => candidates } as never,
     counters,
@@ -102,8 +108,10 @@ function harness(
     flags as never,
     new FakeEntitlements(new Set(options.granted ?? [])) as never,
     config as never,
+    undefined,
+    prompts,
   );
-  return { server, redis, flags, config };
+  return { server, redis, flags, config, prompts };
 }
 
 function request(overrides: Partial<SponsoredUnitsRequest> = {}): SponsoredUnitsRequest {
@@ -121,7 +129,11 @@ describe('the gates before the auction', () => {
   it('serves nothing when the ads flag is off', async () => {
     const { server, flags } = harness([candidate(1)]);
     flags.on = false;
-    expect(await server.unitsFor(request())).toEqual({ units: [], adFree: false });
+    expect(await server.unitsFor(request())).toEqual({
+      units: [],
+      adFree: false,
+      upgradePrompt: null,
+    });
     expect(flags.asked).toEqual(['ads']);
   });
 
@@ -132,7 +144,11 @@ describe('the gates before the auction', () => {
 
   it('hides every unit from a viewer who holds ads.free, and says so (ADS-2)', async () => {
     const { server, redis } = harness([candidate(1), candidate(2)], { granted: ['ads.free'] });
-    expect(await server.unitsFor(request())).toEqual({ units: [], adFree: true });
+    expect(await server.unitsFor(request())).toEqual({
+      units: [],
+      adFree: true,
+      upgradePrompt: null,
+    });
     // Nothing was counted: an ad-free viewer costs no advertiser anything.
     expect(redis.sets.get(adKeys.dirty())?.size ?? 0).toBe(0);
   });
@@ -308,7 +324,84 @@ describe('failure', () => {
         'ads.inventory': openInventory('home_masonry'),
       }) as never,
     );
-    expect(await broken.unitsFor(request())).toEqual({ units: [], adFree: false });
-    expect(await server.unitsFor(request())).toEqual({ units: [], adFree: false });
+    expect(await broken.unitsFor(request())).toEqual({
+      units: [],
+      adFree: false,
+      upgradePrompt: null,
+    });
+    expect(await server.unitsFor(request())).toEqual({
+      units: [],
+      adFree: false,
+      upgradePrompt: null,
+    });
+  });
+});
+
+describe('the "remove ads" prompt (TASK-092g)', () => {
+  it('is minted for a signed-in viewer who was served something, bound to that account', async () => {
+    const { server, redis, flags, prompts } = harness([candidate(1)], { prompts: true });
+    const result = await server.unitsFor(request());
+
+    expect(result.units).toHaveLength(1);
+    expect(flags.asked).toContain('ads_free_upsell');
+    const prompt = result.upgradePrompt;
+    expect(prompt?.promptId).toMatch(/^[A-Za-z0-9_-]{22}$/u);
+    // The shipped window: 24 hours from the serve.
+    expect(prompt?.expiresAt).toBe('2026-09-20T10:00:00.000Z');
+    expect(JSON.parse((await redis.get(adKeys.upgradePrompt(prompt!.promptId)))!)).toEqual({
+      userId: VIEWER,
+      placement: 'home_masonry',
+      servedAt: NOW.toISOString(),
+    });
+
+    expect(await prompts!.claim(prompt!.promptId, VIEWER)).toEqual({
+      promptId: prompt!.promptId,
+      placement: 'home_masonry',
+      servedAt: NOW,
+    });
+    // Copied into somebody else's checkout, it attributes nothing.
+    expect(await prompts!.claim(prompt!.promptId, id(999))).toBeNull();
+    expect(await prompts!.claim('A'.repeat(22), VIEWER)).toBeNull();
+    expect(await prompts!.claim('not-a-prompt', VIEWER)).toBeNull();
+  });
+
+  it('is not minted with the flag off, signed out, for an ad-free viewer or over an empty rail', async () => {
+    const off = harness([candidate(1)], { prompts: true });
+    off.flags.off.add('ads_free_upsell');
+    const served = await off.server.unitsFor(request());
+    expect(served.units).toHaveLength(1);
+    expect(served.upgradePrompt).toBeNull();
+
+    const anonymous = harness([candidate(1)], { prompts: true });
+    expect(
+      (
+        await anonymous.server.unitsFor(
+          request({ viewer: { userId: undefined, entitlement: {}, flags: {} } }),
+        )
+      ).upgradePrompt,
+    ).toBeNull();
+
+    const adFree = harness([candidate(1)], { prompts: true, granted: ['ads.free'] });
+    expect(await adFree.server.unitsFor(request())).toEqual({
+      units: [],
+      adFree: true,
+      upgradePrompt: null,
+    });
+
+    const empty = harness([], { prompts: true });
+    expect((await empty.server.unitsFor(request())).upgradePrompt).toBeNull();
+  });
+
+  it('a Redis failure costs the prompt, never the units', async () => {
+    const { server, redis } = harness([candidate(1)], { prompts: true });
+    const set = redis.set.bind(redis);
+    redis.set = (async (key: string, ...rest: unknown[]) => {
+      if (key.startsWith(adKeys.upgradePrompt(''))) throw new Error('redis is down');
+      return (set as (...args: unknown[]) => Promise<unknown>)(key, ...rest);
+    }) as typeof redis.set;
+
+    const result = await server.unitsFor(request());
+    expect(result.units).toHaveLength(1);
+    expect(result.upgradePrompt).toBeNull();
   });
 });

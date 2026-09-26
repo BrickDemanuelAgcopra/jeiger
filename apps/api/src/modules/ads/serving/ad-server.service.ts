@@ -64,6 +64,7 @@ import type {
   SponsoredUnitsRequest,
   SponsoredUnitsResult,
 } from './sponsored-units.port.js';
+import { AdUpgradePromptService } from './upgrade-prompts.service.js';
 import { ViewerKeysService } from './viewer-keys.service.js';
 
 /** What a click needs to know about the impression it names. */
@@ -84,7 +85,7 @@ export interface ImpressionRecord {
   readonly destination: string;
 }
 
-const NONE: SponsoredUnitsResult = { units: [], adFree: false };
+const NONE: SponsoredUnitsResult = { units: [], adFree: false, upgradePrompt: null };
 
 @Injectable()
 export class AdServer implements SponsoredUnitsPort {
@@ -98,6 +99,8 @@ export class AdServer implements SponsoredUnitsPort {
     private readonly entitlements: EntitlementResolver,
     private readonly config: ConfigStore,
     @Optional() @Inject(PROFILE_ATTRIBUTES) private readonly profiles?: ProfileAttributeLookup,
+    // TASK-092g. Optional so the unit tests that build the server by hand keep working.
+    @Optional() private readonly prompts?: AdUpgradePromptService,
   ) {}
 
   async unitsFor(request: SponsoredUnitsRequest): Promise<SponsoredUnitsResult> {
@@ -125,7 +128,7 @@ export class AdServer implements SponsoredUnitsPort {
 
     // 3.
     const adFree = await this.entitlements.can(request.viewer.entitlement, 'ads.free');
-    if (adFree.allowed) return { units: [], adFree: true };
+    if (adFree.allowed) return { units: [], adFree: true, upgradePrompt: null };
 
     const viewerKey = await this.viewers.viewerKey(
       request.viewer.userId,
@@ -218,7 +221,17 @@ export class AdServer implements SponsoredUnitsPort {
       );
       units.push(unit);
     }
-    return { units, adFree: false };
+    const upgradePrompt =
+      this.prompts === undefined
+        ? null
+        : await this.prompts.mint({
+            userId: request.viewer.userId,
+            flags: request.viewer.flags,
+            placement: request.placement,
+            unitsServed: units.length,
+            now,
+          });
+    return { units, adFree: false, upgradePrompt };
   }
 
   private async auction(

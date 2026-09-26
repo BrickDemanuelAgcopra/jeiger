@@ -13,14 +13,22 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { FeatureAudience } from '@jeiger/contracts';
+import type { FeatureAudience, FeatureKey } from '@jeiger/contracts';
 import type { DataSource } from 'typeorm';
 
+import { EntitlementMatrixService } from '../matrix/entitlement-matrix.service.js';
 import type { PlanInForcePort } from './plan-in-force.port.js';
 
 @Injectable()
 export class PlanInForceService implements PlanInForcePort {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly matrix: EntitlementMatrixService,
+  ) {}
+
+  async grantsFeature(planId: string, featureKey: FeatureKey): Promise<boolean> {
+    return this.matrix.planGrants(planId, featureKey);
+  }
 
   async planInForce(
     userId: string,

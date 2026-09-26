@@ -36,6 +36,7 @@ import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-Pric
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
+import { ConsumableBoostTerms1789008910000 } from '../../src/migrations/1789008910000-ConsumableBoostTerms.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
 import { BillingSubscriptionRow } from '../../src/modules/commerce/entities/billing.entity.js';
@@ -176,6 +177,8 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateWallet1789004300000,
+    // TASK-092g · the catalogue reads `consumable_skus.boost_json`.
+    ConsumableBoostTerms1789008910000,
     StoreBilling1789005900000,
     WalletRevokeReason1789005910000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.

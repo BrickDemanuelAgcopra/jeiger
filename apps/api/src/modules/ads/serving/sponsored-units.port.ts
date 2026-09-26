@@ -29,6 +29,7 @@ import type {
   AdPlacement,
   AdRequestFacts,
   AdSubject,
+  AdUpgradePrompt,
   FlagContext,
 } from '@jeiger/contracts';
 
@@ -76,6 +77,12 @@ export interface SponsoredUnitsResult {
   readonly units: readonly ServedAdUnit[];
   /** The viewer holds `ads.free`: nothing was served, and a surface may say why. */
   readonly adFree: boolean;
+  /**
+   * TASK-092g · a "remove ads" prompt minted for this serve, or `null`. Only the
+   * `/ads/serve` route draws it; a surface that merely labels sponsored cards
+   * (the feed, search) ignores it.
+   */
+  readonly upgradePrompt: AdUpgradePrompt | null;
 }
 
 export interface SponsoredUnitsPort {

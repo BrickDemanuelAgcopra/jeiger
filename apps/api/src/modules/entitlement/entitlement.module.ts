@@ -65,6 +65,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { EligibilityRegistriesModule } from './eligibility-registries.module.js';
 import { EntitlementInterceptor } from './can/entitlement.interceptor.js';
+import { EarlyAccessContributor } from './can/early-access.contributor.js';
 import { EntitlementResolver } from './can/entitlement-resolver.service.js';
 import { EntitlementMetrics } from './can/entitlement-metrics.js';
 import { MeCanController } from './can/me-can.controller.js';
@@ -178,6 +179,8 @@ export class EntitlementModule {
         // P92a · `MON-5`: the one plan a ledger row is attributed to.
         PlanInForceService,
         { provide: PLAN_IN_FORCE, useExisting: PlanInForceService },
+        // TASK-092g · the `earlyAccess` flag targeting dimension's answer.
+        EarlyAccessContributor,
         /*
          * P25 · feature map §38. Two of the support console's nine panels —
          * "subscription status" and "entitlement status" — answered by the

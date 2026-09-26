@@ -50,6 +50,7 @@ import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js'
 import { InjectRedis } from '../../infra/redis/redis.decorators.js';
 import type { RedisMultiKeyValue } from '../../infra/redis/redis.types.js';
 import { AuditService } from '../config/audit.service.js';
+import { EarlyAccessRegistry } from './early-access.registry.js';
 import { FeatureFlag } from './entities/feature-flag.entity.js';
 import { evaluateFlag } from './flag-evaluator.js';
 import {
@@ -83,21 +84,38 @@ export class FlagsService implements FlagsReader {
     @InjectRedis('cache') private readonly cache: RedisMultiKeyValue,
     private readonly audit: AuditService,
     private readonly events: EventBusPublisher,
+    private readonly earlyAccess: EarlyAccessRegistry,
   ) {}
 
   async isOn(key: FlagKey, context: FlagContext = {}): Promise<boolean> {
     const records = await this.recordsFor([key]);
-    return evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, context);
+    const record = records.get(key) ?? FLAG_DEFAULT_RECORD;
+    return evaluateFlag(key, record, await this.enrich(context, [record]));
   }
 
   async evaluateAll(context: FlagContext = {}): Promise<Record<string, boolean>> {
     const records = await this.recordsFor(ALL_FLAG_KEYS);
+    const enriched = await this.enrich(context, [...records.values()]);
 
     const resolved: Record<string, boolean> = {};
     for (const key of ALL_FLAG_KEYS) {
-      resolved[key] = evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, context);
+      resolved[key] = evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, enriched);
     }
     return resolved;
+  }
+
+  /**
+   * TASK-092g · answer `earlyAccess` when — and only when — a flag about to be
+   * evaluated asks and the caller did not say. Everything else passes through
+   * untouched, so the common evaluation never reaches the entitlement module.
+   */
+  private async enrich(context: FlagContext, records: readonly FlagRecord[]): Promise<FlagContext> {
+    if (context.earlyAccess !== undefined || context.userId === undefined) return context;
+    const asks = records.some(
+      (record) => record.state !== 'disabled' && record.targeting.earlyAccess === true,
+    );
+    if (!asks) return context;
+    return { ...context, earlyAccess: await this.earlyAccess.resolve(context) };
   }
 
   async allowsFeature(featureKey: FeatureKey, context: FlagContext = {}): Promise<boolean> {
@@ -107,8 +125,9 @@ export class FlagsService implements FlagsReader {
     if (gating.length === 0) return true;
 
     const records = await this.recordsFor(gating);
+    const enriched = await this.enrich(context, [...records.values()]);
     return gating.every((key) =>
-      evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, context),
+      evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, enriched),
     );
   }
 

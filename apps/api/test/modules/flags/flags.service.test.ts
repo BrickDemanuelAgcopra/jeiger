@@ -20,6 +20,7 @@ import type { EventBusPublisher } from '../../../src/infra/event-bus/event-bus.p
 import type { RedisMultiKeyValue } from '../../../src/infra/redis/redis.types.js';
 import type { AuditService } from '../../../src/modules/config/audit.service.js';
 import type { FeatureFlag } from '../../../src/modules/flags/entities/feature-flag.entity.js';
+import { EarlyAccessRegistry } from '../../../src/modules/flags/early-access.registry.js';
 import { flagCacheKey } from '../../../src/modules/flags/flag-cache.js';
 import { FlagsService } from '../../../src/modules/flags/flags.service.js';
 import { FlagNotCataloguedError } from '../../../src/modules/flags/flags.types.js';
@@ -36,6 +37,7 @@ interface Harness {
   queries: { sql: string; parameters: unknown[] }[];
   audits: Parameters<AuditService['record']>[0][];
   deleted: { key: string }[];
+  earlyAccess: EarlyAccessRegistry;
 }
 
 /**
@@ -53,6 +55,7 @@ function harness(): Harness {
   const queries: Harness['queries'] = [];
   const audits: Harness['audits'] = [];
   const deleted: Harness['deleted'] = [];
+  const earlyAccess = new EarlyAccessRegistry();
   let inTransaction = false;
 
   const manager = {
@@ -94,9 +97,10 @@ function harness(): Harness {
     cache as RedisMultiKeyValue,
     audit,
     publisher as unknown as EventBusPublisher,
+    earlyAccess,
   );
 
-  return { service, cache, flags, publisher, queries, audits, deleted };
+  return { service, cache, flags, publisher, queries, audits, deleted, earlyAccess };
 }
 
 beforeEach(() => {
@@ -128,6 +132,62 @@ describe('isOn', () => {
       FLAG_KEYS.map(async (definition) => service.isOn(definition.key, { userId: USER })),
     );
     expect(new Set(results).size).toBe(2);
+  });
+});
+
+const targeted = () => [flagRow('date_events', 'enabled', 0, { earlyAccess: true })];
+
+describe('early access (TASK-092g)', () => {
+  it('is on for a caller whose plan grants early_access, off otherwise', async () => {
+    const { service, flags, earlyAccess } = harness();
+    flags.rows = targeted();
+    earlyAccess.register(async (context) => context.userId === USER);
+
+    expect(await service.isOn('date_events', { userId: USER })).toBe(true);
+    expect(await service.isOn('date_events', { userId: ADMIN })).toBe(false);
+  });
+
+  it('is off for a signed-out caller, with no resolver, or when the resolver throws', async () => {
+    const { service, flags, earlyAccess } = harness();
+    flags.rows = targeted();
+    expect(await service.isOn('date_events', { userId: USER })).toBe(false);
+
+    const resolver = vi.fn(async () => true);
+    earlyAccess.register(resolver);
+    expect(await service.isOn('date_events', {})).toBe(false);
+    expect(resolver).not.toHaveBeenCalled();
+
+    earlyAccess.register(async () => {
+      throw new Error('entitlements unreachable');
+    });
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    expect(await service.isOn('date_events', { userId: USER })).toBe(false);
+  });
+
+  it('never asks the resolver for a flag whose targeting does not name the dimension', async () => {
+    const { service, flags, earlyAccess } = harness();
+    flags.rows = FLAG_KEYS.map((definition) => flagRow(definition.key, 'enabled'));
+    const resolver = vi.fn(async () => true);
+    earlyAccess.register(resolver);
+
+    await service.evaluateAll({ userId: USER });
+    await service.isOn('date_events', { userId: USER });
+    expect(resolver).not.toHaveBeenCalled();
+  });
+
+  it('asks once per evaluateAll however many flags name it', async () => {
+    const { service, flags, earlyAccess } = harness();
+    flags.rows = [
+      flagRow('date_events', 'enabled', 0, { earlyAccess: true }),
+      flagRow('ads', 'enabled', 0, { earlyAccess: true }),
+    ];
+    const resolver = vi.fn(async () => true);
+    earlyAccess.register(resolver);
+
+    const resolved = await service.evaluateAll({ userId: USER });
+    expect(resolved['date_events']).toBe(true);
+    expect(resolved['ads']).toBe(true);
+    expect(resolver).toHaveBeenCalledTimes(1);
   });
 });
 

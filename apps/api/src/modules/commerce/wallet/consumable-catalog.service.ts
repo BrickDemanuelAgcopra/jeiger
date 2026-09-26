@@ -21,8 +21,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
+  ConsumableBoostSchema,
   type BillingStore,
   priceFor,
+  type ConsumableBoost,
   type AdminCreateConsumableSku,
   type AdminUpdateConsumableSku,
   type ConsumableSku,
@@ -58,6 +60,8 @@ interface SkuRecord {
   expiry_days: number | null;
   active: boolean;
   store_products: ConsumableStoreProducts;
+  /** TASK-092g · a Spotlight pack's own terms; frozen by trigger once written. */
+  boost_json: unknown;
   created_at: Date;
   updated_at: Date;
 }
@@ -70,7 +74,7 @@ interface PriceRecord {
 }
 
 const SKU_COLUMNS =
-  'id, code, kind, quantity, expiry_days, active, store_products, created_at, updated_at';
+  'id, code, kind, quantity, expiry_days, active, store_products, boost_json, created_at, updated_at';
 
 @Injectable()
 export class ConsumableCatalogService {
@@ -149,8 +153,8 @@ export class ConsumableCatalogService {
   async create(input: AdminCreateConsumableSku, actorId: string): Promise<ConsumableSku> {
     return this.dataSource.transaction(async (manager) => {
       const rows = await manager.query<SkuRecord[]>(
-        `INSERT INTO consumable_skus (code, kind, quantity, expiry_days, store_products)
-         VALUES ($1, $2, $3, $4, $5::jsonb)
+        `INSERT INTO consumable_skus (code, kind, quantity, expiry_days, store_products, boost_json)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)
          ON CONFLICT (code) DO NOTHING
          RETURNING ${SKU_COLUMNS}`,
         [
@@ -159,6 +163,7 @@ export class ConsumableCatalogService {
           input.quantity,
           input.expiryDays,
           JSON.stringify(input.storeProducts),
+          input.boost === null ? null : JSON.stringify(input.boost),
         ],
       );
       const created = rows[0];
@@ -312,6 +317,7 @@ export function priced(sku: ConsumableSku, price: ConsumableSkuPrice): PricedCon
     kind: sku.kind,
     quantity: sku.quantity,
     expiryDays: sku.expiryDays,
+    boost: sku.boost,
     currency: price.currency,
     amount: price.amount,
   };
@@ -324,12 +330,24 @@ function toSku(row: SkuRecord, prices: readonly ConsumableSkuPrice[]): Consumabl
     kind: row.kind,
     quantity: row.quantity,
     expiryDays: row.expiry_days,
+    boost: boostOf(row.boost_json),
     active: row.active,
     storeProducts: row.store_products,
     prices: [...prices],
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
+}
+
+/**
+ * A stored boost, parsed. The CHECK already refuses a malformed one, so a row
+ * that fails here is one somebody wrote around it — read as "no terms of its
+ * own", the region's, which is how every SKU read before TASK-092g.
+ */
+export function boostOf(raw: unknown): ConsumableBoost | null {
+  if (raw === null || raw === undefined) return null;
+  const parsed = ConsumableBoostSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 function notFound(): ConsumableCatalogError {

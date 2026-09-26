@@ -65,7 +65,9 @@ export function matchesTargeting(targeting: FlagTargeting, context: FlagContext)
     matchesValue(targeting.devices, context.device, 'fold') &&
     matchesValue(targeting.platforms, context.platform, 'exact') &&
     matchesAny(targeting.groups, context.groupIds) &&
-    matchesAny(targeting.networks, context.networkIds)
+    matchesAny(targeting.networks, context.networkIds) &&
+    // TASK-092g · unanswered (undefined) does not match, like every dimension.
+    (targeting.earlyAccess === undefined || context.earlyAccess === true)
   );
 }
 

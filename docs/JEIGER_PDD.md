@@ -216,6 +216,9 @@ billing_subscriptions(…, perpetual, purchase_transaction_id UNIQUE NULL → tr
   + quantity (>= 0), free_grant first_time_organizer NULL  -- TASK-092f (ADR-125): the units billed; a free
                                        --   row has no provider behind it, one grant per account
 plans(…, quantity_rule_json NULL, first_time_free)     -- TASK-092f: per_group pricing, free Starter
+subscription_attributions(subscription_id PK, surface, ad_prompt_id, ad_placement, ad_served_at)  -- TASK-092g
+support_requests(id, user_id, subject, body, tier, status, due_at, closed_at, closed_by)       -- TASK-092g
+consumable_skus(…, boost_json NULL) · dating_spotlights(…, multiplier NULL)                 -- TASK-092g: boost SKUs
 quotas(user_id, feature_key, used, resets_at)
 store_accounts(user_id PK, app_account_token uuid UNIQUE)   -- P78 (ADR-086): signed back into every store purchase
 
@@ -1261,6 +1264,9 @@ Slack, `ticket` to Slack only.
 | `ads.billing_cron` / `ads.flush_cron` | `30 14 * * *` / `* * * * *` | The daily invoice run (after every zone's midnight) and the counter flush (UTC) — P79 |
 | `ads.cache_seconds` | 30 | Lifetime of the auction's cached campaign state — P79 |
 | `ads.organizer_boosts_max` (region) | 3 | How many Event Boosts one organizer may have awaiting payment, in review or running at once. An anti-spam bound, not a commercial number, which is why it ships with a value where `ads.weights` does not — P87a, ADR-106 |
+| `ads.upgrade_prompt_hours` | 24 | How long after a "remove ads" prompt is served a checkout carrying it is credited to that serve — TASK-092g, ADR-126, q818 |
+| `support.response_sla_hours` (region) | `{ priority: null, standard: null }` | Hours to a first answer per support tier; unset, the queue is ordered and promises no deadline — TASK-092g, ADR-126, q820 |
+| `support.open_requests_max` | 5 | How many support requests one account may have open at once; an anti-spam bound — TASK-092g, q821 |
 | `services.lead_rules` (region) | `{ maxBusinessesPerProject: 10, nearbyRadiusKm: 40, maxNearbyLeadsPerProject: 5, projectOpenDays: 30, maxLiveProjectsPerUser: 10, maxSendsPerDay: 5 }` | Request a Quote distribution and consumer limits — P80, ADR-088 (PRD §12 q520, working default) |
 | `services.metrics_rules` | `{ windowDays: 90, graceHours: 24, minLeads: 3 }` | Response time/rate window, grace and minimum — P80 (q523, working default) |
 | `services.guarantee_rules` (region) | — (no default; nobody Guaranteed until set) | Minimum counted leads, response rate and slowest median response — P80 (q524) |

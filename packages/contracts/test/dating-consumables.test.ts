@@ -198,6 +198,35 @@ describe('Spotlight', () => {
     expect(ranked[0]?.userId).toBe('boosted');
   });
 
+  it('a window bought from a boost pack ranks at its own multiplier, with or without the region’s (TASK-092g)', () => {
+    const pool = ['a', 'b', 'c'].map((id) => candidate(id));
+    pool.push(candidate('pack', { spotlight: true, spotlightMultiplier: 3 }));
+    pool.push(candidate('regional', { spotlight: true }));
+    const weights = { ...DEFAULT_DATING_WEIGHTS, recency: 1 };
+    // No regional multiplier: only the pack's window is boosted.
+    const alone = rankCandidates(pool, DEFAULT_DATING_WEIGHTS, 'seed', { interests: [] });
+    expect(alone[0]?.userId).toBe('pack');
+    expect(alone.find((entry) => entry.userId === 'regional')?.score).toBe(0);
+    // With one, the pack's own multiplier still decides its score.
+    const both = rankCandidates(
+      pool,
+      weights,
+      'seed',
+      { interests: [] },
+      { spotlightMultiplier: 2 },
+    );
+    const scoreOf = (id: string) => both.find((entry) => entry.userId === id)?.score ?? NaN;
+    const baseOf = (id: string) =>
+      rankCandidates(
+        ['a', 'b', 'c', 'pack', 'regional'].map((userId) => candidate(userId)),
+        weights,
+        'seed',
+        { interests: [] },
+      ).find((entry) => entry.userId === id)?.score ?? NaN;
+    expect(scoreOf('pack')).toBeCloseTo((1 + baseOf('pack')) * 3);
+    expect(scoreOf('regional')).toBeCloseTo((1 + baseOf('regional')) * 2);
+  });
+
   it('changes nothing without a multiplier, or with a pool that has no spotlight', () => {
     fc.assert(
       fc.property(

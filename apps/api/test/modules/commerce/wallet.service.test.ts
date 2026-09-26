@@ -189,6 +189,45 @@ describe('what spends first', () => {
     await assertInvariants();
   });
 
+  it('a receipt carries the boost terms of the pack the credit was bought from (TASK-092g)', async () => {
+    store.skuBoosts.set('spot-pack', { minutes: 180, multiplier: 1.5 });
+    await wallet.creditPurchase(
+      {
+        userId: USER,
+        kind: 'spotlight',
+        quantity: 1,
+        expiresAt: null,
+        transactionId: 't-boost',
+        skuId: 'spot-pack',
+      },
+      MONDAY,
+    );
+    await wallet.creditPurchase(
+      {
+        userId: USER,
+        kind: 'spotlight',
+        quantity: 1,
+        expiresAt: null,
+        transactionId: 't-plain',
+        skuId: 'plain-pack',
+      },
+      MONDAY,
+    );
+    const receipts = [
+      await wallet.spend(spendRequest('spotlight', 'b1'), MONDAY),
+      await wallet.spend(spendRequest('spotlight', 'b2'), MONDAY),
+    ];
+    const terms = receipts.map((receipt) => receipt.boost);
+    expect(terms).toHaveLength(2);
+    expect(terms).toContainEqual(null);
+    expect(terms).toContainEqual({ minutes: 180, multiplier: 1.5 });
+    // A replay answers the terms it spent under.
+    const first = receipts[0]!;
+    expect((await wallet.spend(spendRequest('spotlight', 'b1'), MONDAY)).boost).toEqual(
+      first.boost,
+    );
+  });
+
   it('refuses outright when the pipeline refuses before the plan — a pack does not buy past Date Mode', async () => {
     await wallet.creditPurchase(
       {
@@ -215,6 +254,7 @@ describe('what spends first', () => {
       from: 'unlimited',
       available: null,
       lotId: null,
+      boost: null,
     });
     expect(store.ledger).toEqual([]);
   });
@@ -275,6 +315,7 @@ describe('release and idempotency', () => {
       from: 'unlimited',
       available: null,
       lotId: null,
+      boost: null,
       idempotencyKey: 'u',
     });
     expect(store.ledger).toEqual([]);

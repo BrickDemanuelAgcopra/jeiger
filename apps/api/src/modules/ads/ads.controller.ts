@@ -122,7 +122,7 @@ export class AdsController {
       image: unit.imageMediaId === null ? null : toAdImage(images.get(unit.imageMediaId)),
       destination: unit.destination,
     }));
-    return { units, adFree: result.adFree };
+    return { units, adFree: result.adFree, upgradePrompt: result.upgradePrompt };
   }
 
   @Post('clicks')
