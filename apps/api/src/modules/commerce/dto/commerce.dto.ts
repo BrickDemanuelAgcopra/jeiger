@@ -206,11 +206,70 @@ export class SubscriptionResponse {
   store!: 'web' | 'apple' | 'google';
   @ApiProperty({ nullable: true }) storeProductId!: string | null;
   @ApiProperty() autoRenew!: boolean;
+  @ApiProperty({
+    description:
+      'TASK-092b · a lifetime purchase: never renews, so cancel, snooze and plan changes answer 409 `not_renewing`; its one verb is `POST /me/subscriptions/:id/refund`.',
+  })
+  perpetual!: boolean;
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'The charge a lifetime purchase was bought with.',
+  })
+  purchaseTransactionId!: string | null;
   @ApiProperty() createdAt!: string;
 }
 
 export class SubscriptionListResponse {
   @ApiProperty({ type: [SubscriptionResponse] }) items!: SubscriptionResponse[];
+}
+
+/* --------------------------------------------------------- lifetime plans */
+
+/** `POST /me/lifetime-purchases` (TASK-092b). No coupon: see `LifetimePurchaseRequestSchema`. */
+export class LifetimePurchaseDto {
+  @ApiProperty({ format: 'uuid', description: 'A plan whose interval is `lifetime`.' })
+  @IsUUID()
+  planId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'A saved method: the charge is confirmed at once. Omitted, Elements confirms it.',
+  })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string | null;
+
+  @ApiPropertyOptional({
+    enum: COMMERCE_SURFACES,
+    description: 'Where the purchase started, for MON-5’s revenue-by-surface split.',
+  })
+  @IsOptional()
+  @IsIn(COMMERCE_SURFACES)
+  surface?: CommerceSurface;
+}
+
+export class LifetimePurchasePlanResponse {
+  @ApiProperty({ format: 'uuid' }) planId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'Minor units, resolved for the buyer’s country.' }) amount!: number;
+  @ApiProperty() currency!: string;
+}
+
+export class LifetimePurchaseResponse {
+  @ApiProperty({ format: 'uuid' }) transactionId!: string;
+  @ApiProperty({ enum: ['pending', 'requires_action', 'succeeded', 'failed', 'cancelled'] })
+  status!: 'pending' | 'requires_action' | 'succeeded' | 'failed' | 'cancelled';
+  @ApiProperty({ nullable: true, description: 'For Stripe Elements; never logged.' })
+  clientSecret!: string | null;
+  @ApiProperty({ type: LifetimePurchasePlanResponse }) plan!: LifetimePurchasePlanResponse;
+  @ApiProperty({
+    type: SubscriptionResponse,
+    nullable: true,
+    description: 'The perpetual row once the money has arrived; `null` until then.',
+  })
+  subscription!: SubscriptionResponse | null;
 }
 
 /* ---------------------------------------------------------------- money */

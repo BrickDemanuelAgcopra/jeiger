@@ -186,6 +186,8 @@ describe('api.payment.updated', () => {
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
       api,
+      // TASK-092b: the lifetime fulfiller; it ignores every row that is not a lifetime sale.
+      { fulfil: async () => null, isLifetimeSale: async () => false } as never,
     );
     const intent = { id: 'pi_1', metadata: { [API_INVOICE_INTENT_KEY]: 'invoice-1' } };
     await handler.handle('payment_intent.payment_failed', { data: { object: intent } });

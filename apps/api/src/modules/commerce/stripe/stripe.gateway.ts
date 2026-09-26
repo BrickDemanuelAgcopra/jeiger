@@ -34,7 +34,7 @@
  * units, with instants as `Date`.
  */
 
-import type { CurrencyCode } from '@jeiger/contracts';
+import type { CurrencyCode, PlanInterval } from '@jeiger/contracts';
 
 export const STRIPE_GATEWAY = Symbol('STRIPE_GATEWAY');
 
@@ -231,7 +231,7 @@ export interface StripeGatewayPort {
     readonly planName: string;
     readonly amount: number;
     readonly currency: CurrencyCode;
-    readonly interval: 'weekly' | 'monthly' | 'annual' | 'lifetime';
+    readonly interval: PlanInterval;
   }): Promise<GatewayPrice>;
 
   createSubscription(args: CreateSubscriptionArgs): Promise<GatewaySubscription>;

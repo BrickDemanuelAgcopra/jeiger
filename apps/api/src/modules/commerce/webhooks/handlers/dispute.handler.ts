@@ -31,6 +31,7 @@ import { DisputeRow } from '../../entities/commerce-ops.entity.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
+import { LifetimePurchaseService } from '../../subscriptions/lifetime-purchase.service.js';
 import { TicketPaymentAnnouncer } from '../../tickets/ticket-payment.announcer.js';
 import { currencyOf, idOf, num, objectOf, seconds, str } from '../stripe-events.js';
 
@@ -44,6 +45,7 @@ export class DisputeWebhookHandler {
     private readonly gifts: GiftService,
     private readonly settlements: SettlementService,
     private readonly ticketPayments: TicketPaymentAnnouncer,
+    private readonly lifetime: LifetimePurchaseService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -135,6 +137,9 @@ export class DisputeWebhookHandler {
       // gone. `succeeded` and `reversed` are what `closeDispute` left on the
       // row, so the announcement says what the ledger says.
       await this.ticketPayments.announce(charge, won ? 'succeeded' : 'reversed');
+      // TASK-092b: a lost dispute is a lifetime plan's money gone, which ends the
+      // plan; a won one leaves it as it was. (`disputed` itself still entitles.)
+      await this.lifetime.reconcile(charge.id);
     }
   }
 }

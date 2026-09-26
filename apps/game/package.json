@@ -19,7 +19,7 @@
     "@types/ws": "8.18.1",
     "typescript": "7.0.2",
     "vitest": "5.0.2",
-    "ws": "8.21.3"
+    "ws": "8.22.0"
   },
   "dependencies": {
     "@colyseus/core": "0.18.17",

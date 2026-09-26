@@ -334,6 +334,8 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
         { announce: async () => undefined } as never,
         { announce: async () => undefined } as never,
         new ApiPaymentAnnouncer(events as never),
+        // TASK-092b: the lifetime fulfiller; it ignores every row that is not a lifetime sale.
+        { fulfil: async () => null, isLifetimeSale: async () => false } as never,
       ),
       noop as never,
       { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

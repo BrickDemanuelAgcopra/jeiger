@@ -14891,6 +14891,24 @@
       }
     }
   },
+  "/api/v1/me/lifetime-purchases": {
+    "post": {
+      "operationId": "MeSubscriptionsController_buyLifetime_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:LifetimePurchaseDto!",
+      "responses": {
+        "201": "application/json:LifetimePurchaseResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/location/fixes": {
     "post": {
       "operationId": "MeLocationController_report_v1",
@@ -15875,6 +15893,24 @@
         "200": "application/json:SubscriptionResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/subscriptions/{id}/refund": {
+    "post": {
+      "operationId": "MeSubscriptionsController_refundLifetime_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:id!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SubscriptionResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

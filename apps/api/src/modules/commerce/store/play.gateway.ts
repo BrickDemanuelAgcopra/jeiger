@@ -71,6 +71,13 @@ export interface PlayGatewayPort {
   acknowledgeSubscription(productId: string, purchaseToken: string): Promise<void>;
   /** Consuming also acknowledges; it is what lets the buyer buy the same pack again. */
   consumeProduct(productId: string, purchaseToken: string): Promise<void>;
+  /**
+   * TASK-092b · a lifetime plan's one-time product is acknowledged, never
+   * consumed: consuming would let the buyer buy it again and would end the
+   * purchase Play reports on a restore. Unacknowledged for three days, Play
+   * refunds it.
+   */
+  acknowledgeProduct(productId: string, purchaseToken: string): Promise<void>;
 }
 
 @Injectable()
@@ -162,6 +169,16 @@ export class PlayClient implements PlayGatewayPort {
   async consumeProduct(productId: string, purchaseToken: string): Promise<void> {
     const { api, packageName } = this.client();
     await api.purchases.products.consume({ packageName, productId, token: purchaseToken });
+  }
+
+  async acknowledgeProduct(productId: string, purchaseToken: string): Promise<void> {
+    const { api, packageName } = this.client();
+    await api.purchases.products.acknowledge({
+      packageName,
+      productId,
+      token: purchaseToken,
+      requestBody: {},
+    });
   }
 
   private client(): { api: androidpublisher_v3.Androidpublisher; packageName: string } {

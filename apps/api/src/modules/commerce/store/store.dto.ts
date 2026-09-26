@@ -21,6 +21,7 @@ import {
 } from 'class-validator';
 import {
   BILLING_STORES,
+  PLAN_INTERVALS,
   STORE_ENVIRONMENTS,
   STORE_PURCHASE_OUTCOMES,
   STORE_REFUSAL_CODES,
@@ -98,7 +99,7 @@ class StoreCatalogPlanResponse {
   @ApiProperty({ format: 'uuid' }) planId!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ enum: ['consumer', 'business', 'organizer'] }) audience!: string;
-  @ApiProperty({ enum: ['weekly', 'monthly', 'annual', 'lifetime'] }) interval!: string;
+  @ApiProperty({ enum: PLAN_INTERVALS }) interval!: string;
   @ApiProperty() productId!: string;
 }
 

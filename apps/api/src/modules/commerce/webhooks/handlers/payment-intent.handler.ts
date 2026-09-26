@@ -40,6 +40,7 @@ import {
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
+import { LifetimePurchaseService } from '../../subscriptions/lifetime-purchase.service.js';
 import { ConsumablePurchaseService } from '../../wallet/consumable-purchase.service.js';
 import { idOf, nested, objectOf, str } from '../stripe-events.js';
 
@@ -55,6 +56,7 @@ export class PaymentIntentWebhookHandler {
     private readonly adPayments: AdPaymentAnnouncer,
     private readonly ticketPayments: TicketPaymentAnnouncer,
     private readonly apiPayments: ApiPaymentAnnouncer,
+    private readonly lifetime: LifetimePurchaseService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -92,6 +94,11 @@ export class PaymentIntentWebhookHandler {
       // when, and only when, the money has arrived. Idempotent on the gift's
       // status, so a redelivery or a synchronous success activates once.
       if (existing.type === 'gift') await this.gifts.activate(existing.id);
+      // TASK-092b: a lifetime plan is granted when, and only when, the money has
+      // arrived. `fulfil` reads the row's own terms and ignores every
+      // `subscription` row that is not a lifetime sale; it is keyed on the
+      // charge, so a redelivery or a synchronous success grants once.
+      if (existing.type === 'subscription') await this.lifetime.fulfil(existing.id);
       // P79: an invoice of auction spend or a promotion is the ads module's to
       // settle; it hears through `ad.payment.updated` and is idempotent on it.
       await this.adPayments.announce(existing, 'succeeded', adReferenceOf(intent));
@@ -110,6 +117,12 @@ export class PaymentIntentWebhookHandler {
       // (An off-session invoice charge's decline is recorded where it is made.)
       if (AD_PAYMENT_TYPES.includes(existing.type)) {
         await this.adPayments.announce(existing, 'failed', adReferenceOf(intent));
+        return;
+      }
+      // TASK-092b: so does a lifetime purchase confirmed in the browser —
+      // advancing it to `failed` would refuse the success a second card brings.
+      if (await this.lifetime.isLifetimeSale(existing)) {
+        this.logger.log(`lifetime payment ${intentId} declined; the intent stays open`);
         return;
       }
       // P91b: an API invoice paid by hand survives a declined card the same way.
@@ -174,11 +187,14 @@ export class PaymentIntentWebhookHandler {
     // P76: a gift's charge is raised the same way and races the same way.
     // P77: a settlement share's intent is raised the same way.
     // P79: so are an advertising invoice's and a promotion's.
-    // P86b: so is a ticket order's. P91b: and an API invoice's.
+    // P86b: so is a ticket order's. P91b: and an API invoice's. TASK-092b: and
+    // a lifetime plan's — the only `subscription` rows raised this way; a
+    // renewal's row is written by the invoice handler already citing its intent.
     if (
       row === null ||
       ![
         'consumable',
+        'subscription',
         'gift',
         'settlement',
         'ad_spend',

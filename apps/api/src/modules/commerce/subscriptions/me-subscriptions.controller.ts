@@ -32,6 +32,8 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   Patch,
@@ -59,18 +61,24 @@ import {
   CancelSubscriptionDto,
   ChangeSubscriptionDto,
   CreateSubscriptionDto,
+  LifetimePurchaseDto,
+  LifetimePurchaseResponse,
   SnoozeSubscriptionDto,
   SubscriptionIdParamDto,
   SubscriptionListResponse,
   SubscriptionResponse,
 } from '../dto/commerce.dto.js';
+import { LifetimePurchaseService } from './lifetime-purchase.service.js';
 import { SubscriptionRejectedError, SubscriptionService } from './subscription.service.js';
 
 @ApiTags('subscriptions')
 @ApiBearerAuth()
 @Controller({ path: 'me', version: '1' })
 export class MeSubscriptionsController {
-  constructor(private readonly subscriptions: SubscriptionService) {}
+  constructor(
+    private readonly subscriptions: SubscriptionService,
+    private readonly lifetime: LifetimePurchaseService,
+  ) {}
 
   @Get('subscriptions')
   @ApiOperation({
@@ -118,6 +126,84 @@ export class MeSubscriptionsController {
           : { idempotencyKey: idempotencyKeyOf(request, 'subscribe') }),
       });
       return created as unknown as SubscriptionResponse;
+    } catch (error) {
+      throw mapSubscriptionError(error);
+    }
+  }
+
+  /**
+   * TASK-092b · a lifetime plan, bought once. Its own route rather than a branch
+   * of `POST /me/subscriptions`, because it answers a payment (a client secret,
+   * a status) rather than a subscription, and Stripe refuses a subscription on a
+   * one-off price.
+   */
+  @Post('lifetime-purchases')
+  @RequiresIdempotencyKey()
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'Required. Replays return the recorded response; the key also reaches Stripe.',
+  })
+  @ApiOperation({
+    summary: 'Buy a lifetime plan.',
+    description:
+      'One payment, never renewed (feature map §39). The plan is granted when the charge succeeds — at once for a saved card, otherwise when Stripe confirms. A plan that renews answers 400 `recurring_plan`; one already held, 409 `already_subscribed`.',
+  })
+  @ApiCreatedResponse({ type: LifetimePurchaseResponse })
+  @ApiConflictResponse({ description: 'That plan is already active on this account.' })
+  async buyLifetime(
+    @CurrentUser() principal: Principal,
+    @Req() request: CommerceRequestContext,
+    @Body() body: LifetimePurchaseDto,
+  ): Promise<LifetimePurchaseResponse> {
+    try {
+      const result = await this.lifetime.purchase({
+        userId: principal.id,
+        request: {
+          planId: body.planId,
+          ...(body.paymentMethodId == null ? {} : { paymentMethodId: body.paymentMethodId }),
+          surface: body.surface ?? 'checkout',
+        },
+        ...(regionOf(request) === undefined ? {} : { region: regionOf(request) }),
+        ...(idempotencyKeyOf(request, 'lifetime') === undefined
+          ? {}
+          : { idempotencyKey: idempotencyKeyOf(request, 'lifetime') }),
+      });
+      return result as unknown as LifetimePurchaseResponse;
+    } catch (error) {
+      throw mapSubscriptionError(error);
+    }
+  }
+
+  /** TASK-092b · the self-service refund of a lifetime purchase, which ends it. */
+  @Post('subscriptions/:id/refund')
+  // A transition of an existing row, not a creation: 200, not Nest's 201 (P88c).
+  @HttpCode(HttpStatus.OK)
+  @RequiresIdempotencyKey()
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary: 'Refund a lifetime purchase and give the plan back.',
+    description:
+      'Within `billing.lifetime_refund_policy.windowDays` of the purchase (region-scoped). A recurring subscription is cancelled instead (409 `not_refundable`); a store purchase is refunded by the store (409 `managed_by_store`); after the window, 409 `window_closed`.',
+  })
+  @ApiOkResponse({ type: SubscriptionResponse })
+  @ApiConflictResponse({
+    description: '`not_refundable`, `managed_by_store` or `window_closed`; `reason` says which.',
+  })
+  async refundLifetime(
+    @CurrentUser() principal: Principal,
+    @Req() request: CommerceRequestContext,
+    @Param() params: SubscriptionIdParamDto,
+  ): Promise<SubscriptionResponse> {
+    try {
+      const refunded = await this.lifetime.refund({
+        userId: principal.id,
+        subscriptionId: params.id,
+        ...(idempotencyKeyOf(request, 'lifetime-refund') === undefined
+          ? {}
+          : { idempotencyKey: idempotencyKeyOf(request, 'lifetime-refund') }),
+      });
+      return refunded as unknown as SubscriptionResponse;
     } catch (error) {
       throw mapSubscriptionError(error);
     }
@@ -243,7 +329,18 @@ export function mapSubscriptionError(error: unknown): unknown {
     case 'not_found':
       return new NotFoundException(error.message);
     case 'already_subscribed':
-      return new ConflictException({ message: error.message, reason: error.reason });
+    // TASK-092b · the plan is bought once (`POST /me/lifetime-purchases`); the
+    // row does not renew; it is not a lifetime purchase, or already ended; the
+    // self-service window has closed. Each is a state of the thing, not a bad request.
+    case 'one_off_plan':
+    case 'not_renewing':
+    case 'not_refundable':
+    case 'window_closed':
+      return new ConflictException({
+        message: error.message,
+        reason: error.reason,
+        ...(error.detail === null ? {} : { detail: error.detail }),
+      });
     case 'managed_by_store':
       // P78: `store` names where the subscriber manages it (`storeManageUrl`).
       return new ConflictException({

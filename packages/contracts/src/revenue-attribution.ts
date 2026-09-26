@@ -255,6 +255,28 @@ export const STREAM_PAYER_AUDIENCES = {
   boost: ['organizer', 'business'],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
+/**
+ * The `MON-2` stream a plan charge belongs to, by the plan's audience — a
+ * renewal invoice, a store charge and a lifetime sale alike (TASK-092b moved
+ * the two copies `invoice.handler.ts` and `store-billing.service.ts` held here
+ * before a third was written). Three streams rather than one, because feature
+ * map §39 prices consumer, business and organizer subscriptions as separate
+ * rows. An audience that cannot be resolved records **no stream**, which the
+ * console shows as unattributed rather than filing it under the consumer rate.
+ */
+export function subscriptionStreamOf(audience: string | null | undefined): FeeStream | null {
+  switch (audience) {
+    case 'consumer':
+      return 'subscription_consumer';
+    case 'business':
+      return 'subscription_business';
+    case 'organizer':
+      return 'subscription_organizer';
+    default:
+      return null;
+  }
+}
+
 /** The audiences to look for a payer's plan in; empty for a row with no stream. */
 export function payerAudiencesOf(stream: FeeStream | null | undefined): readonly FeatureAudience[] {
   if (stream === null || stream === undefined) return [];

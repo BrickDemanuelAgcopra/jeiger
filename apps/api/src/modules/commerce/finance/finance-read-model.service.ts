@@ -48,8 +48,8 @@ import {
   FRAUD_ALERT_EVENT_PREFIXES,
   attributionCoverageOf,
   ledgerViolations,
+  monthlyAmountOf,
   type AttributionCoverage,
-  type PlanInterval,
   type ReconciliationReport,
   type RecurringRevenue,
   type RevenueBucket,
@@ -378,21 +378,8 @@ interface RawRevenueRow {
 }
 
 /**
- * One subscription's contribution to MRR.
- *
- * `null` for `lifetime`, which is the whole point: it is not recurring revenue.
- * The weekly figure is `× 52 / 12` rather than `× 4`, because a month is not
- * four weeks and the 4× convention understates weekly plans by 8%.
+ * One subscription's contribution to MRR — the duration catalogue's own rule
+ * (`@jeiger/contracts` `monthlyAmountOf`, TASK-092b), re-exported under the name
+ * the read models already import.
  */
-export function monthlyAmountOf(amount: number, interval: PlanInterval): number | null {
-  switch (interval) {
-    case 'weekly':
-      return Math.round((amount * 52) / 12);
-    case 'monthly':
-      return amount;
-    case 'annual':
-      return Math.round(amount / 12);
-    case 'lifetime':
-      return null;
-  }
-}
+export { monthlyAmountOf };

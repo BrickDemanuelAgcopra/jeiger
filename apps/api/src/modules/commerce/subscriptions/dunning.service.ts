@@ -86,6 +86,14 @@ export class DunningService {
   }): Promise<void> {
     const row = await this.store.findById(args.subscriptionId);
     if (row === null) return;
+    // TASK-092b · a lifetime purchase has no renewal to recover. Nothing in the
+    // invoice path can name one (it has no Stripe subscription), and
+    // `billing_subscriptions_perpetual_check` would refuse the retry columns
+    // anyway; this says so before anything is scheduled or sent.
+    if (row.perpetual) {
+      this.logger.warn(`payment failure reported for lifetime purchase ${row.id}; ignored`);
+      return;
+    }
 
     const attempt = row.dunningAttempt + 1;
     const scope = args.region === undefined ? {} : { region: args.region };
@@ -144,7 +152,7 @@ export class DunningService {
    */
   async retry(job: DunningJob): Promise<void> {
     const row = await this.store.findById(job.subscriptionId);
-    if (row === null) return;
+    if (row === null || row.perpetual) return;
 
     // Somebody paid, cancelled or snoozed between scheduling and now.
     if (row.nextRetryAt === null || row.dunningAttempt !== job.attempt) {

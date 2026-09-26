@@ -171,6 +171,8 @@ const harness = (
     { announce: async () => undefined } as never,
     // P91b: the API invoice announcer — it ignores every row that is not an API invoice.
     { announce: async () => undefined } as never,
+    // TASK-092b: the lifetime fulfiller; it ignores every row that is not a lifetime sale.
+    { fulfil: async () => null, isLifetimeSale: async () => false } as never,
   );
 
   const logger = (

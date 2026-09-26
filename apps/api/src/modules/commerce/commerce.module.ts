@@ -116,6 +116,7 @@ import { STRIPE_GATEWAY } from './stripe/stripe.gateway.js';
 import { DunningProcessor } from './subscriptions/dunning.processor.js';
 import { DunningService } from './subscriptions/dunning.service.js';
 import { MeSubscriptionsController } from './subscriptions/me-subscriptions.controller.js';
+import { LifetimePurchaseService } from './subscriptions/lifetime-purchase.service.js';
 import { SubscriptionService } from './subscriptions/subscription.service.js';
 import { SubscriptionStore } from './subscriptions/subscription.store.js';
 import { AccountWebhookHandler } from './webhooks/handlers/account.handler.js';
@@ -282,6 +283,8 @@ export class CommerceModule {
         BillingService,
         CouponService,
         SubscriptionService,
+        // TASK-092b · `MON-3`: a lifetime plan, sold once and held for good.
+        LifetimePurchaseService,
         DunningService,
         ConnectService,
         // P86b: whether an organizer can be paid, for `modules/rsvp`'s tickets.

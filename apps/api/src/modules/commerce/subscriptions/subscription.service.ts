@@ -83,7 +83,14 @@ export class SubscriptionRejectedError extends Error {
       | 'same_plan'
       | 'snooze_too_long'
       | 'card_declined'
-      | 'managed_by_store',
+      | 'managed_by_store'
+      // TASK-092b · a lifetime plan is bought, not subscribed to; a perpetual row
+      // has nothing to cancel, pause or re-price; only it has a self-service refund.
+      | 'one_off_plan'
+      | 'recurring_plan'
+      | 'not_renewing'
+      | 'not_refundable'
+      | 'window_closed',
     message: string,
     readonly detail: string | null = null,
   ) {
@@ -134,6 +141,7 @@ export class SubscriptionService {
 
     // 2. The plan, and what it costs here.
     const plan = await this.resolvePlan(input.planId, args.region);
+    assertRecurring(plan);
 
     // 3. One live subscription per account per plan. The database enforces it
     //    too (a partial unique index); this turns the race into a 409 rather
@@ -238,6 +246,7 @@ export class SubscriptionService {
     this.billing.assertConfigured();
 
     const plan = await this.resolvePlan(args.planId, args.region);
+    assertRecurring(plan);
     const prorationBehavior = await this.config.get('billing.proration_behavior', {
       planId: args.planId,
     });
@@ -399,7 +408,12 @@ export class SubscriptionService {
           row.cancelAtPeriodEnd || row.currentPeriodEnd === null
             ? null
             : row.currentPeriodEnd.toISOString(),
-        endsAt: endsAtFor(row.status, row),
+        // TASK-092b · a perpetual row ends only when its charge is taken back.
+        endsAt: row.perpetual
+          ? row.status === 'active'
+            ? null
+            : row.updatedAt.toISOString()
+          : endsAtFor(row.status, row),
         // P78: a store row projects under its store and the store's own id, so
         // `(store, external_id)` is the same key whichever path wrote it.
         store: row.store,
@@ -429,6 +443,15 @@ export class SubscriptionService {
    */
   private async ownedAtStripe(userId: string, subscriptionId: string) {
     const row = await this.owned(userId, subscriptionId);
+    if (row.perpetual) {
+      // TASK-092b · a lifetime purchase has no period to end, no billing to
+      // pause and no price to change. A local "cancelled" would throw away
+      // something paid for once; its one verb is the refund.
+      throw new SubscriptionRejectedError(
+        'not_renewing',
+        'A lifetime purchase does not renew, so it cannot be cancelled, paused or changed.',
+      );
+    }
     if (row.store !== 'web') {
       throw new SubscriptionRejectedError(
         'managed_by_store',
@@ -500,6 +523,22 @@ export class SubscriptionService {
    */
   private statusOf(remote: GatewaySubscription, graceEndsAt: Date | null): SubscriptionStatus {
     return subscriptionStatusFromStripe(remote.status, { graceEndsAt });
+  }
+}
+
+/**
+ * TASK-092b · a lifetime plan is sold by `LifetimePurchaseService` as one
+ * payment: Stripe refuses `subscriptions.create` (and a plan change) onto a
+ * price with no `recurring`, so the refusal here is the clear one rather than
+ * the provider's.
+ */
+function assertRecurring(plan: ResolvedPlanPrice): void {
+  if (plan.interval === 'lifetime') {
+    throw new SubscriptionRejectedError(
+      'one_off_plan',
+      'That plan is bought once rather than subscribed to.',
+      'lifetime',
+    );
   }
 }
 

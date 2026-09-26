@@ -31,6 +31,7 @@ import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/178
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
+import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-LifetimePlans.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
@@ -55,6 +56,7 @@ import {
   StoreRejectedError,
 } from '../../src/modules/commerce/store/store-billing.service.js';
 import { StoreWebhookController } from '../../src/modules/commerce/store/store-webhook.controller.js';
+import { LifetimePurchaseService } from '../../src/modules/commerce/subscriptions/lifetime-purchase.service.js';
 import {
   SubscriptionRejectedError,
   SubscriptionService,
@@ -99,6 +101,7 @@ const APP_APPLE_ID = 1_234_567_890;
 const PACKAGE = 'app.jeiger.test';
 const PLUS = 'jeiger.plus.monthly';
 const NOTES = 'jeiger.notes.5';
+const LIFE = 'jeiger.plus.lifetime';
 const PUSH_AUDIENCE = 'https://api.jeiger.test/api/v1/webhooks/google';
 const PUSH_ACCOUNT = 'rtdn@jeiger-test.iam.gserviceaccount.com';
 const T0 = Date.parse('2026-09-19T10:00:00Z');
@@ -132,6 +135,9 @@ class FakePlay implements PlayGatewayPort {
   async consumeProduct(_productId: string, token: string) {
     this.consumed.push(token);
   }
+  async acknowledgeProduct(_productId: string, token: string) {
+    this.acknowledged.push(token);
+  }
 }
 
 let dataSource: DataSource;
@@ -145,6 +151,7 @@ let ledgerStore: LedgerStore;
 let webhooks: StoreWebhookController;
 let publishes: { name: string; subject: { id: string } }[];
 let plusPlanId: string;
+let lifetimePlanId: string;
 let config: ReturnType<typeof fakeConfig>;
 const pushKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
 
@@ -162,6 +169,8 @@ beforeAll(async () => {
     WalletRevokeReason1789005910000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,
+    // TASK-092b · `perpetual`, `purchase_transaction_id`, the 3- and 6-month intervals.
+    LifetimePlans1789008600000,
   ]) {
     await new Migration().up(runner);
   }
@@ -180,6 +189,21 @@ beforeAll(async () => {
     }),
   );
   plusPlanId = plan.id;
+
+  // TASK-092b · Plus for life: an App Store non-consumable and a Play one-time
+  // product, £49.99 list.
+  const lifetime = await dataSource.getRepository(Plan).save(
+    dataSource.getRepository(Plan).create({
+      slug: 'plus_lifetime_store_test',
+      audience: 'consumer',
+      name: 'Plus for life',
+      interval: 'lifetime',
+      priceJson: { amount: 4_999, currency: 'GBP' },
+      status: 'active',
+      storeProductsJson: { apple: LIFE, google: LIFE },
+    }),
+  );
+  lifetimePlanId = lifetime.id;
 
   chain = await appleTestChain();
 }, 300_000);
@@ -205,14 +229,11 @@ beforeEach(async () => {
   ]) {
     await dataSource.query(`DELETE FROM ${table}`);
   }
+  // TASK-092b · a lifetime purchase's row cites its charge, so it goes first.
+  await dataSource.query('DELETE FROM billing_subscriptions');
   await dataSource.query('DELETE FROM transactions WHERE parent_transaction_id IS NOT NULL');
   await dataSource.query('DELETE FROM transactions');
-  for (const table of [
-    'billing_subscriptions',
-    'user_subscriptions',
-    'webhook_events',
-    'store_accounts',
-  ]) {
+  for (const table of ['user_subscriptions', 'webhook_events', 'store_accounts']) {
     await dataSource.query(`DELETE FROM ${table}`);
   }
 
@@ -284,6 +305,19 @@ beforeEach(async () => {
     purchases,
     wallet,
     config,
+    // TASK-092b · the lifetime service; only its store revocation is reached here.
+    new LifetimePurchaseService(
+      {} as never,
+      ledger,
+      ledgerStore,
+      {} as never,
+      subscriptionStore,
+      subscriptions,
+      config,
+      dataSource,
+      new FakeStripeGateway(),
+      pricing,
+    ),
     dataSource,
     pricing,
     apple,
@@ -928,6 +962,178 @@ describe('Google Play', () => {
       status: 'processed',
     });
     expect((await walletStore.balances(ALICE)).get('note')).toBe(0);
+  });
+});
+
+/* ========================================================================== */
+
+describe('lifetime plans (TASK-092b)', () => {
+  const lifetimeRows = () =>
+    dataSource.getRepository(BillingSubscriptionRow).find({ where: { planId: lifetimePlanId } });
+  const lifetimeProjection = async () =>
+    (await projection()).filter((row) => row.planId === lifetimePlanId);
+
+  const nonConsumable = (token: string, overrides: Record<string, unknown> = {}) =>
+    appleTransaction({
+      appAccountToken: token,
+      transactionId: '4000000000000001',
+      originalTransactionId: '4000000000000001',
+      productId: LIFE,
+      type: 'Non-Consumable',
+      expiresDate: undefined,
+      subscriptionGroupIdentifier: undefined,
+      webOrderLineItemId: undefined,
+      environment: 'Production',
+      price: 49_990,
+      currency: 'GBP',
+      ...overrides,
+    });
+
+  it('grants an App Store non-consumable for good: no period end, no renewal, once', async () => {
+    const token = await store.accountToken(ALICE);
+    const bought = await store.purchase(
+      ALICE,
+      { store: 'apple', signedTransaction: chain.sign(nonConsumable(token)) },
+      'GB',
+      NOW,
+    );
+    const replay = await store.purchase(
+      ALICE,
+      { store: 'apple', signedTransaction: chain.sign(nonConsumable(token)) },
+      'GB',
+      NOW,
+    );
+
+    expect(bought).toMatchObject({
+      kind: 'subscription',
+      outcome: 'applied',
+      subscription: { planId: lifetimePlanId, status: 'active', currentPeriodEnd: null },
+    });
+    expect(replay.outcome).toBe('unchanged');
+
+    const [row] = await lifetimeRows();
+    expect(row).toMatchObject({
+      perpetual: true,
+      store: 'apple',
+      storeOriginalId: '4000000000000001',
+      currentPeriodEnd: null,
+      autoRenew: false,
+      cancelAtPeriodEnd: false,
+      status: 'active',
+    });
+    expect(await lifetimeRows()).toHaveLength(1);
+    expect(await lifetimeProjection()).toMatchObject([
+      { status: 'active', renewsAt: null, endsAt: null, store: 'apple' },
+    ]);
+
+    // One `subscription` charge, attributed like any other, marked a lifetime sale.
+    const charges = await ledgerRows('apple');
+    expect(charges).toMatchObject([
+      {
+        type: 'subscription',
+        amount: 4_999,
+        stream: 'subscription_consumer',
+        region: 'GB',
+        planId: lifetimePlanId,
+      },
+    ]);
+    expect(charges[0]?.metadata).toMatchObject({ lifetime_plan_id: lifetimePlanId });
+    expect(row?.purchaseTransactionId).toBe(charges[0]?.id);
+  });
+
+  it('ends it when Apple refunds it, and only then', async () => {
+    const token = await store.accountToken(ALICE);
+    const sold = nonConsumable(token, {
+      transactionId: '4000000000000011',
+      originalTransactionId: '4000000000000011',
+    });
+    await store.purchase(ALICE, { store: 'apple', signedTransaction: chain.sign(sold) }, 'GB', NOW);
+
+    const refund = appleNotification({
+      type: 'REFUND',
+      environment: 'Production',
+      signedDate: T0 + 50_000,
+      transaction: { ...sold, revocationDate: T0 + 49_000, revocationReason: 0 },
+    });
+    expect(await webhooks.appleNotification(refund)).toMatchObject({ status: 'processed' });
+
+    expect((await lifetimeRows())[0]?.status).toBe('cancelled');
+    expect(await lifetimeProjection()).toMatchObject([{ status: 'cancelled', renewsAt: null }]);
+    expect((await ledgerRows('apple')).map((row) => [row.type, row.amount])).toEqual([
+      ['subscription', 4_999],
+      ['refund', 4_999],
+    ]);
+  });
+
+  it('refuses a subscription product mapped to a lifetime plan rather than renewing it', async () => {
+    const token = await store.accountToken(ALICE);
+    const misfiled = appleTransaction({
+      appAccountToken: token,
+      transactionId: '4000000000000021',
+      originalTransactionId: '4000000000000021',
+      productId: LIFE,
+    });
+    await expect(
+      store.purchase(ALICE, { store: 'apple', signedTransaction: chain.sign(misfiled) }, 'GB', NOW),
+    ).rejects.toMatchObject({ code: 'unknown_product' });
+    expect(await lifetimeRows()).toEqual([]);
+  });
+
+  it('grants a Play one-time product, acknowledges rather than consumes it, and ends it when voided', async () => {
+    const token = await store.accountToken(ALICE);
+    play.products.set('life-token', {
+      productId: LIFE,
+      orderId: 'GPA.5555-6666-7777-88888',
+      purchaseState: 0,
+      consumptionState: 0,
+      acknowledged: false,
+      obfuscatedAccountId: token,
+      regionCode: 'GB',
+      testPurchase: false,
+      purchasedAt: new Date(T0),
+    });
+
+    const bought = await store.purchase(
+      ALICE,
+      { store: 'google', productId: LIFE, purchaseToken: 'life-token' },
+      'GB',
+      NOW,
+    );
+    expect(bought).toMatchObject({ outcome: 'applied', subscription: { currentPeriodEnd: null } });
+    expect(play.acknowledged).toEqual(['life-token']);
+    expect(play.consumed).toEqual([]);
+    expect(await lifetimeProjection()).toMatchObject([
+      { status: 'active', renewsAt: null, endsAt: null, store: 'google' },
+    ]);
+
+    // Play's own notification for the same purchase finds the same row.
+    const oneTime = googlePush({
+      oneTimeProductNotification: {
+        version: '1.0',
+        notificationType: 1,
+        purchaseToken: 'life-token',
+        sku: LIFE,
+      },
+    });
+    expect(await webhooks.googleNotification(oneTime.authorization, oneTime.body)).toMatchObject({
+      status: 'processed',
+    });
+    expect(await lifetimeRows()).toHaveLength(1);
+    expect(await ledgerRows('google')).toMatchObject([{ type: 'subscription', amount: 4_999 }]);
+
+    const voided = googlePush({
+      voidedPurchaseNotification: {
+        purchaseToken: 'life-token',
+        orderId: 'GPA.5555-6666-7777-88888',
+        productType: 2,
+        refundType: 1,
+      },
+    });
+    expect(await webhooks.googleNotification(voided.authorization, voided.body)).toMatchObject({
+      status: 'processed',
+    });
+    expect((await lifetimeRows())[0]?.status).toBe('cancelled');
+    expect(await lifetimeProjection()).toMatchObject([{ status: 'cancelled' }]);
   });
 });
 

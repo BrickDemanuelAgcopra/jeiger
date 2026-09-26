@@ -630,6 +630,14 @@ export const BillingSubscriptionSchema = z
     store: z.enum(['web', 'apple', 'google']),
     storeProductId: z.string().nullable(),
     autoRenew: z.boolean(),
+    /**
+     * TASK-092b · a lifetime plan's purchase: held for good, never billed
+     * again. A client shows no renewal date and none of the recurring
+     * controls (cancel, snooze, change plan) on it.
+     */
+    perpetual: z.boolean(),
+    /** The charge a perpetual row was bought with; `null` on a recurring row. */
+    purchaseTransactionId: IdSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })

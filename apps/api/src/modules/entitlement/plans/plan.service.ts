@@ -74,7 +74,12 @@ export interface SubscriptionInput {
 export class PlanRejectedError extends Error {
   constructor(
     readonly reason:
-      'unknown_plan' | 'slug_taken' | 'bad_addon' | 'bad_cell' | 'already_subscribed',
+      | 'unknown_plan'
+      | 'slug_taken'
+      | 'bad_addon'
+      | 'bad_cell'
+      | 'already_subscribed'
+      | 'interval_locked',
     message: string,
   ) {
     super(message);
@@ -172,6 +177,7 @@ export class PlanService {
       if (before === null) return undefined;
 
       await this.assertAddonsExist(manager, input.addons ?? [], before.audience);
+      await this.assertLifetimeBoundaryHeld(manager, before, input.interval);
 
       const previous = auditable(before);
       await manager.update(Plan, { id }, { ...columnsOf(input), updatedBy: actorId });
@@ -190,6 +196,32 @@ export class PlanService {
       );
       return after;
     });
+  }
+
+  /**
+   * TASK-092b · once anybody holds a plan, its interval may not cross the
+   * lifetime boundary. A recurring plan turned lifetime would leave its Stripe
+   * and store subscriptions renewing a plan that says it never renews; a
+   * lifetime plan turned recurring would describe its perpetual holders as
+   * people with a renewal nobody will ever bill. Moving between recurring
+   * intervals stays allowed — an existing subscription keeps the price and
+   * period it was sold on, as a price change already does.
+   */
+  private async assertLifetimeBoundaryHeld(
+    manager: EntityManager,
+    before: Plan,
+    next: PlanInput['interval'],
+  ): Promise<void> {
+    if ((before.interval === 'lifetime') === (next === 'lifetime')) return;
+    const held = await manager.getRepository(UserSubscriptionRow).exists({
+      where: { planId: before.id },
+    });
+    if (held) {
+      throw new PlanRejectedError(
+        'interval_locked',
+        'This plan has subscribers, so it cannot change between lifetime and a recurring interval. Create a new plan instead.',
+      );
+    }
   }
 
   /**

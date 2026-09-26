@@ -30,7 +30,13 @@
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { CommerceSurface, CurrencyCode, FeeStream, InvoiceStatus } from '@jeiger/contracts';
+import {
+  subscriptionStreamOf,
+  type CommerceSurface,
+  type CurrencyCode,
+  type FeeStream,
+  type InvoiceStatus,
+} from '@jeiger/contracts';
 
 import { QueueService } from '../../../../infra/queue/queue.service.js';
 import {
@@ -188,7 +194,7 @@ export class InvoiceWebhookHandler {
     ]);
     const region = row.region ?? profile?.country ?? null;
     return {
-      stream: streamFor(audience ?? undefined),
+      stream: subscriptionStreamOf(audience ?? undefined),
       ...(region === null ? {} : { region }),
       planId: row.planId,
     };
@@ -232,29 +238,6 @@ export class InvoiceWebhookHandler {
       invoiceId: stripeInvoiceId,
       amount: amountDue,
     });
-  }
-}
-
-/**
- * Which `MON-2` stream a subscription charge belongs to.
- *
- * Three streams rather than one, because feature map §39 prices consumer,
- * business and organizer subscriptions as separate rows — a take-rate on an
- * organizer's plan is a different commercial decision from one on a consumer's.
- * A plan whose audience cannot be resolved records **no stream**, which the
- * console shows as unattributed revenue rather than silently filing it under
- * the consumer rate.
- */
-function streamFor(audience: string | undefined): FeeStream | null {
-  switch (audience) {
-    case 'consumer':
-      return 'subscription_consumer';
-    case 'business':
-      return 'subscription_business';
-    case 'organizer':
-      return 'subscription_organizer';
-    default:
-      return null;
   }
 }
 

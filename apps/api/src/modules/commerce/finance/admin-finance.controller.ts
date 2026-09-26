@@ -75,6 +75,7 @@ import {
 import { InvoiceStore, toInvoice } from '../invoices/invoice.store.js';
 import { minorUnits } from '../entities/transaction.entity.js';
 import { RefundRejectedError, RefundService } from '../refunds/refund.service.js';
+import { LifetimePurchaseService } from '../subscriptions/lifetime-purchase.service.js';
 import { FinanceReadModelService } from './finance-read-model.service.js';
 
 /** How long an invoice download link lives. Long enough to click, short enough to expire. */
@@ -91,6 +92,7 @@ export class AdminFinanceController {
     private readonly connect: ConnectStore,
     private readonly refunds: RefundService,
     private readonly storage: StorageService,
+    private readonly lifetime: LifetimePurchaseService,
   ) {}
 
   @Get('revenue')
@@ -268,6 +270,9 @@ export class AdminFinanceController {
         surface: 'admin',
         enforceWindow: false,
       });
+      // TASK-092b: a refund of a lifetime purchase ends the plan per
+      // `billing.lifetime_refund_policy`; a no-op for every other charge.
+      await this.lifetime.reconcile(params.id);
       return refund as unknown as TransactionResponse;
     } catch (error) {
       throw mapRefundError(error);

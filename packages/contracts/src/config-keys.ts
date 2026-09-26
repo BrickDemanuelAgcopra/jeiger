@@ -54,6 +54,7 @@ import {
 } from './broadcasts.js';
 import { DEFAULT_MARKETING_CAMPAIGN_LIMIT } from './marketing-campaigns.js';
 import { TwoFactorPolicySchema } from './mfa.js';
+import { LifetimeRefundPolicySchema } from './lifetime-plans.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES, ModerationThresholdsSchema } from './media.js';
@@ -4448,6 +4449,28 @@ const billingKeys = [
     source:
       'Feature map §28 ("refunds"); PRD PLAN-3 — no period stated; ADR-033 working default (EU cooling-off period)',
     description: 'How long after a charge a subscriber may refund it themselves.',
+  }),
+  define({
+    key: 'billing.lifetime_refund_policy',
+    schema: LifetimeRefundPolicySchema,
+    /*
+     * TASK-092b · feature map §39's "lifetime plan (… refund policy)", beside
+     * `billing.refund_window_days` and for the same reason region-scoped: it is
+     * a legal question per market. A separate row because a lifetime refund is
+     * everything the account will ever pay for the plan, not one period.
+     *
+     * `windowDays: 14` is the EU distance-selling cooling-off period — the one
+     * number any document here is downstream of, and the recurring window's
+     * default. `revokeOn: 'full_refund'` keeps the plan after a goodwill
+     * partial refund; a full refund or a lost dispute always ends it (the
+     * money is back), which is `lifetimePurchaseEntitles`' fixed half.
+     */
+    default: { windowDays: 14, revokeOn: 'full_refund' },
+    scope: 'region',
+    source:
+      'Feature map §39 ("lifetime plan (non-renewing, perpetual entitlement, refund policy)") — no period stated; ADR-122 working default (EU cooling-off period), PRD §12 q791',
+    description:
+      'How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan.',
   }),
   define({
     key: 'billing.connect_countries',

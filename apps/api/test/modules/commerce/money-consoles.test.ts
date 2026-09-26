@@ -64,6 +64,7 @@ const controllerWith = (parts: {
   connect?: Record<string, unknown>;
   refunds?: Record<string, unknown>;
   storage?: Record<string, unknown>;
+  lifetime?: Record<string, unknown>;
 }): AdminFinanceController =>
   new AdminFinanceController(
     {
@@ -80,6 +81,8 @@ const controllerWith = (parts: {
     { listPayouts: async () => [], list: async () => [], ...parts.connect } as never,
     { refund: async () => ({ id: 'tx_refund' }), ...parts.refunds } as never,
     { signedGetUrl: async () => 'https://signed.test/x.pdf', ...parts.storage } as never,
+    // TASK-092b · the lifetime reconciler every refund is followed by.
+    { reconcile: async () => undefined, ...parts.lifetime } as never,
   );
 
 const payout = (over: Record<string, unknown>): Record<string, unknown> => ({

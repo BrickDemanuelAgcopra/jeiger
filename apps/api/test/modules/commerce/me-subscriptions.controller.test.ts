@@ -52,7 +52,7 @@ const controllerWith = (
       return value;
     };
   }
-  return { controller: new MeSubscriptionsController(wrapped as never), calls };
+  return { controller: new MeSubscriptionsController(wrapped as never, wrapped as never), calls };
 };
 
 describe('listing', () => {

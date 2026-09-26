@@ -808,6 +808,8 @@ const disputeHarness = (parts: {
     {} as never,
     // P86b: the ticket announcer — it ignores every row that is not a ticket.
     { announce: async () => undefined } as never,
+    // TASK-092b: the lifetime reconciler; a no-op for every other charge.
+    { reconcile: async () => undefined } as never,
   );
 
   const logger = (handler as unknown as { logger: { warn: (m: string) => void } }).logger;

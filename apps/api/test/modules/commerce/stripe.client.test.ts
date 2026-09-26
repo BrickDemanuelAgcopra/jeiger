@@ -260,9 +260,12 @@ describe('customers and payment methods', () => {
 
 describe('prices', () => {
   it.each([
-    ['weekly', { interval: 'week' }],
-    ['monthly', { interval: 'month' }],
-    ['annual', { interval: 'year' }],
+    ['weekly', { interval: 'week', interval_count: 1 }],
+    ['monthly', { interval: 'month', interval_count: 1 }],
+    // TASK-092b · the 3- and 6-month bundles bill every N months.
+    ['quarterly', { interval: 'month', interval_count: 3 }],
+    ['semiannual', { interval: 'month', interval_count: 6 }],
+    ['annual', { interval: 'year', interval_count: 1 }],
   ] as const)('sends a %s recurring interval', async (interval, recurring) => {
     const { client, calls } = clientWith({
       prices: { create: { id: 'price_1', unit_amount: 800, currency: 'gbp' } },

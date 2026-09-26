@@ -201,8 +201,13 @@ rps_games(id, event_id, challenger_id, challengee_id, best_of, cycle_minutes, st
 rps_cycles(game_id, cycle_no, opens_at, closes_at, p1_commit, p2_commit, p1_reveal, p2_reveal, result)
 
 plans(id, audience, name, price_json, interval, geo_pricing_json, trial_days, status)
+                                       -- TASK-092b (ADR-122): interval weekly|monthly|quarterly|
+                                       --   semiannual|annual|lifetime (PLAN_DURATIONS)
 entitlements(plan_id, feature_key, value_json)         -- e.g. ('date_events', true), ('events_per_month', 10)
 user_subscriptions(user_id, plan_id, status, renews_at, store, external_id)
+billing_subscriptions(…, perpetual, purchase_transaction_id UNIQUE NULL → transactions)
+                                       -- TASK-092b: a lifetime purchase; billing_subscriptions_
+                                       --   perpetual_check refuses every renewal column on it
 quotas(user_id, feature_key, used, resets_at)
 store_accounts(user_id PK, app_account_token uuid UNIQUE)   -- P78 (ADR-086): signed back into every store purchase
 
@@ -863,6 +868,28 @@ trigger event → template lookup → audience resolution → preference & suppr
     what is left of the pack (`wallet_ledger` reason `revoke`). Ownership is the account's
     `store_accounts.app_account_token`, signed back by the store (q491). Store subscriptions are managed at the
     store (`409 managed_by_store`). PRD §12 q491–q499.
+- **Bundles and lifetime plans (TASK-092b, ADR-122, `MON-3`).** The duration catalogue is `PLAN_INTERVALS`
+  (`weekly`, `monthly`, `quarterly`, `semiannual`, `annual`, `lifetime`) with `PLAN_DURATIONS` saying what a
+  provider bills (`{ unit, count }`, Stripe's `interval`/`interval_count`; `null` for lifetime) and
+  `monthlyAmountOf` the MRR rule. A **lifetime plan is one payment**: `POST /me/subscriptions` refuses it
+  (`409 one_off_plan`) and `POST /me/lifetime-purchases` (Idempotency-Key) records a `pending` `subscription`
+  ledger row (stream by audience, region, plan, metadata `lifetime_plan_id`) before a PaymentIntent; on
+  `payment_intent.succeeded` `LifetimePurchaseService.fulfil` makes one **perpetual** `billing_subscriptions` row
+  keyed by the charge (`purchase_transaction_id` unique; an account-and-plan advisory lock; a second paid charge
+  for a plan already held is refunded as `duplicate`) and projects it with `renews_at` and `ends_at` null. A
+  browser-confirmed intent stays `pending` through a declined card. `billing_subscriptions_perpetual_check`
+  refuses a period end, trial, grace, retry, dunning attempt, snooze, Stripe subscription, auto-renewal and
+  cancel-at-period-end on a perpetual row, so nothing can renew one; dunning ignores it and cancel, snooze,
+  resume and plan change answer `409 not_renewing`. It **ends only when its money is taken back**:
+  `lifetimePurchaseEntitles` over the charge's ledger status (`disputed` still entitles; `refunded`, `reversed`
+  never do; `partially_refunded` per `billing.lifetime_refund_policy.revokeOn`) is asked after every reversal
+  door — the console refund, the self-service `POST /me/subscriptions/:id/refund` inside `windowDays`, a
+  dispute — and a store refund revokes directly (`LifetimePurchaseService.revoke`). At the stores, an App Store
+  **non-consumable** and a Play **one-time product** mapped to a lifetime plan (`plans.store_products_json`)
+  become the same perpetual row keyed by `(store, store_original_id)`; Play's is acknowledged, never consumed;
+  an auto-renewable product mapped to a lifetime plan is refused `unknown_product`. The plan builder refuses a
+  trial, intro offer or grace period on a lifetime plan, and an interval change across the lifetime boundary
+  once anybody holds the plan (`409`). PRD §12 q790–q796.
 - **Ledger:** every money movement is a `transactions` row; wallet/coins use append-only `coin_ledger` with balance snapshots.
   - **As built for consumables (P68, ADR-076).** The wallet is `wallet_lots` + the `wallet_balances` snapshot + the
     append-only `wallet_ledger`, one per-account advisory lock over all three, `walletViolations` the invariant.
@@ -1330,3 +1357,4 @@ Slack, `ticket` to Slack only.
 | `webhooks.max_endpoints_per_owner` | `10` | Webhook endpoints one business (or the platform) may register — P91c |
 | `webhooks.delivery_retention_days` | `30` | How long a finished delivery and its attempt log are kept — P91c |
 | `webhooks.sweep_cron` | `*/5 * * * *` | When overdue deliveries are re-enqueued and finished ones pruned (UTC) — P91c |
+| `billing.lifetime_refund_policy` | `{ windowDays: 14, revokeOn: 'full_refund' }` | How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan (a full refund or a lost dispute always does); region-scoped — TASK-092b, ADR-122, q791 |

@@ -399,6 +399,7 @@ const subscription = (overrides: Partial<BillingSubscription>): BillingSubscript
     cancelAtPeriodEnd: false,
     autoRenew: true,
     store: 'apple',
+    perpetual: false,
     ...overrides,
   }) as BillingSubscription;
 
@@ -407,6 +408,14 @@ describe('the sentences', () => {
     expect(subscriptionSentence(subscription({ status: 'grace' }))).toMatch(/still works/u);
     expect(subscriptionSentence(subscription({ status: 'past_due' }))).toMatch(/paused/u);
     expect(subscriptionSentence(subscription({ autoRenew: false }))).toMatch(/^Ends/u);
+  });
+
+  it('say a lifetime plan is kept for good, never that it ends with a period (TASK-092b)', () => {
+    const lifetime = { perpetual: true, autoRenew: false, currentPeriodEnd: null } as const;
+    expect(subscriptionSentence(subscription(lifetime))).toBe('Yours to keep. It never renews.');
+    expect(subscriptionSentence(subscription({ ...lifetime, status: 'cancelled' }))).toMatch(
+      /refunded/u,
+    );
   });
 
   it('send a store subscriber to the store, and name no plan or price themselves', () => {

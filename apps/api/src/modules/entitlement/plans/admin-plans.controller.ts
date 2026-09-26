@@ -235,7 +235,8 @@ export class AdminPlansController {
  */
 function mapRejection(error: unknown): unknown {
   if (!(error instanceof PlanRejectedError)) return error;
-  return error.reason === 'already_subscribed'
+  // TASK-092b · `interval_locked` is a fact about who holds the plan, too.
+  return error.reason === 'already_subscribed' || error.reason === 'interval_locked'
     ? new ConflictException(error.message)
     : new BadRequestException(error.message);
 }

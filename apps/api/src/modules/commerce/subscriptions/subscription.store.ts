@@ -187,6 +187,98 @@ export class SubscriptionStore {
     );
   }
 
+  /**
+   * TASK-092b · the perpetual row a charge bought, locked. The advisory lock is
+   * the account and plan's, not the charge's: two *different* paid charges for
+   * one lifetime plan (two tabs, two intents) must queue on one lock so the
+   * second sees the first's row and is refunded rather than racing it into
+   * `billing_subscriptions_live_unique`.
+   */
+  async lockPurchase(
+    manager: EntityManager,
+    userId: string,
+    planId: string,
+    purchaseTransactionId: string,
+  ): Promise<{
+    readonly bought: BillingSubscriptionRow | null;
+    readonly live: BillingSubscriptionRow | null;
+  }> {
+    await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+      `lifetime-purchase:${userId}:${planId}`,
+    ]);
+    const repository = manager.getRepository(BillingSubscriptionRow);
+    const bought = await repository.findOne({
+      where: { purchaseTransactionId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const live =
+      bought === null
+        ? await repository.findOne({
+            where: { userId, planId, store: 'web', status: In([...LIVE_SUBSCRIPTION_STATUSES]) },
+          })
+        : null;
+    return { bought, live };
+  }
+
+  findByPurchase(purchaseTransactionId: string): Promise<BillingSubscriptionRow | null> {
+    return this.rows.findOne({ where: { purchaseTransactionId } });
+  }
+
+  /**
+   * TASK-092b · a lifetime purchase's row. Every column a renewal would write is
+   * fixed here, and `billing_subscriptions_perpetual_check` refuses any other
+   * value — so this is the only shape a perpetual row can have.
+   */
+  async createPerpetual(
+    manager: EntityManager,
+    input: {
+      readonly userId: string;
+      readonly planId: string;
+      readonly purchaseTransactionId: string;
+      readonly purchasedAt: Date;
+      readonly currency: CurrencyCode;
+      readonly region: string | null;
+      readonly stripeCustomerId: string | null;
+      /** A store purchase: Apple's `originalTransactionId`, Play's purchase token. */
+      readonly store?: {
+        readonly store: 'apple' | 'google';
+        readonly originalId: string;
+        readonly productId: string;
+        readonly environment: StoreEnvironment;
+        readonly stateAt: Date;
+      };
+    },
+  ): Promise<BillingSubscriptionRow> {
+    const repository = manager.getRepository(BillingSubscriptionRow);
+    return repository.save(
+      repository.create({
+        userId: input.userId,
+        planId: input.planId,
+        status: 'active',
+        perpetual: true,
+        purchaseTransactionId: input.purchaseTransactionId,
+        currentPeriodStart: input.purchasedAt,
+        currentPeriodEnd: null,
+        trialEndsAt: null,
+        graceEndsAt: null,
+        cancelAtPeriodEnd: false,
+        autoRenew: false,
+        stripeSubscriptionId: null,
+        stripeCustomerId: input.store === undefined ? input.stripeCustomerId : null,
+        couponId: null,
+        dunningAttempt: 0,
+        nextRetryAt: null,
+        currency: input.currency,
+        region: input.region,
+        store: input.store?.store ?? 'web',
+        storeOriginalId: input.store?.originalId ?? null,
+        storeProductId: input.store?.productId ?? null,
+        storeEnvironment: input.store?.environment ?? null,
+        storeStateAt: input.store?.stateAt ?? null,
+      }),
+    );
+  }
+
   /** What the dunning sweep drains: retries that have come due. */
   dueForRetry(now: Date, limit: number): Promise<BillingSubscriptionRow[]> {
     return this.rows.find({
@@ -241,6 +333,8 @@ export function toBillingSubscription(row: BillingSubscriptionRow): BillingSubsc
     store: row.store,
     storeProductId: row.storeProductId,
     autoRenew: row.autoRenew,
+    perpetual: row.perpetual,
+    purchaseTransactionId: row.purchaseTransactionId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

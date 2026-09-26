@@ -23,6 +23,10 @@ export function intervalWord(interval: PlanInterval): string {
       return 'a week';
     case 'monthly':
       return 'a month';
+    case 'quarterly':
+      return 'every 3 months';
+    case 'semiannual':
+      return 'every 6 months';
     case 'annual':
       return 'a year';
     case 'lifetime':
@@ -44,6 +48,13 @@ function day(iso: string | null): string | null {
  * whether the plan still works, and the sentences say exactly that.
  */
 export function subscriptionSentence(subscription: BillingSubscription): string {
+  // TASK-092b · a lifetime purchase has no period and never renews, so the
+  // recurring sentences below ("Ends at the end of this period") would be wrong.
+  if (subscription.perpetual) {
+    return subscription.status === 'active'
+      ? 'Yours to keep. It never renews.'
+      : 'Ended: the purchase was refunded.';
+  }
   const end = day(subscription.currentPeriodEnd);
   switch (subscription.status) {
     case 'trialing':

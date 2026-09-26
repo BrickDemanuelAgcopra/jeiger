@@ -224,6 +224,19 @@ export class BillingSubscriptionRow {
   @Column({ name: 'auto_renew', type: 'boolean', default: true })
   autoRenew!: boolean;
 
+  /**
+   * TASK-092b · a lifetime plan's purchase: held for good, never billed again.
+   * `billing_subscriptions_perpetual_check` refuses every column a renewal
+   * would write (a period end, a trial, a grace window, a retry, a snooze, a
+   * Stripe subscription, auto-renewal), so nothing can renew one.
+   */
+  @Column({ type: 'boolean', default: false })
+  perpetual!: boolean;
+
+  /** The charge a perpetual row was bought with. Unique; set exactly when `perpetual`. */
+  @Column({ name: 'purchase_transaction_id', type: 'uuid', nullable: true, unique: true })
+  purchaseTransactionId!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

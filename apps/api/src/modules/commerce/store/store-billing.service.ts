@@ -60,9 +60,11 @@ import {
   isStoreStateCurrent,
   priceFor,
   storePriceParity,
+  subscriptionStreamOf,
   subscriptionEntitles,
   type BillingStore,
   type ConsumableSku,
+  type CurrencyCode,
   type FeeStream,
   type StoreCatalog,
   type StoreEnvironment,
@@ -72,6 +74,7 @@ import {
   type StoreRestoreRequest,
   type StoreRestoreResult,
   type StoreStatusAnswer,
+  type SubscriptionStatus,
   type Transaction,
 } from '@jeiger/contracts';
 import type {
@@ -86,6 +89,10 @@ import {
   type StorePlan,
 } from '../../entitlement/subscriptions/plan-pricing.port.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import {
+  LIFETIME_SALE_KEY,
+  LifetimePurchaseService,
+} from '../subscriptions/lifetime-purchase.service.js';
 import { SubscriptionService } from '../subscriptions/subscription.service.js';
 import { SubscriptionStore } from '../subscriptions/subscription.store.js';
 import { ConsumableCatalogService } from '../wallet/consumable-catalog.service.js';
@@ -112,9 +119,14 @@ export class StoreRejectedError extends Error {
   }
 }
 
-/** Apple's `type` for an auto-renewable subscription and for a consumable. */
+/**
+ * Apple's `type` for an auto-renewable subscription, a consumable and — since
+ * TASK-092b, a lifetime plan — a non-consumable (`Type` in
+ * `@apple/app-store-server-library`).
+ */
 const APPLE_AUTO_RENEWABLE = 'Auto-Renewable Subscription';
 const APPLE_CONSUMABLE = 'Consumable';
+const APPLE_NON_CONSUMABLE = 'Non-Consumable';
 
 /** Where a request came from. `callerId: null` is a store notification. */
 interface ApplyContext {
@@ -146,6 +158,26 @@ interface SubscriptionSnapshot {
   readonly chargeRevoked: boolean;
 }
 
+/**
+ * TASK-092b · a lifetime plan's one-off store purchase: an App Store
+ * non-consumable or a Play one-time product mapped to a `lifetime` plan.
+ */
+interface LifetimeEvent {
+  readonly store: BillingStore;
+  readonly productId: string;
+  /** Apple's `originalTransactionId`, Play's purchase token — the row's key. */
+  readonly originalId: string;
+  /** Apple's `transactionId`, Play's order id — the charge's key. */
+  readonly ref: string;
+  readonly environment: StoreEnvironment;
+  readonly charged: { amount: number; currency: string } | null;
+  readonly accountToken: string | null;
+  readonly region: string | null;
+  readonly revoked: boolean;
+  readonly purchasedAt: Date | null;
+  readonly stateAt: Date;
+}
+
 interface ConsumableEvent {
   readonly store: BillingStore;
   readonly productId: string;
@@ -173,6 +205,7 @@ export class StoreBillingService {
     private readonly purchases: ConsumablePurchaseService,
     private readonly wallet: WalletService,
     private readonly config: ConfigStore,
+    private readonly lifetime: LifetimePurchaseService,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
     @Inject(APPLE_SIGNED_DATA) private readonly apple: AppleSignedData | null,
@@ -346,6 +379,24 @@ export class StoreBillingService {
         context,
       );
     }
+    if (sent.type === APPLE_NON_CONSUMABLE) {
+      return this.applyLifetime(
+        {
+          store: 'apple',
+          productId: required(sent.productId),
+          originalId: sent.originalTransactionId ?? required(sent.transactionId),
+          ref: required(sent.transactionId),
+          environment,
+          charged: appleMilliunitsToMinor(sent.price, sent.currency),
+          accountToken: sent.appAccountToken ?? null,
+          region: storefrontRegion(sent.storefront) ?? context.region ?? null,
+          revoked: sent.revocationDate != null,
+          purchasedAt: instantOf(sent.purchaseDate),
+          stateAt: fromNotification?.stateAt ?? instantOf(sent.signedDate) ?? context.now,
+        },
+        context,
+      );
+    }
     if (sent.type !== APPLE_AUTO_RENEWABLE) {
       throw new StoreRejectedError('unknown_product', 'JEIGER does not sell that product.');
     }
@@ -468,11 +519,13 @@ export class StoreBillingService {
       }
       const oneTime = notification.oneTimeProductNotification;
       if (oneTime?.purchaseToken !== undefined && oneTime.sku !== undefined) {
-        await this.fromGoogleProduct(oneTime.sku, oneTime.purchaseToken, context);
+        await this.fromGoogleOneTime(oneTime.sku, oneTime.purchaseToken, context);
         return 'processed';
       }
       const voided = notification.voidedPurchaseNotification;
       if (voided?.orderId !== undefined) {
+        // A voided one-time product that was a lifetime plan is ended by the
+        // refund itself (`refundCharge` → `LifetimePurchaseService.revoke`).
         const refunded = await this.refundCharge('google', voided.orderId, context.now);
         // A voided subscription's state is re-read, so the entitlement follows.
         if (voided.productType === 1 && voided.purchaseToken !== undefined) {
@@ -502,7 +555,70 @@ export class StoreBillingService {
     if ((await this.catalog.byStoreProduct('google', productId)) !== null) {
       return this.fromGoogleProduct(productId, purchaseToken, context);
     }
+    if (await this.isLifetimeProduct('google', productId)) {
+      return this.fromGoogleLifetime(productId, purchaseToken, context);
+    }
     return this.fromGoogleSubscription(productId, purchaseToken, context);
+  }
+
+  /** A Play one-time product is a consumable pack or (TASK-092b) a lifetime plan. */
+  private async fromGoogleOneTime(
+    productId: string,
+    purchaseToken: string,
+    context: ApplyContext,
+  ): Promise<StorePurchaseResult> {
+    if (await this.isLifetimeProduct('google', productId)) {
+      return this.fromGoogleLifetime(productId, purchaseToken, context);
+    }
+    return this.fromGoogleProduct(productId, purchaseToken, context);
+  }
+
+  private async isLifetimeProduct(store: BillingStore, productId: string): Promise<boolean> {
+    return (await this.pricing.planForStoreProduct(store, productId))?.interval === 'lifetime';
+  }
+
+  /** TASK-092b · a Play one-time product mapped to a lifetime plan. */
+  private async fromGoogleLifetime(
+    productId: string,
+    purchaseToken: string,
+    context: ApplyContext,
+  ): Promise<StorePurchaseResult> {
+    const purchase = await this.play.getProduct(productId, purchaseToken);
+    if (purchase === null) throw notFound();
+    const environment: StoreEnvironment = purchase.testPurchase ? 'sandbox' : 'production';
+    await this.assertEnvironmentAccepted(environment);
+    if (purchase.purchaseState === 2) {
+      return pendingResult('google', productId, 'subscription', environment);
+    }
+
+    const result = await this.applyLifetime(
+      {
+        store: 'google',
+        productId,
+        originalId: purchaseToken,
+        ref:
+          purchase.orderId ?? `token:${createHash('sha256').update(purchaseToken).digest('hex')}`,
+        environment,
+        // Play states no price for a one-time purchase: the catalogue's is recorded.
+        charged: null,
+        accountToken: purchase.obfuscatedAccountId,
+        region: purchase.regionCode ?? context.region ?? null,
+        revoked: purchase.purchaseState === 1,
+        purchasedAt: purchase.purchasedAt,
+        // Read just now, so "now" is the instant this state was true.
+        stateAt: context.now,
+      },
+      context,
+    );
+    // Acknowledged, never consumed: a consumed product is one the buyer could
+    // buy again and one a restore no longer reports. After commit and never
+    // failing the request — the next verify, restore or notification retries.
+    if (result.outcome !== 'revoked' && !purchase.acknowledged) {
+      await this.play.acknowledgeProduct(productId, purchaseToken).catch((error: unknown) => {
+        this.logger.error(`Play acknowledge failed for a lifetime plan: ${text(error)}`);
+      });
+    }
+    return result;
   }
 
   private async fromGoogleSubscription(
@@ -626,7 +742,10 @@ export class StoreBillingService {
     context: ApplyContext,
   ): Promise<StorePurchaseResult> {
     const plan = await this.pricing.planForStoreProduct(snapshot.store, snapshot.productId);
-    if (plan === null) {
+    // TASK-092b · a lifetime plan is a one-off product; a subscription product
+    // mapped to one is a catalogue mistake, and applying it would put a period
+    // end and auto-renewal on a plan that is sold never to renew.
+    if (plan === null || plan.interval === 'lifetime') {
       throw new StoreRejectedError('unknown_product', 'JEIGER does not sell that product.');
     }
     const tokenOwner =
@@ -716,7 +835,7 @@ export class StoreBillingService {
           environment: snapshot.environment,
           charged: snapshot.charge.charged,
           catalogue: await this.planPrice(plan, snapshot.region),
-          stream: streamFor(plan.audience),
+          stream: subscriptionStreamOf(plan.audience),
           region: snapshot.region,
           planId: plan.planId,
           metadata: { billing_subscription_id: row.id },
@@ -794,6 +913,114 @@ export class StoreBillingService {
     });
     const credited = await this.purchases.fulfil(transaction.id, context.now);
     return describe(credited ? 'applied' : 'unchanged');
+  }
+
+  /**
+   * TASK-092b · a lifetime plan bought at a store. The charge first (one
+   * `transactions` row per store charge, like every other), then the perpetual
+   * row keyed by the store's own id under its lock — so a replayed receipt, a
+   * restore and a notification all find the same row — then the projection.
+   */
+  private async applyLifetime(
+    event: LifetimeEvent,
+    context: ApplyContext,
+  ): Promise<StorePurchaseResult> {
+    const plan = await this.pricing.planForStoreProduct(event.store, event.productId);
+    if (plan === null || plan.interval !== 'lifetime') {
+      throw new StoreRejectedError('unknown_product', 'JEIGER does not sell that product.');
+    }
+    const describe = (
+      outcome: StorePurchaseResult['outcome'],
+      row: {
+        readonly id: string;
+        readonly planId: string;
+        readonly status: SubscriptionStatus;
+      } | null,
+    ): StorePurchaseResult => ({
+      store: event.store,
+      productId: event.productId,
+      kind: 'subscription',
+      outcome,
+      environment: event.environment,
+      subscription:
+        row === null
+          ? null
+          : {
+              id: row.id,
+              planId: row.planId,
+              status: row.status,
+              currentPeriodEnd: null,
+              autoRenew: false,
+            },
+      consumable: null,
+      finish: true,
+    });
+
+    // A revocation needs no owner: it acts on a charge JEIGER recorded, or on
+    // nothing — and the store is the authority that it is over.
+    if (event.revoked) {
+      await this.refundCharge(event.store, event.ref, context.now);
+      return describe(
+        'revoked',
+        await this.subscriptionRows.findByStoreId(event.store, event.originalId),
+      );
+    }
+
+    const [existingRow, existingCharge] = await Promise.all([
+      this.subscriptionRows.findByStoreId(event.store, event.originalId),
+      this.ledger.findByProviderRef(event.store, event.ref),
+    ]);
+    const tokenOwner =
+      event.accountToken === null ? null : await this.accounts.userFor(event.accountToken);
+    const owner = ownerOf({
+      existingOwner: existingRow?.userId ?? existingCharge?.payerId ?? null,
+      hasToken: event.accountToken !== null,
+      tokenOwner,
+      callerId: context.callerId,
+    });
+
+    const { transaction } = await this.recordCharge({
+      type: 'subscription',
+      store: event.store,
+      ref: event.ref,
+      userId: owner,
+      productId: event.productId,
+      environment: event.environment,
+      charged: event.charged,
+      catalogue: await this.planPrice(plan, event.region),
+      stream: subscriptionStreamOf(plan.audience),
+      region: event.region,
+      planId: plan.planId,
+      metadata: { [LIFETIME_SALE_KEY]: plan.planId },
+    });
+    const store = event.store;
+
+    const { row, created } = await this.dataSource.transaction(async (manager) => {
+      const existing = await this.subscriptionRows.lockStore(manager, store, event.originalId);
+      if (existing !== null) return { row: existing, created: false };
+      const inserted = await this.subscriptionRows.createPerpetual(manager, {
+        userId: owner,
+        planId: plan.planId,
+        purchaseTransactionId: transaction.id,
+        purchasedAt: event.purchasedAt ?? context.now,
+        currency: (event.charged?.currency ?? transaction.currency) as CurrencyCode,
+        region: event.region,
+        stripeCustomerId: null,
+        store: {
+          store,
+          originalId: event.originalId,
+          productId: event.productId,
+          environment: event.environment,
+          stateAt: event.stateAt,
+        },
+      });
+      return { row: inserted, created: true };
+    });
+
+    // Idempotent, so it runs on a replay too and repairs an earlier failure.
+    await this.subscriptions.project(row.id);
+    const current = (await this.subscriptionRows.findById(row.id)) ?? row;
+    return describe(created ? 'applied' : 'unchanged', current);
   }
 
   /*
@@ -923,6 +1150,10 @@ export class StoreBillingService {
       const taken = await this.wallet.revokePurchase(parent.id, now);
       if (taken > 0) this.logger.log(`revoked ${taken} credit(s) of refunded pack ${parent.id}`);
     }
+    // TASK-092b · a store refund of a lifetime plan ends it — through `revoke`
+    // rather than the ledger rule, because a sandbox purchase is a zero-amount
+    // row with nothing to reverse, and the store is the authority either way.
+    if (parent.type === 'subscription') await this.lifetime.revoke(parent.id);
     return true;
   }
 
@@ -1054,20 +1285,6 @@ export function ownerOf(input: {
   }
   if (callerId !== null) return callerId;
   throw new NobodyYetError();
-}
-
-/** The stream a plan charge belongs to — `invoice.handler.ts`'s rule, restated for the stores. */
-function streamFor(audience: string): FeeStream | null {
-  switch (audience) {
-    case 'consumer':
-      return 'subscription_consumer';
-    case 'business':
-      return 'subscription_business';
-    case 'organizer':
-      return 'subscription_organizer';
-    default:
-      return null;
-  }
 }
 
 /** The P68 terms `ConsumablePurchaseService.fulfil` reads back off the ledger row. */

@@ -102,6 +102,8 @@ export * from './fees.js';
 export * from './commerce.js';
 /* P92a · `MON-5`: which dimensions a ledger row must carry. */
 export * from './revenue-attribution.js';
+/* TASK-092b · `MON-3`: after `commerce.js`, whose `BillingSubscriptionSchema` it embeds. */
+export * from './lifetime-plans.js';
 export * from './wallet.js';
 export * from './store-billing.js';
 export * from './gifts.js';

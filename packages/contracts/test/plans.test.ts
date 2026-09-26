@@ -263,8 +263,15 @@ describe('subscription statuses', () => {
 });
 
 describe('enumerations', () => {
-  it('names the four PDD §5.2 intervals', () => {
-    expect(PLAN_INTERVALS).toEqual(['weekly', 'monthly', 'annual', 'lifetime']);
+  it('names PDD §5.2’s four intervals plus feature map §39’s 3- and 6-month bundles', () => {
+    expect(PLAN_INTERVALS).toEqual([
+      'weekly',
+      'monthly',
+      'quarterly',
+      'semiannual',
+      'annual',
+      'lifetime',
+    ]);
   });
 
   it('orders quota periods shortest first, which mergeEntitlementValues relies on', () => {

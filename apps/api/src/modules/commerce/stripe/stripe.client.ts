@@ -48,7 +48,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { Stripe } from 'stripe';
-import type { CurrencyCode } from '@jeiger/contracts';
+import { PLAN_DURATIONS, type CurrencyCode, type PlanInterval } from '@jeiger/contracts';
 
 import { EnvService } from '../../../env/env.service.js';
 import {
@@ -198,7 +198,7 @@ export class StripeClient implements StripeGatewayPort {
     readonly planName: string;
     readonly amount: number;
     readonly currency: CurrencyCode;
-    readonly interval: 'weekly' | 'monthly' | 'annual' | 'lifetime';
+    readonly interval: PlanInterval;
   }): Promise<GatewayPrice> {
     return this.call('prices.create', async () => {
       const recurring = recurringFor(args.interval);
@@ -600,25 +600,20 @@ function toIntent(intent: Stripe.PaymentIntent): GatewayPaymentIntent {
 }
 
 /**
- * A plan interval as Stripe's recurring shape.
+ * A plan interval as Stripe's recurring shape — the duration catalogue
+ * (`PLAN_DURATIONS`) as Stripe spells it, so a 3-month bundle bills every three
+ * months (`interval_count: 3`) rather than being a separate product.
  *
- * `lifetime` returns `null` — a one-off price, not a recurring one — which is
- * what makes `PLAN-1`'s lifetime tier non-renewing in the thing that bills
- * rather than only in JEIGER's own records.
+ * `lifetime` returns `null` — a one-off price, not a recurring one. Nothing
+ * subscribes to one (Stripe refuses a subscription on it, and
+ * `SubscriptionService` refuses first with `one_off_plan`); a lifetime plan is
+ * a PaymentIntent (`LifetimePurchaseService`, TASK-092b).
  */
-function recurringFor(
-  interval: 'weekly' | 'monthly' | 'annual' | 'lifetime',
-): { interval: 'week' | 'month' | 'year' } | null {
-  switch (interval) {
-    case 'weekly':
-      return { interval: 'week' };
-    case 'monthly':
-      return { interval: 'month' };
-    case 'annual':
-      return { interval: 'year' };
-    case 'lifetime':
-      return null;
-  }
+export function recurringFor(
+  interval: PlanInterval,
+): { interval: 'week' | 'month' | 'year'; interval_count: number } | null {
+  const duration = PLAN_DURATIONS[interval];
+  return duration === null ? null : { interval: duration.unit, interval_count: duration.count };
 }
 
 /** The billing period, which lives on the item rather than the subscription. */

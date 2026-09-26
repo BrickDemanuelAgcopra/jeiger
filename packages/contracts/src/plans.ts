@@ -82,17 +82,81 @@ import {
  */
 
 /**
- * Billing cadence (feature map §29: "weekly/monthly/annual"; §40:
- * "Lifetime Plans").
+ * Billing cadence — the duration catalogue (feature map §29:
+ * "weekly/monthly/annual"; §39 "Subscription bundles & lifetime plans":
+ * "weekly / monthly / 3-6-12-month / lifetime one-time"; §40: "Lifetime Plans").
  *
- * `lifetime` is a plan that never renews — `user_subscriptions.renews_at` is
- * null for it, and P92's revenue attribution asserts it never produces a
- * renewal. It is an interval rather than a status because it is what the
- * *price* buys.
+ * `quarterly` and `semiannual` are §39's 3- and 6-month bundles; `annual` is its
+ * 12-month one. They are values of one column rather than a second "bundle"
+ * table because a bundle *is* a plan billed for a longer period: the matrix,
+ * the upgrade path and the store mapping are the plan's, and a second shape
+ * would be a second place for them to disagree.
+ *
+ * `lifetime` is a plan that never renews: it is sold as **one payment**
+ * (a PaymentIntent, an App Store non-consumable, a Play one-time product —
+ * never a recurring price), and the purchase is a `billing_subscriptions` row
+ * the database refuses a renewal date on (`perpetual`, TASK-092b). It is an
+ * interval rather than a status because it is what the *price* buys.
  */
-export const PLAN_INTERVALS = ['weekly', 'monthly', 'annual', 'lifetime'] as const;
+export const PLAN_INTERVALS = [
+  'weekly',
+  'monthly',
+  'quarterly',
+  'semiannual',
+  'annual',
+  'lifetime',
+] as const;
 export const PlanIntervalSchema = z.enum(PLAN_INTERVALS);
 export type PlanInterval = z.infer<typeof PlanIntervalSchema>;
+
+/** A recurring interval as a count of calendar units — what a price provider bills. */
+export interface PlanDuration {
+  readonly unit: 'week' | 'month' | 'year';
+  readonly count: number;
+}
+
+/**
+ * The duration catalogue: each interval as the period it renews after, or
+ * `null` for the one that does not renew.
+ *
+ * Twelve months is written as a year and three months as three months, which
+ * is exactly Stripe's `recurring: { interval, interval_count }` and the way the
+ * stores define their subscription periods — so this table *is* what a
+ * provider is told, not a restatement of it.
+ */
+export const PLAN_DURATIONS: Readonly<Record<PlanInterval, PlanDuration | null>> = {
+  weekly: { unit: 'week', count: 1 },
+  monthly: { unit: 'month', count: 1 },
+  quarterly: { unit: 'month', count: 3 },
+  semiannual: { unit: 'month', count: 6 },
+  annual: { unit: 'year', count: 1 },
+  lifetime: null,
+};
+
+/** Whether a plan of this interval is billed again. Only `lifetime` is not. */
+export function planIntervalRenews(interval: PlanInterval): boolean {
+  return PLAN_DURATIONS[interval] !== null;
+}
+
+/**
+ * One period's price as a monthly figure — the MRR contribution.
+ *
+ * `null` for `lifetime`, which is not recurring revenue. A week is `52 / 12` of
+ * a month rather than a quarter, because a month is not four weeks and the 4×
+ * convention understates a weekly plan by 8%.
+ */
+export function monthlyAmountOf(amount: number, interval: PlanInterval): number | null {
+  const duration = PLAN_DURATIONS[interval];
+  if (duration === null) return null;
+  switch (duration.unit) {
+    case 'week':
+      return Math.round((amount * 52) / 12 / duration.count);
+    case 'month':
+      return Math.round(amount / duration.count);
+    case 'year':
+      return Math.round(amount / 12 / duration.count);
+  }
+}
 
 /**
  * A plan's lifecycle in the builder.
@@ -399,6 +463,26 @@ export const PlanInputSchema = z
     // anything.
     message: 'The audience default plan must have the lifetime interval.',
     path: ['interval'],
+  })
+  /*
+   * TASK-092b · a lifetime plan is one payment, so the three fields that only
+   * mean something between two payments mean nothing on it: a trial delays a
+   * charge that is never repeated, an intro price covers "the first N periods"
+   * of something with one period, and a grace window follows a failed
+   * *renewal*. Refused rather than ignored, so the builder never shows an
+   * administrator a setting that silently does nothing.
+   */
+  .refine((input) => input.interval !== 'lifetime' || input.trialDays === 0, {
+    message: 'A lifetime plan is one payment and cannot have a trial.',
+    path: ['trialDays'],
+  })
+  .refine((input) => input.interval !== 'lifetime' || input.introOffer == null, {
+    message: 'A lifetime plan is one payment and cannot have an intro offer.',
+    path: ['introOffer'],
+  })
+  .refine((input) => input.interval !== 'lifetime' || input.graceDays === 0, {
+    message: 'A lifetime plan never renews, so it has no grace period.',
+    path: ['graceDays'],
   });
 export type PlanInput = z.infer<typeof PlanInputSchema>;
 
