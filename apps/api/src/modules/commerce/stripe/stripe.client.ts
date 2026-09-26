@@ -55,6 +55,7 @@ import {
   StripeCallError,
   StripeNotConfiguredError,
   type ChangeSubscriptionArgs,
+  type SetSubscriptionQuantityArgs,
   type ConfirmPaymentIntentArgs,
   type CreatePaymentIntentArgs,
   type CreateTransferArgs,
@@ -234,7 +235,12 @@ export class StripeClient implements StripeGatewayPort {
       const subscription = await this.client().subscriptions.create(
         {
           customer: args.customerId,
-          items: [{ price: args.priceId }],
+          items: [
+            {
+              price: args.priceId,
+              ...(args.quantity === undefined ? {} : { quantity: args.quantity }),
+            },
+          ],
           ...(args.paymentMethodId === undefined
             ? {}
             : { default_payment_method: args.paymentMethodId }),
@@ -272,7 +278,29 @@ export class StripeClient implements StripeGatewayPort {
         // `id` on the item and no `deleted` flag: this *replaces* the price on
         // the existing line rather than adding a second one, which is what
         // makes an upgrade one subscription instead of two.
-        items: [{ id: item.id, price: args.priceId }],
+        items: [{ id: item.id, price: args.priceId, quantity: args.quantity }],
+        proration_behavior: args.prorationBehavior,
+      });
+      return toGatewaySubscription(updated);
+    });
+  }
+
+  async setSubscriptionQuantity(args: SetSubscriptionQuantityArgs): Promise<GatewaySubscription> {
+    return this.call('subscriptions.update', async () => {
+      const stripe = this.client();
+      const existing = await stripe.subscriptions.retrieve(args.subscriptionId);
+      const item = existing.items.data[0];
+      if (item === undefined) {
+        throw new StripeCallError(
+          'subscriptions.update',
+          `Subscription ${args.subscriptionId} has no items to re-quantify.`,
+          'invalid_request',
+        );
+      }
+      // `id` and no `price`: the same line, a new quantity. Proration follows
+      // the same config row a plan change does.
+      const updated = await stripe.subscriptions.update(args.subscriptionId, {
+        items: [{ id: item.id, quantity: args.quantity }],
         proration_behavior: args.prorationBehavior,
       });
       return toGatewaySubscription(updated);

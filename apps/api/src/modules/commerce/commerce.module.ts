@@ -115,6 +115,9 @@ import { RefundService } from './refunds/refund.service.js';
 import { StripeClient } from './stripe/stripe.client.js';
 import { STRIPE_GATEWAY } from './stripe/stripe.gateway.js';
 import { DunningProcessor } from './subscriptions/dunning.processor.js';
+import { OrganizerSeatSweepScheduler } from './subscriptions/organizer-seats.jobs.js';
+import { OrganizerSeatsListener } from './subscriptions/organizer-seats.listener.js';
+import { OrganizerSeatsService } from './subscriptions/organizer-seats.service.js';
 import { DunningService } from './subscriptions/dunning.service.js';
 import { MeSubscriptionsController } from './subscriptions/me-subscriptions.controller.js';
 import { LifetimePurchaseService } from './subscriptions/lifetime-purchase.service.js';
@@ -180,6 +183,8 @@ export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet', 'gift', 'se
 /** P68 adds the wallet sweep and the scheduler that registers it — both worker-only. */
 const PROCESSORS = [
   DunningProcessor,
+  // TASK-092f · registers the daily per-group recount on the `billing` queue.
+  OrganizerSeatSweepScheduler,
   InvoicePdfProcessor,
   WalletSweepProcessor,
   WalletSweepScheduler,
@@ -325,6 +330,10 @@ export class CommerceModule {
         SettlementViewsService,
         SettlementEventListener,
         SettlementDataRightsContributor,
+
+        // TASK-092f · `MON-2`: per-group organizer pricing and the free Starter grant.
+        OrganizerSeatsService,
+        OrganizerSeatsListener,
 
         // P78 · `PAY-1` mobile: App Store and Google Play purchases.
         ...STORE_PROVIDERS,

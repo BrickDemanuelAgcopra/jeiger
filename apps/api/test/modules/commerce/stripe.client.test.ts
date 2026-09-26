@@ -467,10 +467,30 @@ describe('subscriptions', () => {
       subscriptionId: 'sub_1',
       priceId: 'price_2',
       prorationBehavior: 'create_prorations',
+      quantity: 4,
+    });
+
+    // TASK-092f · the quantity always travels: Stripe resets it to 1 on a price
+    // change otherwise.
+    expect(calls[1]?.args[1]).toEqual({
+      items: [{ id: 'si_1', price: 'price_2', quantity: 4 }],
+      proration_behavior: 'create_prorations',
+    });
+  });
+
+  it('re-quantifies the existing item without touching its price (TASK-092f)', async () => {
+    const { client, calls } = clientWith({
+      subscriptions: { retrieve: subscription(), update: subscription() },
+    });
+
+    await client.setSubscriptionQuantity({
+      subscriptionId: 'sub_1',
+      quantity: 3,
+      prorationBehavior: 'create_prorations',
     });
 
     expect(calls[1]?.args[1]).toEqual({
-      items: [{ id: 'si_1', price: 'price_2' }],
+      items: [{ id: 'si_1', quantity: 3 }],
       proration_behavior: 'create_prorations',
     });
   });
@@ -485,6 +505,7 @@ describe('subscriptions', () => {
         subscriptionId: 'sub_1',
         priceId: 'price_2',
         prorationBehavior: 'none',
+        quantity: 1,
       }),
     ).rejects.toMatchObject({ name: 'StripeCallError', kind: 'invalid_request' });
   });

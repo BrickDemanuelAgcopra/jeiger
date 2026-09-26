@@ -25,6 +25,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { PlanEntitlementRow } from '../../src/modules/entitlement/entities/plan-entitlement.entity.js';
 import { Plan } from '../../src/modules/entitlement/entities/plan.entity.js';
 import { QuotaRowEntity } from '../../src/modules/entitlement/entities/quota.entity.js';
@@ -80,6 +81,8 @@ describe('plans, entitlements and quotas', () => {
       // does not create it.
       await new CreateConfigAndAdminAudit1789000000000().up(runner);
       await new CreatePlansAndQuotas1789000700000().up(runner);
+      // TASK-092f · the plan columns the `Plan` entity maps.
+      await new OrganizerPlanPricing1789008800000().up(runner);
     } finally {
       await runner.release();
     }

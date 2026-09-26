@@ -229,6 +229,7 @@
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
   "FOLLOW_TARGET_TYPES": ["user", "collection", "business"],
+  "FREE_GRANTS": ["first_time_organizer"],
   "FRIENDSHIP_STATES": ["pending", "accepted", "declined", "removed"],
   "GIFT_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
   "GIFT_RECIPIENT_KINDS": ["user", "email", "phone", "wishlist"],

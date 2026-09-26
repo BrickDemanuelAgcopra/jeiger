@@ -194,7 +194,8 @@ describe('failures and retries', () => {
 });
 
 const live = (planIds: readonly string[]): Record<string, unknown> => ({
-  listLive: async () => planIds.map((planId) => ({ planId })),
+  // TASK-092f · the database defaults: one unit, not free.
+  listLive: async () => planIds.map((planId) => ({ planId, quantity: 1, freeGrant: null })),
 });
 
 const prices = (

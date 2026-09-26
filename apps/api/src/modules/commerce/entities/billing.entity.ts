@@ -34,6 +34,7 @@ import {
 import type {
   BillingStore,
   CurrencyCode,
+  FreeGrant,
   StoreEnvironment,
   SubscriptionCancelReason,
   SubscriptionStatus,
@@ -252,6 +253,22 @@ export class BillingSubscriptionRow {
   /** The charge a perpetual row was bought with. Unique; set exactly when `perpetual`. */
   @Column({ name: 'purchase_transaction_id', type: 'uuid', nullable: true, unique: true })
   purchaseTransactionId!: string | null;
+
+  /**
+   * TASK-092f · the units the price is billed at — Stripe's subscription item
+   * `quantity`. The groups a per-group plan charges for (`planQuantity`); `1`
+   * on every other plan.
+   */
+  @Column({ type: 'integer', default: 1 })
+  quantity!: number;
+
+  /**
+   * TASK-092f · why the row costs nothing (`FREE_GRANTS`), or `null`. A
+   * free-granted row has no provider behind it, so nothing renews, charges or
+   * dunns it; each grant is taken once per account (a partial unique index).
+   */
+  @Column({ name: 'free_grant', type: 'text', nullable: true })
+  freeGrant!: FreeGrant | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

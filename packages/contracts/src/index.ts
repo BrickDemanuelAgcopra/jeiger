@@ -107,6 +107,7 @@ export * from './lifetime-plans.js';
 /* TASK-092c · `MON-3`: the price book, after `plans.js` whose durations it reads. */
 export * from './price-books.js';
 export * from './revenue-streams.js';
+export * from './organizer-pricing.js';
 export * from './wallet.js';
 export * from './store-billing.js';
 export * from './gifts.js';

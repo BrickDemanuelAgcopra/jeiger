@@ -44,11 +44,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager } from 'typeorm';
-import type {
-  GroupMemberStatus,
-  GroupStatus,
-  GroupVisibility,
-  PolicyFinding,
+import {
+  PER_GROUP_BILLABLE_STATUSES,
+  type GroupMemberStatus,
+  type GroupStatus,
+  type GroupVisibility,
+  type PolicyFinding,
 } from '@jeiger/contracts';
 
 import { GroupMemberRow } from './entities/group-member.entity.js';
@@ -165,6 +166,20 @@ export class GroupStore {
           primaryOrganizerId: userId,
           status: In(['pending', 'approved', 'closed', 'suspended'] satisfies GroupStatus[]),
         },
+      });
+  }
+
+  /**
+   * TASK-092f · how many groups a per-group plan charges this account for:
+   * the ones it runs whose status is in `PER_GROUP_BILLABLE_STATUSES` (live
+   * groups, q811). A different list from `countOwned`'s — the limit counts
+   * what somebody *has*, the price what they *run*.
+   */
+  async countBillable(userId: string, manager?: EntityManager): Promise<number> {
+    return this.manager(manager)
+      .getRepository(GroupRow)
+      .count({
+        where: { primaryOrganizerId: userId, status: In([...PER_GROUP_BILLABLE_STATUSES]) },
       });
   }
 

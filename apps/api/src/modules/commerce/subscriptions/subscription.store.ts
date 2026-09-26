@@ -16,6 +16,7 @@ import {
 import type {
   BillingSubscription,
   CurrencyCode,
+  FreeGrant,
   StoreEnvironment,
   SubscriptionCancelReason,
   SubscriptionStatus,
@@ -80,6 +81,10 @@ export class SubscriptionStore {
       readonly priceRowId?: string | null;
       readonly priceTestId?: string | null;
       readonly priceVariant?: string | null;
+      /** TASK-092f · the units billed; defaults to 1. */
+      readonly quantity?: number;
+      /** TASK-092f · a row that costs nothing, and why. */
+      readonly freeGrant?: FreeGrant | null;
     },
     manager?: EntityManager,
   ): Promise<BillingSubscriptionRow> {
@@ -124,6 +129,8 @@ export class SubscriptionStore {
       priceRowId: string | null;
       priceTestId: string | null;
       priceVariant: string | null;
+      // TASK-092f · the units billed, after a plan change or a recount.
+      quantity: number;
     }>,
     manager?: EntityManager,
   ): Promise<void> {
@@ -337,6 +344,43 @@ export class SubscriptionStore {
     return rows;
   }
 
+  /**
+   * TASK-092f · an account's live subscriptions held at Stripe — the rows a
+   * group-count recount may re-quantify. A free-granted, perpetual or store
+   * row has no Stripe quantity to move.
+   */
+  listLiveAtStripe(userId: string, manager?: EntityManager): Promise<BillingSubscriptionRow[]> {
+    return (manager ?? this.dataSource.manager).getRepository(BillingSubscriptionRow).find({
+      where: {
+        userId,
+        status: In([...LIVE_SUBSCRIPTION_STATUSES]),
+        stripeSubscriptionId: Not(IsNull()),
+        perpetual: false,
+      },
+      order: { createdAt: 'ASC' },
+    });
+  }
+
+  /**
+   * TASK-092f · a keyset page of the accounts holding a live Stripe
+   * subscription, for the recount sweep. Accounts, not rows: the recount is
+   * per account.
+   */
+  async accountsLiveAtStripe(after: string | null, limit: number): Promise<string[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT DISTINCT user_id
+         FROM billing_subscriptions
+        WHERE status = ANY($1::text[])
+          AND stripe_subscription_id IS NOT NULL
+          AND NOT perpetual
+          AND ($2::uuid IS NULL OR user_id > $2)
+        ORDER BY user_id
+        LIMIT $3`,
+      [[...LIVE_SUBSCRIPTION_STATUSES], after, limit],
+    )) as { user_id: string }[];
+    return rows.map((row) => row.user_id);
+  }
+
   /** `AUTH-6`. */
   async eraseFor(userId: string, manager?: EntityManager): Promise<number> {
     const scope = manager ?? this.dataSource.manager;
@@ -372,6 +416,8 @@ export function toBillingSubscription(row: BillingSubscriptionRow): BillingSubsc
     autoRenew: row.autoRenew,
     perpetual: row.perpetual,
     purchaseTransactionId: row.purchaseTransactionId,
+    quantity: row.quantity,
+    freeGrant: row.freeGrant,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

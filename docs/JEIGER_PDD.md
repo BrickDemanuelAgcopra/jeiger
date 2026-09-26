@@ -213,6 +213,9 @@ billing_subscriptions(…, perpetual, purchase_transaction_id UNIQUE NULL → tr
   price_row_id, price_test_id, price_variant)   -- TASK-092c: the terms a sale was made on
                                        -- TASK-092b: a lifetime purchase; billing_subscriptions_
                                        --   perpetual_check refuses every renewal column on it
+  + quantity (>= 0), free_grant first_time_organizer NULL  -- TASK-092f (ADR-125): the units billed; a free
+                                       --   row has no provider behind it, one grant per account
+plans(…, quantity_rule_json NULL, first_time_free)     -- TASK-092f: per_group pricing, free Starter
 quotas(user_id, feature_key, used, resets_at)
 store_accounts(user_id PK, app_account_token uuid UNIQUE)   -- P78 (ADR-086): signed back into every store purchase
 
@@ -908,6 +911,23 @@ trigger event → template lookup → audience resolution → preference & suppr
   an auto-renewable product mapped to a lifetime plan is refused `unknown_product`. The plan builder refuses a
   trial, intro offer or grace period on a lifetime plan, and an interval change across the lifetime boundary
   once anybody holds the plan (`409`). PRD §12 q790–q796.
+- **Per-group Pro pricing and free Starter (TASK-092f, ADR-125, `MON-2`).** An organizer plan may carry
+  `quantity_rule_json` (`{ model: 'per_group', minimumQuantity >= 1 }`): its price — book, geo pricing, intro offer,
+  coupons unchanged — is multiplied by `planQuantity(rule, groups)`, the subscriber's **approved** groups
+  (`PER_GROUP_BILLABLE_STATUSES`, read through the group module's `ORGANIZER_GROUPS` port) and never fewer than the
+  minimum. Stripe carries it as the subscription item's `quantity` (sent on subscribe and **always** on a plan
+  change, which otherwise resets it to 1); `billing_subscriptions.quantity` mirrors it. A `group.updated` of kind
+  `group`, `status` or `organizers` recounts the group's organizer **now** (`OrganizerSeatsListener` →
+  `OrganizerSeatsService.recount`: recompute, never increment; absolute quantity to Stripe prorated by
+  `billing.proration_behavior`; no lock held across the call — each recount re-reads the count after writing and
+  goes round again if it moved), and `billing.organizer_seat_sweep_cron` recounts every live Stripe subscription
+  daily for the organizer a transfer took a group *from*. A plan marked `first_time_free` is granted **free** to an
+  account that has never held an organizer subscription: a `billing_subscriptions` row with `free_grant =
+  'first_time_organizer'`, no provider, no period end and no card, entitling until cancelled (cancelling ends it at
+  once; snooze, resume and plan change answer `409 not_renewing`); `billing_subscriptions_free_grant_once` makes the
+  grant once per account. MRR counts a per-group row at its quantity and a free row at zero. The builder refuses
+  both rules on a non-organizer plan (`organizer_only`), and per-group pricing on a lifetime or store-sold plan.
+  PRD §12 q810–q814.
 - **Ledger:** every money movement is a `transactions` row; wallet/coins use append-only `coin_ledger` with balance snapshots.
   - **As built for consumables (P68, ADR-076).** The wallet is `wallet_lots` + the `wallet_balances` snapshot + the
     append-only `wallet_ledger`, one per-account advisory lock over all three, `walletViolations` the invariant.
@@ -1376,4 +1396,5 @@ Slack, `ticket` to Slack only.
 | `webhooks.delivery_retention_days` | `30` | How long a finished delivery and its attempt log are kept — P91c |
 | `webhooks.sweep_cron` | `*/5 * * * *` | When overdue deliveries are re-enqueued and finished ones pruned (UTC) — P91c |
 | `billing.store_price_parity_tolerance_bps` | `0` | How far (bps of the catalogue price) a store price may differ and still be parity — TASK-092c, ADR-123, q803 |
+| `billing.organizer_seat_sweep_cron` | `'40 3 * * *'` | When every live per-group organizer subscription is recounted against the groups its holder runs (UTC); bookkeeping for a transfer's previous organizer and a lost event — TASK-092f, ADR-125, q810 |
 | `billing.lifetime_refund_policy` | `{ windowDays: 14, revokeOn: 'full_refund' }` | How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan (a full refund or a lost dispute always does); region-scoped — TASK-092b, ADR-122, q791 |

@@ -36,6 +36,7 @@ import type {
   IntroOffer,
   PlanInterval,
   PlanPrice,
+  PlanQuantityRule,
   PlanStatus,
   PlanTax,
   StoreProducts,
@@ -140,6 +141,14 @@ export class Plan {
   /** The audience's free tier. At most one per audience, enforced by a partial unique index. */
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault!: boolean;
+
+  /** TASK-092f · how the price is multiplied; `null` is a flat plan (`PlanQuantityRuleSchema`). */
+  @Column({ name: 'quantity_rule_json', type: 'jsonb', nullable: true })
+  quantityRuleJson!: PlanQuantityRule | null;
+
+  /** TASK-092f · free for an account that has never held an organizer subscription. */
+  @Column({ name: 'first_time_free', type: 'boolean', default: false })
+  firstTimeFree!: boolean;
 
   /**
    * Nullable for the same reason as `feature_flags.updated_by`: the seed writes

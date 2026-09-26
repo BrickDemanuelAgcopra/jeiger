@@ -28,7 +28,9 @@ import type { Job } from 'bullmq';
 
 import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
-import { DunningService, type DunningJob } from './dunning.service.js';
+import { DUNNING_JOB, DunningService, type DunningJob } from './dunning.service.js';
+import { ORGANIZER_SEAT_SWEEP_JOB } from './organizer-seats.jobs.js';
+import { OrganizerSeatsService } from './organizer-seats.service.js';
 
 @Injectable()
 @Processor('billing')
@@ -38,11 +40,25 @@ export class DunningProcessor extends JeigerWorkerHost<DunningJob> {
   constructor(
     queues: QueueService,
     private readonly dunning: DunningService,
+    private readonly seats: OrganizerSeatsService,
   ) {
     super(queues);
   }
 
   protected async handle(job: Job<DunningJob>): Promise<void> {
-    await this.dunning.retry(job.data);
+    switch (job.name) {
+      case DUNNING_JOB:
+        await this.dunning.retry(job.data);
+        return;
+      // TASK-092f · the daily per-group recount shares this queue.
+      case ORGANIZER_SEAT_SWEEP_JOB: {
+        const { accounts, failed } = await this.seats.sweep();
+        this.logger.log(`per-group recount: ${accounts} account(s), ${failed} failed`);
+        return;
+      }
+      default:
+        // A job name this worker does not know is a producer bug: fail it (P48).
+        throw new Error(`billing received an unknown job name: ${job.name}`);
+    }
   }
 }

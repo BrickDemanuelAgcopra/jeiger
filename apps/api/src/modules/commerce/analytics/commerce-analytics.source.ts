@@ -62,6 +62,12 @@ interface PlanCountRow {
   value: string;
 }
 
+/** TASK-092f · a live row per plan also carries the units it bills (a per-group plan's groups). */
+interface LivePlanRow extends PlanCountRow {
+  /** Σ `quantity` over rows with no free grant — what the plan's price is multiplied by. */
+  units: string;
+}
+
 /** Statuses a subscription entitles in; a row in one of these today is live on every day since it began. */
 const ENTITLING = `('trialing', 'active', 'grace')`;
 /** Statuses a subscription ends in; it was live on every day before it ended. */
@@ -119,8 +125,10 @@ export class CommerceAnalyticsSource implements OnModuleInit {
           WHERE cancelled_at >= $1 AND cancelled_at < $2 GROUP BY plan_id`,
         window,
       ),
-      this.dataSource.query<PlanCountRow[]>(
-        `SELECT plan_id, count(*) AS value FROM billing_subscriptions
+      this.dataSource.query<LivePlanRow[]>(
+        `SELECT plan_id, count(*) AS value,
+                COALESCE(SUM(quantity) FILTER (WHERE free_grant IS NULL), 0) AS units
+           FROM billing_subscriptions
           WHERE created_at < $1
             AND (status IN ${ENTITLING}
                  OR (status IN ${ENDED}
@@ -175,8 +183,12 @@ export class CommerceAnalyticsSource implements OnModuleInit {
     ];
   }
 
-  /** One row per plan: its live subscriptions × its monthly price, in its currency. */
-  private async mrrRows(live: readonly PlanCountRow[]): Promise<AnalyticsSourceRow[]> {
+  /**
+   * One row per plan: the units its live subscriptions bill × its monthly
+   * price, in its currency. TASK-092f · units, not rows — a per-group row bills
+   * its quantity and a free-granted row bills nothing.
+   */
+  private async mrrRows(live: readonly LivePlanRow[]): Promise<AnalyticsSourceRow[]> {
     const rows = await Promise.all(
       live.map(async (row): Promise<AnalyticsSourceRow | null> => {
         const price = await this.pricing.priceFor(row.plan_id);
@@ -186,7 +198,7 @@ export class CommerceAnalyticsSource implements OnModuleInit {
         return {
           dims: { plan: row.plan_id },
           currency: price.currency,
-          value: monthly * Number(row.value),
+          value: monthly * Number(row.units),
         };
       }),
     );

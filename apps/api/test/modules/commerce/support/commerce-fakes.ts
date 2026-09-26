@@ -32,12 +32,18 @@ import { Stripe } from 'stripe';
 import type {
   BillingStore,
   CurrencyCode,
+  FeatureAudience,
   ProviderSubscriptionState,
   PlanInterval,
 } from '@jeiger/contracts';
 
+import { OrganizerSeatsService } from '../../../../src/modules/commerce/subscriptions/organizer-seats.service.js';
+import type { SubscriptionStore } from '../../../../src/modules/commerce/subscriptions/subscription.store.js';
+import type { OrganizerGroupsPort } from '../../../../src/modules/group/organizer-groups.port.js';
+
 import type {
   ChangeSubscriptionArgs,
+  SetSubscriptionQuantityArgs,
   ConfirmPaymentIntentArgs,
   CreatePaymentIntentArgs,
   CreateSubscriptionArgs,
@@ -54,6 +60,7 @@ import type {
 } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import { StripeCallError } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import type {
+  PlanPricingPort,
   PriceQuoteContext,
   ResolvedPlanPrice,
   StorePlan,
@@ -144,6 +151,8 @@ export class FakeStripeGateway implements StripeGatewayPort {
   readonly calls: { method: string; args: unknown }[] = [];
   readonly customers = new Map<string, string>();
   readonly subscriptions = new Map<string, GatewaySubscription>();
+  /** TASK-092f · each subscription's item quantity, as Stripe would hold it. */
+  readonly quantities = new Map<string, number>();
   readonly paymentMethods: GatewayPaymentMethod[] = [];
   readonly coupons = new Map<string, string>();
   readonly accounts = new Map<string, GatewayConnectAccount>();
@@ -250,6 +259,7 @@ export class FakeStripeGateway implements StripeGatewayPort {
     };
 
     this.subscriptions.set(subscription.id, subscription);
+    this.quantities.set(subscription.id, args.quantity ?? 1);
     if (args.idempotencyKey !== undefined) {
       this.byIdempotencyKey.set(args.idempotencyKey, subscription);
     }
@@ -259,7 +269,22 @@ export class FakeStripeGateway implements StripeGatewayPort {
   async changeSubscription(args: ChangeSubscriptionArgs): Promise<GatewaySubscription> {
     this.record('changeSubscription', args);
     const existing = this.require(args.subscriptionId);
+    this.quantities.set(args.subscriptionId, args.quantity);
     return this.put({ ...existing, status: 'active' });
+  }
+
+  /** TASK-092f · fails once when set, like `declining`. */
+  failNextQuantity = false;
+
+  async setSubscriptionQuantity(args: SetSubscriptionQuantityArgs): Promise<GatewaySubscription> {
+    this.record('setSubscriptionQuantity', args);
+    const existing = this.require(args.subscriptionId);
+    if (this.failNextQuantity) {
+      this.failNextQuantity = false;
+      throw new StripeCallError('subscriptions.update', 'Stripe is unavailable.', 'provider');
+    }
+    this.quantities.set(args.subscriptionId, args.quantity);
+    return existing;
   }
 
   async cancelSubscription(
@@ -581,9 +606,16 @@ export class FakePlanPricing {
       trialDays: 0,
       graceDays: 0,
       countryEligibility: [],
+      quantityRule: null,
+      firstTimeFree: false,
       ...plan,
     });
     return this;
+  }
+
+  /** TASK-092f · status-blind, like the real one: a retired plan still has its rule. */
+  async quantityRuleOf(planId: string): Promise<ResolvedPlanPrice['quantityRule'] | undefined> {
+    return this.plans.get(planId)?.quantityRule;
   }
 
   /** P78 · product id → plan, per store. Set with {@link mapStoreProduct}. */
@@ -632,6 +664,56 @@ export class FakePlanPricing {
     }
     return plan;
   }
+}
+
+/**
+ * TASK-092f · `ORGANIZER_GROUPS`: each account's billable group count and each
+ * group's primary organizer, set per test.
+ */
+export class FakeOrganizerGroups implements OrganizerGroupsPort {
+  readonly counts = new Map<string, number>();
+  readonly organizers = new Map<string, string>();
+  /** Every count read, so a test can prove a recount re-read after writing. */
+  readonly reads: string[] = [];
+  failing = false;
+
+  async billableGroupCount(userId: string): Promise<number> {
+    this.reads.push(userId);
+    if (this.failing) throw new Error('groups unavailable');
+    return this.counts.get(userId) ?? 0;
+  }
+
+  async primaryOrganizerOf(groupId: string): Promise<string | null> {
+    return this.organizers.get(groupId) ?? null;
+  }
+}
+
+/**
+ * TASK-092f · an `OrganizerSeatsService` over the fakes. A plan's audience is
+ * the fake pricing's, which is what `PLAN_IN_FORCE.audienceOf` answers in
+ * production.
+ */
+export function organizerSeatsOver(deps: {
+  readonly store: SubscriptionStore;
+  readonly config: unknown;
+  readonly stripe: StripeGatewayPort;
+  readonly pricing: FakePlanPricing | PlanPricingPort;
+  readonly groups?: OrganizerGroupsPort;
+  readonly audienceOf?: (planId: string) => Promise<FeatureAudience | null>;
+}): OrganizerSeatsService {
+  const pricing = deps.pricing as PlanPricingPort;
+  return new OrganizerSeatsService(
+    deps.store,
+    deps.config as never,
+    deps.stripe,
+    pricing,
+    {
+      audienceOf:
+        deps.audienceOf ??
+        (async (planId: string) => (await pricing.priceFor(planId))?.audience ?? null),
+    } as never,
+    deps.groups ?? new FakeOrganizerGroups(),
+  );
 }
 
 /** `SUBSCRIPTION_WRITER`. Records the projections so a test can assert on them. */

@@ -125,5 +125,7 @@ function toPublicPlan(plan: Plan, quote: ResolvedPlanPrice | null): PublicPlanRe
             },
     upgradePath: plan.upgradePath,
     isDefault: plan.isDefault,
+    quantityRule: plan.quantityRuleJson,
+    firstTimeFree: plan.firstTimeFree,
   } as PublicPlanResponse;
 }

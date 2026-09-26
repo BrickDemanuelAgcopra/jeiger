@@ -32,6 +32,8 @@
  * importing this one for the reason every exported port in the graph gives —
  * `SearchModule`, `ContentModule`, `ProfileModule` — an import line that
  * expresses nothing, repeated in every composition root that holds both.
+ * TASK-092f adds a second: `ORGANIZER_GROUPS`, the billable group count and a
+ * group's primary organizer, for commerce's per-group pricing (ADR-125).
  *
  * ## What it reaches for, and how
  *
@@ -91,6 +93,8 @@ import { GroupDataRightsContributor } from './group-data-rights.contributor.js';
 import { GroupEvents } from './group.events.js';
 import { GROUP_EVENTS } from './group-events.port.js';
 import { GroupEventsProvider } from './group-events.provider.js';
+import { ORGANIZER_GROUPS } from './organizer-groups.port.js';
+import { OrganizerGroupsProvider } from './organizer-groups.provider.js';
 import { GroupListingController } from './group-listing.controller.js';
 import { MeGroupsController } from './me-groups.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
@@ -225,6 +229,9 @@ import { GroupAnalyticsSource } from './analytics/group-analytics.source.js';
     // P43. The port `modules/event` depends on.
     GroupEventsProvider,
     { provide: GROUP_EVENTS, useExisting: GroupEventsProvider },
+    // TASK-092f · `MON-2`: the group count a per-group organizer plan is billed at.
+    OrganizerGroupsProvider,
+    { provide: ORGANIZER_GROUPS, useExisting: OrganizerGroupsProvider },
     // P50 · GRP-4: discussions, statistics, reputation, and the registry other modules feed.
     GroupSignalRegistry,
     DiscussionStore,
@@ -246,6 +253,7 @@ import { GroupAnalyticsSource } from './analytics/group-analytics.source.js';
    */
   exports: [
     GROUP_EVENTS,
+    ORGANIZER_GROUPS,
     // P50. `modules/event` and `modules/rsvp` register signals; `GroupJobsModule` runs the refreshes.
     GroupSignalRegistry,
     GroupStatisticsService,

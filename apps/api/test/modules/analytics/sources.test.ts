@@ -339,7 +339,8 @@ describe('analytics sources', () => {
       [/FROM gifts/u, [{ business_id: BIZ, currency: 'GBP', value: '2', gmv: '3000' }]],
       [/created_at >= \$1 AND created_at < \$2 GROUP BY plan_id/u, [{ plan_id: PLAN, value: '1' }]],
       [/cancelled_at >= \$1/u, [{ plan_id: PLAN, value: '1' }]],
-      [/created_at < \$1/u, [{ plan_id: PLAN, value: '4' }]],
+      // TASK-092f · four live rows billing six units (one of them per-group at three).
+      [/created_at < \$1/u, [{ plan_id: PLAN, value: '4', units: '6' }]],
       [/wallet_ledger/u, [{ kind: 'superswipe', value: '6' }]],
     ]);
     const pricing = {
@@ -354,8 +355,8 @@ describe('analytics sources', () => {
     expect(valueOf(facts, 'revenue.refunded')).toBeUndefined();
     expect(valueOf(facts, 'gifts.gmv', { subjectId: BIZ, currency: 'GBP' })).toBe(3000);
     expect(valueOf(facts, 'subscriptions.active', { dimKey: 'plan', dimValue: PLAN })).toBe(4);
-    // Four annual subscriptions at 12.00: 1.00 a month each.
-    expect(valueOf(facts, 'subscriptions.mrr', { currency: 'GBP' })).toBe(400);
+    // Annual at 12.00 is 1.00 a month per unit; the rows bill six units (TASK-092f).
+    expect(valueOf(facts, 'subscriptions.mrr', { currency: 'GBP' })).toBe(600);
     expect(
       valueOf(facts, 'consumables.purchased', { dimKey: 'type', dimValue: 'superswipe' }),
     ).toBe(6);

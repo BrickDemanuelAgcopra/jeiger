@@ -275,11 +275,13 @@ export class FinanceReadModelService {
       const plan = await this.pricing.priceFor(row.planId);
       if (plan === null) continue;
 
-      const monthly = monthlyAmountOf(plan.amount, plan.interval);
+      // TASK-092f · a free-granted row bills nothing; it is still a subscription.
+      const monthly = row.freeGrant === null ? monthlyAmountOf(plan.amount, plan.interval) : 0;
       if (monthly === null) continue;
 
       const bucket = byCurrency.get(plan.currency) ?? { mrr: 0, count: 0 };
-      bucket.mrr += monthly;
+      // TASK-092f · a per-group plan's price is per unit.
+      bucket.mrr += monthly * row.quantity;
       bucket.count += 1;
       byCurrency.set(plan.currency, bucket);
     }

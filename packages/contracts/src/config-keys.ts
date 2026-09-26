@@ -4354,6 +4354,28 @@ const billingKeys = [
     description: 'How a mid-period plan change is billed.',
   }),
   define({
+    key: 'billing.organizer_seat_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    /*
+     * TASK-092f · daily. Each group change recounts its organizer's per-group
+     * subscription as it happens; the sweep is bookkeeping for the one change
+     * the event cannot name — the organizer a transfer took a group *from* —
+     * and for an event that was lost. Daily bounds how long that organizer is
+     * over-billed; a proration makes the correction exact from the moment it
+     * lands, not from the transfer (PRD §12 q810).
+     */
+    default: '40 3 * * *',
+    scope: 'global',
+    source:
+      'Feature map §39 ("group count drives price") — no cadence stated; TASK-092f working default',
+    description:
+      'When per-group organizer subscriptions are recounted against the groups each subscriber runs (UTC cron).',
+  }),
+  define({
     key: 'billing.dunning_schedule_hours',
     schema: z
       .array(

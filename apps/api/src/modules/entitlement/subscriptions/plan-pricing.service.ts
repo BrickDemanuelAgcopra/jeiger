@@ -31,6 +31,7 @@ import {
   resolvePriceBook,
   type BillingStore,
   type CurrencyCode,
+  type PlanQuantityRule,
   type PriceBookRow,
 } from '@jeiger/contracts';
 
@@ -139,6 +140,8 @@ export class PlanPricingService implements PlanPricingPort {
       trialDays: plan.trialDays,
       graceDays: plan.graceDays,
       countryEligibility: plan.countryEligibility,
+      quantityRule: plan.quantityRuleJson,
+      firstTimeFree: plan.firstTimeFree,
     };
   }
 
@@ -156,6 +159,11 @@ export class PlanPricingService implements PlanPricingPort {
       .orderBy('plan.created_at', 'ASC')
       .getOne();
     return plan === null ? null : toStorePlan(plan, store);
+  }
+
+  async quantityRuleOf(planId: string): Promise<PlanQuantityRule | null | undefined> {
+    const plan = await this.plans.findOne({ where: { id: planId } });
+    return plan === null ? undefined : plan.quantityRuleJson;
   }
 
   async storeCatalogue(store: BillingStore): Promise<readonly StorePlan[]> {

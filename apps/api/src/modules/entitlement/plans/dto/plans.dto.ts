@@ -203,6 +203,17 @@ export class PlanResponse {
   @ApiProperty({ enum: PLAN_STATUSES }) status!: string;
   @ApiProperty({ description: 'The audience’s free tier, held without a subscription.' })
   isDefault!: boolean;
+  @ApiProperty({
+    nullable: true,
+    type: 'object',
+    additionalProperties: true,
+    description: 'TASK-092f · `{ model: "per_group", minimumQuantity }`, or null for a flat plan.',
+  })
+  quantityRule!: unknown;
+  @ApiProperty({
+    description: 'TASK-092f · free for an account that has never held an organizer subscription.',
+  })
+  firstTimeFree!: boolean;
   @ApiProperty({ nullable: true }) updatedBy!: string | null;
   @ApiProperty() updatedAt!: string;
 }
@@ -242,6 +253,19 @@ export class PublicPlanResponse {
   upgradePath!: string | null;
   @ApiProperty({ description: 'The audience’s free tier, held without a subscription.' })
   isDefault!: boolean;
+  @ApiProperty({
+    nullable: true,
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'TASK-092f · `{ model: "per_group", minimumQuantity }`: the price is charged once per live group the subscriber runs, never fewer than the minimum. Null for a flat plan.',
+  })
+  quantityRule!: unknown;
+  @ApiProperty({
+    description:
+      'TASK-092f · free for an account that has never held an organizer subscription; everybody else pays the price.',
+  })
+  firstTimeFree!: boolean;
 }
 
 /** One cell of the matrix. */

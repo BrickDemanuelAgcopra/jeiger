@@ -79,7 +79,9 @@ export class PlanRejectedError extends Error {
       | 'bad_addon'
       | 'bad_cell'
       | 'already_subscribed'
-      | 'interval_locked',
+      | 'interval_locked'
+      /** TASK-092f · per-group pricing or a first-time-free grant on a non-organizer plan. */
+      | 'organizer_only',
     message: string,
   ) {
     super(message);
@@ -142,6 +144,7 @@ export class PlanService {
       }
 
       await this.assertAddonsExist(manager, input.addons ?? [], audience);
+      assertOrganizerPricing(audience, input);
 
       const row = manager.create(Plan, { ...columnsOf(input), slug, audience, updatedBy: actorId });
       const saved = await manager.save(Plan, row);
@@ -178,6 +181,7 @@ export class PlanService {
 
       await this.assertAddonsExist(manager, input.addons ?? [], before.audience);
       await this.assertLifetimeBoundaryHeld(manager, before, input.interval);
+      assertOrganizerPricing(before.audience, input);
 
       const previous = auditable(before);
       await manager.update(Plan, { id }, { ...columnsOf(input), updatedBy: actorId });
@@ -464,6 +468,28 @@ export class PlanService {
   }
 }
 
+/**
+ * TASK-092f · feature map §39 prices *organizer* plans per group and makes
+ * Starter free for a first-time *organizer*; the group count and the
+ * "first-time" rule mean nothing for a consumer or a business, so the builder
+ * refuses them there rather than storing a rule nothing would apply.
+ */
+function assertOrganizerPricing(audience: FeatureAudience, input: PlanInput): void {
+  if (audience === 'organizer') return;
+  if (input.quantityRule != null) {
+    throw new PlanRejectedError(
+      'organizer_only',
+      'Only an organizer plan can be priced per group.',
+    );
+  }
+  if (input.firstTimeFree) {
+    throw new PlanRejectedError(
+      'organizer_only',
+      'Only an organizer plan can be free for first-time organizers.',
+    );
+  }
+}
+
 /** `PlanInput` mapped onto the entity's columns. */
 function columnsOf(input: PlanInput): Partial<Plan> {
   return {
@@ -483,6 +509,8 @@ function columnsOf(input: PlanInput): Partial<Plan> {
     storeProductsJson: input.storeProducts ?? null,
     status: input.status,
     isDefault: input.isDefault,
+    quantityRuleJson: input.quantityRule ?? null,
+    firstTimeFree: input.firstTimeFree,
   };
 }
 

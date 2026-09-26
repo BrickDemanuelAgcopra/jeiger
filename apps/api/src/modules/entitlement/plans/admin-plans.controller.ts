@@ -269,6 +269,8 @@ function toPlanResponse(plan: Plan): PlanResponse {
     storeProducts: plan.storeProductsJson,
     status: plan.status,
     isDefault: plan.isDefault,
+    quantityRule: plan.quantityRuleJson,
+    firstTimeFree: plan.firstTimeFree,
     updatedBy: plan.updatedBy,
     updatedAt: plan.updatedAt.toISOString(),
   };

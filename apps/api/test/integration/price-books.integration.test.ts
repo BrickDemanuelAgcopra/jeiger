@@ -46,7 +46,10 @@ import {
 import { PlanPricingService } from '../../src/modules/entitlement/subscriptions/plan-pricing.service.js';
 import { SubscriptionWriterService } from '../../src/modules/entitlement/subscriptions/subscription-writer.service.js';
 import { FakeConfigStore } from '../modules/business/support/fakes.js';
-import { FakeStripeGateway } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  FakeStripeGateway,
+  organizerSeatsOver,
+} from '../modules/commerce/support/commerce-fakes.js';
 import { expectEveryTransactionAttributed } from '../support/ledger-attribution.js';
 
 const env = {
@@ -161,6 +164,7 @@ beforeAll(async () => {
     stripe,
     pricing,
     new SubscriptionWriterService(dataSource, events as never),
+    organizerSeatsOver({ store: rows, config, stripe, pricing }),
   );
 }, 300_000);
 

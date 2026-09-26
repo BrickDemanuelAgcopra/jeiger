@@ -34,6 +34,8 @@ import { TransactionAttribution1789008500000 } from '../../src/migrations/178900
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-LifetimePlans.js';
 import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-PriceBooks.js';
+import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
+import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateAds1789006000000 } from '../../src/migrations/1789006000000-CreateAds.js';
 import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
 import { OrganizerEventBoost1789007300000 } from '../../src/migrations/1789007300000-OrganizerEventBoost.js';
@@ -230,6 +232,8 @@ beforeAll(async () => {
     LifetimePlans1789008600000,
     // TASK-092c · `plan_prices`, `price_tests`, the sale's price row and test variant.
     PriceBooks1789008700000,
+    OrganizerPlanPricing1789008800000,
+    OrganizerSubscriptionQuantity1789008810000,
   ]) {
     await new Migration().up(runner);
   }

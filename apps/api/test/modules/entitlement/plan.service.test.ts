@@ -49,6 +49,7 @@ const INPUT: PlanInput = {
   countryEligibility: [],
   status: 'draft',
   isDefault: false,
+  firstTimeFree: false,
 };
 
 function planRow(overrides: Partial<Plan> = {}): Plan {
@@ -275,6 +276,38 @@ describe('PlanService.create', () => {
     await expect(
       service.create('premium2', 'consumer', { ...INPUT, addons: [ADDON_ID] }, ACTOR),
     ).resolves.toBeDefined();
+  });
+
+  it('prices only an organizer plan per group, or free for first-timers (TASK-092f)', async () => {
+    const perGroup = {
+      ...INPUT,
+      quantityRule: { model: 'per_group' as const, minimumQuantity: 1 },
+    };
+    const firstTimeFree = { ...INPUT, firstTimeFree: true };
+
+    for (const input of [perGroup, firstTimeFree]) {
+      // oxlint-disable-next-line no-await-in-loop -- each refusal is asserted on its own.
+      await expect(service.create('premium', 'consumer', input, ACTOR)).rejects.toMatchObject({
+        reason: 'organizer_only',
+      });
+      // oxlint-disable-next-line no-await-in-loop -- each refusal is asserted on its own.
+      await expect(service.create('page', 'business', input, ACTOR)).rejects.toMatchObject({
+        reason: 'organizer_only',
+      });
+    }
+    expect(audit.records).toEqual([]);
+
+    const pro = await service.create('organizer_pro_x', 'organizer', perGroup, ACTOR);
+    expect(pro.quantityRuleJson).toEqual({ model: 'per_group', minimumQuantity: 1 });
+    const starter = await service.create('organizer_starter_x', 'organizer', firstTimeFree, ACTOR);
+    expect(starter.firstTimeFree).toBe(true);
+  });
+
+  it('refuses the same rules on an update of a non-organizer plan', async () => {
+    manager.plans = [planRow()];
+    await expect(
+      service.update(PLAN_ID, { ...INPUT, firstTimeFree: true }, ACTOR),
+    ).rejects.toMatchObject({ reason: 'organizer_only' });
   });
 });
 

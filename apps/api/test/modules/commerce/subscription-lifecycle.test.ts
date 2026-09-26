@@ -32,6 +32,7 @@ import {
   PLUS_PLAN,
   PREMIUM_PLAN,
   fakeConfig,
+  organizerSeatsOver,
 } from './support/commerce-fakes.js';
 
 /** An in-memory `SubscriptionStore`. */
@@ -59,6 +60,10 @@ class FakeSubscriptionStore {
       cancelledAt: null,
       snoozedUntil: null,
       couponId: null,
+      // TASK-092f · the database defaults.
+      quantity: 1,
+      freeGrant: null,
+      perpetual: false,
       createdAt: new Date(),
       updatedAt: new Date(),
       ...input,
@@ -144,6 +149,7 @@ function build(config: Record<string, unknown> = {}) {
     stripe,
     pricing,
     writer,
+    organizerSeatsOver({ store: store as never, config: fakeConfig(config), stripe, pricing }),
   );
 
   return { service, store, stripe, pricing, writer, restrictions, billing, coupons };

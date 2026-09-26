@@ -42,6 +42,8 @@ const PLAN: Plan = {
   storeProductsJson: null,
   status: 'active',
   isDefault: false,
+  quantityRuleJson: null,
+  firstTimeFree: false,
   updatedBy: null,
   createdAt: new Date('2026-09-01T00:00:00.000Z'),
   updatedAt: new Date('2026-09-02T00:00:00.000Z'),

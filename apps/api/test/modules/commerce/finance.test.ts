@@ -25,12 +25,20 @@ const LIFETIME_PLAN = '44444444-2626-4626-8626-262626262626';
 const WEEKLY_PLAN = '55555555-2626-4626-8626-262626262626';
 const GBP_PLAN = '66666666-2626-4626-8626-262626262626';
 
-function subscription(planId: string, status = 'active'): BillingSubscriptionRow {
+function subscription(
+  planId: string,
+  status = 'active',
+  extra: Partial<BillingSubscriptionRow> = {},
+): BillingSubscriptionRow {
   return {
     id: `row-${planId}`,
     userId: ALICE,
     planId,
     status,
+    // TASK-092f · the database defaults.
+    quantity: 1,
+    freeGrant: null,
+    ...extra,
   } as unknown as BillingSubscriptionRow;
 }
 
@@ -93,6 +101,17 @@ describe('recurringRevenue', () => {
 
     expect(usd?.mrr).toBe(1_000);
     expect(subscriptions.listLive).toHaveBeenCalledOnce();
+  });
+
+  it('bills a per-group row at its quantity and a free row at nothing (TASK-092f)', async () => {
+    const { service } = build([
+      subscription(PREMIUM_PLAN, 'active', { quantity: 3 }),
+      subscription(PLUS_PLAN, 'active', { freeGrant: 'first_time_organizer' }),
+    ]);
+    const [usd] = await service.recurringRevenue();
+    // 3 × 1,000 + 0: the free row is a subscription that bills nothing.
+    expect(usd?.mrr).toBe(3_000);
+    expect(usd?.subscriptions).toBe(2);
   });
 
   it('reports one bucket per currency rather than adding them together', async () => {

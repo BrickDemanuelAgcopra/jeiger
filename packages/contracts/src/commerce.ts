@@ -61,6 +61,7 @@ import {
   MinorUnitsSchema,
 } from './primitives.js';
 import { FeeStreamSchema } from './fees.js';
+import { FreeGrantSchema } from './organizer-pricing.js';
 import { SubscriptionStatusSchema, type SubscriptionStatus } from './plans.js';
 
 /*
@@ -638,6 +639,13 @@ export const BillingSubscriptionSchema = z
     perpetual: z.boolean(),
     /** The charge a perpetual row was bought with; `null` on a recurring row. */
     purchaseTransactionId: IdSchema.nullable(),
+    /**
+     * TASK-092f · how many units the price is billed at: the groups a per-group
+     * plan charges for, never below its minimum; `1` on every other plan.
+     */
+    quantity: z.int().min(0),
+    /** TASK-092f · why the row costs nothing, or `null` for a paid one. */
+    freeGrant: FreeGrantSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })

@@ -165,6 +165,8 @@ export interface CreateSubscriptionArgs {
    */
   readonly couponIds?: readonly string[] | undefined;
   readonly trialDays?: number | undefined;
+  /** TASK-092f · the item's quantity — a per-group plan's groups. Omitted is 1. */
+  readonly quantity?: number | undefined;
   /** Passed to Stripe as its own idempotency key — see the adapter. */
   readonly idempotencyKey?: string | undefined;
   readonly metadata?: Readonly<Record<string, string>> | undefined;
@@ -173,6 +175,19 @@ export interface CreateSubscriptionArgs {
 export interface ChangeSubscriptionArgs {
   readonly subscriptionId: string;
   readonly priceId: string;
+  readonly prorationBehavior: 'create_prorations' | 'none' | 'always_invoice';
+  /**
+   * TASK-092f · required, because Stripe sets an item's quantity to 1 when its
+   * price changes unless a quantity is sent — so a plan change that forgot it
+   * would bill a ten-group organizer for one.
+   */
+  readonly quantity: number;
+}
+
+/** TASK-092f · a new quantity on the existing item, price unchanged. */
+export interface SetSubscriptionQuantityArgs {
+  readonly subscriptionId: string;
+  readonly quantity: number;
   readonly prorationBehavior: 'create_prorations' | 'none' | 'always_invoice';
 }
 
@@ -240,6 +255,8 @@ export interface StripeGatewayPort {
 
   createSubscription(args: CreateSubscriptionArgs): Promise<GatewaySubscription>;
   changeSubscription(args: ChangeSubscriptionArgs): Promise<GatewaySubscription>;
+  /** TASK-092f · re-quantify the subscription's one item (a group count moved). */
+  setSubscriptionQuantity(args: SetSubscriptionQuantityArgs): Promise<GatewaySubscription>;
   /** `atPeriodEnd: false` cancels now and is the console's path, not the subscriber's. */
   cancelSubscription(subscriptionId: string, atPeriodEnd: boolean): Promise<GatewaySubscription>;
   /** Feature map §29's snooze — Stripe's `pause_collection`. */

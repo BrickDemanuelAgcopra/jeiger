@@ -67,6 +67,7 @@ import {
   type GatewaySubscription,
   type StripeGatewayPort,
 } from '../stripe/stripe.gateway.js';
+import { OrganizerSeatsService } from './organizer-seats.service.js';
 import { SubscriptionStore, toBillingSubscription } from './subscription.store.js';
 
 /** A refusal the controller renders as a 400, 402, 403, 409 or 503. */
@@ -112,6 +113,7 @@ export class SubscriptionService {
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
     @Inject(SUBSCRIPTION_WRITER) private readonly writer: SubscriptionWriterPort,
+    private readonly seats: OrganizerSeatsService,
   ) {}
 
   /** Feature map §29's "purchase history" — everything the account has held. */
@@ -138,12 +140,18 @@ export class SubscriptionService {
 
     // 1. Enforcement, first and cheapest. `RESTRICTIONS` fails closed.
     await this.billing.assertNotFrozen(userId);
-    this.billing.assertConfigured();
 
     // 2. The plan, and what it costs this buyer here (TASK-092c: the price
     //    book, including their price-test variant).
     const plan = await this.resolvePlan(input.planId, args.region, userId);
     assertRecurring(plan);
+
+    // TASK-092f · feature map §39's "Starter free-for-first-time": no provider,
+    // no card, no coupon — and so no need for a payment provider to exist.
+    if (plan.firstTimeFree && (await this.seats.isFirstTimeOrganizer(userId))) {
+      return this.grantFree(userId, plan, args.region);
+    }
+    this.billing.assertConfigured();
 
     // 3. One live subscription per account per plan. The database enforces it
     //    too (a partial unique index); this turns the race into a 409 rather
@@ -193,6 +201,9 @@ export class SubscriptionService {
       interval: plan.interval,
     });
     const intro = await this.introCoupon(plan);
+    // TASK-092f · a per-group plan is sold at the groups the buyer runs now;
+    // every later group change is a recount (`OrganizerSeatsService`).
+    const quantity = await this.seats.quantityFor(userId, plan.quantityRule);
 
     const couponIds = [intro, coupon?.stripeCouponId ?? null].filter(
       (id): id is string => id !== null,
@@ -200,6 +211,7 @@ export class SubscriptionService {
     const remote = await this.stripe.createSubscription({
       customerId,
       priceId: price.id,
+      ...(quantity === 1 ? {} : { quantity }),
       ...(paymentMethodId === null ? {} : { paymentMethodId }),
       ...(couponIds.length === 0 ? {} : { couponIds }),
       ...(plan.trialDays === 0 ? {} : { trialDays: plan.trialDays }),
@@ -233,8 +245,52 @@ export class SubscriptionService {
       priceRowId: plan.priceRowId,
       priceTestId: plan.priceTest?.testId ?? null,
       priceVariant: plan.priceTest?.variant ?? null,
+      quantity,
     });
 
+    await this.project(row.id);
+    return toBillingSubscription((await this.store.findById(row.id)) ?? row);
+  }
+
+  /**
+   * TASK-092f · a first-time organizer's free plan (q813, q814).
+   *
+   * A web row with no provider behind it: nothing renews it, charges it or
+   * dunns it, and it entitles until it is cancelled. The database takes the
+   * grant **once per account** (`billing_subscriptions_free_grant_once`), so
+   * two tabs racing for it end as one row and one 409.
+   */
+  private async grantFree(
+    userId: string,
+    plan: ResolvedPlanPrice,
+    region: string | undefined,
+  ): Promise<BillingSubscription> {
+    let row;
+    try {
+      row = await this.store.create({
+        userId,
+        planId: plan.planId,
+        status: 'active',
+        stripeSubscriptionId: null,
+        stripeCustomerId: null,
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: null,
+        trialEndsAt: null,
+        couponId: null,
+        currency: plan.currency,
+        region: region ?? null,
+        priceRowId: plan.priceRowId,
+        freeGrant: 'first_time_organizer',
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new SubscriptionRejectedError(
+          'already_subscribed',
+          'The free plan for first-time organizers has already been taken on this account.',
+        );
+      }
+      throw error;
+    }
     await this.project(row.id);
     return toBillingSubscription((await this.store.findById(row.id)) ?? row);
   }
@@ -253,6 +309,7 @@ export class SubscriptionService {
     readonly region?: string | undefined;
   }): Promise<BillingSubscription> {
     const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
+    assertBilled(existing);
     if (existing.planId === args.planId) {
       throw new SubscriptionRejectedError(
         'same_plan',
@@ -285,10 +342,14 @@ export class SubscriptionService {
       interval: plan.interval,
     });
 
+    // TASK-092f · always sent: Stripe resets an item's quantity to 1 when its
+    // price changes unless a quantity is given.
+    const quantity = await this.seats.quantityFor(args.userId, plan.quantityRule);
     const remote = await this.stripe.changeSubscription({
       subscriptionId: existing.stripeSubscriptionId,
       priceId: price.id,
       prorationBehavior,
+      quantity,
     });
 
     await this.store.patch(existing.id, {
@@ -298,6 +359,7 @@ export class SubscriptionService {
       priceRowId: plan.priceRowId,
       priceTestId: plan.priceTest?.testId ?? null,
       priceVariant: plan.priceTest?.variant ?? null,
+      quantity,
       status: this.statusOf(remote, existing.graceEndsAt),
       currentPeriodStart: remote.currentPeriodStart,
       currentPeriodEnd: remote.currentPeriodEnd,
@@ -347,7 +409,10 @@ export class SubscriptionService {
       // that treats the two states independently.
       nextRetryAt: null,
       dunningAttempt: 0,
-      ...(args.input.immediate ? { status: 'cancelled' as SubscriptionStatus } : {}),
+      // TASK-092f · a free row has no period to run to the end of: it ends now.
+      ...(args.input.immediate || existing.freeGrant !== null
+        ? { status: 'cancelled' as SubscriptionStatus }
+        : {}),
     });
 
     await this.project(existing.id);
@@ -369,6 +434,7 @@ export class SubscriptionService {
     readonly days: number;
   }): Promise<BillingSubscription> {
     const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
+    assertBilled(existing);
     const max = await this.config.get('billing.snooze_max_days', { planId: existing.planId });
     if (args.days > max) {
       throw new SubscriptionRejectedError(
@@ -399,6 +465,7 @@ export class SubscriptionService {
     readonly subscriptionId: string;
   }): Promise<BillingSubscription> {
     const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
+    assertBilled(existing);
 
     if (existing.stripeSubscriptionId !== null && this.stripe.isConfigured()) {
       const remote = await this.stripe.resumeSubscription(existing.stripeSubscriptionId);
@@ -596,6 +663,28 @@ export class SubscriptionService {
  * price with no `recurring`, so the refusal here is the clear one rather than
  * the provider's.
  */
+/**
+ * TASK-092f · a free-granted row is not billed, so pausing it, resuming it or
+ * re-pricing it means nothing; moving to another plan is subscribing to it and
+ * cancelling this one. The lifetime row's refusal, for the same reason.
+ */
+function assertBilled(row: { readonly freeGrant: string | null }): void {
+  if (row.freeGrant !== null) {
+    throw new SubscriptionRejectedError(
+      'not_renewing',
+      'A free plan is not billed, so it cannot be paused or changed. Subscribe to the new plan and cancel this one.',
+    );
+  }
+}
+
+/** PostgreSQL's unique violation, raw or as TypeORM wraps it. */
+function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const direct = (error as { code?: unknown }).code;
+  const driver = (error as { driverError?: { code?: unknown } }).driverError?.code;
+  return direct === '23505' || driver === '23505';
+}
+
 function assertRecurring(plan: ResolvedPlanPrice): void {
   if (plan.interval === 'lifetime') {
     throw new SubscriptionRejectedError(

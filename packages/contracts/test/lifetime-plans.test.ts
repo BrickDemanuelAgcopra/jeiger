@@ -178,6 +178,9 @@ describe('the checkout contract', () => {
       autoRenew: false,
       perpetual: true,
       purchaseTransactionId: ID,
+      // TASK-092f · a lifetime row is one unit and paid for.
+      quantity: 1,
+      freeGrant: null,
       createdAt: now,
       updatedAt: now,
     };

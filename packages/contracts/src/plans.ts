@@ -67,6 +67,7 @@ import {
   type FeatureAudience,
   type FeatureKey,
 } from './feature-keys.js';
+import { PlanQuantityRuleSchema } from './organizer-pricing.js';
 import {
   CountryCodeSchema,
   CurrencyCodeSchema,
@@ -451,6 +452,18 @@ export const PlanInputSchema = z
      * most one plan per audience may carry it, which the database enforces.
      */
     isDefault: z.boolean().default(false),
+    /**
+     * TASK-092f · how the price is multiplied: `null` is a flat plan; `per_group`
+     * charges the price once per group the subscriber runs (feature map §39
+     * "Pro per group"). Organizer plans only — the service refuses it elsewhere.
+     */
+    quantityRule: PlanQuantityRuleSchema.nullish(),
+    /**
+     * TASK-092f · free for an account that has never held an organizer
+     * subscription (feature map §39 "Starter free-for-first-time", q813).
+     * Organizer plans only.
+     */
+    firstTimeFree: z.boolean().default(false),
   })
   .strict()
   .refine((input) => input.status !== 'active' || input.isDefault || input.price != null, {
@@ -491,6 +504,27 @@ export const PlanInputSchema = z
   .refine((input) => input.interval !== 'lifetime' || input.graceDays === 0, {
     message: 'A lifetime plan never renews, so it has no grace period.',
     path: ['graceDays'],
+  })
+  /*
+   * TASK-092f · a quantity is something a subscription carries and changes: a
+   * lifetime plan is one payment, and a store sells a fixed product at a fixed
+   * price, so neither can follow a group count.
+   */
+  .refine((input) => input.quantityRule == null || input.interval !== 'lifetime', {
+    message: 'A lifetime plan is one payment and cannot be priced per group.',
+    path: ['quantityRule'],
+  })
+  .refine((input) => input.quantityRule == null || input.storeProducts == null, {
+    message: 'A plan priced per group cannot be sold through an app store.',
+    path: ['quantityRule'],
+  })
+  .refine((input) => !input.firstTimeFree || input.interval !== 'lifetime', {
+    message: 'A lifetime plan cannot be free for first-time organizers.',
+    path: ['firstTimeFree'],
+  })
+  .refine((input) => !input.firstTimeFree || !input.isDefault, {
+    message: 'The audience default is already free for everybody.',
+    path: ['firstTimeFree'],
   });
 export type PlanInput = z.infer<typeof PlanInputSchema>;
 
@@ -516,6 +550,10 @@ export const PlanSchema = z
     storeProducts: StoreProductsSchema.nullable(),
     status: PlanStatusSchema,
     isDefault: z.boolean(),
+    /** TASK-092f · `null` is a flat plan. */
+    quantityRule: PlanQuantityRuleSchema.nullable(),
+    /** TASK-092f · free for an account that has never held an organizer subscription. */
+    firstTimeFree: z.boolean(),
     updatedBy: IdSchema.nullable(),
     updatedAt: IsoDateTimeSchema,
   })

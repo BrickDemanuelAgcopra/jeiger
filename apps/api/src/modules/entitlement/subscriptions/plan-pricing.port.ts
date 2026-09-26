@@ -25,6 +25,7 @@ import type {
   CurrencyCode,
   FeatureAudience,
   PlanInterval,
+  PlanQuantityRule,
   PricePlatform,
 } from '@jeiger/contracts';
 
@@ -60,6 +61,14 @@ export interface ResolvedPlanPrice {
   readonly graceDays: number;
   /** The countries the plan may be sold in. Empty means every country. */
   readonly countryEligibility: readonly string[];
+  /**
+   * TASK-092f · how the price is multiplied: `null` is one unit, `per_group`
+   * the groups the subscriber runs (`planQuantity`). The amounts above are
+   * **per unit**.
+   */
+  readonly quantityRule: PlanQuantityRule | null;
+  /** TASK-092f · free for an account that has never held an organizer subscription. */
+  readonly firstTimeFree: boolean;
 }
 
 /** TASK-092c · who is being quoted, where, on what, and when. */
@@ -108,6 +117,15 @@ export interface PlanPricingPort {
 
   /** P78 · every sellable plan with a product id at `store` — the phone's catalogue. */
   storeCatalogue(store: BillingStore): Promise<readonly StorePlan[]>;
+
+  /**
+   * TASK-092f · how a plan's price is multiplied, **whatever its status**, or
+   * `undefined` when no plan has the id. Asked when a subscription is
+   * recounted: a subscriber on a per-group plan an administrator has since
+   * retired still holds a per-group subscription ({@link planForStoreProduct}'s
+   * argument).
+   */
+  quantityRuleOf(planId: string): Promise<PlanQuantityRule | null | undefined>;
 }
 
 /** A plan as a store product maps to it. */

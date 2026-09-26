@@ -61,7 +61,10 @@ import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fe
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
 import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
 import { FakeConfigStore } from '../modules/business/support/fakes.js';
-import { FakeStripeGateway } from '../modules/commerce/support/commerce-fakes.js';
+import {
+  FakeStripeGateway,
+  organizerSeatsOver,
+} from '../modules/commerce/support/commerce-fakes.js';
 import {
   attributedLedger,
   expectEveryTransactionAttributed,
@@ -186,6 +189,7 @@ beforeAll(async () => {
     stripe,
     pricing,
     writer,
+    organizerSeatsOver({ store: rows, config, stripe, pricing }),
   );
   const audit = new AuditService(dataSource);
   refunds = new RefundService(ledger, ledgerStore, config as never, audit, stripe);
@@ -489,6 +493,7 @@ describe('a lifetime plan never renews', () => {
       countryEligibility: [],
       status: 'active' as const,
       isDefault: false,
+      firstTimeFree: false,
     };
     await expect(plans.update(lifetimePlanId, input, null)).rejects.toMatchObject({
       reason: 'interval_locked',
