@@ -141,3 +141,30 @@ since P31, which no operator can hold at the internal scope: it is now `permissi
   Secrets. No NetworkPolicy was added: `allow-intra-namespace` already admits the traffic (q732).
 - **Proved** by `e2e/cms.spec.ts` against a live `api-core`, `api-worker` and the standalone server, and
   mutation-checked: with the worker stopped, the second revision never reaches the page.
+
+## Addendum — P90c · TASK-090c: the consoles (2026-09-26)
+
+- **One table, three screens.** `apps/admin/src/lib/cms-consoles.ts` maps §40's CMS children and
+  Notifications ▸ Campaigns onto the six types (q736): Homepage and Featured Content split
+  `home_section` by kind, Landing Pages and Help/FAQ split `page`, Localization is a coverage view.
+  Every node draws the same list, "new" and document screens with its own row; a test holds the
+  splits to `CMS_HOME_SECTION_KINDS`/`CMS_PAGE_KINDS` in both directions and to §40.
+- **A narrow read added on the owner.** `GET /admin/cms/documents?kind=…` (repeatable, the draft's
+  `kind`, `draft_json->>'kind'`) and `kind` on every summary (`cmsBodyKind`), so a node pages through
+  its own rows rather than filtering a page of someone else's.
+- **An editor per body schema.** The body is React state posted whole as JSON; the action parses it
+  with `CMS_BODY_SCHEMAS` before the API does. A save's `draft.<path>` and a publish's
+  `missing_default_locale` `<path>` both reduce to body paths (`cmsBodyPath`) and land on the control
+  or row that holds them, with a list above the buttons so an error on a closed language tab is still
+  seen. A draft that no longer parses opens as JSON with the reasons. Publish saves unsaved changes
+  first (q739). Visibility rules offer roles and flags from their catalogues and plans by id.
+- **The console uploads, for the CMS only** (q737): `POST /api/media` forwards a multipart body
+  untouched for owner type `cms` and nothing else; pictures are chosen from the document's gallery.
+- **Read-only for the auditor.** Pages ask `permission.cms.read`; every form is drawn only for
+  `permission.cms.manage`, and the editor renders disabled otherwise.
+- **Proved** by `apps/admin/e2e/cms.spec.ts` (Chromium and WebKit) against a live `api-core`: a page
+  published and read back through `GET /cms/pages/:slug`; the API's 422 and a row's schema error on
+  their rows; a menu item's `signed_in` rule checked through `GET /cms/navigation/mobile` signed out
+  and signed in; an announcement live then down through `GET /cms/announcements`; the auditor offered
+  no control; the upload BFF refusing another owner type and a missing CSRF header; axe on a populated
+  editor; and a link check over every CMS screen (q738), mutation-checked.

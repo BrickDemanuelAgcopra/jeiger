@@ -1682,6 +1682,26 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   console will call (never `psql`, which skips the queue job under test), **unpublishes shared singletons in
   `afterAll`** (a live `web` menu replaces every other spec's header), restores a flag to the state it read,
   and is mutation-checked by stopping `api-worker`: the second revision must then never arrive.
+- **An editor over a typed document tree, and a console that uploads (`apps/admin` CMS, TASK-090c).** When §40
+  names more screens than the API has types, **one pure table maps nodes to (type, kinds)** (`lib/cms-consoles.ts`)
+  and every node draws the same list/new/document screens with its row; a test holds the kind splits to the
+  contracts vocabularies in **both** directions, and the owner gains the **narrow read** that lets each node page
+  its own rows (`?kind=`, `draft_json->>'kind'`) rather than filtering someone else's page. A body that is a tree
+  (locales × blocks × items × visibility) is **React state posted whole as one JSON field**, parsed by the action
+  with the same contracts schema the API applies; the API's field names (`draft.items.2.labels` from a save,
+  `items.2.labels` from a publish) are **reduced to body paths** and drawn on the control or row that holds them,
+  with a list above the buttons for errors on a closed language tab — never lost. The pressed button travels as
+  the submitter (`new FormData(form, submitter)`), and the editor is keyed on `updatedAt` so a redirect remounts
+  it while an upload's `router.refresh()` does not. A draft that no longer parses opens as **JSON with the
+  reasons**, not a crash. A console that must upload gets **one BFF bound to one owner type** (`cms`), bytes
+  forwarded untouched (`rawBody`), CSRF by header — and the picker offers the document's **own gallery**, so a
+  picture is always uploaded against a row that exists. Three things only a browser found: `getByLabel` matches
+  **`aria-label`s too** (a row's "Move block 1 (Question and answer) up" button made `getByLabel('Question')`
+  ambiguous — use `exact`); **zod's union error is "Invalid input"**, useless under a link field, so a union an
+  editor fills carries its own `error`; and a link check cannot grep a page for the not-found text, because every
+  RSC payload embeds it and an unknown route answers **200** — render each link and read its `h1`. `Date`
+  parses nearly anything (`"not a date:00Z"` is a date in V8): a `datetime-local` value is checked against its
+  exact shape before it is converted.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -556,6 +556,8 @@ Integrations     ├ APIs/Keys/OAuth ├ Webhooks ├ Maps ├ Payments ├ Emai
 System           ├ Feature Flags ├ Experiments ├ Global Settings ├ Roles & Permissions ├ Support Console ├ Audit Logs ├ Security ├ Cron ├ Health ├ Maintenance
 ```
 
+_P90c built the **CMS** section and **Notifications ▸ Campaigns** over P90a's `/admin/cms`: Homepage and Featured Content are `home_section` documents split by kind (the six `featured_*` kinds are Featured Content), Landing Pages and Help/FAQ are `page` documents (`faq`/`help` vs the rest), Legal (with acceptance counts per version), Navigation (visibility rules over seven dimensions) and SEO are one type each, Localization is a language-coverage view linking to the catalogue screens, and Campaigns is the in-app `announcement` half of §35 row 6 — email and push campaigns are named there as TASK-090d, blocked on PRD §12 q731 (q736–q739)._
+
 _P74 built Dating (every child but Bee/Experiments, which is TASK-105's) and Trust & Safety ▸ Verification; Dating's node now asks `permission.dating.read`, the key its routes ask._
 
 _P82b built Content ▸ Business Posts and Enterprise & Networks ▸ Sponsors. The sponsor child asks
