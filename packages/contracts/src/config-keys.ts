@@ -7443,6 +7443,19 @@ const reviewRecognitionKeys = [
  */
 const publicApiKeys = [
   define({
+    key: 'public_api.base_url',
+    schema: z.url({ protocol: /^https?$/u }),
+    // `calendar.feed_base_url`'s origin, for its reason: an integrator's server
+    // calls the API directly. Read from configuration rather than from the
+    // request's Host header, so a published document cannot be made to name
+    // another host.
+    default: 'https://api.jeiger.app',
+    scope: 'global',
+    source: 'PDD §14 (public API); infra/helm/jeiger/values-prod.yaml (hosts.api) — ADR-118',
+    description:
+      'Public origin of the API that the public API documents and token URL are written against.',
+  }),
+  define({
     key: 'public_api.oauth_token_ttl_seconds',
     schema: z.int().min(60).max(86_400),
     default: 3_600,
@@ -7476,6 +7489,36 @@ const publicApiKeys = [
     source: 'PDD §14 (public API) — P91 working default (ADR-118)',
     description:
       'The largest `limit` a public list answers. A list is one metered call, however many records it holds.',
+  }),
+  define({
+    key: 'public_api.flush_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // `ads.flush_cron`'s minute, for its reason: Redis is the counting truth and
+    // PostgreSQL the billing truth, and a lost Redis loses at most this much.
+    default: '* * * * *',
+    scope: 'global',
+    source: 'MON-3 ("metering") — P91 working default (ADR-118)',
+    description:
+      'How often the per-application call counters are copied from Redis into the daily usage table (UTC).',
+  }),
+  define({
+    key: 'public_api.rollup_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Hourly, so the developer portal's month-to-date is at most an hour old, and
+    // a month closes within the first hour after it ends.
+    default: '5 * * * *',
+    scope: 'global',
+    source: 'MON-3 ("metering + monthly rollup") — P91 working default (ADR-118)',
+    description:
+      'How often each application’s month is recomputed from its daily usage, and ended months are closed (UTC).',
   }),
 ] as const;
 

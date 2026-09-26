@@ -279,6 +279,18 @@ export const ApiPlanInputSchema = z
   .strict();
 export type ApiPlanInput = z.infer<typeof ApiPlanInputSchema>;
 
+/**
+ * What the pure functions below read of a tier — readonly, so a store row and a
+ * parsed wire object both fit without a copy.
+ */
+export interface ApiPlanTerms {
+  readonly slug: string;
+  readonly name: string;
+  readonly scopes: readonly PublicApiScope[];
+  readonly fields: ApiPlanFields;
+  readonly rateLimitPerMinute: number;
+}
+
 /** The tier as a developer sees it before choosing one: no internal timestamps. */
 export const PublicApiPlanSchema = ApiPlanSchema.omit({
   createdAt: true,
@@ -295,7 +307,7 @@ export type PublicApiPlan = z.infer<typeof PublicApiPlanSchema>;
  * sells it. `undefined` means no ceiling.
  */
 export function effectivePublicFields(
-  plan: Pick<ApiPlan, 'fields'>,
+  plan: Pick<ApiPlanTerms, 'fields'>,
   resource: PublicApiResource,
   ceiling?: readonly string[],
 ): readonly string[] {
@@ -306,7 +318,7 @@ export function effectivePublicFields(
 
 /** May a tier's credential be granted this scope at all? */
 export function planSellsScope(
-  plan: Pick<ApiPlan, 'scopes' | 'fields'>,
+  plan: Pick<ApiPlanTerms, 'scopes' | 'fields'>,
   scope: PublicApiScope,
 ): boolean {
   const resource = PUBLIC_API_RESOURCES.find((entry) => PUBLIC_API_SCOPE_OF[entry] === scope);
@@ -485,6 +497,18 @@ export const ApiUsageMonthSchema = z
   .strict();
 export type ApiUsageMonth = z.infer<typeof ApiUsageMonthSchema>;
 
+/** A month of one application's usage: its days, and the rollup once one has run. */
+export const ApiUsageReportSchema = z
+  .object({
+    applicationId: IdSchema,
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u),
+    days: z.array(ApiUsageDaySchema),
+    /** `null` until the hourly rollup has computed this month. */
+    totals: ApiUsageMonthSchema.nullable(),
+  })
+  .strict();
+export type ApiUsageReport = z.infer<typeof ApiUsageReportSchema>;
+
 export interface ApiUsageTotals {
   readonly calls: number;
   readonly overageCalls: number;
@@ -548,7 +572,7 @@ type JsonSchema = Record<string, unknown>;
  * snapshots and what `GET /public/openapi.json` serves.
  */
 export function publicApiOpenApiFor(
-  plan: Pick<ApiPlan, 'slug' | 'name' | 'scopes' | 'fields' | 'rateLimitPerMinute'>,
+  plan: ApiPlanTerms,
   options: PublicApiDocumentOptions,
 ): JsonSchema {
   const paths: Record<string, unknown> = {};
