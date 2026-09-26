@@ -811,6 +811,24 @@ const sectionGatedKeys = [
     source: 'Feature map §35 row 6, §40 (Notifications ▸ Campaigns); PRD CMS-1; PRD §12 q731',
     gates: [],
   }),
+  /*
+   * P91c · `INT-1`. Feature map §36 names "webhooks (retries, logs)" and §29's
+   * matrix sells no tier of them, so they gate no feature key (a key no plan
+   * grants would refuse every business at `can()`'s `plan` step — q543) and
+   * the webhook service asks the flag itself (P82b). Asked at the acts that
+   * **begin** something — registering an endpoint and fanning an event out —
+   * and never at listing, editing, disabling or deleting what exists, nor at a
+   * retry of a delivery already queued.
+   */
+  define({
+    key: 'outbound_webhooks',
+    description:
+      'Outbound webhooks: businesses and the platform register HTTPS endpoints and receive signed ' +
+      'events about a business. Off: no endpoint can be registered and no new event is sent; ' +
+      'deliveries already queued finish their retries.',
+    source: 'Feature map §36 row 1 ("webhooks (retries, logs)"); PRD INT-1',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

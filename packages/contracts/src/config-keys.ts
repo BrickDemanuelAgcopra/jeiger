@@ -7589,6 +7589,82 @@ const publicApiKeys = [
   }),
 ] as const;
 
+/*
+ * P91c · `INT-1`: the integration provider registry and outbound webhooks
+ * (feature map §36 row 1: "rate limits, provider priority, webhooks (retries,
+ * logs), error logs"). No document states a number; every one below is a
+ * working default of ADR-120 and none decides anything against a person.
+ */
+const integrationKeys = [
+  define({
+    key: 'integrations.error_log_retention_days',
+    schema: z.int().min(1).max(365),
+    // A month: long enough to see last week's outage beside this week's, short
+    // enough that the log is about the present. Pruned as new errors arrive.
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §36 row 1 ("error logs") — P91c working default (ADR-120)',
+    description: 'How long a provider failure stays in the integration error log.',
+  }),
+  define({
+    key: 'webhooks.retry_schedule_seconds',
+    schema: z.array(z.int().min(10).max(86_400)).min(0).max(12),
+    /*
+     * One immediate attempt, then after 1 minute, 5 minutes, 30 minutes, 2
+     * hours, 6 hours and 12 hours — seven attempts over about twenty hours, so
+     * a receiver down for a night still gets the morning's retry. Stripe's own
+     * schedule spans three days; a day is enough for events that describe
+     * tonight's reservations.
+     */
+    default: [60, 300, 1_800, 7_200, 21_600, 43_200],
+    scope: 'global',
+    source: 'Feature map §36 row 1 ("webhooks (retries, logs)") — P91c working default (ADR-120)',
+    description:
+      'Seconds to wait before each retry of an outbound webhook. The first attempt is immediate; empty means no retries.',
+  }),
+  define({
+    key: 'webhooks.timeout_ms',
+    schema: z.int().min(1_000).max(30_000),
+    // Ten seconds: a receiver that has not answered by then is treated as a
+    // failure and retried, which is cheaper than a worker slot held open.
+    default: 10_000,
+    scope: 'global',
+    source: 'Feature map §36 row 1 ("webhooks") — P91c working default (ADR-120)',
+    description: 'How long one webhook attempt waits for the receiver to answer.',
+  }),
+  define({
+    key: 'webhooks.max_endpoints_per_owner',
+    schema: z.int().min(1).max(100),
+    default: 10,
+    scope: 'global',
+    source: 'Feature map §36 row 1 ("webhooks") — P91c working default (ADR-120)',
+    description: 'Most webhook endpoints one business (or the platform) may register.',
+  }),
+  define({
+    key: 'webhooks.delivery_retention_days',
+    schema: z.int().min(1).max(365),
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §36 row 1 ("webhooks (retries, logs)") — P91c working default (ADR-120)',
+    description:
+      'How long a finished webhook delivery and its attempt log are kept. Pending deliveries are never pruned.',
+  }),
+  define({
+    key: 'webhooks.sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Every five minutes: re-enqueue a delivery whose delayed job was lost and
+    // prune finished ones. The delayed job, not the sweep, is the schedule.
+    default: '*/5 * * * *',
+    scope: 'global',
+    source: 'Feature map §36 row 1 ("webhooks (retries, logs)") — P91c working default (ADR-120)',
+    description: 'How often due webhook deliveries are re-enqueued and old ones pruned (UTC).',
+  }),
+] as const;
+
 const analyticsKeys = [
   define({
     key: 'analytics.event_ttl_days',
@@ -7706,6 +7782,7 @@ export const CONFIG_KEYS = [
   ...forumKeys,
   ...analyticsKeys,
   ...publicApiKeys,
+  ...integrationKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

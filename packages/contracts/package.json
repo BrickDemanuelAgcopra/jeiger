@@ -17,6 +17,10 @@
       "types": "./dist/cms-crypto.d.ts",
       "default": "./dist/cms-crypto.js"
     },
+    "./webhook-crypto": {
+      "types": "./dist/webhook-crypto.d.ts",
+      "default": "./dist/webhook-crypto.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

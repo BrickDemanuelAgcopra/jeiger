@@ -182,3 +182,10 @@ export * from './marketing-campaigns.js';
    schemas, tiers, credentials, masking, the monthly rollup and the per-tier
    OpenAPI document. */
 export * from './public-api.js';
+
+/* P91c · `INT-1`: the integration provider catalogue and its failover order,
+   and outbound webhooks — topics, the projection of a domain event, the retry
+   schedule. After `domain-events.js` and `ai.js`, which they read. The
+   signature is `@jeiger/contracts/webhook-crypto`. */
+export * from './integrations.js';
+export * from './outbound-webhooks.js';

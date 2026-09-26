@@ -430,6 +430,17 @@ export const cmsRevalidationEnv = {
   CMS_REVALIDATE_SECRET: secret().min(32).optional(),
 } as const;
 
+/**
+ * Outbound webhooks (P91c · `INT-1`, ADR-120 §4). A webhook URL is typed by a
+ * business, so `api-core` (when it is saved) and `api-worker` (at every
+ * attempt) refuse `http`, private, loopback and link-local targets. `true`
+ * lifts that for a development machine or a test receiver on `127.0.0.1`,
+ * and is **ignored under `NODE_ENV=production`** whatever it says.
+ */
+export const webhooksEnv = {
+  WEBHOOKS_ALLOW_PRIVATE_TARGETS: z.stringbool().optional(),
+} as const;
+
 /** The Colyseus server's own settings (P59 · TASK-059, ADR-067). */
 export const gameServerEnv = {
   /** Reconnection window; PDD §9.2 fixes it at 300s. */
@@ -535,6 +546,7 @@ export const apiEnvSchema = z.object({
   ...conferencingEnv,
   ...gameClientEnv,
   ...cmsRevalidationEnv,
+  ...webhooksEnv,
 });
 
 /** `notification-worker`: no HTTP surface, no CORS. */
@@ -579,6 +591,8 @@ export const apiWorkerEnvSchema = workerEnvSchema.extend({
   ...mediaEnv,
   /* P90: the CMS revalidation push runs in this process (`CmsJobsModule`). */
   ...cmsRevalidationEnv,
+  /* P91c: outbound webhook deliveries run in this process (`OutboundWebhooksJobsModule`). */
+  ...webhooksEnv,
 });
 
 /**
