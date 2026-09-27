@@ -20,6 +20,8 @@ import {
   isStoreStateCurrent,
   StoreCatalogSchema,
   storeManageUrl,
+  storesStillBilling,
+  LIVE_SUBSCRIPTION_STATUSES,
   storePriceParity,
   StorePurchaseRequestSchema,
   StoreRestoreRequestSchema,
@@ -248,5 +250,34 @@ describe('wire', () => {
     expect(storeManageUrl('google', { productId: 'p.m', packageName: 'app.jeiger' })).toBe(
       'https://play.google.com/store/account/subscriptions?sku=p.m&package=app.jeiger',
     );
+  });
+});
+
+describe('storesStillBilling (PRD §12 q498)', () => {
+  it('names each store with a subscription that has not ended, once, in catalogue order', () => {
+    expect(
+      storesStillBilling([
+        { status: 'active', store: 'google' },
+        { status: 'past_due', store: 'apple' },
+        { status: 'grace', store: 'google' },
+      ]),
+    ).toEqual(['apple', 'google']);
+  });
+
+  it('never names an ended subscription, a web one or a console grant', () => {
+    expect(
+      storesStillBilling([
+        { status: 'cancelled', store: 'apple' },
+        { status: 'expired', store: 'google' },
+        { status: 'active', store: 'web' },
+        { status: 'active', store: 'admin' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('counts every live status', () => {
+    for (const status of LIVE_SUBSCRIPTION_STATUSES) {
+      expect(storesStillBilling([{ status, store: 'apple' }])).toEqual(['apple']);
+    }
   });
 });

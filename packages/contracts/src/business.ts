@@ -1051,10 +1051,13 @@ export const VerificationSchema = z
   .strict();
 export type Verification = z.infer<typeof VerificationSchema>;
 
+/** The most documents one verification request carries (the API's DTO says the same). */
+export const VERIFICATION_DOCUMENTS_MAX = 10;
+
 export const VerificationSubmitSchema = z
   .object({
     kind: VerificationKindSchema,
-    documentMediaIds: z.array(IdSchema).min(1).max(10),
+    documentMediaIds: z.array(IdSchema).min(1).max(VERIFICATION_DOCUMENTS_MAX),
     /** A licence number, a registration number — whatever the kind is proved by. */
     reference: z.string().trim().min(1).max(120).nullish(),
     /** When the document itself expires; the badge expires with it. */
@@ -1062,6 +1065,63 @@ export const VerificationSubmitSchema = z
   })
   .strict();
 export type VerificationSubmit = z.infer<typeof VerificationSubmitSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Organizer verification — the account's own view (TASK-094b · `VER-2`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `GET` and `POST /me/verification/organizer` (P70). The row as its subject
+ * sees it: who submitted it is the reader, and who decided it is the
+ * moderator's name the queue keeps to itself, so neither is on the wire.
+ */
+export const OrganizerVerificationSchema = VerificationSchema.omit({
+  submittedBy: true,
+  decidedBy: true,
+}).extend({ subjectType: z.literal('user'), kind: z.literal('organizer') });
+export type OrganizerVerification = z.infer<typeof OrganizerVerificationSchema>;
+
+/** `GET /me/verification/organizer` answers a bare array, newest first. */
+export const OrganizerVerificationListSchema = z.array(OrganizerVerificationSchema);
+
+/** `POST /me/verification/organizer` — the kind is the route's, so the body has none. */
+export const OrganizerVerificationSubmitSchema = VerificationSubmitSchema.omit({ kind: true });
+export type OrganizerVerificationSubmit = z.infer<typeof OrganizerVerificationSubmitSchema>;
+
+/** Where an account stands, as a screen draws it. */
+export type OrganizerVerificationStanding =
+  | { readonly state: 'none'; readonly latest: null; readonly canSubmit: true }
+  | {
+      readonly state: 'pending' | 'approved' | 'rejected' | 'expired';
+      readonly latest: OrganizerVerification;
+      readonly canSubmit: boolean;
+    };
+
+/**
+ * The account's organizer standing from its own requests.
+ *
+ * The **newest** request decides, whatever order the rows arrive in. An
+ * approval whose `expiresAt` has passed reads as `expired` at `now` even
+ * before the sweep has rewritten the row (P86c: a held thing is judged by the
+ * instant, not the status). A new request may be filed unless one is pending
+ * — the API's own refusal (`already_pending`, 409) — so a rejected, expired or
+ * even approved account can file again (a new document for a lapsing badge).
+ */
+export function organizerVerificationStanding(
+  rows: readonly OrganizerVerification[],
+  now: Date,
+): OrganizerVerificationStanding {
+  const pending = rows.some((row) => row.status === 'pending');
+  const latest = rows.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  if (latest === undefined) return { state: 'none', latest: null, canSubmit: true };
+  const lapsed =
+    latest.status === 'approved' &&
+    latest.expiresAt !== null &&
+    Date.parse(latest.expiresAt) <= now.getTime();
+  return { state: lapsed ? 'expired' : latest.status, latest, canSubmit: !pending };
+}
 
 export const VerificationDecisionSchema = z
   .object({

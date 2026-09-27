@@ -25,7 +25,12 @@ import { z } from 'zod';
 
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { FEATURE_AUDIENCES } from './feature-keys.js';
-import { PlanIntervalSchema, SubscriptionStatusSchema, type SubscriptionStatus } from './plans.js';
+import {
+  LIVE_SUBSCRIPTION_STATUSES,
+  PlanIntervalSchema,
+  SubscriptionStatusSchema,
+  type SubscriptionStatus,
+} from './plans.js';
 import { ConsumableKindSchema, ConsumableSkuCodeSchema } from './wallet.js';
 
 /** The two stores. `web` (Stripe) and `admin` are `SUBSCRIPTION_STORES`' other two. */
@@ -438,6 +443,26 @@ export function storeManageUrl(
     url.searchParams.set('package', options.packageName);
   }
   return url.toString();
+}
+
+/**
+ * The stores still billing this account for a subscription that has not
+ * ended — what an erasure confirmation must name (PRD §12 q498).
+ *
+ * Erasure deletes the account's `billing_subscriptions` and `store_accounts`
+ * rows, but JEIGER cannot end Apple's or Google's billing agreement: the
+ * store keeps charging until the person cancels there. So a surface that
+ * deletes an account asks this first and, for each store it answers, says so
+ * beside {@link storeManageUrl}. Each store once, in `BILLING_STORES` order; a
+ * web or console subscription is not a store's to bill and is never named.
+ */
+export function storesStillBilling(
+  subscriptions: readonly { readonly status: string; readonly store: string }[],
+): BillingStore[] {
+  const live = subscriptions.filter((entry) =>
+    (LIVE_SUBSCRIPTION_STATUSES as readonly string[]).includes(entry.status),
+  );
+  return BILLING_STORES.filter((store) => live.some((entry) => entry.store === store));
 }
 
 /** `GET /admin/finance/store-parity` — purchases whose store price differed. */
