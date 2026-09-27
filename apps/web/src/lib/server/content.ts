@@ -130,6 +130,26 @@ export async function sharedCollection(shareSlug: string): Promise<ApiCollection
   }
 }
 
+/**
+ * What a collection reached by its share link holds (P94d). By slug, because
+ * an `unlisted` collection is not readable by id: `collectionItems` answered
+ * everybody the link was sent to with a refusal, which this page drew as an
+ * empty list — so a shared Wishlist showed nothing to gift.
+ */
+export async function sharedCollectionItems(
+  shareSlug: string,
+): Promise<readonly ApiCollectionItem[]> {
+  try {
+    const response = await apiFetch<{ items: ApiCollectionItem[] }>({
+      path: `/collections/shared/${encodeURIComponent(shareSlug)}/items`,
+      accessToken: await accessToken(),
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
 export async function collectionItems(collectionId: string): Promise<readonly ApiCollectionItem[]> {
   try {
     const response = await apiFetch<{ items: ApiCollectionItem[] }>({

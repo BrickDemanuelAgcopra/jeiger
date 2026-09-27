@@ -206,6 +206,21 @@ recipient row, and the staging seed's Toronto and "Coffee Shops".
 
 ---
 
+## Gifts and wishlist gifting (P94d)
+
+| Screen              | Path                                                     | What it decides                                                              |
+| ------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Gifts sent to you   | `app/gifts/received/index.tsx` (`/gifts` redirects here) | Nothing: each row opens the gift, where "Show code" issues one               |
+| Gifts you sent      | `app/gifts/sent.tsx` (the seeded copy's `/gifts/sent`)   | Cancel and refund, only where the API says `cancellable`, confirmed first    |
+| A shared collection | `app/c/[shareSlug].tsx` (the share link's path)          | Read only; items read **by slug** — an unlisted list is not readable by id   |
+| Collection rows     | `src/components/collections/CollectionItems.tsx`         | "Gift this" where `wishlistRowGiftable` (contracts) and `gift.send` allow it |
+
+The card step stays in the browser (PRD §12 q474, q688): "Gift this" opens the web checkout with the list
+and the row (`giftCheckoutPath`, the helper the web's own wishlist rows use), and nothing about a card is
+drawn here. The checkout does not come back to the app on its own (q847); Gifts you sent re-reads on focus.
+`e2e/gifts.test.ts` is the acceptance run; the gifts are planted as a paid checkout leaves them, because
+there are no Stripe test keys (q476).
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed

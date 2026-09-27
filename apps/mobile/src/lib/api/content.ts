@@ -52,6 +52,31 @@ export async function collection(collectionId: string): Promise<Collection> {
   return api({ path: `/collections/${collectionId}` }, CollectionSchema.loose());
 }
 
+/**
+ * A collection by its share link (`COL-1`, "shareable"; P94d). The slug is the
+ * opaque half of `https://jeiger.app/c/:shareSlug`, which the universal link
+ * opens here; `relation` says whether the reader owns it.
+ */
+export async function sharedCollection(shareSlug: string): Promise<Collection> {
+  return api(
+    { path: `/collections/shared/${encodeURIComponent(shareSlug)}` },
+    CollectionSchema.loose(),
+  );
+}
+
+/**
+ * What a collection reached by its share link holds (P94d). By slug, because
+ * an `unlisted` collection is not readable by id — `collectionItems` would be
+ * refused for everybody the link was sent to.
+ */
+export async function sharedCollectionItems(shareSlug: string): Promise<readonly CollectionItem[]> {
+  const { items } = await api(
+    { path: `/collections/shared/${encodeURIComponent(shareSlug)}/items` },
+    listOf(CollectionItemSchema.loose()),
+  );
+  return items;
+}
+
 export async function collectionItems(collectionId: string): Promise<readonly CollectionItem[]> {
   const { items } = await api(
     { path: `/collections/${collectionId}/items` },

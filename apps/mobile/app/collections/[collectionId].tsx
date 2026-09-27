@@ -14,24 +14,23 @@
  * recognises is on the other side of the tap, one screen away, always current.
  * Recorded in PRD §12 — a batch "resolve these refs" endpoint would fix it and
  * belongs with the feature that needs it more than this screen does.
+ *
+ * P94d · `COL-2`: product rows are now named (`CollectionItems`), because
+ * somebody else's Wishlist offers "Gift this" on them and a gift needs a name.
+ * Only somebody who may edit the list is offered press-and-hold to remove.
  */
 
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Collection, CollectionItem } from '@jeiger/contracts';
-import { Badge, Icon, useTheme, type IconName } from '@jeiger/ui-native';
+import { RefreshControl, ScrollView, Text } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import type { Collection, CollectionItem, GateOutcome } from '@jeiger/contracts';
+import { useTheme } from '@jeiger/ui-native';
 
+import { CollectionItems } from '@/components/collections/CollectionItems';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { collection, collectionItems, removeFromCollection } from '@/lib/api/content';
 import { describeError } from '@/lib/api/describe';
-
-/** Where each entity type lives, and what it looks like. */
-const ENTITY: Readonly<Record<string, { icon: IconName; label: string; path: string }>> = {
-  product: { icon: 'package', label: 'Product', path: '/products' },
-  business: { icon: 'building-2', label: 'Place', path: '/biz' },
-  event: { icon: 'calendar', label: 'Event', path: '/events' },
-};
+import { gate } from '@/lib/can';
 
 export default function CollectionScreen() {
   const theme = useTheme();
@@ -39,6 +38,7 @@ export default function CollectionScreen() {
 
   const [meta, setMeta] = useState<Collection | null>(null);
   const [items, setItems] = useState<readonly CollectionItem[]>([]);
+  const [gift, setGift] = useState<GateOutcome | undefined>(undefined);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,12 +47,15 @@ export default function CollectionScreen() {
     if (collectionId === undefined) return;
 
     try {
-      const [next, contents] = await Promise.all([
+      const [next, contents, outcome] = await Promise.all([
         collection(collectionId),
         collectionItems(collectionId),
+        // A failed decision hides the button rather than failing the list.
+        gate('gift.send').catch((): GateOutcome => 'hide'),
       ]);
       setMeta(next);
       setItems(contents);
+      setGift(outcome);
       setPhase('ready');
     } catch (caught) {
       setError(describeError(caught));
@@ -75,7 +78,7 @@ export default function CollectionScreen() {
     );
   }
 
-  if (phase === 'failed') {
+  if (phase === 'failed' || meta === null) {
     return (
       <Screen testID="collection-screen">
         <ScreenHeader title="Collection" />
@@ -87,10 +90,12 @@ export default function CollectionScreen() {
     );
   }
 
+  const editable = meta.relation === 'owner' || meta.relation === 'collaborator';
+
   return (
     <Screen testID="collection-screen">
       <ScreenHeader
-        title={meta?.name ?? 'Collection'}
+        title={meta.name}
         subtitle={`${String(items.length)} item${items.length === 1 ? '' : 's'}`}
       />
 
@@ -110,76 +115,50 @@ export default function CollectionScreen() {
           <EmptyState
             icon="bookmark"
             title="Nothing saved here yet"
-            message="Save a product from the feed to fill it."
+            message={editable ? 'Save a product from the feed to fill it.' : 'Check back later.'}
             testID="collection-empty"
           />
         ) : (
-          items.map((item) => {
-            const entity = ENTITY[item.entityType];
-
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${entity?.label ?? item.entityType}, saved`}
-                onPress={() => {
-                  if (entity !== undefined) {
-                    router.push(`${entity.path}/${item.entityId}` as never);
-                  }
-                }}
-                onLongPress={() => {
+          <CollectionItems
+            list={meta}
+            items={items}
+            gift={gift}
+            {...(editable
+              ? {
                   // Long-press removes, because a swipe-to-delete row needs a
                   // gesture handler this screen does not otherwise use and a
                   // trailing X on every row would be twenty extra tap targets.
-                  void removeFromCollection(item.collectionId, item.id)
-                    .then(read)
-                    .catch((caught: unknown) => setError(describeError(caught)));
-                }}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: theme.space[3],
-                  minHeight: theme.control.lg,
-                  paddingHorizontal: theme.space[4],
-                  borderBottomWidth: 1,
-                  borderBottomColor: theme.colors.border,
-                  backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-                })}
-                testID={`collection-item-${item.id}`}
-              >
-                <Icon
-                  name={entity?.icon ?? 'package'}
-                  size={18}
-                  color={theme.colors.foregroundMuted}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
-                    {entity?.label ?? item.entityType}
-                  </Text>
-                  {item.note === null ? null : (
-                    <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
-                      {item.note}
-                    </Text>
-                  )}
-                </View>
-                <Badge size="sm" mono>
-                  Open
-                </Badge>
-              </Pressable>
-            );
-          })
+                  onRemove: (item: CollectionItem) => {
+                    void removeFromCollection(item.collectionId, item.id)
+                      .then(read)
+                      .catch((caught: unknown) => setError(describeError(caught)));
+                  },
+                }
+              : {})}
+          />
         )}
 
-        <Text
-          style={{
-            ...theme.type.caption,
-            color: theme.colors.foregroundSubtle,
-            paddingHorizontal: theme.space[4],
-            paddingVertical: theme.space[3],
-          }}
-        >
-          Press and hold a row to remove it.
-        </Text>
+        {error === null || phase !== 'ready' ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ color: theme.colors.danger, padding: theme.space[4] }}
+          >
+            {error}
+          </Text>
+        )}
+
+        {editable && items.length > 0 ? (
+          <Text
+            style={{
+              ...theme.type.caption,
+              color: theme.colors.foregroundSubtle,
+              paddingHorizontal: theme.space[4],
+              paddingVertical: theme.space[3],
+            }}
+          >
+            Press and hold a row to remove it.
+          </Text>
+        ) : null}
       </ScrollView>
     </Screen>
   );

@@ -24,6 +24,7 @@
 
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import { giftCheckoutPath, wishlistRowGiftable } from '@jeiger/contracts';
 import { formatMoney } from '@jeiger/ui';
 
 import { RemoveEntryButton } from '@/components/collections/remove-entry-button';
@@ -35,7 +36,7 @@ import {
   toResolvedImage,
   type ResolvedImage,
 } from '@/lib/server/media';
-import type { ApiCollectionItem } from '@/lib/server/content';
+import type { ApiCollection, ApiCollectionItem } from '@/lib/server/content';
 
 export interface CollectionEntriesProps {
   readonly csrf: string;
@@ -45,11 +46,13 @@ export interface CollectionEntriesProps {
   readonly editable: boolean;
   readonly locale: string;
   /**
-   * P76 · `COL-2`: somebody else's Wishlist — each product offers "Gift this",
-   * addressed by the list and the item (the API resolves the owner; the page
-   * never needs to know who that is). The API is the check; this is the offer.
+   * P76 · `COL-2`: the collection's kind and the viewer's relation to it, so
+   * each row asks `wishlistRowGiftable` (P94d, the rule the phone applies too)
+   * whether to offer "Gift this" — addressed by the list and the item (the API
+   * resolves the owner; the page never needs to know who that is). The API is
+   * the check; this is the offer.
    */
-  readonly giftable?: boolean;
+  readonly list?: Pick<ApiCollection, 'kind' | 'relation'>;
 }
 
 interface ResolvedEntry {
@@ -66,7 +69,7 @@ export async function CollectionEntries({
   items,
   editable,
   locale,
-  giftable = false,
+  list,
 }: CollectionEntriesProps): Promise<React.JSX.Element> {
   const t = await getTranslations('collections');
 
@@ -119,13 +122,11 @@ export async function CollectionEntries({
             )}
           </div>
 
-          {giftable && entry.item.entityType === 'product' && entry.href !== undefined ? (
+          {list !== undefined &&
+          wishlistRowGiftable(list, entry.item) &&
+          entry.href !== undefined ? (
             <Link
-              href={`/gifts/new?${new URLSearchParams({
-                productId: entry.item.entityId,
-                collectionId,
-                itemId: entry.item.id,
-              }).toString()}`}
+              href={giftCheckoutPath(entry.item.entityId, { collectionId, itemId: entry.item.id })}
               className="shrink-0 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
               aria-label={t('giftThis', { name: entry.title })}
               data-testid="wishlist-gift"

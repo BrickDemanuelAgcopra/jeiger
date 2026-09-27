@@ -12,22 +12,12 @@ import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Badge, Button, useTheme } from '@jeiger/ui-native';
-import type { GiftStatus } from '@jeiger/contracts';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { receivedGift, revealGiftCode } from '@/lib/api/gifts';
+import { GIFT_STATUS_LABEL, RECEIVED_CLOSED } from '@/lib/gift-copy';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
-
-const CLOSED: Readonly<Record<Exclude<GiftStatus, 'active'>, string>> = {
-  redeemed: 'This gift has been redeemed. Enjoy!',
-  expired: 'This gift expired before it was redeemed.',
-  refunded: 'This gift was cancelled by the sender.',
-  disputed: 'This gift is on hold while a payment is reviewed.',
-  charged_back: 'This gift is no longer available.',
-  pending: 'This gift isn’t ready yet.',
-  cancelled: 'This gift was never completed.',
-};
 
 export default function ReceivedGiftScreen() {
   const theme = useTheme();
@@ -68,11 +58,11 @@ export default function ReceivedGiftScreen() {
           </Text>
           <View style={{ flexDirection: 'row' }}>
             <Badge size="sm" testID="gift-status">
-              {gift.status === 'active' ? 'Ready to redeem' : gift.status}
+              {GIFT_STATUS_LABEL[gift.status]}
             </Badge>
           </View>
           {gift.status !== 'active' ? (
-            <Text style={caption}>{CLOSED[gift.status]}</Text>
+            <Text style={caption}>{RECEIVED_CLOSED[gift.status]}</Text>
           ) : (
             <>
               {gift.expiresAt === null ? null : (

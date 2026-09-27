@@ -20,7 +20,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 import { CollectionEntries } from '@/components/collections/collection-entries';
-import { collectionItems, sharedCollection } from '@/lib/server/content';
+import { sharedCollection, sharedCollectionItems } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 
 export async function generateMetadata({
@@ -62,7 +62,8 @@ export default async function SharedCollectionPage({
 
   if (found === null) notFound();
 
-  const items = await collectionItems(found.id);
+  // By slug: an unlisted collection is not readable by its id (P94d).
+  const items = await sharedCollectionItems(shareSlug);
 
   return (
     <div className="flex flex-col gap-6">
@@ -82,7 +83,7 @@ export default async function SharedCollectionPage({
         // page, which requires the relation the API answers with there.
         editable={false}
         locale={locale}
-        giftable={found.kind === 'wishlist' && found.relation !== 'owner'}
+        list={found}
       />
     </div>
   );

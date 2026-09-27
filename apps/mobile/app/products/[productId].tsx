@@ -220,8 +220,14 @@ export default function ProductScreen() {
               variant="secondary"
               fullWidth
               // P76 · `HOME-5`: opens the web checkout in the system browser;
-              // the phone takes no card itself until P78 (PRD §12 q474).
-              onPress={() => void WebBrowser.openBrowserAsync(giftCheckoutUrl(String(productId)))}
+              // the phone takes no card for a gift (PRD §12 q474, q688).
+              onPress={() =>
+                void WebBrowser.openBrowserAsync(giftCheckoutUrl(String(productId))).then(() =>
+                  setNotice(
+                    'Finished paying? Your gift appears under Profile ▸ Gifts ▸ Gifts you sent.',
+                  ),
+                )
+              }
               testID="product-gift"
             >
               Gift this

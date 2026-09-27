@@ -18,7 +18,13 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
+import {
+  API_REQUIRED,
+  apiIsUp,
+  freshAccount,
+  registerThroughForm,
+  sharedWishlistThroughApi,
+} from './support/api';
 import {
   cleanUp,
   databaseIsLocal,
@@ -124,4 +130,28 @@ test('the checkout words the capability refusal by its step', async ({ page }) =
     ),
   ).toBeVisible();
   await expect(page.getByText("Gifting isn't available yet.")).toHaveCount(0);
+});
+
+test('a shared Wishlist shows its product and offers Gift this addressed to the list (P94d)', async ({
+  page,
+}) => {
+  test.skip(listing === undefined, DATABASE_REQUIRED);
+  if (listing === undefined) return;
+
+  // Sharing makes the list `unlisted`: before P94d its contents were read by id
+  // and refused, so this page drew an empty Wishlist to everybody with the link.
+  const shared = await sharedWishlistThroughApi(listing.productId);
+  await registerThroughForm(page, freshAccount());
+  await page.goto(`/c/${shared.shareSlug}`);
+
+  await expect(page.getByRole('link', { name: listing.productName, exact: true })).toBeVisible();
+  const gift = page.getByTestId('wishlist-gift');
+  await expect(gift).toHaveCount(1);
+  const href = new URL((await gift.getAttribute('href')) ?? '', 'https://jeiger.app');
+  expect(href.pathname).toBe('/gifts/new');
+  expect(Object.fromEntries(href.searchParams)).toEqual({
+    productId: listing.productId,
+    collectionId: shared.collectionId,
+    itemId: shared.itemId,
+  });
 });

@@ -119,7 +119,7 @@ export default async function CollectionPage({
         items={items}
         editable={editable}
         locale={locale}
-        giftable={found.kind === 'wishlist' && found.relation !== 'owner'}
+        list={found}
       />
     </div>
   );

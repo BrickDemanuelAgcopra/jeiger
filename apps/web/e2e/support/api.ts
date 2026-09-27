@@ -123,3 +123,47 @@ export async function registerThroughForm(
   // Registration signs the account in and sends it to verification.
   await page.waitForURL(/\/verify-email/u, { timeout: 60_000 });
 }
+
+/**
+ * Somebody else's Wishlist holding one product, shared by link (P94d · `COL-2`).
+ *
+ * Through the API as the owner's taps would do it: register, find the default
+ * Wishlist, save the product, mint the share link. Sharing makes a private list
+ * `unlisted` — the case the share page must read **by slug**, because an
+ * unlisted list is not readable by its id.
+ */
+export async function sharedWishlistThroughApi(
+  productId: string,
+): Promise<{ readonly shareSlug: string; readonly itemId: string; readonly collectionId: string }> {
+  const account = freshAccount();
+  const call = async <T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> => {
+    const response = await fetch(`${API_URL}/api/v1${path}`, {
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        ...(init.token === undefined ? {} : { authorization: `Bearer ${init.token}` }),
+      },
+    });
+    if (!response.ok) throw new Error(`${path} → ${String(response.status)}`);
+    return (await response.json()) as T;
+  };
+  const session = await call<{ tokens: { accessToken: string } }>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email: account.email, password: account.password }),
+  });
+  const token = session.tokens.accessToken;
+  const lists = await call<{ items: { id: string; kind: string }[] }>('/collections', { token });
+  const wishlist = lists.items.find((list) => list.kind === 'wishlist');
+  if (wishlist === undefined) throw new Error('The new account has no Wishlist.');
+  const item = await call<{ id: string }>(`/collections/${wishlist.id}/items`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ entityType: 'product', entityId: productId }),
+  });
+  const shared = await call<{ shareSlug: string | null; visibility: string }>(
+    `/collections/${wishlist.id}/share`,
+    { method: 'POST', token },
+  );
+  if (shared.shareSlug === null) throw new Error('Sharing minted no link.');
+  return { shareSlug: shared.shareSlug, itemId: item.id, collectionId: wishlist.id };
+}

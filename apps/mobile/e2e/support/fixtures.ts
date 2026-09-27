@@ -1742,3 +1742,132 @@ export async function familyOptIn(userId: string, category: string): Promise<boo
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------------- gifts */
+
+export interface SharedWishlist {
+  readonly collectionId: string;
+  readonly itemId: string;
+  readonly shareSlug: string;
+  readonly productId: string;
+  readonly productName: string;
+  readonly businessId: string;
+  readonly businessName: string;
+}
+
+/**
+ * The owner's Wishlist holding one real product, with a share link minted
+ * (P94d · `COL-2`). Every step is the route the owner's taps would call; the
+ * product is the first active one on a published listing, which the seed
+ * provides.
+ */
+export async function sharedWishlist(owner: Organizer): Promise<SharedWishlist> {
+  const client = await connect();
+  let product: { id: string; name: string; business_id: string; business_name: string };
+  try {
+    const found = await client.query<typeof product>(
+      `SELECT p.id, p.name, b.id AS business_id, b.name AS business_name
+         FROM products p JOIN businesses b ON b.id = p.business_id
+        WHERE p.status = 'active' AND b.status = 'published'
+        ORDER BY p.id LIMIT 1`,
+    );
+    const row = found.rows[0];
+    if (row === undefined)
+      throw new Error('No active product on a published listing: run db:seed.');
+    product = row;
+  } finally {
+    await client.end();
+  }
+
+  const lists = await call<{ items: { id: string; kind: string }[] }>('/collections', {
+    token: owner.accessToken,
+  });
+  const wishlist = lists.items.find((list) => list.kind === 'wishlist');
+  if (wishlist === undefined) throw new Error('The account has no Wishlist.');
+  const item = await call<{ id: string }>(`/collections/${wishlist.id}/items`, {
+    method: 'POST',
+    token: owner.accessToken,
+    body: { entityType: 'product', entityId: product.id },
+  });
+  const shared = await call<{ shareSlug: string | null }>(`/collections/${wishlist.id}/share`, {
+    method: 'POST',
+    token: owner.accessToken,
+  });
+  if (shared.shareSlug === null) throw new Error('Sharing the Wishlist minted no slug.');
+  return {
+    collectionId: wishlist.id,
+    itemId: item.id,
+    shareSlug: shared.shareSlug,
+    productId: product.id,
+    productName: product.name,
+    businessId: product.business_id,
+    businessName: product.business_name,
+  };
+}
+
+/**
+ * An **active** gift, as a paid checkout leaves it (P76; the web suite's
+ * `plantGift` with a sender and, optionally, the Wishlist it was bought from).
+ * The purchase itself is the API's integration subject — there are no Stripe
+ * test keys here (q476) — so the charge row is planted beside it. Left behind
+ * after the run: a gift's transition log is append-only.
+ */
+export async function plantGift(options: {
+  readonly senderId: string;
+  readonly recipientUserId: string;
+  readonly wishlist: SharedWishlist;
+  readonly fromWishlist: boolean;
+}): Promise<string> {
+  const hash = createHash('sha256').update(randomBytes(16)).digest('hex');
+  const { wishlist } = options;
+  const client = await connect();
+  try {
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payer_id, payee_id, amount, fee_amount, currency, stream,
+                                 surface, provider, provider_ref, status)
+       VALUES ('gift', $1, $2, 2650, 150, 'GBP', 'gift_fee', 'home_masonry', 'stripe', $3,
+               'succeeded')
+       RETURNING id`,
+      [options.senderId, wishlist.businessId, `pi_e2e_${hash.slice(0, 16)}`],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO gifts (product_id, business_id, product_name, business_name, sender_id,
+                          recipient_kind, recipient_user_id, collection_id, collection_item_id,
+                          currency, region, price_amount, gift_fee_amount, commission_amount,
+                          status, redeem_code_hash, code_issued_at, expires_at, transaction_id,
+                          activated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'GBP', 'GB', 2500, 150, 250, 'active', $10,
+               now(), now() + interval '30 days', $11, now())
+       RETURNING id`,
+      [
+        wishlist.productId,
+        wishlist.businessId,
+        wishlist.productName,
+        wishlist.businessName,
+        options.senderId,
+        options.fromWishlist ? 'wishlist' : 'user',
+        options.recipientUserId,
+        options.fromWishlist ? wishlist.collectionId : null,
+        options.fromWishlist ? wishlist.itemId : null,
+        hash,
+        charge[0]?.id,
+      ],
+    );
+    return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+/** A gift's stored status — what a cancel on the phone must have written. */
+export async function giftStatus(giftId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string }>(`SELECT status FROM gifts WHERE id = $1`, [
+      giftId,
+    ]);
+    return found.rows[0]?.status ?? null;
+  } finally {
+    await client.end();
+  }
+}

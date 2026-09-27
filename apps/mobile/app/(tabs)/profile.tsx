@@ -68,6 +68,8 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   // `SOC-4` (P88g): the Talk forum. Public to read; the board asks for a session only to post.
   { href: '/talk', label: 'Talk', icon: 'message-circle', testID: 'link-talk' },
   { href: '/collections', label: 'Collections', icon: 'bookmark', testID: 'link-collections' },
+  // `HOME-5`, `COL-2` (P94d): gifts sent to you and gifts you sent.
+  { href: '/gifts', label: 'Gifts', icon: 'gift', testID: 'link-gifts' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },
   // `RPS-7` (P64): history, record and the leaderboard.
   { href: '/games', label: 'Your games', icon: 'gamepad-2', testID: 'link-games' },
