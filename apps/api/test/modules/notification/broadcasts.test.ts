@@ -817,3 +817,239 @@ describe('BroadcastService — export', () => {
     ).toMatchObject({ reason: 'flag' });
   });
 });
+
+describe('BroadcastService — the edges', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it('asks the flag with every fact the actor carries, and reads config with no region when there is none', async () => {
+    const flags = { isOn: vi.fn(async () => true) };
+    const configGets: unknown[] = [];
+    const registry = new BroadcastAudienceRegistry();
+    registry.register(h.groups);
+    const service = new BroadcastService(
+      h.store as unknown as BroadcastStore,
+      registry,
+      flags as never,
+      {
+        get: async (key: string, context?: unknown) => {
+          configGets.push(context);
+          if (key.endsWith('_limit')) return { max: 5, windowHours: 24 };
+          return key === 'broadcast.page_size' ? 2 : 200;
+        },
+      } as never,
+      { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) } as never,
+      { add: vi.fn(async () => undefined) } as never,
+    );
+    const actor: BroadcastActor = {
+      userId: ORGANIZER,
+      entitlement: { audience: 'consumer', city: 'Leeds' },
+    };
+    const sent = await service.send(
+      actor,
+      {
+        subjectType: 'group',
+        subjectId: GROUP,
+        audience: { kind: 'members' },
+        title: 'Hi',
+        body: 'Hello',
+      },
+      NOW,
+    );
+    expect(flags.isOn).toHaveBeenCalledWith('organizer_broadcasts', {
+      userId: ORGANIZER,
+      userType: 'consumer',
+      city: 'Leeds',
+    });
+    expect(configGets[0]).toEqual({});
+    // No name lookup is installed: the sender is named generically.
+    expect(h.store.rows[0]?.senderName).toBe('An organizer');
+    expect(sent.id).toBe(h.store.rows[0]?.id);
+    // No names either for the export.
+    const file = await service.export(actor, 'group', GROUP, 'members');
+    const line = file.csv.split('\r\n').find((entry) => entry.startsWith(`"${ORGANIZER}"`));
+    expect(line).toContain('2026-01-01');
+    expect(line).not.toContain('Olu');
+  });
+
+  it('names the sender generically when the name lookup fails', async () => {
+    const registry = new BroadcastAudienceRegistry();
+    registry.register(h.groups);
+    const service = new BroadcastService(
+      h.store as unknown as BroadcastStore,
+      registry,
+      { isOn: async () => true } as never,
+      {
+        get: async (key: string) =>
+          key.endsWith('_limit') ? { max: 5, windowHours: 24 } : key.endsWith('size') ? 2 : 200,
+      } as never,
+      { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) } as never,
+      { add: vi.fn(async () => undefined) } as never,
+      {
+        displayNamesOf: async () => {
+          throw new Error('profile down');
+        },
+      },
+    );
+    await service.send(
+      organizer,
+      {
+        subjectType: 'group',
+        subjectId: GROUP,
+        audience: { kind: 'members' },
+        title: 'Hi',
+        body: 'Hello',
+      },
+      NOW,
+    );
+    expect(h.store.rows[0]?.senderName).toBe('An organizer');
+  });
+
+  it('refuses a title that is too long and a body that is empty', async () => {
+    const error = await refusal(send(h, { title: 'x'.repeat(21), body: '  ' }));
+    expect((error as HttpException).getResponse()).toMatchObject({
+      fieldErrors: [
+        { field: 'title', code: 'too_long' },
+        { field: 'body', code: 'required' },
+      ],
+    });
+  });
+
+  it('refuses a custom segment that is too long, counting several outsiders', async () => {
+    const picked = Array.from({ length: 501 }, (_, n) => member(1000 + n));
+    const error = await refusal(send(h, { audience: { kind: 'custom', userIds: picked } }));
+    const response = (error as HttpException).getResponse() as {
+      fieldErrors: { code: string; message: string }[];
+    };
+    expect(response.fieldErrors.map((entry) => entry.code)).toEqual([
+      'too_many',
+      'not_in_audience',
+    ]);
+    expect(response.fieldErrors[1]?.message).toBe(
+      '501 of the people picked are no longer part of this audience.',
+    );
+  });
+
+  it('answers 404 for a campaign that does not exist', async () => {
+    const error = await refusal(h.service.detail(organizer, 'missing'));
+    expect(error).toBeInstanceOf(NotFoundException);
+  });
+
+  it('hides a campaign about a subject type no source is registered for', async () => {
+    const sent = await send(h);
+    const row = h.store.rows[0] as BroadcastRecord;
+    h.store.rows[0] = { ...row, subjectType: 'business' as never };
+    await expect(refusal(h.service.detail(stranger, sent.id))).resolves.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('still opens a message whose open could not be stamped', async () => {
+    const sent = await send(h);
+    await drain(h, sent.id);
+    h.store.markOpened = async () => {
+      throw 'stamp failed';
+    };
+    const opened = await h.service.received({ userId: member(1), entitlement: {} }, sent.id, NOW);
+    expect(opened.title).toBe('Saturday run');
+  });
+
+  it('resolves the flag off when it throws something other than an Error', async () => {
+    const registry = new BroadcastAudienceRegistry();
+    registry.register(h.groups);
+    const service = new BroadcastService(
+      h.store as unknown as BroadcastStore,
+      registry,
+      { isOn: () => Promise.reject('plain') } as never,
+      { get: async () => 1 } as never,
+      { trigger: vi.fn() } as never,
+      { add: vi.fn() } as never,
+    );
+    const error = await refusal(service.export(organizer, 'group', GROUP, 'members'));
+    expect((error as HttpException).getResponse()).toMatchObject({ reason: 'flag' });
+  });
+
+  it('refuses an export past its row ceiling', async () => {
+    const many = Array.from({ length: 50_001 }, (_, n) => member(10_000 + n));
+    const big = new FakeSource(
+      'group',
+      new Map([[GROUP, { name: 'Huge', admins: new Set([ORGANIZER]) }]]),
+      { members: new Map([[GROUP, many]]) },
+      new Map([[GROUP, many]]),
+    );
+    const registry = new BroadcastAudienceRegistry();
+    registry.register(big);
+    const service = new BroadcastService(
+      h.store as unknown as BroadcastStore,
+      registry,
+      { isOn: async () => true } as never,
+      { get: async () => 1 } as never,
+      { trigger: vi.fn() } as never,
+      { add: vi.fn() } as never,
+    );
+    const error = await refusal(service.export(organizer, 'group', GROUP, 'members'));
+    expect(error).toBeInstanceOf(UnprocessableEntityException);
+    expect((error as HttpException).getResponse()).toMatchObject({
+      reason: 'export_too_large',
+      max: 50_000,
+    });
+  });
+
+  it('leaves out somebody who left between the page and the cells', async () => {
+    // In the audience list, no longer in the population the cells are read from.
+    const partial = new FakeSource(
+      'group',
+      new Map([[GROUP, { name: 'Runners', admins: new Set([ORGANIZER]) }]]),
+      { members: new Map([[GROUP, [member(1), member(2)]]]) },
+      new Map([[GROUP, [member(1)]]]),
+    );
+    const registry = new BroadcastAudienceRegistry();
+    registry.register(partial);
+    const service = new BroadcastService(
+      h.store as unknown as BroadcastStore,
+      registry,
+      { isOn: async () => true } as never,
+      { get: async () => 1 } as never,
+      { trigger: vi.fn() } as never,
+      { add: vi.fn() } as never,
+    );
+    const file = await service.export(organizer, 'group', GROUP, 'members');
+    expect(file.csv).toContain(member(1));
+    expect(file.csv).not.toContain(member(2));
+  });
+
+  it('does nothing when the broadcast finished between the read and the lock', async () => {
+    const sent = await send(h);
+    const original = h.store.lockById.bind(h.store);
+    h.store.lockById = async (id: string) => {
+      const row = await original(id);
+      return row === undefined ? undefined : { ...row, status: 'sent' };
+    };
+    expect(
+      await h.service.fanOutPage({ broadcastId: sent.id, cursor: null, page: 0 }, NOW),
+    ).toEqual({ addressed: 0, next: null });
+    expect(h.trigger).not.toHaveBeenCalled();
+    h.store.lockById = async () => undefined;
+    expect(
+      await h.service.fanOutPage({ broadcastId: sent.id, cursor: null, page: 0 }, NOW),
+    ).toEqual({ addressed: 0, next: null });
+  });
+
+  it('ends a custom segment whose cursor is past its last person', async () => {
+    const sent = await send(h, { audience: { kind: 'custom', userIds: [member(1)] } });
+    const result = await h.service.fanOutPage(
+      { broadcastId: sent.id, cursor: member(999), page: 1 },
+      NOW,
+    );
+    expect(result).toEqual({ addressed: 0, next: null });
+  });
+
+  it('answers zero figures for a campaign the tracking read did not cover', async () => {
+    await send(h);
+    h.store.trackingFor = async () => new Map();
+    const list = await h.service.list(organizer, 'group', GROUP);
+    expect(list.items[0]?.tracking).toMatchObject({ notified: 0, opened: 0 });
+  });
+});

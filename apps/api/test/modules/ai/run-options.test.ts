@@ -15,7 +15,7 @@
  * the double-spending code.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AiRefusedError } from '../../../src/modules/ai/ai.port.js';
 import { AiService } from '../../../src/modules/ai/ai.service.js';
@@ -56,12 +56,22 @@ describe('AiService.run options', () => {
   /* ------------------------------------------------------------- the bound */
 
   it('passes the caller’s bound to the provider', async () => {
+    // The service measures the bound it has left off the clock; frozen, the
+    // figure is the bound itself rather than the bound less a loaded machine's
+    // millisecond (a 19 999 found at TASK-096).
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     await ai.run('test.summarise', { text: 'a review' }, { userId: ALICE }, { timeoutMs: 2_500 });
 
     expect(provider.chatRequests.at(-1)?.timeoutMs).toBe(2_500);
   });
 
   it('uses `ai.timeout_ms` when the caller names no bound', async () => {
+    // The service measures the bound it has left off the clock; frozen, the
+    // figure is the bound itself rather than the bound less a loaded machine's
+    // millisecond (a 19 999 found at TASK-096).
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     config.set('ai.timeout_ms', 31_000);
 
     await ai.run('test.summarise', { text: 'a review' }, { userId: ALICE });
@@ -70,6 +80,11 @@ describe('AiService.run options', () => {
   });
 
   it('lets a caller lower the ceiling and never raise it', async () => {
+    // The service measures the bound it has left off the clock; frozen, the
+    // figure is the bound itself rather than the bound less a loaded machine's
+    // millisecond (a 19 999 found at TASK-096).
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     // `transcribe`'s rule, and the rule `min(token_limit, max_input_tokens)`
     // already states for size: a caller may be stricter than the deployment
     // and may not overrule it. An operator who lowers `ai.timeout_ms` during

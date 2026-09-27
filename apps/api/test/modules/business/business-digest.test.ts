@@ -20,7 +20,7 @@
  * refresh rule, and `ai_prompts.daily_limit` counted against one bucket.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AiService } from '../../../src/modules/ai/ai.service.js';
 import { GuardrailsService } from '../../../src/modules/ai/guardrails/guardrails.service.js';
@@ -209,6 +209,11 @@ describe('BusinessDigestService', () => {
   });
 
   it('bounds the provider call, and bounds it above P84a’s synchronous callers', async () => {
+    // The service measures the bound it has left off the clock; frozen, the
+    // figure is the bound itself rather than the bound less a loaded machine's
+    // millisecond (a 19 999 found at TASK-096).
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     await service.rebuild(BUSINESS, NOW);
 
     // Thirty seconds, not eight: nobody is holding an HTTP request open for

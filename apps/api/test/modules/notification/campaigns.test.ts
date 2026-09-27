@@ -398,4 +398,28 @@ describe('MarketingCampaignService', () => {
       consenting: 2,
     });
   });
+  it('answers the composer rules with the flag and the configured window', async () => {
+    expect(await service.rules(OPERATOR)).toMatchObject({
+      open: true,
+      limit: { max: 1, windowHours: 24 },
+    });
+    recorder.flagOn = false;
+    expect((await service.rules(OPERATOR)).open).toBe(false);
+  });
+
+  it('lists campaigns and reads one, 404 for an unknown id', async () => {
+    for (const n of [1, 3]) store.consent.set(account(n), ['email']);
+    const sent = await service.send(OPERATOR, REQUEST, NOW);
+    const listed = await service.list(10, 0);
+    expect(listed.total).toBe(1);
+    expect(listed.items[0]?.id).toBe(sent.id);
+    expect((await service.detail(sent.id)).id).toBe(sent.id);
+    const missing = await refusal(() => service.detail('cccccccc-cccc-4ccc-8ccc-999999999999'));
+    expect(missing.getStatus()).toBe(404);
+  });
+
+  it('refuses a preview whose audience is not a place', async () => {
+    const refused = await refusal(() => service.preview({ kind: 'planet' }));
+    expect(refused.getStatus()).toBe(422);
+  });
 });

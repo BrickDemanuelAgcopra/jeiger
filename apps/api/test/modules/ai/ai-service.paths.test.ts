@@ -15,7 +15,7 @@
  * - an unreadable price sheet costs zero and never fails the answer.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AiService } from '../../../src/modules/ai/ai.service.js';
 import { GuardrailsService } from '../../../src/modules/ai/guardrails/guardrails.service.js';
@@ -399,6 +399,11 @@ describe('AiService between the gates', () => {
     });
 
     it('lowers the wait below `ai.timeout_ms` and never raises it', async () => {
+      // The service measures the bound it has left off the clock; frozen, the
+      // figure is the bound itself rather than the bound less a loaded machine's
+      // millisecond (a 19 999 found at TASK-096).
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+      onTestFinished(() => clock.mockRestore());
       const ai = build();
       await ai.transcribe(Buffer.from('a'), 'audio/mp4', null, {}, { timeoutMs: 1_500 });
       expect(provider.transcribeRequests[0]?.timeoutMs).toBe(1_500);

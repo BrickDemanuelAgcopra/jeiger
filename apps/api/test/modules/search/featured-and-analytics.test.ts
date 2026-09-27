@@ -31,6 +31,7 @@ import type { SearchFeaturedSlotRow } from '../../../src/modules/search/entities
 import {
   SEARCH_QUERY_EVENT,
   SearchAnalyticsService,
+  escapeLikePattern,
 } from '../../../src/modules/search/analytics/search-analytics.service.js';
 import { ACTOR, BUSINESS } from './support/fakes.js';
 
@@ -340,5 +341,176 @@ describe('SearchAnalyticsService', () => {
     // queries rather than one the console slices.
     expect(seen.some((sql) => sql.includes('ORDER BY searches DESC'))).toBe(true);
     expect(seen.some((sql) => sql.includes('ORDER BY zero_result_searches DESC'))).toBe(true);
+  });
+});
+
+describe('FeaturedSlotService — reads and full writes', () => {
+  it('lists every slot or one type, and the live slots for an instant', async () => {
+    const finds: unknown[] = [];
+    const row = slotRow({
+      startsAt: new Date('2026-09-01T00:00:00Z'),
+      endsAt: new Date('2026-10-01T00:00:00Z'),
+    });
+    const service = new FeaturedSlotService(
+      {
+        getRepository: () => ({
+          find: async (options: unknown) => {
+            finds.push(options);
+            return [row];
+          },
+        }),
+      } as never,
+      auditSpy().audit,
+    );
+    const [listed] = await service.list();
+    expect(listed).toMatchObject({
+      startsAt: '2026-09-01T00:00:00.000Z',
+      endsAt: '2026-10-01T00:00:00.000Z',
+    });
+    await service.list('product');
+    expect(await service.liveSlots('business', new Date('2026-09-10T00:00:00Z'))).toHaveLength(1);
+    expect(finds[0]).not.toHaveProperty('where');
+    expect(finds[1]).toMatchObject({ where: { entityType: 'product' } });
+    expect(finds[2]).toMatchObject({ where: { entityType: 'business' } });
+  });
+
+  it('writes every scope and a window, normalising the query, on create and update', async () => {
+    const full = {
+      entityType: 'product' as const,
+      entityId: BUSINESS,
+      query: '  Best COFFEE ',
+      categoryId: 'c-1',
+      locationId: 'l-1',
+      position: 3,
+      startsAt: '2026-09-01T00:00:00.000Z',
+      endsAt: '2026-10-01T00:00:00.000Z',
+      note: 'autumn',
+    };
+    const created = fakeDataSource();
+    await new FeaturedSlotService(created.dataSource, auditSpy().audit).create(full, ACTOR);
+    expect(created.saved[0]).toMatchObject({
+      query: 'best coffee',
+      categoryId: 'c-1',
+      locationId: 'l-1',
+      position: 3,
+      startsAt: new Date(full.startsAt),
+      endsAt: new Date(full.endsAt),
+    });
+
+    const updated = fakeDataSource(slotRow());
+    const { records, audit } = auditSpy();
+    const slot = await new FeaturedSlotService(updated.dataSource, audit).update(SLOT, full, null);
+    expect(slot).toMatchObject({ query: 'best coffee', position: 3, locationId: 'l-1' });
+    expect(records[0]?.before).toMatchObject({ query: null, position: 0 });
+
+    const cleared = fakeDataSource(slotRow({ query: 'tea', position: 2 }));
+    const back = await new FeaturedSlotService(cleared.dataSource, auditSpy().audit).update(
+      SLOT,
+      { entityType: 'business', entityId: BUSINESS, note: 'plain' },
+      null,
+    );
+    expect(back).toMatchObject({ query: null, position: 0, startsAt: null, endsAt: null });
+  });
+
+  it('refuses to update or remove a slot that does not exist', async () => {
+    const missing = fakeDataSource();
+    const service = new FeaturedSlotService(missing.dataSource, auditSpy().audit);
+    await expect(
+      service.update(SLOT, { entityType: 'business', entityId: BUSINESS, note: 'x' }, null),
+    ).rejects.toBeInstanceOf(FeaturedSlotRejectedError);
+    await expect(service.remove(SLOT, null)).rejects.toBeInstanceOf(FeaturedSlotRejectedError);
+    expect(missing.deleted).toEqual([]);
+  });
+});
+
+function reading(rows: unknown[]) {
+  const queries: { sql: string; params: unknown[] }[] = [];
+  const service = new SearchAnalyticsService(
+    {
+      query: async (sql: string, params: unknown[]) => {
+        queries.push({ sql, params });
+        return rows;
+      },
+      getRepository: () => ({
+        createQueryBuilder: () => ({
+          select: vi.fn().mockReturnThis(),
+          addSelect: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          getRawOne: async () => undefined,
+        }),
+      }),
+    } as never,
+    { record: async () => undefined } as unknown as AnalyticsEventsService,
+  );
+  return { service, queries };
+}
+
+describe('SearchAnalyticsService — suggestions, trending and the edges', () => {
+  it('completes a prefix, escaping its wildcards, and answers nothing for an empty one', async () => {
+    const { service, queries } = reading([{ query: '100% coffee', searches: '12' }]);
+    expect(await service.completions('   ', '2026-09-01', 5, 10)).toEqual([]);
+    expect(queries).toHaveLength(0);
+    expect(await service.completions('100%_x', '2026-09-01', 5, 10)).toEqual([
+      { text: '100% coffee', searches: 12 },
+    ]);
+    expect(queries[0]?.params).toEqual(['2026-09-01', '100\\%\\_x%', 5, 10]);
+  });
+
+  it('answers the trending phrases as numbers', async () => {
+    const { service, queries } = reading([{ query: 'tea', searches: '40' }]);
+    expect(await service.trending('2026-09-20', 10, 5)).toEqual([{ text: 'tea', searches: 40 }]);
+    expect(queries[0]?.params).toEqual(['2026-09-20', 10, 5]);
+  });
+
+  it('reads an empty total as zero, a Date day as a date, and the all-types key as null', async () => {
+    const { service } = reading([
+      {
+        day: new Date('2026-09-02T00:00:00Z'),
+        query: 'tea',
+        entity_type: 'all',
+        searches: '3',
+        zero_result_searches: '1',
+      },
+    ]);
+    const summary = await service.summary('2026-09-01', '2026-09-10');
+    expect(summary.totalSearches).toBe(0);
+    expect(summary.totalZeroResultSearches).toBe(0);
+    expect(summary.topQueries[0]).toEqual({
+      day: '2026-09-02',
+      query: 'tea',
+      entityType: null,
+      searches: 3,
+      zeroResultSearches: 1,
+    });
+  });
+
+  it('counts a multi-type search under the all-types key, and survives a thrown non-Error', async () => {
+    const queries: unknown[][] = [];
+    const service = new SearchAnalyticsService(
+      {
+        query: async (_sql: string, params: unknown[]) => {
+          queries.push(params);
+          return Promise.reject('plain');
+        },
+      } as never,
+      { record: async () => undefined } as unknown as AnalyticsEventsService,
+    );
+    await expect(
+      service.record({
+        query: 'tea',
+        types: ['business', 'product'],
+        resultCount: 0,
+        sponsoredCount: 0,
+        sort: 'relevance',
+        filterCount: 0,
+        hasGeo: false,
+      }),
+    ).resolves.toBeUndefined();
+    expect(queries[0]?.[2]).toBe('all');
+    expect(queries[0]?.[3]).toBe(1);
+  });
+
+  it('escapes a backslash before the wildcards', () => {
+    expect(escapeLikePattern('a\\b%c_d')).toBe('a\\\\b\\%c\\_d');
   });
 });

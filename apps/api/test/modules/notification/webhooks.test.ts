@@ -846,3 +846,189 @@ describe('WebhookDeliveryService.attempt', () => {
     expect(h.queues.added[0]?.options.idempotencyKey).toBe(webhookDeliverKey(deliveryId, NOW));
   });
 });
+
+/* ------------------------------------------------ the endpoint service, again */
+
+describe('WebhookEndpointService — edits, reads and refusals', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  const ADMIN = { userId: OWNER, admin: true };
+
+  it('lists across owners for the console', async () => {
+    await registered(h);
+    await h.endpoints.create(
+      { type: 'platform' },
+      { url: 'https://bi.example.com/in', topics: ['gift.updated'] },
+      ADMIN,
+    );
+    expect(await h.endpoints.listAll({})).toHaveLength(2);
+    expect(await h.endpoints.list({ type: 'platform' })).toHaveLength(1);
+  });
+
+  it('trims a description, stores an empty one as none, and refuses a long one', async () => {
+    const created = await h.endpoints.create(
+      BUSINESS_OWNER,
+      {
+        url: '  https://hooks.example.com/x  ',
+        topics: ['gift.redeemed', 'gift.redeemed'],
+        description: '  Orders feed  ',
+      },
+      PERSON,
+    );
+    expect(created.endpoint).toMatchObject({
+      description: 'Orders feed',
+      url: 'https://hooks.example.com/x',
+      // A repeated topic is one subscription.
+      topics: ['gift.redeemed'],
+    });
+    const blank = await h.endpoints.update(
+      BUSINESS_OWNER,
+      created.endpoint.id,
+      { description: '   ' },
+      PERSON,
+    );
+    expect(blank.description).toBeNull();
+    await expect(
+      h.endpoints.update(
+        BUSINESS_OWNER,
+        created.endpoint.id,
+        { description: 'x'.repeat(201) },
+        PERSON,
+      ),
+    ).rejects.toMatchObject({ fieldErrors: [{ field: 'description', code: 'too_big' }] });
+  });
+
+  it('refuses an empty topic list and a URL over 2,048 characters', async () => {
+    await expect(
+      h.endpoints.create(BUSINESS_OWNER, { url: 'https://hooks.example.com/', topics: [] }, PERSON),
+    ).rejects.toMatchObject({ fieldErrors: [{ field: 'topics', code: 'too_small' }] });
+    await expect(
+      h.endpoints.create(
+        BUSINESS_OWNER,
+        { url: `https://hooks.example.com/${'a'.repeat(2_100)}`, topics: ['gift.redeemed'] },
+        PERSON,
+      ),
+    ).rejects.toMatchObject({ fieldErrors: [{ field: 'url', code: 'too_big' }] });
+  });
+
+  it('re-checks a changed URL and topics on update, and audits an administrator', async () => {
+    const created = await registered(h);
+    const updated = await h.endpoints.update(
+      { type: 'any' },
+      created.endpoint.id,
+      { url: 'https://hooks.example.com/v2', topics: ['gift.updated'] },
+      ADMIN,
+    );
+    expect(updated).toMatchObject({
+      url: 'https://hooks.example.com/v2',
+      topics: ['gift.updated'],
+    });
+    await expect(
+      h.endpoints.update(BUSINESS_OWNER, created.endpoint.id, { url: 'http://x.example/' }, PERSON),
+    ).rejects.toMatchObject({ reason: 'invalid' });
+    await h.endpoints.rotate({ type: 'any' }, created.endpoint.id, ADMIN);
+    await h.endpoints.remove({ type: 'any' }, created.endpoint.id, ADMIN);
+    expect(h.audit.records.map((record) => record.action)).toEqual([
+      'webhook.update',
+      'webhook.rotate_secret',
+      'webhook.delete',
+    ]);
+    // A rotation's audit names the hint, never the secret.
+    expect(h.audit.records[1]?.before).toEqual({ secretHint: created.endpoint.secretHint });
+    await expect(
+      h.endpoints.remove(BUSINESS_OWNER, created.endpoint.id, PERSON),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+  });
+
+  it('resolves the flag off when it cannot be read', async () => {
+    Object.assign(h.flags, {
+      isOn: async () => {
+        throw new Error('flags down');
+      },
+    });
+    await expect(registered(h)).rejects.toMatchObject({ reason: 'flag' });
+    Object.assign(h.flags, {
+      isOn: () => Promise.reject(new Error('plain')),
+    });
+    await expect(registered(h)).rejects.toMatchObject({ reason: 'flag' });
+    Object.assign(h.flags, {
+      isOn: () => Promise.reject('not an error'),
+    });
+    await expect(registered(h)).rejects.toMatchObject({ reason: 'flag' });
+  });
+
+  it('pages deliveries with a cursor made of the last row', async () => {
+    const created = await registered(h);
+    for (const suffix of ['e1', 'e2', 'e3']) {
+      // oxlint-disable-next-line no-await-in-loop -- three events in order.
+      await h.deliveries.fanOut(reservationEvent(`${EVENT.slice(0, -2)}${suffix}`), NOW);
+    }
+    const first = await h.endpoints.deliveries(BUSINESS_OWNER, created.endpoint.id, { limit: 2 });
+    expect(first.items).toHaveLength(2);
+    const last = first.items[1];
+    expect(first.nextCursor).toBe(`${String(NOW.getTime())}.${last?.id ?? ''}`);
+    const all = await h.endpoints.deliveries(BUSINESS_OWNER, created.endpoint.id, {
+      status: 'pending',
+      cursor: 'no-dot',
+    });
+    expect(all.items).toHaveLength(3);
+    expect(all.nextCursor).toBeNull();
+    const withCursor = await h.endpoints.deliveries(BUSINESS_OWNER, created.endpoint.id, {
+      cursor: first.nextCursor ?? undefined,
+    });
+    expect(withCursor.items.length).toBeGreaterThan(0);
+  });
+
+  it('answers a delivery of another endpoint as not found', async () => {
+    const created = await registered(h);
+    const other = await registered(h, ['gift.updated']);
+    await h.deliveries.fanOut(reservationEvent(), NOW);
+    const ownDelivery = [...h.store.deliveries.values()].find(
+      (row) => row.endpointId === created.endpoint.id,
+    );
+    await expect(
+      h.endpoints.delivery(BUSINESS_OWNER, other.endpoint.id, ownDelivery?.id ?? ''),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+    await expect(
+      h.endpoints.redeliver(BUSINESS_OWNER, other.endpoint.id, ownDelivery?.id ?? '', PERSON),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+    await expect(
+      h.endpoints.delivery(BUSINESS_OWNER, created.endpoint.id, 'missing'),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+  });
+
+  it('refuses to resend through a disabled endpoint', async () => {
+    const created = await registered(h);
+    await h.deliveries.fanOut(reservationEvent(), NOW);
+    const [delivery] = h.store.deliveries.values();
+    await h.endpoints.update(BUSINESS_OWNER, created.endpoint.id, { status: 'disabled' }, PERSON);
+    await expect(
+      h.endpoints.redeliver(BUSINESS_OWNER, created.endpoint.id, delivery?.id ?? '', PERSON),
+    ).rejects.toMatchObject({ reason: 'wrong_state' });
+  });
+
+  it('keeps a resend when its job cannot be queued, audited for an administrator', async () => {
+    const created = await registered(h);
+    await h.deliveries.fanOut(reservationEvent(), NOW);
+    const [first] = h.store.deliveries.values();
+    if (first === undefined) throw new Error('no delivery');
+    const id = first.id;
+    h.store.deliveries.set(id, { ...first, status: 'failed' });
+    for (const failure of [new Error('redis down'), 'not an error']) {
+      Object.assign(h.queues, {
+        add: () => Promise.reject(failure),
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one failure shape each.
+      const resent = await h.endpoints.redeliver({ type: 'any' }, created.endpoint.id, id, ADMIN);
+      expect(resent.status).toBe('pending');
+      const now = h.store.deliveries.get(id);
+      if (now !== undefined) h.store.deliveries.set(id, { ...now, status: 'failed' });
+    }
+    expect(h.audit.records.filter((record) => record.action === 'webhook.redeliver')).toHaveLength(
+      2,
+    );
+  });
+});

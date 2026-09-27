@@ -16,7 +16,7 @@
  * `provider.lastPrompt` directly rather than trusting the template.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AiService } from '../../../src/modules/ai/ai.service.js';
 import { GuardrailsService } from '../../../src/modules/ai/guardrails/guardrails.service.js';
@@ -261,6 +261,11 @@ describe('the RPS trash-talk bot (P84c)', () => {
   });
 
   it('bounds the provider call with a worker’s timeout, not a person’s', async () => {
+    // The service measures the bound it has left off the clock; frozen, the
+    // figure is the bound itself rather than the bound less a loaded machine's
+    // millisecond (a 19 999 found at TASK-096).
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    onTestFinished(() => clock.mockRestore());
     await build().write(GAME, 2, NOW);
 
     expect(provider.chatRequests.at(-1)?.timeoutMs).toBe(15_000);
