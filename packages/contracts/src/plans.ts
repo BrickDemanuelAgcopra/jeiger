@@ -790,3 +790,85 @@ export function planCatalogueEntry(slug: string): PlanCatalogueEntry | undefined
 export function defaultPlanSlug(audience: FeatureAudience): string | undefined {
   return PLAN_CATALOGUE.find((entry) => entry.audience === audience && entry.isDefault)?.slug;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * The consumer plan screen — TASK-094a (`PLAN-1`, `PLAN-3`; feature map §29, §39)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One plan as `GET /plans` publishes it — `toPublicPlan` in
+ * `apps/api/src/modules/entitlement/plans/plans.controller.ts`.
+ *
+ * The price is **the viewer's quote** (their country, the web platform, their
+ * price-test variant), so a surface draws it as it arrives and never looks it up
+ * again. No entitlement matrix rides here (the route's own header says why), so
+ * a plan card cannot list what the plan grants — only its name, description and
+ * price.
+ */
+export const PublicPlanSchema = z
+  .object({
+    id: IdSchema,
+    slug: z.string().min(1),
+    audience: z.enum(FEATURE_AUDIENCES),
+    name: z.string().min(1),
+    description: z.string().nullable(),
+    price: PlanPriceSchema.nullable(),
+    interval: PlanIntervalSchema,
+    trialDays: z.int().min(0),
+    introOffer: IntroOfferSchema.nullable(),
+    upgradePath: IdSchema.nullable(),
+    isDefault: z.boolean(),
+    quantityRule: PlanQuantityRuleSchema.nullable(),
+    firstTimeFree: z.boolean(),
+  })
+  .strict();
+export type PublicPlan = z.infer<typeof PublicPlanSchema>;
+
+/** `GET /plans` answers a bare array. */
+export const PublicPlanListSchema = z.array(PublicPlanSchema);
+
+/**
+ * The statuses in which a subscription has **not ended**: it still entitles
+ * (`trialing`, `active`, `grace`) or it is in dunning (`past_due`).
+ *
+ * Wider than {@link ENTITLING_SUBSCRIPTION_STATUSES} on purpose. A plan screen
+ * asks "is there something to change, or something to start?", and a
+ * subscription whose card failed has not ended — a screen that offered a fresh
+ * subscribe during dunning would put a second one on top of it.
+ */
+export const LIVE_SUBSCRIPTION_STATUSES: readonly SubscriptionStatus[] = [
+  'trialing',
+  'active',
+  'grace',
+  'past_due',
+];
+
+/** The subscription a plan screen changes rather than starts, if any. */
+export function liveSubscriptionOf<T extends { readonly status: string }>(
+  items: readonly T[],
+): T | undefined {
+  return items.find((entry) =>
+    (LIVE_SUBSCRIPTION_STATUSES as readonly string[]).includes(entry.status),
+  );
+}
+
+/**
+ * Where every surface sends somebody to choose a plan: the upgrade notices, the
+ * "Remove ads" prompt beside an ad slot, Settings. One helper so the web route
+ * and the phone's deep link cannot name two different pages.
+ *
+ * `planId` highlights one plan (a denial's `upgradePath` is a plan id);
+ * `promptId` is the ad serve's `upgradePrompt.promptId`, carried into the
+ * checkout as `adPromptId` so the upgrade is attributed to the prompt (P92i).
+ */
+export const PLANS_PATH = '/plans';
+
+export function plansPath(options: { planId?: string; promptId?: string } = {}): string {
+  const query = new URLSearchParams();
+  if (options.planId !== undefined) query.set('plan', options.planId);
+  if (options.promptId !== undefined) query.set('promptId', options.promptId);
+  const search = query.toString();
+  return search.length === 0 ? PLANS_PATH : `${PLANS_PATH}?${search}`;
+}

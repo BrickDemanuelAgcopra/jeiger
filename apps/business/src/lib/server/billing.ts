@@ -24,7 +24,11 @@ import 'server-only';
  * it at the scope.
  */
 
-import type { BillingSubscription, PaymentMethod } from '@jeiger/contracts';
+import {
+  liveSubscriptionOf,
+  type BillingSubscription,
+  type PaymentMethod,
+} from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
@@ -107,14 +111,16 @@ export async function payoutAccount(businessId: string): Promise<ReadResult<Payo
 }
 
 /**
- * The live subscription, if there is one.
+ * The live subscription, if there is one — `liveSubscriptionOf` in
+ * `@jeiger/contracts`, which the consumer plan screen applies too (TASK-094a).
  *
- * `active`, `trialing` and `past_due` all count: a card that failed has not
- * ended the plan, and a screen that showed "no plan" during dunning would send
- * somebody to subscribe again on top of what they already have.
+ * `active`, `trialing`, `grace` and `past_due` all count: a card that failed has
+ * not ended the plan, and a screen that showed "no plan" during dunning would
+ * send somebody to subscribe again on top of what they already have. (This
+ * copy had left `grace` out until the rule moved.)
  */
 export function currentSubscription(
   items: readonly BillingSubscription[],
 ): BillingSubscription | undefined {
-  return items.find((entry) => ['active', 'trialing', 'past_due'].includes(entry.status));
+  return liveSubscriptionOf(items);
 }

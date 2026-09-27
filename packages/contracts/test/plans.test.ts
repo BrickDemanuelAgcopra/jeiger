@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENTITLING_SUBSCRIPTION_STATUSES,
+  PLANS_PATH,
   PLAN_CATALOGUE,
   PLAN_INTERVALS,
   PlanEntitlementSchema,
@@ -9,10 +10,12 @@ import {
   QUOTA_PERIODS,
   SUBSCRIPTION_STATUSES,
   defaultPlanSlug,
+  liveSubscriptionOf,
   entitlementValueSchemaFor,
   mergeEntitlementValues,
   parseEntitlementValue,
   planCatalogueEntry,
+  plansPath,
   subscriptionEntitles,
   type EntitlementValue,
 } from '../src/plans.js';
@@ -286,5 +289,27 @@ describe('enumerations', () => {
         true,
       );
     }
+  });
+});
+
+describe('the consumer plan screen (TASK-094a)', () => {
+  it('builds one path for the upgrade notices, the ad prompt and Settings', () => {
+    expect(plansPath()).toBe(PLANS_PATH);
+    expect(plansPath({ planId: 'abc' })).toBe('/plans?plan=abc');
+    expect(plansPath({ promptId: 'p_1', planId: 'abc' })).toBe('/plans?plan=abc&promptId=p_1');
+  });
+
+  it('treats a subscription in dunning or grace as one to change, never to start again', () => {
+    for (const status of SUBSCRIPTION_STATUSES) {
+      const live = liveSubscriptionOf([{ status }]) !== undefined;
+      // Every entitling status is live; of the rest, only dunning is.
+      expect(live).toBe(ENTITLING_SUBSCRIPTION_STATUSES.includes(status) || status === 'past_due');
+    }
+    expect(
+      liveSubscriptionOf([
+        { status: 'expired', id: 1 },
+        { status: 'grace', id: 2 },
+      ])?.id,
+    ).toBe(2);
   });
 });

@@ -12,6 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { PublicPlanListSchema } from '@jeiger/contracts';
 
 import { PlansController } from '../../../src/modules/entitlement/plans/plans.controller.js';
 import { PlanPricingService } from '../../../src/modules/entitlement/subscriptions/plan-pricing.service.js';
@@ -39,6 +40,8 @@ function plan(overrides: Partial<Plan> = {}): Plan {
     storeProductsJson: { apple: 'com.jeiger.standard' },
     status: 'active',
     isDefault: false,
+    quantityRuleJson: null,
+    firstTimeFree: false,
     updatedBy: '33333333-3333-4333-8333-333333333333',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -185,6 +188,25 @@ describe('GET /plans', () => {
 
     const inFrance = await controller.list({}, viewer('FR'));
     expect(inFrance.map((item) => item.slug)).toEqual(['free']);
+  });
+
+  // TASK-094a · the consumer plan screen parses this answer with the contracts
+  // wire schema; a field added here without it would be a plan screen that
+  // reads "could not be loaded" (P51's drift).
+  it('answers exactly the shape `PublicPlanListSchema` describes', async () => {
+    const { controller } = controllerWith([
+      plan({ introOfferJson: { price: { amount: 900, currency: 'GBP' }, periods: 2 } }),
+      plan({
+        id: '55555555-5555-4555-8555-555555555555',
+        slug: 'free',
+        isDefault: true,
+        priceJson: null,
+        interval: 'lifetime',
+      }),
+    ]);
+
+    const items = await controller.list({}, viewer('GB'));
+    expect(PublicPlanListSchema.safeParse(items).success).toBe(true);
   });
 
   it('answers an empty list rather than failing when nothing is on sale', async () => {
