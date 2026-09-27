@@ -3,8 +3,8 @@
  * server-rendered `<nav>` of links, since these are routes and not ARIA tabs.
  *
  * Only the tabs this membership may open are drawn (`visibleAdsTabs`): a
- * Marketing member without billing sees no Billing tab, a Billing Only member
- * sees only Billing. A tab reached anyway by URL answers with the permission it
+ * Marketing member sees Billing for who pays (not the card controls), a
+ * Billing Only member sees only Billing. A tab reached anyway by URL answers with the permission it
  * needs; this row is presentation.
  */
 

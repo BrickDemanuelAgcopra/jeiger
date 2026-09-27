@@ -201,10 +201,11 @@ test('a Marketing member runs campaigns and is told what paying needs', async ({
 
   await page.goto(`/b/${businessId}/ads`);
   await expect(visible(page, 'ads-tab-campaigns')).toBeVisible();
-  await expect(visible(page, 'ads-tab-billing')).toHaveCount(0);
   await expect(visible(page, 'ads-new')).toBeVisible();
 
-  await page.goto(`/b/${businessId}/ads/billing`);
+  // The page reads who pays on this member's permission, so its tab is drawn.
+  await visible(page, 'ads-tab-billing').click();
+  await page.waitForURL(`**/b/${businessId}/ads/billing`);
   await expect(visible(page, 'ads-payer')).toBeVisible();
   await expect(visible(page, 'ads-needs-billing')).toContainText('permission.billing.manage');
   await expect(visible(page, 'ads-become-payer')).toHaveCount(0);

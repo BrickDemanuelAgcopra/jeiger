@@ -32,6 +32,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Redis } from 'ioredis';
 import { Client, type ClientConfig } from 'pg';
+import type { Cookie } from '@playwright/test';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'postgres', 'db']);
 
@@ -308,6 +309,18 @@ export async function cleanUp(prefix: string): Promise<void> {
 /* ------------------------------------------------------------- API access */
 
 const tokens = new Map<string, string>();
+
+/**
+ * Reuse the access token a browser sign-in already holds (the dashboard's
+ * `jgb_at` cookie is the API's bearer token), so an account that signed in
+ * through the page costs no second `POST /auth/login`. A spec with many
+ * accounts otherwise spends two of the auth bucket's twenty a minute on each,
+ * and the specs after it fail with 429s (TASK-093d's role sweep did).
+ */
+export function rememberAccessToken(account: Account, cookies: readonly Cookie[]): void {
+  const token = cookies.find((cookie) => cookie.name === 'jgb_at')?.value;
+  if (token !== undefined && token.length > 0) tokens.set(account.email, token);
+}
 
 /**
  * One access token per account, per run.

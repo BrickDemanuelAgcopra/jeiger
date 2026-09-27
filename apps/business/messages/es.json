@@ -899,6 +899,7 @@
     "listHint": "JEIGER cobra la parte de cada persona y te paga después del evento, si aceptaste la reserva, menos su comisión. Configura dónde recibes el dinero en Facturación.",
     "empty": "Todavía no se ha pagado ningún evento celebrado aquí.",
     "untitled": "Evento sin título",
+    "tickets": "Las ventas de entradas no aparecen aquí: las entradas de un evento celebrado en este local las vende su organizador y se le pagan a él, no al local.",
     "commission": "tras {amount} de comisión",
     "deposit": "incluye un depósito de {amount} retenido tras una cancelación",
     "due": "Vence el {date}",

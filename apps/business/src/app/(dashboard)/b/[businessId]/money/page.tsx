@@ -12,6 +12,15 @@
  * payout: the gross, JEIGER's commission and what was transferred. A deposit
  * kept from an organizer's cancellation shows on its own line. No payer is
  * named: the API does not send one.
+ *
+ * ## No ticket half (TASK-093d, PRD §12 q836)
+ *
+ * Ticket sales are an organizer's (P86b/c): an event's one link to a business
+ * is the venue it is held at, and `event_ticket_payouts` pays the organizer's
+ * own Connect account and nobody else. So no business sells a ticket, and this
+ * page says so in one sentence rather than drawing a section that would always
+ * be empty — or one that published an organizer's takings to the room they
+ * rented. Dues are TASK-103.
  */
 
 import type { Metadata } from 'next';
@@ -121,6 +130,10 @@ export default async function MoneyPage({
           </TableScroll>
         )}
       </Panel>
+
+      <p className="max-w-2xl text-sm text-foreground-muted" data-testid="money-no-tickets">
+        {t('tickets')}
+      </p>
     </>
   );
 }

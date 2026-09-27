@@ -899,6 +899,7 @@
     "listHint": "JEIGER collects each person's share and pays you after the event, once you accepted the booking, less its commission. Set up where the money goes on Billing.",
     "empty": "No events held here have been paid for yet.",
     "untitled": "Untitled event",
+    "tickets": "Ticket sales are not shown here: tickets for an event held at this venue are sold by its organizer and paid out to them, not to the venue.",
     "commission": "after {amount} commission",
     "deposit": "includes a {amount} deposit kept after a cancellation",
     "due": "Due {date}",

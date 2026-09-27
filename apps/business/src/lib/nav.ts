@@ -336,7 +336,8 @@ const SECTIONS: readonly NavSource[] = [
    * P77 · `CS-8`, `PAY-3` "Receive payouts" (feature map §28): the cost-share
    * payouts a venue is owed and was paid, beside the payout account on Billing
    * and under the same permission. Built ahead of the rest of Phase 4, as Gifts
-   * was; TASK-093d adds ticket sales to the same screen (dues are TASK-103).
+   * was. It has no ticket half: tickets are an organizer's and are paid to
+   * them, never to the venue (TASK-093d, PRD §12 q836); dues are TASK-103.
    */
   {
     label: 'Money',

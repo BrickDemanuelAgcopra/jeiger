@@ -237,13 +237,14 @@ describe('the tabs', () => {
 
     for (const role of ROLES.filter((entry) => entry.scope === 'business')) {
       const held = permissionsForGrants([{ role: role.key, scopeId: BUSINESS }]);
-      const expected = ADS_TABS.filter((tab) => held.includes(tab.permission)).map(
+      const expected = ADS_TABS.filter((tab) => tab.anyOf.some((key) => held.includes(key))).map(
         (tab) => tab.segment,
       );
       expect(tabsOf(role.key), role.key).toEqual(expected);
     }
     // The three shapes the e2e walks, named so a catalogue change is seen here first.
-    expect(tabsOf('business.marketing')).toEqual(['', 'new', 'promotions']);
+    // Marketing reads who pays, so it is drawn the Billing tab too (TASK-093d).
+    expect(tabsOf('business.marketing')).toEqual(['', 'new', 'promotions', 'billing']);
     expect(tabsOf('business.billing_only')).toEqual(['billing']);
     expect(tabsOf('business.customer_service')).toEqual([]);
   });

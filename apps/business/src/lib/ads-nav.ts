@@ -9,10 +9,17 @@
  * The node is drawn on `permission.marketing.manage`, which is what the
  * campaign and promotion routes ask. **Billing** is the exception and says so:
  * `GET …/ads/invoices`, `POST …/invoices/:id/pay` and `PUT …/ads/advertiser`
- * ask `permission.billing.manage` (P79), so a Billing Only member reaches that
- * one tab from the Billing section's link, and a Marketing member who opens it
- * is told which permission it needs rather than shown a button that 403s
- * (P54's rule for two consoles over one record).
+ * ask `permission.billing.manage` (P79), while `GET …/ads/advertiser` (who
+ * pays) asks `permission.marketing.manage`. So the Billing tab opens on
+ * **either** (`anyOf`, P93c's `DeveloperTab` shape): a Billing Only member
+ * reaches it from the Billing section's link, and a Marketing member sees who
+ * pays and is told which permission paying needs rather than shown a button
+ * that 403s (P54's rule for two consoles over one record).
+ *
+ * Until TASK-093d the tab named `permission.billing.manage` alone, so a
+ * Marketing member could use the page but no tab linked to it — found by
+ * `e2e/roles.spec.ts`, whose rule is that a page a role may open is a tab that
+ * role is drawn.
  */
 
 import type { PermissionKey } from '@jeiger/contracts';
@@ -24,19 +31,22 @@ export interface AdsTab {
   readonly segment: string;
   /** The `messages/` key its label is read from. */
   readonly messageKey: string;
-  /** What that tab's API routes ask, at the business. */
-  readonly permission: PermissionKey;
+  /**
+   * Opened by any of these — what that tab's API routes ask, at the business.
+   * More than one only where the page draws a half per permission.
+   */
+  readonly anyOf: readonly PermissionKey[];
 }
 
+const MARKETING = 'permission.marketing.manage' satisfies PermissionKey;
+const BILLING = 'permission.billing.manage' satisfies PermissionKey;
+
 export const ADS_TABS: readonly AdsTab[] = [
-  { segment: '', messageKey: 'ads.tabs.campaigns', permission: 'permission.marketing.manage' },
-  { segment: 'new', messageKey: 'ads.tabs.new', permission: 'permission.marketing.manage' },
-  {
-    segment: 'promotions',
-    messageKey: 'ads.tabs.promotions',
-    permission: 'permission.marketing.manage',
-  },
-  { segment: 'billing', messageKey: 'ads.tabs.billing', permission: 'permission.billing.manage' },
+  { segment: '', messageKey: 'ads.tabs.campaigns', anyOf: [MARKETING] },
+  { segment: 'new', messageKey: 'ads.tabs.new', anyOf: [MARKETING] },
+  { segment: 'promotions', messageKey: 'ads.tabs.promotions', anyOf: [MARKETING] },
+  // Billing's own routes first: a member holding neither is refused naming it.
+  { segment: 'billing', messageKey: 'ads.tabs.billing', anyOf: [BILLING, MARKETING] },
 ];
 
 export function adsTabPath(businessId: string, segment: string): string {
@@ -51,5 +61,5 @@ export function adsCampaignPath(businessId: string, campaignId: string): string 
 
 /** The tabs a membership may open, in order. */
 export function visibleAdsTabs(permissions: readonly string[]): readonly AdsTab[] {
-  return ADS_TABS.filter((tab) => permissions.includes(tab.permission));
+  return ADS_TABS.filter((tab) => tab.anyOf.some((key) => permissions.includes(key)));
 }
