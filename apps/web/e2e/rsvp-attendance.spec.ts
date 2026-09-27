@@ -84,6 +84,19 @@ function shown(page: Page, testId: string) {
   return page.getByTestId(testId).filter({ visible: true });
 }
 
+/**
+ * Type a code into the door's field and confirm it holds it. WebKit can leave
+ * a controlled input empty after `fill()`, and the field is required, so the
+ * scan was silently never submitted (TASK-096; `broadcasts.spec.ts`'s rule).
+ */
+async function typeCode(page: Page, value: string): Promise<void> {
+  const field = shown(page, 'scan-token');
+  await expect(async () => {
+    await field.fill(value);
+    await expect(field).toHaveValue(value, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function newPerson(browser: Browser): Promise<Page> {
   const context = await browser.newContext();
   return context.newPage();
@@ -102,7 +115,10 @@ const daysAhead = (days: number): string =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 test.describe('RSVP-2 and RSVP-3 — the queue and the door (P86c)', () => {
-  test.describe.configure({ mode: 'serial' });
+  // Each step drives two people across two pages. In WebKit one of them took
+  // 34 s with every action succeeding (a 4.8 s fill, a 7.5 s click), so the
+  // default 30 s was a limit on the engine rather than on the product (TASK-096).
+  test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
@@ -269,7 +285,7 @@ test.describe('RSVP-2 and RSVP-3 — the queue and the door (P86c)', () => {
 
     await organizer.goto(`/events/${eventId}/door`);
     await expect(shown(organizer, 'scanner-state')).toContainText('not open');
-    await shown(organizer, 'scan-token').fill(code);
+    await typeCode(organizer, code);
     await shown(organizer, 'scan-submit').click();
     await expect(shown(organizer, 'scan-refusal')).toContainText('not open yet');
     expect(await attendanceOf(eventId, guestId)).toBeNull();
@@ -282,7 +298,7 @@ test.describe('RSVP-2 and RSVP-3 — the queue and the door (P86c)', () => {
     await organizer.goto(`/events/${eventId}/door`);
     await expect(shown(organizer, 'scanner-state')).toContainText('The door is open');
 
-    await shown(organizer, 'scan-token').fill(code);
+    await typeCode(organizer, code);
     await shown(organizer, 'scan-submit').click();
     await expect(shown(organizer, 'scan-result')).toContainText('checked in');
     expect(await attendanceOf(eventId, guestId)).toBe('checked_in');
@@ -303,7 +319,7 @@ test.describe('RSVP-2 and RSVP-3 — the queue and the door (P86c)', () => {
     expect(code).not.toBe(stale);
 
     await organizer.goto(`/events/${eventId}/door`);
-    await shown(organizer, 'scan-token').fill(stale);
+    await typeCode(organizer, stale);
     await shown(organizer, 'scan-submit').click();
     await expect(shown(organizer, 'scan-refusal')).toContainText('not current');
   });
