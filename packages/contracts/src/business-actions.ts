@@ -264,6 +264,44 @@ export function resolveBusinessActions(
   return resolved;
 }
 
+/**
+ * Which taxonomy attributes a listing actually declares — the
+ * `attributeKeys` {@link resolveBusinessActions} is given.
+ *
+ * "Declares" means a truthy value, not merely a row: an attribute explicitly
+ * set to `false` — "no, we do not take reservations" — must not produce a
+ * Reserve button. A `0` is likewise not a declaration, while any non-empty
+ * string or list is.
+ *
+ * Moved from `apps/web` at P94e, when the phone's listing started drawing
+ * Reserve and Join Waitlist: "is `false` a declaration?" is exactly the kind of
+ * question a second copy answers differently (the P56 rule).
+ */
+export function declaredAttributeKeys(
+  listing: {
+    readonly attributes: readonly { readonly attributeId: string; readonly value: unknown }[];
+  },
+  keysById: ReadonlyMap<string, string>,
+): readonly string[] {
+  const keys: string[] = [];
+
+  for (const attribute of listing.attributes) {
+    const key = keysById.get(attribute.attributeId);
+    if (key !== undefined && isDeclaredAttributeValue(attribute.value)) keys.push(key);
+  }
+
+  return keys;
+}
+
+function isDeclaredAttributeValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
 /** The subset that renders, in `BIZ-5` order. The shape a component wants. */
 export function visibleBusinessActions(
   outcomes: Readonly<Record<BusinessAction, BusinessActionOutcome>>,

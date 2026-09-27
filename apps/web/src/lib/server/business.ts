@@ -334,35 +334,10 @@ export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> 
 /* -------------------------------------------------------------- the decision */
 
 /**
- * Which taxonomy attributes this listing actually declares.
- *
- * "Declares" means a truthy value, not merely a row: an attribute explicitly
- * set to `false` — "no, we do not take reservations" — must not produce a
- * Reserve button. A `0` is likewise not a declaration, while any non-empty
- * string or list is.
+ * Which taxonomy attributes this listing actually declares — the rule is
+ * `@jeiger/contracts`' since P94e, because the phone's listing asks it too.
  */
-export function declaredAttributeKeys(
-  listing: Pick<ApiBusiness, 'attributes'>,
-  keysById: ReadonlyMap<string, string>,
-): readonly string[] {
-  const keys: string[] = [];
-
-  for (const attribute of listing.attributes) {
-    const key = keysById.get(attribute.attributeId);
-    if (key !== undefined && isDeclared(attribute.value)) keys.push(key);
-  }
-
-  return keys;
-}
-
-function isDeclared(value: unknown): boolean {
-  if (value === null || value === undefined) return false;
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'number') return value !== 0;
-  if (typeof value === 'string') return value.trim().length > 0;
-  if (Array.isArray(value)) return value.length > 0;
-  return true;
-}
+export { declaredAttributeKeys } from '@jeiger/contracts';
 
 /** The feature keys `BIZ-5`'s action row asks `can()` about. */
 export const BUSINESS_ACTION_FEATURE_KEYS: readonly FeatureKey[] = [

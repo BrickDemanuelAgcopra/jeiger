@@ -10,7 +10,7 @@
  * first time a transition changes.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   GUEST_RESERVATION_ACTIONS,
@@ -29,8 +29,10 @@ import {
   guestReservationActionsFor,
   hostReservationActionsFor,
   isModifiableReservation,
+  localDateOf,
   noShowAllowed,
   periodOf,
+  reservationDates,
   reservationPath,
   waitlistHostActionsFor,
   waitlistPartyPath,
@@ -238,5 +240,70 @@ describe('the availability picker’s buckets', () => {
 
   it('is empty for a day with nothing on offer', () => {
     expect(groupSlotsByPeriod([], 'UTC')).toEqual([]);
+  });
+});
+
+/*
+ * P94e: the phone draws the same picker, and its Hermes has neither
+ * `Array.prototype.toSorted` nor a dependable `formatToParts` (the P56 and P88g
+ * findings). So both helpers are run with the two methods taken away, and must
+ * give exactly the answer they give with them — a helper that reached for
+ * either would throw here, which is what a red screen on a phone looks like.
+ */
+/** Take away the two methods the phone's Hermes lacks, for one test. */
+function asHermes(): void {
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(() => {
+    throw new TypeError('formatToParts is not a function');
+  });
+  vi.spyOn(Array.prototype, 'toSorted').mockImplementation(() => {
+    throw new TypeError('toSorted is not a function');
+  });
+}
+
+describe('the picker on a runtime without formatToParts or toSorted', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const zones = ['UTC', 'Europe/London', 'America/Los_Angeles', 'Asia/Tokyo', 'Pacific/Chatham'];
+  const instants = [
+    '2026-06-15T23:30:00.000Z',
+    '2026-03-29T00:30:00.000Z',
+    '2026-10-25T01:30:00.000Z',
+    '2026-12-31T12:00:00.000Z',
+  ];
+
+  it('offers the same dates, starting from the same local today', () => {
+    const expected = zones.flatMap((zone) =>
+      instants.map((at) => {
+        // The reference is the engine's own `localDateOf`, run before the
+        // methods are taken away.
+        expect(reservationDates(zone, new Date(at), 0)).toEqual([localDateOf(zone, new Date(at))]);
+        return reservationDates(zone, new Date(at), 3);
+      }),
+    );
+
+    asHermes();
+    const actual = zones.flatMap((zone) =>
+      instants.map((at) => reservationDates(zone, new Date(at), 3)),
+    );
+    expect(actual).toEqual(expected);
+  });
+
+  it('groups the same slots into the same buckets', () => {
+    const slots = [19, 9, 13, 0, 23, 17].map((hour) =>
+      slot(new Date(Date.UTC(2026, 6, 1, hour)).toISOString()),
+    );
+    const expected = zones.map((zone) => groupSlotsByPeriod(slots, zone));
+
+    asHermes();
+    expect(zones.map((zone) => groupSlotsByPeriod(slots, zone))).toEqual(expected);
+  });
+
+  it('falls back to the UTC date for a zone the runtime does not know', () => {
+    expect(reservationDates('Not/AZone', new Date('2026-06-15T23:30:00.000Z'), 1)).toEqual([
+      '2026-06-15',
+      '2026-06-16',
+    ]);
   });
 });

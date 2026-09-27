@@ -228,7 +228,11 @@ export function groupSlotsByPeriod(
   timezone: string,
 ): readonly SlotGroup[] {
   const buckets = new Map<SlotPeriod, ReservationSlot[]>();
-  for (const slot of slots.toSorted((a, b) => a.startsAt.getTime() - b.startsAt.getTime())) {
+  // `.sort()` on a copy the spread just made, not `.toSorted()`: Hermes has none
+  // of the ES2023 change-by-copy methods, and the phone calls this (P94e).
+  const ordered = [...slots];
+  ordered.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  for (const slot of ordered) {
     const period = periodOf(slot.startsAt, timezone);
     const bucket = buckets.get(period);
     if (bucket === undefined) buckets.set(period, [slot]);

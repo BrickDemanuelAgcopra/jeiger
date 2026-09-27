@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUSINESS_ACTIONS,
   BUSINESS_ACTION_DEFINITIONS,
+  declaredAttributeKeys,
   resolveBusinessActions,
   visibleBusinessActions,
   type BusinessActionContext,
@@ -248,5 +249,45 @@ describe('visibleBusinessActions', () => {
     );
 
     expect(visibleBusinessActions(outcomes)).toContain('create_event');
+  });
+});
+
+describe('declaredAttributeKeys', () => {
+  /*
+   * P94e: the rule the web's listing and the phone's both ask before
+   * Reserve and Join Waitlist exist. A row is not a declaration — "no, we do
+   * not take reservations" is a row too.
+   */
+  const keys = new Map([
+    ['a1', 'reservations'],
+    ['a2', 'waitlist'],
+    ['a3', 'raq'],
+    ['a4', 'appointments'],
+    ['a5', 'delivery'],
+    ['a6', 'wifi'],
+  ]);
+
+  it('counts a truthy value and nothing else', () => {
+    expect(
+      declaredAttributeKeys(
+        {
+          attributes: [
+            { attributeId: 'a1', value: true },
+            { attributeId: 'a2', value: false },
+            { attributeId: 'a3', value: 0 },
+            { attributeId: 'a4', value: '  ' },
+            { attributeId: 'a5', value: [] },
+            { attributeId: 'a6', value: ['opt'] },
+          ],
+        },
+        keys,
+      ),
+    ).toEqual(['reservations', 'wifi']);
+  });
+
+  it('ignores an attribute the catalogue does not know', () => {
+    expect(
+      declaredAttributeKeys({ attributes: [{ attributeId: 'unknown', value: true }] }, keys),
+    ).toEqual([]);
   });
 });

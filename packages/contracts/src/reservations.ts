@@ -46,6 +46,7 @@ import {
   type WeeklyHours,
 } from './business-hours.js';
 import { PhoneNumberSchema } from './identity.js';
+import { isoToZonedLocal } from './zoned-time.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 const MS_PER_MINUTE = 60_000;
@@ -584,13 +585,22 @@ export function reservationSlots(
   return slots;
 }
 
-/** The dates a consumer may pick, from today in the venue's zone. */
+/**
+ * The dates a consumer may pick, from today in the venue's zone.
+ *
+ * Today is read through `isoToZonedLocal` rather than `localDateOf`, because
+ * `apps/mobile` draws this same picker (P94e) and `localDateOf` goes through
+ * `formatToParts`, which Hermes does not dependably have (the P56 rule). The
+ * two agree wherever both run — `reservations.test.ts` asserts it across zones
+ * — and a zone the runtime does not know is today in UTC rather than a throw.
+ */
 export function reservationDates(
   timezone: string,
   now: Date,
   maxDaysAhead: number,
 ): CalendarDate[] {
-  const today = localDateOf(timezone, now);
+  const iso = now.toISOString();
+  const today: CalendarDate = isoToZonedLocal(iso, timezone)?.date ?? iso.slice(0, 10);
   return Array.from({ length: maxDaysAhead + 1 }, (_, offset) => addCalendarDays(today, offset));
 }
 
