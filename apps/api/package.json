@@ -92,7 +92,7 @@
     "reflect-metadata": "0.2.2",
     "rrule-temporal": "2.2.5",
     "rxjs": "7.8.2",
-    "sharp": "0.35.4",
+    "sharp": "0.35.5",
     "socket.io": "4.8.3",
     "stripe": "22.6.2",
     "temporal-polyfill": "1.0.5",
