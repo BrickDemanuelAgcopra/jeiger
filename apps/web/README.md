@@ -148,6 +148,19 @@ with `{ expire: 0 }`. Locally, point `apps/api`'s `CMS_REVALIDATE_URL` at `http:
 - Locally nothing is served or sold until you turn it on: `ads` is off, `ads.inventory` closed, and every paid
   consumer plan is `draft`. `e2e/ads-and-plans.spec.ts` shows the rows to plant.
 
+## Wallet, organizer verification and deletion (TASK-094b)
+
+- **`/settings/wallet`** reads `GET /me/wallet` (through `lib/server/dating.ts`'s `wallet()`), the packs priced for
+  the request (`GET /me/wallet/skus`) and the saved cards. A pack is bought with a saved card (charged at once) or
+  "a new card" (Stripe Elements confirms the client secret; the credits follow the webhook, `?done=pending`). The
+  idempotency key belongs to the pack-and-card decision. No pack is on sale locally until one is planted
+  (`plantConsumableSku` in the e2e fixtures).
+- **`/settings/verification/organizer`** (linked from `/settings/verification`) uploads each scan through
+  `/api/media` as the account's own `verification` media, then `POST /me/verification/organizer` with their ids;
+  a pending request hides the form. Images only (PRD §12 q842).
+- **`/settings/danger`** asks `storesStillBilling` over `GET /me/subscriptions` before the deletion and tells an App
+  Store or Google Play subscriber to cancel there (q498). `e2e/wallet-and-organizer.spec.ts` walks all three.
+
 ## Testing
 
 `test` and `test:bundle` are separate Vitest projects because the second reads

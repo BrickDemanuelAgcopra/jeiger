@@ -12,9 +12,11 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
+import { storesStillBilling } from '@jeiger/contracts';
 
 import { DangerZone } from '@/components/settings/danger-zone';
 import { csrfToken } from '@/lib/server/csrf';
+import { mySubscriptions } from '@/lib/server/plans';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,6 +35,12 @@ export default async function DangerSettingsPage(): Promise<React.JSX.Element> {
     redirect(`/login?next=${encodeURIComponent('/settings/danger')}`);
   }
 
+  // PRD §12 q498: erasure removes the account's subscription rows, but only the
+  // store can end a store's billing agreement. Read before the deletion, because
+  // the session has ended by the time the confirmation renders.
+  const subscriptions = await mySubscriptions();
+  const stores = subscriptions === null ? null : storesStillBilling(subscriptions);
+
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -47,7 +55,7 @@ export default async function DangerSettingsPage(): Promise<React.JSX.Element> {
         asking: the server ignores a password on an account that has none, and
         being refused for omitting one you do have is the worse failure.
       */}
-      <DangerZone csrf={csrf} hasPassword />
+      <DangerZone csrf={csrf} hasPassword stores={stores} />
     </div>
   );
 }

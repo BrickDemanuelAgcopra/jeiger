@@ -224,6 +224,10 @@
       "plans": {
         "title": "Plans",
         "detail": "Your plan, what it costs, and changing it."
+      },
+      "wallet": {
+        "title": "Wallet",
+        "detail": "Your SuperSwipes, Spotlights and Notes, and packs to buy."
       }
     },
     "account": {
@@ -307,7 +311,15 @@
       "eraseNow": "Erase everything now",
       "eraseNowHint": "This gives up the 28 days. Nothing can be restored afterwards.",
       "erasing": "Requesting…",
-      "erasureRequested": "Your erasure request has been received."
+      "erasureRequested": "Your erasure request has been received.",
+      "store": {
+        "billing": "You subscribe through an app store. Deleting your account does not cancel it — cancel it in the store too, or it will keep charging you.",
+        "unknown": "If you subscribe through an app store, deleting your account does not cancel it — cancel it in the store too.",
+        "manage": {
+          "apple": "Manage App Store subscriptions",
+          "google": "Manage Google Play subscriptions"
+        }
+      }
     },
     "notifications": {
       "title": "Notifications",
@@ -384,6 +396,58 @@
           "DRIVERS_LICENSE": "Driver's licence",
           "RESIDENCE_PERMIT": "Residence permit"
         }
+      },
+      "organizer": {
+        "heading": "Organizer verification",
+        "explain": "Run events? Show members you are who you say you are.",
+        "open": "Verify as an organizer"
+      }
+    },
+    "organizerVerification": {
+      "title": "Organizer verification",
+      "intro": "Send us a document that shows who you are as an organizer — a registration certificate, a charity number or an ID. A person on our team reviews it.",
+      "unreadable": "Your organizer verification cannot be shown right now.",
+      "back": "Back to verification",
+      "submitted": "Thank you — your documents are waiting for review.",
+      "standing": {
+        "heading": "Where you stand",
+        "none": "You have not asked to be verified yet.",
+        "pending": "Your request is waiting for review.",
+        "approved": "You are a verified organizer.",
+        "rejected": "Your last request was not approved.",
+        "expired": "Your verification has expired.",
+        "until": "Valid until {date}."
+      },
+      "form": {
+        "heading": "Ask to be verified",
+        "again": "Send a new request",
+        "explain": "Photos or scans only. Your documents are private: only you and the reviewer can see them.",
+        "pending": "You can send a new request once this one has been decided."
+      },
+      "documents": "Documents",
+      "documentsHint": "Up to {max} photos or scans.",
+      "reference": "Registration or charity number (optional)",
+      "referenceHint": "If your documents carry one.",
+      "expiresOn": "Document expiry date (optional)",
+      "expiresOnHint": "Your badge ends when the document does.",
+      "pick": "Choose at least one photo or scan.",
+      "tooMany": "Choose at most {max} files.",
+      "uploadFailed": "{name} could not be uploaded.",
+      "uploading": "Uploading…",
+      "sending": "Sending…",
+      "submit": "Send for review",
+      "status": {
+        "pending": "Waiting for review",
+        "approved": "Approved",
+        "rejected": "Not approved",
+        "expired": "Expired"
+      },
+      "history": {
+        "heading": "Your requests",
+        "filed": "Sent {date}",
+        "documents": "{count, plural, one {# document} other {# documents}}",
+        "decided": "Decided {date}",
+        "note": "Reviewer’s note:"
       }
     }
   },
@@ -3581,5 +3645,76 @@
         "other": "Something else"
       }
     }
+  },
+  "wallet": {
+    "title": "Wallet",
+    "intro": "Your SuperSwipes, Spotlights and Notes. Your plan’s weekly allowance is spent first, then the packs you bought, soonest to expire first.",
+    "unreadable": "Your wallet cannot be shown right now.",
+    "back": "Back to settings",
+    "noStripe": "Card payments are not available here yet.",
+    "outcome": {
+      "purchased": "Done — your credits are in your wallet.",
+      "pending": "Thank you — your credits arrive as soon as the payment is confirmed."
+    },
+    "kinds": {
+      "superswipe": "SuperSwipes",
+      "spotlight": "Spotlights",
+      "note": "Notes"
+    },
+    "balances": {
+      "heading": "Your credits",
+      "available": "{count} to use",
+      "unlimited": "Unlimited"
+    },
+    "allowance": {
+      "none": "Your plan includes none each week.",
+      "unlimited": "Your plan includes unlimited use.",
+      "weekly": "Your plan includes {count} a week.",
+      "weeklyResets": "Your plan includes {count} a week; the next allowance arrives {at}."
+    },
+    "lots": {
+      "label": "Where your {kind} come from",
+      "noExpiry": "never expire",
+      "expires": "expire {at}",
+      "source": {
+        "grant": "{count} from your plan,",
+        "purchase": "{count} bought,",
+        "adjustment": "{count} added by our team,"
+      }
+    },
+    "history": {
+      "heading": "History",
+      "empty": "Nothing yet.",
+      "caption": "Your most recent wallet changes, newest first",
+      "when": "When",
+      "what": "What",
+      "change": "Change",
+      "after": "Balance",
+      "reason": {
+        "grant": "Weekly allowance: {kind}",
+        "purchase": "Bought {kind}",
+        "adjustment": "Added by our team: {kind}",
+        "spend": "Used {kind}",
+        "release": "Returned {kind}",
+        "expire": "Expired {kind}",
+        "revoke": "Refunded purchase: {kind}"
+      }
+    },
+    "packs": {
+      "heading": "Buy a pack",
+      "unreadable": "The packs cannot be shown right now.",
+      "empty": "No packs are on sale where you are.",
+      "quantity": "{count} {kind}",
+      "noExpiry": "Never expire.",
+      "expiry": "{days, plural, one {Expire # day after you buy them.} other {Expire # days after you buy them.}}"
+    },
+    "card": {
+      "label": "Pay with",
+      "saved": "{brand} ending {last4}",
+      "new": "A new card",
+      "failed": "Your payment could not be completed."
+    },
+    "buy": "Buy {quantity} for {price}",
+    "pay": "Pay {price}"
   }
 }

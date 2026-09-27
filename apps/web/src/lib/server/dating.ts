@@ -37,6 +37,7 @@ import {
   OpeningMoveSchema,
   TravelCityListSchema,
   WalletViewSchema,
+  OrganizerVerificationListSchema,
   type CatalogItem,
   type DatingCandidatePage,
   type DatingDiscoverPage,
@@ -52,6 +53,7 @@ import {
   type MyVerification,
   type TravelCity,
   type WalletView,
+  type OrganizerVerification,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -209,6 +211,19 @@ export async function snoozeStatusLabels(): Promise<ReadonlyMap<string, string>>
 
 export async function myVerification(): Promise<Read<MyVerification>> {
   return read('GET /me/verification', '/me/verification', MyVerificationSchema);
+}
+
+/**
+ * TASK-094b · `VER-2` — the organizer verification requests this account
+ * filed about itself (P70), newest first. Beside `myVerification` because the
+ * two are one page's reads, and a person's standing is the same `read()`.
+ */
+export async function myOrganizerVerifications(): Promise<Read<OrganizerVerification[]>> {
+  return read(
+    'GET /me/verification/organizer',
+    '/me/verification/organizer',
+    OrganizerVerificationListSchema,
+  );
 }
 
 /* ------------------------------------------------------------ share date */

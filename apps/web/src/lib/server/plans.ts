@@ -87,3 +87,14 @@ export async function planScreen(): Promise<PlanScreenData> {
     paymentMethods: methods?.items ?? null,
   };
 }
+
+/**
+ * TASK-094b · the viewer's subscriptions alone, for the deletion screen's
+ * store notice (PRD §12 q498). `null` when there is no session or the read
+ * failed — the screen then names no store rather than guessing.
+ */
+export async function mySubscriptions(): Promise<readonly BillingSubscription[] | null> {
+  const token = await accessToken();
+  if (token === undefined) return null;
+  return (await read('/me/subscriptions', BillingSubscriptionListSchema, token))?.items ?? null;
+}

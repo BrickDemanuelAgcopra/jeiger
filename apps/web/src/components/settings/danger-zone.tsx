@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
+import { storeManageUrl, type BillingStore } from '@jeiger/contracts';
 
 import { deleteAccount, requestImmediateErasure } from '@/actions/account.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
@@ -11,6 +12,12 @@ export interface DangerZoneProps {
   readonly csrf: string;
   /** Whether this account already has a password to re-enter. */
   readonly hasPassword: boolean;
+  /**
+   * The app stores still billing this account (`storesStillBilling`, PRD §12
+   * q498); `null` when the subscriptions could not be read, which says the
+   * general sentence rather than claiming there is nothing to cancel.
+   */
+  readonly stores: readonly BillingStore[] | null;
 }
 
 /**
@@ -38,7 +45,7 @@ export interface DangerZoneProps {
  * a borrowed unlocked laptop must not be enough. An account with no password —
  * social-only — is not asked for one it does not have.
  */
-export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.Element {
+export function DangerZone({ csrf, hasPassword, stores }: DangerZoneProps): React.JSX.Element {
   const t = useTranslations('settings.danger');
   const [deletion, deleteAction, deleting] = useActionState(deleteAccount, undefined);
   const [erasure, eraseAction, erasing] = useActionState(requestImmediateErasure, undefined);
@@ -63,6 +70,7 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
           <p className="type-body-sm text-foreground-muted">
             {t('scheduledSessions', { count: deletion.data.sessionsRevoked })}
           </p>
+          <StoreNotice stores={stores} />
         </div>
 
         {erasure?.ok === true ? (
@@ -87,6 +95,8 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
 
       <p className="type-body-sm text-foreground-muted">{t('explain')}</p>
 
+      <StoreNotice stores={stores} />
+
       {hasPassword ? (
         <Input
           name="password"
@@ -108,6 +118,42 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
         {deleting ? t('deleting') : t('delete')}
       </Button>
     </form>
+  );
+}
+
+/**
+ * PRD §12 q498 — JEIGER cannot end an App Store or Google Play subscription:
+ * erasure removes the account's record of it and the store keeps charging.
+ * Said before the deletion and again on its confirmation, with each store's
+ * own manage link; nothing at all for an account no store bills.
+ */
+function StoreNotice({
+  stores,
+}: {
+  readonly stores: readonly BillingStore[] | null;
+}): React.JSX.Element | null {
+  const t = useTranslations('settings.danger.store');
+  if (stores !== null && stores.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid="danger-store-notice">
+      <p className="type-body-sm font-semibold text-foreground">
+        {stores === null ? t('unknown') : t('billing')}
+      </p>
+      <ul className="flex flex-col gap-1">
+        {(stores ?? (['apple', 'google'] as const)).map((store) => (
+          <li key={store}>
+            <a
+              href={storeManageUrl(store)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="type-body-sm underline underline-offset-2"
+            >
+              {t(`manage.${store}`)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

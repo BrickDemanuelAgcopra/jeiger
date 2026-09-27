@@ -19,8 +19,12 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import {
   IdVerificationSessionSchema,
+  OrganizerVerificationSchema,
+  OrganizerVerificationSubmitSchema,
+  type OrganizerVerification,
   StartIdVerificationSchema,
   StartPhotoVerificationSchema,
   type IdVerificationSession,
@@ -32,6 +36,7 @@ import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
+import { ORGANIZER_VERIFICATION_PATH } from '@/lib/organizer-verification-view';
 
 async function tokenFor(form: FormData): Promise<string | ActionResult<never>> {
   try {
@@ -109,4 +114,58 @@ export async function startIdVerification(
   } catch (error) {
     return fromApi(error, 'ID verification could not be started.');
   }
+}
+
+/**
+ * TASK-094b · `VER-2` — `POST /me/verification/organizer` (P70).
+ *
+ * The documents were uploaded first, by the browser, as `verification` media
+ * owned by the organizer (PRD §12 q436); this action names their ids. The API
+ * refuses any id that is not the caller's own verification media
+ * (`invalid_documents`) and a second request while one is pending (409), so
+ * this action decides neither. `expiresAt` arrives as a calendar date from a
+ * date input and is sent as the end of that day in UTC — a document valid
+ * "until 30 June" is still valid on 30 June. Success navigates with the new
+ * request's status as a closed-list outcome, because the list it adds to is
+ * on this page.
+ */
+export async function submitOrganizerVerification(
+  _previous: ActionResult<OrganizerVerification> | undefined,
+  form: FormData,
+): Promise<ActionResult<OrganizerVerification>> {
+  const token = await tokenFor(form);
+  if (typeof token !== 'string') return token;
+
+  const reference = String(form.get('reference') ?? '').trim();
+  const expires = String(form.get('expiresOn') ?? '').trim();
+  if (expires.length > 0 && !/^\d{4}-\d{2}-\d{2}$/u.test(expires)) {
+    return failure('Enter the expiry as a date.', {
+      fieldErrors: [{ path: 'expiresOn', code: 'invalid', message: 'Enter the expiry as a date.' }],
+    });
+  }
+  const parsed = OrganizerVerificationSubmitSchema.safeParse({
+    documentMediaIds: form.getAll('documentMediaId').map(String),
+    ...(reference.length === 0 ? {} : { reference }),
+    ...(expires.length === 0 ? {} : { expiresAt: `${expires}T23:59:59.000Z` }),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'Add at least one document.');
+
+  let submitted: OrganizerVerification;
+  try {
+    const row = OrganizerVerificationSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: '/me/verification/organizer',
+        body: parsed.data,
+        accessToken: token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    submitted = row;
+  } catch (error) {
+    return fromApi(error, 'Your documents could not be submitted.');
+  }
+  // The request list on this page is what changed (P85e: both, on a dynamic page).
+  revalidatePath(ORGANIZER_VERIFICATION_PATH);
+  redirect(`${ORGANIZER_VERIFICATION_PATH}?done=${submitted.status}`);
 }

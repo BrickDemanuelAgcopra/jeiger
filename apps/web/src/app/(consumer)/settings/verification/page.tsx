@@ -16,6 +16,7 @@ import { VerificationPanel } from '@/components/settings/verification-panel';
 import { csrfToken } from '@/lib/server/csrf';
 import { isRefused, myVerification } from '@/lib/server/dating';
 import { myProfile } from '@/lib/server/profile';
+import { ORGANIZER_VERIFICATION_PATH } from '@/lib/organizer-verification-view';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,6 +45,19 @@ export default async function VerificationPage(): Promise<React.JSX.Element> {
       ) : (
         <VerificationPanel view={view} userId={me.userId} csrf={csrf} />
       )}
+      {/* TASK-094b · `VER-2`: organizer verification is its own page below this one (q436). */}
+      <section aria-labelledby="organizer-heading" className="flex flex-col gap-2">
+        <h2 id="organizer-heading" className="type-h3">
+          {t('organizer.heading')}
+        </h2>
+        <p className="type-body-sm text-foreground-muted">{t('organizer.explain')}</p>
+        <Link
+          href={ORGANIZER_VERIFICATION_PATH}
+          className="self-start text-sm font-medium underline underline-offset-2"
+        >
+          {t('organizer.open')}
+        </Link>
+      </section>
       <Link href="/settings" className="text-sm underline underline-offset-2">
         {t('back')}
       </Link>

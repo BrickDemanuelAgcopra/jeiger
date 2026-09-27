@@ -224,6 +224,10 @@
       "plans": {
         "title": "Planes",
         "detail": "Tu plan, lo que cuesta y cómo cambiarlo."
+      },
+      "wallet": {
+        "title": "Monedero",
+        "detail": "Tus SuperSwipes, Spotlights y Notas, y paquetes para comprar."
       }
     },
     "account": {
@@ -307,7 +311,15 @@
       "eraseNow": "Borrar todo ahora",
       "eraseNowHint": "Esto renuncia a los 28 días. Después no se puede recuperar nada.",
       "erasing": "Pidiendo…",
-      "erasureRequested": "Hemos recibido tu solicitud de borrado."
+      "erasureRequested": "Hemos recibido tu solicitud de borrado.",
+      "store": {
+        "billing": "Tienes una suscripción a través de una tienda de aplicaciones. Eliminar tu cuenta no la cancela: cancélala también en la tienda o te seguirá cobrando.",
+        "unknown": "Si tienes una suscripción a través de una tienda de aplicaciones, eliminar tu cuenta no la cancela: cancélala también en la tienda.",
+        "manage": {
+          "apple": "Gestionar suscripciones del App Store",
+          "google": "Gestionar suscripciones de Google Play"
+        }
+      }
     },
     "notifications": {
       "title": "Notificaciones",
@@ -384,6 +396,58 @@
           "DRIVERS_LICENSE": "Permiso de conducir",
           "RESIDENCE_PERMIT": "Permiso de residencia"
         }
+      },
+      "organizer": {
+        "heading": "Verificación de organizador",
+        "explain": "¿Organizas eventos? Demuestra a los miembros que eres quien dices ser.",
+        "open": "Verificarme como organizador"
+      }
+    },
+    "organizerVerification": {
+      "title": "Verificación de organizador",
+      "intro": "Envíanos un documento que muestre quién eres como organizador: un certificado de registro, un número de entidad benéfica o un documento de identidad. Una persona de nuestro equipo lo revisa.",
+      "unreadable": "No se puede mostrar tu verificación de organizador ahora mismo.",
+      "back": "Volver a verificación",
+      "submitted": "Gracias: tus documentos están pendientes de revisión.",
+      "standing": {
+        "heading": "Tu situación",
+        "none": "Todavía no has pedido la verificación.",
+        "pending": "Tu solicitud está pendiente de revisión.",
+        "approved": "Eres un organizador verificado.",
+        "rejected": "Tu última solicitud no se aprobó.",
+        "expired": "Tu verificación ha caducado.",
+        "until": "Válida hasta el {date}."
+      },
+      "form": {
+        "heading": "Pedir la verificación",
+        "again": "Enviar una nueva solicitud",
+        "explain": "Solo fotos o escaneos. Tus documentos son privados: solo tú y quien los revisa podéis verlos.",
+        "pending": "Podrás enviar una nueva solicitud cuando se decida esta."
+      },
+      "documents": "Documentos",
+      "documentsHint": "Hasta {max} fotos o escaneos.",
+      "reference": "Número de registro o de entidad benéfica (opcional)",
+      "referenceHint": "Si tus documentos lo incluyen.",
+      "expiresOn": "Fecha de caducidad del documento (opcional)",
+      "expiresOnHint": "Tu insignia termina cuando termina el documento.",
+      "pick": "Elige al menos una foto o un escaneo.",
+      "tooMany": "Elige como máximo {max} archivos.",
+      "uploadFailed": "No se ha podido subir {name}.",
+      "uploading": "Subiendo…",
+      "sending": "Enviando…",
+      "submit": "Enviar a revisión",
+      "status": {
+        "pending": "Pendiente de revisión",
+        "approved": "Aprobada",
+        "rejected": "No aprobada",
+        "expired": "Caducada"
+      },
+      "history": {
+        "heading": "Tus solicitudes",
+        "filed": "Enviada el {date}",
+        "documents": "{count, plural, one {# documento} other {# documentos}}",
+        "decided": "Decidida el {date}",
+        "note": "Nota de quien revisó:"
       }
     }
   },
@@ -3581,5 +3645,76 @@
         "other": "Otro motivo"
       }
     }
+  },
+  "wallet": {
+    "title": "Monedero",
+    "intro": "Tus SuperSwipes, Spotlights y Notas. Primero se usa la asignación semanal de tu plan y después los paquetes que compraste, empezando por los que caducan antes.",
+    "unreadable": "No se puede mostrar tu monedero ahora mismo.",
+    "back": "Volver a ajustes",
+    "noStripe": "Los pagos con tarjeta todavía no están disponibles aquí.",
+    "outcome": {
+      "purchased": "Listo: tus créditos están en tu monedero.",
+      "pending": "Gracias: tus créditos llegarán en cuanto se confirme el pago."
+    },
+    "kinds": {
+      "superswipe": "SuperSwipes",
+      "spotlight": "Spotlights",
+      "note": "Notas"
+    },
+    "balances": {
+      "heading": "Tus créditos",
+      "available": "{count, plural, one {# disponible} other {# disponibles}}",
+      "unlimited": "Ilimitados"
+    },
+    "allowance": {
+      "none": "Tu plan no incluye ninguno cada semana.",
+      "unlimited": "Tu plan incluye uso ilimitado.",
+      "weekly": "Tu plan incluye {count} a la semana.",
+      "weeklyResets": "Tu plan incluye {count} a la semana; la próxima asignación llega el {at}."
+    },
+    "lots": {
+      "label": "De dónde vienen tus {kind}",
+      "noExpiry": "no caducan",
+      "expires": "caducan el {at}",
+      "source": {
+        "grant": "{count} de tu plan,",
+        "purchase": "{count} comprados,",
+        "adjustment": "{count} añadidos por nuestro equipo,"
+      }
+    },
+    "history": {
+      "heading": "Historial",
+      "empty": "Nada todavía.",
+      "caption": "Los cambios más recientes de tu monedero, primero los más nuevos",
+      "when": "Cuándo",
+      "what": "Qué",
+      "change": "Cambio",
+      "after": "Saldo",
+      "reason": {
+        "grant": "Asignación semanal: {kind}",
+        "purchase": "Compra: {kind}",
+        "adjustment": "Añadido por nuestro equipo: {kind}",
+        "spend": "Uso: {kind}",
+        "release": "Devolución: {kind}",
+        "expire": "Caducado: {kind}",
+        "revoke": "Compra reembolsada: {kind}"
+      }
+    },
+    "packs": {
+      "heading": "Comprar un paquete",
+      "unreadable": "No se pueden mostrar los paquetes ahora mismo.",
+      "empty": "No hay paquetes a la venta donde estás.",
+      "quantity": "{count} {kind}",
+      "noExpiry": "No caducan.",
+      "expiry": "{days, plural, one {Caducan # día después de comprarlos.} other {Caducan # días después de comprarlos.}}"
+    },
+    "card": {
+      "label": "Pagar con",
+      "saved": "{brand} terminada en {last4}",
+      "new": "Una tarjeta nueva",
+      "failed": "No se ha podido completar el pago."
+    },
+    "buy": "Comprar {quantity} por {price}",
+    "pay": "Pagar {price}"
   }
 }

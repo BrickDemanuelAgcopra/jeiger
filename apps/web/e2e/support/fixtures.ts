@@ -2464,3 +2464,150 @@ export async function cleanUpPlans(slugPrefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/**
+ * TASK-094b · one active consumables pack priced everywhere (`country` NULL),
+ * so the wallet screen has something on sale. The seed ships no packs: pricing
+ * one is an administrator's decision (`/admin/consumables`).
+ */
+export async function plantConsumableSku(options: {
+  readonly code: string;
+  readonly kind: 'superswipe' | 'spotlight' | 'note';
+  readonly quantity: number;
+  readonly amountMinor: number;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO consumable_skus (code, kind, quantity, expiry_days, active)
+       VALUES ($1, $2, $3, 90, true)
+       ON CONFLICT (code) DO UPDATE SET active = true
+       RETURNING id`,
+      [options.code, options.kind, options.quantity],
+    );
+    const skuId = rows[0]?.id ?? '';
+    await client.query(`DELETE FROM consumable_sku_prices WHERE sku_id = $1`, [skuId]);
+    await client.query(
+      `INSERT INTO consumable_sku_prices (sku_id, country, currency, amount)
+       VALUES ($1, NULL, 'GBP', $2)`,
+      [skuId, options.amountMinor],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take the planted packs away; a pack with a recorded purchase is only switched off. */
+export async function cleanUpConsumableSkus(codePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE consumable_skus SET active = false WHERE code LIKE $1`, [
+      `${codePrefix}%`,
+    ]);
+    await client.query(
+      `DELETE FROM consumable_sku_prices
+        WHERE sku_id IN (SELECT id FROM consumable_skus WHERE code LIKE $1)`,
+      [`${codePrefix}%`],
+    );
+    await client
+      .query(`DELETE FROM consumable_skus WHERE code LIKE $1`, [`${codePrefix}%`])
+      .catch(() => undefined);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * TASK-094b · an App Store subscription on the free consumer plan, live, as a
+ * verified store notification would have written it — what the deletion
+ * screen's q498 notice is about. `billing_subscriptions` has no foreign key to
+ * `users`, so {@link cleanUpStoreSubscriptions} takes it away explicitly.
+ */
+export async function plantStoreSubscription(
+  userId: string,
+  store: 'apple' | 'google',
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO billing_subscriptions
+         (user_id, plan_id, status, currency, store, store_original_id, store_product_id,
+          store_environment, current_period_start, current_period_end)
+       SELECT $1::uuid, id, 'active', 'GBP', $2, 'p94b-' || $1::text, 'app.jeiger.plus', 'sandbox',
+              now() - interval '1 day', now() + interval '29 days'
+         FROM plans WHERE audience = 'consumer' AND is_default LIMIT 1`,
+      [userId, store],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpStoreSubscriptions(userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM billing_subscriptions WHERE user_id = ANY($1::uuid[])`, [
+      userIds,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** TASK-094b · the organizer verification requests an account filed, as stored. */
+export async function organizerVerificationsOf(userId: string): Promise<
+  {
+    readonly status: string;
+    readonly subjectType: string;
+    readonly reference: string | null;
+    readonly documents: number;
+    readonly ownDocuments: number;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      subject_type: string;
+      reference: string | null;
+      documents: number;
+      own_documents: number;
+    }>(
+      `SELECT v.status, v.subject_type, v.reference,
+              cardinality(v.document_media_ids) AS documents,
+              (SELECT count(*)::int FROM media m
+                WHERE m.id = ANY(v.document_media_ids)
+                  AND m.owner_type = 'verification' AND m.owner_id = $1) AS own_documents
+         FROM verifications v
+        WHERE v.subject_id = $1 AND v.kind = 'organizer'
+        ORDER BY v.created_at DESC`,
+      [userId],
+    );
+    return rows.map((row) => ({
+      status: row.status,
+      subjectType: row.subject_type,
+      reference: row.reference,
+      documents: row.documents,
+      ownDocuments: row.own_documents,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** The organizer requests and verification media the TASK-094b spec left behind. */
+export async function cleanUpOrganizerVerifications(userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM verifications WHERE kind = 'organizer' AND subject_id = ANY($1::uuid[])`,
+      [userIds],
+    );
+    await client.query(
+      `DELETE FROM media WHERE owner_type = 'verification' AND owner_id = ANY($1::uuid[])`,
+      [userIds],
+    );
+  } finally {
+    await client.end();
+  }
+}

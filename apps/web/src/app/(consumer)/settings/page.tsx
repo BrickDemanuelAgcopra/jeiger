@@ -35,6 +35,8 @@ const SECTIONS = [
   { href: '/settings/recommendations', key: 'recommendations' },
   // TASK-094a · `PLAN-1`: the plan screen the upgrade notices also link to.
   { href: '/plans', key: 'plans' },
+  // TASK-094b · `PAY-2`: SuperSwipes, Spotlights and Notes — balances, history and packs.
+  { href: '/settings/wallet', key: 'wallet' },
   // TASK-092i · feature map §39 "support-tier routing": ask for help, see what you asked.
   { href: '/settings/support', key: 'support' },
   { href: '/settings/danger', key: 'danger' },
