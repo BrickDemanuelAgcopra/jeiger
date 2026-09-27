@@ -30,12 +30,19 @@
 import {
   AdCampaignListSchema,
   AdCampaignSchema,
+  AdClickResponseSchema,
+  AdImpressionIdSchema,
   AdPackageListSchema,
+  AdServeResponseSchema,
+  EMPTY_AD_SLOT,
   type AdCampaign,
   type AdPackage,
+  type AdPlacement,
+  type AdServeResponse,
 } from '@jeiger/contracts';
 
-import { ApiError, api } from './client';
+import { clientPlatform } from '../platform';
+import { ApiError, api, query } from './client';
 import type { Read, Refused } from './refusal';
 
 export { isRefused, type Read, type Refused } from './refusal';
@@ -95,4 +102,76 @@ export async function cancelBoost(campaignId: string): Promise<AdCampaign> {
     { method: 'POST', path: `/me/ads/promotions/${encodeURIComponent(campaignId)}/cancel` },
     AdCampaignSchema,
   );
+}
+
+/** What a screen tells the ad server about itself (P79's targeting facts). */
+export interface AdSlotFacts {
+  readonly placement: AdPlacement;
+  /** The screen's own subject, never advertised on itself. */
+  readonly pageSubjectId?: string | undefined;
+  readonly categoryId?: string | undefined;
+  readonly locationId?: string | undefined;
+  readonly count?: number | undefined;
+}
+
+/**
+ * `GET /ads/serve` for one placement (TASK-094h · `ADS-1`, `ADS-2`; the web's
+ * `adSlot`, P94a).
+ *
+ * **Every failure is an empty slot**, never an error: an advertisement is the
+ * one section of a screen nobody came for, so an ads outage, a flag switched
+ * off or a shape this app does not recognise costs the screen nothing.
+ *
+ * With the session when there is one (`adFree` and the "remove ads" prompt are
+ * answers about the viewer's plan), and the platform named twice — the
+ * route's own `platform` parameter and the header — because a campaign may be
+ * targeted at `ios` or `android` and a request that names none matches none
+ * (q505).
+ */
+export async function adSlot(facts: AdSlotFacts): Promise<AdServeResponse> {
+  const platform = clientPlatform();
+  try {
+    return await api(
+      {
+        path: `/ads/serve${query({
+          placement: facts.placement,
+          platform,
+          pageSubjectId: facts.pageSubjectId,
+          categoryId: facts.categoryId,
+          locationId: facts.locationId,
+          count: facts.count,
+        })}`,
+        platform,
+      },
+      AdServeResponseSchema,
+    );
+  } catch {
+    return EMPTY_AD_SLOT;
+  }
+}
+
+/**
+ * Report a sponsored unit's click (`POST /ads/clicks`, `ADS-1`).
+ *
+ * Fire and forget: the caller has already navigated, and a click that could
+ * not be reported is a click nobody is charged for — the failure the
+ * advertiser can afford. The answer (the destination) is the screen the
+ * person is already on, so it is read by nobody. An editorial sponsored slot
+ * carries no impression (it is not billed), and a malformed one would be a 400
+ * nobody reads, so neither is sent.
+ *
+ * With the session when there is one — the API keys its per-viewer click rules
+ * on the account (q509) — and the platform header.
+ */
+export function reportAdClick(impressionId: string | undefined): void {
+  if (impressionId === undefined || !AdImpressionIdSchema.safeParse(impressionId).success) return;
+  void api(
+    {
+      method: 'POST',
+      path: '/ads/clicks',
+      body: { impressionId },
+      platform: clientPlatform(),
+    },
+    AdClickResponseSchema,
+  ).catch(() => undefined);
 }

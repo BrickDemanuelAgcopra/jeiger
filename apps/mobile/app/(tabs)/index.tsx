@@ -38,12 +38,13 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
   TRAFFIC_SOURCE_PARAM,
   type FeedProduct,
+  type FeedSection,
   type GateOutcome,
   type MasonryCard,
   type MasonryColumnLadder,
@@ -52,7 +53,11 @@ import {
 import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
 
 import { CardActionsSheet } from '@/components/CardActionsSheet';
+import { AnnouncementBanners } from '@/components/cms/AnnouncementBanners';
+import { FeedBands } from '@/components/cms/FeedBands';
+import { LegalConsent } from '@/components/cms/LegalConsent';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { reportAdClick } from '@/lib/api/ads';
 import { describeError } from '@/lib/api/describe';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
 import {
@@ -68,6 +73,8 @@ import { columnWidthFor, columnsFor } from '@/lib/masonry';
 
 interface FeedState {
   readonly cards: readonly MasonryCard[];
+  /** TASK-094h: the CMS bands the page carries (`MasonryPage.sections`). */
+  readonly sections: readonly FeedSection[];
   readonly ladder: MasonryColumnLadder | null;
   readonly actions: Partial<Record<ProductCardAction, GateOutcome>>;
   readonly cursor: string | null;
@@ -76,6 +83,7 @@ interface FeedState {
 
 const INITIAL: FeedState = {
   cards: [],
+  sections: [],
   ladder: null,
   actions: {},
   cursor: null,
@@ -108,6 +116,8 @@ export default function HomeScreen() {
 
     setFeed((previous) => ({
       cards: cursor === undefined ? page.items : [...previous.cards, ...page.items],
+      // Every page repeats them; the latest answer is the one to draw.
+      sections: page.sections,
       ladder: page.columns,
       actions: cardAvailability(page.actions),
       cursor: page.hasMore ? page.nextCursor : null,
@@ -134,7 +144,7 @@ export default function HomeScreen() {
     void load();
   }, [load]);
 
-  const { cards, ladder, actions, cursor, phase } = feed;
+  const { cards, sections, ladder, actions, cursor, phase } = feed;
   const columns = ladder === null ? 2 : columnsFor(ladder, width);
   const columnWidth = columnWidthFor(ladder, width, columns);
 
@@ -151,10 +161,16 @@ export default function HomeScreen() {
           // Both open the product screen: that is where the review composer
           // lives, and a star picker inside a menu row would be a second,
           // worse composer for the same review.
-          // `?via=feed` is §34's traffic source (P89).
+          // `?via=feed` is §34's traffic source (P89); a sponsored card's is
+          // `ad`, and its open is the advertiser's click (TASK-094h, the web's
+          // q840) — reported, never waited on.
+          if (action === 'open' && card?.sponsored === true) reportAdClick(card.ad?.impressionId);
           router.push({
             pathname: '/products/[productId]',
-            params: { productId: product.id, [TRAFFIC_SOURCE_PARAM]: 'feed' },
+            params: {
+              productId: product.id,
+              [TRAFFIC_SOURCE_PARAM]: card?.sponsored === true ? 'ad' : 'feed',
+            },
           });
           return;
 
@@ -227,6 +243,19 @@ export default function HomeScreen() {
     />
   );
 
+  /*
+   * TASK-094h · `CMS-1`: the announcements live for this viewer and the
+   * consent prompt, above whatever the feed does — both read on focus and draw
+   * nothing when there is nothing to say (or it cannot be read).
+   */
+  const noticesInset = (inset: number) => (
+    <View style={{ paddingHorizontal: inset, gap: theme.space[3], paddingBottom: theme.space[3] }}>
+      <LegalConsent />
+      <AnnouncementBanners />
+    </View>
+  );
+  const notices = noticesInset(theme.space[4]);
+
   if (phase === 'loading') {
     return (
       <Screen testID="home-screen">
@@ -248,6 +277,7 @@ export default function HomeScreen() {
     return (
       <Screen testID="home-screen">
         {header}
+        {notices}
         <ErrorState
           message="The product feed is not switched on for your area yet. Search still works."
           onRetry={() => {
@@ -283,6 +313,10 @@ export default function HomeScreen() {
         // Empty is not an error: an area with no products yet should say so and
         // offer the way forward, not a retry for something that did not fail.
         <ScrollView>
+          {notices}
+          <View style={{ paddingHorizontal: theme.space[4] }}>
+            <FeedBands sections={sections} />
+          </View>
           <EmptyState
             icon="package"
             title="Nothing here yet"
@@ -297,6 +331,14 @@ export default function HomeScreen() {
           {...(ladder === null ? {} : { gap: ladder.gapPx })}
           onAction={(action, product) => void act(action, product)}
           onMore={setSheetFor}
+          // Position-0 bands above the grid, as on the web (q735).
+          header={
+            // The list already pads its content, so the header adds none.
+            <View>
+              {noticesInset(0)}
+              <FeedBands sections={sections} />
+            </View>
+          }
           onEndReached={() => {
             if (cursor !== null) void load(cursor);
           }}

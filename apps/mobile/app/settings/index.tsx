@@ -27,7 +27,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { DatingModeResponse } from '@jeiger/contracts';
+import { LEGAL_DOCUMENT_KINDS, legalPath, type DatingModeResponse } from '@jeiger/contracts';
 import { Card, Icon, Switch, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -39,6 +39,7 @@ import {
   setBiometricLock,
   type BiometricCapability,
 } from '@/lib/biometrics';
+import { CMS_COPY, LEGAL_KIND_LABELS } from '@/lib/cms-copy';
 import { buildProfile } from '@/lib/env';
 
 const LINKS: readonly { href: string; label: string; icon: IconName; testID: string }[] = [
@@ -247,31 +248,72 @@ export default function SettingsScreen() {
 
         <View>
           {LINKS.map((link) => (
-            <Pressable
-              key={link.href}
-              accessibilityRole="link"
-              accessibilityLabel={link.label}
-              onPress={() => router.push(link.href as never)}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: theme.space[3],
-                minHeight: theme.control.md,
-                paddingHorizontal: theme.space[3],
-                borderRadius: theme.radius.input,
-                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-              })}
-              testID={link.testID}
-            >
-              <Icon name={link.icon} size={18} color={theme.colors.foregroundMuted} />
-              <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
-                {link.label}
-              </Text>
-              <Icon name="chevron-right" size={18} color={theme.colors.foregroundSubtle} />
-            </Pressable>
+            <SettingsRow key={link.href} {...link} />
+          ))}
+        </View>
+
+        {/*
+          TASK-094h · `CMS-1`: the legal documents, each the current version
+          (`/legal/:kind`). Where to read what the consent prompt on Home asked
+          about, and what is in force whether or not it asked.
+        */}
+        <View>
+          <Text
+            accessibilityRole="header"
+            style={{
+              ...theme.type.label,
+              color: theme.colors.foregroundMuted,
+              paddingHorizontal: theme.space[3],
+            }}
+          >
+            {CMS_COPY.legalHeading}
+          </Text>
+          {LEGAL_DOCUMENT_KINDS.map((kind) => (
+            <SettingsRow
+              key={kind}
+              href={legalPath(kind)}
+              label={LEGAL_KIND_LABELS[kind]}
+              icon="file-text"
+              testID={`settings-legal-${kind}`}
+            />
           ))}
         </View>
       </ScrollView>
     </Screen>
+  );
+}
+
+function SettingsRow({
+  href,
+  label,
+  icon,
+  testID,
+}: {
+  readonly href: string;
+  readonly label: string;
+  readonly icon: IconName;
+  readonly testID: string;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      onPress={() => router.push(href as never)}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.space[3],
+        minHeight: theme.control.md,
+        paddingHorizontal: theme.space[3],
+        borderRadius: theme.radius.input,
+        backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
+      })}
+      testID={testID}
+    >
+      <Icon name={icon} size={18} color={theme.colors.foregroundMuted} />
+      <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>{label}</Text>
+      <Icon name="chevron-right" size={18} color={theme.colors.foregroundSubtle} />
+    </Pressable>
   );
 }

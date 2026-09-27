@@ -52,6 +52,7 @@ import {
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
+import { clientPlatform } from '../platform';
 import { api, query } from './client';
 import { listOf } from './shapes';
 
@@ -89,7 +90,11 @@ export type SearchInput = Pick<
 
 /** `GET /search` — `SRCH-1`. */
 export async function search(input: SearchInput): Promise<SearchResponse> {
-  return api({ path: `/search${searchQueryString(input)}` }, SearchResponseSchema.loose());
+  // `platform`: search's sponsored results are targeted by it (q505, TASK-094h).
+  return api(
+    { path: `/search${searchQueryString(input)}`, platform: clientPlatform() },
+    SearchResponseSchema.loose(),
+  );
 }
 
 /**

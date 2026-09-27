@@ -127,8 +127,10 @@ export interface HttpRequest {
   readonly idempotencyKey?: string | undefined;
   /**
    * Sent as `x-jeiger-platform` — the platform an analytics event is recorded
-   * against (P89 · `ANA-1`). A named field rather than a header bag, so a
-   * caller cannot smuggle an arbitrary header onto an API call.
+   * against (P89 · `ANA-1`), and the one a sponsored card or a CMS item may be
+   * targeted at (TASK-094h; PRD §12 q505). A named field rather than a header
+   * bag, so a caller cannot smuggle an arbitrary header onto an API call.
+   * `lib/platform.ts`' `clientPlatform()` is the only value anybody passes.
    */
   readonly platform?: 'ios' | 'android' | undefined;
   readonly timeoutMs?: number;

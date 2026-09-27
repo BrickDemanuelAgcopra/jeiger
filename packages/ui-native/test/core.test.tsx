@@ -62,6 +62,10 @@ describe('Icon', () => {
     }
   });
 
+  it('registers the glyph the legal documents draw (TASK-094h)', () => {
+    expect(ICON_NAMES).toContain('file-text');
+  });
+
   it('registers the glyphs the game fallback needs', () => {
     for (const name of ['grab', 'hand', 'scissors'] as const) {
       expect(ICON_NAMES).toContain(name);

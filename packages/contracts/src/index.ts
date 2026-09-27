@@ -188,6 +188,8 @@ export * from './analytics-presentation.js';
    announcements and SEO — one document model, the visibility rule and the cache
    tags the API and `apps/web` share. The signature is `@jeiger/contracts/cms-crypto`. */
 export * from './cms.js';
+/* TASK-094h: the CMS and ad-slot drawing rules the web and the phone both apply. */
+export * from './cms-presentation.js';
 export * from './marketing-campaigns.js';
 
 /* P91 · `INT-1`, `MON-3`: the public API — scopes, the four resources' record

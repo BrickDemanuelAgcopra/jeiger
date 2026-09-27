@@ -2638,3 +2638,248 @@ export async function closeQaBusiness(business: QaBusiness): Promise<void> {
   }
   await redisDel(QA_FLAGS.map((key) => `flags:v1:${key}`));
 }
+
+/* ------------------------------------------- TASK-094h · CMS, consent and ads */
+
+/** A global config row, with its cache dropped (the web's `setConfig`). */
+export async function setConfigValue(key: string, value: unknown): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO config (key, scope, value_json, updated_by)
+       VALUES ($1, 'global', $2::jsonb, NULL)
+       ON CONFLICT (key, scope) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [key, JSON.stringify(value)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`config:v1:global:${key}`]);
+}
+
+/** That row back to its catalogued default. */
+export async function clearConfigValue(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM config WHERE key = $1 AND scope = 'global'`, [key]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([`config:v1:global:${key}`]);
+}
+
+/** Whether a flag is on now, so a spec can put it back as it found it. */
+export async function flagIsEnabled(key: string): Promise<boolean> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ state: string }>(
+      `SELECT state FROM feature_flags WHERE key = $1`,
+      [key],
+    );
+    return rows[0]?.state === 'enabled';
+  } finally {
+    await client.end();
+  }
+}
+
+export interface SponsoredProduct {
+  readonly advertiserId: string;
+  readonly productId: string;
+  readonly campaignId: string;
+}
+
+/**
+ * A **live** Featured-masonry promotion of another listing's product (the
+ * web's `plantAdPackage` + `plantLivePromotion`, P94a): an advertiser with a
+ * product, a package, and an `active`, `approved` campaign inside its window
+ * on `placements`. Planted rather than bought — buying ends in a Stripe
+ * webhook and a review decision, which is not what this spec is about.
+ * Removed by `cleanUpSponsored(prefix)`.
+ */
+export async function plantSponsoredProduct(options: {
+  readonly prefix: string;
+  readonly headline: string;
+  readonly placements: readonly string[];
+}): Promise<SponsoredProduct> {
+  const advertiser = await seedBusiness(`${options.prefix}-adv`);
+  const client = await connect();
+  try {
+    const product = await client.query<{ id: string }>(
+      `INSERT INTO products (business_id, slug, name, currency, price_minor, status, featured,
+                             images, description)
+       VALUES ($1, $2, $3, 'GBP', 450, 'active', false, '{}'::uuid[], 'Planted by TASK-094h.')
+       RETURNING id`,
+      [advertiser.id, `${options.prefix}-pastry`, `${options.prefix} pastry`],
+    );
+    const productId = product.rows[0]?.id ?? '';
+    const pack = await client.query<{ id: string }>(
+      `INSERT INTO ad_packages (code, kind, name, description, duration_days, active)
+       VALUES ($1, 'featured_masonry', $1, 'Planted by TASK-094h.', 7, true)
+       ON CONFLICT (code) DO UPDATE SET active = true
+       RETURNING id`,
+      [`${options.prefix}-featured`],
+    );
+    const packageId = pack.rows[0]?.id ?? '';
+    const campaign = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (business_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, currency, timezone, starts_at, ends_at, package_id, price_minor,
+          duration_days, headline, body, cta, review_status)
+       VALUES ($1, 'featured_masonry', 'active', $2, 'traffic', 'product', $3, $4::text[],
+               '{}'::jsonb, 'GBP', 'UTC', now() - interval '1 hour', now() + interval '1 day',
+               $5, 1999, 7, $2, 'Planted by the TASK-094h spec.', 'shop', 'approved')
+       RETURNING id`,
+      [advertiser.id, options.headline, productId, options.placements, packageId],
+    );
+    return { advertiserId: advertiser.id, productId, campaignId: campaign.rows[0]?.id ?? '' };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The promotion, its package, its products and every listing the prefix named. */
+export async function cleanUpSponsored(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const packages = `(SELECT id FROM ad_packages WHERE code LIKE $1)`;
+    await client.query(
+      `DELETE FROM ad_campaign_transitions
+        WHERE campaign_id IN (SELECT id FROM ad_campaigns WHERE package_id IN ${packages})`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM ad_campaigns WHERE package_id IN ${packages}`, [`${prefix}%`]);
+    await client.query(`DELETE FROM ad_packages WHERE code LIKE $1`, [`${prefix}%`]);
+    await client.query(
+      `DELETE FROM products WHERE business_id IN (SELECT id FROM businesses WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+  await cleanUpBusinesses(prefix);
+}
+
+/**
+ * The click markers `ClickService` sets (`ads:ic:<impressionId>`) — set on the
+ * first click of an impression before it is judged, so a click counted as
+ * invalid is here too. The phone draws no impression id, so a spec compares
+ * the set before and after a tap.
+ */
+export async function adClickMarkers(): Promise<Set<string>> {
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    const keys: string[] = [];
+    let cursor = '0';
+    do {
+      // oxlint-disable-next-line no-await-in-loop -- SCAN is a cursor, one page at a time.
+      const [next, page] = await redis.scan(cursor, 'MATCH', 'ads:ic:*', 'COUNT', 500);
+      cursor = next;
+      keys.push(...page);
+    } while (cursor !== '0');
+    return new Set(keys);
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/** An internal role at every scope, with the per-request RBAC cache dropped. */
+export async function grantInternalRole(userId: string, role: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, NULL FROM roles WHERE key = $2
+       ON CONFLICT DO NOTHING`,
+      [userId, role],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`rbac:v1:${userId}`]);
+}
+
+async function adminCall(
+  token: string,
+  method: 'GET' | 'POST' | 'PUT',
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`${apiBase()}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  return {
+    status: response.status,
+    body: text.length === 0 ? null : (JSON.parse(text) as unknown),
+  };
+}
+
+/**
+ * Write and publish `(type, key)` through `/admin/cms/*` the way the console
+ * does (the web's `publishCms`, P90b) — never `psql`, which would skip the
+ * revision and the audit row. Singletons (a menu, a legal kind) are reused
+ * across runs. Returns the document id.
+ */
+export async function publishCms(
+  token: string,
+  type: string,
+  key: string,
+  draft: unknown,
+): Promise<string> {
+  const list = await adminCall(token, 'GET', `/admin/cms/documents?type=${type}&limit=100`);
+  if (list.status !== 200) throw new Error(`listing CMS documents answered ${String(list.status)}`);
+  const items = (list.body as { items: { id: string; key: string }[] }).items;
+  let id = items.find((item) => item.key === key)?.id;
+  if (id === undefined) {
+    const created = await adminCall(token, 'POST', '/admin/cms/documents', { type, key, draft });
+    if (created.status !== 201) {
+      throw new Error(
+        `creating ${type}/${key}: ${String(created.status)} ${JSON.stringify(created.body)}`,
+      );
+    }
+    id = (created.body as { id: string }).id;
+  } else {
+    const saved = await adminCall(token, 'PUT', `/admin/cms/documents/${id}/draft`, { draft });
+    if (saved.status !== 200) {
+      throw new Error(
+        `saving ${type}/${key}: ${String(saved.status)} ${JSON.stringify(saved.body)}`,
+      );
+    }
+  }
+  const published = await adminCall(token, 'POST', `/admin/cms/documents/${id}/publish`);
+  if (published.status !== 200) {
+    throw new Error(
+      `publishing ${type}/${key}: ${String(published.status)} ${JSON.stringify(published.body)}`,
+    );
+  }
+  return id;
+}
+
+/** Take a document down, so other suites see no menu and no consent prompt. */
+export async function unpublishCms(token: string, id: string): Promise<void> {
+  await adminCall(token, 'POST', `/admin/cms/documents/${id}/unpublish`);
+}
+
+/** The acceptances an account has recorded for one legal kind, as stored. */
+export async function legalAcceptancesOf(
+  userId: string,
+  kind: string,
+): Promise<{ version: number; platform: string | null }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ version: number; platform: string | null }>(
+      `SELECT version, platform FROM legal_acceptances
+        WHERE user_id = $1 AND kind = $2 ORDER BY version`,
+      [userId, kind],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}

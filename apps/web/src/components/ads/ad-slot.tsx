@@ -19,7 +19,7 @@
 import type { Route } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { plansPath } from '@jeiger/contracts';
+import { adSlotOutcome, plansPath } from '@jeiger/contracts';
 
 import { AdUnitCard } from '@/components/ads/ad-unit-card';
 import { adSlot, type AdSlotFacts } from '@/lib/server/ads';
@@ -27,15 +27,17 @@ import { adSlot, type AdSlotFacts } from '@/lib/server/ads';
 export async function AdSlot(facts: AdSlotFacts): Promise<React.JSX.Element | null> {
   const [slot, t] = await Promise.all([adSlot(facts), getTranslations('ads.slot')]);
   const headingId = `ad-slot-${facts.placement}`;
+  // The shared rule (TASK-094h): ad-free first, then nothing, then units.
+  const outcome = adSlotOutcome(slot);
 
-  if (slot.adFree) {
+  if (outcome.kind === 'ad-free') {
     return (
       <p className="text-xs text-foreground-muted" data-testid="ad-free-note">
         {t('adFree')}
       </p>
     );
   }
-  if (slot.units.length === 0) return null;
+  if (outcome.kind === 'nothing') return null;
 
   return (
     <aside
@@ -48,7 +50,7 @@ export async function AdSlot(facts: AdSlotFacts): Promise<React.JSX.Element | nu
         {t('heading')}
       </h2>
       <ul className="flex flex-col gap-2">
-        {slot.units.map((unit) => (
+        {outcome.units.map((unit) => (
           <li key={unit.impressionId}>
             <AdUnitCard
               unit={unit}
@@ -58,10 +60,10 @@ export async function AdSlot(facts: AdSlotFacts): Promise<React.JSX.Element | nu
           </li>
         ))}
       </ul>
-      {slot.upgradePrompt === null ? null : (
+      {outcome.upgradePrompt === null ? null : (
         <p className="text-xs">
           <Link
-            href={plansPath({ promptId: slot.upgradePrompt.promptId }) as Route}
+            href={plansPath({ promptId: outcome.upgradePrompt.promptId }) as Route}
             className="text-foreground-muted underline underline-offset-2"
             data-testid="remove-ads"
           >

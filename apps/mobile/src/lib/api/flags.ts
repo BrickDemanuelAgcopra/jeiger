@@ -12,13 +12,14 @@ import type { FlagKey } from '@jeiger/contracts';
 import { Platform } from 'react-native';
 import { z } from 'zod';
 
+import { clientPlatform } from '../platform';
 import { api, query } from './client';
 
 const EvaluationSchema = z.object({ flags: z.record(z.string(), z.boolean()) }).strict();
 
 /** The platform a flag's `platforms` targeting names; a phone is `ios` or `android`. */
 export function flagPlatform(os: string = Platform.OS): 'ios' | 'android' {
-  return os === 'ios' ? 'ios' : 'android';
+  return clientPlatform(os);
 }
 
 export async function myFlagsOf<K extends FlagKey>(

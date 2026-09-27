@@ -54,6 +54,8 @@ import {
 import { Badge, Button, Card, Input, Sheet, Tabs, Tag, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { reportAdClick } from '@/lib/api/ads';
+import { AD_COPY } from '@/lib/cms-copy';
 import { describeError } from '@/lib/api/describe';
 import { search, searchFilters, type SearchInput } from '@/lib/api/discovery';
 import { VoiceSearchButton } from '@/components/search/VoiceSearchButton';
@@ -339,13 +341,23 @@ function Results({
       {results.map((result) => (
         <Card
           key={result.id}
-          onPress={() =>
+          onPress={() => {
+            // TASK-094h (the web's q840): a sponsored result's press is the
+            // advertiser's click — reported, never waited on — and its traffic
+            // source is `ad` (§34), the web's `sourceOf`.
+            if (result.sponsored) reportAdClick(result.ad?.impressionId);
             router.push({
               pathname: '/biz/[slug]',
-              params: { slug: result.slug, [TRAFFIC_SOURCE_PARAM]: 'search' },
-            })
+              params: {
+                slug: result.slug,
+                [TRAFFIC_SOURCE_PARAM]: result.sponsored ? 'ad' : 'search',
+              },
+            });
+          }}
+          // `SRCH-5`'s "clear labeling": the label leads the name, as on the web.
+          accessibilityLabel={
+            result.sponsored ? `${AD_COPY.sponsored}: ${result.name}` : result.name
           }
-          accessibilityLabel={result.name}
           testID={`search-result-${result.slug}`}
         >
           <View style={{ gap: theme.space[2] }}>
@@ -366,6 +378,11 @@ function Results({
                 also null when no timezone is known — which is not the same as
                 closed, so the badge is absent rather than saying "Closed".
               */}
+              {result.sponsored ? (
+                <Badge size="sm" testID={`search-result-sponsored-${result.slug}`}>
+                  {AD_COPY.sponsored}
+                </Badge>
+              ) : null}
               {result.business?.openState == null ? null : (
                 <Badge
                   tone={result.business.openState.state === 'open' ? 'success' : 'neutral'}

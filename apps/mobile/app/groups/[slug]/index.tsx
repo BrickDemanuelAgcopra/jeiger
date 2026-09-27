@@ -44,6 +44,7 @@ import {
 } from '@jeiger/contracts';
 import { Badge, Button, Card, Input, Tabs, useTheme } from '@jeiger/ui-native';
 
+import { AdSlot } from '@/components/ads/AdSlot';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import * as groups from '@/lib/api/groups';
@@ -161,6 +162,14 @@ export default function GroupScreen() {
           <MembersTab group={group} signedIn={session.status === 'signed-in'} />
         ) : null}
         {tab === 'discussions' ? <DiscussionsTab group={group} state={state} /> : null}
+
+        {/* TASK-094h · `ADS-1`'s group-page placement (P94a's web slot); never this group. */}
+        <AdSlot
+          placement="group_page"
+          pageSubjectId={group.id}
+          categoryId={group.categoryId ?? undefined}
+          locationId={group.locationId ?? undefined}
+        />
       </View>
     </Screen>
   );

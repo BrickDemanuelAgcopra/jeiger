@@ -45,6 +45,7 @@ import {
 } from '@jeiger/contracts';
 import { Badge, Button, Card, CostShareTable, useTheme } from '@jeiger/ui-native';
 
+import { AdSlot } from '@/components/ads/AdSlot';
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
 import { WaitlistPanel } from '@/components/events/WaitlistPanel';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -438,6 +439,19 @@ export default function EventScreen() {
               </Button>
             )}
           </View>
+        ) : null}
+
+        {/*
+          TASK-094h · `ADS-1`'s event-page placement, as on the web (P94a): a
+          published event only, and never this event itself.
+        */}
+        {event.status === 'published' ? (
+          <AdSlot
+            placement="event_page"
+            pageSubjectId={event.id}
+            categoryId={event.categoryId ?? undefined}
+            locationId={event.locationId ?? undefined}
+          />
         ) : null}
       </View>
     </Screen>

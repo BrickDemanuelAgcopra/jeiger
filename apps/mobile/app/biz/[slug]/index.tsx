@@ -36,6 +36,7 @@ import {
 } from '@jeiger/contracts';
 import { Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
+import { AdSlot } from '@/components/ads/AdSlot';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import {
@@ -365,6 +366,19 @@ export default function BusinessScreen() {
             ))}
           </View>
         )}
+
+        {/*
+          TASK-094h · `ADS-1`'s product-feed placement. The web draws it on the
+          listing's products tab (q837); the phone's products are this section,
+          so it sits under it. The listing itself is the page subject, so it is
+          never advertised here.
+        */}
+        <AdSlot
+          placement="product_feed"
+          pageSubjectId={listing.id}
+          categoryId={listing.categoryIds[0]}
+          locationId={listing.locationId ?? undefined}
+        />
 
         <Link href={`/biz/${listing.slug}/reviews`} asChild>
           <Button variant="secondary" fullWidth testID="biz-reviews">

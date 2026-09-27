@@ -273,6 +273,23 @@ hidden listing (404) are the same sentence. `e2e/qa.test.ts` proves the upload r
 the phone words when no speech provider is configured — a refused format would be 415 and a request refused
 before it left the phone would read as "could not be sent" (q849).
 
+## CMS, legal consent and ad slots (P94h)
+
+`CMS-1`, `ADS-1`, `ADS-2`. What to draw is the contracts' (`cms-presentation.ts`: `cmsBandLayout`,
+`isSafeCmsPath`, `legalDocumentsToAccept`, `adSlotOutcome`); the words are `src/lib/cms-copy.ts`.
+
+| Piece        | Where                                                                 | Rule                                                                                         |
+| ------------ | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| The platform | `src/lib/platform.ts`                                                 | `ios`/`android` on the masonry, search, `/ads/serve`, a click, the menu and announcements    |
+| Ad slots     | `src/components/ads/AdSlot.tsx`                                       | Event, group and listing screens; any failure is an empty slot; Remove ads → `/plans` (q852) |
+| Clicks       | `src/lib/api/ads.ts` `reportAdClick`                                  | Fire and forget from the slot, search and the masonry; never a missing or malformed id       |
+| Home         | `src/components/cms/{FeedBands,AnnouncementBanners,LegalConsent}.tsx` | Position-0 bands; dismissals in the keychain preference store; consent blocks nothing        |
+| Pages, legal | `app/p/[slug].tsx`, `app/legal/[kind]/…`                              | Public; a 404 is "not published", anything else a retry; links through `openCmsLink`         |
+| Menu         | `src/components/cms/CmsMenu.tsx` (Profile tab)                        | The `mobile` menu the API decided for this viewer; nothing while unpublished                 |
+
+The phone asks the CMS for no language (q853). `e2e/cms-and-ads.test.ts` checks the acceptance row
+(`platform = 'android'`), a platform-targeted menu item, the click marker in Redis and the ad-free note.
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed

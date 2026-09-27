@@ -12,7 +12,7 @@
  * the click is reported as a beacon and never waits: see `reportAdClick`.
  */
 
-import type { AdUnit } from '@jeiger/contracts';
+import { adUnitImage, type AdUnit } from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
 
@@ -25,10 +25,8 @@ export function AdUnitCard({
   readonly sponsoredLabel: string;
   readonly ctaLabel: string;
 }): React.JSX.Element {
-  // The ladder is ascending by width; a slot tile is small, so the first
-  // variant at least 320 px wide (or the widest there is) is plenty.
-  const variants = unit.image?.variants ?? [];
-  const image = variants.find((variant) => variant.width >= 320) ?? variants.at(-1);
+  // A slot tile is small: the first rung at least 320 px wide, or the widest.
+  const image = adUnitImage(unit);
 
   return (
     <article

@@ -15,6 +15,7 @@ import {
   Ellipsis,
   ExternalLink,
   Eye,
+  FileText,
   Flag,
   Gamepad2,
   Gift,
@@ -89,6 +90,8 @@ const ICONS = {
   divide: Divide,
   'external-link': ExternalLink,
   eye: Eye,
+  // TASK-094h: the legal documents in Settings.
+  'file-text': FileText,
   flag: Flag,
   'gamepad-2': Gamepad2,
   gift: Gift,

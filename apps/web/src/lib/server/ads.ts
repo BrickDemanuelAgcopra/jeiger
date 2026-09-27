@@ -36,6 +36,7 @@ import {
   AdCampaignListSchema,
   AdPackageListSchema,
   AdServeResponseSchema,
+  EMPTY_AD_SLOT,
   type AdCampaign,
   type AdPackage,
   type AdPlacement,
@@ -155,9 +156,6 @@ export interface AdSlotFacts {
   readonly locationId?: string | undefined;
   readonly count?: number | undefined;
 }
-
-/** A slot with nothing in it: what every failure reads as. */
-export const EMPTY_AD_SLOT: AdServeResponse = { units: [], adFree: false, upgradePrompt: null };
 
 /**
  * `GET /ads/serve` for one placement (TASK-094a · `ADS-1`, `ADS-2`).

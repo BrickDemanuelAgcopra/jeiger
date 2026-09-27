@@ -22,6 +22,7 @@ import { Link, router, useFocusEffect } from 'expo-router';
 import type { ProfileCompletion, ProfileView } from '@jeiger/contracts';
 import { Avatar, Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
+import { CmsMenu } from '@/components/cms/CmsMenu';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { logout } from '@/lib/api/identity';
@@ -247,6 +248,9 @@ export default function ProfileTab() {
             </Pressable>
           ))}
         </View>
+
+        {/* TASK-094h · `CMS-1`: the `mobile` menu an editor published, if any. */}
+        <CmsMenu />
 
         <Button variant="secondary" fullWidth onPress={() => void signOut()} testID="sign-out">
           Sign out

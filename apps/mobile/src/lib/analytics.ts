@@ -29,6 +29,8 @@ import {
   type TrafficSource,
 } from '@jeiger/contracts';
 
+import { clientPlatform } from './platform';
+
 import { fetchVoid } from './api/http';
 
 const queue = new AnalyticsBeaconQueue();
@@ -38,7 +40,7 @@ let flushing: Promise<void> | null = null;
 
 /** The platform header's value; a phone is `ios` or `android` (the flag vocabulary). */
 export function analyticsPlatform(os: string = Platform.OS): 'ios' | 'android' {
-  return os === 'ios' ? 'ios' : 'android';
+  return clientPlatform(os);
 }
 
 async function sendAll(batches: readonly AnalyticsBatch[]): Promise<void> {

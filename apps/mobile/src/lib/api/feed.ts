@@ -37,6 +37,7 @@ import {
   type ProductCardAction,
 } from '@jeiger/contracts';
 
+import { clientPlatform } from '../platform';
 import { ApiError, api, query } from './client';
 
 /** The feed is switched off for this caller. Not a failure — see the header. */
@@ -61,6 +62,8 @@ export async function masonryPage(request: FeedRequest = {}): Promise<FeedResult
           limit: request.limit,
           categoryId: request.categoryId,
         })}`,
+        // The sponsored cards the feed interleaves are targeted by platform (q505).
+        platform: clientPlatform(),
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       },
       MasonryPageSchema,
@@ -126,6 +129,12 @@ export function toFeedProduct(card: MasonryCard, columnWidth: number): FeedProdu
     currency: card.currency,
     aspect: card.image.aspect,
     featured: card.featured,
+    /*
+     * TASK-094h: the web's q840, on the phone too. `ProductCard` labels a card
+     * "Sponsored" from this field, and the conversion never copied it — so no
+     * sponsored masonry card on the phone had ever been labelled.
+     */
+    ...(card.sponsored ? { sponsored: true } : {}),
     ...(imageUrl === undefined ? {} : { imageUrl }),
   };
 }
