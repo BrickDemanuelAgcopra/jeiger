@@ -117,6 +117,7 @@ export * from './services.js';
 export * from './reservations.js';
 export * from './waitlist.js';
 export * from './restaurant-surfaces.js';
+export * from './services-surfaces.js';
 export * from './guest-surveys.js';
 export * from './settlements.js';
 export * from './share-date.js';

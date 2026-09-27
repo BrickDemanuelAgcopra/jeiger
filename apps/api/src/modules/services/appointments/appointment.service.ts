@@ -239,6 +239,19 @@ export class AppointmentService {
     return { items: result.items.map(toAppointment), total: result.total };
   }
 
+  /**
+   * One of the caller's own appointments (TASK-094c): the page the customer's
+   * `business.appointment_update` email links to. Another person's
+   * appointment is the same answer as none.
+   */
+  async getOwn(userId: string, appointmentId: string): Promise<Appointment> {
+    const row = await this.store.findAppointment(appointmentId);
+    if (row === null || row.userId !== userId) {
+      throw new ServicesRejectedError('not_found', 'No such appointment.');
+    }
+    return toAppointment(row);
+  }
+
   async forUser(userId: string, page: Page): Promise<{ items: Appointment[]; total: number }> {
     const result = await this.store.appointmentsOfUser(userId, page);
     return { items: result.items.map(toAppointment), total: result.total };

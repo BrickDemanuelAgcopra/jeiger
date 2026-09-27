@@ -40,10 +40,8 @@ import {
   canTransitionServiceLead,
   type AppointmentDecision,
   type AppointmentStatus,
-  type ServiceAnswerValue,
   type ServiceLead,
   type ServiceLeadStatus,
-  type ServiceQuestion,
 } from '@jeiger/contracts';
 
 /* ------------------------------------------------------------------ leads */
@@ -98,22 +96,11 @@ export function pageOffsetOf(value: unknown): number {
 }
 
 /**
- * An answer in words: an option's **label**, never its key; yes or no; a list
- * joined. Read against the question as it was asked (`project.questions`).
+ * An answer in words — moved to `@jeiger/contracts` at TASK-094c, because the
+ * consumer's own project page draws the same answers (P56: a second copy could
+ * label an option differently).
  */
-export function answerText(
-  question: ServiceQuestion,
-  value: ServiceAnswerValue | undefined,
-  words: { readonly yes: string; readonly no: string; readonly none: string },
-): string {
-  if (value === undefined) return words.none;
-  const label = (key: string): string =>
-    question.options?.find((option) => option.key === key)?.label ?? key;
-  if (typeof value === 'boolean') return value ? words.yes : words.no;
-  if (Array.isArray(value)) return value.map(label).join(', ');
-  if (typeof value === 'string' && question.options !== null) return label(value);
-  return String(value);
-}
+export { serviceAnswerText as answerText } from '@jeiger/contracts';
 
 /* ----------------------------------------------------------- appointments */
 

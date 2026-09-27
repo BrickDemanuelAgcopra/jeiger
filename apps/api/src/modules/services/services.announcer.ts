@@ -17,6 +17,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BUSINESS_THREAD_SUBJECT_TYPES,
+  appointmentPath,
+  serviceProjectPath,
   type AppointmentStatus,
   type ServiceLeadStatus,
   type ServiceProjectStatus,
@@ -203,7 +205,7 @@ export class ServicesAnnouncer {
         variables: {
           businessName,
           projectTitle: project.title,
-          projectUrl: `${baseUrl}/projects/${project.id}`,
+          projectUrl: `${baseUrl}${serviceProjectPath(project.id)}`,
         },
         idempotencyKey: `service-quote:${lead.id}:${revision}`,
       });
@@ -308,7 +310,7 @@ export class ServicesAnnouncer {
           startsAt: appointment.startsAt.toISOString(),
           decision: appointment.status,
           appointmentUrl: toCustomer
-            ? `${baseUrl}/appointments/${appointment.id}`
+            ? `${baseUrl}${appointmentPath(appointment.id)}`
             : `${baseUrl}/businesses/${appointment.businessId}/appointments`,
         },
         idempotencyKey: `service-appointment:${appointment.id}:${appointment.status}`,

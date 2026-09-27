@@ -14123,6 +14123,22 @@
       }
     }
   },
+  "/api/v1/me/appointments/{appointmentId}": {
+    "get": {
+      "operationId": "MeAppointmentsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:appointmentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/appointments/{appointmentId}/cancel": {
     "post": {
       "operationId": "MeAppointmentsController_cancel_v1",

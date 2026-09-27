@@ -233,6 +233,19 @@ export class MeAppointmentsController {
     return this.appointments.forUser(principal.id, pageOf(query));
   }
 
+  @Get(':appointmentId')
+  @ApiOperation({
+    summary: 'One of your appointments.',
+    description: 'The page the appointment emails link to. Another person’s is a 404.',
+  })
+  @ApiOkResponse({ description: 'The appointment.' })
+  async get(
+    @CurrentUser() principal: Principal,
+    @Param('appointmentId', ParseUUIDPipe) appointmentId: string,
+  ): Promise<Appointment> {
+    return answer(() => this.appointments.getOwn(principal.id, appointmentId));
+  }
+
   @Post(':appointmentId/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cancel your appointment or request.' })

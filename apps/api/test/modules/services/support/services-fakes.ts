@@ -345,6 +345,10 @@ export class FakeServicesStore {
     this.appointments.set(row.id, row);
     return { ...row };
   }
+  async findAppointment(id: string) {
+    const row = this.appointments.get(id);
+    return row === undefined ? null : { ...row };
+  }
   async lockAppointment(id: string) {
     const row = this.appointments.get(id);
     return row === undefined ? null : { ...row };

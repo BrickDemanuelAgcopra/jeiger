@@ -10,6 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { serviceProjectPath } from '@jeiger/contracts';
 
 import { ServicesRejectedError } from '../../../src/modules/services/services.errors.js';
 import { servicesHarness } from './support/services-harness.js';
@@ -82,6 +83,10 @@ describe('a quote', () => {
     ]);
     // No price in any notice.
     expect(JSON.stringify(received)).not.toContain('45000');
+    // TASK-094c: the link is the consumer's project page, `serviceProjectPath`.
+    expect(received[0]?.variables['projectUrl']).toMatch(
+      new RegExp(`${serviceProjectPath(project.id)}$`, 'u'),
+    );
     expect(project.id).toBeDefined();
   });
 

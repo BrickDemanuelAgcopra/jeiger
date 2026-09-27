@@ -10,6 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { appointmentPath } from '@jeiger/contracts';
 
 import { AiRefusedError } from '../../../src/modules/ai/ai.port.js';
 import { ServicesRejectedError } from '../../../src/modules/services/services.errors.js';
@@ -205,6 +206,15 @@ describe('an appointment request', () => {
     );
     const cancelled = await h.appointments.cancelOwn(h.consumerId, requested.id);
     expect(cancelled.status).toBe('cancelled');
+    // TASK-094c: the page the customer's email links to reads one appointment,
+    // and another person's is the same answer as none.
+    expect((await h.appointments.getOwn(h.consumerId, requested.id)).status).toBe('cancelled');
+    expect((await rejection(h.appointments.getOwn('someone-else', requested.id))).reason).toBe(
+      'not_found',
+    );
+    expect(toCustomer.at(-1)?.variables['appointmentUrl']).toMatch(
+      new RegExp(`${appointmentPath(requested.id)}$`, 'u'),
+    );
     const toTeam = h.notifications.sent.findLast(
       (n) => n.templateKey === 'business.appointment_update',
     );
