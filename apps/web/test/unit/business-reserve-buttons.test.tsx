@@ -103,16 +103,36 @@ describe('Join waitlist', () => {
   });
 });
 
-describe('the actions P81b did not build', () => {
-  it('still render as buttons that go nowhere, because their modules have not shipped', () => {
-    /*
-     * Request Quote is P21's and Order is a later prompt's. They are drawn as
-     * buttons rather than links on purpose — the attribute says the listing
-     * offers it, and the toast says JEIGER cannot do it yet. This asserts the
-     * split so that wiring one later is a deliberate edit here.
-     */
-    draw({ request_quote: 'allow', order: 'allow' });
-    expect(screen.getByRole('button', { name: /request a quote/iu })).toBeInTheDocument();
+describe('Request a quote and Book (TASK-094c)', () => {
+  it('link to the business’s Request a Quote and Book pages', () => {
+    draw({ request_quote: 'allow', book: 'allow' });
+    expect(screen.getByRole('link', { name: /request a quote/iu })).toHaveAttribute(
+      'href',
+      `/biz/${SLUG}/quote`,
+    );
+    expect(screen.getByRole('link', { name: /^book$/iu })).toHaveAttribute(
+      'href',
+      `/biz/${SLUG}/book`,
+    );
+  });
+
+  it('are absent when the listing does not declare the attribute (PRD §12 q530)', () => {
+    draw({});
     expect(screen.queryByRole('link', { name: /request a quote/iu })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^book$/iu })).toBeNull();
+  });
+});
+
+describe('the action nothing has built', () => {
+  it('still renders as a button that goes nowhere, because its module has not shipped', () => {
+    /*
+     * Order is a later prompt's. It is drawn as a button rather than a link on
+     * purpose — the attribute says the listing offers it, and the toast says
+     * JEIGER cannot do it yet. This asserts the split so that wiring it later
+     * is a deliberate edit here.
+     */
+    draw({ order: 'allow' });
+    expect(screen.getByRole('button', { name: /order/iu })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /order/iu })).toBeNull();
   });
 });

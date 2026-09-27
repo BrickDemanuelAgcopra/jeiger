@@ -2611,3 +2611,291 @@ export async function cleanUpOrganizerVerifications(userIds: readonly string[]):
     await client.end();
   }
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-094c · Request a Quote and appointments
+ * ---------------------------------------------------------------------------
+ */
+
+/** What `allowServices` changed, so `restoreServices` can put exactly that back. */
+export interface ServicesRestore {
+  readonly flag: string;
+  readonly cell: unknown;
+}
+
+/**
+ * Everything a lead and an appointment need before they can reach a business,
+ * that a fresh database gives nobody (P93b's `allowQuotes`, for the consumer
+ * side):
+ *
+ * - **`owner_user_id`** on the listing and the owner's `business.owner` role —
+ *   `ServiceTargetsService` asks `can('raq')` **on the owner's plan**, and the
+ *   owner answers the lead with a quote through `@Requires('raq')`;
+ * - **`user_type = 'business'`** for the owner (PRD §12 q543), before they sign in;
+ * - **`raq`** on the business audience's default plan (the matrix ships empty);
+ * - **the `services` flag**, which ships off;
+ * - the listing's own switches — taking leads, and a JEIGER calendar open
+ *   09:00–17:00 every day in hour slots — which are the owner's decision and
+ *   would otherwise be written through the dashboard.
+ */
+export async function allowServices(options: {
+  readonly businessId: string;
+  readonly ownerUserId: string;
+}): Promise<ServicesRestore> {
+  const flag = await flagStateOf('services');
+  const client = await connect();
+  let cell: unknown;
+  try {
+    await client.query(`UPDATE businesses SET owner_user_id = $2 WHERE id = $1`, [
+      options.businessId,
+      options.ownerUserId,
+    ]);
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [
+      options.ownerUserId,
+    ]);
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = 'business.owner'
+       ON CONFLICT DO NOTHING`,
+      [options.ownerUserId, options.businessId],
+    );
+    const before = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = 'raq'`,
+    );
+    cell = before.rows[0]?.value_json;
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, 'raq', 'true'::jsonb FROM plans WHERE audience = 'business' AND is_default
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+    );
+    const windows = Object.fromEntries(
+      Array.from({ length: 7 }, (_, weekday) => [
+        String(weekday),
+        [{ opens: '09:00', closes: '17:00' }],
+      ]),
+    );
+    await client.query(
+      `INSERT INTO service_settings (business_id, accepting_leads, nearby_jobs, appointment_mode,
+                                     slot_minutes, windows)
+       VALUES ($1, true, false, 'jeiger', 60, $2::jsonb)
+       ON CONFLICT (business_id) DO UPDATE
+         SET accepting_leads = true, appointment_mode = 'jeiger', slot_minutes = 60,
+             windows = EXCLUDED.windows`,
+      [options.businessId, JSON.stringify(windows)],
+    );
+    await client.query(`UPDATE feature_flags SET state = 'enabled' WHERE key = 'services'`);
+  } finally {
+    await client.end();
+  }
+  await redisDel([
+    'flags:v1:services',
+    `entitlement:v1:${options.ownerUserId}`,
+    `rbac:v1:${options.ownerUserId}`,
+  ]);
+  return { flag, cell };
+}
+
+export async function restoreServices(
+  previous: ServicesRestore,
+  ownerUserId: string,
+): Promise<void> {
+  await restoreFlagState('services', previous.flag);
+  const client = await connect();
+  try {
+    if (previous.cell === undefined) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'raq'`,
+      );
+    } else {
+      await client.query(
+        `UPDATE entitlements e SET value_json = $1::jsonb FROM plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'raq'`,
+        [JSON.stringify(previous.cell)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel([`entitlement:v1:${ownerUserId}`]);
+}
+
+/** A category's questionnaire, as an administrator would write it on the Questionnaires console. */
+export async function plantQuestionnaire(categoryId: string, questions: unknown): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO service_questionnaires (category_id, version, active, questions)
+       VALUES ($1, 1, true, $2::jsonb)`,
+      [categoryId, JSON.stringify(questions)],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A supported city with a centroid, so the form's place picker has somewhere
+ * to file the job, under a country of its own.
+ *
+ * **One shared, stable pair of rows, left in place on purpose.** The web app
+ * caches the city list for hours (`serviceCities`), so a city planted per
+ * browser project after the first project filled the cache would never reach
+ * the second one's picker; and a row deleted and re-planted with the same id
+ * is the same row anyway. The name and slug carry `p94c` so nothing else can
+ * collide with them.
+ */
+export async function plantServiceCity(): Promise<{ id: string; name: string }> {
+  const countryId = idFor('p94c', 'service-country');
+  const id = idFor('p94c', 'service-city');
+  const name = 'p94c Harbourtown';
+  const client = await connect();
+  try {
+    await upsertLocation(client, {
+      id: countryId,
+      kind: 'country',
+      name: 'p94c Harbourland',
+      slug: 'p94c-service-country',
+      code: null,
+      parentId: null,
+    });
+    await client.query(
+      `INSERT INTO locations (id, kind, parent_id, name, slug, centroid, currency, timezone,
+                              supported)
+       VALUES ($1, 'city', $2, $3, 'p94c-service-city',
+               ST_SetSRID(ST_MakePoint(-0.09, 51.52), 4326), 'GBP', 'Europe/London', true)
+       ON CONFLICT (id) DO NOTHING`,
+      [id, countryId, name],
+    );
+  } finally {
+    await client.end();
+  }
+  return { id, name };
+}
+
+/** An account's projects as the API stores them — the assertion is the row. */
+export async function serviceProjectsOf(userId: string): Promise<
+  readonly {
+    id: string;
+    status: string;
+    title: string;
+    photoMediaIds: readonly string[];
+    hiredLeadId: string | null;
+    answers: Record<string, unknown>;
+    locationLabel: string;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      title: string;
+      photo_media_ids: string[];
+      hired_lead_id: string | null;
+      answers: Record<string, unknown>;
+      location_label: string;
+    }>(
+      `SELECT id, status, title, photo_media_ids, hired_lead_id, answers, location_label
+         FROM service_projects WHERE user_id = $1 ORDER BY created_at`,
+      [userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      title: row.title,
+      photoMediaIds: row.photo_media_ids,
+      hiredLeadId: row.hired_lead_id,
+      answers: row.answers,
+      locationLabel: row.location_label,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** An account's leads, by business — who was delivered the request, in what state. */
+export async function serviceLeadsOfProject(
+  projectId: string,
+): Promise<readonly { id: string; businessId: string; status: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; business_id: string; status: string }>(
+      `SELECT id, business_id, status FROM service_leads WHERE project_id = $1`,
+      [projectId],
+    );
+    return rows.map((row) => ({ id: row.id, businessId: row.business_id, status: row.status }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** An account's appointments as stored. */
+export async function serviceAppointmentsOf(
+  userId: string,
+): Promise<readonly { id: string; status: string; startsAt: Date; leadId: string | null }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      starts_at: Date;
+      lead_id: string | null;
+    }>(
+      `SELECT id, status, starts_at, lead_id FROM service_appointments WHERE user_id = $1
+        ORDER BY created_at`,
+      [userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      startsAt: row.starts_at,
+      leadId: row.lead_id,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every Request-a-Quote row a run made for this listing and these accounts. */
+export async function cleanUpServices(options: {
+  readonly businessId: string;
+  readonly userIds: readonly string[];
+  readonly categoryId: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM service_projects WHERE user_id = ANY($1::uuid[])`, [
+      options.userIds,
+    ]);
+    await client.query(`DELETE FROM service_leads WHERE business_id = $1`, [options.businessId]);
+    await client.query(`DELETE FROM service_appointments WHERE business_id = $1`, [
+      options.businessId,
+    ]);
+    await client.query(`DELETE FROM service_settings WHERE business_id = $1`, [options.businessId]);
+    await client.query(`DELETE FROM service_questionnaires WHERE category_id = $1`, [
+      options.categoryId,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Mark an account's address verified, as redeeming the emailed link would —
+ * `POST /auth/login` refuses an unverified account, and a business owner who
+ * was promoted to the `business` audience must sign in again for the new
+ * token to carry it (`uty` is a claim, P84e).
+ */
+export async function markEmailVerified(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET email_verified_at = now() WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}

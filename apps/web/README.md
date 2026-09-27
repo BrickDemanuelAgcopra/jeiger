@@ -161,6 +161,22 @@ with `{ expire: 0 }`. Locally, point `apps/api`'s `CMS_REVALIDATE_URL` at `http:
 - **`/settings/danger`** asks `storesStillBilling` over `GET /me/subscriptions` before the deletion and tells an App
   Store or Google Play subscriber to cancel there (q498). `e2e/wallet-and-organizer.spec.ts` walks all three.
 
+## Request a Quote and appointments (TASK-094c)
+
+- **`/biz/:slug/quote`** starts a request for that business (`/projects/new?business=&category=`) or sends a draft
+  or open request already written to it. **`/projects/new`** is two steps: the kind of job (a suggestion from
+  `POST /services/suggest`, or the picker), then the category's own questions from `GET /services/questionnaire`;
+  a refusal's `answers.<key>` errors are drawn on their questions. The place is a supported city with a centroid
+  (PRD §12 q844).
+- **`/projects/:id`** (the path the quote email links to) carries the draft's photos (uploaded through `/api/media`
+  as `service_project` media, then `PUT` with the new ids), Send (refusals beside each business, via `?refused=`),
+  the ranked comparison and Hire, updates, and Close/Withdraw — each drawn from `serviceProjectActions` /
+  `canHireServiceLead` in `@jeiger/contracts`. **`/projects`** lists them.
+- **`/biz/:slug/book`** answers the business's own link, or its open slots by its local day (`?lead=` from a quote);
+  **`/appointments`** and **`/appointments/:id`** (over `GET /me/appointments/:id`) show and cancel them.
+- Locally nothing takes a request until the `services` flag, the owner's `raq` cell and the listing's switches exist —
+  `allowServices` in the e2e fixtures plants them, and `e2e/services.spec.ts` walks the whole flow.
+
 ## Testing
 
 `test` and `test:bundle` are separate Vitest projects because the second reads

@@ -37,6 +37,9 @@ const SECTIONS = [
   { href: '/plans', key: 'plans' },
   // TASK-094b · `PAY-2`: SuperSwipes, Spotlights and Notes — balances, history and packs.
   { href: '/settings/wallet', key: 'wallet' },
+  // TASK-094c · `SVC-1`: quote requests and the appointments booked from them.
+  { href: '/projects', key: 'projects' },
+  { href: '/appointments', key: 'appointments' },
   // TASK-092i · feature map §39 "support-tier routing": ask for help, see what you asked.
   { href: '/settings/support', key: 'support' },
   { href: '/settings/danger', key: 'danger' },

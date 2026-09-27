@@ -25,7 +25,7 @@ export type UploadOutcome =
 export async function uploadMedia(input: {
   readonly file: Blob;
   readonly fileName: string;
-  readonly ownerType: 'verification' | 'conversation';
+  readonly ownerType: 'verification' | 'conversation' | 'service_project';
   readonly ownerId: string;
   readonly purpose?: 'voice';
 }): Promise<UploadOutcome> {

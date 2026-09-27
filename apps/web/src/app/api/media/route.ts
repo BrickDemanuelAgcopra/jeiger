@@ -54,6 +54,10 @@ const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>
   // whether the caller is in that conversation or is that person.
   'conversation',
   'verification',
+  // TASK-094c: a Request-a-Quote project's photos (`SVC-1`). The API's owner
+  // registry lets only the project's consumer attach, and only while it is a
+  // draft or open (`ServiceProjectMediaOwnerContributor`).
+  'service_project',
 ]);
 
 /** Upload purposes a consumer surface names (P71: `voice` picks the audio allow-list). */

@@ -228,6 +228,14 @@
       "wallet": {
         "title": "Wallet",
         "detail": "Your SuperSwipes, Spotlights and Notes, and packs to buy."
+      },
+      "projects": {
+        "title": "Quote requests",
+        "detail": "Jobs you asked businesses to quote for, and the quotes they sent."
+      },
+      "appointments": {
+        "title": "Appointments",
+        "detail": "Times you asked businesses for, and whether they confirmed."
       }
     },
     "account": {
@@ -3716,5 +3724,274 @@
     },
     "buy": "Buy {quantity} for {price}",
     "pay": "Pay {price}"
+  },
+  "services": {
+    "statuses": {
+      "draft": "Draft",
+      "open": "Taking quotes",
+      "hired": "Hired",
+      "closed": "Closed",
+      "cancelled": "Withdrawn",
+      "expired": "Expired"
+    },
+    "projects": {
+      "title": "Your quote requests",
+      "subtitle": "Jobs you have asked businesses to quote for, newest first.",
+      "new": "Start a new request",
+      "unreadable": "Your requests could not be read right now.",
+      "empty": "You have not asked for a quote yet.",
+      "leadCount": "{count, plural, =0 {not sent yet} one {# business} other {# businesses}}"
+    },
+    "new": {
+      "title": "Request a quote",
+      "subtitle": "Describe the job once and let businesses answer with a price.",
+      "forBusiness": "This request will be offered to {name}.",
+      "changeCategory": "Change the kind of job",
+      "describe": "What do you need done?",
+      "describeHint": "A sentence is enough — we suggest the kind of job from it.",
+      "suggesting": "Suggesting…",
+      "suggest": "Suggest a kind of job",
+      "noSuggestion": "Nothing matched — choose the kind of job below.",
+      "suggestedByModel": "Suggested from your description:",
+      "suggestedByNames": "Kinds of job whose names match:",
+      "category": "Kind of job",
+      "noCategories": "No kinds of job are listed yet.",
+      "chooseCategory": "Choose…",
+      "continue": "Continue"
+    },
+    "form": {
+      "categoryIs": "Kind of job: {name}",
+      "title": "Title",
+      "titleHint": "A few words a business can scan — “Fix a leaking kitchen tap”.",
+      "description": "Describe the job",
+      "descriptionHint": "What needs doing, what you have already tried, anything a business should know.",
+      "questions": "A few questions about the job",
+      "requiredMark": "(required)",
+      "yes": "Yes",
+      "no": "No",
+      "choose": "Choose…",
+      "timing": "When",
+      "timings": {
+        "flexible": "I’m flexible",
+        "asap": "As soon as possible",
+        "on_date": "On a date"
+      },
+      "desiredDate": "Date",
+      "budget": "Budget (optional)",
+      "budgetMin": "From",
+      "budgetMax": "Up to",
+      "currency": "Currency",
+      "city": "Where is the job?",
+      "chooseCity": "Choose a city…",
+      "noCities": "No cities are listed yet.",
+      "cityHint": "Used to reach businesses nearby. Businesses see only the area below, never a point on a map.",
+      "locationLabel": "Area businesses see",
+      "locationLabelHint": "A town or a district — “Camden, NW1”. Not your address.",
+      "nearby": "Let businesses nearby find this request",
+      "nearbyHint": "Matching businesses in your area can ask to quote once it is sent.",
+      "saving": "Saving…",
+      "save": "Save draft",
+      "saveChanges": "Save changes"
+    },
+    "project": {
+      "title": "Quote request",
+      "editTitle": "Edit your request",
+      "backToProject": "Back to the request",
+      "unknownCategory": "A kind of job no longer listed",
+      "allRequests": "All your requests",
+      "expires": "open until {date}",
+      "outcomes": {
+        "saved": "Saved. Add photos if they help, then send it.",
+        "sent": "Sent. Businesses that take it will answer here.",
+        "hired": "Hired. The others have been told.",
+        "closed": "Closed. The businesses have been told.",
+        "cancelled": "Withdrawn. The businesses have been told.",
+        "broadcast": "Your update was sent to every business still on the request.",
+        "photos": "Photos saved."
+      },
+      "details": "Details",
+      "category": "Kind of job",
+      "when": "When",
+      "budget": "Budget",
+      "noBudget": "Not given",
+      "budgetRange": "{min} – {max}",
+      "budgetFrom": "From {min}",
+      "budgetUpTo": "Up to {max}",
+      "area": "Area",
+      "noAnswer": "Not answered",
+      "edit": "Edit details",
+      "unknownBusiness": "A business",
+      "photos": {
+        "heading": "Photos",
+        "none": "No photos yet.",
+        "covered": "Covered — flagged as sensitive",
+        "processing": "Processing…",
+        "alt": "A photo of the job",
+        "remove": "Remove",
+        "pick": "Choose at least one photo.",
+        "tooMany": "A request holds at most {max} photos.",
+        "uploadFailed": "That photo could not be uploaded.",
+        "add": "Add photos",
+        "hint": "Photos of the job, up to {max}. Only you and the businesses you send it to can see them.",
+        "uploading": "Uploading…",
+        "upload": "Upload",
+        "locked": "Photos are fixed once the request is sent."
+      },
+      "send": {
+        "heading": "Send your request",
+        "headingMore": "Send to more businesses",
+        "noBusiness": "To send it to a particular business, open its page and choose Request a quote.",
+        "businesses": "Send to",
+        "nearby": "Let businesses nearby find it",
+        "nearbyHint": "Matching businesses in your area can ask to quote.",
+        "sending": "Sending…",
+        "send": "Send",
+        "refusedHeading": "Not sent to:",
+        "unknownBusiness": "A business"
+      },
+      "leads": {
+        "heading": "Businesses on this request",
+        "none": "No business has it yet.",
+        "noneNearby": "No business has it yet. Businesses nearby can still find it.",
+        "message": "Open the conversation",
+        "statuses": {
+          "new": "Not opened yet",
+          "viewed": "Seen",
+          "quoted": "Quoted",
+          "declined": "Declined",
+          "won": "Hired",
+          "lost": "Not chosen",
+          "cancelled": "Withdrawn"
+        }
+      },
+      "quotes": {
+        "heading": "Compare quotes",
+        "none": "No quotes yet — each business’s answer appears here.",
+        "unknownBusiness": "A business",
+        "rank": "#{rank}",
+        "badges": {
+          "lowest_price": "Lowest price",
+          "earliest_start": "Earliest start",
+          "fastest_response": "Fastest reply"
+        },
+        "expired": "Expired",
+        "earliest": "Can start {date}",
+        "validUntil": "Valid until {date}",
+        "message": "Message {name}",
+        "book": "Book an appointment",
+        "hire": "Hire {name}",
+        "price": {
+          "fixed": "{amount}",
+          "range": "{amount} – {max}",
+          "hourly": "{amount} an hour",
+          "onSite": "Priced on site"
+        }
+      },
+      "broadcast": {
+        "heading": "Send an update",
+        "message": "Update",
+        "hint": "Goes to every business still on the request, in each conversation.",
+        "sending": "Sending…",
+        "send": "Send update"
+      },
+      "finish": {
+        "heading": "Close or withdraw",
+        "note": "Closing note (optional)",
+        "noteHint": "Told to every business still on the request.",
+        "close": "Close request",
+        "cancelHint": "Withdrawing tells every business you no longer need the job done.",
+        "cancel": "Withdraw request"
+      }
+    },
+    "delivery": {
+      "not_accepting": "not taking requests right now",
+      "not_eligible": "cannot take requests for this kind of job",
+      "not_found": "not available",
+      "own_business": "that is your own business",
+      "already_sent": "already has this request",
+      "over_limit": "a request reaches only so many businesses"
+    },
+    "refusals": {
+      "not_found": "That could not be found.",
+      "disabled": "Request a quote is not available here yet.",
+      "invalid": "Some details need attention.",
+      "invalid_answers": "Some answers need attention — see the questions marked below.",
+      "category_not_eligible": "Requests are not taken for this kind of job.",
+      "photo_not_owned": "Those photos do not belong to this request.",
+      "invalid_transition": "That is no longer possible for this request. Reload to see where it stands.",
+      "too_many_projects": "You have too many requests in progress. Close or withdraw one first.",
+      "too_many_sends": "You have sent as many requests as you can today. Send more tomorrow.",
+      "nothing_to_send": "Choose a business, or let businesses nearby find it.",
+      "quote_expired": "That quote has expired. Ask the business for a new one before hiring.",
+      "not_nearby": "That request is not nearby.",
+      "nearby_full": "That request has reached as many businesses as it can.",
+      "already_holding": "That is already held.",
+      "not_accepting": "This business is not taking requests right now.",
+      "not_eligible": "This business cannot take this request.",
+      "appointments_off": "This business does not take appointments here.",
+      "slot_refused": "That time cannot be booked.",
+      "no_timezone": "This business has not set its time zone, so its times cannot be shown.",
+      "unconfigured": "This is not set up yet.",
+      "service_unavailable": "This is unavailable right now. Nothing was sent — try again later."
+    },
+    "slots": {
+      "too_soon": "It is too soon to book.",
+      "too_far": "It is too far ahead.",
+      "not_in_window": "It is outside the business’s hours.",
+      "misaligned": "It is not one of the times offered.",
+      "taken": "Somebody else has just asked for it. Here are the times still free."
+    },
+    "book": {
+      "title": "Book an appointment",
+      "heading": "Book with {name}",
+      "aboutQuote": "About your quote from this business.",
+      "unavailable": "Appointments cannot be read right now. Try again later.",
+      "off": "{name} does not take appointments on JEIGER.",
+      "external": "{name} books appointments on its own site.",
+      "externalLink": "Book on their site",
+      "noTimezone": "This business has not set its time zone, so its times cannot be shown.",
+      "none": "No free times in the coming weeks.",
+      "slotCount": "{count, plural, one {# time free} other {# times free}}",
+      "signIn": "Sign in to ask for a time",
+      "chooseTime": "Choose a time",
+      "note": "Anything they should know? (optional)",
+      "zone": "Times are in the business’s time zone ({zone}).",
+      "requesting": "Asking…",
+      "request": "Ask for this time"
+    },
+    "appointments": {
+      "title": "Your appointments",
+      "subtitle": "Times you have asked businesses for, latest first.",
+      "empty": "You have no appointments.",
+      "unknownBusiness": "A business",
+      "statuses": {
+        "requested": "Waiting for the business",
+        "confirmed": "Confirmed",
+        "declined": "Declined",
+        "cancelled": "Cancelled",
+        "completed": "Completed"
+      },
+      "one": "Appointment",
+      "all": "All your appointments",
+      "heading": "Appointment with {name}",
+      "outcomes": {
+        "requested": "Asked. {name} will confirm or decline it, and you will be told.",
+        "cancelled": "Cancelled. {name} has been told."
+      },
+      "when": "When",
+      "status": "Status",
+      "note": "Your note",
+      "pending": "The time is held for you until {name} answers.",
+      "cancelling": "Cancelling…",
+      "cancel": "Cancel appointment"
+    },
+    "quote": {
+      "title": "Request a quote",
+      "heading": "Ask {name} for a quote",
+      "subtitle": "Describe the job once. {name} answers with a price, and so can others you send it to.",
+      "signIn": "Sign in to request a quote",
+      "start": "Start a new request",
+      "orSend": "Or send a request you have already written"
+    }
   }
 }

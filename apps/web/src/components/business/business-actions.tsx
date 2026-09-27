@@ -30,13 +30,19 @@
  * teach them the feature does not exist; sending them to sign in and back tells
  * them what it is for.
  *
- * ## Three of them are not built yet, and none of them renders
+ * ## Order is not built yet, and does not render
  *
- * Request Quote, Book and Order depend on taxonomy attributes, and `TAX-3`
- * seeds none — so they are absent until an administrator catalogues the
- * attribute *and* the module behind them ships (P21's services marketplace). A
- * button that opened a flow the platform cannot complete is worse than its
- * absence, which is why the gate is data rather than a `TODO`.
+ * Order depends on the `delivery` taxonomy attribute, and `TAX-3` seeds none —
+ * so it is absent until an administrator catalogues the attribute *and* the
+ * module behind it ships. A button that opened a flow the platform cannot
+ * complete is worse than its absence, which is why the gate is data rather
+ * than a `TODO`.
+ *
+ * **Request Quote and Book are built** (TASK-094c) and go to
+ * `/biz/:slug/quote` and `/biz/:slug/book`, keyed on the `raq` and
+ * `appointments` attributes — the business's own switches (accepting leads,
+ * its appointment mode) are a second gate the API and the page ask (PRD §12
+ * q530).
  *
  * **Reserve and Join Waitlist are built** (P81b) and go to
  * `/biz/:slug/reserve` and `/biz/:slug/waitlist`. They are still keyed on the
@@ -59,6 +65,7 @@ import {
 } from '@jeiger/contracts';
 
 import { analyticsLinkProps, type AnalyticsClickType } from '@/lib/analytics-links';
+import { businessBookPath, businessQuotePath } from '@/lib/services-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { addCollectionItem } from '@/actions/collection.actions';
 import { FeedStatus } from '@/components/feed/feed-status';
@@ -244,12 +251,21 @@ export function BusinessActions({
                   `/biz/${businessSlug}/reserve`
                 : action === 'join_waitlist'
                   ? `/biz/${businessSlug}/waitlist`
-                  : action === 'create_event'
-                    ? // No draft is created: `POST /events/drafts` builds one from
-                      // a *product*, and "Create Event here" starts from a venue.
-                      // P52's form reads `venue` and preselects it.
-                      `/events/new?venue=${encodeURIComponent(businessId)}`
-                    : undefined;
+                  : action === 'request_quote'
+                    ? // TASK-094c. Keyed on the `raq` attribute, and whether the
+                      // business takes the request is the API's answer at the
+                      // send — both stand (PRD §12 q530).
+                      businessQuotePath(businessSlug)
+                    : action === 'book'
+                      ? // TASK-094c. Keyed on the `appointments` attribute; the
+                        // page asks the business's own appointment mode.
+                        businessBookPath(businessSlug)
+                      : action === 'create_event'
+                        ? // No draft is created: `POST /events/drafts` builds one from
+                          // a *product*, and "Create Event here" starts from a venue.
+                          // P52's form reads `venue` and preselects it.
+                          `/events/new?venue=${encodeURIComponent(businessId)}`
+                        : undefined;
 
     if (href !== undefined) {
       const external = href.startsWith('http');

@@ -228,6 +228,14 @@
       "wallet": {
         "title": "Monedero",
         "detail": "Tus SuperSwipes, Spotlights y Notas, y paquetes para comprar."
+      },
+      "projects": {
+        "title": "Solicitudes de presupuesto",
+        "detail": "Trabajos para los que pediste presupuesto y los presupuestos recibidos."
+      },
+      "appointments": {
+        "title": "Citas",
+        "detail": "Horas que pediste a negocios y si las confirmaron."
       }
     },
     "account": {
@@ -3716,5 +3724,274 @@
     },
     "buy": "Comprar {quantity} por {price}",
     "pay": "Pagar {price}"
+  },
+  "services": {
+    "statuses": {
+      "draft": "Borrador",
+      "open": "Recibiendo presupuestos",
+      "hired": "Contratado",
+      "closed": "Cerrada",
+      "cancelled": "Retirada",
+      "expired": "Caducada"
+    },
+    "projects": {
+      "title": "Tus solicitudes de presupuesto",
+      "subtitle": "Trabajos para los que has pedido presupuesto, los más recientes primero.",
+      "new": "Empezar una solicitud",
+      "unreadable": "No se han podido leer tus solicitudes ahora mismo.",
+      "empty": "Todavía no has pedido ningún presupuesto.",
+      "leadCount": "{count, plural, =0 {sin enviar} one {# negocio} other {# negocios}}"
+    },
+    "new": {
+      "title": "Pedir presupuesto",
+      "subtitle": "Describe el trabajo una vez y deja que los negocios respondan con un precio.",
+      "forBusiness": "Esta solicitud se ofrecerá a {name}.",
+      "changeCategory": "Cambiar el tipo de trabajo",
+      "describe": "¿Qué necesitas?",
+      "describeHint": "Basta con una frase: te sugerimos el tipo de trabajo a partir de ella.",
+      "suggesting": "Sugiriendo…",
+      "suggest": "Sugerir un tipo de trabajo",
+      "noSuggestion": "No hay coincidencias: elige el tipo de trabajo abajo.",
+      "suggestedByModel": "Sugerido a partir de tu descripción:",
+      "suggestedByNames": "Tipos de trabajo cuyo nombre coincide:",
+      "category": "Tipo de trabajo",
+      "noCategories": "Todavía no hay tipos de trabajo.",
+      "chooseCategory": "Elige…",
+      "continue": "Continuar"
+    },
+    "form": {
+      "categoryIs": "Tipo de trabajo: {name}",
+      "title": "Título",
+      "titleHint": "Unas palabras fáciles de leer: «Arreglar un grifo que gotea».",
+      "description": "Describe el trabajo",
+      "descriptionHint": "Qué hay que hacer, qué has probado ya y lo que un negocio deba saber.",
+      "questions": "Unas preguntas sobre el trabajo",
+      "requiredMark": "(obligatoria)",
+      "yes": "Sí",
+      "no": "No",
+      "choose": "Elige…",
+      "timing": "Cuándo",
+      "timings": {
+        "flexible": "Me da igual",
+        "asap": "Lo antes posible",
+        "on_date": "En una fecha"
+      },
+      "desiredDate": "Fecha",
+      "budget": "Presupuesto (opcional)",
+      "budgetMin": "Desde",
+      "budgetMax": "Hasta",
+      "currency": "Moneda",
+      "city": "¿Dónde es el trabajo?",
+      "chooseCity": "Elige una ciudad…",
+      "noCities": "Todavía no hay ciudades.",
+      "cityHint": "Sirve para llegar a negocios cercanos. Los negocios solo ven la zona de abajo, nunca un punto en el mapa.",
+      "locationLabel": "Zona que ven los negocios",
+      "locationLabelHint": "Una ciudad o un barrio: «Chamberí, Madrid». No tu dirección.",
+      "nearby": "Dejar que los negocios cercanos encuentren esta solicitud",
+      "nearbyHint": "Los negocios adecuados de tu zona podrán pedir presupuestarla cuando la envíes.",
+      "saving": "Guardando…",
+      "save": "Guardar borrador",
+      "saveChanges": "Guardar cambios"
+    },
+    "project": {
+      "title": "Solicitud de presupuesto",
+      "editTitle": "Editar la solicitud",
+      "backToProject": "Volver a la solicitud",
+      "unknownCategory": "Un tipo de trabajo que ya no existe",
+      "allRequests": "Todas tus solicitudes",
+      "expires": "abierta hasta el {date}",
+      "outcomes": {
+        "saved": "Guardada. Añade fotos si ayudan y envíala.",
+        "sent": "Enviada. Los negocios que la acepten responderán aquí.",
+        "hired": "Contratado. Se ha avisado a los demás.",
+        "closed": "Cerrada. Se ha avisado a los negocios.",
+        "cancelled": "Retirada. Se ha avisado a los negocios.",
+        "broadcast": "Tu aviso se ha enviado a todos los negocios que siguen en la solicitud.",
+        "photos": "Fotos guardadas."
+      },
+      "details": "Detalles",
+      "category": "Tipo de trabajo",
+      "when": "Cuándo",
+      "budget": "Presupuesto",
+      "noBudget": "Sin indicar",
+      "budgetRange": "{min} – {max}",
+      "budgetFrom": "Desde {min}",
+      "budgetUpTo": "Hasta {max}",
+      "area": "Zona",
+      "noAnswer": "Sin respuesta",
+      "edit": "Editar detalles",
+      "unknownBusiness": "Un negocio",
+      "photos": {
+        "heading": "Fotos",
+        "none": "Todavía no hay fotos.",
+        "covered": "Tapada: marcada como sensible",
+        "processing": "Procesando…",
+        "alt": "Una foto del trabajo",
+        "remove": "Quitar",
+        "pick": "Elige al menos una foto.",
+        "tooMany": "Una solicitud admite como máximo {max} fotos.",
+        "uploadFailed": "No se ha podido subir esa foto.",
+        "add": "Añadir fotos",
+        "hint": "Fotos del trabajo, hasta {max}. Solo las ves tú y los negocios a los que la envíes.",
+        "uploading": "Subiendo…",
+        "upload": "Subir",
+        "locked": "Las fotos no cambian una vez enviada la solicitud."
+      },
+      "send": {
+        "heading": "Enviar la solicitud",
+        "headingMore": "Enviar a más negocios",
+        "noBusiness": "Para enviarla a un negocio concreto, abre su página y elige Pedir presupuesto.",
+        "businesses": "Enviar a",
+        "nearby": "Dejar que los negocios cercanos la encuentren",
+        "nearbyHint": "Los negocios adecuados de tu zona podrán pedir presupuestarla.",
+        "sending": "Enviando…",
+        "send": "Enviar",
+        "refusedHeading": "No se ha enviado a:",
+        "unknownBusiness": "Un negocio"
+      },
+      "leads": {
+        "heading": "Negocios en esta solicitud",
+        "none": "Ningún negocio la tiene todavía.",
+        "noneNearby": "Ningún negocio la tiene todavía. Los negocios cercanos aún pueden encontrarla.",
+        "message": "Abrir la conversación",
+        "statuses": {
+          "new": "Sin abrir",
+          "viewed": "Vista",
+          "quoted": "Presupuestada",
+          "declined": "Rechazada",
+          "won": "Contratado",
+          "lost": "No elegido",
+          "cancelled": "Retirada"
+        }
+      },
+      "quotes": {
+        "heading": "Comparar presupuestos",
+        "none": "Todavía no hay presupuestos: la respuesta de cada negocio aparecerá aquí.",
+        "unknownBusiness": "Un negocio",
+        "rank": "n.º {rank}",
+        "badges": {
+          "lowest_price": "Precio más bajo",
+          "earliest_start": "Empieza antes",
+          "fastest_response": "Responde antes"
+        },
+        "expired": "Caducado",
+        "earliest": "Puede empezar el {date}",
+        "validUntil": "Válido hasta el {date}",
+        "message": "Escribir a {name}",
+        "book": "Pedir cita",
+        "hire": "Contratar a {name}",
+        "price": {
+          "fixed": "{amount}",
+          "range": "{amount} – {max}",
+          "hourly": "{amount} la hora",
+          "onSite": "Precio en el lugar"
+        }
+      },
+      "broadcast": {
+        "heading": "Enviar un aviso",
+        "message": "Aviso",
+        "hint": "Llega a todos los negocios que siguen en la solicitud, en cada conversación.",
+        "sending": "Enviando…",
+        "send": "Enviar aviso"
+      },
+      "finish": {
+        "heading": "Cerrar o retirar",
+        "note": "Nota de cierre (opcional)",
+        "noteHint": "Se comunica a todos los negocios que siguen en la solicitud.",
+        "close": "Cerrar la solicitud",
+        "cancelHint": "Al retirarla, todos los negocios sabrán que ya no necesitas el trabajo.",
+        "cancel": "Retirar la solicitud"
+      }
+    },
+    "delivery": {
+      "not_accepting": "no acepta solicitudes ahora mismo",
+      "not_eligible": "no puede aceptar solicitudes de este tipo de trabajo",
+      "not_found": "no está disponible",
+      "own_business": "es tu propio negocio",
+      "already_sent": "ya tiene esta solicitud",
+      "over_limit": "una solicitud solo llega a un número limitado de negocios"
+    },
+    "refusals": {
+      "not_found": "No se ha encontrado.",
+      "disabled": "Pedir presupuesto todavía no está disponible aquí.",
+      "invalid": "Hay datos que revisar.",
+      "invalid_answers": "Hay respuestas que revisar: mira las preguntas marcadas abajo.",
+      "category_not_eligible": "No se aceptan solicitudes para este tipo de trabajo.",
+      "photo_not_owned": "Esas fotos no pertenecen a esta solicitud.",
+      "invalid_transition": "Eso ya no es posible para esta solicitud. Vuelve a cargar para ver su estado.",
+      "too_many_projects": "Tienes demasiadas solicitudes en curso. Cierra o retira una primero.",
+      "too_many_sends": "Hoy ya has enviado todas las solicitudes que puedes. Envía más mañana.",
+      "nothing_to_send": "Elige un negocio o deja que los negocios cercanos la encuentren.",
+      "quote_expired": "Ese presupuesto ha caducado. Pide uno nuevo al negocio antes de contratar.",
+      "not_nearby": "Esa solicitud no está cerca.",
+      "nearby_full": "Esa solicitud ya ha llegado a todos los negocios posibles.",
+      "already_holding": "Eso ya está reservado.",
+      "not_accepting": "Este negocio no acepta solicitudes ahora mismo.",
+      "not_eligible": "Este negocio no puede aceptar esta solicitud.",
+      "appointments_off": "Este negocio no da citas aquí.",
+      "slot_refused": "No se puede reservar esa hora.",
+      "no_timezone": "Este negocio no ha indicado su zona horaria, así que no se pueden mostrar sus horas.",
+      "unconfigured": "Esto todavía no está configurado.",
+      "service_unavailable": "No está disponible ahora mismo. No se ha enviado nada: inténtalo más tarde."
+    },
+    "slots": {
+      "too_soon": "Es demasiado pronto para reservar.",
+      "too_far": "Está demasiado lejos en el tiempo.",
+      "not_in_window": "Está fuera del horario del negocio.",
+      "misaligned": "No es una de las horas ofrecidas.",
+      "taken": "Alguien acaba de pedirla. Estas son las horas que quedan libres."
+    },
+    "book": {
+      "title": "Pedir cita",
+      "heading": "Pedir cita con {name}",
+      "aboutQuote": "Sobre el presupuesto de este negocio.",
+      "unavailable": "No se pueden leer las citas ahora mismo. Inténtalo más tarde.",
+      "off": "{name} no da citas en JEIGER.",
+      "external": "{name} da citas en su propia web.",
+      "externalLink": "Pedir cita en su web",
+      "noTimezone": "Este negocio no ha indicado su zona horaria, así que no se pueden mostrar sus horas.",
+      "none": "No hay horas libres en las próximas semanas.",
+      "slotCount": "{count, plural, one {# hora libre} other {# horas libres}}",
+      "signIn": "Inicia sesión para pedir una hora",
+      "chooseTime": "Elige una hora",
+      "note": "¿Algo que deban saber? (opcional)",
+      "zone": "Las horas están en la zona horaria del negocio ({zone}).",
+      "requesting": "Pidiendo…",
+      "request": "Pedir esta hora"
+    },
+    "appointments": {
+      "title": "Tus citas",
+      "subtitle": "Horas que has pedido a negocios, las más recientes primero.",
+      "empty": "No tienes citas.",
+      "unknownBusiness": "Un negocio",
+      "statuses": {
+        "requested": "Esperando al negocio",
+        "confirmed": "Confirmada",
+        "declined": "Rechazada",
+        "cancelled": "Cancelada",
+        "completed": "Realizada"
+      },
+      "one": "Cita",
+      "all": "Todas tus citas",
+      "heading": "Cita con {name}",
+      "outcomes": {
+        "requested": "Pedida. {name} la confirmará o la rechazará y te avisaremos.",
+        "cancelled": "Cancelada. Se ha avisado a {name}."
+      },
+      "when": "Cuándo",
+      "status": "Estado",
+      "note": "Tu nota",
+      "pending": "La hora queda reservada hasta que {name} responda.",
+      "cancelling": "Cancelando…",
+      "cancel": "Cancelar la cita"
+    },
+    "quote": {
+      "title": "Pedir presupuesto",
+      "heading": "Pedir presupuesto a {name}",
+      "subtitle": "Describe el trabajo una vez. {name} responde con un precio, y también los demás a los que la envíes.",
+      "signIn": "Inicia sesión para pedir presupuesto",
+      "start": "Empezar una solicitud",
+      "orSend": "O envía una solicitud que ya hayas escrito"
+    }
   }
 }
