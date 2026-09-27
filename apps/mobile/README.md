@@ -221,6 +221,25 @@ drawn here. The checkout does not come back to the app on its own (q847); Gifts 
 `e2e/gifts.test.ts` is the acceptance run; the gifts are planted as a paid checkout leaves them, because
 there are no Stripe test keys (q476).
 
+## Reserve and Join Waitlist (P94e)
+
+| Screen             | Path                                                   | What it decides                                                                         |
+| ------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Listing buttons    | `app/biz/[slug]/index.tsx`                             | Reserve / Join Waitlist where `resolveBusinessActions` says (the attributes, q542)      |
+| Reserve            | `app/biz/[slug]/reserve.tsx` (`?hold=`, `?link=`)      | Nothing: days are `reservationDates`, times the API's, a card only if `cardRequiredFor` |
+| Join Waitlist      | `app/biz/[slug]/waitlist.tsx`                          | Nothing: the summary and the form; a number is optional                                 |
+| My bookings        | `app/reservations/index.tsx` and `[reservationId].tsx` | Change / Cancel from `guestReservationActionsFor`; cancel confirmed first               |
+| My place in line   | `app/waitlist/[partyId].tsx` (the seeded push path)    | Polls every 20 s while in line, stops once not (q540)                                   |
+| Texted status link | `app/waitlist/status.tsx`                              | Sends **no session**; every refusal is one sentence                                     |
+| Booking link       | `app/book/[code].tsx`                                  | Resolves the code and replaces itself with Reserve                                      |
+
+The phone claims every path on its host, so `/waitlist/status` and `/book/:code` need screens of their own:
+without them a texted link opened the party screen with `status` as an id, and a booking link opened "not
+found". `groupSlotsByPeriod` and `reservationDates` were made Hermes-safe for this (no `toSorted`, no
+`formatToParts`), and a contracts test runs both with those methods taken away. `e2e/restaurant.test.ts` is the
+acceptance run; a real texted link cannot be (only its hash is stored), so its session-less calls are
+`test/p94e-restaurant-api.test.ts`'s.
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed

@@ -29,12 +29,17 @@
 import { useCallback, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { VisibleAggregate } from '@jeiger/contracts';
+import {
+  declaredAttributeKeys,
+  resolveBusinessActions,
+  type VisibleAggregate,
+} from '@jeiger/contracts';
 import { Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import {
+  attributeKeysById,
   business,
   businessHours,
   productSearch,
@@ -45,6 +50,8 @@ import { reviewSummary } from '@/lib/api/content';
 import { createConversation } from '@/lib/api/social';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
+import { joinWaitlistPath, reservePath } from '@/lib/restaurant-routes';
+import { sessionState } from '@/lib/session/session-store';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
 
 interface Loaded {
@@ -52,6 +59,8 @@ interface Loaded {
   readonly schedule: Schedule | null;
   readonly summary: VisibleAggregate | null;
   readonly products: readonly { id: string; name: string; priceMinor: number | null }[];
+  /** Taxonomy attribute keys this listing declares — what Reserve and Join Waitlist are keyed on. */
+  readonly attributeKeys: readonly string[];
 }
 
 export default function BusinessScreen() {
@@ -79,12 +88,13 @@ export default function BusinessScreen() {
        * blank the page: the name, the address and the phone number are the
        * reason somebody opened this screen.
        */
-      const [schedule, summary, products] = await Promise.all([
+      const [schedule, summary, products, keysById] = await Promise.all([
         businessHours(slug).catch(() => null),
         reviewSummary('business', listing.id).catch(() => null),
         productSearch({ businessId: listing.id, limit: 6 })
           .then((page) => page.items)
           .catch(() => []),
+        attributeKeysById(),
       ]);
 
       setData({
@@ -96,6 +106,7 @@ export default function BusinessScreen() {
           name: product.name,
           priceMinor: product.priceMinor,
         })),
+        attributeKeys: declaredAttributeKeys(listing, keysById),
       });
     } catch (caught) {
       setError(describeError(caught));
@@ -128,6 +139,21 @@ export default function BusinessScreen() {
 
   const { listing, schedule, summary, products } = data;
   const state = schedule?.openState?.state;
+
+  /*
+   * P94e: Reserve and Join Waitlist, decided by `resolveBusinessActions` — the
+   * rule the web's action row asks — so the phone draws them exactly where the
+   * web does: keyed on the `reservations` and `waitlist` taxonomy attributes
+   * (q542). The restaurant's own switch is the second gate, and each screen
+   * asks it (a listing without it says so rather than offering times).
+   */
+  const outcomes = resolveBusinessActions({
+    listing: {},
+    attributeKeys: data.attributeKeys,
+    flags: {},
+    features: {},
+    signedIn: sessionState().tokens !== null,
+  });
 
   const message = async (): Promise<void> => {
     try {
@@ -258,6 +284,22 @@ export default function BusinessScreen() {
                 void Linking.openURL(listing.website ?? '');
               }}
               testID="biz-website"
+            />
+          )}
+          {outcomes.reserve === 'hide' ? null : (
+            <Action
+              icon="calendar-plus"
+              label="Reserve"
+              onPress={() => router.push(reservePath(listing.slug))}
+              testID="biz-reserve"
+            />
+          )}
+          {outcomes.join_waitlist === 'hide' ? null : (
+            <Action
+              icon="clock"
+              label="Join Waitlist"
+              onPress={() => router.push(joinWaitlistPath(listing.slug))}
+              testID="biz-join-waitlist"
             />
           )}
           <Action

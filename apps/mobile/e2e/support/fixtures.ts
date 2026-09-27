@@ -1871,3 +1871,241 @@ export async function giftStatus(giftId: string): Promise<string | null> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------ restaurants */
+
+/*
+ * P94e · a restaurant that takes bookings and runs a waitlist, for the phone's
+ * Reserve and Join Waitlist journey. The web's P81b spec builds the same thing
+ * through the console's forms; here the owner's **API routes** do the part a
+ * console would (areas, shifts, settings), so the same validation and `can()`
+ * run, and SQL does only what no route can: the three things a fresh database
+ * gives nobody (PRD §12 q543 — nothing promotes an account to the `business`
+ * audience; `entitlements` ships empty; every flag ships off), the claim the
+ * web spec approves through a staff console, and the `reservations`/`waitlist`
+ * taxonomy attributes the listing's buttons are keyed on (q542; `TAX-3` seeds
+ * none).
+ */
+
+export interface OpenRestaurant {
+  readonly owner: Organizer;
+  readonly businessId: string;
+  readonly slug: string;
+  readonly name: string;
+  /** What `closeRestaurant` puts back. */
+  readonly previousFlag: string;
+  readonly createdAttributeIds: readonly string[];
+}
+
+const ALL_WEEK = Object.fromEntries(
+  ['0', '1', '2', '3', '4', '5', '6'].map((day) => [day, [{ opens: '00:00', closes: '24:00' }]]),
+);
+
+export async function openRestaurant(prefix: string): Promise<OpenRestaurant> {
+  const owner = await freshOrganizer(`${prefix}-owner`);
+  const unique = `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+  const slug = `${prefix}-hall-${unique}`;
+  const name = `${prefix} Old Hall ${unique}`;
+
+  const client = await connect();
+  let businessId = '';
+  let previousFlag = 'disabled';
+  const createdAttributeIds: string[] = [];
+  try {
+    const category = await client.query<{ id: string }>(
+      `INSERT INTO categories (kind, parent_id, name, slug, status)
+       VALUES ('business', NULL, $1, $1, 'active') RETURNING id`,
+      [`${prefix}-restaurants-${unique}`],
+    );
+    const listing = await client.query<{ id: string }>(
+      `INSERT INTO businesses (name, slug, status, address_json, geom, timezone, owner_user_id)
+       VALUES ($1, $2, 'published',
+               '{"line1":"1 High Street","locality":"London","country":"GB"}'::jsonb,
+               ST_SetSRID(ST_MakePoint(-0.0785, 51.5265), 4326),
+               'Europe/London', $3)
+       RETURNING id`,
+      [name, slug, owner.userId],
+    );
+    businessId = listing.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO business_categories (business_id, category_id, is_primary) VALUES ($1, $2, true)`,
+      [businessId, category.rows[0]?.id],
+    );
+    // What an approved claim writes: the owner role at this business.
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = 'business.owner'`,
+      [owner.userId, businessId],
+    );
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [owner.userId]);
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, 'reservations', 'true'::jsonb FROM plans WHERE audience = 'business' AND is_default
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+    );
+    const flag = await client.query<{ state: string }>(
+      `SELECT state FROM feature_flags WHERE key = 'restaurant'`,
+    );
+    previousFlag = flag.rows[0]?.state ?? 'disabled';
+
+    // The two attributes the listing's buttons are keyed on — created only if
+    // absent, and removed afterwards only if this run created them.
+    const group = await client.query<{ id: string }>(
+      `SELECT id FROM attribute_groups ORDER BY position LIMIT 1`,
+    );
+    for (const key of ['reservations', 'waitlist']) {
+      // oxlint-disable-next-line no-await-in-loop -- two rows, in order.
+      const found = await client.query<{ id: string }>(`SELECT id FROM attributes WHERE key = $1`, [
+        key,
+      ]);
+      let attributeId = found.rows[0]?.id;
+      if (attributeId === undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- see above.
+        const created = await client.query<{ id: string }>(
+          `INSERT INTO attributes (group_id, key, label, type) VALUES ($1, $2, $3, 'boolean')
+           RETURNING id`,
+          [group.rows[0]?.id, key, key === 'reservations' ? 'Takes reservations' : 'Waitlist'],
+        );
+        attributeId = created.rows[0]?.id ?? '';
+        createdAttributeIds.push(attributeId);
+      }
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await client.query(
+        `INSERT INTO business_attribute_values (business_id, attribute_id, value_json)
+         VALUES ($1, $2, 'true'::jsonb)`,
+        [businessId, attributeId],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await setFlagState('restaurant', 'enabled');
+  await redisDel([`rbac:v1:${owner.userId}`, `entitlement:v1:${owner.userId}`]);
+
+  // A new token, so the principal carries the promoted audience.
+  const session = await call<{ tokens: { accessToken: string } }>('/auth/login', {
+    method: 'POST',
+    body: { email: owner.email, password: owner.password },
+  });
+  const promoted: Organizer = { ...owner, accessToken: session.tokens.accessToken };
+  const base = `/businesses/${businessId}/reservations`;
+  // The area first: a restaurant with no seating area cannot be "accepting" (P81a).
+  await call(`${base}/areas`, {
+    method: 'PUT',
+    token: promoted.accessToken,
+    body: { areas: [{ name: 'Dining room', covers: 40 }] },
+  });
+  // 00:00–24:00 every day, so the hour the suite runs in is always inside it.
+  await call(`${base}/shifts`, {
+    method: 'PUT',
+    token: promoted.accessToken,
+    body: { shifts: [{ name: 'All day', windows: ALL_WEEK }] },
+  });
+  await call(`${base}/settings`, {
+    method: 'PUT',
+    token: promoted.accessToken,
+    body: {
+      accepting: true,
+      waitlistOpen: true,
+      minParty: 1,
+      maxParty: 8,
+      durations: [
+        { maxParty: 2, minutes: 90 },
+        { maxParty: 8, minutes: 120 },
+      ],
+      policy: {
+        freeCancelMinutes: 60,
+        lateCancelFeeMinorPerPerson: 0,
+        noShowFeeMinorPerPerson: 0,
+        cardRequired: 'never',
+      },
+    },
+  });
+
+  return { owner: promoted, businessId, slug, name, previousFlag, createdAttributeIds };
+}
+
+/** The host tells the party its table is ready — the console's Notify. */
+export async function notifyParty(restaurant: OpenRestaurant, partyId: string): Promise<void> {
+  await call(`/businesses/${restaurant.businessId}/waitlist/${partyId}/action`, {
+    method: 'POST',
+    token: restaurant.owner.accessToken,
+    body: { action: 'notify' },
+  });
+}
+
+/** One guest's latest booking at a restaurant, as stored. */
+export async function reservationRow(
+  businessId: string,
+  guestId: string,
+): Promise<{ id: string; status: string; partySize: number; source: string } | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      status: string;
+      party_size: number;
+      source: string;
+    }>(
+      `SELECT id, status, party_size, source FROM reservations
+        WHERE business_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 1`,
+      [businessId, guestId],
+    );
+    const row = found.rows[0];
+    return row === undefined
+      ? null
+      : { id: row.id, status: row.status, partySize: row.party_size, source: row.source };
+  } finally {
+    await client.end();
+  }
+}
+
+/** One guest's latest place in a restaurant's line, as stored. */
+export async function waitlistRow(
+  businessId: string,
+  guestId: string,
+): Promise<{ id: string; status: string; source: string } | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; status: string; source: string }>(
+      `SELECT id, status, source FROM waitlist_parties
+        WHERE business_id = $1 AND user_id = $2 ORDER BY joined_at DESC LIMIT 1`,
+      [businessId, guestId],
+    );
+    return found.rows[0] ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put back what `openRestaurant` changed outside its own rows. */
+export async function closeRestaurant(restaurant: OpenRestaurant): Promise<void> {
+  const client = await connect();
+  try {
+    // Bookings and places in line name the listing without a cascading key.
+    await client.query(`DELETE FROM reservations WHERE business_id = $1`, [restaurant.businessId]);
+    await client.query(`DELETE FROM waitlist_parties WHERE business_id = $1`, [
+      restaurant.businessId,
+    ]);
+    const categories = await client.query<{ category_id: string }>(
+      `SELECT category_id FROM business_categories WHERE business_id = $1`,
+      [restaurant.businessId],
+    );
+    await client.query(`DELETE FROM businesses WHERE id = $1`, [restaurant.businessId]);
+    await client.query(`DELETE FROM categories WHERE id = ANY($1::uuid[])`, [
+      categories.rows.map((row) => row.category_id),
+    ]);
+    if (restaurant.createdAttributeIds.length > 0) {
+      await client.query(`DELETE FROM attributes WHERE id = ANY($1::uuid[])`, [
+        restaurant.createdAttributeIds,
+      ]);
+    }
+    await client.query(
+      `DELETE FROM entitlements WHERE feature_key = 'reservations'
+         AND plan_id IN (SELECT id FROM plans WHERE audience = 'business' AND is_default)`,
+    );
+  } finally {
+    await client.end();
+  }
+  await setFlagState('restaurant', restaurant.previousFlag === 'enabled' ? 'enabled' : 'disabled');
+}

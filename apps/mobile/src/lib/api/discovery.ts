@@ -137,6 +137,35 @@ export async function categories(): Promise<readonly Category[]> {
   return api({ path: '/taxonomy/categories' }, z.array(CategorySchema.loose()));
 }
 
+/** Only the two fields `declaredAttributeKeys` needs; the catalogue carries far more. */
+const AttributeCatalogueSchema = z.array(
+  z
+    .object({
+      attributes: z.array(z.object({ id: z.string(), key: z.string() }).loose()),
+    })
+    .loose(),
+);
+
+/**
+ * `GET /taxonomy/attributes`, as id → key — what turns a listing's attribute
+ * rows into the keys `resolveBusinessActions` reads (P94e: Reserve and Join
+ * Waitlist are keyed on the `reservations` and `waitlist` attributes, q542).
+ *
+ * A failed read is an empty map, the web's `attributeKeysById` posture: no
+ * catalogue means no attribute-backed button, which is also what a catalogue
+ * with nothing in it gives (`TAX-3` seeds no attributes).
+ */
+export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> {
+  try {
+    const groups = await api({ path: '/taxonomy/attributes' }, AttributeCatalogueSchema);
+    return new Map(
+      groups.flatMap((group) => group.attributes.map((attribute) => [attribute.id, attribute.key])),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 /* ---------------------------------------------------------------- business */
 
 /**

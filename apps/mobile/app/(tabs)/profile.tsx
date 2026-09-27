@@ -70,6 +70,8 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   { href: '/collections', label: 'Collections', icon: 'bookmark', testID: 'link-collections' },
   // `HOME-5`, `COL-2` (P94d): gifts sent to you and gifts you sent.
   { href: '/gifts', label: 'Gifts', icon: 'gift', testID: 'link-gifts' },
+  // `RST-1` (P94e): tables booked and lines joined.
+  { href: '/reservations', label: 'Your bookings', icon: 'clock', testID: 'link-bookings' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },
   // `RPS-7` (P64): history, record and the leaderboard.
   { href: '/games', label: 'Your games', icon: 'gamepad-2', testID: 'link-games' },
