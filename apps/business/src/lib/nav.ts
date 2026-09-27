@@ -46,6 +46,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-083d',
   'TASK-089b',
   'TASK-093a',
+  'TASK-093b',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -249,6 +250,15 @@ const SECTIONS: readonly NavSource[] = [
     permission: 'permission.marketing.manage',
     task: 'TASK-093a',
   },
+  /*
+   * P93b · `SVC-1` (feature map §21): Request a Quote's leads, Nearby Jobs,
+   * appointments, response figures and settings, over P80's
+   * `/businesses/:id/services/*`. Every one of those routes asks
+   * `permission.inbox.manage` at the business — §24 files "leads and quote
+   * requests" under the inbox, and it is the permission whose `gates` include
+   * `raq` — so a Customer Service member works the quotes and a Marketing
+   * member does not. The sub-pages are `lib/quotes-nav.ts`.
+   */
   {
     label: 'Quotes',
     segment: 'quotes',

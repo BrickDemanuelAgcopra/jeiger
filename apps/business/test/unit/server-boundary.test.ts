@@ -214,6 +214,7 @@ describe("'use server' modules", () => {
          * would refuse staff who demonstrably may answer.
          */
         'actions/qa.actions.ts',
+        'actions/quotes.actions.ts',
         'actions/reservation.actions.ts',
         'actions/review.actions.ts',
         'actions/session.actions.ts',

@@ -1875,5 +1875,244 @@
       "quota": "This listing has used its advertising allowance for now.",
       "service_unavailable": "Advertising is not fully set up on this deployment, so this could not be done. Nothing was charged."
     }
+  },
+  "quotes": {
+    "title": "Quotes",
+    "subtitle": "Quote requests sent to this listing, jobs nearby you can ask for, and appointments.",
+    "tabs": {
+      "label": "Quotes sections",
+      "leads": "Leads",
+      "nearby": "Nearby Jobs",
+      "appointments": "Appointments",
+      "performance": "Performance",
+      "settings": "Settings"
+    },
+    "done": {
+      "settings": "Settings saved.",
+      "paused": "Quote requests and Nearby Jobs are paused.",
+      "quoted": "Quote sent.",
+      "declined": "Lead declined.",
+      "won": "Lead marked won.",
+      "claimed": "The job is yours to quote — it is now one of your leads.",
+      "confirm": "Appointment confirmed.",
+      "decline": "Appointment declined.",
+      "cancel": "Appointment cancelled.",
+      "complete": "Appointment marked completed."
+    },
+    "statuses": {
+      "new": "New",
+      "viewed": "Viewed",
+      "quoted": "Quoted",
+      "declined": "Declined",
+      "won": "Won",
+      "lost": "Lost",
+      "cancelled": "Withdrawn"
+    },
+    "appointmentStatuses": {
+      "requested": "Requested",
+      "confirmed": "Confirmed",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "completed": "Completed"
+    },
+    "sources": {
+      "direct": "Sent to you",
+      "nearby": "Nearby Job"
+    },
+    "timings": {
+      "flexible": "Flexible",
+      "asap": "As soon as possible",
+      "on_date": "On a date"
+    },
+    "priceTypes": {
+      "fixed": "Fixed price",
+      "range": "Price range",
+      "hourly": "Hourly rate",
+      "on_site": "Price after a visit"
+    },
+    "modes": {
+      "off": "No appointments",
+      "booking_url": "Book on my own website",
+      "jeiger": "Book on JEIGER’s calendar"
+    },
+    "decisions": {
+      "confirm": "Confirm",
+      "decline": "Decline",
+      "cancel": "Cancel",
+      "complete": "Mark completed"
+    },
+    "guarantee": {
+      "unconfigured": "The Guaranteed programme has no rules yet, so no listing is Guaranteed. Nothing you do here changes that until its rules are set.",
+      "qualified": "This listing meets the Guaranteed programme’s rules.",
+      "not_qualified": "This listing does not meet the Guaranteed programme’s rules yet:"
+    },
+    "unmet": {
+      "too_few_leads": "Not enough leads answered yet.",
+      "response_rate": "The response rate is below the programme’s minimum.",
+      "response_time": "The typical response time is longer than the programme allows."
+    },
+    "leads": {
+      "heading": "Leads",
+      "hint": "Newest first. Opening a lead marks it viewed.",
+      "filterLabel": "Filter leads by status",
+      "all": "All",
+      "empty": "No quote requests yet. They arrive once quote requests are on in Settings.",
+      "emptyFiltered": "No leads with this status.",
+      "project": "Project",
+      "category": "Category",
+      "where": "Where",
+      "source": "How it came",
+      "status": "Status",
+      "delivered": "Received"
+    },
+    "lead": {
+      "title": "Lead",
+      "category": "Category",
+      "where": "Where",
+      "timing": "When",
+      "onDate": "On {date}",
+      "budget": "Budget",
+      "noBudget": "No budget given",
+      "delivered": "Received",
+      "firstResponse": "First answered",
+      "photos": "Photos",
+      "photoCount": "{count, plural, one {# photo} other {# photos}} attached",
+      "yes": "Yes",
+      "no": "No",
+      "unanswered": "Not answered",
+      "declinedBecause": "Declined: {reason}",
+      "thread": "Open the conversation in Inbox",
+      "noThread": "The conversation has not opened yet.",
+      "movesHeading": "Other answers",
+      "markWon": "Mark won",
+      "markWonHint": "The customer hired you somewhere JEIGER did not see. Their project is not changed by it.",
+      "declineReason": "Why you cannot take it (optional)",
+      "declineHint": "The customer sees this in the conversation.",
+      "decline": "Decline"
+    },
+    "quote": {
+      "heading": "Quote",
+      "hint": "A quote stays valid for a set number of days. Sending another replaces it.",
+      "none": "No quote sent yet.",
+      "priceType": "Price",
+      "amount": "Amount",
+      "from": "From",
+      "to": "To",
+      "currency": "Currency",
+      "currencyHint": "Three letters, like GBP.",
+      "onSiteHint": "You will give a price once you have seen the job.",
+      "earliestStart": "Earliest start",
+      "availabilityNote": "Availability",
+      "message": "Message to the customer",
+      "send": "Send quote",
+      "revise": "Send revised quote",
+      "summary": {
+        "fixed": "{amount}",
+        "range": "{amount} – {max}",
+        "hourly": "{amount} an hour"
+      },
+      "validUntil": "Revision {revision}, valid until {date}.",
+      "expired": "Expired on {date}.",
+      "closedLead": "This lead can no longer be quoted.",
+      "closedProject": "The project is no longer taking quotes."
+    },
+    "nearby": {
+      "heading": "Nearby Jobs",
+      "hint": "Projects near this listing, in its categories, whose owners let nearby businesses ask to quote. Nearest first.",
+      "empty": "Nothing nearby right now.",
+      "off": "Nearby Jobs is off for this listing.",
+      "offLink": "Turn it on in Settings.",
+      "noPin": "This listing has no map location, so nothing can be measured as nearby. Set its address on Listing.",
+      "distance": "Distance",
+      "km": "{km} km",
+      "remaining": "Places left",
+      "claim": "Ask to quote"
+    },
+    "appointments": {
+      "heading": "Appointments",
+      "hint": "Soonest first. Times are in {zone}.",
+      "filterLabel": "Filter appointments by status",
+      "empty": "No appointments.",
+      "when": "When",
+      "note": "Note",
+      "lead": "Lead",
+      "openLead": "Open the lead",
+      "nothing": "Nothing left to decide."
+    },
+    "performance": {
+      "heading": "Performance",
+      "hint": "Measured over the last {days} days, from the leads themselves.",
+      "leads": "Leads received",
+      "rate": "Response rate",
+      "median": "Typical response time",
+      "percent": "{value} %",
+      "counted": "{responded} of {counted} counted leads were answered.",
+      "tooFew": "Too few leads to measure yet ({counted} counted). A lead still inside its grace period is not counted against you.",
+      "guaranteeHeading": "Guaranteed",
+      "noScore": "No quality score is produced yet.",
+      "score": "Quality score: {value} out of 100.",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "underAMinute": "under a minute"
+    },
+    "settings": {
+      "heading": "Settings",
+      "hint": "What reaches this listing, and how customers book.",
+      "neverSaved": "These settings have never been saved, so this listing takes no quote requests.",
+      "leadsHeading": "Quote requests",
+      "acceptingLeads": "Take quote requests",
+      "acceptingLeadsHint": "Customers can send their projects to this listing.",
+      "nearbyJobs": "Browse Nearby Jobs",
+      "nearbyJobsHint": "See projects nearby whose owners let businesses ask to quote.",
+      "appointmentsHeading": "Appointments",
+      "mode": "How customers book",
+      "noTimezone": "This listing has no time zone yet. Set it on Hours before using JEIGER’s calendar.",
+      "bookingUrl": "Booking link",
+      "bookingUrlHint": "An https link to where you take bookings.",
+      "slotMinutes": "Appointment length (minutes)",
+      "slotMinutesHint": "Between 15 and 480, in steps of 5.",
+      "windowsHint": "When appointments can start, in the listing’s own time zone. Clear both times to remove a window.",
+      "opens": "From",
+      "closes": "Until",
+      "save": "Save settings",
+      "pause": "Pause quote requests",
+      "pauseHint": "Stops new quote requests and Nearby Jobs at once. Leads and appointments you already have stay."
+    },
+    "pager": {
+      "previous": "Previous",
+      "next": "Next",
+      "noun": "leads",
+      "appointments": "appointments"
+    },
+    "refusals": {
+      "not_found": "That could not be found. It may have been removed — reload the page.",
+      "disabled": "Request a Quote is not available here yet.",
+      "invalid": "Some of that is not valid. Check the highlighted fields.",
+      "invalid_answers": "Some answers need attention.",
+      "category_not_eligible": "This listing’s category cannot take quote requests.",
+      "photo_not_owned": "That photo cannot be used here.",
+      "invalid_transition": "This lead has changed since you opened it — the project may have been hired, closed or withdrawn. Reload and try again.",
+      "too_many_projects": "Too many projects are open.",
+      "too_many_sends": "Too many projects have been sent today.",
+      "nothing_to_send": "There is nothing to send.",
+      "quote_expired": "That quote has expired.",
+      "not_nearby": "That job is no longer near this listing, or no longer exists.",
+      "nearby_full": "That job has already taken all the businesses it can.",
+      "already_holding": "This listing already has that lead. Find it under Leads.",
+      "not_accepting": "Turn on quote requests and Nearby Jobs in Settings first.",
+      "not_eligible": "This listing cannot take quote requests.",
+      "appointments_off": "Appointments are switched off for this listing.",
+      "slot_refused": "That time cannot be booked.",
+      "no_timezone": "This listing has no time zone, so its appointment windows cannot be read. Set it on Hours first.",
+      "unconfigured": "Request a Quote has not been set up here yet.",
+      "flag": "Request a Quote is not available here yet.",
+      "geo": "Request a Quote is not available in this listing’s country.",
+      "mode": "Request a Quote is not available for this listing’s category.",
+      "plan": "Taking quote requests is not part of this listing’s plan. Choose a plan that includes it on Billing.",
+      "role": "Your role at this listing does not include quote requests.",
+      "quota": "This listing has used its allowance for now.",
+      "service_unavailable": "The service could not answer just now, so nothing was saved. Try again in a moment."
+    }
   }
 }

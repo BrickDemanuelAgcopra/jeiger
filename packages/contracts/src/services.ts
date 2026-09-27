@@ -56,6 +56,39 @@ export interface ServiceFieldError {
   readonly message: string;
 }
 
+/**
+ * Every `reason` the services module refuses with (`ServicesRejectedError`).
+ *
+ * One list, so the API's type and every surface's wording sweep read the same
+ * closed set (the `AD_REJECT_REASONS` arrangement, P93a). Two of them —
+ * `unconfigured` and `no_timezone` — are 503s, and `AllExceptionsFilter` strips
+ * a 5xx of its details (PRD §12 q680), so a client never receives either as a
+ * reason; a surface that must tell them apart checks the precondition itself.
+ */
+export const SERVICES_REJECT_REASONS = [
+  'not_found',
+  'disabled',
+  'invalid',
+  'invalid_answers',
+  'category_not_eligible',
+  'photo_not_owned',
+  'invalid_transition',
+  'too_many_projects',
+  'too_many_sends',
+  'nothing_to_send',
+  'quote_expired',
+  'not_nearby',
+  'nearby_full',
+  'already_holding',
+  'not_accepting',
+  'not_eligible',
+  'appointments_off',
+  'slot_refused',
+  'no_timezone',
+  'unconfigured',
+] as const;
+export type ServicesRejectReason = (typeof SERVICES_REJECT_REASONS)[number];
+
 /*
  * ---------------------------------------------------------------------------
  * The dynamic questionnaire (feature map §21 row 1: "dynamic form builder")
@@ -1291,6 +1324,12 @@ export const AppointmentSchema = z
   .strict();
 export type Appointment = z.infer<typeof AppointmentSchema>;
 
+/** `GET /businesses/:id/services/appointments` and `GET /me/appointments`. */
+export const AppointmentListSchema = z
+  .object({ items: z.array(AppointmentSchema), total: z.int().min(0) })
+  .strict();
+export type AppointmentList = z.infer<typeof AppointmentListSchema>;
+
 export const AppointmentOptionsSchema = z
   .object({
     mode: AppointmentModeSchema,
@@ -1483,6 +1522,12 @@ export const ServiceLeadSchema = z
   .strict();
 export type ServiceLead = z.infer<typeof ServiceLeadSchema>;
 
+/** `GET /businesses/:id/services/leads` — a page of leads, newest first. */
+export const ServiceLeadListSchema = z
+  .object({ items: z.array(ServiceLeadSchema), total: z.int().min(0) })
+  .strict();
+export type ServiceLeadList = z.infer<typeof ServiceLeadListSchema>;
+
 /** A project a business may find in Nearby Jobs — no answers, no photos, no person. */
 export const NearbyJobSchema = z
   .object({
@@ -1500,6 +1545,10 @@ export const NearbyJobSchema = z
   })
   .strict();
 export type NearbyJob = z.infer<typeof NearbyJobSchema>;
+
+/** `GET /businesses/:id/services/nearby-jobs` — nearest first, no total (P80). */
+export const NearbyJobListSchema = z.object({ items: z.array(NearbyJobSchema) }).strict();
+export type NearbyJobList = z.infer<typeof NearbyJobListSchema>;
 
 export const ServiceDeliveryResultSchema = z
   .object({

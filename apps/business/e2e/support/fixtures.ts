@@ -1617,3 +1617,163 @@ export async function removeSavedCards(userId: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------ Request a Quote (P93b · SVC-1) */
+
+/** What `allowQuotes` changed, so `restoreQuotes` can put exactly that back. */
+export interface QuotesRestore {
+  readonly flag: string;
+  readonly cell: unknown;
+}
+
+/**
+ * Everything a lead needs before it can reach a business, that a fresh
+ * database gives nobody (P93b):
+ *
+ * - **`owner_user_id`** on the listing — `ServiceTargetsService` asks
+ *   `can('raq')` **on the owner's plan**, and a listing nobody owns is
+ *   `not_found` to a consumer (seeded listings are unclaimed);
+ * - **`user_type = 'business'`** for the owner, who quotes (`@Requires('raq')`
+ *   on the caller) — PRD §12 q543;
+ * - **`raq`** on the business audience's default plan (the matrix ships empty);
+ * - **the `services` flag**, which gates `raq` and the consumer's routes, and
+ *   ships off.
+ *
+ * The flag and the cell are returned as found, for `restoreQuotes`.
+ */
+export async function allowQuotes(options: {
+  readonly businessId: string;
+  readonly ownerUserId: string;
+}): Promise<QuotesRestore> {
+  const client = await connect();
+  let cell: unknown;
+  try {
+    await client.query(`UPDATE businesses SET owner_user_id = $2 WHERE id = $1`, [
+      options.businessId,
+      options.ownerUserId,
+    ]);
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [
+      options.ownerUserId,
+    ]);
+    const before = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = 'raq'`,
+    );
+    cell = before.rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+  await grantEntitlementOnDefaultPlan({
+    audience: 'business',
+    featureKey: 'raq',
+    value: true,
+    userId: options.ownerUserId,
+  });
+  const flag = await setFlagState('services', 'enabled');
+  return { flag, cell };
+}
+
+export async function restoreQuotes(previous: QuotesRestore, ownerUserId: string): Promise<void> {
+  await setFlagState('services', previous.flag === 'enabled' ? 'enabled' : 'disabled');
+  const client = await connect();
+  try {
+    if (previous.cell === undefined) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'raq'`,
+      );
+    } else {
+      await client.query(
+        `UPDATE entitlements e SET value_json = $1::jsonb FROM plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = 'raq'`,
+        [JSON.stringify(previous.cell)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel([`entitlement:v1:${ownerUserId}`]);
+}
+
+/**
+ * A consumer's project, written and sent to one listing **through the
+ * consumer's own routes** — so the lead the console reads is the one
+ * `planLeadDistribution` delivered, with its thread and its notice, and not a
+ * row planted to look like one. The point is beside the seeded listing
+ * (`seedUnclaimedBusiness`' London pin).
+ */
+export async function sendProject(
+  consumer: Account,
+  options: { readonly categoryId: string; readonly businessId: string; readonly title: string },
+): Promise<{ projectId: string }> {
+  const created = await apiAs(consumer, '/me/service-projects', {
+    method: 'POST',
+    body: {
+      categoryId: options.categoryId,
+      title: options.title,
+      description: 'Two rooms to repaint, walls and ceilings.',
+      timing: 'flexible',
+      location: { coordinates: { latitude: 51.527, longitude: -0.078 }, label: 'Shoreditch' },
+    },
+  });
+  if (!created.ok) throw new Error(`Project refused: ${created.status} ${await created.text()}`);
+  const project = (await created.json()) as { id: string };
+
+  const sent = await apiAs(consumer, `/me/service-projects/${project.id}/send`, {
+    method: 'POST',
+    body: { businessIds: [options.businessId] },
+  });
+  if (!sent.ok) throw new Error(`Send refused: ${sent.status} ${await sent.text()}`);
+  const result = (await sent.json()) as { delivered: string[]; refused: unknown[] };
+  if (!result.delivered.includes(options.businessId)) {
+    throw new Error(`The lead was not delivered: ${JSON.stringify(result.refused)}`);
+  }
+  return { projectId: project.id };
+}
+
+/** One lead as the API stores it, read as a member — the assertion is the row, not the text. */
+export async function serviceLeadRow(
+  account: Account,
+  businessId: string,
+  leadId: string,
+): Promise<{
+  status: string;
+  declineReason: string | null;
+  quote: { priceType: string; amountMinor: number | null; currency: string | null } | null;
+}> {
+  // The list, not `GET …/leads/:id`, which would mark the lead viewed.
+  const response = await apiAs(account, `/businesses/${businessId}/services/leads?limit=100`);
+  if (!response.ok) throw new Error(`Could not read leads: ${response.status}`);
+  const { items } = (await response.json()) as {
+    items: {
+      id: string;
+      status: string;
+      declineReason: string | null;
+      quote: { priceType: string; amountMinor: number | null; currency: string | null } | null;
+    }[];
+  };
+  const lead = items.find((item) => item.id === leadId);
+  if (lead === undefined) throw new Error(`No lead ${leadId}`);
+  return lead;
+}
+
+/** Every Request-a-Quote row a run made for this listing and these consumers. */
+export async function cleanUpQuotes(
+  businessId: string,
+  consumerIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM service_projects WHERE user_id = ANY($1::uuid[])`, [
+      consumerIds,
+    ]);
+    await client.query(`DELETE FROM service_leads WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM service_appointments WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM service_settings WHERE business_id = $1`, [businessId]);
+  } finally {
+    await client.end();
+  }
+  await cleanUpInboxThreads(businessId);
+}

@@ -1875,5 +1875,244 @@
       "quota": "Este negocio ha agotado por ahora su asignación de publicidad.",
       "service_unavailable": "La publicidad no está totalmente configurada en esta instalación, así que no se ha podido hacer. No se ha cobrado nada."
     }
+  },
+  "quotes": {
+    "title": "Presupuestos",
+    "subtitle": "Solicitudes de presupuesto enviadas a este negocio, trabajos cercanos que puedes pedir y citas.",
+    "tabs": {
+      "label": "Secciones de presupuestos",
+      "leads": "Solicitudes",
+      "nearby": "Trabajos cercanos",
+      "appointments": "Citas",
+      "performance": "Rendimiento",
+      "settings": "Ajustes"
+    },
+    "done": {
+      "settings": "Ajustes guardados.",
+      "paused": "Las solicitudes de presupuesto y los Trabajos cercanos están en pausa.",
+      "quoted": "Presupuesto enviado.",
+      "declined": "Solicitud rechazada.",
+      "won": "Solicitud marcada como ganada.",
+      "claimed": "El trabajo es tuyo para presupuestar: ahora es una de tus solicitudes.",
+      "confirm": "Cita confirmada.",
+      "decline": "Cita rechazada.",
+      "cancel": "Cita cancelada.",
+      "complete": "Cita marcada como completada."
+    },
+    "statuses": {
+      "new": "Nueva",
+      "viewed": "Vista",
+      "quoted": "Presupuestada",
+      "declined": "Rechazada",
+      "won": "Ganada",
+      "lost": "Perdida",
+      "cancelled": "Retirada"
+    },
+    "appointmentStatuses": {
+      "requested": "Solicitada",
+      "confirmed": "Confirmada",
+      "declined": "Rechazada",
+      "cancelled": "Cancelada",
+      "completed": "Completada"
+    },
+    "sources": {
+      "direct": "Enviada a ti",
+      "nearby": "Trabajo cercano"
+    },
+    "timings": {
+      "flexible": "Flexible",
+      "asap": "Lo antes posible",
+      "on_date": "En una fecha"
+    },
+    "priceTypes": {
+      "fixed": "Precio cerrado",
+      "range": "Rango de precio",
+      "hourly": "Precio por hora",
+      "on_site": "Precio tras una visita"
+    },
+    "modes": {
+      "off": "Sin citas",
+      "booking_url": "Reservar en mi propia web",
+      "jeiger": "Reservar en el calendario de JEIGER"
+    },
+    "decisions": {
+      "confirm": "Confirmar",
+      "decline": "Rechazar",
+      "cancel": "Cancelar",
+      "complete": "Marcar como completada"
+    },
+    "guarantee": {
+      "unconfigured": "El programa Garantizado aún no tiene reglas, así que ningún negocio está Garantizado. Nada de lo que hagas aquí lo cambia hasta que se fijen sus reglas.",
+      "qualified": "Este negocio cumple las reglas del programa Garantizado.",
+      "not_qualified": "Este negocio todavía no cumple las reglas del programa Garantizado:"
+    },
+    "unmet": {
+      "too_few_leads": "Todavía no se han respondido suficientes solicitudes.",
+      "response_rate": "La tasa de respuesta está por debajo del mínimo del programa.",
+      "response_time": "El tiempo de respuesta habitual es más largo de lo que permite el programa."
+    },
+    "leads": {
+      "heading": "Solicitudes",
+      "hint": "Las más recientes primero. Abrir una solicitud la marca como vista.",
+      "filterLabel": "Filtrar solicitudes por estado",
+      "all": "Todas",
+      "empty": "Todavía no hay solicitudes de presupuesto. Llegan cuando las activas en Ajustes.",
+      "emptyFiltered": "No hay solicitudes con este estado.",
+      "project": "Proyecto",
+      "category": "Categoría",
+      "where": "Dónde",
+      "source": "Origen",
+      "status": "Estado",
+      "delivered": "Recibida"
+    },
+    "lead": {
+      "title": "Solicitud",
+      "category": "Categoría",
+      "where": "Dónde",
+      "timing": "Cuándo",
+      "onDate": "El {date}",
+      "budget": "Presupuesto",
+      "noBudget": "Sin presupuesto indicado",
+      "delivered": "Recibida",
+      "firstResponse": "Primera respuesta",
+      "photos": "Fotos",
+      "photoCount": "{count, plural, one {# foto adjunta} other {# fotos adjuntas}}",
+      "yes": "Sí",
+      "no": "No",
+      "unanswered": "Sin responder",
+      "declinedBecause": "Rechazada: {reason}",
+      "thread": "Abrir la conversación en la Bandeja",
+      "noThread": "La conversación todavía no se ha abierto.",
+      "movesHeading": "Otras respuestas",
+      "markWon": "Marcar como ganada",
+      "markWonHint": "El cliente te contrató por un medio que JEIGER no vio. Su proyecto no cambia por ello.",
+      "declineReason": "Por qué no puedes aceptarla (opcional)",
+      "declineHint": "El cliente lo verá en la conversación.",
+      "decline": "Rechazar"
+    },
+    "quote": {
+      "heading": "Presupuesto",
+      "hint": "Un presupuesto es válido durante un número de días. Enviar otro lo sustituye.",
+      "none": "Todavía no se ha enviado ningún presupuesto.",
+      "priceType": "Precio",
+      "amount": "Importe",
+      "from": "Desde",
+      "to": "Hasta",
+      "currency": "Moneda",
+      "currencyHint": "Tres letras, como EUR.",
+      "onSiteHint": "Darás un precio cuando hayas visto el trabajo.",
+      "earliestStart": "Inicio más temprano",
+      "availabilityNote": "Disponibilidad",
+      "message": "Mensaje para el cliente",
+      "send": "Enviar presupuesto",
+      "revise": "Enviar presupuesto revisado",
+      "summary": {
+        "fixed": "{amount}",
+        "range": "{amount} – {max}",
+        "hourly": "{amount} por hora"
+      },
+      "validUntil": "Revisión {revision}, válido hasta {date}.",
+      "expired": "Caducó el {date}.",
+      "closedLead": "Esta solicitud ya no se puede presupuestar.",
+      "closedProject": "El proyecto ya no acepta presupuestos."
+    },
+    "nearby": {
+      "heading": "Trabajos cercanos",
+      "hint": "Proyectos cerca de este negocio, en sus categorías, cuyos dueños permiten que los negocios cercanos pidan presupuestar. Los más cercanos primero.",
+      "empty": "No hay nada cerca ahora mismo.",
+      "off": "Los Trabajos cercanos están desactivados para este negocio.",
+      "offLink": "Actívalos en Ajustes.",
+      "noPin": "Este negocio no tiene ubicación en el mapa, así que no se puede medir qué está cerca. Indica su dirección en Ficha.",
+      "distance": "Distancia",
+      "km": "{km} km",
+      "remaining": "Plazas libres",
+      "claim": "Pedir presupuestar"
+    },
+    "appointments": {
+      "heading": "Citas",
+      "hint": "Las más próximas primero. Las horas están en {zone}.",
+      "filterLabel": "Filtrar citas por estado",
+      "empty": "No hay citas.",
+      "when": "Cuándo",
+      "note": "Nota",
+      "lead": "Solicitud",
+      "openLead": "Abrir la solicitud",
+      "nothing": "No queda nada por decidir."
+    },
+    "performance": {
+      "heading": "Rendimiento",
+      "hint": "Medido en los últimos {days} días, a partir de las propias solicitudes.",
+      "leads": "Solicitudes recibidas",
+      "rate": "Tasa de respuesta",
+      "median": "Tiempo de respuesta habitual",
+      "percent": "{value} %",
+      "counted": "Se respondieron {responded} de {counted} solicitudes contadas.",
+      "tooFew": "Todavía hay muy pocas solicitudes para medir ({counted} contadas). Una solicitud aún dentro de su periodo de gracia no cuenta en tu contra.",
+      "guaranteeHeading": "Garantizado",
+      "noScore": "Todavía no se genera ninguna puntuación de calidad.",
+      "score": "Puntuación de calidad: {value} de 100.",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "hours": "{count, plural, one {# hora} other {# horas}}",
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "underAMinute": "menos de un minuto"
+    },
+    "settings": {
+      "heading": "Ajustes",
+      "hint": "Qué llega a este negocio y cómo reservan los clientes.",
+      "neverSaved": "Estos ajustes nunca se han guardado, así que este negocio no recibe solicitudes de presupuesto.",
+      "leadsHeading": "Solicitudes de presupuesto",
+      "acceptingLeads": "Recibir solicitudes de presupuesto",
+      "acceptingLeadsHint": "Los clientes pueden enviar sus proyectos a este negocio.",
+      "nearbyJobs": "Ver Trabajos cercanos",
+      "nearbyJobsHint": "Ver proyectos cercanos cuyos dueños permiten que los negocios pidan presupuestar.",
+      "appointmentsHeading": "Citas",
+      "mode": "Cómo reservan los clientes",
+      "noTimezone": "Este negocio todavía no tiene zona horaria. Configúrala en Horario antes de usar el calendario de JEIGER.",
+      "bookingUrl": "Enlace de reserva",
+      "bookingUrlHint": "Un enlace https a donde aceptas reservas.",
+      "slotMinutes": "Duración de la cita (minutos)",
+      "slotMinutesHint": "Entre 15 y 480, de 5 en 5.",
+      "windowsHint": "Cuándo pueden empezar las citas, en la zona horaria del negocio. Borra ambas horas para quitar una franja.",
+      "opens": "Desde",
+      "closes": "Hasta",
+      "save": "Guardar ajustes",
+      "pause": "Pausar solicitudes de presupuesto",
+      "pauseHint": "Detiene al instante las nuevas solicitudes y los Trabajos cercanos. Las solicitudes y citas que ya tienes se mantienen."
+    },
+    "pager": {
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "noun": "solicitudes",
+      "appointments": "citas"
+    },
+    "refusals": {
+      "not_found": "No se ha encontrado. Puede que se haya eliminado: recarga la página.",
+      "disabled": "Solicitar presupuesto todavía no está disponible aquí.",
+      "invalid": "Algo no es válido. Revisa los campos marcados.",
+      "invalid_answers": "Algunas respuestas necesitan atención.",
+      "category_not_eligible": "La categoría de este negocio no admite solicitudes de presupuesto.",
+      "photo_not_owned": "Esa foto no se puede usar aquí.",
+      "invalid_transition": "Esta solicitud ha cambiado desde que la abriste: puede que el proyecto se haya contratado, cerrado o retirado. Recarga e inténtalo de nuevo.",
+      "too_many_projects": "Hay demasiados proyectos abiertos.",
+      "too_many_sends": "Se han enviado demasiados proyectos hoy.",
+      "nothing_to_send": "No hay nada que enviar.",
+      "quote_expired": "Ese presupuesto ha caducado.",
+      "not_nearby": "Ese trabajo ya no está cerca de este negocio o ya no existe.",
+      "nearby_full": "Ese trabajo ya ha aceptado a todos los negocios que podía.",
+      "already_holding": "Este negocio ya tiene esa solicitud. Búscala en Solicitudes.",
+      "not_accepting": "Activa primero las solicitudes de presupuesto y los Trabajos cercanos en Ajustes.",
+      "not_eligible": "Este negocio no puede recibir solicitudes de presupuesto.",
+      "appointments_off": "Las citas están desactivadas para este negocio.",
+      "slot_refused": "No se puede reservar esa hora.",
+      "no_timezone": "Este negocio no tiene zona horaria, así que no se pueden leer sus franjas de citas. Configúrala primero en Horario.",
+      "unconfigured": "Solicitar presupuesto todavía no se ha configurado aquí.",
+      "flag": "Solicitar presupuesto todavía no está disponible aquí.",
+      "geo": "Solicitar presupuesto no está disponible en el país de este negocio.",
+      "mode": "Solicitar presupuesto no está disponible para la categoría de este negocio.",
+      "plan": "Recibir solicitudes de presupuesto no forma parte del plan de este negocio. Elige un plan que lo incluya en Facturación.",
+      "role": "Tu función en este negocio no incluye las solicitudes de presupuesto.",
+      "quota": "Este negocio ha agotado su asignación por ahora.",
+      "service_unavailable": "El servicio no ha podido responder, así que no se ha guardado nada. Inténtalo de nuevo en un momento."
+    }
   }
 }

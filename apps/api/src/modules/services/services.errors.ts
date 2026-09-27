@@ -10,28 +10,10 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { ServicesRejectReason } from '@jeiger/contracts';
 
-export type ServicesRejectReason =
-  | 'not_found'
-  | 'disabled'
-  | 'invalid'
-  | 'invalid_answers'
-  | 'category_not_eligible'
-  | 'photo_not_owned'
-  | 'invalid_transition'
-  | 'too_many_projects'
-  | 'too_many_sends'
-  | 'nothing_to_send'
-  | 'quote_expired'
-  | 'not_nearby'
-  | 'nearby_full'
-  | 'already_holding'
-  | 'not_accepting'
-  | 'not_eligible'
-  | 'appointments_off'
-  | 'slot_refused'
-  | 'no_timezone'
-  | 'unconfigured';
+/** The contracts' closed list, which every surface's wording sweep reads (P93b). */
+export type { ServicesRejectReason };
 
 export class ServicesRejectedError extends Error {
   constructor(

@@ -76,7 +76,14 @@ const SECTIONS = [
   ['/ads/new', 'a new campaign'],
   ['/ads/promotions', 'the promotions'],
   ['/ads/billing', 'who pays for ads'],
-  ['/quotes', 'a planned section'],
+  // P93b's Quotes section: its five routes (the lead page needs a lead, so
+  // `quotes.spec.ts` sweeps it).
+  ['/quotes', 'the quote requests'],
+  ['/quotes/nearby', 'Nearby Jobs'],
+  ['/quotes/appointments', 'the appointments'],
+  ['/quotes/performance', 'the response figures'],
+  ['/quotes/settings', 'the quote settings'],
+  ['/developer', 'a planned section'],
 ] as const;
 
 /** The screens that are not under a listing. */
