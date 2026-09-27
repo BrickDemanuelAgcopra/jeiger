@@ -240,6 +240,23 @@ found". `groupSlotsByPeriod` and `reservationDates` were made Hermes-safe for th
 acceptance run; a real texted link cannot be (only its hash is stored), so its session-less calls are
 `test/p94e-restaurant-api.test.ts`'s.
 
+## Request a Quote and appointments (P94f)
+
+| Screen          | Path                                                            | What it decides                                                                  |
+| --------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Listing buttons | `app/biz/[slug]/index.tsx`                                      | Request Quote / Book where `resolveBusinessActions` says (`raq`, `appointments`) |
+| Request a quote | `app/biz/[slug]/quote.tsx`                                      | Nothing: start a request for the business, or send one already written           |
+| New request     | `app/projects/new.tsx` (`?business=`, `?category=`)             | Nothing: the body is `serviceProjectWriteOf`, the questions the category's       |
+| A request       | `app/projects/[projectId]/index.tsx` (the email's path), `edit` | Panels from `serviceProjectActions`, Hire from `canHireServiceLead`              |
+| Book            | `app/biz/[slug]/book.tsx` (`?lead=`)                            | Nothing: the slots are the API's, by the business's day; `slot_refused` re-reads |
+| Appointments    | `app/appointments/index.tsx` and `[appointmentId].tsx`          | Cancel from `canCancelAppointment`, confirmed first                              |
+
+**Uploads go through `expo-file-system`'s `File`.** Expo SDK 57's global `fetch` cannot encode React Native's
+`{ uri, name, type }` file part (`Unsupported FormDataPart implementation`, shown as "Could not reach JEIGER"),
+so `uploadForm` appends a `File` for the URI. No phone upload had worked on a device before this (PRD §12
+q849); a Jest test on Node's `FormData` cannot see it, which is why the photo is part of `e2e/services.test.ts`.
+A job photo is taken with the camera; a library picker would be a new native module.
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed

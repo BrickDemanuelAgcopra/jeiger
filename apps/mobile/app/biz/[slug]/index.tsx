@@ -51,6 +51,7 @@ import { createConversation } from '@/lib/api/social';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
 import { joinWaitlistPath, reservePath } from '@/lib/restaurant-routes';
+import { businessBookPath, businessQuotePath } from '@/lib/services-routes';
 import { sessionState } from '@/lib/session/session-store';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
 
@@ -300,6 +301,28 @@ export default function BusinessScreen() {
               label="Join Waitlist"
               onPress={() => router.push(joinWaitlistPath(listing.slug))}
               testID="biz-join-waitlist"
+            />
+          )}
+          {/*
+           * P94f: Request Quote and Book, from the same rule — keyed on the
+           * `raq` and `appointments` taxonomy attributes (q530, q846). Whether
+           * this business takes a request or books through JEIGER is each
+           * screen's answer from the API, said there as a sentence.
+           */}
+          {outcomes.request_quote === 'hide' ? null : (
+            <Action
+              icon="send"
+              label="Request Quote"
+              onPress={() => router.push(businessQuotePath(listing.slug))}
+              testID="biz-request-quote"
+            />
+          )}
+          {outcomes.book === 'hide' ? null : (
+            <Action
+              icon="calendar"
+              label="Book"
+              onPress={() => router.push(businessBookPath(listing.slug))}
+              testID="biz-book"
             />
           )}
           <Action

@@ -37,7 +37,7 @@ import {
   ServiceProjectBroadcastSchema,
   ServiceProjectWriteSchema,
   ServiceSuggestRequestSchema,
-  SERVICE_DELIVERY_REFUSALS,
+  serviceDeliveryRefusalsOf,
   serviceFieldErrorsOf,
   type Appointment,
   type FieldError,
@@ -63,7 +63,6 @@ import {
   projectWriteOf,
   refusedParamOf,
   serviceProjectPath,
-  type RefusedDelivery,
 } from '@/lib/services-view';
 import { ApiError, apiFetch, type ApiRequest } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -108,21 +107,6 @@ function toFormPaths(errors: readonly FieldError[]): FieldError[] {
   }));
 }
 
-/** A delivery refusal list from a refusal's `details.refused`, or none. */
-function refusedOf(details: Readonly<Record<string, unknown>> | undefined): RefusedDelivery[] {
-  const list = details?.['refused'];
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null) return [];
-    const { businessId, reason } = entry as Record<string, unknown>;
-    return typeof businessId === 'string' &&
-      typeof reason === 'string' &&
-      (SERVICE_DELIVERY_REFUSALS as readonly string[]).includes(reason)
-      ? [{ businessId, reason: reason as RefusedDelivery['reason'] }]
-      : [];
-  });
-}
-
 /**
  * The API's refusal, with the module's reason as `code`, its field errors on
  * the controls that hold them, and the scalar facts a page renders: the slot
@@ -136,7 +120,7 @@ function fromApi(error: unknown, fallback: string): ActionFailure {
   if (typeof slot === 'string') details['slot'] = slot;
   const limit = envelopeDetails?.['limit'];
   if (typeof limit === 'number') details['limit'] = String(limit);
-  const refused = refusedOf(envelopeDetails);
+  const refused = serviceDeliveryRefusalsOf(envelopeDetails);
   if (refused.length > 0) details['refused'] = refusedParamOf(refused);
 
   return failure(error.envelope.message || fallback, {

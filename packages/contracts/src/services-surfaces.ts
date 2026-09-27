@@ -25,24 +25,38 @@
  *    one sentence both surfaces show.
  * 4. **Reading a refusal.** The module's refusals carry their field errors in
  *    three shapes (`errors` for answers, `field` for one control, `issues` for
- *    a schema rejection); {@link serviceFieldErrorsOf} is the one reader.
+ *    a schema rejection); {@link serviceFieldErrorsOf} is the one reader, and
+ *    {@link serviceDeliveryRefusalsOf} reads a send's per-business refusals.
+ * 5. **What a request form sends** (TASK-094f). The web reads a `FormData`
+ *    and the phone reads React state, but the body both send — which city pin
+ *    becomes the coordinates, how a typed budget becomes minor units without
+ *    a float, what an unconvertible amount turns into — is one function over
+ *    plain values ({@link serviceProjectWriteOf}), and the API's field paths
+ *    land on the same control names on both ({@link SERVICE_PROJECT_FIELD_FOR_PATH}).
  *
  * Nothing here decides what the API decides. A control this module offers is a
  * control the screen may *draw*, not one the platform has agreed to.
  */
 
 import {
+  SERVICE_DELIVERY_REFUSALS,
+  SERVICE_PROJECT_TIMINGS,
   canTransitionAppointment,
   canTransitionServiceLead,
   canTransitionServiceProject,
+  roundServiceCoordinates,
   type AppointmentStatus,
+  type ServiceDeliveryRefusal,
+  type ServiceProject,
   type ServiceAnswerValue,
   type ServiceLeadStatus,
   type ServiceProjectStatus,
   type ServiceQuestion,
 } from './services.js';
-import { localDateOf, type CalendarDate } from './business-hours.js';
+import type { CalendarDate } from './business-hours.js';
+import { isoToZonedLocal } from './zoned-time.js';
 import type { FieldError } from './errors.js';
+import { currencyDigits, parseMajorToMinor } from './event-form.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -257,11 +271,205 @@ export function groupAppointmentSlotsByDay(
   timezone: string,
 ): readonly AppointmentSlotDay[] {
   const days = new Map<CalendarDate, string[]>();
-  for (const slot of [...slots].toSorted((left, right) => Date.parse(left) - Date.parse(right))) {
-    const date = localDateOf(timezone, new Date(slot));
+  // `.sort()` on a copy and `isoToZonedLocal` rather than `toSorted` and
+  // `localDateOf`: the phone draws this picker too (TASK-094f), and Hermes has
+  // neither `toSorted` nor a dependable `formatToParts` (P56, P88g, P94e). The
+  // two agree wherever both run — the test takes both away and compares.
+  const ordered = [...slots];
+  ordered.sort((left, right) => Date.parse(left) - Date.parse(right));
+  for (const slot of ordered) {
+    const date: CalendarDate = isoToZonedLocal(slot, timezone)?.date ?? slot.slice(0, 10);
     const list = days.get(date);
     if (list === undefined) days.set(date, [slot]);
     else list.push(slot);
   }
   return [...days].map(([date, list]) => ({ date, slots: list }));
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a request form sends (TASK-094f: the phone's form is the second copy)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A request form's controls as plain strings — the web reads them from a
+ * `FormData`, the phone from its state. The names are the control names both
+ * surfaces use, which is what {@link SERVICE_PROJECT_FIELD_FOR_PATH} maps the
+ * API's field paths onto.
+ */
+export interface ServiceProjectFormValues {
+  readonly categoryId: string;
+  readonly title: string;
+  readonly description: string;
+  /** Every value held under each question's control, by question key. */
+  readonly answers: Readonly<Record<string, readonly string[]>>;
+  readonly timing: string;
+  readonly desiredDate: string;
+  readonly budgetMin: string;
+  readonly budgetMax: string;
+  readonly currency: string;
+  readonly cityId: string;
+  readonly locationLabel: string;
+  readonly nearbyOptIn: boolean;
+}
+
+/** A place a project can be filed in: a supported city with a centroid (PRD §12 q844). */
+export interface ServiceCityPin {
+  readonly id: string;
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
+/**
+ * The form as the body `POST`/`PUT /me/service-projects` takes, before the
+ * schema parse.
+ *
+ * - The answers are read against **the questions the API sent for this
+ *   category**, one {@link serviceAnswerFromInput} each; an unanswered
+ *   question is left out.
+ * - The coordinates are the chosen city's pin from the list the picker drew,
+ *   never coordinates a client typed; no city is `NaN`, which the schema
+ *   refuses on its field rather than filing the job at Null Island (P83d).
+ * - A budget is money typed in major units, converted without a float
+ *   (`parseMajorToMinor`); a value that does not convert is sent as `-1`, so
+ *   the schema refuses it on its field rather than dropping it silently.
+ * - An unknown timing is `flexible`; a date is sent only with `on_date`.
+ */
+export function serviceProjectWriteOf(
+  values: ServiceProjectFormValues,
+  questions: readonly ServiceQuestion[],
+  cities: readonly ServiceCityPin[],
+  photoMediaIds: readonly string[],
+): Record<string, unknown> {
+  const answers: Record<string, ServiceAnswerValue> = {};
+  for (const question of questions) {
+    const answer = serviceAnswerFromInput(question, values.answers[question.key] ?? []);
+    if (answer !== undefined) answers[question.key] = answer;
+  }
+
+  const timingValue = values.timing.trim();
+  const timing = (SERVICE_PROJECT_TIMINGS as readonly string[]).includes(timingValue)
+    ? timingValue
+    : 'flexible';
+
+  const currency = values.currency.trim().toUpperCase();
+  const minText = values.budgetMin.trim();
+  const maxText = values.budgetMax.trim();
+  const digits = currency.length === 3 ? currencyDigits(currency) : 2;
+  const minor = (value: string): number | null =>
+    value === '' ? null : (parseMajorToMinor(value, digits) ?? -1);
+  const budget =
+    minText === '' && maxText === ''
+      ? null
+      : { minMinor: minor(minText), maxMinor: minor(maxText), currency };
+
+  const city = cities.find((candidate) => candidate.id === values.cityId.trim());
+  return {
+    categoryId: values.categoryId.trim(),
+    title: values.title.trim(),
+    description: values.description.trim(),
+    answers,
+    timing,
+    desiredDate: timing === 'on_date' ? values.desiredDate.trim() || null : null,
+    budget,
+    location: {
+      coordinates:
+        city === undefined
+          ? { latitude: Number.NaN, longitude: Number.NaN }
+          : { latitude: city.latitude, longitude: city.longitude },
+      label: values.locationLabel.trim(),
+    },
+    photoMediaIds: [...photoMediaIds],
+    nearbyOptIn: values.nearbyOptIn,
+  };
+}
+
+/**
+ * The city a saved project's coordinates were taken from, for a form reopened
+ * over it — compared at the precision the API stores (`roundServiceCoordinates`),
+ * so a centroid and the row it was written to agree. `undefined` when no listed
+ * city matches (the city stopped being supported, or its centroid moved).
+ */
+export function serviceCityOfProject(
+  cities: readonly ServiceCityPin[],
+  project: Pick<ServiceProject, 'coordinates'>,
+): string | undefined {
+  const target = roundServiceCoordinates(project.coordinates);
+  return cities.find((city) => {
+    const rounded = roundServiceCoordinates(city);
+    return rounded.latitude === target.latitude && rounded.longitude === target.longitude;
+  })?.id;
+}
+
+/**
+ * A saved project as the body `PUT` rewrites whole, for an edit that changes
+ * only the photos. The stored answers and coordinates are sent back as they
+ * are; the API re-checks the answers against today's questions.
+ */
+export function serviceProjectRewriteOf(
+  project: ServiceProject,
+  photoMediaIds: readonly string[],
+): Record<string, unknown> {
+  return {
+    categoryId: project.categoryId,
+    title: project.title,
+    description: project.description,
+    answers: project.answers,
+    timing: project.timing,
+    desiredDate: project.desiredDate,
+    budget: project.budget,
+    location: { coordinates: project.coordinates, label: project.locationLabel },
+    photoMediaIds: [...photoMediaIds],
+    nearbyOptIn: project.nearbyOptIn,
+  };
+}
+
+/**
+ * Where the API's field paths land on a request form — the
+ * {@link ServiceProjectFormValues} name of the control that holds each one. A
+ * path not listed (`title`, `answers.<key>`) is already a control's name.
+ */
+export const SERVICE_PROJECT_FIELD_FOR_PATH: Readonly<Record<string, string>> = {
+  'location.label': 'locationLabel',
+  'location.coordinates': 'cityId',
+  'location.coordinates.latitude': 'cityId',
+  'location.coordinates.longitude': 'cityId',
+  'budget.minMinor': 'budgetMin',
+  'budget.maxMinor': 'budgetMax',
+  'budget.currency': 'currency',
+  budget: 'budgetMax',
+};
+
+/** A field path as the request form names its control. */
+export function serviceProjectControlOf(path: string): string {
+  return SERVICE_PROJECT_FIELD_FOR_PATH[path] ?? path;
+}
+
+/** One business a send could not reach, and why. */
+export interface ServiceDeliveryRefused {
+  readonly businessId: string;
+  readonly reason: ServiceDeliveryRefusal;
+}
+
+/**
+ * The per-business refusals in a send refused whole (`nothing_to_send`'s
+ * `details.refused`). An entry whose reason is not in the closed list is
+ * dropped rather than worded — a screen names only reasons it has a sentence
+ * for.
+ */
+export function serviceDeliveryRefusalsOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): readonly ServiceDeliveryRefused[] {
+  const list = details?.['refused'];
+  if (!Array.isArray(list)) return [];
+  return (list as unknown[]).flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { businessId, reason } = entry as Record<string, unknown>;
+    return typeof businessId === 'string' &&
+      typeof reason === 'string' &&
+      (SERVICE_DELIVERY_REFUSALS as readonly string[]).includes(reason)
+      ? [{ businessId, reason: reason as ServiceDeliveryRefusal }]
+      : [];
+  });
 }

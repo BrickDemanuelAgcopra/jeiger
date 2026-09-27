@@ -72,6 +72,9 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   { href: '/gifts', label: 'Gifts', icon: 'gift', testID: 'link-gifts' },
   // `RST-1` (P94e): tables booked and lines joined.
   { href: '/reservations', label: 'Your bookings', icon: 'clock', testID: 'link-bookings' },
+  // `SVC-1` (P94f): jobs you asked businesses to quote for, and times you asked for.
+  { href: '/projects', label: 'Quote requests', icon: 'send', testID: 'link-projects' },
+  { href: '/appointments', label: 'Appointments', icon: 'calendar', testID: 'link-appointments' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },
   // `RPS-7` (P64): history, record and the leaderboard.
   { href: '/games', label: 'Your games', icon: 'gamepad-2', testID: 'link-games' },

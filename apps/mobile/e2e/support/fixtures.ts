@@ -2109,3 +2109,329 @@ export async function closeRestaurant(restaurant: OpenRestaurant): Promise<void>
   }
   await setFlagState('restaurant', restaurant.previousFlag === 'enabled' ? 'enabled' : 'disabled');
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-094f · Request a Quote and appointments on the phone
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A business that takes quote requests and appointments, set up the way the
+ * web's `allowServices` does it (TASK-094c): SQL only for what a fresh
+ * database gives nobody — the owner's `business` audience (PRD §12 q543) and
+ * role, the `raq` cell on the business default plan (the matrix ships empty),
+ * the `services` flag (ships off), the listing's own switches (taking leads, a
+ * JEIGER calendar), a questionnaire on its category, and the `raq` and
+ * `appointments` taxonomy attributes the listing's buttons are keyed on (q530,
+ * q846; `TAX-3` seeds none). The quote itself goes through the owner's own
+ * route, so its validation and `can('raq')` run.
+ */
+export interface ServiceBusiness {
+  readonly owner: Organizer;
+  readonly businessId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly categoryId: string;
+  readonly cityName: string;
+  /** What `closeServiceBusiness` puts back. */
+  readonly previousFlag: { readonly state: string; readonly targeting: unknown };
+  readonly previousCell: unknown;
+  readonly createdAttributeIds: readonly string[];
+}
+
+/** The stable city the form files the job in — left in place, as the web's is (P94c). */
+const SERVICE_COUNTRY_ID = '9f0f94f0-0000-4000-8000-000000000001';
+const SERVICE_CITY_ID = '9f0f94f0-0000-4000-8000-000000000002';
+const SERVICE_CITY_NAME = 'p94f Quayside';
+
+export async function openServiceBusiness(
+  prefix: string,
+  questions: readonly unknown[],
+): Promise<ServiceBusiness> {
+  const owner = await freshOrganizer(`${prefix}-owner`);
+  const unique = `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+  const slug = `${prefix}-decor-${unique}`;
+  const name = `${prefix} Decorators ${unique}`;
+
+  const client = await connect();
+  let businessId = '';
+  let categoryId = '';
+  let previousFlag: ServiceBusiness['previousFlag'] = { state: 'disabled', targeting: {} };
+  let previousCell: unknown;
+  const createdAttributeIds: string[] = [];
+  try {
+    await client.query(
+      `INSERT INTO locations (id, kind, parent_id, name, slug)
+       VALUES ($1, 'country', NULL, 'p94f Quayland', 'p94f-service-country')
+       ON CONFLICT (id) DO NOTHING`,
+      [SERVICE_COUNTRY_ID],
+    );
+    await client.query(
+      `INSERT INTO locations (id, kind, parent_id, name, slug, centroid, currency, timezone,
+                              supported)
+       VALUES ($1, 'city', $2, $3, 'p94f-service-city',
+               ST_SetSRID(ST_MakePoint(-1.08, 53.96), 4326), 'GBP', 'Europe/London', true)
+       ON CONFLICT (id) DO NOTHING`,
+      [SERVICE_CITY_ID, SERVICE_COUNTRY_ID, SERVICE_CITY_NAME],
+    );
+
+    const category = await client.query<{ id: string }>(
+      `INSERT INTO categories (kind, parent_id, name, slug, status)
+       VALUES ('business', NULL, $1, $1, 'active') RETURNING id`,
+      [`${prefix}-decorating-${unique}`],
+    );
+    categoryId = category.rows[0]?.id ?? '';
+    const listing = await client.query<{ id: string }>(
+      `INSERT INTO businesses (name, slug, status, address_json, geom, timezone, owner_user_id)
+       VALUES ($1, $2, 'published',
+               '{"line1":"1 High Street","locality":"York","country":"GB"}'::jsonb,
+               ST_SetSRID(ST_MakePoint(-1.08, 53.96), 4326),
+               'Europe/London', $3)
+       RETURNING id`,
+      [name, slug, owner.userId],
+    );
+    businessId = listing.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO business_categories (business_id, category_id, is_primary) VALUES ($1, $2, true)`,
+      [businessId, categoryId],
+    );
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = 'business.owner'`,
+      [owner.userId, businessId],
+    );
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [owner.userId]);
+
+    const cell = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = 'raq'`,
+    );
+    previousCell = cell.rows[0]?.value_json;
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, 'raq', 'true'::jsonb FROM plans WHERE audience = 'business' AND is_default
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+    );
+
+    // Open every hour of every day, so the suite always finds a slot past the notice.
+    const windows = Object.fromEntries(
+      ['0', '1', '2', '3', '4', '5', '6'].map((day) => [
+        day,
+        [{ opens: '00:00', closes: '24:00' }],
+      ]),
+    );
+    await client.query(
+      `INSERT INTO service_settings (business_id, accepting_leads, nearby_jobs, appointment_mode,
+                                     slot_minutes, windows)
+       VALUES ($1, true, false, 'jeiger', 60, $2::jsonb)`,
+      [businessId, JSON.stringify(windows)],
+    );
+    await client.query(
+      `INSERT INTO service_questionnaires (category_id, version, active, questions)
+       VALUES ($1, 1, true, $2::jsonb)`,
+      [categoryId, JSON.stringify(questions)],
+    );
+
+    const flag = await client.query<{ state: string; targeting_json: unknown }>(
+      `SELECT state, targeting_json FROM feature_flags WHERE key = 'services'`,
+    );
+    previousFlag = {
+      state: flag.rows[0]?.state ?? 'disabled',
+      targeting: flag.rows[0]?.targeting_json ?? {},
+    };
+
+    const group = await client.query<{ id: string }>(
+      `SELECT id FROM attribute_groups ORDER BY position LIMIT 1`,
+    );
+    for (const [key, label] of [
+      ['raq', 'Request a quote'],
+      ['appointments', 'Appointments'],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- two rows, in order.
+      const found = await client.query<{ id: string }>(`SELECT id FROM attributes WHERE key = $1`, [
+        key,
+      ]);
+      let attributeId = found.rows[0]?.id;
+      if (attributeId === undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- see above.
+        const created = await client.query<{ id: string }>(
+          `INSERT INTO attributes (group_id, key, label, type) VALUES ($1, $2, $3, 'boolean')
+           RETURNING id`,
+          [group.rows[0]?.id, key, label],
+        );
+        attributeId = created.rows[0]?.id ?? '';
+        createdAttributeIds.push(attributeId);
+      }
+      // oxlint-disable-next-line no-await-in-loop -- see above.
+      await client.query(
+        `INSERT INTO business_attribute_values (business_id, attribute_id, value_json)
+         VALUES ($1, $2, 'true'::jsonb)`,
+        [businessId, attributeId],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await setFlagState('services', 'enabled');
+  await redisDel([`rbac:v1:${owner.userId}`, `entitlement:v1:${owner.userId}`]);
+
+  // A new token, so the principal carries the promoted audience.
+  const session = await call<{ tokens: { accessToken: string } }>('/auth/login', {
+    method: 'POST',
+    body: { email: owner.email, password: owner.password },
+  });
+  return {
+    owner: { ...owner, accessToken: session.tokens.accessToken },
+    businessId,
+    slug,
+    name,
+    categoryId,
+    cityName: SERVICE_CITY_NAME,
+    previousFlag,
+    previousCell,
+    createdAttributeIds,
+  };
+}
+
+/** The business answers a lead with a price, through its own route (`@Requires('raq')`). */
+export async function quoteLead(
+  business: ServiceBusiness,
+  leadId: string,
+  amountMinor: number,
+): Promise<void> {
+  await call(`/businesses/${business.businessId}/services/leads/${leadId}/quote`, {
+    method: 'POST',
+    token: business.owner.accessToken,
+    body: {
+      priceType: 'fixed',
+      amountMinor,
+      currency: 'GBP',
+      message: 'Two painters, two days.',
+    },
+  });
+}
+
+/** An account's latest project, as stored — the assertion is the row. */
+export async function serviceProjectRow(userId: string): Promise<{
+  id: string;
+  status: string;
+  title: string;
+  answers: Record<string, unknown>;
+  locationLabel: string;
+  photoCount: number;
+  hiredLeadId: string | null;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      title: string;
+      answers: Record<string, unknown>;
+      location_label: string;
+      photos: number;
+      hired_lead_id: string | null;
+    }>(
+      `SELECT id, status, title, answers, location_label,
+              cardinality(photo_media_ids) AS photos, hired_lead_id
+         FROM service_projects WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [userId],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : {
+          id: row.id,
+          status: row.status,
+          title: row.title,
+          answers: row.answers,
+          locationLabel: row.location_label,
+          photoCount: row.photos,
+          hiredLeadId: row.hired_lead_id,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The leads a project reached, as stored. */
+export async function serviceLeadRows(
+  projectId: string,
+): Promise<readonly { id: string; businessId: string; status: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; business_id: string; status: string }>(
+      `SELECT id, business_id, status FROM service_leads WHERE project_id = $1`,
+      [projectId],
+    );
+    return rows.map((row) => ({ id: row.id, businessId: row.business_id, status: row.status }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** An account's latest appointment, as stored. */
+export async function serviceAppointmentRow(
+  userId: string,
+): Promise<{ id: string; status: string; leadId: string | null } | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; status: string; lead_id: string | null }>(
+      `SELECT id, status, lead_id FROM service_appointments WHERE user_id = $1
+        ORDER BY created_at DESC LIMIT 1`,
+      [userId],
+    );
+    const row = rows[0];
+    return row === undefined ? null : { id: row.id, status: row.status, leadId: row.lead_id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove every row `openServiceBusiness` and the run made, and put back what it changed. */
+export async function closeServiceBusiness(
+  business: ServiceBusiness,
+  userIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM service_projects WHERE user_id = ANY($1::uuid[])`, [userIds]);
+    await client.query(`DELETE FROM service_leads WHERE business_id = $1`, [business.businessId]);
+    await client.query(`DELETE FROM service_appointments WHERE business_id = $1`, [
+      business.businessId,
+    ]);
+    await client.query(`DELETE FROM service_settings WHERE business_id = $1`, [
+      business.businessId,
+    ]);
+    await client.query(`DELETE FROM service_questionnaires WHERE category_id = $1`, [
+      business.categoryId,
+    ]);
+    await client.query(`DELETE FROM businesses WHERE id = $1`, [business.businessId]);
+    await client.query(`DELETE FROM categories WHERE id = $1`, [business.categoryId]);
+    if (business.createdAttributeIds.length > 0) {
+      await client.query(`DELETE FROM attributes WHERE id = ANY($1::uuid[])`, [
+        business.createdAttributeIds,
+      ]);
+    }
+    if (business.previousCell === undefined) {
+      await client.query(
+        `DELETE FROM entitlements WHERE feature_key = 'raq'
+           AND plan_id IN (SELECT id FROM plans WHERE audience = 'business' AND is_default)`,
+      );
+    } else {
+      await client.query(
+        `UPDATE entitlements SET value_json = $1::jsonb WHERE feature_key = 'raq'
+           AND plan_id IN (SELECT id FROM plans WHERE audience = 'business' AND is_default)`,
+        [JSON.stringify(business.previousCell)],
+      );
+    }
+    await client.query(
+      `UPDATE feature_flags SET state = $1, targeting_json = $2::jsonb WHERE key = 'services'`,
+      [business.previousFlag.state, JSON.stringify(business.previousFlag.targeting)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel(['flags:v1:services', `entitlement:v1:${business.owner.userId}`]);
+}

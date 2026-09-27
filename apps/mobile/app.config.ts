@@ -162,9 +162,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // Both uses, because `NSCameraUsageDescription` is one string and the
         // sentence a person is shown has to describe what the app will actually
         // do with the camera. P87f added the second one (Instant Match at an
-        // event, `EVT-10`).
+        // event, `EVT-10`), P94f the third (a photo of a job you want quoted,
+        // `SVC-1`).
         cameraPermission:
-          'Take the selfie that verifies your profile photos, and scan an Instant Match code at an event.',
+          'Take the selfie that verifies your profile photos, scan an Instant Match code at an event, and photograph a job you want quoted.',
         microphonePermission: false,
         recordAudioAndroid: false,
       },

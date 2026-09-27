@@ -22,17 +22,14 @@
 import {
   SERVICES_REJECT_REASONS,
   SERVICE_DELIVERY_REFUSALS,
+  SERVICE_PROJECT_FIELD_FOR_PATH,
   SERVICE_PROJECT_STATUSES,
-  SERVICE_PROJECT_TIMINGS,
   appointmentPath,
-  currencyDigits,
-  parseMajorToMinor,
-  roundServiceCoordinates,
-  serviceAnswerFromInput,
+  serviceCityOfProject,
   serviceProjectPath,
-  type ServiceAnswerValue,
+  serviceProjectRewriteOf,
+  serviceProjectWriteOf,
   type ServiceDeliveryRefusal,
-  type ServiceProject,
   type ServiceProjectStatus,
   type ServiceQuestion,
 } from '@jeiger/contracts';
@@ -152,17 +149,12 @@ export function answerControlName(key: string): string {
   return `answer.${key}`;
 }
 
-/** Where the API's field paths land in the form (`location.label` is the label control). */
-export const PROJECT_FIELD_FOR_PATH: Readonly<Record<string, string>> = {
-  'location.label': 'locationLabel',
-  'location.coordinates': 'cityId',
-  'location.coordinates.latitude': 'cityId',
-  'location.coordinates.longitude': 'cityId',
-  'budget.minMinor': 'budgetMin',
-  'budget.maxMinor': 'budgetMax',
-  'budget.currency': 'currency',
-  budget: 'budgetMax',
-};
+/**
+ * Where the API's field paths land in the form (`location.label` is the label
+ * control) — the contracts' table since TASK-094f, because the phone's form
+ * names its controls the same way.
+ */
+export const PROJECT_FIELD_FOR_PATH = SERVICE_PROJECT_FIELD_FOR_PATH;
 
 /** A place a project can be filed in (`serviceCities`). */
 export interface CityChoice {
@@ -171,17 +163,8 @@ export interface CityChoice {
   readonly longitude: number;
 }
 
-/** The city a saved project's coordinates were taken from, for a form reopened over it. */
-export function cityOfProject(
-  cities: readonly CityChoice[],
-  project: Pick<ServiceProject, 'coordinates'>,
-): string | undefined {
-  const target = roundServiceCoordinates(project.coordinates);
-  return cities.find((city) => {
-    const rounded = roundServiceCoordinates(city);
-    return rounded.latitude === target.latitude && rounded.longitude === target.longitude;
-  })?.id;
-}
+/** The city a saved project's coordinates were taken from — the contracts' rule (TASK-094f). */
+export const cityOfProject = serviceCityOfProject;
 
 function text(form: FormData, name: string): string {
   const value = form.get(name);
@@ -190,16 +173,14 @@ function text(form: FormData, name: string): string {
 
 /**
  * The project form as the body `POST`/`PUT /me/service-projects` takes, before
- * the schema parse.
+ * the schema parse — the controls read into plain values and handed to
+ * `serviceProjectWriteOf`, the conversion the phone's form uses too
+ * (TASK-094f).
  *
  * - The answers are read against the questions **the API sent for this
- *   category** (the action re-reads them rather than trusting the browser), one
- *   `serviceAnswerFromInput` each; an unanswered question is left out.
+ *   category** (the action re-reads them rather than trusting the browser).
  * - The coordinates are the chosen city's pin, looked up server-side from the
  *   same list the picker drew — never coordinates the browser sent.
- * - A budget is money typed in major units, converted without a float
- *   (`parseMajorToMinor`); a value that does not convert is sent as `-1`, so the
- *   schema refuses it on its field rather than dropping it silently.
  * - `photoMediaIds` is whatever the caller already holds; a new draft has none.
  */
 export function projectWriteFromForm(
@@ -208,71 +189,38 @@ export function projectWriteFromForm(
   cities: readonly CityChoice[],
   photoMediaIds: readonly string[],
 ): Record<string, unknown> {
-  const answers: Record<string, ServiceAnswerValue> = {};
+  const answers: Record<string, readonly string[]> = {};
   for (const question of questions) {
-    const values = form
+    answers[question.key] = form
       .getAll(answerControlName(question.key))
       .filter((value): value is string => typeof value === 'string');
-    const answer = serviceAnswerFromInput(question, values);
-    if (answer !== undefined) answers[question.key] = answer;
   }
-
-  const timingValue = text(form, 'timing');
-  const timing = (SERVICE_PROJECT_TIMINGS as readonly string[]).includes(timingValue)
-    ? timingValue
-    : 'flexible';
-
-  const currency = text(form, 'currency').toUpperCase();
-  const minText = text(form, 'budgetMin');
-  const maxText = text(form, 'budgetMax');
-  const digits = currency.length === 3 ? currencyDigits(currency) : 2;
-  const minor = (value: string): number | null =>
-    value === '' ? null : (parseMajorToMinor(value, digits) ?? -1);
-  const budget =
-    minText === '' && maxText === ''
-      ? null
-      : { minMinor: minor(minText), maxMinor: minor(maxText), currency };
-
-  const city = cities.find((candidate) => candidate.id === text(form, 'cityId'));
-  return {
-    categoryId: text(form, 'categoryId'),
-    title: text(form, 'title'),
-    description: text(form, 'description'),
-    answers,
-    timing,
-    desiredDate: timing === 'on_date' ? text(form, 'desiredDate') || null : null,
-    budget,
-    location: {
-      coordinates:
-        city === undefined
-          ? { latitude: Number.NaN, longitude: Number.NaN }
-          : { latitude: city.latitude, longitude: city.longitude },
-      label: text(form, 'locationLabel'),
+  return serviceProjectWriteOf(
+    {
+      categoryId: text(form, 'categoryId'),
+      title: text(form, 'title'),
+      description: text(form, 'description'),
+      answers,
+      timing: text(form, 'timing'),
+      desiredDate: text(form, 'desiredDate'),
+      budgetMin: text(form, 'budgetMin'),
+      budgetMax: text(form, 'budgetMax'),
+      currency: text(form, 'currency'),
+      cityId: text(form, 'cityId'),
+      locationLabel: text(form, 'locationLabel'),
+      nearbyOptIn: form.get('nearbyOptIn') !== null,
     },
-    photoMediaIds: [...photoMediaIds],
-    nearbyOptIn: form.get('nearbyOptIn') !== null,
-  };
+    questions,
+    cities,
+    photoMediaIds,
+  );
 }
 
 /**
  * A saved project as the body `PUT` rewrites whole, for an edit that changes
- * only the photos. The stored answers and coordinates are sent back as they
- * are; the API re-checks the answers against today's questions.
+ * only the photos (`serviceProjectRewriteOf`, shared with the phone).
  */
-export function projectWriteOf(project: ServiceProject, photoMediaIds: readonly string[]) {
-  return {
-    categoryId: project.categoryId,
-    title: project.title,
-    description: project.description,
-    answers: project.answers,
-    timing: project.timing,
-    desiredDate: project.desiredDate,
-    budget: project.budget,
-    location: { coordinates: project.coordinates, label: project.locationLabel },
-    photoMediaIds: [...photoMediaIds],
-    nearbyOptIn: project.nearbyOptIn,
-  };
-}
+export const projectWriteOf = serviceProjectRewriteOf;
 
 /* ---------------------------------------------------------------- refusals */
 

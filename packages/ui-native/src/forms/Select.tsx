@@ -148,6 +148,9 @@ export function Select({
             </Text>
           ) : null}
           <FlatList
+            // `<testID>-list`, so a Detox spec can scroll this list rather than
+            // the screen behind the sheet (TASK-094f: a city below the fold).
+            {...(testID === undefined ? {} : { testID: `${testID}-list` })}
             data={items}
             keyExtractor={(option) => option.value}
             renderItem={({ item }) => {
