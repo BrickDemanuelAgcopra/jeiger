@@ -580,6 +580,34 @@ export const AdAdvertiserSchema = z
   .strict();
 export type AdAdvertiser = z.infer<typeof AdAdvertiserSchema>;
 
+/** `GET /admin/ads/advertisers` — a page of advertisers (P95: its first caller). */
+export const AdAdvertiserPageSchema = z
+  .object({ items: z.array(AdAdvertiserSchema), total: z.int().nonnegative() })
+  .strict();
+export type AdAdvertiserPage = z.infer<typeof AdAdvertiserPageSchema>;
+
+/**
+ * One row of a campaign's append-only status log. `from` is `null` on the row
+ * that created it; `actorId` is `null` for the system.
+ */
+export const AdCampaignTransitionSchema = z
+  .object({
+    from: AdCampaignStatusSchema.nullable(),
+    to: AdCampaignStatusSchema,
+    actorType: z.enum(AD_ACTORS),
+    actorId: IdSchema.nullable(),
+    note: z.string().nullable(),
+    at: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdCampaignTransition = z.infer<typeof AdCampaignTransitionSchema>;
+
+/** `GET /admin/ads/campaigns/:campaignId` — the campaign and every move it made. */
+export const AdCampaignDetailSchema = z
+  .object({ campaign: AdCampaignSchema, transitions: z.array(AdCampaignTransitionSchema) })
+  .strict();
+export type AdCampaignDetail = z.infer<typeof AdCampaignDetailSchema>;
+
 export const AdInvoiceSchema = z
   .object({
     id: IdSchema,

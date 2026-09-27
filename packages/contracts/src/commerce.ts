@@ -1163,6 +1163,12 @@ export const RecurringRevenueSchema = z
   .strict();
 export type RecurringRevenue = z.infer<typeof RecurringRevenueSchema>;
 
+/** `GET /admin/finance/mrr` — one row per currency (P95: its first caller). */
+export const RecurringRevenueListSchema = z
+  .object({ items: z.array(RecurringRevenueSchema) })
+  .strict();
+export type RecurringRevenueList = z.infer<typeof RecurringRevenueListSchema>;
+
 /**
  * Feature map §28's "reconciliation".
  *

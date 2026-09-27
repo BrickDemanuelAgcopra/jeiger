@@ -59,6 +59,7 @@ export * from './search.js';
 export * from './search-discovery.js';
 export * from './search-ranking.js';
 export * from './search-semantic.js';
+export * from './search-admin.js';
 /* P87c · `EVT-10`: Instant Match reads `event-attendance.js` (the window
    arithmetic it reuses) and `rsvp.js` (which kinds have an attendee list),
    and is read *by* `dating.js`, so it comes before it. */
