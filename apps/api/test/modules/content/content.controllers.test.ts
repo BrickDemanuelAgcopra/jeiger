@@ -23,12 +23,15 @@
 
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it } from 'vitest';
+import { CollectionItemSchema } from '@jeiger/contracts';
 
 import {
   CollectionsController,
   toCollectionResponse,
+  toItemResponse,
   translate as translateCollection,
 } from '../../../src/modules/content/collections/collections.controller.js';
+import type { CollectionItemRow } from '../../../src/modules/content/collections/entities/collection-item.entity.js';
 import { CollectionRejectedError } from '../../../src/modules/content/collections/collection.service.js';
 import {
   ReviewsController,
@@ -140,6 +143,26 @@ describe('translate — reviews', () => {
         throw boom;
       }),
     ).rejects.toBe(boom);
+  });
+});
+
+describe('the collection item presenter', () => {
+  it('answers exactly the contracts wire shape (P94d)', () => {
+    // The response omitted `updatedAt` until P94d, so every phone parse of a
+    // collection's items failed — P51's drift, found by the first device run.
+    const row = {
+      id: '0b7a3f64-1c1e-4f3a-9d2b-2f6f3b8a0c11',
+      collectionId: '6f1d2a9e-3b4c-4d5e-8f60-718293a4b5c6',
+      entityType: 'product',
+      entityId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+      note: null,
+      addedBy: '9a111111-0000-4000-8000-000000000001',
+      position: 0,
+      createdAt: new Date('2026-09-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-09-02T00:00:00.000Z'),
+    } as CollectionItemRow;
+    const parsed = CollectionItemSchema.safeParse(toItemResponse(row));
+    expect(parsed.error?.issues ?? []).toEqual([]);
   });
 });
 

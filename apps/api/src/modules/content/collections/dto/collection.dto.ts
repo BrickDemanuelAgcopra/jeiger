@@ -309,6 +309,8 @@ export class CollectionItemResponse {
   @ApiProperty({ format: 'uuid' }) addedBy!: string;
   @ApiProperty() position!: number;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  /** `CollectionItemSchema` requires it; omitted until P94d, so every phone parse failed. */
+  @ApiProperty({ format: 'date-time' }) updatedAt!: string;
 }
 
 export class CollectionItemListResponse {

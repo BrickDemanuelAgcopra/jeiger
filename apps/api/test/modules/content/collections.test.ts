@@ -358,6 +358,30 @@ describe('visibility', () => {
     });
   });
 
+  it('reads what an unlisted collection holds by its link, never by its id (P94d)', async () => {
+    // Before P94d the contents were only readable by id, so everybody holding
+    // a share link was refused them — a gift registry nobody could gift from.
+    const { service, store } = build();
+    const collection = owned(store, { visibility: 'unlisted', shareSlug: 'abcdef0123456789' });
+    await service.addItem(collection.id, owner, { entityType: 'product', entityId: PRODUCT });
+
+    await expect(service.items(collection.id, stranger)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    const read = await Promise.all(
+      [stranger, null].map((reader) => service.itemsByShareSlug('abcdef0123456789', reader)),
+    );
+    expect(read.map((items) => items.map((item) => item.entityId))).toEqual([[PRODUCT], [PRODUCT]]);
+    await expect(service.itemsByShareSlug('0000000000000000', stranger)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    // A revoked link reads nothing, as the collection itself does.
+    await service.revokeShare(collection.id, owner);
+    await expect(service.itemsByShareSlug('abcdef0123456789', stranger)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+
   it('mints a link on share, and a *new* one after a revoke', async () => {
     // Restoring the old slug would let somebody who kept the URL back in, which
     // is exactly what revoking is for.

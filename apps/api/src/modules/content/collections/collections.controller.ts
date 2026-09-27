@@ -186,6 +186,26 @@ export class CollectionsController {
     );
   }
 
+  /**
+   * `GET /collections/shared/:shareSlug/items` — what the shared collection
+   * holds (P94d). By slug, because `:collectionId/items` answers by id and an
+   * `unlisted` collection is not reachable that way.
+   */
+  @Get('shared/:shareSlug/items')
+  @Public()
+  @ApiOperation({ summary: 'What is saved in a collection reached by its share link.' })
+  @ApiOkResponse({ type: CollectionItemListResponse })
+  @ApiNotFoundResponse({ description: 'No collection at that link, or the link has been revoked.' })
+  async sharedItems(
+    @Param() params: ShareSlugParamDto,
+    @Req() request: RequestWithPrincipal,
+  ): Promise<CollectionItemListResponse> {
+    return translate(async () => {
+      const items = await this.collections.itemsByShareSlug(params.shareSlug, viewer(request));
+      return { items: items.map(toItemResponse) };
+    });
+  }
+
   @Post()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a collection.' })
@@ -534,6 +554,7 @@ export function toItemResponse(item: CollectionItemRow): CollectionItemResponse 
     addedBy: item.addedBy,
     position: item.position,
     createdAt: item.createdAt.toISOString(),
+    updatedAt: item.updatedAt.toISOString(),
   };
 }
 

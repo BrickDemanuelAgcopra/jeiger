@@ -22,10 +22,13 @@
  * expires in 90 days" is true wherever it is read.
  */
 
+import { RECEIVED_GIFTS_PATH, SENT_GIFTS_PATH } from '@jeiger/contracts';
+
 import type { AccountCopy } from './account-copy.js';
 
-const RECEIVED_LINK = '/gifts/received/{{giftId}}';
-const SENT_LINK = '/gifts/sent';
+// The paths the web and the phone both serve (P94d: `gift-surfaces.ts`).
+const RECEIVED_LINK = `${RECEIVED_GIFTS_PATH}/{{giftId}}`;
+const SENT_LINK = SENT_GIFTS_PATH;
 
 function giftEmail(inner: string, button: string): string {
   return `<mjml>

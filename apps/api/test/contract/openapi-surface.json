@@ -10321,6 +10321,20 @@
       }
     }
   },
+  "/api/v1/collections/shared/{shareSlug}/items": {
+    "get": {
+      "operationId": "CollectionsController_sharedItems_v1",
+      "security": [],
+      "parameters": [
+        "path:shareSlug!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CollectionItemListResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/conversations": {
     "get": {
       "operationId": "ConversationsController_inboxList_v1",

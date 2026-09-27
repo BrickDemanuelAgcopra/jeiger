@@ -65,6 +65,7 @@ const itemRow = (over: Record<string, unknown> = {}): Record<string, unknown> =>
   addedBy: 'u1',
   position: 0,
   createdAt: new Date('2026-01-03T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-04T00:00:00.000Z'),
   ...over,
 });
 
@@ -150,6 +151,7 @@ describe('the public reads', () => {
       addedBy: 'u1',
       position: 3,
       createdAt: '2026-01-03T00:00:00.000Z',
+      updatedAt: '2026-01-04T00:00:00.000Z',
     });
   });
 

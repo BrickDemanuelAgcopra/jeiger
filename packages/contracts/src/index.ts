@@ -118,6 +118,9 @@ export * from './reservations.js';
 export * from './waitlist.js';
 export * from './restaurant-surfaces.js';
 export * from './services-surfaces.js';
+/* P94d · "Gift this" as the web and the phone draw it: the checkout path the
+ * phone opens and the wishlist row rule. After `gifts.js` and `collections.js`. */
+export * from './gift-surfaces.js';
 export * from './guest-surveys.js';
 export * from './settlements.js';
 export * from './share-date.js';

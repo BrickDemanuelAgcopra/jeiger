@@ -161,6 +161,23 @@ export class CollectionService {
     return this.store.listItems(collectionId);
   }
 
+  /**
+   * What is saved in a collection reached by its share link (P94d · `COL-2`).
+   *
+   * `items` asks `get`, which answers by id — and an `unlisted` collection is
+   * deliberately unreachable by id, so everybody holding the link was refused
+   * its contents (a gift registry nobody could gift from). The slug is the
+   * capability here exactly as it is for `getByShareSlug`, and a revoked link
+   * finds nothing for the same reason.
+   */
+  async itemsByShareSlug(
+    shareSlug: string,
+    principal: Principal | null,
+  ): Promise<CollectionItemRow[]> {
+    const { collection } = await this.getByShareSlug(shareSlug, principal);
+    return this.store.listItems(collection.id);
+  }
+
   /** Who is on a collaborative collection. Owner and collaborators only. */
   async collaborators(
     collectionId: string,
