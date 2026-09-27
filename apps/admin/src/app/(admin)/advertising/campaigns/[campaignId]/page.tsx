@@ -1,0 +1,211 @@
+/**
+ * One campaign, its status log and its decisions (`ADS-1`, `ADS-2`; P79's
+ * `GET /admin/ads/campaigns/:id` and its four writes; P95 · TASK-095).
+ *
+ * `permission.ad.read` draws it; `permission.ad.manage` draws the forms, and
+ * only the ones `adminCampaignDecisions` allows for the status read here. A
+ * decision redirects back with a closed-list `?decided=` the page words (P52),
+ * because the form that made it may no longer be drawn.
+ */
+
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { Badge, formatMoney } from '@jeiger/ui';
+import { z } from 'zod';
+
+import { CsrfField } from '@/components/csrf-field';
+import {
+  CampaignDecisionForm,
+  CampaignQualityForm,
+} from '@/components/advertising/campaign-decisions';
+import { EditorLink, Facts, Key } from '@/components/dating/rule-panels';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { one } from '@/components/pager';
+import { DataTable, Dash } from '@/components/table';
+import {
+  AD_DECISION_LABELS,
+  adDecisionOf,
+  adminCampaignDecisions,
+  qualityEditable,
+} from '@/lib/ad-consoles';
+import { can } from '@/lib/operator';
+import { adCampaign } from '@/lib/server/advertising';
+import { currentSession } from '@/lib/server/roles';
+
+export const metadata: Metadata = { title: 'Campaign' };
+
+export default async function CampaignPage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ readonly campaignId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const { campaignId } = await params;
+  if (!z.uuid().safeParse(campaignId).success) notFound();
+  const decided = adDecisionOf(one((await searchParams)['decided']));
+  const [session, detail] = await Promise.all([currentSession(), adCampaign(campaignId)]);
+  if (!detail.ok && detail.reason === 'not_found') notFound();
+
+  if (!detail.ok) {
+    return (
+      <>
+        <PageHeader title="Campaign" />
+        <Panel title="Campaign">
+          <ReadNotice reason={detail.reason} />
+        </Panel>
+      </>
+    );
+  }
+
+  const { campaign, transitions } = detail.data;
+  const decisions = adminCampaignDecisions(campaign.status);
+  const canDecide = can(session, 'permission.ad.manage');
+
+  return (
+    <>
+      <PageHeader
+        title={campaign.name}
+        description={`${campaign.kind} · ${campaign.objective} · created ${campaign.createdAt.slice(0, 10)}`}
+      />
+      {decided === undefined ? null : (
+        <output className="block text-sm text-success">
+          {decided === 'quality'
+            ? 'Quality saved.'
+            : `${AD_DECISION_LABELS[decided]}: recorded, and the campaign is now ${campaign.status}.`}
+        </output>
+      )}
+
+      <Panel title="The campaign">
+        <Facts
+          items={[
+            ['Status', campaign.status],
+            ['Status note', campaign.statusNote ?? '—'],
+            [
+              'Bought by',
+              campaign.owner === null
+                ? 'erased account'
+                : `${campaign.owner.type} ${campaign.owner.id}`,
+            ],
+            ['Promotes', `${campaign.subject.type} ${campaign.subject.id}`],
+            ['Placements', campaign.placements.join(', ') || '—'],
+            [
+              'Bid',
+              campaign.bidMinor === null
+                ? '—'
+                : `${formatMoney(campaign.bidMinor, campaign.currency)} ${campaign.bidModel ?? ''}`,
+            ],
+            [
+              'Daily budget',
+              campaign.dailyBudgetMinor === null
+                ? '—'
+                : formatMoney(campaign.dailyBudgetMinor, campaign.currency),
+            ],
+            [
+              'Price paid',
+              campaign.priceMinor === null
+                ? '—'
+                : formatMoney(campaign.priceMinor, campaign.currency),
+            ],
+            [
+              'Runs',
+              campaign.startsAt === null
+                ? 'not yet'
+                : `${campaign.startsAt} → ${campaign.endsAt ?? '…'}`,
+            ],
+          ]}
+        />
+      </Panel>
+
+      <Panel title="Creative" description="What a viewer sees, and the review of it.">
+        <Facts
+          items={[
+            ['Headline', campaign.creative.headline],
+            ['Body', campaign.creative.body ?? '—'],
+            ['Image', campaign.creative.imageMediaId ?? '—'],
+            ['Review', campaign.creative.reviewStatus],
+            ['Review note', campaign.creative.reviewNote ?? '—'],
+            ['Quality', String(campaign.creative.quality)],
+          ]}
+        />
+      </Panel>
+
+      <Panel
+        title="Decide"
+        description="Every decision is recorded in the audit log and in the status history below."
+      >
+        {!canDecide ? (
+          <p className="text-sm text-foreground-muted">
+            Deciding on a campaign needs <Key>permission.ad.manage</Key>.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {decisions.length === 0 ? (
+              <p className="text-sm text-foreground-muted">
+                A campaign that is <Key>{campaign.status}</Key> has no decision for an operator: it
+                is the advertiser&rsquo;s or the system&rsquo;s to move.
+              </p>
+            ) : (
+              decisions.map((decision) => (
+                <CampaignDecisionForm
+                  key={decision}
+                  csrfField={<CsrfField />}
+                  campaignId={campaign.id}
+                  from={campaign.status}
+                  decision={decision}
+                />
+              ))
+            )}
+            {qualityEditable(campaign.status) ? (
+              <CampaignQualityForm
+                csrfField={<CsrfField />}
+                campaignId={campaign.id}
+                quality={campaign.creative.quality}
+              />
+            ) : null}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Status history" description="Append-only; oldest first.">
+        <DataTable
+          caption="Every status move this campaign made"
+          empty="No moves recorded."
+          columns={[
+            { key: 'at', header: 'When (UTC)', mono: true },
+            { key: 'move', header: 'Move' },
+            { key: 'actor', header: 'By', mono: true },
+            { key: 'note', header: 'Note' },
+          ]}
+          rows={transitions.map((entry, index) => ({
+            key: `${entry.at}:${String(index)}`,
+            cells: {
+              at: entry.at.slice(0, 19).replace('T', ' '),
+              move: (
+                <span className="flex items-center gap-1">
+                  {entry.from === null ? null : (
+                    <>
+                      <Badge mono size="sm">
+                        {entry.from}
+                      </Badge>
+                      →
+                    </>
+                  )}
+                  <Badge mono size="sm">
+                    {entry.to}
+                  </Badge>
+                </span>
+              ),
+              actor:
+                entry.actorId === null ? entry.actorType : `${entry.actorType} ${entry.actorId}`,
+              note: entry.note ?? <Dash />,
+            },
+          }))}
+        />
+        <p className="pt-3 text-sm">
+          <EditorLink href="/advertising/campaigns">Back to the review queue</EditorLink>
+        </p>
+      </Panel>
+    </>
+  );
+}

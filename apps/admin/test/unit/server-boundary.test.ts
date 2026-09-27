@@ -178,6 +178,8 @@ describe("'use server' modules", () => {
   it('are the action files, and only those', () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
+        // P95 · the campaign review queue's decisions and quality.
+        'actions/ad-campaigns.actions.ts',
         /*
          * P87e · Advertising ▸ Boosts/Spotlights' two writes: create a
          * promotion package and save one. There is no third — a package is
@@ -209,6 +211,8 @@ describe("'use server' modules", () => {
         'actions/consumables.actions.ts',
         'actions/content.actions.ts',
         'actions/dating.actions.ts',
+        // P95 · Discovery's reindex/rebuild and featured slots.
+        'actions/discovery.actions.ts',
         /*
          * P85e · T&S ▸ Spam/Fraud/Deception's two writes. Kept apart from
          * `trust.actions.ts` on purpose: everything in that file takes an
@@ -246,6 +250,8 @@ describe("'use server' modules", () => {
         // P83d · Content ▸ Q&A's two removals.
         'actions/qa.actions.ts',
         'actions/roles.actions.ts',
+        // P95 · a category's questionnaire.
+        'actions/services.actions.ts',
         'actions/session.actions.ts',
         // P77 · Money ▸ Cost-Share Settlements' four decisions.
         'actions/settlements.actions.ts',

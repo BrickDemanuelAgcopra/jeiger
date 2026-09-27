@@ -39,6 +39,7 @@ import {
 } from '@/lib/ai-consoles';
 import { DATING_CONSOLES } from '@/lib/dating-consoles';
 import { QA_CONSOLE } from '@/lib/qa-console';
+import { SOCIAL_CONSOLES } from '@/lib/social-consoles';
 import { NAV_NODES, NAV_SECTIONS } from '@/lib/nav';
 
 const consoles = Object.entries(AI_CONSOLES);
@@ -102,11 +103,8 @@ describe('AI_CONSOLES', () => {
   it('names, for every such row, the console that really does own it', () => {
     const owners: Readonly<Record<string, readonly string[]>> = {
       '/content/q-a': QA_CONSOLE.keys,
-      '/dating/matching-rules': [
-        ...DATING_CONSOLES['matching-rules'].keys,
-        // P74's chat-safety panel renders on Matching Rules (q446).
-        ...DATING_CONSOLES['match-chat'].keys,
-      ],
+      // P95 moved P74's chat-safety panel here from Dating ▸ Matching Rules (q446).
+      '/social/messages': SOCIAL_CONSOLES.messages.keys,
     };
     for (const [key, path] of Object.entries(ELSEWHERE)) {
       if (path in PREFIX_OWNERS) continue;

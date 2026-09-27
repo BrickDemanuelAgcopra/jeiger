@@ -24,11 +24,10 @@
  *
  * ## This node was promised to the screen that already has it
  *
- * P74 put the chat-safety panel on Dating ▸ Matching Rules with the comment
- * "AI ▸ Safety Models are TASK-095's. The match chat is where a dater meets
- * both, so the panel sits on Matching Rules (PRD §12 q446)." That node is now
- * TASK-084's, and the temptation is to take `messaging.review_rules` and
- * `messaging.review_prompt_key` back. It is the wrong move: one config row has
+ * P74 put the chat-safety panel on Dating ▸ Matching Rules (PRD §12 q446) and
+ * P95 moved it to Social ▸ Messages, the chat console. The temptation is to
+ * take `messaging.review_rules` and `messaging.review_prompt_key` here
+ * instead. It is the wrong move: one config row has
  * one home, and the home is the screen whose operator manages the feature. So
  * this page names them and links there, and `test/unit/ai-consoles.test.ts`
  * asserts the split in both directions.
@@ -226,9 +225,10 @@ export default async function AiSafetyModelsPage(): Promise<React.JSX.Element> {
       >
         <div className="space-y-3 pb-3 text-sm text-foreground-muted">
           <p>
-            P74 put the chat-safety panel on Matching Rules while this node was still somebody
-            else&rsquo;s work (PRD §12 q446), and it stays there: the match chat is where a dater
-            meets both halves, and moving the rows now would put one config row in two places.
+            Review Before You Send&rsquo;s two rows are edited at{' '}
+            <EditorLink href="/social/messages">Social ▸ Messages</EditorLink>, the chat console,
+            beside the flag that switches it on (PRD §12 q446): the operator who runs chat safety
+            works there, and one config row has one home.
           </p>
           <p>
             The text detectors&rsquo; eight rows stay at{' '}

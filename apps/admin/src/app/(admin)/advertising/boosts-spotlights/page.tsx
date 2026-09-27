@@ -3,14 +3,14 @@
  * §26 row 6, §39 rows 1 and 3, §40 Advertising ▸ Boosts/Spotlights; P87e ·
  * TASK-087e; ADR-087, ADR-106).
  *
- * ## Built inside an unbuilt section
+ * ## Built ahead of its section
  *
- * The Advertising section is TASK-095's and every other child of it is a
- * placeholder. This one ships with its feature, the way Money's five did and
+ * The Advertising section is TASK-095's, and until P95 every other child of it
+ * was a placeholder. This one shipped with its feature, the way Money's five did and
  * Enterprise & Networks ▸ Sponsors did: `ad_packages` **ships empty** and
  * nothing else in any app writes one, so until this screen existed
  * `EVT-10`'s Event Boost could not be put on sale from any browser at all.
- * `nav.test.ts` pins the arrangement in its `builtOrphans` map.
+ * (P95 built the rest of the section around it.)
  *
  * ## Two things the node's name covers, and only one of them lives here
  *
@@ -26,10 +26,11 @@
  *
  * `permission.ad.read` draws the page; `permission.ad.manage` draws the two
  * forms. The boosts themselves are **read-only** here — approving, rejecting
- * and suspending a campaign is Advertising ▸ Campaigns' review queue, which
- * TASK-095 builds, and a console that decided for it would be a transition
- * with no honest owner. The `ads.*` rules are resolved and named, never
- * edited: they are `config` rows and Central Settings owns them.
+ * and suspending a campaign is Advertising ▸ Campaigns' review queue (P95),
+ * and a console that decided for it would be a transition with no honest
+ * owner. The `ads.*` rules are resolved and named, never edited here:
+ * `ads.review_mode` is edited on Campaigns and `ads.organizer_boosts_max` in
+ * Central Settings.
  */
 
 import type { Metadata } from 'next';
@@ -58,7 +59,7 @@ export const metadata: Metadata = { title: 'Boosts/Spotlights' };
  * could not explain. Found by building the first caller.
  *
  * `ranking.weights` is deliberately **not** here: it is `search`'s key, it is
- * explained on Discovery ▸ Search, and asking this route for it would put a
+ * explained on Discovery ▸ Ranking, and asking this route for it would put a
  * second home on a row that has one (P85e). The paragraph below says what it
  * does to a boost without pretending to resolve it.
  */
@@ -165,7 +166,7 @@ export default async function BoostsSpotlightsPage(): Promise<React.JSX.Element>
 
       <Panel
         title="Event Boosts bought"
-        description="Read only. Approving, rejecting and suspending a campaign is the review queue at Advertising ▸ Campaigns, which is not built yet (TASK-095) — a decision belongs where its audit trail is."
+        description="Read only. Approving, rejecting and suspending a campaign is the review queue at Advertising ▸ Campaigns — a decision belongs where its audit trail is."
       >
         {boosts.ok ? (
           <DataTable
@@ -216,7 +217,7 @@ export default async function BoostsSpotlightsPage(): Promise<React.JSX.Element>
 
       <Panel
         title="Rules this screen does not edit"
-        description="One config row has one home. These are resolved here and written in Central Settings."
+        description="One config row has one home. These are resolved here; ads.review_mode is edited at Advertising ▸ Campaigns and the boost cap in Central Settings."
       >
         {rules.ok ? (
           <ul className="space-y-1 text-sm">

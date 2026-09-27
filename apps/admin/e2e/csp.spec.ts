@@ -202,7 +202,8 @@ test('a planned section names the task that builds it', async ({ page }) => {
   test.skip(admin === undefined, STACK_REQUIRED);
   await useSession(page, session);
 
-  await page.goto('/restaurants/kiosks');
-  await expect(page.getByRole('heading', { name: 'Kiosks', level: 1 })).toBeVisible();
-  await expect(page.getByText(/TASK-095/u).first()).toBeVisible();
+  // Kiosks was this example until P95 built it; Calls is `SOC-3`, TASK-104's.
+  await page.goto('/social/calls');
+  await expect(page.getByRole('heading', { name: 'Calls', level: 1 })).toBeVisible();
+  await expect(page.getByText(/TASK-104/u).first()).toBeVisible();
 });

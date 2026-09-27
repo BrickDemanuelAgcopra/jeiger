@@ -13,11 +13,11 @@ import 'server-only';
  *   way to be put on sale**: `ad_packages` ships empty, so without this screen
  *   the feature is unreachable from any browser (P86c's rule).
  * - `GET /admin/ads/campaigns?kind=event_boost` — the boosts themselves. The
- *   review queue is Advertising ▸ Campaigns and stays TASK-095's; this one is
- *   read-only and links there.
+ *   review queue is Advertising ▸ Campaigns (P95, `adCampaign` below); the
+ *   boosts list is read-only and links there.
  * - `GET /admin/ads/rules` — the `ads.*` keys resolved, with `unset` for a key
- *   nobody has written. Edited in Central Settings and **explained** here
- *   (P54), never restated.
+ *   nobody has written. Explained here (P54) and edited through the config
+ *   editor on the one screen `lib/ad-consoles.ts` names for each key.
  *
  * ## Two schemas that had no caller until now
  *
@@ -29,8 +29,13 @@ import 'server-only';
  */
 
 import {
+  AdAdvertiserPageSchema,
+  AdCampaignDetailSchema,
   AdCampaignPageSchema,
   AdPackageListSchema,
+  type AdAdvertiserPage,
+  type AdAdvertiserStatus,
+  type AdCampaignDetail,
   type AdCampaignPage,
   type AdCampaignKind,
   type AdCampaignStatus,
@@ -54,18 +59,41 @@ export async function adPackages(): Promise<ReadResult<AdPackageList>> {
 export async function adCampaignPage(filter: {
   readonly kind?: AdCampaignKind | undefined;
   readonly status?: AdCampaignStatus | undefined;
+  readonly businessId?: string | undefined;
   readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
 }): Promise<ReadResult<AdCampaignPage>> {
   return parsed(
     await readApi<unknown>(
       `/admin/ads/campaigns${queryString({
         kind: filter.kind,
         status: filter.status,
+        businessId: filter.businessId,
         limit: filter.limit ?? 50,
-        offset: 0,
+        offset: filter.offset ?? 0,
       })}`,
     ),
     AdCampaignPageSchema,
+  );
+}
+
+/** `GET /admin/ads/campaigns/:id` — P95, the campaign and its status log. */
+export async function adCampaign(campaignId: string): Promise<ReadResult<AdCampaignDetail>> {
+  return parsed(
+    await readApi<unknown>(`/admin/ads/campaigns/${encodeURIComponent(campaignId)}`),
+    AdCampaignDetailSchema,
+  );
+}
+
+/** `GET /admin/ads/advertisers` — P95. A business that has bought on credit. */
+export async function adAdvertisers(filter: {
+  readonly status?: AdAdvertiserStatus | undefined;
+  readonly offset: number;
+  readonly limit: number;
+}): Promise<ReadResult<AdAdvertiserPage>> {
+  return parsed(
+    await readApi<unknown>(`/admin/ads/advertisers${queryString(filter)}`),
+    AdAdvertiserPageSchema,
   );
 }
 

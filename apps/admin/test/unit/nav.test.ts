@@ -117,7 +117,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the twenty-one sections TASK-032 through TASK-092e add, and P31’s three, and nothing else', () => {
+  it('builds the twenty-seven sections TASK-032 through TASK-095 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -140,11 +140,19 @@ describe('the §40 catalogue', () => {
         // P74 · §40's Dating section.
         'Dating',
         'Content',
+        // P95 · the Phase 4 consoles.
+        'Social',
+        'Discovery',
         // P84d · §40's AI section, retasked here from TASK-095 by P84a.
         'AI',
+        'Services Marketplace',
+        'Restaurants',
+        'Advertising',
         'Subscriptions',
         // P92e · §40's Monetization section, over TASK-092a–d's routes.
         'Monetization',
+        // P95 · built around the five children P76 and P77 shipped early.
+        'Money',
         'Trust & Safety',
         'Notifications',
         // P90c · §40's CMS section, over P90a's `/admin/cms`.
@@ -186,17 +194,29 @@ describe('the §40 catalogue', () => {
       // render what is real; this one has a priced feature key and nothing else.
       '/ai/receptionist-host': 'TASK-099',
       // `/content/talk` left this map at P88f: P88b's `/admin/forum` answers it.
-      '/content/comments': 'TASK-050',
+      // `/content/comments` left it at P95: the comment and discussion cases.
+      /*
+       * P95 · the Phase 4 sections' children whose features are Phase 5's:
+       * `SOC-3`'s calls, `RST-2`'s front of house and floor plans, `RST-3`'s
+       * menus, and `ADS-3`'s enterprise ads, audience rules and offline
+       * attribution.
+       */
+      '/social/calls': 'TASK-104',
+      '/restaurants/guest-manager': 'TASK-097',
+      '/restaurants/tables-floor-plans': 'TASK-097',
+      '/restaurants/menus-ordering': 'TASK-098',
+      '/advertising/enterprise-ads': 'TASK-101',
+      '/advertising/audiences': 'TASK-101',
+      '/advertising/attribution': 'TASK-101',
       // `/subscriptions/lifetime-plans` left this map at P92e: TASK-092b's
       // lifetime plans exist, and the node is a view of the plan builder.
       /*
        * P92e · Monetization is built (Revenue Streams, Dynamic Pricing and
        * P91d's API Plans & Metering); its other seven children are the tasks
-       * whose features they are. The auction is explained with the rest of
-       * Advertising (TASK-095's P79 line), four are TASK-106's `MON-3`/`MON-4`
-       * line, virtual goods TASK-102's (`RPS-8`) and brands TASK-107's.
+       * whose features they are. Four are TASK-106's `MON-3`/`MON-4` line,
+       * virtual goods TASK-102's (`RPS-8`) and brands TASK-107's; the auction
+       * left this map at P95.
        */
-      '/monetization/ad-auction-cpc': 'TASK-095',
       '/monetization/commissions-rev-share': 'TASK-106',
       '/monetization/certified-partner-program': 'TASK-106',
       '/monetization/data-licensing': 'TASK-106',
@@ -233,29 +253,40 @@ describe('the §40 catalogue', () => {
     );
 
     expect(Object.fromEntries(builtOrphans)).toEqual({
-      // P76, P77 · Money's section is TASK-095's; these five shipped with their
-      // features.
-      '/money/gifts': 'TASK-076',
-      '/money/cost-share-settlements': 'TASK-077',
-      '/money/refunds': 'TASK-077',
-      '/money/payouts': 'TASK-077',
-      '/money/disputes': 'TASK-077',
       // P82b · sponsors, ahead of Enterprise & Networks (TASK-101).
       '/enterprise-networks/sponsors': 'TASK-082',
-      // P85e · the survey's rules, ahead of Restaurants (TASK-095).
-      '/restaurants/surveys': 'TASK-085',
       /*
-       * P87e · `EVT-10`'s Event Boost — the packages it is bought from and the
-       * boosts themselves, ahead of the rest of Advertising (TASK-095). Its
-       * permission is `permission.ad.read` rather than the section's
-       * `…manage`, which is asserted below.
-       */
-      '/advertising/boosts-spotlights': 'TASK-087',
-      /*
-       * `/monetization/api-plans-metering` (P91d) left this map at P92e, when
-       * its section was built around it. It still asks `permission.api.read`.
+       * P95 left this map with one entry. Money's five (P76, P77), Restaurants ▸
+       * Surveys (P85e) and Advertising ▸ Boosts/Spotlights (P87e) each shipped
+       * ahead of a section TASK-095 has now built around them; they keep the
+       * task that built them, and are no longer orphans.
        */
     });
+  });
+
+  it('leaves nothing unbuilt but open Phase-5 work once Phase 4 is built (P95)', () => {
+    /*
+     * TASK-095's acceptance: "remaining Phase-5 items marked planned". Read
+     * from `Pending_Tasks.md` rather than restated, so a node naming a task
+     * that is not Phase 5 — or one that has since been completed without
+     * building the node — fails here instead of promising a screen nobody owns.
+     */
+    const pending = readFileSync(
+      resolve(import.meta.dirname, '../../../../Pending_Tasks.md'),
+      'utf8',
+    );
+    const partF = pending.slice(
+      pending.indexOf('## Part F — Phase 5'),
+      pending.indexOf('## Part G'),
+    );
+    const openPhase5 = new Set([...partF.matchAll(/^- \[ \] (TASK-\d{3})/gmu)].map((m) => m[1]));
+    expect(openPhase5.size, 'Part F could not be read').toBeGreaterThan(5);
+
+    const unbuilt = NAV_NODES.filter((node) => !node.built);
+    expect(unbuilt.length).toBeGreaterThan(0);
+    for (const node of unbuilt) {
+      expect(openPhase5.has(node.task), `${node.path} names ${node.task}`).toBe(true);
+    }
   });
 
   it('leaves Experiments to TASK-105, which is the placeholder P31 was asked for', () => {

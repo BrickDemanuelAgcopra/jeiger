@@ -42,7 +42,6 @@ describe('DATING_CONSOLES', () => {
       'dating.spotlight_multiplier',
       'share_date.max_contacts',
       'snooze.durations',
-      'messaging.review_rules',
       'verification.photo_rules',
       'trust.location_spoof_rules',
     ]) {
@@ -54,9 +53,7 @@ describe('DATING_CONSOLES', () => {
     const built = NAV_NODES.filter((node) => node.path.startsWith('/dating/') && node.built).map(
       (node) => node.slug,
     );
-    const pages = Object.keys(DATING_CONSOLES).filter(
-      (name) => name !== 'match-chat' && name !== 'verification',
-    );
+    const pages = Object.keys(DATING_CONSOLES).filter((name) => name !== 'verification');
     expect(pages.toSorted()).toEqual(built.toSorted());
   });
 

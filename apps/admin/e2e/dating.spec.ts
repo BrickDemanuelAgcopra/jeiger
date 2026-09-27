@@ -108,7 +108,8 @@ test('every Dating screen reads its route and draws what the route answered', as
       '/dating/matching-rules',
       'Matching Rules',
       'A new match expires after (hours)',
-      'messaging.review_rules',
+      // P95 moved the chat rows to Social ▸ Messages (PRD §12 q446).
+      'match.default_expiry_hours',
     ],
     [
       '/dating/notes-superswipes-spotlights',

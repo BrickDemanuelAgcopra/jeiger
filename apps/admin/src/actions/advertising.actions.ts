@@ -20,7 +20,7 @@
  * this console, `EVT-10`'s Event Boost had no package to be bought and was
  * therefore unreachable from any browser — a feature nobody can turn on is a
  * feature nobody has (P86c). The rest of §40's Advertising section stays
- * TASK-095's.
+ * TASK-095's (built at P95).
  */
 
 import { revalidatePath } from 'next/cache';

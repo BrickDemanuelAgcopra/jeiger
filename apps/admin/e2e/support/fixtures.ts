@@ -2314,3 +2314,91 @@ export async function cleanUpConsumableSkus(codePrefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------ P95 · the Phase 4 consoles */
+
+/**
+ * An auction campaign waiting in the review queue, owned by a business id
+ * nothing else uses.
+ *
+ * By SQL, because reaching `in_review` through the API needs a paying
+ * advertiser, an open placement and a funded budget — three systems away from
+ * a review decision. The row obeys every CHECK (`ad_campaigns_shape_check`
+ * above all), and the business id is fresh per run so the spec can filter the
+ * queue to it. It is never deleted: its transitions are append-only by trigger
+ * and reference it, which is the point of them.
+ */
+export async function plantReviewCampaign(options: {
+  readonly businessId: string;
+  readonly name: string;
+}): Promise<{ id: string }> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (business_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, bid_model, bid_minor, daily_budget_minor, currency, timezone, headline, cta)
+       VALUES ($1, 'auction', 'in_review', $2, 'traffic', 'business', $1, ARRAY['search'],
+               '{}'::jsonb, 'cpc', 50, 1000, 'GBP', 'Europe/London', $2, 'learn_more')
+       RETURNING id`,
+      [options.businessId, options.name],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error('Could not plant a campaign');
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** A campaign's status and quality, as the table holds them. */
+export async function campaignRow(
+  campaignId: string,
+): Promise<{ status: string; quality: string } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string; quality: string }>(
+      `SELECT status, quality::text AS quality FROM ad_campaigns WHERE id = $1`,
+      [campaignId],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove the featured slots and questionnaires a run wrote. */
+export async function cleanUpDiscoveryAndServices(options: {
+  readonly slotNotePrefix: string;
+  readonly categorySlugPrefix: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM search_featured_slots WHERE note LIKE $1`, [
+      `${options.slotNotePrefix}%`,
+    ]);
+    await client.query(
+      `DELETE FROM service_questionnaires
+        WHERE category_id IN (SELECT id FROM categories WHERE slug LIKE $1)`,
+      [`${options.categorySlugPrefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** A category's questionnaire, as the table holds it. */
+export async function questionnaireRow(
+  categoryId: string,
+): Promise<{ version: number; active: boolean; questions: unknown } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ version: number; active: boolean; questions: unknown }>(
+      `SELECT version, active, questions FROM service_questionnaires WHERE category_id = $1`,
+      [categoryId],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}

@@ -79,28 +79,11 @@ export const DATING_CONSOLES = {
     grants: ['dating.extend', 'dating.rematch'],
   },
   /*
-   * P71 left "a chat-safety panel" and the chat extras' rows to TASK-074, and
-   * §40 gives neither a node: Social ▸ Messages and AI ▸ Safety Models are
-   * TASK-095's. The match chat is where a dater meets both, so the panel sits
-   * on Matching Rules (PRD §12 q446) rather than on an invented child.
+   * `'match-chat'` lived here from P74 to P95: the chat-safety panel and the
+   * chat extras' rows had no §40 node (PRD §12 q446). They govern every chat,
+   * not only a match's, so P95 moved them to Social ▸ Messages
+   * (`lib/social-consoles.ts`) and Matching Rules links there.
    */
-  'match-chat': {
-    keys: [
-      'messaging.review_rules',
-      'messaging.review_prompt_key',
-      'messaging.gif_provider',
-      'messaging.gif_rating',
-      'messaging.gif_search_limit',
-      'messaging.question_max_length',
-      'upload.allowed_audio_mime_types',
-      'upload.max_audio_bytes',
-      'media.max_voice_note_seconds',
-      'media.max_audio_per_entity',
-      'media.audio_bitrate_kbps',
-    ],
-    flags: ['review_before_send', 'chat_gifs', 'voice_notes', 'question_game'],
-    grants: [],
-  },
   'liked-you': {
     keys: [],
     flags: ['liked_you'],

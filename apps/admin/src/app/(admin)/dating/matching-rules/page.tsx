@@ -11,10 +11,10 @@
  * the value it started with; P74's acceptance proves a new match gets the new
  * value (`e2e/dating.spec.ts`).
  *
- * Below it, the match chat's safety and extras — Review Before You Send and
- * the GIF, voice-note and Question Game rows P71 left to this task. §40 gives
- * them no node (Social ▸ Messages and AI ▸ Safety Models are TASK-095's), and
- * the match chat is where a dater meets them (PRD §12 q446).
+ * The match chat's safety and extras — Review Before You Send and the GIF,
+ * voice-note and Question Game rows — sat below it from P74 until P95 built
+ * Social ▸ Messages (PRD §12 q446). They govern every chat, not only a
+ * match's, so they moved there and this page links to them.
  */
 
 import type { Metadata } from 'next';
@@ -169,21 +169,11 @@ export default async function MatchingRulesPage(): Promise<React.JSX.Element> {
 
       <Panel title="Match chat: safety and extras">
         <p className="text-sm text-foreground-muted">
-          Review Before You Send scores the sender&rsquo;s own words — a message, a custom question,
-          a Note — with the <Key>messaging.review_prompt_key</Key> prompt (edited through{' '}
-          <Key>/admin/ai/prompts</Key>; the AI console is TASK-095&rsquo;s) before anything is
-          written. <Key>messaging.review_rules</Key> is per region: its thresholds ship unset, and
-          with none set the model is never asked. GIFs, voice notes and the Question Game are each
-          behind their flag; the questions are the{' '}
-          <EditorLink href="/profiles/prompts-opening-moves?catalog=question_game">
-            question_game catalogue
-          </EditorLink>
-          . These rows govern every chat, not only a match&rsquo;s; they are here because §40 has no
-          chat console yet (PRD §12 q446).
+          Review Before You Send, GIFs, voice notes and the Question Game govern every chat, not
+          only a match&rsquo;s, so their rows and flags are edited at{' '}
+          <EditorLink href="/social/messages">Social ▸ Messages</EditorLink> (PRD §12 q446).
         </p>
       </Panel>
-      <FlagStates title="Chat flags" flags={DATING_CONSOLES['match-chat'].flags} result={flags} />
-      <RuleSettings console="match-chat" settings={settings} canEdit={canEdit} />
     </>
   );
 }

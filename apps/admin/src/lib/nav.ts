@@ -140,10 +140,19 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * TASK-092 was split (P92a).
    */
   'TASK-092e',
+  /*
+   * P95 · the Phase 4 consoles: Social, Discovery, Services Marketplace,
+   * Restaurants, Advertising and Money, plus Content ▸ Comments and
+   * Monetization ▸ Ad Auction & CPC. Every child whose *feature* is a Phase-5
+   * task now names that task (Calls TASK-104, Guest Manager and Tables
+   * TASK-097, Menus TASK-098, Enterprise Ads/Audiences/Attribution TASK-101),
+   * so building the section did not build a placeholder that claims otherwise.
+   */
+  'TASK-095',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-090' satisfies NavTask;
+export const THIS_TASK = 'TASK-095' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -395,14 +404,36 @@ const SECTIONS: readonly SectionSource[] = [
       // P88f · §19's "forum admin, taxonomy, moderation" over `/admin/forum`,
       // which asks the section's `permission.content.moderate` throughout.
       { label: 'Talk', task: 'TASK-088' },
-      { label: 'Comments', task: 'TASK-050' },
+      /*
+       * P95 · event comments and group discussions (P50's) have no admin read
+       * of their own — a report files with trust — so the screen is the
+       * comment and discussion cases (`/admin/cases?entityType=`, which asks
+       * `permission.case.read`) beside the `event.comment*` rows. The node names
+       * what its list asks, not the section's `permission.content.moderate`.
+       */
+      { label: 'Comments', task: 'TASK-095', permission: 'permission.case.read' },
     ],
   },
   {
     label: 'Social',
     task: 'TASK-095',
-    permission: 'permission.content.moderate',
-    children: ['Messages', 'Calls', 'Friends', 'Followers', 'Blocks'],
+    /*
+     * P95 · no `/admin` route reads a conversation list, a friendship, a follow
+     * or a block — deliberately, because a console listing who talks to whom is
+     * a surveillance tool (the support reader's header). Every Social screen is
+     * the `messaging.*`/`social.*` rows and their flags, read through
+     * `/admin/config` and `/admin/flags`, so the node asks what those ask. P31's
+     * `permission.content.moderate` was a placeholder no Social route asks.
+     */
+    permission: 'permission.config.read',
+    children: [
+      'Messages',
+      // `SOC-3`'s voice and video calls: only the `calls` flag exists.
+      { label: 'Calls', task: 'TASK-104' },
+      'Friends',
+      'Followers',
+      'Blocks',
+    ],
   },
   {
     label: 'Discovery',
@@ -456,10 +487,14 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'Reservations',
       'Waitlists',
-      'Guest Manager',
-      'Tables/Floor Plans',
+      // `RST-2`'s front of house and floor plans are TASK-097's; tables are the
+      // inventory nothing has yet (PRD §12 q535).
+      { label: 'Guest Manager', task: 'TASK-097' },
+      { label: 'Tables/Floor Plans', task: 'TASK-097' },
+      // P81a's kiosks, read-only; the full kiosk (languages, host sync) is TASK-097's.
       'Kiosks',
-      'Menus/Ordering',
+      // `RST-3`'s menus, Menu Vision and ordering integrations.
+      { label: 'Menus/Ordering', task: 'TASK-098' },
       /*
        * P85e · `REV-3`. The one child of this section whose feature exists:
        * the survey's rules are nine `survey.*` config rows and its capability
@@ -479,7 +514,13 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'Advertising',
     task: 'TASK-095',
-    permission: 'permission.ad.manage',
+    /*
+     * P95 · `permission.ad.read`, what every `/admin/ads` read asks, replacing
+     * P31's `…manage` — a node asks the read half of its routes (P55), and the
+     * mutating key would have hidden the whole section from the Read-only
+     * Auditor. The review decisions are drawn on `permission.ad.manage`.
+     */
+    permission: 'permission.ad.read',
     children: [
       'Advertisers',
       'Campaigns',
@@ -497,10 +538,16 @@ const SECTIONS: readonly SectionSource[] = [
        * permission — see the screen at all; the package editor beside it is
        * drawn only for `permission.ad.manage`.
        */
-      { label: 'Boosts/Spotlights', task: 'TASK-087', permission: 'permission.ad.read' },
-      'Enterprise Ads',
-      'Audiences',
-      'Attribution',
+      { label: 'Boosts/Spotlights', task: 'TASK-087' },
+      /*
+       * §26's enterprise row — network integrations, audience rules, offline
+       * attribution and tracking numbers — is `ADS-3`, TASK-101's. Revenue
+       * attribution (which stream, region and plan earned a charge) is a
+       * different thing and is built: Monetization ▸ Revenue Streams.
+       */
+      { label: 'Enterprise Ads', task: 'TASK-101' },
+      { label: 'Audiences', task: 'TASK-101' },
+      { label: 'Attribution', task: 'TASK-101' },
     ],
   },
   {
@@ -562,7 +609,8 @@ const SECTIONS: readonly SectionSource[] = [
       { label: 'Revenue Streams', permission: 'permission.plan.read' },
       // P79 · the auction is explained from `GET /admin/ads/rules` with the rest
       // of Advertising (TASK-095's P79 line).
-      { label: 'Ad Auction & CPC', task: 'TASK-095' },
+      // P95 · explained from `GET /admin/ads/rules`, which asks `permission.ad.read`.
+      { label: 'Ad Auction & CPC', task: 'TASK-095', permission: 'permission.ad.read' },
       // The commission engine per partner, partner contracts and reconciliation
       // (feature map §39) — TASK-106's. Commission *rows* are priced on Revenue
       // Streams today, like every other fee.

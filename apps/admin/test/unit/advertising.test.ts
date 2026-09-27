@@ -32,25 +32,27 @@ describe('the Boosts/Spotlights node', () => {
     expect(node?.task).toBe('TASK-087');
   });
 
-  it('sits inside an unbuilt Advertising section, which is the arrangement', () => {
+  it('sits inside the Advertising section P95 built around it', () => {
     /*
-     * The Money precedent: a child ships with its feature while the section
-     * stays TASK-095's. Asserted rather than left implicit, because the
-     * obvious "tidying" is to mark the section built and ship six placeholders
-     * with it.
+     * The Money precedent: this child shipped with its feature (P87e) while
+     * the section stayed TASK-095's. P95 built the section — and handed the
+     * three enterprise children to TASK-101 rather than shipping placeholders
+     * that claim to be built.
      */
     const section = navSectionOf(NODE_PATH);
     expect(section?.label).toBe('Advertising');
-    expect(section?.built).toBe(false);
+    // P95 built the section around it; the node keeps the task that built it.
+    expect(section?.built).toBe(true);
     expect(section?.task).toBe('TASK-095');
+    expect(navNodeAt(NODE_PATH)?.task).toBe('TASK-087');
   });
 
   it('asks for permission.ad.read, which is what its routes ask for', () => {
     // `GET /admin/ads/packages`, `…/campaigns` and `…/rules` are all `READ =
-    // 'permission.ad.read'`. The section's own key is `…manage`, which would
-    // hide the console from the one role whose entire job is reading.
+    // 'permission.ad.read'`. P95 moved the section itself off `…manage` for the
+    // same reason, so the node now inherits the key it used to override.
     expect(navNodeAt(NODE_PATH)?.permission).toBe('permission.ad.read');
-    expect(navSectionOf(NODE_PATH)?.permission).toBe('permission.ad.manage');
+    expect(navSectionOf(NODE_PATH)?.permission).toBe('permission.ad.read');
   });
 
   it('is drawn on a non-mutating permission and written on a mutating one', () => {

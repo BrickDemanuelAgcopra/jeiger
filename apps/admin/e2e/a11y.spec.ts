@@ -206,7 +206,33 @@ const PAGES = [
   ['/notifications/campaigns', 'the in-app announcements and email/push campaigns'],
   ['/notifications/campaigns/email-push', 'every email and push campaign'],
   ['/notifications/campaigns/email-push/new', 'the email and push composer'],
-  ['/restaurants/kiosks', 'a planned sub-section'],
+  /*
+   * P95 · the Phase 4 consoles. `/restaurants/kiosks` stopped being the planned
+   * example when P95 built it; Social ▸ Calls (TASK-104) is the one now.
+   */
+  ['/social/calls', 'a planned sub-section'],
+  ['/social/messages', 'the messaging rules and message cases'],
+  ['/social/blocks', 'the block and report rules'],
+  ['/content/comments', 'the comment and discussion cases'],
+  ['/discovery/search', 'the search engine settings and reindex'],
+  ['/discovery/ranking', 'the ranking weights'],
+  ['/discovery/trending', 'the query analytics'],
+  ['/discovery/featured', 'the editorial featured slots'],
+  ['/services-marketplace/projects', 'every service project'],
+  ['/services-marketplace/quotes', 'the quotes by state'],
+  ['/services-marketplace/matching', 'the lead-distribution rules'],
+  ['/services-marketplace/guarantees', 'the guarantee rules and a business lookup'],
+  ['/services-marketplace/projects/questionnaires', 'the category questionnaires'],
+  ['/restaurants/reservations', 'every reservation'],
+  ['/restaurants/waitlists', 'every waitlist party'],
+  ['/restaurants/kiosks', 'the registered kiosks'],
+  ['/advertising/advertisers', 'the advertisers'],
+  ['/advertising/campaigns', 'the campaign review queue'],
+  ['/advertising/placements', 'the ad placements'],
+  ['/monetization/ad-auction-cpc', 'the ad auction rules'],
+  ['/money/transactions', 'the ledger'],
+  ['/money/tickets-dues-donations', 'ticket payments and planned dues'],
+  ['/money/revenue', 'revenue, MRR and store parity'],
 ] as const;
 
 let admin: StaffAccount | undefined;

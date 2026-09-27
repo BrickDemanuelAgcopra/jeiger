@@ -14,12 +14,12 @@
  * The rule this section inherits is "a rule another surface owns is explained,
  * not edited", and applying it turned up something a reviewer would not guess:
  * **the AI console is not the first home of every AI rule**. Content ▸ Q&A
- * claims the `qa.rag_*` rows (P83d) and Dating ▸ Matching Rules claims
- * `messaging.review_*` — and the latter did so *naming this very node*: P74's
- * comment reads "AI ▸ Safety Models are TASK-095's. The match chat is where a
- * dater meets both, so the panel sits on Matching Rules (PRD §12 q446)."
+ * claims the `qa.rag_*` rows (P83d) and Social ▸ Messages claims
+ * `messaging.review_*` — P74 first put them on Dating ▸ Matching Rules, naming
+ * this very node as somebody else's future work (PRD §12 q446), and P95 moved
+ * them to the chat console once one existed.
  *
- * That node is now TASK-084's, and the temptation is to take the rows back.
+ * The temptation is to take the rows back here.
  * {@link ELSEWHERE} is the answer instead: AI ▸ Assistant and AI ▸ Safety
  * Models **name** those keys and link to the screen that edits them. One config
  * row, one home — and the home is the screen whose operator manages the
@@ -127,7 +127,7 @@ export const AI_CONSOLES = {
     grants: ['photo.insights'],
   },
   /*
-   * Review-Before-Send's two rows live on Dating ▸ Matching Rules (q446), so
+   * Review-Before-Send's two rows live on Social ▸ Messages (q446), so
    * what is left here is the moderation family — which no screen claimed.
    *
    * P85e added the media detectors' four rows. They belong here and not on
@@ -202,8 +202,8 @@ export const ELSEWHERE = {
   'qa.rag_prompt_key': '/content/q-a',
   'qa.rag_timeout_ms': '/content/q-a',
   'qa.rag_grounding': '/content/q-a',
-  'messaging.review_rules': '/dating/matching-rules',
-  'messaging.review_prompt_key': '/dating/matching-rules',
+  'messaging.review_rules': '/social/messages',
+  'messaging.review_prompt_key': '/social/messages',
   /*
    * P85e · the five text detectors and the Deception Detector. Trust & Safety ▸
    * Rules edits the whole `trust.` family through a prefix, and a prefix cannot
@@ -232,7 +232,7 @@ export const AI_RULE_EDITORS = {
   prompts: '/ai/models-prompts',
   usage: '/ai/usage-cost',
   qa: '/content/q-a',
-  matchChat: '/dating/matching-rules',
+  matchChat: '/social/messages',
   rps: '/games/rules',
   audit: '/system/audit-logs',
 } as const;

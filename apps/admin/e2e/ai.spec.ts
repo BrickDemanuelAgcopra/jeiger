@@ -203,16 +203,19 @@ test.describe('AI console', () => {
     await expect(page.getByRole('link', { name: '/content/q-a' }).first()).toBeVisible();
 
     await page.goto('/ai/safety-models');
-    await expect(page.getByRole('link', { name: '/dating/matching-rules' }).first()).toBeVisible();
+    // P95 · Review Before You Send's rows are Social ▸ Messages' (PRD §12 q446).
+    await expect(page.getByRole('link', { name: '/social/messages' }).first()).toBeVisible();
     // The shipped state, which is stronger than "the feature is off".
-    await expect(page.getByText(/the model is .{0,4}never asked/u)).toBeVisible();
+    // `.first()`: P85e's media-detector panel says it too (red since P85e; found at P95).
+    await expect(page.getByText(/the model is .{0,4}never asked/u).first()).toBeVisible();
 
     /*
      * The two half-built children render what is real and name the task for the
      * rest, rather than an empty table (the P55 rule).
      */
     await page.goto('/ai/vision');
-    await expect(page.getByText('Not built yet — TASK-085.').first()).toBeVisible();
+    // P85e re-pointed Menu Vision at TASK-098 (the spec still said TASK-085; found at P95).
+    await expect(page.getByText('Not built yet — TASK-098.').first()).toBeVisible();
     await expect(page.getByText(/Nothing about an image is scrubbed/u)).toBeVisible();
 
     // And the one child with no API at all takes the catch-all placeholder,
