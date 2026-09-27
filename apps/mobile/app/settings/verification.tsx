@@ -157,8 +157,6 @@ function PhotoSection({
       if (owner === null) throw new Error('No account.');
       const media = await uploadMedia({
         uri: photo,
-        name: 'selfie.jpg',
-        type: 'image/jpeg',
         ownerType: 'verification',
         ownerId: owner,
       });

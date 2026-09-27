@@ -10,6 +10,16 @@
 import type { ErrorEnvelope } from '@jeiger/contracts';
 
 const mockApi = jest.fn();
+// The native module is absent under Jest; a stand-in `Blob` records the URI it was built for.
+jest.mock('expo-file-system', () => ({
+  File: class ExpoFileStandIn extends Blob {
+    static readonly made: string[] = [];
+    constructor(uri: string) {
+      super(['bytes']);
+      ExpoFileStandIn.made.push(uri);
+    }
+  },
+}));
 jest.mock('@/lib/api/client', () => {
   const actual = jest.requireActual<typeof import('@/lib/api/client')>('@/lib/api/client');
   return { ...actual, api: (...args: unknown[]) => mockApi(...args), apiVoid: jest.fn() };
@@ -184,14 +194,10 @@ describe('flags', () => {
 
 describe('uploads and contacts', () => {
   it('builds a voice upload as conversation media with the voice purpose', () => {
-    const form = uploadForm({
-      uri: 'file:///tmp/voice.m4a',
-      name: 'voice.m4a',
-      type: 'audio/mp4',
-      ownerType: 'conversation',
-      ownerId: USER,
-      purpose: 'voice',
-    });
+    const form = uploadForm(
+      { uri: 'file:///tmp/voice.m4a', ownerType: 'conversation', ownerId: USER, purpose: 'voice' },
+      () => new Blob(['voice']),
+    );
     // React Native's `FormData` lists parts with `getParts()`; the test runs on
     // Node's, which has `keys()`. The field order is what either would send.
     const shaped = form as unknown as {
@@ -203,6 +209,43 @@ describe('uploads and contacts', () => {
         ? [...(shaped.keys?.() ?? [])]
         : shaped.getParts().map((part) => part.fieldName);
     expect(names).toEqual(['ownerType', 'ownerId', 'purpose', 'file']);
+  });
+
+  /*
+   * TASK-094f: Expo SDK 57's global `fetch` encodes a file part only if it is a
+   * `Blob` or has `bytes()`; React Native's `{ uri, name, type }` literal is
+   * refused on the phone before any request leaves it ("Unsupported
+   * FormDataPart implementation"), which is how every upload had failed on a
+   * device. So the part must be what the factory made — an `expo-file-system`
+   * `File` by default — and never a plain object carrying a `uri`.
+   */
+  it('sends the file as a File for its URI, never React Native’s { uri } literal', () => {
+    const made: string[] = [];
+    const form = uploadForm(
+      { uri: 'file:///cache/Camera/job.jpg', ownerType: 'service_project', ownerId: USER },
+      (uri) => {
+        made.push(uri);
+        return new Blob(['jpeg']);
+      },
+    );
+    expect(made).toEqual(['file:///cache/Camera/job.jpg']);
+    const part = (form as unknown as { get?: (name: string) => unknown }).get?.('file');
+    expect(part).toBeInstanceOf(Blob);
+    expect(part).not.toHaveProperty('uri');
+  });
+
+  it('builds the default part with expo-file-system’s File', () => {
+    const form = uploadForm({
+      uri: 'file:///cache/a.jpg',
+      ownerType: 'verification',
+      ownerId: USER,
+    });
+    const part = (form as unknown as { get?: (name: string) => unknown }).get?.('file');
+    // Node's `FormData` re-wraps any Blob as its own File, so the part is
+    // asserted as a Blob and the stand-in by what it was built from.
+    expect(part).toBeInstanceOf(Blob);
+    const { File } = jest.requireMock<{ File: { made: string[] } }>('expo-file-system');
+    expect(File.made).toEqual(['file:///cache/a.jpg']);
   });
 
   it('turns share-date rows into addresses and numbers, dropping empty rows', () => {

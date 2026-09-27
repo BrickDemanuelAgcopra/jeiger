@@ -266,8 +266,6 @@ function VoiceRecorder({
       if (uri === null) throw new Error('No recording.');
       const media = await uploadMedia({
         uri,
-        name: 'voice.m4a',
-        type: 'audio/mp4',
         ownerType: 'conversation',
         ownerId: conversationId,
         purpose: 'voice',
