@@ -50,6 +50,7 @@ import { reviewSummary } from '@/lib/api/content';
 import { createConversation } from '@/lib/api/social';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
+import { qaScreenPath } from '@/lib/qa-routes';
 import { joinWaitlistPath, reservePath } from '@/lib/restaurant-routes';
 import { businessBookPath, businessQuotePath } from '@/lib/services-routes';
 import { sessionState } from '@/lib/session/session-store';
@@ -368,6 +369,13 @@ export default function BusinessScreen() {
         <Link href={`/biz/${listing.slug}/reviews`} asChild>
           <Button variant="secondary" fullWidth testID="biz-reviews">
             Reviews
+          </Button>
+        </Link>
+        {/* §20 — the tab exists on every listing; whether it has a section is
+            the Q&A screen's to say (`business_qa` off is a sentence there). */}
+        <Link href={qaScreenPath(listing.slug)} asChild>
+          <Button variant="secondary" fullWidth testID="biz-qa">
+            Questions & answers
           </Button>
         </Link>
       </View>

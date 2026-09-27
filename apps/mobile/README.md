@@ -257,6 +257,22 @@ so `uploadForm` appends a `File` for the URI. No phone upload had worked on a de
 q849); a Jest test on Node's `FormData` cannot see it, which is why the photo is part of `e2e/services.test.ts`.
 A job photo is taken with the camera; a library picker would be a new native module.
 
+## Q&A, the AI answer and voice search (P94g)
+
+| Screen        | Path                                                       | What it decides                                                                 |
+| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Listing       | `app/biz/[slug]/index.tsx`                                 | Nothing: Questions & answers is on every listing; the tab says if there is none |
+| Q&A tab       | `app/biz/[slug]/qa/index.tsx` (`?sort=`)                   | Controls from `qaQuestionControls`/`qaAnswerControls`; every write re-reads     |
+| One question  | `app/biz/[slug]/qa/[questionId].tsx` (the push's path)     | The same card with every answer; no composer when the rules cannot be read      |
+| The AI answer | `src/components/qa/QaAiPanel.tsx` (on the Q&A tab)         | Nothing: asked on a press, never on open; `available: false` is one sentence    |
+| Voice search  | `src/components/search/VoiceSearchButton.tsx` (Search tab) | Nothing: `searchFromVoice` applies the interpretation, the reader's filters win |
+
+**A recording is deleted as soon as its request is over**, whatever the API answered; the API keeps none
+either. The microphone string names both uses (voice notes and voice search). `business_qa` off (503) and a
+hidden listing (404) are the same sentence. `e2e/qa.test.ts` proves the upload reaches the API by the **503**
+the phone words when no speech provider is configured — a refused format would be 415 and a request refused
+before it left the phone would read as "could not be sent" (q849).
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed

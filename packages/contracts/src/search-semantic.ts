@@ -327,6 +327,61 @@ export const SearchInterpretationSchema = z
 export type SearchInterpretation = z.infer<typeof SearchInterpretationSchema>;
 
 /**
+ * The fields a model's reading of a phrase can fill in, in the order a client
+ * shows them back — every one already a filter `SearchQuerySchema` takes, which
+ * is what makes an interpretation **pinnable** into an ordinary search the
+ * reader owns.
+ *
+ * Moved from `apps/web`'s `lib/search-params.ts` when the phone became the
+ * second surface to apply an interpretation (TASK-094g): which fields exist and
+ * which one wins are decisions a second copy could make differently.
+ */
+export const INTERPRETED_FIELDS = [
+  'categoryIds',
+  'locationId',
+  'types',
+  'openNow',
+  'priceLevels',
+  'minRating',
+  'formats',
+  'timesOfDay',
+] as const;
+export type InterpretedField = (typeof INTERPRETED_FIELDS)[number];
+
+/** The filters an interpretation can set, as the query carries them. */
+export type InterpretedFilters = Partial<Pick<SearchInterpretation, InterpretedField>>;
+
+/** Which of them this interpretation actually filled in, in catalogue order. */
+export function interpretedFields(interpreted: SearchInterpretation): readonly InterpretedField[] {
+  return INTERPRETED_FIELDS.filter((field) => interpreted[field] !== undefined);
+}
+
+/**
+ * The part of an interpretation to apply on top of what the reader chose.
+ *
+ * **Explicit wins**, mirroring `mergeInterpretation` on the API: a field the
+ * reader set themselves (`isExplicit`) is never replaced by what a model thought
+ * they meant. `omit` drops one field, which is how an "understood as" chip
+ * comes off. The web writes the answer into its address bar (`pinInterpretation`);
+ * the phone spreads it over the search it is about to run. The keys come back in
+ * {@link INTERPRETED_FIELDS} order.
+ */
+export function interpretedFiltersToApply(
+  interpreted: SearchInterpretation,
+  isExplicit: (field: InterpretedField) => boolean,
+  omit?: InterpretedField,
+): InterpretedFilters {
+  const applied: Record<string, unknown> = {};
+  for (const field of INTERPRETED_FIELDS) {
+    if (field === omit) continue;
+    const value = interpreted[field];
+    if (value === undefined || isExplicit(field)) continue;
+    applied[field] = value;
+  }
+  return applied as InterpretedFilters;
+}
+
+/**
  * `search.nl` — the query-side switch for natural-language parsing.
  *
  * `promptKey` rather than a template: the prompt is an `ai_prompts` row, which

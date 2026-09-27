@@ -56,6 +56,12 @@ describe('Icon', () => {
     expect(ICON_NAMES.every((name) => name === name.toLowerCase())).toBe(true);
   });
 
+  it('registers the glyphs Q&A and voice search draw (TASK-094g)', () => {
+    for (const name of ['mic', 'thumbs-up', 'flag'] as const) {
+      expect(ICON_NAMES).toContain(name);
+    }
+  });
+
   it('registers the glyphs the game fallback needs', () => {
     for (const name of ['grab', 'hand', 'scissors'] as const) {
       expect(ICON_NAMES).toContain(name);

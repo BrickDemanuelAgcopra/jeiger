@@ -34,6 +34,7 @@
  * encoding. (`lon`, not `lng`: the API's own spelling.)
  */
 
+import { File } from 'expo-file-system';
 import {
   BusinessSchema,
   CategorySchema,
@@ -41,11 +42,13 @@ import {
   ProductSummarySchema,
   SearchFilterPanelSchema,
   SearchResponseSchema,
+  VoiceSearchResultSchema,
   type Category,
   type Product,
   type SearchFilterPanel,
   type SearchQuery,
   type SearchResponse,
+  type VoiceSearchResult,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -77,6 +80,8 @@ export type SearchInput = Pick<
   | 'minRating'
   | 'venueCapable'
   | 'hasMedia'
+  | 'formats'
+  | 'timesOfDay'
   | 'sort'
   | 'cursor'
   | 'limit'
@@ -114,10 +119,56 @@ export function searchQueryString(input: SearchInput): string {
     minRating: input.minRating,
     venueCapable: input.venueCapable,
     hasMedia: input.hasMedia,
+    formats: input.formats,
+    timesOfDay: input.timesOfDay,
     sort: input.sort,
     cursor: input.cursor,
     limit: input.limit,
   });
+}
+
+/* ------------------------------------------------------------ voice search */
+
+/** A transcription is a vendor round trip; `search.voice.timeoutMs` bounds its half. */
+const VOICE_TIMEOUT_MS = 45_000;
+
+/**
+ * The multipart body `POST /search/voice` takes: one `audio` part and nothing
+ * else — the API runs `forbidNonWhitelisted`, so a stray field would turn every
+ * recording into a 400 that reads like a rejected format.
+ *
+ * The part is an `expo-file-system` `File` for the recorder's URI, never React
+ * Native's `{ uri, name, type }` literal, which Expo's `fetch` refuses before a
+ * request leaves the phone (PRD §12 q849, `media.ts`). `file` is injectable for
+ * the test, which runs where the native module does not.
+ */
+export function voiceSearchForm(
+  uri: string,
+  // `File` implements `Blob` at runtime; see `uploadForm` for the cast.
+  file: (uri: string) => Blob = (at) => new File(at) as unknown as Blob,
+): FormData {
+  const form = new FormData();
+  form.append('audio', file(uri));
+  return form;
+}
+
+/**
+ * `POST /search/voice` — a recording becomes a transcript and, when a prompt is
+ * written, what it was understood as (`SRCH-2`). Needs a session (a per-call
+ * vendor charge, q570). **Refuses rather than degrading** (q567): 503 off or no
+ * provider, 413 too long, 415 not audio — thrown as an `ApiError` for the screen
+ * to word by status, since a 5xx carries no message of its own.
+ */
+export async function voiceSearch(uri: string): Promise<VoiceSearchResult> {
+  return api(
+    {
+      method: 'POST',
+      path: '/search/voice',
+      rawBody: voiceSearchForm(uri),
+      timeoutMs: VOICE_TIMEOUT_MS,
+    },
+    VoiceSearchResultSchema,
+  );
 }
 
 /** `GET /search/filters` — the panel the filter sheet is built from. */

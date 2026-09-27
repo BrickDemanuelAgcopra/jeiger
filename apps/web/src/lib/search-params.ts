@@ -37,6 +37,8 @@ import {
   SEARCH_SORTS,
   SearchQuerySchema,
   TIME_OF_DAY_BANDS,
+  interpretedFiltersToApply,
+  type InterpretedField,
   type SearchEntityType,
   type SearchInterpretation,
   type SearchQuery,
@@ -244,29 +246,11 @@ export function toggleSearchParam(
  */
 
 /**
- * The fields a model's reading of a phrase can fill in.
- *
- * Every one is already a parameter this URL understands, which is what makes
- * an interpretation **pinnable**: the reader can turn "what the machine
- * thought you meant" into an ordinary explicit search and then work with it
- * using the same chips as every other filter.
+ * The fields a model's reading of a phrase can fill in, and which of them an
+ * interpretation filled — `@jeiger/contracts`' since TASK-094g (the phone is the
+ * second surface to apply one), re-exported under their old names.
  */
-export const INTERPRETED_FIELDS = [
-  'categoryIds',
-  'locationId',
-  'types',
-  'openNow',
-  'priceLevels',
-  'minRating',
-  'formats',
-  'timesOfDay',
-] as const;
-export type InterpretedField = (typeof INTERPRETED_FIELDS)[number];
-
-/** Which of them this interpretation actually filled in, in catalogue order. */
-export function interpretedFields(interpreted: SearchInterpretation): readonly InterpretedField[] {
-  return INTERPRETED_FIELDS.filter((field) => interpreted[field] !== undefined);
-}
+export { INTERPRETED_FIELDS, interpretedFields, type InterpretedField } from '@jeiger/contracts';
 
 /**
  * Pin an interpretation into the URL, optionally dropping one of its parts.
@@ -297,13 +281,9 @@ export function pinInterpretation(
   // is what the model was shown, which is the same string.
   if (!next.has('q') && interpreted.text.length > 0) next.set('q', interpreted.text);
 
-  for (const field of INTERPRETED_FIELDS) {
-    if (field === omit) continue;
-    const value = interpreted[field];
-    if (value === undefined) continue;
-    // Explicit wins: the reader's own parameter is never replaced.
-    if (next.has(field)) continue;
-
+  // Explicit wins: the reader's own parameter is never replaced.
+  const applied = interpretedFiltersToApply(interpreted, (field) => next.has(field), omit);
+  for (const [field, value] of Object.entries(applied)) {
     if (Array.isArray(value)) {
       for (const entry of value) next.append(field, String(entry));
     } else {

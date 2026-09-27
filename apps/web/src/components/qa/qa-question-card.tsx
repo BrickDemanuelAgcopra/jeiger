@@ -24,7 +24,7 @@ import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Badge, Button, Icon } from '@jeiger/ui';
-import { businessQuestionPath, type QaQuestion } from '@jeiger/contracts';
+import { businessQuestionPath, qaQuestionControls, type QaQuestion } from '@jeiger/contracts';
 import type { Route } from 'next';
 
 import { followQuestion } from '@/actions/qa.actions';
@@ -71,7 +71,9 @@ export function QaQuestionCard({
 
   const followed = question.followedByViewer;
   const path = businessQuestionPath(businessSlug, question.id) as Route;
-  const hidden = full ? 0 : question.answerCount - question.answers.length;
+  // Which controls to draw is `@jeiger/contracts`' (TASK-094g): the phone draws the same ones.
+  const controls = qaQuestionControls(question, { signedIn, full });
+  const hidden = controls.hiddenAnswers;
 
   return (
     <article
@@ -142,7 +144,7 @@ export function QaQuestionCard({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        {question.canAnswer ? (
+        {controls.answer ? (
           <Button
             type="button"
             size="sm"
@@ -155,7 +157,7 @@ export function QaQuestionCard({
           </Button>
         ) : null}
 
-        {signedIn && question.body !== null ? (
+        {controls.follow ? (
           <form action={followAction}>
             <CsrfField token={csrf} />
             <input type="hidden" name="questionId" value={question.id} />
@@ -174,7 +176,7 @@ export function QaQuestionCard({
           </form>
         ) : null}
 
-        {signedIn && !question.canEdit && question.body !== null ? (
+        {controls.report ? (
           <Button
             type="button"
             size="sm"

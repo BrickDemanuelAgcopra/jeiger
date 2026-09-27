@@ -271,6 +271,68 @@ export function compareQaAnswers(
 
 /*
  * ---------------------------------------------------------------------------
+ * Which controls a surface draws — the web and the phone (TASK-094g)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * What a reader may do with one question, drawn by every surface.
+ *
+ * Moved here from `apps/web`'s question card when the phone became the second
+ * surface (P56's test: a second copy could decide differently — a phone that
+ * offered Report on your own question, or Follow on a tombstone, would be a
+ * button the API refuses).
+ *
+ * - `answer` is the API's own `canAnswer` — the category allows Q&A *and* there
+ *   is a viewer who is not barred.
+ * - `follow` needs a session and a question that still has words: following a
+ *   withdrawn question is following nothing.
+ * - `report` needs a session, a body to complain about, and somebody else's
+ *   question — `canEdit` is true exactly on your own.
+ * - `hiddenAnswers` is how many answers a list read left off (the list carries
+ *   `qa.limits.answersPerQuestion` of them); `full` is the question's own page,
+ *   which carries every one.
+ */
+export interface QaQuestionControls {
+  readonly answer: boolean;
+  readonly follow: boolean;
+  readonly report: boolean;
+  readonly hiddenAnswers: number;
+}
+
+export function qaQuestionControls(
+  question: Pick<QaQuestion, 'body' | 'canAnswer' | 'canEdit' | 'answerCount' | 'answers'>,
+  viewer: { readonly signedIn: boolean; readonly full: boolean },
+): QaQuestionControls {
+  const hasBody = question.body !== null;
+  return {
+    answer: question.canAnswer,
+    follow: viewer.signedIn && hasBody,
+    report: viewer.signedIn && hasBody && !question.canEdit,
+    hiddenAnswers: viewer.full ? 0 : Math.max(0, question.answerCount - question.answers.length),
+  };
+}
+
+/**
+ * What a reader may do with one answer. A tombstone offers nothing; the vote
+ * is the API's `canVote` (false on your own answer and signed out, q558), and
+ * Report is somebody else's answer to a signed-in reader.
+ */
+export interface QaAnswerControls {
+  readonly vote: boolean;
+  readonly report: boolean;
+}
+
+export function qaAnswerControls(
+  answer: Pick<QaAnswer, 'body' | 'canVote' | 'canEdit'>,
+  viewer: { readonly signedIn: boolean },
+): QaAnswerControls {
+  if (answer.body === null) return { vote: false, report: false };
+  return { vote: answer.canVote, report: viewer.signedIn && !answer.canEdit };
+}
+
+/*
+ * ---------------------------------------------------------------------------
  * "Enable by category" — feature map §20, Super Admin column
  * ---------------------------------------------------------------------------
  */

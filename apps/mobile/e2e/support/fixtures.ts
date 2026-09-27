@@ -2435,3 +2435,206 @@ export async function closeServiceBusiness(
   }
   await redisDel(['flags:v1:services', `entitlement:v1:${business.owner.userId}`]);
 }
+
+/* ------------------------------------------------------ P94g Q&A and voice */
+
+/** One Q&A flag as it was before a suite turned it on. */
+interface FlagState {
+  readonly state: string;
+  readonly targeting: unknown;
+}
+
+const QA_FLAGS = ['business_qa', 'ai_business_qa'] as const;
+
+export interface QaBusiness {
+  readonly businessId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly categoryId: string;
+  readonly owner: Organizer;
+  readonly previousFlags: Readonly<Record<(typeof QA_FLAGS)[number], FlagState>>;
+}
+
+/**
+ * A published listing with an owner (`business.owner` at the business, so the
+ * owner's answer carries §20's owner indicator) in a category of its own, and
+ * both Q&A flags on — `business_qa` and `ai_business_qa` ship off (P83a). No
+ * `ai_prompts` row is written, so the AI answer is the "no answer" every fresh
+ * deployment gives, which is what a device can honestly prove.
+ */
+export async function openQaBusiness(prefix: string): Promise<QaBusiness> {
+  const owner = await freshOrganizer(`${prefix}-owner`);
+  const unique = `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+  const slug = `${prefix}-cafe-${unique}`;
+  const name = `${prefix} Cafe ${unique}`;
+
+  const client = await connect();
+  try {
+    const flags = await client.query<{ key: string; state: string; targeting_json: unknown }>(
+      `SELECT key, state, targeting_json FROM feature_flags WHERE key = ANY($1::text[])`,
+      [[...QA_FLAGS]],
+    );
+    const previousOf = (key: string): FlagState => {
+      const row = flags.rows.find((each) => each.key === key);
+      return { state: row?.state ?? 'disabled', targeting: row?.targeting_json ?? {} };
+    };
+
+    const category = await client.query<{ id: string }>(
+      `INSERT INTO categories (kind, parent_id, name, slug, status)
+       VALUES ('business', NULL, $1, $1, 'active') RETURNING id`,
+      [`${prefix}-cafes-${unique}`],
+    );
+    const categoryId = category.rows[0]?.id ?? '';
+    const listing = await client.query<{ id: string }>(
+      `INSERT INTO businesses (name, slug, status, timezone, owner_user_id)
+       VALUES ($1, $2, 'published', 'Europe/London', $3) RETURNING id`,
+      [name, slug, owner.userId],
+    );
+    const businessId = listing.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO business_categories (business_id, category_id, is_primary) VALUES ($1, $2, true)`,
+      [businessId, categoryId],
+    );
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = 'business.owner'`,
+      [owner.userId, businessId],
+    );
+    await client.query(
+      `UPDATE feature_flags SET state = 'enabled', targeting_json = '{}'::jsonb
+        WHERE key = ANY($1::text[])`,
+      [[...QA_FLAGS]],
+    );
+    return {
+      businessId,
+      slug,
+      name,
+      categoryId,
+      owner,
+      previousFlags: {
+        business_qa: previousOf('business_qa'),
+        ai_business_qa: previousOf('ai_business_qa'),
+      },
+    };
+  } finally {
+    await client.end();
+    await redisDel(QA_FLAGS.map((key) => `flags:v1:${key}`));
+  }
+}
+
+/** The owner answers through their own session — the route a business uses. */
+export async function answerAsOwner(
+  business: QaBusiness,
+  questionId: string,
+  body: string,
+): Promise<string> {
+  const question = await call<{ answers: { id: string; author: { id: string } | null }[] }>(
+    `/qa/questions/${questionId}/answers`,
+    { method: 'POST', token: business.owner.accessToken, body: { body } },
+  );
+  const mine = question.answers.find((answer) => answer.author?.id === business.owner.userId);
+  if (mine === undefined) throw new Error('The owner answer was not in the question it returned.');
+  return mine.id;
+}
+
+/** The listing's questions as stored — the assertion is the row. */
+export async function qaQuestionRows(
+  businessId: string,
+): Promise<{ id: string; authorId: string | null; body: string | null; status: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      author_id: string | null;
+      body: string | null;
+      status: string;
+    }>(
+      `SELECT id, author_id, body, status FROM business_questions
+        WHERE business_id = $1 ORDER BY created_at`,
+      [businessId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      authorId: row.author_id,
+      body: row.body,
+      status: row.status,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Whether this account's vote and follow rows exist, and the answer's stored count. */
+export async function qaParticipation(
+  userId: string,
+  questionId: string,
+  answerId: string,
+): Promise<{ voted: boolean; following: boolean; helpfulCount: number }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ voted: boolean; following: boolean; helpful: number }>(
+      `SELECT EXISTS (SELECT 1 FROM business_answer_votes
+                       WHERE answer_id = $3 AND user_id = $1) AS voted,
+              EXISTS (SELECT 1 FROM business_question_follows
+                       WHERE question_id = $2 AND user_id = $1) AS following,
+              (SELECT helpful_count FROM business_answers WHERE id = $3) AS helpful`,
+      [userId, questionId, answerId],
+    );
+    const row = rows[0];
+    return {
+      voted: row?.voted ?? false,
+      following: row?.following ?? false,
+      helpfulCount: Number(row?.helpful ?? 0),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Reports filed about one Q&A post (`reports.entity_type = 'qa'`). */
+export async function qaReportCount(postId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ n: string }>(
+      `SELECT count(*) AS n FROM reports WHERE entity_type = 'qa' AND entity_id = $1`,
+      [postId],
+    );
+    return Number(found.rows[0]?.n ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove the listing, its Q&A (answers, votes and follows cascade), the
+ * reports and cases about it, and put both flags back as they were found.
+ */
+export async function closeQaBusiness(business: QaBusiness): Promise<void> {
+  const client = await connect();
+  try {
+    const posts = `SELECT id FROM business_questions WHERE business_id = $1
+                   UNION SELECT id FROM business_answers WHERE business_id = $1`;
+    await client.query(`DELETE FROM cases WHERE entity_type = 'qa' AND entity_id IN (${posts})`, [
+      business.businessId,
+    ]);
+    await client.query(`DELETE FROM reports WHERE entity_type = 'qa' AND entity_id IN (${posts})`, [
+      business.businessId,
+    ]);
+    await client.query(`DELETE FROM business_questions WHERE business_id = $1`, [
+      business.businessId,
+    ]);
+    await client.query(`DELETE FROM businesses WHERE id = $1`, [business.businessId]);
+    await client.query(`DELETE FROM categories WHERE id = $1`, [business.categoryId]);
+    for (const key of QA_FLAGS) {
+      const previous = business.previousFlags[key];
+      // oxlint-disable-next-line no-await-in-loop -- two rows, restored as found.
+      await client.query(
+        `UPDATE feature_flags SET state = $2, targeting_json = $3::jsonb WHERE key = $1`,
+        [key, previous.state, JSON.stringify(previous.targeting)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(QA_FLAGS.map((key) => `flags:v1:${key}`));
+}

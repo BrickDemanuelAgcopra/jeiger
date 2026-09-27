@@ -29,7 +29,7 @@
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Badge, Button, Icon } from '@jeiger/ui';
-import type { QaAnswer } from '@jeiger/contracts';
+import { qaAnswerControls, type QaAnswer } from '@jeiger/contracts';
 
 import { voteAnswerHelpful } from '@/actions/qa.actions';
 import type { ActionResult } from '@/actions/action-result';
@@ -73,6 +73,8 @@ export function QaAnswerCard({
    * for one thing: saying so when the vote was refused.
    */
   const { helpfulCount, votedHelpful: voted } = answer;
+  // `@jeiger/contracts`' since TASK-094g, so the phone offers the same two.
+  const controls = qaAnswerControls(answer, { signedIn });
 
   if (answer.body === null) {
     return (
@@ -113,7 +115,7 @@ export function QaAnswerCard({
       <p className="whitespace-pre-line text-sm">{answer.body}</p>
 
       <div className="flex flex-wrap items-center gap-2">
-        {answer.canVote ? (
+        {controls.vote ? (
           <form action={voteAction}>
             <CsrfField token={csrf} />
             <input type="hidden" name="answerId" value={answer.id} />
@@ -136,7 +138,7 @@ export function QaAnswerCard({
           </span>
         )}
 
-        {signedIn && !answer.canEdit ? (
+        {controls.report ? (
           <Button
             type="button"
             size="sm"

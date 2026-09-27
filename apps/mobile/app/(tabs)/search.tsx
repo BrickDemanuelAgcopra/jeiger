@@ -27,6 +27,14 @@
  * refuses `near` and `bounds` together, and this screen sends exactly one.
  * Recorded in PRD §12; the tiles are P94's, with the key.
  *
+ * ## Voice search (P94g · `SRCH-2`)
+ *
+ * A signed-in reader can say the search. The transcript lands in the field as
+ * if typed and what it was understood as is applied explicitly, the reader's
+ * own filters winning (`searchFromVoice`); each "Understood as" chip comes off
+ * and re-runs the search. Hidden rather than disabled without a session — the
+ * route needs one for a reason that is money (q570), and typing works anyway.
+ *
  * ## Open/closed comes from the index, not from a clock
  *
  * A result card carries `openState` resolved server-side against the listing's
@@ -48,6 +56,23 @@ import { Badge, Button, Card, Input, Sheet, Tabs, Tag, useTheme } from '@jeiger/
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { search, searchFilters, type SearchInput } from '@/lib/api/discovery';
+import { VoiceSearchButton } from '@/components/search/VoiceSearchButton';
+import {
+  INTERPRETED_HEADING,
+  inferredSentence,
+  interpretedChipLabel,
+  interpretedRemoveLabel,
+} from '@/lib/qa-copy';
+import { sessionState } from '@/lib/session/session-store';
+import {
+  chipCount,
+  searchFromVoice,
+  visibleChips,
+  withoutInterpreted,
+  type InterpretedChips,
+} from '@/lib/voice-search';
+
+const NO_CHIPS: InterpretedChips = { fields: [], inferred: [] };
 
 type View_ = 'list' | 'map';
 
@@ -61,6 +86,8 @@ export default function SearchScreen() {
   const [results, setResults] = useState<readonly SearchResultCard[]>([]);
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [chips, setChips] = useState<InterpretedChips>(NO_CHIPS);
+  const signedIn = sessionState().tokens !== null;
 
   /*
    * `set-state-in-effect` is disabled here, and for the same reason every time
@@ -144,6 +171,31 @@ export default function SearchScreen() {
           </Button>
         </View>
 
+        {signedIn ? (
+          <VoiceSearchButton
+            onResult={(result) => {
+              const next = searchFromVoice(filters, result);
+              if (next === null) return;
+              setText(next.text);
+              setFilters(next.filters);
+              setChips(next.chips);
+              void run({ ...next.filters, q: next.text });
+            }}
+          />
+        ) : null}
+
+        <UnderstoodAs
+          filters={filters}
+          chips={chips}
+          onRemove={(field) => {
+            const next = withoutInterpreted(filters, chips, field);
+            setFilters(next.filters);
+            setChips(next.chips);
+            const trimmed = text.trim();
+            void run({ ...next.filters, ...(trimmed === '' ? {} : { q: trimmed }) });
+          }}
+        />
+
         <Tabs
           label="Result view"
           variant="segmented"
@@ -175,6 +227,53 @@ export default function SearchScreen() {
         }}
       />
     </Screen>
+  );
+}
+
+/**
+ * "Understood as …" — one removable chip per filter a spoken search applied
+ * that is still applied. A chip names the kind of filter, not its value: the
+ * interpretation carries ids, and the model's own reading (`inferred`) is the
+ * sentence a reader can actually check.
+ */
+function UnderstoodAs({
+  filters,
+  chips,
+  onRemove,
+}: {
+  filters: SearchInput;
+  chips: InterpretedChips;
+  onRemove: (field: InterpretedChips['fields'][number]) => void;
+}) {
+  const theme = useTheme();
+  const fields = visibleChips(filters, chips);
+  if (fields.length === 0) return null;
+
+  return (
+    <View style={{ gap: theme.space[2] }} testID="search-interpreted">
+      <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
+        {INTERPRETED_HEADING}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+        {fields.map((field) => (
+          <Tag
+            key={field}
+            size="sm"
+            removable
+            removeLabel={interpretedRemoveLabel(field)}
+            onRemove={() => onRemove(field)}
+            testID={`search-interpreted-${field}`}
+          >
+            {interpretedChipLabel(field, chipCount(filters, field))}
+          </Tag>
+        ))}
+      </View>
+      {chips.inferred.length === 0 ? null : (
+        <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+          {inferredSentence(chips.inferred)}
+        </Text>
+      )}
+    </View>
   );
 }
 

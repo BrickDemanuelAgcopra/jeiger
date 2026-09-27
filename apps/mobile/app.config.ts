@@ -155,7 +155,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
      * with the camera listed first the voice note's string never reached the
      * resolved Info.plist (`expo config --type introspect` showed it missing).
      */
-    ['expo-audio', { microphonePermission: 'Record voice notes for your matches.' }],
+    // P94g: one string for every use (P87f) — the voice note and voice search.
+    [
+      'expo-audio',
+      {
+        microphonePermission:
+          'Record voice notes for your matches, and searches you say out loud. Nothing is recorded until you press the button.',
+      },
+    ],
     [
       'expo-camera',
       {
