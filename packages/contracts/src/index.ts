@@ -110,6 +110,8 @@ export * from './revenue-streams.js';
 export * from './organizer-pricing.js';
 export * from './wallet.js';
 export * from './store-billing.js';
+/* TASK-094i · the plan and wallet screens' rules, shared by the web and the phone. */
+export * from './billing-presentation.js';
 export * from './gifts.js';
 export * from './ad-tracking.js';
 export * from './ads.js';

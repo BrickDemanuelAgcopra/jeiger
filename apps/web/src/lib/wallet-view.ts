@@ -7,7 +7,7 @@
  */
 
 import {
-  CONSUMABLE_KINDS,
+  consumablePacksByKind,
   type ConsumableKind,
   type PaymentMethod,
   type PricedConsumableSku,
@@ -54,16 +54,11 @@ export function purchaseNextOf(result: WalletPurchaseResult): PurchaseNext {
   return { next: 'done', outcome: 'pending' };
 }
 
-/** Packs grouped under the kind they add to, in catalogue order; a kind with none is left out. */
+/** Packs grouped under the kind they add to — the phone's order too (contracts, TASK-094i). */
 export function packsByKind(
   skus: readonly PricedConsumableSku[],
 ): { readonly kind: ConsumableKind; readonly packs: readonly PricedConsumableSku[] }[] {
-  return CONSUMABLE_KINDS.map((kind) => ({
-    kind,
-    packs: skus
-      .filter((sku) => sku.kind === kind)
-      .toSorted((a, b) => a.quantity - b.quantity || a.code.localeCompare(b.code)),
-  })).filter((group) => group.packs.length > 0);
+  return consumablePacksByKind(skus, (sku) => sku.code);
 }
 
 /** The saved method a purchase offers first: the default, else the newest. */

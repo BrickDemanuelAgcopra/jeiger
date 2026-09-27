@@ -138,6 +138,20 @@ export function purchasable(
 }
 
 /**
+ * How the store sells one of JEIGER's products (TASK-094i): a recurring plan is
+ * a subscription (`subs`); a pack **and a lifetime plan** are one-time products
+ * (`in-app`: a consumable, or a non-consumable the server records as a
+ * perpetual subscription, TASK-092b). Until TASK-094i every plan was asked for
+ * and bought as `subs`, so a lifetime plan was never returned by the store and
+ * could not be bought in the app. The server still decides what a purchase
+ * bought; this only picks which of the store's two APIs to ask.
+ */
+export function storeProductType(catalog: StoreCatalog, productId: string): 'subs' | 'in-app' {
+  const plan = catalog.plans.find((entry) => entry.productId === productId);
+  return plan !== undefined && plan.interval !== 'lifetime' ? 'subs' : 'in-app';
+}
+
+/**
  * The Play offer a subscription is bought under. Play requires an offer token
  * for every subscription purchase; the base plan's own offer (no offer id of
  * its own, i.e. its id is the base plan's) is preferred, and otherwise the

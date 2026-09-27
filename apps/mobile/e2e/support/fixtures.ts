@@ -2883,3 +2883,93 @@ export async function legalAcceptancesOf(
     await client.end();
   }
 }
+
+/* ------------------------------------------- TASK-094i: support and organizer verification */
+
+/** The support requests an account filed, as stored, newest first. */
+export async function supportRequestRows(
+  userId: string,
+): Promise<{ subject: string; tier: string; status: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ subject: string; tier: string; status: string }>(
+      `SELECT subject, tier, status FROM support_requests
+        WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An account's organizer verification requests, as stored, with how many of
+ * each request's documents are `verification` media owned by that account —
+ * what makes them private to the account and the reviewer.
+ */
+export async function organizerVerificationRows(userId: string): Promise<
+  {
+    status: string;
+    reference: string | null;
+    documents: number;
+    ownedDocuments: number;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      reference: string | null;
+      documents: number;
+      owned: number;
+    }>(
+      `SELECT v.status, v.reference, cardinality(v.document_media_ids) AS documents,
+              (SELECT count(*)::int FROM media m
+                WHERE m.id = ANY (v.document_media_ids)
+                  AND m.owner_type = 'verification' AND m.owner_id = $1) AS owned
+         FROM verifications v
+        WHERE v.subject_type = 'user' AND v.subject_id = $1 AND v.kind = 'organizer'
+        ORDER BY v.created_at DESC`,
+      [userId],
+    );
+    return rows.map((row) => ({
+      status: row.status,
+      reference: row.reference,
+      documents: row.documents,
+      ownedDocuments: row.owned,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove what a run filed, so a rerun starts from nothing. */
+export async function cleanUpSupportAndVerification(userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query('DELETE FROM support_requests WHERE user_id = ANY ($1::uuid[])', [
+      [...userIds],
+    ]);
+    await client.query(
+      `DELETE FROM verifications
+        WHERE subject_type = 'user' AND kind = 'organizer' AND subject_id = ANY ($1::uuid[])`,
+      [[...userIds]],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** The consumer free tier's id, as `GET /plans` answers it. */
+export async function consumerFreePlanId(): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM plans WHERE audience = 'consumer' AND is_default LIMIT 1`,
+    );
+    return rows[0]?.id ?? null;
+  } finally {
+    await client.end();
+  }
+}

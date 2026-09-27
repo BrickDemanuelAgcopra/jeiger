@@ -25,6 +25,7 @@
 
 import { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { router, type Href } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
@@ -102,9 +103,31 @@ export default function VerificationScreen() {
           <ErrorState message={read.error} onRetry={() => void read.reload()} />
         )
       ) : (
-        <ScrollView contentContainerStyle={{ padding: theme.space[4], gap: theme.space[6] }}>
+        <ScrollView
+          testID="verification-scroll"
+          contentContainerStyle={{ padding: theme.space[4], gap: theme.space[6] }}
+        >
           <PhotoSection summary={read.value.photo} onDone={() => void read.reload()} />
           <IdSection summary={read.value.id} onDone={() => void read.reload()} />
+          {/*
+            TASK-094i · `VER-2`: organizer verification lives below this screen
+            (q436: every verification notice lands here), as on the web.
+          */}
+          <View style={{ gap: theme.space[2] }}>
+            <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>
+              Organizer verification
+            </Text>
+            <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+              Running events? Send a document that shows who you are as an organizer.
+            </Text>
+            <Button
+              variant="outline"
+              onPress={() => router.push('/settings/verification/organizer' as Href)}
+              testID="organizer-verification-link"
+            >
+              Organizer verification
+            </Button>
+          </View>
         </ScrollView>
       )}
     </Screen>

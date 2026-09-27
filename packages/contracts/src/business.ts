@@ -1114,7 +1114,12 @@ export function organizerVerificationStanding(
   now: Date,
 ): OrganizerVerificationStanding {
   const pending = rows.some((row) => row.status === 'pending');
-  const latest = rows.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  // `.sort()` on a copy, not `.toSorted()`: the phone calls this during render
+  // (TASK-094i) and Hermes has none of the ES2023 change-by-copy methods — the
+  // first device run crashed the screen with "undefined is not a function".
+  const newestFirst = [...rows];
+  newestFirst.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const latest = newestFirst[0];
   if (latest === undefined) return { state: 'none', latest: null, canSubmit: true };
   const lapsed =
     latest.status === 'approved' &&

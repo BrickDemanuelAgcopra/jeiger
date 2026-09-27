@@ -104,7 +104,9 @@ class FakeAdapter implements StoreAdapter {
     private readonly priced: { id: string; displayPrice: string }[] = [],
     private readonly ownedPurchases: StorePurchaseLike[] = [],
   ) {}
-  async products(ids: readonly string[]) {
+  readonly asked: [readonly string[], 'subs' | 'in-app'][] = [];
+  async products(ids: readonly string[], type: 'subs' | 'in-app') {
+    this.asked.push([ids, type]);
     return this.priced.filter((product) => ids.includes(product.id));
   }
   async buy(input: unknown) {
@@ -287,11 +289,11 @@ describe('the session', () => {
     session?.subscribe((event) => events.push(event));
     session?.subscribe((event) => seen.push(event));
 
-    await session?.buy('jeiger.plus.m', 'subscription');
+    await session?.buy('jeiger.plus.m');
     expect(adapter.bought).toEqual([
       {
         productId: 'jeiger.plus.m',
-        kind: 'subscription',
+        type: 'subs',
         accountToken: '6f2c0000-0000-4000-8000-000000000001',
         offerToken: null,
       },
@@ -305,6 +307,41 @@ describe('the session', () => {
 
     adapter.errorListener?.({ code: 'user-cancelled', message: 'Cancelled' });
     expect(events.at(-1)).toEqual({ type: 'cancelled' });
+  });
+
+  it('asks for and buys a lifetime plan as a one-time product, not a subscription (TASK-094i)', async () => {
+    const lifetime = {
+      planId: '9a111111-0000-4000-8000-000000000079',
+      name: 'Forever',
+      audience: 'consumer' as const,
+      interval: 'lifetime' as const,
+      productId: 'jeiger.forever',
+    };
+    const adapter = new FakeAdapter([
+      { id: 'jeiger.plus.m', displayPrice: '£9.99' },
+      { id: 'jeiger.forever', displayPrice: '£99.99' },
+    ]);
+    const session = await openSession(
+      deps(adapter, {
+        os: 'android',
+        catalog: jest.fn(async () => ({ ...CATALOG, plans: [...CATALOG.plans, lifetime] })),
+      }),
+    );
+    expect(adapter.asked).toEqual([
+      [['jeiger.plus.m'], 'subs'],
+      [['jeiger.forever', 'jeiger.notes.5', 'jeiger.notes.20'], 'in-app'],
+    ]);
+    expect(session?.plans.map((plan) => plan.productId)).toEqual([
+      'jeiger.plus.m',
+      'jeiger.forever',
+    ]);
+
+    await session?.buy('jeiger.forever');
+    await session?.buy('jeiger.notes.5');
+    expect(adapter.bought).toEqual([
+      expect.objectContaining({ productId: 'jeiger.forever', type: 'in-app', offerToken: null }),
+      expect.objectContaining({ productId: 'jeiger.notes.5', type: 'in-app', offerToken: null }),
+    ]);
   });
 
   it('restores what the store says the device owns, in one call with the tap’s key', async () => {

@@ -258,7 +258,7 @@ describe('the deck', () => {
     await render(wrap(<DeckScreen />));
 
     await fireEvent.press(await screen.findByTestId('buy-pack-superswipes-3'));
-    expect(buy).toHaveBeenCalledWith('jeiger.ss.3', 'consumable');
+    expect(buy).toHaveBeenCalledWith('jeiger.ss.3');
     expect(screen.getByLabelText('Buy 3 SuperSwipes for £2.99')).toBeTruthy();
 
     const readsBefore = mockDating.wallet.mock.calls.length;

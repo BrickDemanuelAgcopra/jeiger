@@ -24,7 +24,12 @@
 
 import { Platform } from 'react-native';
 import * as Application from 'expo-application';
-import type { BillingStore, StorePurchaseResult, StoreRestoreResult } from '@jeiger/contracts';
+import type {
+  BillingStore,
+  StoreCatalog,
+  StorePurchaseResult,
+  StoreRestoreResult,
+} from '@jeiger/contracts';
 
 import { describeError } from '../api/describe';
 import {
@@ -40,6 +45,7 @@ import {
   androidOfferToken,
   purchasable,
   storeForPlatform,
+  storeProductType,
   type PurchasablePack,
   type PurchasablePlan,
   type StoreProductLike,
@@ -55,7 +61,8 @@ export interface StoreSession {
   readonly plans: readonly PurchasablePlan[];
   readonly packs: readonly PurchasablePack[];
   subscribe(listener: (event: StoreEvent) => void): () => void;
-  buy(productId: string, kind: 'subscription' | 'consumable'): Promise<void>;
+  /** Opens the store's sheet for one product; whether it is a subscription is the catalogue's. */
+  buy(productId: string): Promise<void>;
   restore(key: string): Promise<StoreRestoreResult>;
   manage(productId: string | null): Promise<void>;
   /** Remove the listeners and end the store connection. */
@@ -120,7 +127,7 @@ export async function openSession(deps: SessionDeps = DEFAULT_DEPS): Promise<Sto
   const adapter = await deps.open();
   if (adapter === null) return null;
 
-  let catalog;
+  let catalog: StoreCatalog;
   let accountToken: string;
   try {
     [catalog, accountToken] = await Promise.all([deps.catalog(store), deps.accountToken()]);
@@ -129,13 +136,17 @@ export async function openSession(deps: SessionDeps = DEFAULT_DEPS): Promise<Sto
     return null;
   }
 
-  const subscriptionIds = catalog.plans.map((plan) => plan.productId);
-  const packIds = catalog.packs.map((pack) => pack.productId);
-  const [subscriptionProducts, packProducts] = await Promise.all([
+  const allIds = [
+    ...catalog.plans.map((plan) => plan.productId),
+    ...catalog.packs.map((pack) => pack.productId),
+  ];
+  const subscriptionIds = allIds.filter((id) => storeProductType(catalog, id) === 'subs');
+  const oneTimeIds = allIds.filter((id) => storeProductType(catalog, id) === 'in-app');
+  const [subscriptionProducts, oneTimeProducts] = await Promise.all([
     adapter.products(subscriptionIds, 'subs').catch((): StoreProductLike[] => []),
-    adapter.products(packIds, 'in-app').catch((): StoreProductLike[] => []),
+    adapter.products(oneTimeIds, 'in-app').catch((): StoreProductLike[] => []),
   ]);
-  const products = [...subscriptionProducts, ...packProducts];
+  const products = [...subscriptionProducts, ...oneTimeProducts];
   const { plans, packs } = purchasable(catalog, products);
 
   const listeners = new Set<(event: StoreEvent) => void>();
@@ -170,14 +181,15 @@ export async function openSession(deps: SessionDeps = DEFAULT_DEPS): Promise<Sto
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async buy(productId, kind) {
+    async buy(productId) {
       const product = products.find((entry) => entry.id === productId);
+      const type = storeProductType(catalog, productId);
       await adapter.buy({
         productId,
-        kind,
+        type,
         accountToken,
         offerToken:
-          store === 'google' && kind === 'subscription' && product !== undefined
+          store === 'google' && type === 'subs' && product !== undefined
             ? androidOfferToken(product)
             : null,
       });

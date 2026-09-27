@@ -290,18 +290,30 @@ before it left the phone would read as "could not be sent" (q849).
 The phone asks the CMS for no language (q853). `e2e/cms-and-ads.test.ts` checks the acceptance row
 (`platform = 'android'`), a platform-targeted menu item, the click marker in Redis and the ad-free note.
 
+## Plans, wallet, support and organizer verification (P94i)
+
+`/plans` is the plan screen every upgrade prompt opens (`plansPath`; Settings ▸ Plans & purchases, an ad
+slot's Remove ads, the dating notice's See plans) and replaces P78's Purchases screen (`/settings/purchases`
+redirects). `GET /plans` names the plans; the **store** prices them; each card's control is
+`storePlanControlOf` in contracts — with any subscription live no card offers a purchase (q855). Settings
+gains **Wallet** (balances, allowance, lots, history and the store's packs; re-read after a purchase settles)
+and **Help and support** (`myFlagsOf(['support_requests'])` decides the form, the list is always drawn);
+Verification links **Organizer verification**, whose documents are photographed and uploaded as the account's
+`verification` media. Contracts rules the phone reaches must not use `toSorted` and its siblings — Hermes has
+none (q856). `e2e/plans-and-settings.test.ts` checks the stored `support_requests` and `verifications` rows.
+
 ## Store billing (P78)
 
 `PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed
 transaction, or Play's product id and purchase token — and `POST /me/store/purchases` decides what it bought.
 
-| Piece       | Where                                   | Rule                                                                                                                                                 |
-| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The store   | `src/lib/billing/store-adapter.ts`      | `expo-iap`, **imported inside a `try`**: no native module (Expo Go, Jest) or no connection is "no store", never a crash of every route (P73)         |
-| One session | `src/lib/billing/store-session.ts`      | One connection and one purchase listener per **signed-in account** (it holds that account's `app_account_token`); a new account closes the old first |
-| The order   | `src/lib/billing/purchase-flow.ts`      | Server first, `finishTransaction` second; a pending purchase is never finished; a refused one is left for the store to replay                        |
-| Pure rules  | `src/lib/billing/store-logic.ts`        | Wire shape, the idempotency key (store + state + transaction id), only store-priced products shown, the Play base-plan offer token                   |
-| Screens     | `app/settings/purchases.tsx`, `BuyMore` | The store's localised price only; a store subscription's control is the store's manage page (the API refuses `managed_by_store`)                     |
+| Piece       | Where                                                 | Rule                                                                                                                                                                                       |
+| ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The store   | `src/lib/billing/store-adapter.ts`                    | `expo-iap`, **imported inside a `try`**: no native module (Expo Go, Jest) or no connection is "no store", never a crash of every route (P73)                                               |
+| One session | `src/lib/billing/store-session.ts`                    | One connection and one purchase listener per **signed-in account** (it holds that account's `app_account_token`); a new account closes the old first                                       |
+| The order   | `src/lib/billing/purchase-flow.ts`                    | Server first, `finishTransaction` second; a pending purchase is never finished; a refused one is left for the store to replay                                                              |
+| Pure rules  | `src/lib/billing/store-logic.ts`                      | Wire shape, the idempotency key (store + state + transaction id), only store-priced products shown, the Play base-plan offer token, `subs` vs `in-app` (a lifetime plan is one-time, q854) |
+| Screens     | `app/plans.tsx`, `app/settings/wallet.tsx`, `BuyMore` | The store's localised price only; a card's control is `storePlanControlOf` (contracts); a store subscription's control is the store's manage page (the API refuses `managed_by_store`)     |
 
 A real purchase needs App Store Connect / Play Console products and sandbox testers (IMPLEMENTATION_PLAN §5);
 `e2e/purchases.test.ts` proves the build boots with the native module and a deployment with no store

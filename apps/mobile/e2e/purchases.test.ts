@@ -58,7 +58,8 @@ describe('TASK-078 on the phone — Plans & purchases without a store (P78)', ()
       .scroll(200, 'down');
     await element(by.id('settings-purchases')).tap();
 
-    await waitFor(element(by.id('purchases-unavailable')))
+    // Plans & purchases is the plan screen since TASK-094i.
+    await waitFor(element(by.id('plans-store-unavailable')))
       .toBeVisible()
       .withTimeout(TIMEOUT);
     await detoxExpect(element(by.text('You are not subscribed to a plan.'))).toBeVisible();

@@ -27,7 +27,12 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { LEGAL_DOCUMENT_KINDS, legalPath, type DatingModeResponse } from '@jeiger/contracts';
+import {
+  LEGAL_DOCUMENT_KINDS,
+  legalPath,
+  PLANS_PATH,
+  type DatingModeResponse,
+} from '@jeiger/contracts';
 import { Card, Icon, Switch, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -50,13 +55,16 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
     testID: 'settings-notifications',
   },
   { href: '/settings/devices', label: 'Devices', icon: 'send', testID: 'settings-devices' },
-  // `PAY-1` mobile (P78): store plans, packs' home, Restore purchases.
+  // `PAY-1` mobile (P78): store plans and Restore purchases — the plan screen
+  // at `/plans` since TASK-094i, which every upgrade prompt also opens.
   {
-    href: '/settings/purchases',
+    href: PLANS_PATH,
     label: 'Plans & purchases',
     icon: 'star',
     testID: 'settings-purchases',
   },
+  // `PAY-2` (TASK-094i): the consumables wallet — balances, lots, history, packs.
+  { href: '/settings/wallet', label: 'Wallet', icon: 'hand-coins', testID: 'settings-wallet' },
   { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
   /*
    * `PROF-6` (P87d's API, P87f's screens). Here as well as on a profile,
@@ -82,6 +90,13 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
     label: 'Travel, Snooze & Incognito',
     icon: 'moon',
     testID: 'settings-dating-visibility',
+  },
+  // Feature map §39 (TASK-094i): ask for help, and see what you asked.
+  {
+    href: '/settings/support',
+    label: 'Help and support',
+    icon: 'message-circle',
+    testID: 'settings-support',
   },
   {
     href: '/settings/danger',

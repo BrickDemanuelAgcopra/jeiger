@@ -25,8 +25,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { router, usePathname } from 'expo-router';
-import { splitMinutes, minutesLeft, type ConsumableKind } from '@jeiger/contracts';
+import { router, usePathname, type Href } from 'expo-router';
+import { plansPath, splitMinutes, minutesLeft, type ConsumableKind } from '@jeiger/contracts';
 import { Button, useTheme } from '@jeiger/ui-native';
 
 import type { Refused } from '@/lib/api/dating';
@@ -142,6 +142,17 @@ export function UpgradeNotice({
           <Button size="sm" variant="uv" onPress={() => router.push('/settings')}>
             Turn on Date Mode
           </Button>
+        ) : reason === 'plan' || reason === 'quota' ? (
+          // TASK-094i: a plan or allowance denial leads to the plan screen, as
+          // the web's `UpgradeNotice` does (P94a) — the one path, `plansPath`.
+          <Button
+            size="sm"
+            variant="uv"
+            onPress={() => router.push(plansPath() as Href)}
+            testID="upgrade-see-plans"
+          >
+            See plans
+          </Button>
         ) : undefined
       }
     >
@@ -231,7 +242,7 @@ export function BuyMore({
           variant="outline"
           loading={busy === pack.productId}
           disabled={busy !== null}
-          onPress={() => void buy(pack.productId, 'consumable')}
+          onPress={() => void buy(pack.productId)}
           accessibilityLabel={`Buy ${pack.quantity} ${what} for ${pack.displayPrice}`}
           testID={`buy-pack-${pack.sku}`}
         >

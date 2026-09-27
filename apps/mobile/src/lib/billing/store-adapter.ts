@@ -26,10 +26,14 @@ import type { StoreProductLike, StorePurchaseLike } from './store-logic';
 
 export interface StoreAdapter {
   products(productIds: readonly string[], type: 'in-app' | 'subs'): Promise<StoreProductLike[]>;
-  /** Starts the store's sheet. The outcome arrives through {@link onPurchase} / {@link onError}. */
+  /**
+   * Starts the store's sheet. The outcome arrives through {@link onPurchase} / {@link onError}.
+   * `type` is the store's own vocabulary: `subs` for a subscription, `in-app` for
+   * a one-time product — a pack, or a lifetime plan (TASK-094i).
+   */
   buy(input: {
     readonly productId: string;
-    readonly kind: 'subscription' | 'consumable';
+    readonly type: 'subs' | 'in-app';
     readonly accountToken: string;
     readonly offerToken: string | null;
   }): Promise<void>;
@@ -71,8 +75,8 @@ export async function openStore(): Promise<StoreAdapter | null> {
       return ((found ?? []) as Product[]).map((product) => product as StoreProductLike);
     },
 
-    async buy({ productId, kind, accountToken, offerToken }) {
-      if (kind === 'subscription') {
+    async buy({ productId, type, accountToken, offerToken }) {
+      if (type === 'subs') {
         await iap.requestPurchase({
           type: 'subs',
           request: {

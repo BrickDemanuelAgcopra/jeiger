@@ -19,7 +19,7 @@ export interface StoreSessionState {
   /** The product whose store sheet is open, if any. */
   readonly busy: string | null;
   readonly notice: string | null;
-  buy(productId: string, kind: 'subscription' | 'consumable'): Promise<void>;
+  buy(productId: string): Promise<void>;
 }
 
 export function useStoreSession(
@@ -63,12 +63,12 @@ export function useStoreSession(
   }, [session]);
 
   const buy = useCallback(
-    async (productId: string, kind: 'subscription' | 'consumable') => {
+    async (productId: string) => {
       if (session == null) return;
       setBusy(productId);
       setNotice(null);
       try {
-        await session.buy(productId, kind);
+        await session.buy(productId);
       } catch (error) {
         setBusy(null);
         setNotice(describeError(error));

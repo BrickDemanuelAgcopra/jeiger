@@ -302,8 +302,13 @@ describe('TASK-094h on the phone — CMS, legal consent and ad slots', () => {
 
     await openListingUntil(host.slug, 'remove-ads');
     await element(by.id('remove-ads')).tap();
-    await waitFor(element(by.id('purchases-screen')))
+    // The plan screen (TASK-094i), where every upgrade prompt now lands.
+    await waitFor(element(by.id('plans-screen')))
       .toBeVisible()
+      .withTimeout(TIMEOUT);
+    // The prompt adds one sentence and is sent nowhere (q852).
+    await waitFor(element(by.id('plans-ad-note')))
+      .toExist()
       .withTimeout(TIMEOUT);
     assert.ok(sponsored.productId.length > 0);
   });

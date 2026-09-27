@@ -11,13 +11,7 @@
  * the subscription's (`store`, `perpetual`), never a slug.
  */
 
-import {
-  AdUpgradePromptIdSchema,
-  IdSchema,
-  liveSubscriptionOf,
-  type BillingSubscription,
-  type PublicPlan,
-} from '@jeiger/contracts';
+import { AdUpgradePromptIdSchema, IdSchema } from '@jeiger/contracts';
 
 /** What `/plans?done=` may say. Anything else is ignored rather than rendered. */
 export const PLAN_OUTCOMES = ['subscribed', 'changed', 'cancelled', 'purchased'] as const;
@@ -42,62 +36,8 @@ export function adPromptOf(value: string | string[] | undefined): string | undef
 }
 
 /**
- * The control one plan card draws.
- *
- * - `current` — the viewer's live plan; the card says so and nothing else. A
- *   signed-in account with no subscription holds the free tier.
- * - `free` — the free tier, shown to a visitor who is not signed in: it is
- *   nobody's plan yet.
- * - `included` — the audience's free tier, held without a subscription; there
- *   is nothing to buy (cancelling a paid plan is how somebody returns to it).
- * - `subscribe` / `change` — start a subscription, or move the live one.
- * - `buy` — a lifetime plan, bought once (`POST /me/lifetime-purchases`).
- * - `managed_elsewhere` — the live subscription is billed by a store, which is
- *   where it is changed (P78).
- * - `held` — the viewer holds a lifetime plan; it is never changed or renewed.
- * - `unavailable` — a paid plan with no price here; nothing can be charged.
+ * The control one plan card draws, and the live subscription the screen acts
+ * on — moved to `@jeiger/contracts` (`billing-presentation.ts`) at TASK-094i,
+ * when the phone's plan screen became the second surface to decide them.
  */
-export type PlanControl =
-  | 'current'
-  | 'free'
-  | 'included'
-  | 'subscribe'
-  | 'change'
-  | 'buy'
-  | 'managed_elsewhere'
-  | 'held'
-  | 'unavailable';
-
-export function planControlOf(
-  plan: PublicPlan,
-  live: BillingSubscription | undefined,
-  signedIn: boolean,
-): PlanControl {
-  if (live !== undefined && live.planId === plan.id) return 'current';
-  if (plan.isDefault) {
-    if (!signedIn) return 'free';
-    return live === undefined ? 'current' : 'included';
-  }
-  if (plan.price === null) return 'unavailable';
-  if (live !== undefined && live.store !== 'web') return 'managed_elsewhere';
-  if (live !== undefined && live.perpetual) return 'held';
-  if (plan.interval === 'lifetime') return 'buy';
-  return live === undefined ? 'subscribe' : 'change';
-}
-
-/**
- * The live subscription the screen acts on, and whether it has recurring
- * controls (cancel): a store subscription is cancelled at the store and a
- * lifetime one is never cancelled at all.
- */
-export function liveOf(subscriptions: readonly BillingSubscription[]): {
-  readonly live: BillingSubscription | undefined;
-  readonly cancellable: boolean;
-} {
-  const live = liveSubscriptionOf(subscriptions);
-  return {
-    live,
-    cancellable:
-      live !== undefined && live.store === 'web' && !live.perpetual && !live.cancelAtPeriodEnd,
-  };
-}
+export { planControlOf, planScreenLiveOf as liveOf, type PlanControl } from '@jeiger/contracts';
