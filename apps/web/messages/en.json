@@ -220,6 +220,10 @@
       "verification": {
         "title": "Verification",
         "detail": "Photo and ID verification."
+      },
+      "plans": {
+        "title": "Plans",
+        "detail": "Your plan, what it costs, and changing it."
       }
     },
     "account": {
@@ -2440,7 +2444,8 @@
       "role": "{feature} is not available to this account.",
       "quota": "You have used your {feature} for now.",
       "other": "{feature} is not available right now.",
-      "modeLink": "Turn on Date Mode"
+      "modeLink": "Turn on Date Mode",
+      "planLink": "See plans"
     },
     "card": {
       "noName": "Someone",
@@ -3479,5 +3484,102 @@
     "legalChanges": "What changed",
     "legalNotPublishedTitle": "Not published yet",
     "legalNotPublished": "This document has not been published yet. Please check back later."
+  },
+  "ads": {
+    "slot": {
+      "heading": "Sponsored",
+      "sponsored": "Sponsored",
+      "adFree": "Ad-free with your plan.",
+      "removeAds": "Remove ads",
+      "cta": {
+        "learn_more": "Learn more",
+        "view": "View",
+        "book": "Book",
+        "message": "Message",
+        "shop": "Shop"
+      }
+    }
+  },
+  "plans": {
+    "title": "Plans",
+    "intro": "Prices are what you would pay where you are.",
+    "listHeading": "Plans on offer",
+    "suggested": "Suggested",
+    "adPromptNote": "Plans that include ad-free browsing hide every sponsored slot.",
+    "loadFailed": "The plans could not be loaded. Try again in a moment.",
+    "subscriptionsFailed": "Your current plan could not be read, so nothing can be changed right now. Try again in a moment.",
+    "empty": "No plans are on offer where you are.",
+    "noStripe": "Payments are not available on this site right now.",
+    "trial": "{days, plural, one {# day} other {# days}} free trial",
+    "intro_offer": "{amount} for the first {periods, plural, one {period} other {# periods}}",
+    "pay": "Pay for {plan}",
+    "price": {
+      "free": "Free",
+      "weekly": "{amount} a week",
+      "monthly": "{amount} a month",
+      "quarterly": "{amount} every 3 months",
+      "semiannual": "{amount} every 6 months",
+      "annual": "{amount} a year",
+      "lifetime": "{amount} once"
+    },
+    "control": {
+      "current": "Your plan",
+      "included": "Included for everyone — cancel your plan to return to it.",
+      "unavailable": "Not on sale here.",
+      "held": "You hold a lifetime plan.",
+      "managedElsewhere": "Your plan is billed by your app store; change it there.",
+      "signIn": "Sign in to choose this plan",
+      "subscribe": "Choose {plan}",
+      "change": "Switch to {plan}",
+      "buy": "Buy {plan}",
+      "free": "Free for everyone."
+    },
+    "card": {
+      "needed": "Add a card to pay for your plan. Your card details go straight to our payment provider.",
+      "add": "Add a card",
+      "saveAndSubscribe": "Save card and choose {plan}",
+      "failed": "The payment could not be completed. Nothing was charged."
+    },
+    "current": {
+      "heading": "Your plan",
+      "summary": "{plan} — {status}",
+      "unknownPlan": "A plan no longer on offer",
+      "renewsOn": "Renews on {date}.",
+      "endsOn": "Ends on {date}; it will not renew.",
+      "store": {
+        "apple": "Billed by the App Store — manage it in your Apple ID settings.",
+        "google": "Billed by Google Play — manage it in the Play Store."
+      }
+    },
+    "status": {
+      "trialing": "on a free trial",
+      "active": "active",
+      "grace": "payment overdue, still active",
+      "past_due": "payment failed",
+      "cancelled": "cancelled",
+      "expired": "ended"
+    },
+    "outcome": {
+      "subscribed": "You are subscribed.",
+      "changed": "Your plan has been changed.",
+      "cancelled": "Your plan will not renew. You keep it until the end of the period you paid for.",
+      "purchased": "Thank you. Your plan will appear here as soon as the payment is confirmed."
+    },
+    "cancel": {
+      "heading": "Cancel your plan",
+      "hint": "You keep what you paid for until the end of the current period.",
+      "reason": "Why are you cancelling?",
+      "comment": "Anything else? (required for \"Something else\")",
+      "submit": "Cancel plan",
+      "reasons": {
+        "too_expensive": "It costs too much",
+        "not_using": "I am not using it",
+        "missing_features": "It is missing something I need",
+        "switched_service": "I moved to another service",
+        "technical_issues": "Something did not work",
+        "temporary_break": "I am taking a break",
+        "other": "Something else"
+      }
+    }
   }
 }

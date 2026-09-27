@@ -63,6 +63,7 @@ import {
   type MasonryColumnLadder,
 } from '@jeiger/contracts';
 
+import { reportAdClick } from '@/lib/client/ad-click';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { createEventDraft, recordProductAction } from '@/actions/product.actions';
 import { FeedStatus } from '@/components/feed/feed-status';
@@ -290,7 +291,10 @@ export function MasonryFeed({
       switch (action) {
         case 'open':
           // The card's title is an anchor; the click is already navigating.
-          // Recorded nowhere: `PRODUCT_ACTION_TYPES` has no `open`.
+          // Recorded nowhere as a product action (`PRODUCT_ACTION_TYPES` has no
+          // `open`), but a sponsored card's click is the advertiser's
+          // (TASK-094a · `ADS-1`), reported as a beacon that never waits.
+          if (card.sponsored) reportAdClick(card.ad?.impressionId);
           break;
         case 'share':
           setSharing({
@@ -479,5 +483,8 @@ function toFeedProduct(card: MasonryCard): FeedProduct {
     ...(widest === undefined ? {} : { imageUrl: widest.url }),
     aspect: card.image.aspect,
     featured: card.featured,
+    // TASK-094a · without this the card never drew its "Sponsored" label: the
+    // wire carried it since P79 and the conversion dropped it.
+    sponsored: card.sponsored,
   };
 }

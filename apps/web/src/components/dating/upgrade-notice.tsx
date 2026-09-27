@@ -4,13 +4,15 @@
  * The sentence is chosen by the pipeline's **step**, never by a plan name
  * (CLAUDE.md: "plan/region conditionals in client code" are prohibited): `plan`
  * is an upgrade prompt, `flag`/`geo` say the feature is not available here, and
- * `mode` points at Date Mode. There is no link for `plan` yet: a denial's
- * `upgradePath` is a plan id, not a page, and the consumer plan screen is
- * TASK-094's.
+ * `mode` points at Date Mode. `plan` and `quota` link to the consumer plan
+ * screen (TASK-094a) — the page, not a plan: which plan lifts the denial is the
+ * screen's to show, and a notice that named one would be a plan name in client
+ * code.
  */
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { PLANS_PATH } from '@jeiger/contracts';
 
 const REASONS = ['flag', 'geo', 'mode', 'plan', 'role', 'quota'] as const;
 
@@ -31,6 +33,14 @@ export function UpgradeNotice({
       {key === 'mode' ? (
         <Link href="/settings" className="text-foreground underline underline-offset-2">
           {t('modeLink')}
+        </Link>
+      ) : key === 'plan' || key === 'quota' ? (
+        <Link
+          href={PLANS_PATH}
+          className="text-foreground underline underline-offset-2"
+          data-testid="upgrade-link"
+        >
+          {t('planLink')}
         </Link>
       ) : null}
     </p>

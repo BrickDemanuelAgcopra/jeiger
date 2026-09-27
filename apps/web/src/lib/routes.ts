@@ -130,6 +130,12 @@ const PUBLIC_PREFIXES: readonly string[] = [
    */
   '/p',
   '/legal',
+  /*
+   * The plan screen (TASK-094a · `PLAN-1`). A price list is read before
+   * deciding to register, and `GET /plans` is `@Public()` for that reason; the
+   * checkout on it asks for a session itself.
+   */
+  '/plans',
 ];
 
 /**
@@ -143,6 +149,13 @@ const PUBLIC_PREFIXES: readonly string[] = [
  */
 const PUBLIC_PATTERNS: readonly RegExp[] = [
   /^\/events\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
+  /*
+   * TASK-094a · the two paths `adDestinationOf` names that this app answers
+   * with a redirect to the listing (`/businesses/:id` → `/biz/:id`,
+   * `/products/:id` → its listing's products tab). Both land on public pages,
+   * so a sponsored unit's link works for a visitor who is not signed in.
+   */
+  /^\/(businesses|products)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
 ];
 
 /** Paths that are never redirected, whatever the session says. */

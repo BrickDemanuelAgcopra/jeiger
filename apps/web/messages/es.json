@@ -220,6 +220,10 @@
       "verification": {
         "title": "Verificación",
         "detail": "Verificación de foto e identidad."
+      },
+      "plans": {
+        "title": "Planes",
+        "detail": "Tu plan, lo que cuesta y cómo cambiarlo."
       }
     },
     "account": {
@@ -2440,7 +2444,8 @@
       "role": "{feature} no está disponible para esta cuenta.",
       "quota": "Has usado tu {feature} por ahora.",
       "other": "{feature} no está disponible ahora mismo.",
-      "modeLink": "Activar Modo Cita"
+      "modeLink": "Activar Modo Cita",
+      "planLink": "Ver planes"
     },
     "card": {
       "noName": "Alguien",
@@ -3479,5 +3484,102 @@
     "legalChanges": "Qué ha cambiado",
     "legalNotPublishedTitle": "Aún no publicado",
     "legalNotPublished": "Este documento aún no se ha publicado. Vuelve a consultarlo más tarde."
+  },
+  "ads": {
+    "slot": {
+      "heading": "Patrocinado",
+      "sponsored": "Patrocinado",
+      "adFree": "Sin anuncios con tu plan.",
+      "removeAds": "Quitar anuncios",
+      "cta": {
+        "learn_more": "Más información",
+        "view": "Ver",
+        "book": "Reservar",
+        "message": "Enviar mensaje",
+        "shop": "Comprar"
+      }
+    }
+  },
+  "plans": {
+    "title": "Planes",
+    "intro": "Los precios son los que pagarías donde estás.",
+    "listHeading": "Planes disponibles",
+    "suggested": "Sugerido",
+    "adPromptNote": "Los planes sin anuncios ocultan todos los espacios patrocinados.",
+    "loadFailed": "No se pudieron cargar los planes. Inténtalo de nuevo en un momento.",
+    "subscriptionsFailed": "No se pudo leer tu plan actual, así que no se puede cambiar nada ahora. Inténtalo de nuevo en un momento.",
+    "empty": "No hay planes disponibles donde estás.",
+    "noStripe": "Los pagos no están disponibles en este sitio ahora mismo.",
+    "trial": "Prueba gratuita de {days, plural, one {# día} other {# días}}",
+    "intro_offer": "{amount} durante {periods, plural, one {el primer periodo} other {los primeros # periodos}}",
+    "pay": "Pagar {plan}",
+    "price": {
+      "free": "Gratis",
+      "weekly": "{amount} a la semana",
+      "monthly": "{amount} al mes",
+      "quarterly": "{amount} cada 3 meses",
+      "semiannual": "{amount} cada 6 meses",
+      "annual": "{amount} al año",
+      "lifetime": "{amount} una sola vez"
+    },
+    "control": {
+      "current": "Tu plan",
+      "included": "Incluido para todos: cancela tu plan para volver a él.",
+      "unavailable": "No está a la venta aquí.",
+      "held": "Tienes un plan de por vida.",
+      "managedElsewhere": "Tu plan lo cobra tu tienda de aplicaciones; cámbialo allí.",
+      "signIn": "Inicia sesión para elegir este plan",
+      "subscribe": "Elegir {plan}",
+      "change": "Cambiar a {plan}",
+      "buy": "Comprar {plan}",
+      "free": "Gratis para todos."
+    },
+    "card": {
+      "needed": "Añade una tarjeta para pagar tu plan. Los datos de la tarjeta van directamente a nuestro proveedor de pagos.",
+      "add": "Añadir una tarjeta",
+      "saveAndSubscribe": "Guardar tarjeta y elegir {plan}",
+      "failed": "No se pudo completar el pago. No se ha cobrado nada."
+    },
+    "current": {
+      "heading": "Tu plan",
+      "summary": "{plan} — {status}",
+      "unknownPlan": "Un plan que ya no se ofrece",
+      "renewsOn": "Se renueva el {date}.",
+      "endsOn": "Termina el {date}; no se renovará.",
+      "store": {
+        "apple": "Lo cobra la App Store: gestiónalo en los ajustes de tu Apple ID.",
+        "google": "Lo cobra Google Play: gestiónalo en Play Store."
+      }
+    },
+    "status": {
+      "trialing": "en prueba gratuita",
+      "active": "activo",
+      "grace": "pago vencido, aún activo",
+      "past_due": "pago fallido",
+      "cancelled": "cancelado",
+      "expired": "finalizado"
+    },
+    "outcome": {
+      "subscribed": "Ya estás suscrito.",
+      "changed": "Tu plan ha cambiado.",
+      "cancelled": "Tu plan no se renovará. Lo conservas hasta el final del periodo que pagaste.",
+      "purchased": "Gracias. Tu plan aparecerá aquí en cuanto se confirme el pago."
+    },
+    "cancel": {
+      "heading": "Cancelar tu plan",
+      "hint": "Conservas lo que pagaste hasta el final del periodo actual.",
+      "reason": "¿Por qué cancelas?",
+      "comment": "¿Algo más? (obligatorio para «Otro motivo»)",
+      "submit": "Cancelar plan",
+      "reasons": {
+        "too_expensive": "Cuesta demasiado",
+        "not_using": "No lo uso",
+        "missing_features": "Le falta algo que necesito",
+        "switched_service": "Me he cambiado a otro servicio",
+        "technical_issues": "Algo no funcionó",
+        "temporary_break": "Me tomo un descanso",
+        "other": "Otro motivo"
+      }
+    }
   }
 }

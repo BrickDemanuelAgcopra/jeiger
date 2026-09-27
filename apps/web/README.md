@@ -133,6 +133,21 @@ with `{ expire: 0 }`. Locally, point `apps/api`'s `CMS_REVALIDATE_URL` at `http:
 (the standalone server binds IPv4, and the worker posts to every address a name resolves to) and run
 `api-worker`; `e2e/cms.spec.ts` skips with those instructions when the receiver is not configured.
 
+## Ad slots and the plan screen (P94a · TASK-094a, ADR-128)
+
+- **`<AdSlot placement=… />`** is a Server Component: it asks `GET /ads/serve` (edge headers, session, the page's
+  own subject excluded) and renders units, a one-line "ad-free" note, or nothing. **It never fails a page** —
+  every error is an empty slot. It sits on the event page, the group page and `/biz/:slug/products`
+  (`product_feed`, PRD §12 q837); search and the masonry are labelled inline by their own cards.
+- **Every sponsored click is `reportAdClick(impressionId)`** (`lib/client/ad-click.ts`): a `sendBeacon` to
+  `POST /api/ads/clicks`, which forwards to the API with the edge headers. Nothing waits for it.
+- A unit's `destination` is used as-is: `/businesses/:id` and `/products/:id` are redirect routes (q839).
+- **`/plans`** is public and is where every upgrade prompt goes (`plansPath` from contracts). Which control a
+  card draws is `planControlOf` in `lib/plan-view.ts` — never a plan name. `?promptId=` from a "Remove ads"
+  link rides every checkout form as `adPromptId`.
+- Locally nothing is served or sold until you turn it on: `ads` is off, `ads.inventory` closed, and every paid
+  consumer plan is `draft`. `e2e/ads-and-plans.spec.ts` shows the rows to plant.
+
 ## Testing
 
 `test` and `test:bundle` are separate Vitest projects because the second reads

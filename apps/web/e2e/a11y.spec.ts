@@ -93,6 +93,8 @@ const PAGES = [
    */
   ['/survey', 'survey link with no token'],
   ['/survey/thanks', 'survey thank you'],
+  // P94a · the plan screen is public (a price list is read before registering).
+  ['/plans', 'plans'],
 ] as const;
 
 /** WCAG 2.1 A and AA. Not `best-practice` — see the header. */

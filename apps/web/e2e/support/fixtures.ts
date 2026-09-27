@@ -383,15 +383,22 @@ export async function clearFeedOrderCache(): Promise<void> {
 export async function plantAdPackage(options: {
   readonly code: string;
   readonly durationDays?: number;
+  /** TASK-094a · a Featured-masonry package, for a promotion of a product. */
+  readonly kind?: 'event_boost' | 'featured_masonry';
 }): Promise<string> {
   const client = await connect();
   try {
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO ad_packages (code, kind, name, description, duration_days, active)
-       VALUES ($1, 'event_boost', $2, 'Seen first in search.', $3, true)
+       VALUES ($1, $4, $2, 'Seen first in search.', $3, true)
        ON CONFLICT (code) DO UPDATE SET active = true
        RETURNING id`,
-      [options.code, `Boost · ${options.code}`, options.durationDays ?? 7],
+      [
+        options.code,
+        `Boost · ${options.code}`,
+        options.durationDays ?? 7,
+        options.kind ?? 'event_boost',
+      ],
     );
     const id = rows[0]?.id ?? '';
     await client.query(
@@ -2356,6 +2363,103 @@ export async function cleanUpSupportRequestsOf(userId: string): Promise<void> {
   const client = await connect();
   try {
     await client.query(`DELETE FROM support_requests WHERE user_id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * TASK-094a · a **live** Featured-masonry promotion of a product, as the ad
+ * server's `servingCampaigns` reads one: `active`, `approved`, inside its
+ * window. Planted rather than bought, because a purchase ends in a Stripe
+ * webhook and a review decision, and the subject of this fixture is what a
+ * page does with a unit — not how a unit comes to exist (P93a walks that).
+ *
+ * Removed with its package by `cleanUpAdPackages`.
+ */
+export async function plantLivePromotion(options: {
+  readonly packageId: string;
+  readonly businessId: string;
+  readonly productId: string;
+  readonly placements: readonly string[];
+  readonly headline: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (business_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, currency, timezone, starts_at, ends_at, package_id, price_minor,
+          duration_days, headline, body, cta, review_status)
+       VALUES ($1, 'featured_masonry', 'active', $2, 'traffic', 'product', $3, $4::text[],
+               '{}'::jsonb, 'GBP', 'UTC', now() - interval '1 hour', now() + interval '1 day',
+               $5, 1999, 7, $2, 'Planted by the TASK-094a spec.', 'shop', 'approved')
+       RETURNING id`,
+      [
+        options.businessId,
+        options.headline,
+        options.productId,
+        options.placements,
+        options.packageId,
+      ],
+    );
+    return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * TASK-094a · whether the API recorded a click on an impression: the
+ * first-click marker `ClickService` sets (`ads:ic:<impressionId>`, `adKeys.clicked`)
+ * before it judges the click, so a click it counted as invalid is recorded too.
+ */
+export async function adClickRecorded(impressionId: string): Promise<boolean> {
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    return (await redis.exists(`ads:ic:${impressionId}`)) === 1;
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/**
+ * TASK-094a · an active, priced **consumer** plan, so the plan screen has
+ * something to sell. Every seeded consumer plan but the free one ships
+ * `draft` (PLAN-1's tiers are an administrator's to price), so a fresh
+ * database has nothing on sale.
+ */
+export async function plantConsumerPlan(options: {
+  readonly slug: string;
+  readonly name: string;
+  readonly amountMinor: number;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO plans (slug, audience, name, description, price_json, interval, status)
+       VALUES ($1, 'consumer', $2, 'Planted by the TASK-094a spec.',
+               jsonb_build_object('amount', $3::int, 'currency', 'GBP'), 'monthly', 'active')
+       ON CONFLICT (slug) DO UPDATE SET status = 'active', price_json = EXCLUDED.price_json
+       RETURNING id`,
+      [options.slug, options.name, options.amountMinor],
+    );
+    return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take the planted plans away again (none can have subscribers: nothing was charged). */
+export async function cleanUpPlans(slugPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM entitlements WHERE plan_id IN (SELECT id FROM plans WHERE slug LIKE $1)`,
+      [`${slugPrefix}%`],
+    );
+    await client.query(`DELETE FROM plans WHERE slug LIKE $1`, [`${slugPrefix}%`]);
   } finally {
     await client.end();
   }

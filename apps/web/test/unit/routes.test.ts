@@ -90,6 +90,16 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/talkative')).toBe(false);
   });
 
+  it('lets a visitor read the plans and follow an ad to a listing or a product (TASK-094a)', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    expect(isPublicPath('/plans')).toBe(true);
+    expect(isPublicPath(`/businesses/${id}`)).toBe(true);
+    expect(isPublicPath(`/products/${id}`)).toBe(true);
+    // Only the id shape: nothing else under either prefix becomes public.
+    expect(isPublicPath('/businesses/new')).toBe(false);
+    expect(isPublicPath(`/products/${id}/edit`)).toBe(false);
+  });
+
   it('matches on whole segments, so `/logging` is not under `/log`', () => {
     // A prefix match that ignored segment boundaries is how a route becomes
     // unexpectedly public.

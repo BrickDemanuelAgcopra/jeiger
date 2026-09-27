@@ -11,6 +11,7 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
+import { AdSlot } from '@/components/ads/ad-slot';
 import { HiddenSection } from '@/components/groups/group-tabs';
 import { JoinPanel } from '@/components/groups/join-panel';
 import { isHidden, joinStateOf } from '@/lib/group-view';
@@ -80,6 +81,14 @@ export default async function GroupAboutPage({
         photoRequired={group.photoRequired}
         questions={questions}
         returnTo={`/groups/${group.slug}`}
+      />
+
+      {/* TASK-094a · `ADS-1`'s group-page placement; never this group itself. */}
+      <AdSlot
+        placement="group_page"
+        pageSubjectId={group.id}
+        categoryId={group.categoryId ?? undefined}
+        locationId={group.locationId ?? undefined}
       />
     </div>
   );

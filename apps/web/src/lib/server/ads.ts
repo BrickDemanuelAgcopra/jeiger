@@ -35,8 +35,11 @@ import 'server-only';
 import {
   AdCampaignListSchema,
   AdPackageListSchema,
+  AdServeResponseSchema,
   type AdCampaign,
   type AdPackage,
+  type AdPlacement,
+  type AdServeResponse,
 } from '@jeiger/contracts';
 import type { z } from 'zod';
 
@@ -140,5 +143,58 @@ export async function myBoosts(): Promise<Read<readonly AdCampaign[]>> {
     ).items;
   } catch (error) {
     return answerOf<readonly AdCampaign[]>(error);
+  }
+}
+
+/** What a page tells the ad server about itself (P79's targeting facts). */
+export interface AdSlotFacts {
+  readonly placement: AdPlacement;
+  /** The page's own subject, never advertised on itself. */
+  readonly pageSubjectId?: string | undefined;
+  readonly categoryId?: string | undefined;
+  readonly locationId?: string | undefined;
+  readonly count?: number | undefined;
+}
+
+/** A slot with nothing in it: what every failure reads as. */
+export const EMPTY_AD_SLOT: AdServeResponse = { units: [], adFree: false, upgradePrompt: null };
+
+/**
+ * `GET /ads/serve` for one placement (TASK-094a · `ADS-1`, `ADS-2`).
+ *
+ * **Every failure is an empty slot**, never an error: an advertisement is the
+ * one section of a page nobody came for, so an ads outage, a flag switched off
+ * or a shape this app does not recognise must cost the page nothing. The
+ * failure is not swallowed silently — a drift is logged naming the route — but
+ * the page renders without the slot.
+ *
+ * Signed in or not (the route is `@Public()`), with the token when there is one:
+ * `adFree` and the "remove ads" prompt are answers about the viewer's plan. The
+ * edge headers are forwarded because placement targeting is by country and
+ * place (P75's rule), and the platform is named as a query value — the route's
+ * own parameter — rather than left to a header.
+ */
+export async function adSlot(facts: AdSlotFacts): Promise<AdServeResponse> {
+  const query = new URLSearchParams({ placement: facts.placement, platform: 'web' });
+  if (facts.pageSubjectId !== undefined) query.set('pageSubjectId', facts.pageSubjectId);
+  if (facts.categoryId !== undefined) query.set('categoryId', facts.categoryId);
+  if (facts.locationId !== undefined) query.set('locationId', facts.locationId);
+  if (facts.count !== undefined) query.set('count', String(facts.count));
+
+  const token = await accessToken();
+  try {
+    const payload = await apiFetch<unknown>({
+      path: `/ads/serve?${query.toString()}`,
+      ...(token === undefined ? {} : { accessToken: token }),
+      forward: await forwardedFromHeaders(),
+    });
+    const parsed = AdServeResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      console.warn('The API answered GET /ads/serve with a shape this app does not recognise.');
+      return EMPTY_AD_SLOT;
+    }
+    return parsed.data;
+  } catch {
+    return EMPTY_AD_SLOT;
   }
 }

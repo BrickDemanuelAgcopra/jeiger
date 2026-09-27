@@ -32,6 +32,7 @@ import { useTranslations } from 'next-intl';
 import { BusinessCard, Button, Skeleton, cn } from '@jeiger/ui';
 import type { MapBounds, SearchEntityType, SearchQuery } from '@jeiger/contracts';
 
+import { reportAdClick } from '@/lib/client/ad-click';
 import { queryToSearchParams } from '@/lib/search-params';
 import { mappable, resultHref, toBusinessSummary, type SearchResultView } from '@/lib/search-view';
 import { SearchMap } from '@/components/search/search-map';
@@ -200,7 +201,9 @@ export function SearchResults({
           onActiveChange={setActiveId}
           onSelect={(id) => {
             const result = items.find((item) => item.id === id);
-            if (result !== undefined) router.push(resultHref(result, 'map'));
+            if (result === undefined) return;
+            reportAdClick(result.ad?.impressionId);
+            router.push(resultHref(result, 'map'));
           }}
         />
       )}
@@ -236,6 +239,11 @@ export function SearchResults({
                 <BusinessCard
                   business={toBusinessSummary(result, { formatDistance, typeLabel })}
                   href={resultHref(result)}
+                  // TASK-094a · an auction-placed result reports its click
+                  // (`ADS-1`); the link still navigates on its own.
+                  {...(result.ad === undefined
+                    ? {}
+                    : { onSelect: () => reportAdClick(result.ad?.impressionId) })}
                   headingLevel={3}
                   locale={locale}
                 />

@@ -53,6 +53,7 @@ import {
   RsvpPanel,
   SaveButton,
 } from '@/components/events/event-page-actions';
+import { AdSlot } from '@/components/ads/ad-slot';
 import { OrganizerActions } from '@/components/events/organizer-actions';
 import { ShareDatePanel } from '@/components/events/share-date-panel';
 import { WaitlistPanel } from '@/components/events/waitlist-panel';
@@ -723,6 +724,16 @@ export default async function EventPage({
             locale={locale}
           />
         </section>
+      ) : null}
+
+      {/* TASK-094a · `ADS-1`'s event-page placement; never this event itself. */}
+      {published ? (
+        <AdSlot
+          placement="event_page"
+          pageSubjectId={event.id}
+          categoryId={event.categoryId ?? undefined}
+          locationId={event.locationId ?? undefined}
+        />
       ) : null}
 
       {published ? (

@@ -11,6 +11,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 
 import { ProductAnchorBeacon } from '@/components/analytics/analytics-beacon';
+import { AdSlot } from '@/components/ads/ad-slot';
 import { ProductGrid } from '@/components/business/product-grid';
 import { products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
@@ -65,6 +66,17 @@ export default async function BusinessProductsPage({
         images={images}
         locale={data.locale}
         headingLevel={2}
+      />
+      {/*
+       * TASK-094a · `ADS-1`'s "product feed" placement: the one product list
+       * that is not the home masonry, whose units the feed already interleaves
+       * (PRD §12 q837). Never this listing's own products.
+       */}
+      <AdSlot
+        placement="product_feed"
+        pageSubjectId={data.business.id}
+        categoryId={data.business.categoryIds[0]}
+        locationId={data.business.locationId ?? undefined}
       />
     </>
   );
