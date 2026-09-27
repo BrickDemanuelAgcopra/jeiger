@@ -105,6 +105,28 @@ infra/release/pilot-date-events.sh --environment staging
 It fails if `virtual_goods` is on: coins wait for
 [`docs/legal/VIRTUAL-GOODS-SIGNOFF.md`](../legal/VIRTUAL-GOODS-SIGNOFF.md).
 
+**And put Phase 4's wave b back** (P96). The same seed hook resets `gift_this`
+with the step-1 flags, so after a release the gift checkout is off until:
+
+```sh
+infra/release/phase4-flags.sh --environment staging --show            # where every list stands
+infra/release/phase4-flags.sh --environment staging --wave b --enable --smoke-tag vX.Y.Z
+```
+
+The first time a phase's flags go on, move each wave `--to 10`, `--to 100`,
+then `--enable`, with the dashboards watched between. Which flags are held off,
+and why, is PRD §12 q864.
+
+**When the release adds a fee stream or a region**, it needs no deploy (PDD §19
+step 4) — and `fee-stream.sh` proves that rather than assuming it: the resolver
+before and after, a control region that must not move, and the Helm revision
+and pod restarts unchanged:
+
+```sh
+infra/release/fee-stream.sh --environment staging --stream gift_fee --region CA \
+  --fee-type pct --value 500 --currency CAD --amount 10000        # --keep to leave it in force
+```
+
 ---
 
 ## Rolling back

@@ -176,6 +176,11 @@ describe('infra/release', () => {
       'build-matrix.sh',
       'deploy.sh',
       'environments.sh',
+      // P96 · TASK-096. PDD §19 step 4 — "expand streams in `fee_schedule`
+      // without deploys" — with the resolver asked before and after, and the
+      // Helm revision and pod restarts compared, which is what "without
+      // deploys" means.
+      'fee-stream.sh',
       // P41b · TASK-041b. PDD §19 step 1's "10% -> 100%" as a command, for the
       // reason the others are commands: a rollout is driven by a person, at
       // three in the morning as often as not.
@@ -183,6 +188,10 @@ describe('infra/release', () => {
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',
+      // P96 · TASK-096. Phase 4's flags, a wave at a time through
+      // flag-rollout.sh; its lists are held to the catalogue by
+      // test/infra/phase4-flags.test.ts.
+      'phase4-flags.sh',
       // P75 · TASK-075. PDD §19 step 3 — Date Events and RPS for verified daters
       // in pilot cities — as a command, with the can() probes that are its evidence.
       'pilot-date-events.sh',
