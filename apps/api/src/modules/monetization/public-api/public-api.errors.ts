@@ -18,49 +18,22 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { DenyReason } from '@jeiger/contracts';
+import type { DenyReason, PublicApiRejectReason } from '@jeiger/contracts';
 
 import { ApiBillingRejectedError } from '../../commerce/api-billing/api-billing.port.js';
 
-export type PublicApiRejection =
-  /** 404 — no such plan, application, credential or record. */
-  | 'not_found'
-  /** 422 — a body the rules refuse (`details.fieldErrors`). */
-  | 'invalid'
-  /** 409 — a plan slug already taken. */
-  | 'slug_taken'
-  /** 409 — a plan not on sale, or an application's plan changed to one. */
-  | 'plan_unavailable'
-  /** 409 — a write names a version `api.supported_versions` does not list. */
-  | 'version_unsupported'
-  /** 403 — a call from an application pinned to a version no longer served. */
-  | 'version_retired'
-  /** 409 — `public_api.applications_max_per_business` or `…credentials_max_per_application`. */
-  | 'limit_reached'
-  /** 409 — a transition the state does not allow (revoke a revoked key, suspend a suspended app). */
-  | 'wrong_state'
-  /** 403 — the business may not hold API access (`api.access`); `details.denied` is `can()`'s step. */
-  | 'access_denied'
-  /** 401 — no credential, or one that is unknown, revoked or expired. */
-  | 'invalid_credential'
-  /** 403 — the credential lacks the route's scope. */
-  | 'scope'
-  /** 403 — the application is suspended. */
-  | 'suspended'
-  /** 403 — the caller's address is not on the key's allow-list. */
-  | 'address_not_allowed'
-  /** 429 — the tier's per-minute limit. */
-  | 'rate_limited'
-  /** 503 — the counting store cannot be reached, so the call cannot be metered. */
-  | 'unmetered'
-  /** 400 — a cursor this API did not issue. */
-  | 'bad_cursor'
-  /** 402 — P91b: the application has a failed invoice; pay it to resume calls. */
-  | 'past_due'
-  /** 403 — P91b: the member chosen to pay does not manage billing at the business. */
-  | 'billing_member_not_allowed'
-  /** 409 — P91b: an invoice that is not `failed` cannot be paid by hand. */
-  | 'not_payable';
+/**
+ * The refusals, one list in contracts (`PUBLIC_API_REJECT_REASONS`, P93c) so
+ * the portal's wording sweeps what this module can say. Statuses:
+ * 404 `not_found` · 422 `invalid` (`details.fieldErrors`) · 400 `bad_cursor` ·
+ * 401 `invalid_credential` · 402 `past_due` · 403 `access_denied`
+ * (`details.denied` is `can()`'s step), `scope`, `suspended`,
+ * `address_not_allowed`, `version_retired`, `billing_member_not_allowed` ·
+ * 409 `slug_taken`, `plan_unavailable`, `version_unsupported`
+ * (`details.supported`), `limit_reached`, `wrong_state`, `not_payable` ·
+ * 429 `rate_limited` · 503 `unmetered`.
+ */
+export type PublicApiRejection = PublicApiRejectReason;
 
 export class PublicApiRejectedError extends Error {
   constructor(

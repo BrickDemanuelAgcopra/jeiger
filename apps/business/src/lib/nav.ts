@@ -47,6 +47,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-089b',
   'TASK-093a',
   'TASK-093b',
+  'TASK-093c',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -267,9 +268,11 @@ const SECTIONS: readonly NavSource[] = [
     task: 'TASK-093b',
   },
   /*
-   * P91a's Developer portal (`/businesses/:id/developer/*`, which asks
-   * `permission.developer.manage`). Listed ahead of its screens so the catch-all
-   * names the task that builds them rather than answering a 404.
+   * P93c · `INT-1`, `MON-3`: P91a's Developer portal (`/businesses/:id/developer/*`,
+   * which asks `permission.developer.manage`) — applications, keys, OAuth
+   * clients, usage, webhooks and the tiers on sale. Its Billing tab also opens
+   * on `permission.billing.manage` (who pays, the invoices), reached from the
+   * account's Billing section; the sub-pages are `lib/developer-nav.ts`.
    */
   {
     label: 'Developer',

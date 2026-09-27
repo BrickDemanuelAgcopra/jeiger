@@ -36,6 +36,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { adsTabPath } from '@/lib/ads-nav';
+import { developerTabPath } from '@/lib/developer-nav';
 import { can } from '@/lib/membership';
 import {
   businessPlans,
@@ -61,10 +62,11 @@ export default async function BillingPage({
   readonly params: Promise<{ businessId: string }>;
 }): Promise<React.JSX.Element> {
   const { businessId } = await params;
-  const [mine, t, tAds, locale] = await Promise.all([
+  const [mine, t, tAds, tDeveloper, locale] = await Promise.all([
     membership(businessId),
     getTranslations('billing'),
     getTranslations('ads'),
+    getTranslations('developer'),
     getLocale(),
   ]);
   if (mine === undefined) notFound();
@@ -157,6 +159,21 @@ export default async function BillingPage({
               data-testid="billing-ads-link"
             >
               {tAds('tabs.billing')}
+            </Link>
+          </p>
+          {/*
+           * P93c: so is API use — monthly, to whichever member pays for it —
+           * and a Billing Only member reaches that tab from here too, since
+           * the Developer node is drawn on `permission.developer.manage`.
+           */}
+          <p className="text-sm text-foreground-muted">
+            {tDeveloper('billing.fromBilling')}{' '}
+            <Link
+              href={developerTabPath(businessId, 'billing') as Route}
+              className="text-link underline underline-offset-2"
+              data-testid="billing-developer-link"
+            >
+              {tDeveloper('tabs.billing')}
             </Link>
           </p>
         </div>

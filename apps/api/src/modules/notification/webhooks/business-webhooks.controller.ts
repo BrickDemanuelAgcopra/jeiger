@@ -1,7 +1,7 @@
 /**
  * `/businesses/:businessId/developer/webhooks` — a business's outbound webhooks
- * (P91c · `INT-1`; feature map §36 row 1). The developer portal's screens are
- * TASK-093's.
+ * (P91c · `INT-1`; feature map §36 row 1). Its screens are the Developer
+ * section's Webhooks tab in `apps/business` (P93c).
  *
  * Every route names `permission.developer.manage` at the business (the P91a
  * portal's permission) and carries no `@Requires()`: §29 sells no tier of

@@ -17,6 +17,7 @@ import { PERMISSIONS, ROLES, permissionsForGrants, type RoleGrant } from '@jeige
 
 import {
   BUILT_NODES,
+  BUILT_TASKS,
   NAV_NODES,
   THIS_TASK,
   canHere,
@@ -67,10 +68,20 @@ describe('the catalogue', () => {
     ).toEqual(['', 'qa', 'settings']);
   });
 
-  it('marks a Phase-4 node unbuilt and names the task that builds it', () => {
-    const unbuilt = NAV_NODES.filter((node) => !node.built);
-    expect(unbuilt.length).toBeGreaterThan(0);
-    for (const node of unbuilt) expect(node.task).not.toBe(THIS_TASK);
+  it('has built every Phase-4 node, and a node planned later names the task that builds it', () => {
+    /*
+     * P93c built the Developer portal, the last node the catalogue had
+     * planned, so nothing renders the "planned" page today. The rule it held
+     * still stands for the next node somebody lists ahead of its screens: it
+     * must name a task other than the one that built this shell.
+     */
+    expect(NAV_NODES.filter((node) => !node.built).map((node) => node.segment)).toEqual([]);
+    for (const node of NAV_NODES) {
+      expect(node.built, node.segment).toBe(BUILT_TASKS.includes(node.task));
+    }
+    for (const node of NAV_NODES.filter((entry) => !entry.built)) {
+      expect(node.task).not.toBe(THIS_TASK);
+    }
   });
 
   it('resolves a segment, and refuses one nobody declared', () => {

@@ -33,6 +33,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
+import type { WebhookUrlRefusal } from '@jeiger/contracts';
 
 export const WEBHOOK_TRANSPORT = Symbol.for('jeiger:webhooks:transport');
 
@@ -57,8 +58,7 @@ export interface WebhookTransport {
 /** A refusal with a code the attempt log can store. */
 export class WebhookTargetError extends Error {
   constructor(
-    readonly code:
-      'invalid_url' | 'insecure_scheme' | 'forbidden_port' | 'forbidden_address' | 'dns_failed',
+    readonly code: WebhookUrlRefusal,
     message: string,
   ) {
     super(message);

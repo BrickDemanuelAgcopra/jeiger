@@ -1777,3 +1777,110 @@ export async function cleanUpQuotes(
   }
   await cleanUpInboxThreads(businessId);
 }
+
+/* ---------------------------------------- P93c · the developer portal */
+
+export interface DeveloperFixture {
+  /** The `outbound_webhooks` flag as it was found, for `restoreDeveloper`. */
+  readonly flag: string;
+  /** The API tier this spec put on sale. */
+  readonly tierId: string;
+}
+
+/**
+ * Everything a business needs before it may hold API credentials and
+ * register a webhook, that a fresh database gives nobody (P93c — the admin
+ * suite's `seedApiCaller`, P91d, for a listing this suite already seeded):
+ *
+ * - **the listing owned** (`owner_user_id`) — `ApiAccessService.decide` asks
+ *   `api.access` of the **owner's** plan, and an unowned listing is `plan`;
+ * - **`user_type = 'business'`** for the owner — PRD §12 q543;
+ * - **a business plan of this spec's own** selling `api.access` (a `quota`
+ *   cell is `{ "limit": n }`) and the owner subscribed to it, so the shared
+ *   default plan is never touched;
+ * - **an API tier on sale** — tiers are an operator's (TASK-091d); none ships;
+ * - **`outbound_webhooks`**, which ships off and is asked at the create alone.
+ */
+export async function allowDeveloper(options: {
+  readonly prefix: string;
+  readonly businessId: string;
+  readonly ownerUserId: string;
+}): Promise<DeveloperFixture> {
+  const client = await connect();
+  let tierId: string;
+  try {
+    await client.query(
+      `UPDATE businesses SET owner_user_id = $2, claimed_at = now() WHERE id = $1`,
+      [options.businessId, options.ownerUserId],
+    );
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [
+      options.ownerUserId,
+    ]);
+    const plan = await client.query<{ id: string }>(
+      `INSERT INTO plans (slug, audience, name, interval, price_json, status)
+       VALUES ($1, 'business', $1, 'monthly', '{"amount":999,"currency":"GBP"}'::jsonb, 'active')
+       RETURNING id`,
+      [`${options.prefix}_api_biz`],
+    );
+    const planId = plan.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       VALUES ($1, 'api.access', '{"limit": 5}'::jsonb)`,
+      [planId],
+    );
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       VALUES ($1, $2, 'active', 'admin')`,
+      [options.ownerUserId, planId],
+    );
+    const tier = await client.query<{ id: string }>(
+      `INSERT INTO api_plans (slug, name, description, status, included_calls_per_month,
+                              rate_limit_per_minute, scopes, fields_json, price_minor, currency)
+       VALUES ($1, $2, 'Listings, read-only.', 'active', 1000, 60, '{places:read}',
+               '{"places":["name"]}'::jsonb, 0, 'GBP')
+       RETURNING id`,
+      [`${options.prefix}_tier`, `${options.prefix} Starter`],
+    );
+    tierId = tier.rows[0]?.id ?? '';
+    if (tierId.length === 0) throw new Error('Could not put an API tier on sale.');
+  } finally {
+    await client.end();
+  }
+  await redisDel([`entitlement:v1:${options.ownerUserId}`]);
+  const flag = await setFlagState('outbound_webhooks', 'enabled');
+  return { flag, tierId };
+}
+
+/**
+ * Put back what {@link allowDeveloper} changed and remove what the spec made,
+ * in the order the foreign keys allow: applications (keys, clients and usage
+ * cascade), webhook endpoints (deliveries cascade), the tier, the business
+ * plan. `admin_audit` stays — it is append-only.
+ */
+export async function restoreDeveloper(
+  fixture: DeveloperFixture | undefined,
+  options: { readonly prefix: string; readonly businessId: string },
+): Promise<void> {
+  if (fixture !== undefined) {
+    await setFlagState('outbound_webhooks', fixture.flag === 'enabled' ? 'enabled' : 'disabled');
+  }
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM api_applications
+        WHERE business_id = $1 OR api_plan_id IN (SELECT id FROM api_plans WHERE slug LIKE $2)`,
+      [options.businessId, `${options.prefix}%`],
+    );
+    await client.query(`DELETE FROM webhook_endpoints WHERE business_id = $1`, [
+      options.businessId,
+    ]);
+    await client.query(`DELETE FROM api_plans WHERE slug LIKE $1`, [`${options.prefix}%`]);
+    await client.query(
+      `DELETE FROM user_subscriptions WHERE plan_id IN (SELECT id FROM plans WHERE slug LIKE $1)`,
+      [`${options.prefix}%`],
+    );
+    await client.query(`DELETE FROM plans WHERE slug LIKE $1`, [`${options.prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}

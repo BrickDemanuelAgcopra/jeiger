@@ -6,11 +6,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { DeveloperRulesSchema } from '@jeiger/contracts';
 
 import { hashBearerToken } from '../../../../src/common/bearer-token.js';
 import type { AuditService } from '../../../../src/modules/config/audit.service.js';
 import type { ApiAccessService } from '../../../../src/modules/monetization/public-api/access/api-access.service.js';
 import { ApplicationService } from '../../../../src/modules/monetization/public-api/applications/application.service.js';
+import { DeveloperController } from '../../../../src/modules/monetization/public-api/controllers/developer.controller.js';
 import { CredentialService } from '../../../../src/modules/monetization/public-api/credentials/credential.service.js';
 import { ApiPlanService } from '../../../../src/modules/monetization/public-api/plans/api-plan.service.js';
 import { PublicApiRejectedError } from '../../../../src/modules/monetization/public-api/public-api.errors.js';
@@ -169,6 +171,40 @@ describe('ApplicationService', () => {
   it('answers another business’s application as not found', async () => {
     const { applications } = servicesWith(new PortalFakeStore());
     expect(await reasonOf(applications.owned(OTHER_BUSINESS, APPLICATION))).toBe('not_found');
+  });
+});
+
+function controllerWith(
+  decision: unknown,
+  config: Record<string, unknown> = DEFAULT_CONFIG,
+): DeveloperController {
+  const access = { decide: async () => decision } as unknown as ApiAccessService;
+  const none = {} as never;
+  return new DeveloperController(none, none, none, none, access, fakeConfig(config));
+}
+
+describe('GET …/developer/rules (P93c)', () => {
+  it('answers the owner’s access, the served versions and the caps, in the wire shape', async () => {
+    const rules = await controllerWith(
+      { allowed: false, reason: 'plan', upgradePath: 'pro' },
+      { ...DEFAULT_CONFIG, 'api.supported_versions': ['1', '2'], 'api.deprecated_versions': ['1'] },
+    ).rules(BUSINESS);
+    expect(DeveloperRulesSchema.parse(rules)).toEqual({
+      access: { allowed: false, reason: 'plan', upgradePath: 'pro' },
+      supportedVersions: ['1', '2'],
+      deprecatedVersions: ['1'],
+      applicationsMax: 2,
+      credentialsMaxPerApplication: 2,
+    });
+  });
+
+  it('carries no reason when access is allowed, and a null upgrade path when none was given', async () => {
+    expect((await controllerWith({ allowed: true, country: 'GB' }).rules(BUSINESS)).access).toEqual(
+      { allowed: true, reason: null, upgradePath: null },
+    );
+    expect(
+      (await controllerWith({ allowed: false, reason: 'flag' }).rules(BUSINESS)).access,
+    ).toEqual({ allowed: false, reason: 'flag', upgradePath: null });
   });
 });
 

@@ -56,6 +56,32 @@ export type WebhookEndpointStatus = (typeof WEBHOOK_ENDPOINT_STATUSES)[number];
 export const WEBHOOK_DELIVERY_STATUSES = ['pending', 'delivered', 'failed'] as const;
 export type WebhookDeliveryStatus = (typeof WEBHOOK_DELIVERY_STATUSES)[number];
 
+/**
+ * Every reason the webhook routes refuse with, under `details.reason`
+ * (`translateWebhookError`); the API's `WebhookRejection` is this type (P93c).
+ */
+export const WEBHOOK_REJECT_REASONS = [
+  'not_found',
+  'invalid',
+  'limit_reached',
+  'wrong_state',
+  'flag',
+] as const;
+export type WebhookRejectReason = (typeof WEBHOOK_REJECT_REASONS)[number];
+
+/**
+ * Why a URL is refused, as the code on a 422's `url` field error and on a
+ * failed attempt's `errorCode` — `WebhookTargetError`'s own list.
+ */
+export const WEBHOOK_URL_REFUSALS = [
+  'invalid_url',
+  'insecure_scheme',
+  'forbidden_port',
+  'forbidden_address',
+  'dns_failed',
+] as const;
+export type WebhookUrlRefusal = (typeof WEBHOOK_URL_REFUSALS)[number];
+
 const ids = <T extends z.ZodRawShape>(shape: T) => z.object(shape);
 
 const Status = z.string().min(1).max(64);

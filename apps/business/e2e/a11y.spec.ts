@@ -83,7 +83,13 @@ const SECTIONS = [
   ['/quotes/appointments', 'the appointments'],
   ['/quotes/performance', 'the response figures'],
   ['/quotes/settings', 'the quote settings'],
-  ['/developer', 'a planned section'],
+  // P93c's Developer portal: its four tabs (one application's page needs an
+  // application, so `developer.spec.ts` sweeps it). Nothing is planned any
+  // more — every Phase-4 node is a real screen.
+  ['/developer', 'the API applications'],
+  ['/developer/webhooks', 'the webhooks'],
+  ['/developer/plans', 'the API plans'],
+  ['/developer/billing', 'who pays for the API'],
 ] as const;
 
 /** The screens that are not under a listing. */

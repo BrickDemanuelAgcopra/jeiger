@@ -7797,6 +7797,23 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/developer/rules": {
+    "get": {
+      "operationId": "DeveloperController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DeveloperRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/developer/webhook-topics": {
     "get": {
       "operationId": "BusinessWebhooksController_topics_v1",

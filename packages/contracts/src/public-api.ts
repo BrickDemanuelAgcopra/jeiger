@@ -33,6 +33,7 @@ import { z } from 'zod';
 
 import { BusinessAddressSchema, PriceLevelSchema } from './business.js';
 import { CalendarDateSchema } from './business-hours.js';
+import { DenyReasonSchema } from './entitlement.js';
 import { EventStatusSchema, EventTypeSchema } from './event.js';
 import { CoordinatesSchema } from './geo.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
@@ -687,6 +688,70 @@ export const ApiInvoicePaymentSchema = z
   })
   .strict();
 export type ApiInvoicePayment = z.infer<typeof ApiInvoicePaymentSchema>;
+
+/** `GET /businesses/:id/developer/invoices` — newest month first (P93c parses with it). */
+export const ApiInvoiceListSchema = z.object({ items: z.array(ApiInvoiceSchema) }).strict();
+export type ApiInvoiceList = z.infer<typeof ApiInvoiceListSchema>;
+
+/* ------------------------------------------------ the portal (P93c) */
+
+/**
+ * Every reason the public API's services refuse with, under `details.reason`
+ * (`translatePublicApiError`). The API's `PublicApiRejection` **is** this type,
+ * so a surface that words each refusal sweeps one list and a reason added to
+ * the API without a sentence fails that surface's test (the P93a/P93b rule).
+ */
+export const PUBLIC_API_REJECT_REASONS = [
+  'not_found',
+  'invalid',
+  'slug_taken',
+  'plan_unavailable',
+  'version_unsupported',
+  'version_retired',
+  'limit_reached',
+  'wrong_state',
+  'access_denied',
+  'invalid_credential',
+  'scope',
+  'suspended',
+  'address_not_allowed',
+  'rate_limited',
+  'unmetered',
+  'bad_cursor',
+  'past_due',
+  'billing_member_not_allowed',
+  'not_payable',
+] as const;
+export type PublicApiRejectReason = (typeof PUBLIC_API_REJECT_REASONS)[number];
+
+/**
+ * `GET /businesses/:id/developer/rules` — what the portal's forms are bounded
+ * by, read from the owner rather than restated (P83d): whether the business
+ * may hold credentials at all, asked of the **listing owner's** plan with its
+ * categories and country (`ApiAccessService.decide` — a question `/me/can`
+ * cannot ask, since the viewer is often not the owner), the versions an
+ * application may be pinned to, and the two caps.
+ */
+export const DeveloperRulesSchema = z
+  .object({
+    access: z
+      .object({
+        allowed: z.boolean(),
+        /** `can()`'s step when refused; `null` when allowed. */
+        reason: DenyReasonSchema.nullable(),
+        /** A plan id, never a page (P72). */
+        upgradePath: z.string().nullable(),
+      })
+      .strict(),
+    /** `api.supported_versions`, oldest first; the last is the newest. */
+    supportedVersions: z.array(z.string()),
+    /** `api.deprecated_versions` — still served, due to retire. */
+    deprecatedVersions: z.array(z.string()),
+    applicationsMax: z.int().min(0),
+    credentialsMaxPerApplication: z.int().min(0),
+  })
+  .strict();
+export type DeveloperRules = z.infer<typeof DeveloperRulesSchema>;
 
 /* ------------------------------------------------- abuse detection (P91b) */
 

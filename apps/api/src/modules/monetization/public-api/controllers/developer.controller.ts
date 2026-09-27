@@ -1,7 +1,7 @@
 /**
  * `/businesses/:businessId/developer/*` — the developer portal's API (feature
  * map §39: "Developer portal: pick plan, keys, usage & billing"; §36 row 2).
- * The screens are TASK-093's.
+ * Its screens are `apps/business`'s Developer section (P93c).
  *
  * Every route names `permission.developer.manage` at the business (Owner and
  * Administrator hold it by derivation, q748). None carries `@Requires()`:
@@ -43,12 +43,15 @@ import type {
   ApiOauthClient,
   ApiOauthClientCreated,
   ApiUsageReport,
+  DeveloperRules,
   PublicApiPlan,
 } from '@jeiger/contracts';
 
 import { RequiresPermission } from '../../../config/rbac/roles.guard.js';
+import { ConfigStore } from '../../../config/config-store.service.js';
 import { CurrentUser } from '../../../identity/current-user.decorator.js';
 import type { Principal } from '../../../identity/identity.types.js';
+import { ApiAccessService } from '../access/api-access.service.js';
 import { ApplicationService } from '../applications/application.service.js';
 import { CredentialService } from '../credentials/credential.service.js';
 import { ApiPlanService } from '../plans/api-plan.service.js';
@@ -67,6 +70,7 @@ import {
   ApiPlanResponse,
   ApiUsageQueryDto,
   ApiUsageReportResponse,
+  DeveloperRulesResponse,
 } from '../public-api.dto.js';
 import { translatePublicApiError } from '../public-api.errors.js';
 import { UsageReadService } from '../usage/usage-read.service.js';
@@ -87,7 +91,40 @@ export class DeveloperController {
     private readonly applications: ApplicationService,
     private readonly credentials: CredentialService,
     private readonly usage: UsageReadService,
+    private readonly access: ApiAccessService,
+    private readonly config: ConfigStore,
   ) {}
+
+  /**
+   * P93c: what the portal's forms are bounded by, from the owner of the rules
+   * (P83d) — above all whether the business may hold credentials at all, which
+   * is asked of the **listing owner's** plan with its categories and country
+   * (`ApiAccessService.decide`, the question every credential write asks) and
+   * which `GET /me/can` cannot ask for a member who is not the owner. A view:
+   * the refusal stays the write's.
+   */
+  @Get('rules')
+  @RequiresPermission(DEVELOPER_PERMISSION, SCOPE)
+  @ApiOperation({ summary: 'API access, the served versions and the caps the portal draws.' })
+  @ApiOkResponse({ type: DeveloperRulesResponse })
+  async rules(@Param('businessId', ParseUUIDPipe) businessId: string): Promise<DeveloperRules> {
+    const [decision, supported, deprecated, applicationsMax, credentialsMax] = await Promise.all([
+      this.access.decide(businessId),
+      this.config.get('api.supported_versions'),
+      this.config.get('api.deprecated_versions'),
+      this.config.get('public_api.applications_max_per_business'),
+      this.config.get('public_api.credentials_max_per_application'),
+    ]);
+    return {
+      access: decision.allowed
+        ? { allowed: true, reason: null, upgradePath: null }
+        : { allowed: false, reason: decision.reason, upgradePath: decision.upgradePath ?? null },
+      supportedVersions: [...supported],
+      deprecatedVersions: [...deprecated],
+      applicationsMax,
+      credentialsMaxPerApplication: credentialsMax,
+    };
+  }
 
   @Get('plans')
   @RequiresPermission(DEVELOPER_PERMISSION, SCOPE)

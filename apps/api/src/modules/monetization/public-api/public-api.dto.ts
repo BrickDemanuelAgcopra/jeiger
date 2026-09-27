@@ -33,6 +33,7 @@ import {
   API_INVOICE_STATUSES,
   API_PLAN_STATUSES,
   API_USAGE_MONTH_STATUSES,
+  DENY_REASONS,
   PUBLIC_API_RESOURCES,
   PUBLIC_API_SCOPES,
   type ApiApplicationStatus,
@@ -416,6 +417,21 @@ export class ApiBillingAccountResponse {
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) billingUserId!: string | null;
   @ApiProperty() hasPaymentMethod!: boolean;
   @ApiProperty({ type: [String] }) pastDueApplicationIds!: string[];
+}
+
+export class DeveloperAccessResponse {
+  @ApiProperty() allowed!: boolean;
+  @ApiProperty({ type: String, enum: DENY_REASONS, nullable: true }) reason!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'A plan id, never a page.' })
+  upgradePath!: string | null;
+}
+
+export class DeveloperRulesResponse {
+  @ApiProperty({ type: DeveloperAccessResponse }) access!: DeveloperAccessResponse;
+  @ApiProperty({ type: [String] }) supportedVersions!: string[];
+  @ApiProperty({ type: [String] }) deprecatedVersions!: string[];
+  @ApiProperty() applicationsMax!: number;
+  @ApiProperty() credentialsMaxPerApplication!: number;
 }
 
 export class ApiInvoicePaymentResponse {

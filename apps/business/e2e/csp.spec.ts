@@ -181,13 +181,19 @@ test.describe('signed in', () => {
     await expect(page.getByRole('heading', { name: /no such screen/iu })).toBeVisible();
   });
 
-  test('a planned section renders the task that builds it', async ({ page }) => {
-    // The other half of the same rule, so the two are told apart.
+  test('the last planned section is a real screen, not a "planned" page', async ({ page }) => {
+    /*
+     * The other half of the same rule. P93c built the last node the catalogue
+     * had planned, so the half this used to show ("a planned section names the
+     * task that builds it") has no subject; what is left to hold is that the
+     * section it sampled now renders its own screen rather than the catch-all.
+     */
     await useSession(page, session);
     await page.goto(`/b/${businessId}/developer`);
 
     await expect(page.getByRole('heading', { name: /^developer$/iu })).toBeVisible();
-    await expect(page.getByText(/TASK-093c/u)).toBeVisible();
+    await expect(page.getByTestId('developer-tabs')).toBeVisible();
+    await expect(page.getByText(/TASK-093/u)).toHaveCount(0);
   });
 
   test('a listing this account does not work at renders the 404, not a refusal', async ({

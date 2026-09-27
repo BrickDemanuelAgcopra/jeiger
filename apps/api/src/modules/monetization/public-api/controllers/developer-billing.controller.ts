@@ -2,7 +2,7 @@
  * `/businesses/:businessId/developer/{billing,invoices}` — who pays for the
  * business's API use, its invoices, and paying a failed one by hand (P91b ·
  * `MON-3`, `MON-1`; feature map §39 "Developer portal: … usage & billing").
- * The screens are TASK-093's.
+ * Its screen is the Developer section's Billing tab in `apps/business` (P93c).
  *
  * The ads module's split (P79), for its reason — two permissions answer two
  * questions about one account:

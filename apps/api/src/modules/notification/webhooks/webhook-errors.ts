@@ -7,18 +7,16 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { WebhookRejectReason } from '@jeiger/contracts';
 
-export type WebhookRejection =
-  /** 404 — no such endpoint or delivery for this owner. */
-  | 'not_found'
-  /** 422 — `fieldErrors` names each refused field (`url` `forbidden_address`). */
-  | 'invalid'
-  /** 409 — `webhooks.max_endpoints_per_owner`. */
-  | 'limit_reached'
-  /** 409 — a redelivery of a delivery still pending. */
-  | 'wrong_state'
-  /** 403 — the `outbound_webhooks` flag is off. */
-  | 'flag';
+/**
+ * 404 `not_found` (no such endpoint or delivery for this owner) · 422 `invalid`
+ * (`fieldErrors` names each refused field) · 409 `limit_reached`
+ * (`webhooks.max_endpoints_per_owner`) · 409 `wrong_state` (a redelivery of a
+ * delivery still pending) · 403 `flag` (`outbound_webhooks` is off). One list
+ * in contracts, so a surface's wording sweeps what the API can say (P93c).
+ */
+export type WebhookRejection = WebhookRejectReason;
 
 export interface WebhookFieldError {
   readonly field: string;
