@@ -10819,3 +10819,63 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
   - `pnpm --filter api test:integration` (Testcontainers, the P57 gate rule): **78 files passed, 1,245 passed + 6 skipped**.
   - Files: `packages/contracts/{src/event.ts, src/invitation.ts, src/tickets.ts, src/dating-presentation.ts, test/p94j-gate.test.ts (new)}`; `apps/api/{src/logging/redaction.ts, src/modules/dating/{dating-errors.ts, candidates/candidate-engine.service.ts, consumables/{discover,liked-you,spotlight}.service.ts, instant-match/instant-match.service.ts, swipes/swipe.service.ts}, src/modules/profile/directory/{dating-profiles.port.ts, dating-profiles.service.ts}, test/{redaction.test.ts, modules/dating/swipe.service.test.ts, modules/profile/dating-profiles.test.ts}}`; `apps/web/{messages/{en,es}.json, src/actions/product.actions.ts, src/components/{feed/{date-invitee-dialog.tsx (new), masonry-feed.tsx}, dating/dating-header.tsx}, src/lib/server/{account,business,content,feed,messaging,notifications,social,profile,dating}.ts, src/app/(consumer)/biz/[slug]/{book,quote,reserve,waitlist}/page.tsx, e2e/{phase4-gate.spec.ts (new), date-journey.spec.ts, support/{fixtures.ts, phase4-routes.ts (new)}}, test/unit/{status-labels,mode-refusal,date-invitee,phase4-routes (new), edge-forwarding, review-of-the-day, ads-and-plans}.test.*}`; `apps/mobile/{app/events/date-with.tsx (new), app/(tabs)/index.tsx, app/products/[productId].tsx, app/events/[eventId]/{responses,edit,scan,dating-code}.tsx, app/tickets/{index,[orderId]}.tsx, src/components/{dating/parts.tsx, play/use-rps-room.ts}, src/lib/{api/{dating,feed,refusal}.ts, session/secure-store.ts}, e2e/{phase4-journey.test.ts (new), play.test.ts, support/fixtures.ts}, test/{p94j-status-labels,p94j-date-with (new), use-rps-room, play-arena}.test.tsx}`; `docs/{JEIGER_PRD.md, jeiger-feature-map.md}`; `Pending_Tasks.md`.
   - No CLAUDE.md or `.claude/rules/` edit (the working tree holds the user's own restructuring of both). Pattern for whoever owns that split: **a gate reads the logs it produces** — the service-token leak sat in every heartbeat line for a phase and no test looked, because every redaction test named the headers someone remembered; a sweep over the header names the code actually uses is what closes that class.
+- [x] TASK-095 · 2026-09-27 · PRD `CS-9` (the admin visualisations are Analytics' since P89c), `SOC-1`, `SOC-2`, `SOC-4`, `SRCH-1`..`SRCH-6`, `SVC-1`, `RST-1`, `ADS-1`, `ADS-2`, `MON-2`, `PAY-3`, `RSVP-4` · feature map §5, §19, §21, §22, §26, §28, §39, §40 · ADR-129 · **PRD §12 q446 and q496 closed; q858–q863 new** · `apps/admin` — Phase 4 consoles.
+  - **What shipped.** Six §40 sections are built (Social, Discovery, Services Marketplace, Restaurants, Advertising, Money), plus Content ▸ Comments and Monetization ▸ Ad Auction & CPC. That is 33 new routes over the admin APIs from P28–P83. Many had never had a caller: `/admin/search/{settings,featured-slots,analytics,rebuild}`, `/admin/ads/advertisers`, `/admin/ads/campaigns/:id` and its four decisions, `/admin/finance/{mrr,store-parity}`, every `/admin/services/*`, and `/admin/restaurant/{reservations,waitlists,kiosks}`.
+    - **Social is rules and trust cases, never relationships.** No admin route reads a conversation, friendship, follow or block. The Support Console's reasoned, audited read stays the only door to a conversation (q859). Comments has the same shape, over P50's `comment`/`discussion` cases.
+    - **q446:** the chat-safety rows and the chat extras moved from Dating ▸ Matching Rules to Social ▸ Messages, because they govern every chat. `ELSEWHERE`, Safety Models and Matching Rules now link there.
+    - **Decisions exist in two places only.**
+      - The Campaigns review queue: approve, reject, suspend, reinstate and quality. `adminCampaignDecisions` draws them from `AD_CAMPAIGN_TRANSITIONS` **and** each route's guard. The table's admin cancel has no route, so none is drawn (q861).
+      - The Services questionnaire: §21's form builder, under `permission.services.manage`.
+      - Every other P95 screen is read-only, and a test asserts it imports no Server Action.
+    - **Discovery edits through the config editor**, because `PUT /admin/search/settings` writes only the global scope and four of its rows are region-scoped (q858). Reindex/rebuild and featured slots use `permission.search.edit`.
+    - **Money ▸ Revenue** carries store parity (q496), revenue by dimension and MRR. Tickets/Dues/Donations names TASK-103 for dues.
+    - **Phase-5 children retasked:** Calls → TASK-104, Guest Manager and Tables → TASK-097, Menus → TASK-098, Enterprise Ads/Audiences/Attribution → TASK-101 (q860).
+    - **Nav permissions now match what the routes ask:** Advertising and Ad Auction → `permission.ad.read`, Social → `permission.config.read`, Comments → `permission.case.read`.
+  - **Found by building it.**
+    - The new one-home sweep scans every shipped page's `prefixes={[…]}`. It found three `media.*` voice-note rows that had been in two homes since P74 (Dating's `match-chat` and Profiles ▸ Media's prefix). Fixed and mutation-checked (q862).
+    - Four routes had no contracts schema and now have one: `AdminSearchSettingsSchema`, `AdAdvertiserPageSchema`, `AdCampaignDetailSchema`, `RecurringRevenueListSchema`. `restaurant.ts` now parses the whole rules view exactly.
+    - `e2e/ai.spec.ts` had been red since P85e (6c621037) on two stale assertions nobody re-ran: a strict-mode "never asked" match, and Vision's panel, which was re-pointed to TASK-098. Both fixed.
+    - Every P95 rule is edited with `permission.config.edit`, which only the Super Admin holds. The Advertising and Restaurant roles therefore cannot edit their own rules (q863, the same shape as q708).
+  - **Acceptance.**
+    - **Link check:** `e2e/phase4-consoles.spec.ts` opens **every §40 node** as a Super Admin. Each must show an `<h1>` and never "Page not found" or "This page is missing". Every unbuilt node shows "Planned in <task>". Every P95 node shows its own label and no read notice.
+    - **Smoke:** the other five tests in the same spec.
+      - A planted campaign goes approve → suspend → reinstate → quality 0.750, each checked in `ad_campaigns`. A rejection without a note is refused and nothing is stored.
+      - A featured slot is pinned and retired.
+      - A reindex is queued.
+      - A bad questionnaire is refused with the text kept, then a good one is saved as version 1 in `service_questionnaires`.
+      - The Read-only Auditor can read and is offered no decision.
+    - The spec passes **Chromium 6/6 and WebKit 6/6**.
+    - **"Remaining Phase-5 items marked planned":** `nav.test.ts` now asserts every unbuilt node names a task still open under `Pending_Tasks.md` Part F.
+    - `a11y.spec.ts` gained 25 P95 screens: Chromium 6 passed, plus the known expected-fail palette test.
+  - **Full admin e2e (Chromium).** The first run was 79 passed / 12 failed / 26 did not run. Triage:
+    - Three failures were caused by this work: the ai, csp and dating specs still named the old chat home, and Kiosks as the planned example. Fixed.
+    - Seven were registration/login 429s from `THROTTLE_BUCKETS.auth` once the suite passed its budget. All re-ran green in batches: ai, csp, dating, phase4, qa, readonly, settlements, taxonomy, value-drivers, verification.
+    - `campaigns.spec` needs api-worker and notification-worker; it passes 4/4 with them running.
+    - `community.spec` returns 403 on P57's local pilot rows, as recorded since P74. Left untouched.
+  - **Unit.**
+    - admin: **37 files / 639 tests**, including `phase4-consoles.test.ts` 52/52 and `nav.test.ts` 46/46. The P95 file covers the catalogue, one home per key across every console table and page prefix, the decision sweep for all nine statuses, the form readers and the read-only imports.
+    - api: 474/475 files, 8,825 passed + 1 skipped. The one failing file is the user's untracked `test/quality/claude-md.test.ts` (their in-progress CLAUDE.md split).
+    - web: 67 files. The known `message-extras` "send anyway" load flake failed once in the parallel run and passes alone, 6/6.
+    - Others: contracts 132 files / 2,767; mobile 526; ui-native 326; business 15 files; game 6; ui 17; config 3.
+    - **Mutation check:** putting `media.max_voice_note_seconds` back into Messages fails exactly the prefix sweep.
+  - **Other gates and runs.**
+    - `pnpm lint` 10/10 · `pnpm typecheck` 13/13 · `pnpm format:check` ✓. All were green at the start too.
+    - `db:migrate` (none pending) and `db:seed` ran against the local stack. api-core, api-worker and notification-worker were started for the walk and stopped afterwards.
+    - `test:integration` was not run: no API source changed, and the contracts additions are schemas no API code reads. TASK-096's gate runs it.
+  - **Files.**
+    - `apps/admin/src/lib/`: `{nav,social-consoles (new),discovery-consoles (new),services-consoles (new),restaurant-consoles (new),ad-consoles (new),dating-consoles,ai-consoles}.ts`
+    - `apps/admin/src/lib/server/`: `{search (new),services (new),money (new),restaurant,advertising}.ts`
+    - `apps/admin/src/actions/`: `{discovery,services,ad-campaigns (all new),advertising}.actions.ts`
+    - `apps/admin/src/components/`: `{pager,social/social-console,discovery/discovery-forms,services/{questionnaire-form,lead-table,rules-region},advertising/campaign-decisions,money/transaction-table}.tsx` (all new)
+    - `apps/admin/src/app/(admin)/`:
+      - new: `{social/**,discovery/**,services-marketplace/**,restaurants/{page,reservations,waitlists,kiosks},advertising/{page,advertisers,campaigns/**,placements},money/{page,transactions,tickets-dues-donations,revenue},monetization/ad-auction-cpc,content/comments}`
+      - modified: `{advertising/boosts-spotlights,ai/safety-models,dating/matching-rules}/page.tsx`
+    - `apps/admin/test/unit/`: `{phase4-consoles (new),nav,advertising,ai-consoles,dating-consoles,server-boundary}.test.ts`
+    - `apps/admin/e2e/`: `{phase4-consoles.spec.ts (new),a11y,ai,csp,dating}.spec.ts`, `support/fixtures.ts`
+    - `packages/contracts/src/`: `{search-admin.ts (new),ads.ts,commerce.ts,index.ts}`
+    - `docs/`: `{JEIGER_PRD.md,jeiger-feature-map.md,adr/ADR-129-phase-4-admin-consoles.md (new),adr/README.md}`
+    - `Pending_Tasks.md`
+  - **No CLAUDE.md or `.claude/rules/` edit**, because the working tree holds the user's own restructuring of both. Patterns for whoever owns that split (web consoles):
+    - **One home per config row is swept across every console table _and_ every shipped page's `prefixes={[…]}`.** A key list and a prefix are two ways to claim a row, and only a scan of both finds the overlap.
+    - When a section is built, its children whose features are later tasks are retasked to those tasks, and a unit test holds every unbuilt node to an open line of the next phase.
+    - Outcome text after a redirect is matched `exact`: `'Pinned.'` also matched "Nothing is pinned."
