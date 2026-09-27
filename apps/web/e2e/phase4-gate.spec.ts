@@ -302,7 +302,14 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
     expect(await participantIdByName(world.eventId, bob.displayName)).toMatch(/^[0-9a-f-]{36}$/u);
 
     /* --- RST-1: a table ---------------------------------------------------- */
-    await page.goto(`/biz/${world.restaurantSlug}/reserve`);
+    // Tomorrow in the restaurant's own zone (`openRestaurant` writes
+    // Europe/London): today's slots run out late in the London evening, and
+    // the page's default day is today — so an unpinned day made this journey
+    // fail for the last hours of every day (found at TASK-096, 23:30 BST).
+    const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
+      new Date(Date.now() + 86_400_000),
+    );
+    await page.goto(`/biz/${world.restaurantSlug}/reserve?date=${tomorrow}`);
     const slot = shown(page, 'reserve-slot').first();
     await expect(slot).toBeVisible({ timeout: 15_000 });
     await slot.click();

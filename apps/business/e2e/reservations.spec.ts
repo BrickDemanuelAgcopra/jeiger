@@ -191,8 +191,15 @@ test('choose a slot → hold → confirm → the book shows it', async ({ page, 
 
   /* ------------------------------------------------- the guest chooses a time */
 
+  // Tomorrow in the restaurant's own zone (the fixture writes Europe/London):
+  // today's slots run out late in the London evening and both screens default
+  // to today, so an unpinned day failed this spec in the last hours of every
+  // day (found at TASK-096). "Arrive" is offered at any time before the visit.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(
+    new Date(Date.now() + 86_400_000),
+  );
   const guestView = await guestPage(browser, guest);
-  await guestView.goto(`/biz/${slug}/reserve`);
+  await guestView.goto(`/biz/${slug}/reserve?date=${day}`);
 
   await guestView.getByTestId('reserve-party').selectOption('2');
   await guestView.getByTestId('reserve-show-times').click();
@@ -225,7 +232,7 @@ test('choose a slot → hold → confirm → the book shows it', async ({ page, 
 
   /* ----------------------------------------------------- the book shows it */
 
-  await page.goto(`/b/${businessId}/reservations`);
+  await page.goto(`/b/${businessId}/reservations?date=${day}`);
   const card = page.getByTestId('reservation-card').filter({ hasText: 'Ada Lovelace' }).first();
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText(code);
