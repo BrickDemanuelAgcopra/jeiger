@@ -26,7 +26,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, usePathname, type Href } from 'expo-router';
-import { plansPath, splitMinutes, minutesLeft, type ConsumableKind } from '@jeiger/contracts';
+import {
+  plansPath,
+  splitMinutes,
+  minutesLeft,
+  VERIFICATION_DEEP_LINK,
+  type ConsumableKind,
+  type DateModeRequirement,
+} from '@jeiger/contracts';
 import { Button, useTheme } from '@jeiger/ui-native';
 
 import type { Refused } from '@/lib/api/dating';
@@ -161,21 +168,63 @@ export function UpgradeNotice({
   );
 }
 
+/**
+ * A `mode` refusal. When it names a missing photo verification (PRD §12 q453)
+ * the switch is already on and "turn on Date Mode" would send somebody to a
+ * setting that cannot help, so it says what the region asks for and opens
+ * verification instead.
+ */
+export function ModeOffNotice({
+  requires,
+  testID,
+  children,
+}: {
+  requires: DateModeRequirement | undefined;
+  testID: string;
+  children: ReactNode;
+}) {
+  if (requires === 'photo_verification') {
+    return (
+      <Notice
+        tone="uv"
+        testID="dating-needs-verification"
+        action={
+          <Button
+            size="sm"
+            variant="uv"
+            onPress={() => router.push(VERIFICATION_DEEP_LINK as Href)}
+            testID="dating-verify-photo"
+          >
+            Verify your photo
+          </Button>
+        }
+      >
+        Your region asks for a verified photo before you can use dating here.
+      </Notice>
+    );
+  }
+  return (
+    <Notice
+      tone="uv"
+      testID={testID}
+      action={
+        <Button size="sm" variant="uv" onPress={() => router.push('/settings')}>
+          Go to settings
+        </Button>
+      }
+    >
+      {children}
+    </Notice>
+  );
+}
+
 /** A whole section the API refused: Date Mode off gets its own sentence. */
 export function RefusedSection({ refused, feature }: { refused: Refused; feature: string }) {
   if (refused.reason === 'mode') {
     return (
-      <Notice
-        tone="uv"
-        testID="dating-mode-off"
-        action={
-          <Button size="sm" variant="uv" onPress={() => router.push('/settings')}>
-            Go to settings
-          </Button>
-        }
-      >
+      <ModeOffNotice requires={refused.requires} testID="dating-mode-off">
         Turn on Date Mode to see people and matches.
-      </Notice>
+      </ModeOffNotice>
     );
   }
   if (refused.reason !== undefined)

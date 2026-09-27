@@ -234,7 +234,7 @@ export class InstantMatchService {
    */
   private async assertInDateMode(actor: DatingActor, now: Date): Promise<void> {
     const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
-    if (viewer === null || !viewer.datingEnabled) throw modeOff();
+    if (viewer === null || !viewer.datingEnabled) throw modeOff(viewer?.requires);
   }
 
   private async rulesFor(actor: DatingActor): Promise<InstantMatchRules> {

@@ -5,6 +5,10 @@
  * is inspected.
  */
 
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { GAME_SERVICE_TOKEN_HEADER } from '@jeiger/contracts';
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 
@@ -50,6 +54,41 @@ describe('log redaction', () => {
     expect(line).not.toContain('abc123');
     expect(line).toContain('JEIGER/1.0 (iOS)');
     expect(line).toContain('application/json');
+  });
+
+  it('masks the game server service token (P58; found logged in clear at P94j)', () => {
+    const line = serialise({
+      req: { headers: { [GAME_SERVICE_TOKEN_HEADER]: 'svc-secret-0123456789' } },
+    });
+    expect(line).not.toContain('svc-secret-0123456789');
+  });
+
+  /*
+   * A sweep rather than a list: every `x-jeiger-*` header the API, the
+   * contracts or the game server names, whose name says it carries a
+   * credential, must be masked. The service token was the one nobody added.
+   */
+  it('masks every x-jeiger credential header the code names', () => {
+    const roots = ['src', '../../packages/contracts/src', '../game/src'];
+    const names = new Set<string>();
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        const path = join(dir, entry);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (path.endsWith('.ts')) {
+          for (const match of readFileSync(path, 'utf8').matchAll(/'(x-jeiger-[a-z-]+)'/gu)) {
+            if (match[1] !== undefined) names.add(match[1]);
+          }
+        }
+      }
+    };
+    for (const root of roots) walk(root);
+
+    const credentials = [...names].filter((name) => /token|key|secret|password/u.test(name));
+    expect(credentials).toContain(GAME_SERVICE_TOKEN_HEADER);
+    for (const name of credentials) {
+      expect(REDACT_PATHS, name).toContain(`req.headers["${name}"]`);
+    }
   });
 
   it('masks PII in a request body', () => {

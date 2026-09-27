@@ -156,3 +156,11 @@ export type ProposalRoundKind = (typeof PROPOSAL_ROUND_KINDS)[number];
 
 export const PROPOSAL_ROUND_STATUSES = ['pending', 'approved', 'rejected', 'expired'] as const;
 export type ProposalRoundStatus = (typeof PROPOSAL_ROUND_STATUSES)[number];
+
+/** A counter-proposal round's status in words (PRD §12 q459; the web's English). */
+export const PROPOSAL_ROUND_STATUS_LABELS: Readonly<Record<ProposalRoundStatus, string>> = {
+  pending: 'waiting',
+  approved: 'approved',
+  rejected: 'rejected',
+  expired: 'lapsed',
+};

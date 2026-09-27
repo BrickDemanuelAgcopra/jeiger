@@ -2973,3 +2973,54 @@ export async function consumerFreePlanId(): Promise<string | null> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------------- the P94j gate */
+
+/** One active product on a listing, for a card's Create Event (removed with the listing). */
+export async function plantProduct(businessId: string, name: string): Promise<string> {
+  const client = await connect();
+  try {
+    const product = await client.query<{ id: string }>(
+      `INSERT INTO products (business_id, slug, name, currency, price_minor, status, featured,
+                             images, description)
+       VALUES ($1, $2, $3, 'GBP', 1200, 'active', false, '{}'::uuid[], 'Planted by TASK-094j.')
+       RETURNING id`,
+      [businessId, name.toLowerCase().replaceAll(/[^a-z0-9]+/gu, '-'), name],
+    );
+    return product.rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+/** The newest event an account organises, as stored. */
+export async function latestEventBy(userId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM events WHERE organizer_user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [userId],
+    );
+    return found.rows[0]?.id ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The active match between two daters, through the first one's own read. */
+export async function activeMatchId(dater: Organizer, otherUserId: string): Promise<string> {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const page = await call<{ items: { id: string; otherUserId: string; status: string }[] }>(
+      '/me/dating/matches?limit=30',
+      { token: dater.accessToken },
+    );
+    const found = page.items.find(
+      (match) => match.otherUserId === otherUserId && match.status === 'active',
+    );
+    if (found !== undefined) return found.id;
+    if (Date.now() > deadline) throw new Error('The mutual like never became a match.');
+    // oxlint-disable-next-line no-await-in-loop -- a poll: the match listener runs after the like.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}

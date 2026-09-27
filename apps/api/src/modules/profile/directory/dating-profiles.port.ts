@@ -82,6 +82,12 @@ export interface ViewerDatingFacts {
   readonly languages: readonly string[];
   readonly location: { readonly lat: number; readonly lon: number } | null;
   readonly country: string | null;
+  /**
+   * P94j (PRD §12 q453): set when `datingEnabled` is false only because the
+   * region requires a photo verification the viewer does not hold, so the
+   * refusal can say so instead of "turn Date Mode on".
+   */
+  readonly requires?: 'photo_verification';
 }
 
 /**

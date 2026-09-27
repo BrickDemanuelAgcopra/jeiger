@@ -305,6 +305,8 @@ describe('DatingProfilesService.viewerFactsOf', () => {
     const viewer = await service.viewerFactsOf(A, NOW, { country: 'CA', city: 'Toronto' });
 
     expect(viewer?.datingEnabled).toBe(false);
+    // P94j (q453): and says why, so the refusal can name verification.
+    expect(viewer?.requires).toBe('photo_verification');
     expect(verification.blocks).toHaveBeenCalledWith(A, { country: 'CA', city: 'Toronto' });
   });
 
@@ -312,6 +314,10 @@ describe('DatingProfilesService.viewerFactsOf', () => {
     const allowed = build({ blocks: false });
     expect((await allowed.service.viewerFactsOf(A, NOW, { country: 'CA' }))?.datingEnabled).toBe(
       true,
+    );
+
+    expect((await allowed.service.viewerFactsOf(A, NOW, { country: 'CA' }))?.requires).toBe(
+      undefined,
     );
 
     const unasked = build({ blocks: true });

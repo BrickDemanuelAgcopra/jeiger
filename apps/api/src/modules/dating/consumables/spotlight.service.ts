@@ -70,7 +70,7 @@ export class SpotlightService {
 
   async use(actor: DatingActor, now = new Date()): Promise<DatingSpotlightResult> {
     const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
-    if (viewer === null || !viewer.datingEnabled) throw modeOff();
+    if (viewer === null || !viewer.datingEnabled) throw modeOff(viewer?.requires);
 
     const regional = await this.rulesFor(actor);
     const receipt = await this.spend(actor);

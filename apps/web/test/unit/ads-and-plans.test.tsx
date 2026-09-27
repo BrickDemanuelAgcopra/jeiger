@@ -30,6 +30,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/actions/product.actions', () => ({
   createEventDraft: vi.fn(),
+  dateInvitees: vi.fn(async () => []),
   recordProductAction: vi.fn(),
 }));
 

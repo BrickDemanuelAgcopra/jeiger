@@ -82,6 +82,7 @@ const KEYS = {
   sealedPick: (gameId: string, cycleNo: number): string =>
     `jeiger.v1.rps.${gameId}.${String(cycleNo)}`,
   preference: (name: string): string => `jeiger.v1.pref.${name}`,
+  roomSeat: (gameId: string): string => `jeiger.v1.rps_seat.${gameId}`,
 } as const;
 
 /**
@@ -202,6 +203,40 @@ export async function saveSealedPick(gameId: string, cycleNo: number, json: stri
 /** Drop a sealed pick once the reveal is accepted (or the pick was refused). */
 export async function forgetSealedPick(gameId: string, cycleNo: number): Promise<void> {
   await remove(KEYS.sealedPick(gameId, cycleNo));
+}
+
+/**
+ * The room's reconnection token for one game, or `null` (PRD §12 q458).
+ *
+ * The room holds a dropped seat for its reconnection window and refuses a new
+ * session for it, so a phone the OS killed mid-match came back as a stranger
+ * to its own seat for up to five minutes. The SDK's token is what reclaims the
+ * seat — it is the whole credential for it, which is why it lives here rather
+ * than in `AsyncStorage` — and it is removed when the room ends or is left.
+ */
+export async function loadRoomSeat(gameId: string): Promise<string | null> {
+  try {
+    return await read(KEYS.roomSeat(gameId));
+  } catch {
+    return null;
+  }
+}
+
+/** Guarded like a sealed pick: a keychain that refuses costs only a cold start. */
+export async function saveRoomSeat(gameId: string, token: string): Promise<void> {
+  try {
+    await write(KEYS.roomSeat(gameId), token);
+  } catch {
+    // Only a relaunch inside the reconnection window is lost.
+  }
+}
+
+export async function forgetRoomSeat(gameId: string): Promise<void> {
+  try {
+    await remove(KEYS.roomSeat(gameId));
+  } catch {
+    // An entry that outlives its room is refused by the server and then removed.
+  }
 }
 
 /** A remembered viewer preference, or `null` when never set. */

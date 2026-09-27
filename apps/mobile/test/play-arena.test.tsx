@@ -38,6 +38,10 @@ jest.mock('@/lib/session/secure-store', () => ({
   forgetSealedPick: async (g: string, c: number) => {
     mockKeychain.delete(`${g}:${String(c)}`);
   },
+  // PRD §12 q458: the room seat's reconnection token; none held in these tests.
+  loadRoomSeat: async () => null,
+  saveRoomSeat: async () => undefined,
+  forgetRoomSeat: async () => undefined,
   loadPreference: async () => null,
   savePreference: async () => undefined,
 }));
@@ -146,6 +150,9 @@ class FakeClient implements RoomClientLike {
   constructor(readonly room: FakeRoom) {}
   async joinOrCreate(): Promise<RoomLike> {
     return this.room;
+  }
+  async reconnect(): Promise<RoomLike> {
+    throw new Error('reconnection token invalid or expired.');
   }
 }
 

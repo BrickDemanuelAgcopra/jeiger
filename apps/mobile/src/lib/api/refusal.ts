@@ -19,7 +19,7 @@
  * step, never on the wording.
  */
 
-import { resetsAtOf } from '@jeiger/contracts';
+import { dateModeRequirementOf, resetsAtOf, type DateModeRequirement } from '@jeiger/contracts';
 
 import { ApiError, NetworkError } from './client';
 
@@ -30,6 +30,8 @@ export interface Refused {
   /** `can()`'s step (`mode`, `flag`, `plan`…) or the rule's own reason. */
   readonly reason: string | undefined;
   readonly message: string;
+  /** What a `mode` refusal needs besides the switch (PRD §12 q453). */
+  readonly requires?: DateModeRequirement | undefined;
 }
 
 export type Read<T> = T | Refused | null;
@@ -44,6 +46,8 @@ export interface Refusal {
   readonly code: string;
   readonly message: string;
   readonly resetsAt: string | undefined;
+  /** What a `mode` refusal needs besides the switch (PRD §12 q453). */
+  readonly requires?: DateModeRequirement | undefined;
 }
 
 export function refusalOf(caught: unknown, fallback: string): Refusal {
@@ -52,6 +56,7 @@ export function refusalOf(caught: unknown, fallback: string): Refusal {
       code: caught.denyReason ?? caught.code,
       message: caught.message.length > 0 ? caught.message : fallback,
       resetsAt: resetsAtOf(caught.envelope.details),
+      requires: dateModeRequirementOf(caught.envelope.details),
     };
   }
   if (caught instanceof NetworkError) {

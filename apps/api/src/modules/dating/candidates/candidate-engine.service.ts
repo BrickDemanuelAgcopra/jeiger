@@ -247,7 +247,7 @@ export class CandidateEngine {
     ttl: number;
   } | null> {
     const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
-    if (viewer === null || !viewer.datingEnabled) throw modeOff();
+    if (viewer === null || !viewer.datingEnabled) throw modeOff(viewer?.requires);
     if (viewer.location === null) return null;
 
     const [preferences, access, excluded] = await Promise.all([

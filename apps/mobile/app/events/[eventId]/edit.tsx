@@ -31,6 +31,7 @@ import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   currencyDigits,
+  EVENT_PARTICIPANT_STATUS_LABELS,
   isOrganizerEvent,
   minorToMajorString,
   parseMajorToMinor,
@@ -617,7 +618,7 @@ function ParticipantsSection({
                 {participant.name}
               </Text>
               <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
-                {participant.status}
+                {EVENT_PARTICIPANT_STATUS_LABELS[participant.status]}
               </Text>
             </View>
             <Button

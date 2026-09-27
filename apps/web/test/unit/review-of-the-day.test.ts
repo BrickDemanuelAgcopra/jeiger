@@ -22,6 +22,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiFetch = vi.fn();
 
+// P94j: every per-request read forwards the edge headers (PRD §12 q454).
+vi.mock('@/lib/server/bff', () => ({ forwardedFromHeaders: async () => ({}) }));
 vi.mock('@/lib/server/api-client', async () => {
   const actual =
     await vi.importActual<typeof import('@/lib/server/api-client')>('@/lib/server/api-client');

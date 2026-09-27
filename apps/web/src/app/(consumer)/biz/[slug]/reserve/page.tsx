@@ -79,7 +79,7 @@ export default async function ReservePage({
     // capability is switched off for this deployment. Neither is an error.
     return (
       <section className="space-y-3">
-        <h1 className="type-h2">{t('reserve.title')}</h1>
+        <h2 className="type-h2">{t('reserve.title')}</h2>
         <p className="text-sm" data-testid="reserve-unavailable">
           {isRefused(options) ? options.message : t('reserve.notOffered')}
         </p>
@@ -98,7 +98,7 @@ export default async function ReservePage({
 
   const header = (
     <header className="space-y-1">
-      <h1 className="type-h2">{t('reserve.heading', { name: options.businessName })}</h1>
+      <h2 className="type-h2">{t('reserve.heading', { name: options.businessName })}</h2>
       <p className="text-sm text-foreground-muted">{t('reserve.subtitle')}</p>
     </header>
   );

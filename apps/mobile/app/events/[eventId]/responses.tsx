@@ -33,7 +33,9 @@ import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   canResend,
+  EVENT_PARTICIPANT_STATUS_LABELS,
   formatEventWhen,
+  PROPOSAL_ROUND_STATUS_LABELS,
   type EventResponsesView,
   type ParticipantResponse,
   type ProposalRoundView,
@@ -234,7 +236,7 @@ function ParticipantCard({
             {participant.name}
           </Text>
           <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
-            {participant.status}
+            {EVENT_PARTICIPANT_STATUS_LABELS[participant.status]}
           </Text>
         </View>
 
@@ -310,7 +312,7 @@ function Round({
       testID={`round-${round.id}`}
     >
       <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
-        {`Round ${String(round.roundNo)} · ${round.status}`}
+        {`Round ${String(round.roundNo)} · ${PROPOSAL_ROUND_STATUS_LABELS[round.status]}`}
       </Text>
       <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
         {proposed.length === 0 ? 'No change proposed' : proposed.join(' · ')}

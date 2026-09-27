@@ -105,6 +105,21 @@ describe('who, and whom', () => {
     expect(redis.counters.size).toBe(0);
   });
 
+  it('names the missing verification when the region, not the switch, turned Date Mode off (q453)', async () => {
+    profiles.viewer = viewerFacts({ datingEnabled: false, requires: 'photo_verification' });
+    await expect(like()).rejects.toMatchObject({
+      reason: 'mode',
+      message: 'Verify your photo to use dating here.',
+      details: { reason: 'mode', requires: 'photo_verification' },
+    });
+    profiles.viewer = viewerFacts({ datingEnabled: false });
+    await expect(like()).rejects.toMatchObject({
+      reason: 'mode',
+      details: { reason: 'mode' },
+    });
+    await expect(like()).rejects.not.toMatchObject({ details: { requires: expect.anything() } });
+  });
+
   it('refuses a swipe on yourself as invalid', async () => {
     await expect(like(VIEWER)).rejects.toMatchObject({ reason: 'invalid' });
   });

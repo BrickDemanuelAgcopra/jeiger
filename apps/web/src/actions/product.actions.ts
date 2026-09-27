@@ -32,6 +32,7 @@
  */
 
 import {
+  dateInviteeMatches,
   EventDraftWriteSchema,
   ProductActionSchema,
   type EventDraft,
@@ -41,6 +42,8 @@ import {
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { isRefused, matches } from '@/lib/server/dating';
+import { profile } from '@/lib/server/profile';
 import { accessToken } from '@/lib/server/session';
 import {
   failure,
@@ -181,9 +184,12 @@ export async function createEventDraft(
   const guarded = await guard(form);
   if (isFailure(guarded)) return guarded;
 
+  const matchId = field(form, 'matchId');
   const parsed = EventDraftWriteSchema.safeParse({
     fromProductId: field(form, 'productId'),
     type: field(form, 'type'),
+    // PRD §12 q450: the card's Date Event names the invitee by their match.
+    ...(matchId === undefined ? {} : { matchId }),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That event could not be started.');
 
@@ -207,7 +213,7 @@ export async function createEventDraft(
     await apiFetch<ProductActionOutcome>({
       forward: await forwardedFromHeaders(),
       method: 'POST',
-      path: `/products/${parsed.data.fromProductId}/actions`,
+      path: `/products/${parsed.data.fromProductId ?? ''}/actions`,
       body: { type: 'create_event' },
       accessToken: guarded.token,
     });
@@ -216,4 +222,33 @@ export async function createEventDraft(
   }
 
   return success(draft);
+}
+
+/* ------------------------------------------------ q450: who the date is with */
+
+/** One match the card's Date Event can name as the invitee. */
+export interface DateInvitee {
+  readonly matchId: string;
+  /** `null` when the person has no display name; the dialog says "your match". */
+  readonly name: string | null;
+}
+
+/**
+ * The viewer's active matches, named, for the card's *Date Event* (PRD §12
+ * q450). Read-only, so it asks no CSRF token; a signed-out viewer, Date Mode
+ * off or any other refusal is an empty list, and the card then opens the draft
+ * the way it always did. Only the first page: the dialog is a shortcut, and
+ * *Suggest a Date* on the match itself reaches every match.
+ */
+export async function dateInvitees(): Promise<readonly DateInvitee[]> {
+  const page = await matches();
+  if (page === null || isRefused(page)) return [];
+  const offered = dateInviteeMatches(page.items);
+  const named = await Promise.all(
+    offered.map(async (match): Promise<DateInvitee | null> => {
+      const view = await profile(match.otherUserId);
+      return view === null ? null : { matchId: match.id, name: view.displayName };
+    }),
+  );
+  return named.filter((invitee): invitee is DateInvitee => invitee !== null);
 }

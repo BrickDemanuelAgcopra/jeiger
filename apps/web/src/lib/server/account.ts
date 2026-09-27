@@ -36,6 +36,7 @@ import type {
   SessionSummary,
 } from '@jeiger/contracts';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
 
@@ -46,6 +47,7 @@ export async function sessions(): Promise<readonly SessionSummary[]> {
 
   try {
     const response = await apiFetch<{ sessions: SessionSummary[] }>({
+      forward: await forwardedFromHeaders(),
       path: '/auth/sessions',
       accessToken: token,
     });
@@ -61,7 +63,11 @@ export async function mfaStatus(): Promise<MfaStatusResponse | null> {
   if (token === undefined) return null;
 
   try {
-    return await apiFetch<MfaStatusResponse>({ path: '/me/mfa', accessToken: token });
+    return await apiFetch<MfaStatusResponse>({
+      forward: await forwardedFromHeaders(),
+      path: '/me/mfa',
+      accessToken: token,
+    });
   } catch {
     return null;
   }
@@ -74,6 +80,7 @@ export async function dataRequests(): Promise<readonly DataRequest[]> {
 
   try {
     const response = await apiFetch<{ requests: DataRequest[] }>({
+      forward: await forwardedFromHeaders(),
       path: '/me/account/requests',
       accessToken: token,
     });
@@ -104,6 +111,7 @@ export async function activity(
 
   try {
     return await apiFetch<ActivityPage>({
+      forward: await forwardedFromHeaders(),
       path: `/me/activity${params.size === 0 ? '' : `?${params.toString()}`}`,
       accessToken: token,
     });
@@ -133,6 +141,7 @@ export async function exportDownload(
 
   try {
     const grant = await apiFetch<{ url: string; expiresAt: string }>({
+      forward: await forwardedFromHeaders(),
       path: `/me/account/exports/${encodeURIComponent(id)}/${encodeURIComponent(token)}`,
       accessToken: session,
     });

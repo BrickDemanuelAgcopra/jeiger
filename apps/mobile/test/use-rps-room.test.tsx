@@ -12,11 +12,23 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { RPS_ROOM_NAME } from '@jeiger/contracts';
 
-import { useRpsRoom, type RoomClientLike, type RoomLike } from '@/components/play/use-rps-room';
+import {
+  useRpsRoom,
+  type RoomClientLike,
+  type RoomLike,
+  type SeatStore,
+} from '@/components/play/use-rps-room';
 
 // The real SDK is never constructed here; the import is stood in for so the
 // test does not load a WebSocket transport it will not use.
 jest.mock('@colyseus/sdk', () => ({ Client: jest.fn() }));
+// The keychain holds nothing for the tests that do not pass `seats`; the q458
+// tests inject a map of their own.
+jest.mock('@/lib/session/secure-store', () => ({
+  loadRoomSeat: async () => null,
+  saveRoomSeat: async () => undefined,
+  forgetRoomSeat: async () => undefined,
+}));
 
 const GAME = '0b7c3a52-7d4e-4d1c-9f7a-2d7b1c0e5a11';
 const URL = 'ws://game.test:2567';
@@ -100,10 +112,32 @@ class FakeClient implements RoomClientLike {
     readonly room: FakeRoom,
     private readonly refuse = false,
   ) {}
+  reconnects: string[] = [];
+  /** What `reconnect` answers: the room, or a refusal (an expired seat). */
+  resumable = false;
   async joinOrCreate(name: string, options: Record<string, unknown>): Promise<RoomLike> {
     this.joins.push({ name, options, token: this.http.authToken });
     if (this.refuse) throw new Error('Not a seat in this game.');
     return this.room;
+  }
+  async reconnect(token: string): Promise<RoomLike> {
+    this.reconnects.push(token);
+    if (!this.resumable) throw new Error('reconnection token invalid or expired.');
+    return this.room;
+  }
+}
+
+/** The keychain, as a map. */
+class FakeSeats implements SeatStore {
+  readonly held = new Map<string, string>();
+  async load(gameId: string): Promise<string | null> {
+    return this.held.get(gameId) ?? null;
+  }
+  async save(gameId: string, token: string): Promise<void> {
+    this.held.set(gameId, token);
+  }
+  async forget(gameId: string): Promise<void> {
+    this.held.delete(gameId);
   }
 }
 
@@ -259,5 +293,116 @@ describe('useRpsRoom', () => {
 
     await unmount();
     expect(room.left).toStrictEqual([true]);
+  });
+
+  /*
+   * PRD §12 q458 — a phone relaunched mid-match reclaims its own held seat
+   * with the reconnection token it kept in the keychain, instead of being a
+   * new session the room refuses for five minutes.
+   */
+  describe('a cold start inside the reconnection window (q458)', () => {
+    it('keeps the seat token, and after a relaunch reconnects with it before joining', async () => {
+      const seats = new FakeSeats();
+      const room = new FakeRoom();
+      const first = new FakeClient(room);
+      const opened = await renderHook(() =>
+        useRpsRoom({
+          gameId: GAME,
+          url: URL,
+          initialToken: 'jwt-1',
+          refreshToken: async () => 'jwt-2',
+          createClient: async () => first,
+          seats,
+        }),
+      );
+      await waitFor(() => expect(opened.result.current.status).toBe('connected'));
+      await waitFor(() => expect(seats.held.get(GAME)).toBe('room:token'));
+      expect(first.reconnects).toStrictEqual([]);
+
+      // The OS kills the app: no unmount, no consented leave. A new process opens.
+      const second = new FakeClient(new FakeRoom());
+      second.resumable = true;
+      const relaunched = await renderHook(() =>
+        useRpsRoom({
+          gameId: GAME,
+          url: URL,
+          initialToken: 'jwt-3',
+          refreshToken: async () => 'jwt-4',
+          createClient: async () => second,
+          seats,
+        }),
+      );
+      await waitFor(() => expect(relaunched.result.current.status).toBe('connected'));
+      expect(second.reconnects).toStrictEqual(['room:token']);
+      expect(second.joins).toStrictEqual([]);
+    });
+
+    it('forgets a token the room refuses and joins as usual', async () => {
+      const seats = new FakeSeats();
+      seats.held.set(GAME, 'old-room:gone');
+      const client = new FakeClient(new FakeRoom());
+      const { result } = await renderHook(() =>
+        useRpsRoom({
+          gameId: GAME,
+          url: URL,
+          initialToken: 'jwt-1',
+          refreshToken: async () => null,
+          createClient: async () => client,
+          seats,
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe('connected'));
+      expect(client.reconnects).toStrictEqual(['old-room:gone']);
+      expect(client.joins).toHaveLength(1);
+      await waitFor(() => expect(seats.held.get(GAME)).toBe('room:token'));
+    });
+
+    it('stores the new token after the SDK reconnects, and forgets it when the room closes', async () => {
+      const seats = new FakeSeats();
+      const room = new FakeRoom();
+      const client = new FakeClient(room);
+      const { result } = await renderHook(() =>
+        useRpsRoom({
+          gameId: GAME,
+          url: URL,
+          initialToken: 'jwt-1',
+          refreshToken: async () => null,
+          createClient: async () => client,
+          seats,
+          retryDelaysMs: [60_000],
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe('connected'));
+      await act(async () => {
+        room.drop();
+        // The SDK assigns the new token after it announces the return.
+        room.back();
+        room.reconnectionToken = 'room:token-2';
+      });
+      await waitFor(() => expect(seats.held.get(GAME)).toBe('room:token-2'));
+
+      await act(async () => room.close(4002));
+      await waitFor(() => expect(seats.held.has(GAME)).toBe(false));
+    });
+
+    it('forgets the token when the screen leaves the room on purpose', async () => {
+      const seats = new FakeSeats();
+      const room = new FakeRoom();
+      const { result, unmount } = await renderHook(() =>
+        useRpsRoom({
+          gameId: GAME,
+          url: URL,
+          initialToken: 'jwt-1',
+          refreshToken: async () => null,
+          createClient: async () => new FakeClient(room),
+          seats,
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe('connected'));
+      await waitFor(() => expect(seats.held.get(GAME)).toBe('room:token'));
+      await unmount();
+      expect(room.left).toStrictEqual([true]);
+      await waitFor(() => expect(seats.held.has(GAME)).toBe(false));
+    });
   });
 });

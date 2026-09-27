@@ -3,6 +3,7 @@
  * them end on (P72).
  */
 
+import { VERIFICATION_DEEP_LINK } from '@jeiger/contracts';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
@@ -43,6 +44,20 @@ export function RefusedSection({
   readonly feature: string;
 }): React.JSX.Element {
   const t = useTranslations('dating');
+  if (refused.reason === 'mode' && refused.requires === 'photo_verification') {
+    // PRD §12 q453: the switch is on; the region wants a verification first.
+    return (
+      <p
+        className="rounded-md border border-border p-4 text-sm"
+        data-testid="mode-needs-verification"
+      >
+        {t('modeNeedsVerification')}{' '}
+        <Link href={VERIFICATION_DEEP_LINK} className="underline underline-offset-2">
+          {t('modeNeedsVerificationLink')}
+        </Link>
+      </p>
+    );
+  }
   if (refused.reason === 'mode') {
     return (
       <p className="rounded-md border border-border p-4 text-sm" data-testid="mode-off">

@@ -28,6 +28,7 @@ import 'server-only';
 
 import type { Block, Follow, Friend, FriendActivity, ProfilePreview } from '@jeiger/contracts';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { profilesById } from '@/lib/server/messaging';
 import { accessToken } from '@/lib/server/session';
@@ -53,7 +54,11 @@ async function list<T>(path: string, key = 'items'): Promise<SocialList<T>> {
   if (token === undefined) return { kind: 'unavailable' };
 
   try {
-    const response = await apiFetch<Record<string, T[]>>({ path, accessToken: token });
+    const response = await apiFetch<Record<string, T[]>>({
+      forward: await forwardedFromHeaders(),
+      path,
+      accessToken: token,
+    });
     return { kind: 'ok', items: response[key] ?? [] };
   } catch (error) {
     // 403 is the flag saying no — `assertEnabled` produces the same shape a

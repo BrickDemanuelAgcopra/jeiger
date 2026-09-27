@@ -202,7 +202,7 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
   );
 
   itWhenReady(
-    'a cold start on the Play link finds the seal in the keychain — the tile stays locked',
+    'a cold start on the Play link finds the seal in the keychain and reclaims its held seat',
     async () => {
       await device.launchApp({ newInstance: true, url: `https://jeiger.app/play/${gameId}` });
       await waitFor(element(by.id('play-screen')))
@@ -211,6 +211,16 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
       await waitFor(element(by.text('Committed')))
         .toBeVisible()
         .withTimeout(TIMEOUT);
+      /*
+       * PRD §12 q458 (P94j): the room holds the killed process's seat for its
+       * reconnection window and refuses a *new* session for it, so until P94j a
+       * relaunched phone showed "unavailable" here for up to five minutes. The
+       * phone now keeps the seat's reconnection token in the keychain and
+       * reconnects with it — connected within seconds, not after the window.
+       */
+      await waitFor(element(by.id('rps-room-connected')))
+        .toExist()
+        .withTimeout(20_000);
     },
   );
 

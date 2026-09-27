@@ -557,6 +557,21 @@ export const EVENT_PARTICIPANT_STATUSES = [
 export const EventParticipantStatusSchema = z.enum(EVENT_PARTICIPANT_STATUSES);
 export type EventParticipantStatus = z.infer<typeof EventParticipantStatusSchema>;
 
+/**
+ * Human-readable participant statuses (PRD §12 q459).
+ *
+ * The web words them through its message catalogue and the phone has none, so
+ * the phone printed the raw enum ("CounterProposed"). These are the web's
+ * English, and `apps/web/test/unit/status-labels.test.ts` holds `en.json` to
+ * them so the two cannot drift.
+ */
+export const EVENT_PARTICIPANT_STATUS_LABELS: Readonly<Record<EventParticipantStatus, string>> = {
+  Invited: 'Invited',
+  Accepted: 'Accepted',
+  Rejected: 'Rejected',
+  CounterProposed: 'Counter-proposed',
+};
+
 /** Feature map §11's personal calendar. */
 export const EVENT_CALENDAR_LISTS = ['attending', 'hosting', 'saved', 'past'] as const;
 export const EventCalendarListSchema = z.enum(EVENT_CALENDAR_LISTS);

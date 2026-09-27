@@ -65,7 +65,8 @@ import {
 
 import { reportAdClick } from '@/lib/client/ad-click';
 import { CSRF_FIELD } from '@/lib/csrf-field';
-import { createEventDraft, recordProductAction } from '@/actions/product.actions';
+import { createEventDraft, dateInvitees, recordProductAction } from '@/actions/product.actions';
+import { DateInviteeDialog, type DateInviteeChoice } from '@/components/feed/date-invitee-dialog';
 import { FeedStatus } from '@/components/feed/feed-status';
 import { RateDialog } from '@/components/feed/rate-dialog';
 import { ShareDialog, type ShareTarget } from '@/components/feed/share-dialog';
@@ -120,7 +121,8 @@ export function MasonryFeed({
 
   const [rating, setRating] = useState<{ id: string; name: string } | null>(null);
   const [sharing, setSharing] = useState<ShareTarget | null>(null);
-  const [, startTransition] = useTransition();
+  const [choosing, setChoosing] = useState<DateInviteeChoice | null>(null);
+  const [drafting, startTransition] = useTransition();
 
   const sentinel = useRef<HTMLDivElement>(null);
   /*
@@ -254,18 +256,21 @@ export function MasonryFeed({
 
   /** `HOME-4` — the pre-filled draft, then the form. */
   const startEvent = useCallback(
-    (productId: string, type: 'meetup' | 'date'): void => {
+    (productId: string, type: 'meetup' | 'date', matchId?: string): void => {
       const form = new FormData();
       form.set(CSRF_FIELD, csrf);
       form.set('productId', productId);
       form.set('type', type);
+      if (matchId !== undefined) form.set('matchId', matchId);
 
       startTransition(async () => {
         const outcome = await createEventDraft(undefined, form);
         if (outcome.ok) {
+          setChoosing(null);
           router.push(`/events/new?draft=${outcome.data.id}`);
           return;
         }
+        setChoosing(null);
         setStatus({
           text: outcome.code === 'plan' ? t('upgradeToCreate') : outcome.message,
           tone: 'error',
@@ -273,6 +278,24 @@ export function MasonryFeed({
       });
     },
     [csrf, router, t],
+  );
+
+  /**
+   * PRD §12 q450 — a Date Event from a card asks who it is with, from the
+   * viewer's active matches; with none to offer it opens the draft as before.
+   */
+  const startDate = useCallback(
+    (productId: string, productName: string): void => {
+      startTransition(async () => {
+        const invitees = await dateInvitees();
+        if (invitees.length === 0) {
+          startEvent(productId, 'date');
+          return;
+        }
+        setChoosing({ productId, productName, invitees });
+      });
+    },
+    [startEvent],
   );
 
   const onAction = useCallback(
@@ -338,11 +361,11 @@ export function MasonryFeed({
           startEvent(card.productId, 'meetup');
           break;
         case 'create-date-event':
-          startEvent(card.productId, 'date');
+          startDate(card.productId, card.name);
           break;
       }
     },
-    [availability, items, record, router, startEvent, t, toggle],
+    [availability, items, record, router, startDate, startEvent, t, toggle],
   );
 
   /** `MasonryCard` → the presentational shape `packages/ui` renders. */
@@ -439,6 +462,17 @@ export function MasonryFeed({
           if (!open) setSharing(null);
         }}
       />
+
+      {signedIn ? (
+        <DateInviteeDialog
+          choice={choosing}
+          pending={drafting}
+          onChoose={(productId, matchId) => startEvent(productId, 'date', matchId)}
+          onOpenChange={(open) => {
+            if (!open) setChoosing(null);
+          }}
+        />
+      ) : null}
 
       {signedIn ? (
         <RateDialog

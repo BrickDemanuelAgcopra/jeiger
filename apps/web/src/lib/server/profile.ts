@@ -49,7 +49,11 @@ export async function myProfile(): Promise<ProfileView | null> {
   if (token === undefined) return null;
 
   try {
-    return await apiFetch<ProfileView>({ path: '/me/profile', accessToken: token });
+    return await apiFetch<ProfileView>({
+      forward: await forwardedFromHeaders(),
+      path: '/me/profile',
+      accessToken: token,
+    });
   } catch {
     return null;
   }
@@ -68,6 +72,7 @@ export async function profile(userId: string): Promise<ProfilePreview | null> {
 
   try {
     return await apiFetch<ProfilePreview>({
+      forward: await forwardedFromHeaders(),
       path: `/profiles/${encodeURIComponent(userId)}`,
       accessToken: token,
     });
@@ -83,7 +88,11 @@ export async function preview(): Promise<ProfilePreview | null> {
   if (token === undefined) return null;
 
   try {
-    return await apiFetch<ProfilePreview>({ path: '/me/profile/preview', accessToken: token });
+    return await apiFetch<ProfilePreview>({
+      forward: await forwardedFromHeaders(),
+      path: '/me/profile/preview',
+      accessToken: token,
+    });
   } catch {
     return null;
   }
@@ -102,6 +111,7 @@ export async function completion(): Promise<ProfileCompletion | null> {
 
   try {
     return await apiFetch<ProfileCompletion>({
+      forward: await forwardedFromHeaders(),
       path: '/me/profile/completion',
       accessToken: token,
     });
@@ -146,6 +156,7 @@ export async function profileFields(): Promise<readonly CatalogueField[]> {
 export async function catalogItems(catalog: string): Promise<readonly CatalogItem[]> {
   try {
     return await apiFetch<CatalogItem[]>({
+      forward: await forwardedFromHeaders(),
       path: `/taxonomy/catalogs/${encodeURIComponent(catalog)}`,
     });
   } catch {
@@ -187,6 +198,7 @@ export async function catalogsFor(
 export async function profileMedia(userId: string): Promise<readonly MediaView[]> {
   try {
     return await apiFetch<MediaView[]>({
+      forward: await forwardedFromHeaders(),
       path: `/galleries/profile/${encodeURIComponent(userId)}?order=position`,
       accessToken: await accessToken(),
     });
@@ -202,6 +214,7 @@ export async function spotifyStatus(): Promise<{ available: boolean; connectedAt
 
   try {
     return await apiFetch<{ available: boolean; connectedAt: string | null }>({
+      forward: await forwardedFromHeaders(),
       path: '/me/profile/spotify',
       accessToken: token,
     });

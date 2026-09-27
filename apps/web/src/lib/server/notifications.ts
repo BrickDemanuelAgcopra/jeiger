@@ -35,6 +35,7 @@ import {
   type NotificationPreference,
 } from '@jeiger/contracts';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
 
@@ -65,6 +66,7 @@ export async function inbox(
 
   try {
     return await apiFetch<InboxPage>({
+      forward: await forwardedFromHeaders(),
       path: `/me/notifications${params.size === 0 ? '' : `?${params.toString()}`}`,
       accessToken: token,
     });
@@ -86,6 +88,7 @@ export async function preferences(): Promise<readonly NotificationPreference[]> 
 
   try {
     const response = await apiFetch<{ preferences: NotificationPreference[] }>({
+      forward: await forwardedFromHeaders(),
       path: '/me/notification-preferences',
       accessToken: token,
     });

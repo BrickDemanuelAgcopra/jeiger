@@ -483,6 +483,15 @@
     "likeLimitReached": "Has alcanzado el límite de «me gusta» de hoy.",
     "upgradeToCreate": "Tu plan todavía no incluye esto.",
     "upgradeLabel": "Mejorar",
+    "dateInvitee": {
+      "title": "Una cita en torno a {name}",
+      "description": "¿Con quién es la cita? Tus coincidencias pueden ser invitadas de inmediato.",
+      "listLabel": "Tus coincidencias",
+      "withMatch": "Con {name}",
+      "withUnnamedMatch": "Con tu coincidencia",
+      "someoneElse": "Otra persona",
+      "someoneElseHint": "La añadirás por nombre, correo electrónico o teléfono."
+    },
     "rate": {
       "title": "Valorar {name}",
       "description": "De una a cinco estrellas. Puedes escribir una reseña en la página del negocio.",
@@ -2498,6 +2507,8 @@
   "dating": {
     "modeOff": "Activa el Modo Cita para ver personas y matches.",
     "modeOffLink": "Ir a ajustes",
+    "modeNeedsVerification": "Tu región pide una foto verificada antes de usar las citas aquí.",
+    "modeNeedsVerificationLink": "Verifica tu foto",
     "nav": {
       "label": "Citas",
       "people": "Personas",

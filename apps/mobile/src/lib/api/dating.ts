@@ -29,6 +29,7 @@
  */
 
 import {
+  dateModeRequirementOf,
   DatingAdvancedFiltersSchema,
   DatingBacktrackResultSchema,
   DatingBasicFiltersSchema,
@@ -118,6 +119,7 @@ async function read<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>> {
         status: caught.status,
         reason: caught.denyReason,
         message: caught.message,
+        requires: dateModeRequirementOf(caught.envelope.details),
       };
     }
     throw caught;

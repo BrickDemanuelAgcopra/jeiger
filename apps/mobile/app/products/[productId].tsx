@@ -104,6 +104,11 @@ export default function ProductScreen() {
   };
 
   const draft = async (type: 'meetup' | 'date'): Promise<void> => {
+    // PRD §12 q450: a Date Event asks who it is with before the draft exists.
+    if (type === 'date') {
+      router.push({ pathname: '/events/date-with', params: { productId: item.id } });
+      return;
+    }
     try {
       const created = await createEventDraft({ fromProductId: item.id, type });
       router.push({ pathname: '/events/new', params: { draftId: created.id } });

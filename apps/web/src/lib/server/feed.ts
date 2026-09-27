@@ -40,6 +40,7 @@ import {
 } from '@jeiger/contracts';
 import type { ProductCardAvailability } from '@jeiger/ui';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
 
@@ -66,6 +67,7 @@ export async function masonryPage(request: FeedRequest = {}): Promise<FeedResult
 
   try {
     const payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       path: `/feed/masonry${query}`,
       // Present for a signed-in visitor and absent for everybody else. The
       // route is `@Public()`, so both are valid — what changes is `actions`.

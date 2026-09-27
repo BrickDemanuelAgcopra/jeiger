@@ -93,6 +93,9 @@ export const REDACT_PATHS: readonly string[] = [
   'req.headers["x-jeiger-kiosk-token"]',
   // P91 · a public API key (`ApiKeyGuard`).
   'req.headers["x-jeiger-api-key"]',
+  // P58 · the game server's shared service secret (`ServiceTokenGuard`). Missing
+  // until P94j: every heartbeat logged it in clear, found reading a live log.
+  'req.headers["x-jeiger-service-token"]',
   'res.headers["set-cookie"]',
   ...CONTAINERS.flatMap((container) => SENSITIVE_KEYS.map((key) => `${container}.${key}`)),
 ];

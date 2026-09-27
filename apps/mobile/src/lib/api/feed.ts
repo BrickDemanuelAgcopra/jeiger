@@ -25,6 +25,7 @@ import {
   MasonryPageSchema,
   ProductActionSchema,
   ProductStatsSchema,
+  dateInviteeMatches,
   gateOutcome,
   type Decision,
   type EventDraft,
@@ -39,6 +40,8 @@ import {
 
 import { clientPlatform } from '../platform';
 import { ApiError, api, query } from './client';
+import { isRefused, matches } from './dating';
+import { publicProfile } from './profile';
 
 /** The feed is switched off for this caller. Not a failure — see the header. */
 export const FEED_DISABLED = 'disabled' as const;
@@ -181,3 +184,29 @@ export const SIGNED_OUT_AVAILABILITY: Partial<Record<ProductCardAction, GateOutc
   'create-meetup-event': 'hide',
   'create-date-event': 'hide',
 };
+
+/** One match a card's Date Event can name as the invitee (PRD §12 q450). */
+export interface DateInvitee {
+  readonly matchId: string;
+  /** `null` when the person has no display name. */
+  readonly name: string | null;
+}
+
+/**
+ * The viewer's active matches, named — the web's `dateInvitees` twin. A refused
+ * read (Date Mode off) or a missing one is an empty list, and the card then
+ * opens the draft as it always did. Only the first page: *Suggest a Date* on
+ * the match itself reaches every match.
+ */
+export async function dateInvitees(): Promise<readonly DateInvitee[]> {
+  const page = await matches();
+  if (page === null || isRefused(page)) return [];
+  const named = await Promise.all(
+    dateInviteeMatches(page.items).map(async (match): Promise<DateInvitee | null> => {
+      // A profile the viewer can no longer read (blocked, deleted) is left out.
+      const view = await publicProfile(match.otherUserId).catch(() => null);
+      return view === null ? null : { matchId: match.id, name: view.displayName ?? null };
+    }),
+  );
+  return named.filter((invitee): invitee is DateInvitee => invitee !== null);
+}

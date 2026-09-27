@@ -22,6 +22,7 @@ import 'server-only';
  */
 
 import {
+  dateModeRequirementOf,
   DatingCandidatePageSchema,
   DatingDiscoverPageSchema,
   DatingFiltersViewSchema,
@@ -39,6 +40,7 @@ import {
   WalletViewSchema,
   OrganizerVerificationListSchema,
   type CatalogItem,
+  type DateModeRequirement,
   type DatingCandidatePage,
   type DatingDiscoverPage,
   type DatingFiltersView,
@@ -71,6 +73,8 @@ export interface Refused {
   /** `can()`'s step (`mode`, `flag`, `plan`…) or the dating rule's own reason. */
   readonly reason: string | undefined;
   readonly message: string;
+  /** What a `mode` refusal needs besides the switch (PRD §12 q453). */
+  readonly requires?: DateModeRequirement | undefined;
 }
 
 export type Read<T> = T | Refused | null;
@@ -105,6 +109,7 @@ async function read<T>(route: string, path: string, schema: z.ZodType<T>): Promi
         status: error.status,
         reason: error.denyReason,
         message: error.envelope.message,
+        requires: dateModeRequirementOf(error.envelope.details),
       };
     }
     throw error;

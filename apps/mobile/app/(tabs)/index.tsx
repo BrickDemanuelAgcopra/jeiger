@@ -208,12 +208,13 @@ export default function HomeScreen() {
           await WebBrowser.openBrowserAsync(giftCheckoutUrl(product.id));
           return;
 
-        case 'create-meetup-event':
-        case 'create-date-event': {
-          const draft = await createEventDraft({
-            fromProductId: product.id,
-            type: action === 'create-date-event' ? 'date' : 'meetup',
-          });
+        case 'create-date-event':
+          // PRD §12 q450: who the date is with is asked before the draft exists.
+          router.push({ pathname: '/events/date-with', params: { productId: product.id } });
+          return;
+
+        case 'create-meetup-event': {
+          const draft = await createEventDraft({ fromProductId: product.id, type: 'meetup' });
           router.push({ pathname: '/events/new', params: { draftId: draft.id } });
           return;
         }

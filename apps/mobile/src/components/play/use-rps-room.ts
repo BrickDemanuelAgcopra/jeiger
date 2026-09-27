@@ -26,6 +26,18 @@
  * client did not consent to asks the screen for a fresh token and joins again,
  * backing off. Joining again is safe: the room is rebuilt from the API.
  *
+ * ## A cold start (PRD §12 q458)
+ *
+ * The SDK keeps its reconnection token in memory, so a phone the OS killed
+ * mid-match came back as a *new* session — and the room holds a dropped seat
+ * for its window and refuses a new session for it, by design, so two tabs
+ * cannot both play one seat. The phone therefore mirrors the token to the
+ * keychain (`secure-store.ts`, keyed by game) whenever it changes, tries
+ * `client.reconnect` with it first on the next open, and falls back to an
+ * ordinary join when the room says no. The entry is removed when the room is
+ * left or closes. The server's rule is unchanged: whoever holds the token is
+ * the dropped session.
+ *
  * `?game=<gameId>` is on every request (`RPS_ROOM_ROUTING_PARAM`), which is
  * what the ingress hashes on so both players reach one pod.
  *
@@ -42,6 +54,7 @@
 import '@/lib/game/hermes-polyfills';
 import { Client } from '@colyseus/sdk';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { forgetRoomSeat, loadRoomSeat, saveRoomSeat } from '@/lib/session/secure-store';
 import {
   RPS_ROOM_NAME,
   RPS_ROOM_ROUTING_PARAM,
@@ -67,7 +80,21 @@ export interface RoomLike {
 export interface RoomClientLike {
   readonly http: { authToken?: string };
   joinOrCreate(roomName: string, options: Record<string, unknown>): Promise<RoomLike>;
+  reconnect(reconnectionToken: string): Promise<RoomLike>;
 }
+
+/** Where the seat's reconnection token outlives the process — the keychain, or a fake in tests. */
+export interface SeatStore {
+  load(gameId: string): Promise<string | null>;
+  save(gameId: string, token: string): Promise<void>;
+  forget(gameId: string): Promise<void>;
+}
+
+const KEYCHAIN_SEATS: SeatStore = {
+  load: loadRoomSeat,
+  save: saveRoomSeat,
+  forget: forgetRoomSeat,
+};
 
 export type RoomStatus = 'connecting' | 'connected' | 'reconnecting' | 'unavailable';
 
@@ -84,6 +111,8 @@ export interface UseRpsRoomOptions {
   readonly createClient?: (url: string, gameId: string) => Promise<RoomClientLike>;
   /** Injected in tests to make the backoff instant. */
   readonly retryDelaysMs?: readonly number[];
+  /** Injected in tests; defaults to the keychain. */
+  readonly seats?: SeatStore;
 }
 
 export interface RpsRoomHandle {
@@ -117,6 +146,7 @@ export function useRpsRoom(options: UseRpsRoomOptions): RpsRoomHandle {
     onMessage,
     createClient = realClient,
     retryDelaysMs = DEFAULT_RETRY_MS,
+    seats = KEYCHAIN_SEATS,
   } = options;
 
   const [snapshot, setSnapshot] = useState<RpsRoomStateSnapshot | null>(null);
@@ -126,9 +156,16 @@ export function useRpsRoom(options: UseRpsRoomOptions): RpsRoomHandle {
   // The callbacks are read through refs so that a caller passing a new
   // function on every render does not tear the socket down and join again:
   // the socket follows the game and the endpoint, nothing else.
-  const latest = useRef({ onMessage, refreshToken, createClient, retryDelaysMs, initialToken });
+  const latest = useRef({
+    onMessage,
+    refreshToken,
+    createClient,
+    retryDelaysMs,
+    initialToken,
+    seats,
+  });
   useEffect(() => {
-    latest.current = { onMessage, refreshToken, createClient, retryDelaysMs, initialToken };
+    latest.current = { onMessage, refreshToken, createClient, retryDelaysMs, initialToken, seats };
   });
 
   useEffect(() => {
@@ -136,10 +173,22 @@ export function useRpsRoom(options: UseRpsRoomOptions): RpsRoomHandle {
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let firstToken: string | null = latest.current.initialToken;
+    let heldChecked = false;
+
+    // The token changes on every (re)join; the SDK assigns it just after it
+    // announces one, so read it a microtask later.
+    const remember = (joined: RoomLike): void => {
+      queueMicrotask(() => {
+        if (!disposed && room.current === joined && joined.reconnectionToken.length > 0) {
+          void latest.current.seats.save(gameId, joined.reconnectionToken);
+        }
+      });
+    };
 
     const wire = (joined: RoomLike): void => {
       room.current = joined;
       joined.reconnection.enabled = true;
+      remember(joined);
       joined.onStateChange((state) => {
         const parsed = RpsRoomStateSnapshotSchema.safeParse(JSON.parse(JSON.stringify(state)));
         if (parsed.success) setSnapshot(parsed.data);
@@ -152,10 +201,13 @@ export function useRpsRoom(options: UseRpsRoomOptions): RpsRoomHandle {
         if (!disposed) setStatus('reconnecting');
       });
       joined.onReconnect(() => {
-        if (!disposed) setStatus('connected');
+        if (disposed) return;
+        setStatus('connected');
+        remember(joined);
       });
       joined.onLeave((code) => {
         room.current = null;
+        void latest.current.seats.forget(gameId);
         if (disposed || code === CONSENTED) return;
         setStatus('unavailable');
         firstToken = null;
@@ -168,6 +220,32 @@ export function useRpsRoom(options: UseRpsRoomOptions): RpsRoomHandle {
     const join = async (): Promise<void> => {
       if (disposed) return;
       setStatus((current) => (current === 'connected' ? current : 'connecting'));
+      // A cold start inside the reconnection window: reclaim the held seat.
+      if (!heldChecked) {
+        heldChecked = true;
+        let held: string | null = null;
+        try {
+          held = await latest.current.seats.load(gameId);
+        } catch {
+          // A keychain that cannot be read is a cold start without a seat.
+        }
+        if (held !== null && !disposed) {
+          try {
+            const client = await latest.current.createClient(url, gameId);
+            const resumed = await client.reconnect(held);
+            if (disposed) {
+              void resumed.leave(true);
+              return;
+            }
+            wire(resumed);
+            return;
+          } catch {
+            // Expired, disposed or never ours: forget it and join as usual.
+            await latest.current.seats.forget(gameId);
+          }
+        }
+        if (disposed) return;
+      }
       try {
         const token = firstToken ?? (await latest.current.refreshToken());
         firstToken = null;
@@ -201,7 +279,10 @@ export function useRpsRoom(options: UseRpsRoomOptions): RpsRoomHandle {
       if (timer !== undefined) clearTimeout(timer);
       const current = room.current;
       room.current = null;
-      if (current !== null) void current.leave(true);
+      if (current !== null) {
+        void current.leave(true);
+        void latest.current.seats.forget(gameId);
+      }
     };
   }, [gameId, url]);
 

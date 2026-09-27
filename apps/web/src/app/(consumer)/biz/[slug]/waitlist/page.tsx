@@ -48,7 +48,7 @@ export default async function JoinWaitlistPage({
   if (summary === null || isRefused(summary)) {
     return (
       <section className="space-y-3">
-        <h1 className="type-h2">{t('waitlist.title')}</h1>
+        <h2 className="type-h2">{t('waitlist.title')}</h2>
         <p className="text-sm" data-testid="waitlist-unavailable">
           {isRefused(summary) ? summary.message : t('waitlist.notOffered')}
         </p>
@@ -58,7 +58,7 @@ export default async function JoinWaitlistPage({
 
   const header = (
     <header className="space-y-1">
-      <h1 className="type-h2">{t('waitlist.heading', { name: summary.businessName })}</h1>
+      <h2 className="type-h2">{t('waitlist.heading', { name: summary.businessName })}</h2>
       <p className="text-sm text-foreground-muted" data-testid="waitlist-summary">
         {summary.open
           ? t('waitlist.waitingNow', {

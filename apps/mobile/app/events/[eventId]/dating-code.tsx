@@ -36,11 +36,11 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { EventDatingCode } from '@jeiger/contracts';
+import type { DateModeRequirement, EventDatingCode } from '@jeiger/contracts';
 import { Button, qrCode, useTheme } from '@jeiger/ui-native';
 
 import { CodeQr } from '@/components/CodeQr';
-import { Notice } from '@/components/dating/parts';
+import { ModeOffNotice, Notice } from '@/components/dating/parts';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { mintDatingCode } from '@/lib/api/instant-match';
 import { refusalOf } from '@/lib/api/refusal';
@@ -61,7 +61,11 @@ export default function DatingCodeScreen() {
 
   const [code, setCode] = useState<EventDatingCode | null>(null);
   const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<{ code: string; message: string } | null>(null);
+  const [refusal, setRefusal] = useState<{
+    code: string;
+    message: string;
+    requires?: DateModeRequirement | undefined;
+  } | null>(null);
   const caption = { ...theme.type.caption, color: theme.colors.foregroundMuted };
 
   const show = useCallback(async (): Promise<void> => {
@@ -72,7 +76,7 @@ export default function DatingCodeScreen() {
     } catch (caught) {
       const refused = refusalOf(caught, 'Your code could not be made.');
       setCode(null);
-      setRefusal({ code: refused.code, message: refused.message });
+      setRefusal({ code: refused.code, message: refused.message, requires: refused.requires });
     } finally {
       setBusy(false);
     }
@@ -135,17 +139,9 @@ export default function DatingCodeScreen() {
         )}
 
         {refusal === null ? null : refusal.code === 'mode' ? (
-          <Notice
-            tone="uv"
-            testID="dating-code-mode-off"
-            action={
-              <Button size="sm" variant="uv" onPress={() => router.push('/settings')}>
-                Go to settings
-              </Button>
-            }
-          >
+          <ModeOffNotice requires={refusal.requires} testID="dating-code-mode-off">
             Turn on Date Mode to use Instant Match here.
-          </Notice>
+          </ModeOffNotice>
         ) : (
           <Notice testID="dating-code-refused">{refusal.message}</Notice>
         )}

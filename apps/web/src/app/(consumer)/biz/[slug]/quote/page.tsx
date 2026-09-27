@@ -50,7 +50,7 @@ export default async function BusinessQuotePage({
 
   const header = (
     <header className="space-y-1">
-      <h1 className="type-h2">{t('heading', { name: target.name })}</h1>
+      <h2 className="type-h2">{t('heading', { name: target.name })}</h2>
       <p className="text-sm text-foreground-muted">{t('subtitle')}</p>
     </header>
   );

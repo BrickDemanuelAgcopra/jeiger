@@ -100,3 +100,43 @@ const PIPELINE_STEPS: ReadonlySet<string> = new Set(DENY_REASONS);
 export function isPipelineStep(reason: string | undefined): boolean {
   return reason !== undefined && PIPELINE_STEPS.has(reason);
 }
+
+/**
+ * What a `mode` refusal requires besides the switch (PRD §12 q453, TASK-094j).
+ *
+ * `DENY_REASONS` is closed by PDD §6, so a dater whose region makes a photo
+ * verification mandatory is refused at the pipeline's `mode` step — Date Mode
+ * is off *here* — and until P94j both clients said "turn Date Mode on" to
+ * somebody whose switch was already on. The refusal now carries
+ * `details.requires` naming what is missing, and a client links to
+ * `VERIFICATION_DEEP_LINK` instead of settings. Absent means the switch itself.
+ */
+export const DATE_MODE_REQUIREMENTS = ['photo_verification'] as const;
+export type DateModeRequirement = (typeof DATE_MODE_REQUIREMENTS)[number];
+
+/** `details.requires` of a refusal envelope, when it is one this catalogue names. */
+export function dateModeRequirementOf(details: unknown): DateModeRequirement | undefined {
+  if (details === null || typeof details !== 'object') return undefined;
+  const requires = (details as { requires?: unknown }).requires;
+  return (DATE_MODE_REQUIREMENTS as readonly unknown[]).includes(requires)
+    ? (requires as DateModeRequirement)
+    : undefined;
+}
+
+/**
+ * The matches a product card's *Create Event ▸ Date Event* offers as the
+ * invitee (PRD §12 q450, TASK-094j): the **active** ones, in the order the API
+ * listed them.
+ *
+ * With `date_event.require_match` on (the default), an invitee added by
+ * address is refused, so a card's Date Event could not reach an invitee at all
+ * until the card sent `{ fromProductId, matchId }` together — the pairing P69's
+ * draft route already accepted and no screen sent. Whether this particular
+ * match may be dated is still the API's (`DateEventMatchRegistry`), asked at the
+ * draft and again at the send; this only decides what to offer.
+ */
+export function dateInviteeMatches<M extends Pick<DatingMatch, 'status'>>(
+  matches: readonly M[],
+): M[] {
+  return matches.filter((match) => match.status === 'active');
+}

@@ -483,6 +483,15 @@
     "likeLimitReached": "You've reached today's like limit.",
     "upgradeToCreate": "Your plan doesn't include this yet.",
     "upgradeLabel": "Upgrade",
+    "dateInvitee": {
+      "title": "A date around {name}",
+      "description": "Who is the date with? Your matches can be invited straight away.",
+      "listLabel": "Your matches",
+      "withMatch": "With {name}",
+      "withUnnamedMatch": "With your match",
+      "someoneElse": "Someone else",
+      "someoneElseHint": "You will add them by name, email or phone."
+    },
     "rate": {
       "title": "Rate {name}",
       "description": "One to five stars. You can add a written review on the business page.",
@@ -2498,6 +2507,8 @@
   "dating": {
     "modeOff": "Turn on Date Mode to see people and matches.",
     "modeOffLink": "Go to settings",
+    "modeNeedsVerification": "Your region asks for a verified photo before you can use dating here.",
+    "modeNeedsVerificationLink": "Verify your photo",
     "nav": {
       "label": "Dating",
       "people": "People",

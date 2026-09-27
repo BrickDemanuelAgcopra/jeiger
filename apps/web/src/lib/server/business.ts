@@ -70,6 +70,7 @@ import {
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 
 /* --------------------------------------------------------------- the shapes */
@@ -235,7 +236,10 @@ export const ATTRIBUTE_CACHE_TAG = 'taxonomy-attributes';
 export async function business(idOrSlug: string): Promise<ApiBusiness | null> {
   let payload: unknown;
   try {
-    payload = await apiFetch<unknown>({ path: `/businesses/${encodeURIComponent(idOrSlug)}` });
+    payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: `/businesses/${encodeURIComponent(idOrSlug)}`,
+    });
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
@@ -255,6 +259,7 @@ export async function business(idOrSlug: string): Promise<ApiBusiness | null> {
 export async function schedule(idOrSlug: string): Promise<ApiSchedule | null> {
   try {
     return await apiFetch<ApiSchedule>({
+      forward: await forwardedFromHeaders(),
       path: `/businesses/${encodeURIComponent(idOrSlug)}/hours`,
     });
   } catch {
@@ -278,6 +283,7 @@ export async function products(
 
   try {
     return await apiFetch<{ items: ApiProductSummary[]; hasMore: boolean }>({
+      forward: await forwardedFromHeaders(),
       path: `/products/search?${params.toString()}`,
     });
   } catch {
@@ -297,6 +303,7 @@ export async function gallery(
 
   try {
     return await apiFetch<ApiMedia[]>({
+      forward: await forwardedFromHeaders(),
       path: `/galleries/${ownerType}/${ownerId}?${params.toString()}`,
     });
   } catch {

@@ -13,6 +13,7 @@
 import { useCallback } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Link, useLocalSearchParams } from 'expo-router';
+import { TICKET_ORDER_STATUS_LABELS } from '@jeiger/contracts';
 import { Badge, Button, formatMoney, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -60,7 +61,7 @@ export default function TicketOrderScreen() {
       <ScreenHeader title="Your order" />
       <ScrollView contentContainerStyle={{ padding: theme.space[4], gap: theme.space[3] }}>
         <View style={{ flexDirection: 'row' }}>
-          <Badge testID="order-status">{order.status}</Badge>
+          <Badge testID="order-status">{TICKET_ORDER_STATUS_LABELS[order.status]}</Badge>
         </View>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
           {order.eventTitle ?? 'Untitled event'}

@@ -37,6 +37,7 @@ import type {
   ReviewStatus,
 } from '@jeiger/contracts';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
 
@@ -93,6 +94,7 @@ export async function myCollections(): Promise<readonly ApiCollection[]> {
 
   try {
     const response = await apiFetch<{ items: ApiCollection[] }>({
+      forward: await forwardedFromHeaders(),
       path: '/collections',
       accessToken: token,
     });
@@ -106,6 +108,7 @@ export async function myCollections(): Promise<readonly ApiCollection[]> {
 export async function collection(collectionId: string): Promise<ApiCollection | null> {
   try {
     return await apiFetch<ApiCollection>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/${collectionId}`,
       accessToken: await accessToken(),
     });
@@ -121,6 +124,7 @@ export async function collection(collectionId: string): Promise<ApiCollection | 
 export async function sharedCollection(shareSlug: string): Promise<ApiCollection | null> {
   try {
     return await apiFetch<ApiCollection>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/shared/${encodeURIComponent(shareSlug)}`,
       accessToken: await accessToken(),
     });
@@ -141,6 +145,7 @@ export async function sharedCollectionItems(
 ): Promise<readonly ApiCollectionItem[]> {
   try {
     const response = await apiFetch<{ items: ApiCollectionItem[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/shared/${encodeURIComponent(shareSlug)}/items`,
       accessToken: await accessToken(),
     });
@@ -153,6 +158,7 @@ export async function sharedCollectionItems(
 export async function collectionItems(collectionId: string): Promise<readonly ApiCollectionItem[]> {
   try {
     const response = await apiFetch<{ items: ApiCollectionItem[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/${collectionId}/items`,
       accessToken: await accessToken(),
     });
@@ -165,6 +171,7 @@ export async function collectionItems(collectionId: string): Promise<readonly Ap
 export async function collaborators(collectionId: string): Promise<readonly ApiCollaborator[]> {
   try {
     const response = await apiFetch<{ items: ApiCollaborator[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/${collectionId}/collaborators`,
       accessToken: await accessToken(),
     });
@@ -189,6 +196,7 @@ export async function collectionsHolding(
 
   try {
     const response = await apiFetch<{ items: { collectionId: string; kind: CollectionKind }[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/saved?entityType=${entityType}&entityId=${entityId}`,
       accessToken: token,
     });
@@ -208,6 +216,7 @@ export async function editorialCollections(
 
   try {
     const response = await apiFetch<{ items: ApiCollection[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/collections/editorial${params.size === 0 ? '' : `?${params.toString()}`}`,
     });
     return response.items;
@@ -290,6 +299,7 @@ export async function reviews(
 
   try {
     return await apiFetch<{ items: ApiReview[]; total: number }>({
+      forward: await forwardedFromHeaders(),
       path: `/reviews/${request.entityType}/${request.entityId}?${params.toString()}`,
       // Sent when present: it decides `votedHelpful` and whether a private
       // reply addressed to this reader is included.
@@ -306,6 +316,7 @@ export async function reviewSummary(
 ): Promise<ApiReviewSummary> {
   try {
     return await apiFetch<ApiReviewSummary>({
+      forward: await forwardedFromHeaders(),
       path: `/reviews/${entityType}/${entityId}/summary`,
       accessToken: await accessToken(),
     });
@@ -329,6 +340,7 @@ export async function myReview(
 
   try {
     return await apiFetch<ApiReview | null>({
+      forward: await forwardedFromHeaders(),
       path: `/reviews/${entityType}/${entityId}/mine`,
       accessToken: token,
     });
@@ -357,6 +369,7 @@ export async function reportReasons(
 
   try {
     const response = await apiFetch<{ items: ApiReportReason[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/report-reasons?entityType=${encodeURIComponent(entityType)}`,
       accessToken: token,
     });
@@ -411,7 +424,10 @@ export interface ApiReportReason {
  */
 export async function reviewOfTheDay(): Promise<ReviewOfTheDay | null> {
   try {
-    const payload = await apiFetch<unknown>({ path: '/reviews/review-of-the-day' });
+    const payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: '/reviews/review-of-the-day',
+    });
     if (payload === null || payload === undefined) return null;
 
     const parsed = ReviewOfTheDaySchema.safeParse(payload);

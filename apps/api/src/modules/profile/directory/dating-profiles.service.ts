@@ -157,7 +157,7 @@ export class DatingProfilesService implements DatingProfiles {
         ...(place.city === undefined ? {} : { city: place.city }),
       }))
     ) {
-      return { ...facts, datingEnabled: false };
+      return { ...facts, datingEnabled: false, requires: 'photo_verification' };
     }
     return facts;
   }

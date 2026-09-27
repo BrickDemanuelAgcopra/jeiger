@@ -17,7 +17,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { Link } from 'expo-router';
 import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
 import { formatMoney } from '@jeiger/ui-native';
-import type { TicketOrder } from '@jeiger/contracts';
+import { TICKET_ORDER_STATUS_LABELS, type TicketOrder } from '@jeiger/contracts';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { isRefused, myTicketOrders } from '@/lib/api/attendance';
@@ -71,7 +71,7 @@ function OrderRow({ order }: { readonly order: TicketOrder }): React.JSX.Element
         </Text>
         <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'center' }}>
           <Badge size="sm" testID="order-status">
-            {order.status}
+            {TICKET_ORDER_STATUS_LABELS[order.status]}
           </Badge>
           <Text style={caption}>
             {`${order.quantity} · ${formatMoney(order.totalMinor, order.currency)}`}

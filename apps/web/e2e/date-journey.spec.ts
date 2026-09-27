@@ -262,9 +262,16 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
 
       /* --- VER-1: unverified, the pilot refuses the deck --------------------- */
       // Date Mode is on, but the region requires a photo verification: the deck
-      // is refused at the mode step (P75's fix — it used to show the cards).
+      // is refused at the mode step (P75's fix — it used to show the cards),
+      // and since P94j (q453) the refusal says so and links verification
+      // rather than telling somebody whose switch is on to turn it on.
       await alice.page.goto('/dating');
-      await expect(shown(alice.page, 'mode-off')).toBeVisible();
+      const needsVerification = shown(alice.page, 'mode-needs-verification');
+      await expect(needsVerification).toBeVisible();
+      await expect(
+        needsVerification.getByRole('link', { name: 'Verify your photo' }),
+      ).toHaveAttribute('href', '/settings/verification');
+      await expect(shown(alice.page, 'mode-off')).toHaveCount(0);
       await expect(shown(alice.page, 'person-card')).toHaveCount(0);
 
       await grantPhotoVerified([alice.userId, ben.userId]);

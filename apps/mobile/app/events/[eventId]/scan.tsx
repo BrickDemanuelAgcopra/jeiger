@@ -38,10 +38,14 @@ import { useCallback, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
-import { looksLikeDatingCode, type InstantMatchResult } from '@jeiger/contracts';
+import {
+  looksLikeDatingCode,
+  type DateModeRequirement,
+  type InstantMatchResult,
+} from '@jeiger/contracts';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
-import { Notice } from '@/components/dating/parts';
+import { ModeOffNotice, Notice } from '@/components/dating/parts';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { scanDatingCode } from '@/lib/api/instant-match';
 import { refusalOf } from '@/lib/api/refusal';
@@ -56,7 +60,11 @@ export default function InstantMatchScanScreen() {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<InstantMatchResult | null>(null);
-  const [refusal, setRefusal] = useState<{ code: string; message: string } | null>(null);
+  const [refusal, setRefusal] = useState<{
+    code: string;
+    message: string;
+    requires?: DateModeRequirement | undefined;
+  } | null>(null);
 
   /*
    * Ref rather than state: `onBarcodeScanned` fires from the native side many
@@ -76,7 +84,7 @@ export default function InstantMatchScanScreen() {
         setCamera(false);
       } catch (caught) {
         const refused = refusalOf(caught, 'That code could not be used.');
-        setRefusal({ code: refused.code, message: refused.message });
+        setRefusal({ code: refused.code, message: refused.message, requires: refused.requires });
       } finally {
         setBusy(false);
       }
@@ -196,17 +204,9 @@ export default function InstantMatchScanScreen() {
         )}
 
         {refusal === null ? null : refusal.code === 'mode' ? (
-          <Notice
-            tone="uv"
-            testID="instant-match-mode-off"
-            action={
-              <Button size="sm" variant="uv" onPress={() => router.push('/settings')}>
-                Go to settings
-              </Button>
-            }
-          >
+          <ModeOffNotice requires={refusal.requires} testID="instant-match-mode-off">
             Turn on Date Mode to use Instant Match here.
-          </Notice>
+          </ModeOffNotice>
         ) : (
           <Notice
             tone="warning"

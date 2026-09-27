@@ -12,6 +12,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
+  DateModeRequirement,
   DatingBacktrackRefusal,
   InstantMatchRefusal,
   MatchExtendRefusal,
@@ -50,8 +51,19 @@ export interface DatingFieldError {
 export const invalidFilters = (fieldErrors: readonly DatingFieldError[]): DatingRejectedError =>
   new DatingRejectedError('invalid', 'Those filters are not well formed.', { fieldErrors });
 
-export const modeOff = (): DatingRejectedError =>
-  new DatingRejectedError('mode', 'Turn Date Mode on to see people.', { reason: 'mode' });
+/**
+ * Date Mode is off for this request. `requires` (PRD §12 q453) says the switch
+ * is on but the region wants a photo verification first — still the pipeline's
+ * `mode` step, because `DENY_REASONS` is closed, with a detail a client reads
+ * through `dateModeRequirementOf` to link to verification.
+ */
+export const modeOff = (requires?: DateModeRequirement): DatingRejectedError =>
+  requires === undefined
+    ? new DatingRejectedError('mode', 'Turn Date Mode on to see people.', { reason: 'mode' })
+    : new DatingRejectedError('mode', 'Verify your photo to use dating here.', {
+        reason: 'mode',
+        requires,
+      });
 
 /* --------------------------------------------------------- swipes (P66) */
 

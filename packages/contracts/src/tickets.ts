@@ -488,6 +488,16 @@ export const TICKET_ORDER_STATUSES = [
 export const TicketOrderStatusSchema = z.enum(TICKET_ORDER_STATUSES);
 export type TicketOrderStatus = z.infer<typeof TicketOrderStatusSchema>;
 
+/** A ticket order's status in words (PRD §12 q459's sibling; the web's English). */
+export const TICKET_ORDER_STATUS_LABELS: Readonly<Record<TicketOrderStatus, string>> = {
+  pending: 'awaiting payment',
+  paid: 'paid',
+  cancelled: 'cancelled',
+  refunded: 'refunded',
+  disputed: 'disputed',
+  charged_back: 'charged back',
+};
+
 /**
  * Every allowed transition, in full.
  *

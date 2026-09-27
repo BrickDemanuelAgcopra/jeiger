@@ -96,7 +96,7 @@ export class LikedYouService {
   ): Promise<DatingLikedYouPage> {
     if (!(await this.flagOn(actor))) throw surfaceOff();
     const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
-    if (viewer === null || !viewer.datingEnabled) throw modeOff();
+    if (viewer === null || !viewer.datingEnabled) throw modeOff(viewer?.requires);
 
     const [full, candidates] = await Promise.all([
       this.resolver.can(actor.entitlement, 'dating.liked_you.full', { consume: false }),

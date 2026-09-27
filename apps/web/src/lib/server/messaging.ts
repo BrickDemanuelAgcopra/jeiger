@@ -25,6 +25,7 @@ import 'server-only';
 
 import type { Conversation, Message, ProfilePreview } from '@jeiger/contracts';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
 
@@ -46,6 +47,7 @@ export async function conversations(
 
   try {
     const response = await apiFetch<{ items: Conversation[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/conversations${params.size === 0 ? '' : `?${params.toString()}`}`,
       accessToken: token,
     });
@@ -68,6 +70,7 @@ export async function conversation(conversationId: string): Promise<Conversation
 
   try {
     return await apiFetch<Conversation>({
+      forward: await forwardedFromHeaders(),
       path: `/conversations/${encodeURIComponent(conversationId)}`,
       accessToken: token,
     });
@@ -98,6 +101,7 @@ export async function messages(
 
   try {
     const response = await apiFetch<{ items: Message[] }>({
+      forward: await forwardedFromHeaders(),
       path: `/conversations/${encodeURIComponent(conversationId)}/messages${
         params.size === 0 ? '' : `?${params.toString()}`
       }`,
@@ -141,6 +145,7 @@ export async function profilesById(
     userIds.map(async (userId) => {
       try {
         return await apiFetch<ProfilePreview>({
+          forward: await forwardedFromHeaders(),
           path: `/profiles/${encodeURIComponent(userId)}`,
           accessToken: token,
         });

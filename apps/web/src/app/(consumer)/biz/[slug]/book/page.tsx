@@ -61,7 +61,7 @@ export default async function BookAppointmentPage({
 
   const header = (
     <header className="space-y-1">
-      <h1 className="type-h2">{t('heading', { name: target.name })}</h1>
+      <h2 className="type-h2">{t('heading', { name: target.name })}</h2>
       {leadId === undefined ? null : (
         <p className="text-sm text-foreground-muted" data-testid="book-about-quote">
           {t('aboutQuote')}
