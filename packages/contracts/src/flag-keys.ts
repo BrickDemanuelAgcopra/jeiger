@@ -503,7 +503,7 @@ const sectionGatedKeys = [
     // The guest's side asks the flag directly (a guest does not *hold*
     // reservations — every account may book); the business's side is
     // `reservations` and `kiosk`, which this flag gates at `can()` step 1.
-    gates: ['reservations', 'kiosk'],
+    gates: ['reservations', 'kiosk', 'guest_manager'],
   }),
   define({
     key: 'guest_survey',

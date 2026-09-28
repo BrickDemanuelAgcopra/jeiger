@@ -3901,6 +3901,20 @@ const restaurantKeys = [
       'How long after the start a booking may be marked a no-show. Nothing marks one automatically.',
   }),
   define({
+    key: 'guest_manager.course_statuses',
+    schema: z
+      .array(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/u))
+      .max(12)
+      .refine((keys) => new Set(keys).size === keys.length, {
+        message: 'A course is listed twice.',
+      }),
+    default: ['ordered', 'starters', 'mains', 'dessert', 'check', 'paid'],
+    scope: 'global',
+    source: 'Feature map §22 ("course status"); PRD RST-2 — ADR-130 working default (PRD §12 q866)',
+    description:
+      'The courses a seated table moves through, in order. Empty: the floor tracks no course.',
+  }),
+  define({
     key: 'reservation.partner_providers',
     schema: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/u)).max(10),
     default: [],

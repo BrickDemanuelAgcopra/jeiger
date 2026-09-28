@@ -418,6 +418,8 @@ describe('rbacAllows — PDD §6 step 5', () => {
     expect(rbacAllows(['business.marketing'], 'ads.campaigns')).toBe(true);
     expect(rbacAllows(['business.marketing'], 'masonry.featured.buy')).toBe(true);
     expect(rbacAllows(['business.restaurant_host'], 'reservations')).toBe(true);
+    // P97a · `RST-2`: the floor is front of house, worked by the same host role.
+    expect(rbacAllows(['business.restaurant_host'], 'guest_manager')).toBe(true);
     expect(rbacAllows(['business.restaurant_host'], 'menu_vision')).toBe(true);
   });
 

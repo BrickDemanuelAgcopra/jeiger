@@ -18,13 +18,16 @@ describe('FEATURE_KEYS', () => {
     expect(new Set(FEATURE_KEYS).size).toBe(FEATURE_KEYS.length);
   });
 
-  it('covers the 53 capabilities named in PDD §6 and feature map §29, plus P43’s six event kinds, P65’s ethnicity filter and TASK-092g’s early access', () => {
+  it('covers the 53 capabilities named in PDD §6 and feature map §29, plus P43’s six event kinds, P65’s ethnicity filter, TASK-092g’s early access and P97a’s Guest Manager', () => {
     // P43 · `EVT-1` added `event.create.{standard,network,fundraising,template,
     // community,elite_only}`; see `EVENT_TYPE_RULES` and ADR-051. P65 ·
     // `DATE-2` added `filters.ethnicity` (feature map §15 "ethnicity (US/CA)").
     // TASK-092g · `PLAN-2` added `early_access` (feature map §39 "Premium value
     // drivers … early access", the entitlement half of its early-access flags).
-    expect(FEATURE_KEYS).toHaveLength(61);
+    // P97a · `RST-2` added `guest_manager` (PRD PLAN-1's "Guest Manager" plan;
+    // feature map §22 "Entitlement (Guest Manager plan)"; PRD §12 q867).
+    expect(FEATURE_KEYS).toHaveLength(62);
+    expect(FEATURE_KEY_META.guest_manager).toEqual({ kind: 'boolean', audience: ['business'] });
     expect(FEATURE_KEY_META.early_access).toEqual({
       kind: 'boolean',
       audience: ['consumer', 'business', 'organizer'],

@@ -395,7 +395,9 @@ export interface RestaurantRulesView {
   };
   /** P85d · `REV-3`: the survey's own rules, behind its own flag. */
   readonly survey: SurveyRulesView;
+  /** P97a · `RST-2`: the courses a seated table moves through (`guest_manager.course_statuses`). */
+  readonly guestManager: { readonly courseStatuses: readonly string[] };
   readonly flagKey: 'restaurant';
-  readonly featureKeys: readonly ['reservations', 'kiosk'];
+  readonly featureKeys: readonly ['reservations', 'kiosk', 'guest_manager'];
   readonly permission: 'permission.reservation.manage';
 }

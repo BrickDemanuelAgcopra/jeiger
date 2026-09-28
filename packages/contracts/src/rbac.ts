@@ -1264,7 +1264,7 @@ const businessPermissions = [
     description: 'Reservations, waitlist, guest manager, kiosk and the AI host.',
     mutating: true,
     scopes: BUSINESS,
-    gates: ['reservations', 'kiosk', 'receptionist'],
+    gates: ['reservations', 'kiosk', 'guest_manager', 'receptionist'],
     module: 'reservations',
     source:
       'Feature map §22 (restaurant suite), §23 (AI phone systems); §38 role "Restaurant Host"',
