@@ -1,0 +1,144 @@
+---
+paths:
+  - 'apps/api/src/modules/commerce/**'
+  - 'apps/api/src/modules/ads/**'
+  - 'apps/api/src/modules/services/**'
+  - 'apps/api/src/modules/monetization/**'
+  - 'apps/api/src/modules/entitlement/**'
+---
+
+# Money: wallet, gifts, settlements, store billing, ads, services leads
+
+Patterns learned while building these areas, moved verbatim from the root CLAUDE.md.
+Loaded only when Claude works with files matching the paths above.
+
+- **A credit two sources grant, one counter, and a gate a pack must pass (`modules/commerce/wallet`,
+  `modules/dating/consumables`, TASK-068).** When a plan **grants an allowance of something a person can also
+  buy**, both land in **one counter** — the wallet: the `quota` cell's weekly answer becomes an **expiring grant
+  lot** at the first touch of the period (`walletGrantKey` unique), spent before a pack, and `QuotaService`
+  never counts the key (a second counter is a second reset semantics). A route spending such a credit carries
+  **no `@Requires()`** (which would refuse a Free buyer at `plan`) and is waived **`wallet`**: `WALLET.spend`
+  asks `can()` itself, refusing at flag/geo/mode/role and treating plan/quota as "no grant". Keep **lots, a
+  snapshot and an append-only ledger** under one per-account advisory lock and state the invariant as a pure
+  function (`walletViolations`) run over the real rows; **settle expiry lazily on every touch** so the sweep is
+  bookkeeping. Two PostgreSQL facts bit: `INSERT … ON CONFLICT DO UPDATE` **checks the CHECKs on the row it
+  proposes**, so a debit upsert on `balance >= 0` always fails — update then insert under the lock; and a
+  refusal after a settlement is raised outside the transaction (P58). A purchase is **recorded pending before
+  the provider**, credited on the webhook **once** (unique on the transaction), and a webhook that beats the
+  checkout claims the row by metadata the server set. A premium **view** of people is **a different response
+  shape, not a blur** — the blurred shape carries no identifying fact and `.strict()` refuses one. A **boost
+  multiplies `(1 + score)`** so it lifts a pool that scores zero. A **daily set** is stored per day keyed by a
+  pure `dayOf(local, refreshTime)`, drawn by the first read; the job only warms it.
+- **Money held for somebody else, and a bearer code that is redeemed for it (`modules/commerce/gifts`,
+  TASK-076a).** When the platform takes money now and pays a third party later, **refuse the sale unless the
+  payee can be paid** (a payouts-enabled Connect account) — money held for a payee that may never exist is a
+  liability with no owner. **Fix the terms on the row at sale** (price, fee, commission and the fee row cited),
+  so a later `fee_schedule` edit cannot move a bargain already struck; resolve regional fees for the payer's
+  request country. A **decision commits before money moves**: lock → re-read → transition table → write +
+  append-only transition row → commit → transfer/refund/announce, each money call keyed by what it pays for
+  (`gift-payout:<id>`, `gift-refund:<id>`) so a console retry reuses the recorded row. Two machines when two
+  things can fail separately (`status` vs `payout_status`: the person has their product even if the transfer
+  failed). A **redeemable code** is a CSPRNG value, stored only as SHA-256 (unique), sent where only its owner
+  reads it (email/SMS, never push or inbox) and **rotated to reveal** in the app; redemption is scoped to the
+  redeemer (a code for another business is the same 404 as none) and throttled in the token-guessing bucket.
+  A deadline with a money outcome (breakage) is **settled on every touch** under the row lock, the sweep is
+  bookkeeping, and the policy ships as the reversible, consumer-protective choice (refund) until someone
+  decides otherwise. A new PII column sealed through `CONTACT_VAULT` needs the field on **both**
+  `ContactField` and `PiiField` (and the vault picks email vs phone by the field's suffix). A new BullMQ
+  queue is a `QUEUE_NAMES` entry **and** an `api-worker` `queues` claim in `values.yaml` (`verify.sh
+--update`). On Windows, a Python patch must open files with `newline=''` or it rewrites them CRLF.
+- **Money owed for another module's decision, collected over days (`modules/commerce/settlements`, TASK-077a).**
+  A flow that charges people for what another module decided **reads the decision through a read port the owner
+  defines** (`COST_SHARE_SETTLEMENT`, `VENUE_BOOKING_FACTS`) and **fixes the terms when it opens** — the total, the
+  parties, the deposit, the stream, the policy — so a later edit cannot move money already owed. Its deadlines are
+  **columns** (`charge_due_at`, `payout_due_at`, `pay_by`, `next_retry_at`, `next_reminder_at`); a delayed job mirrors
+  the two that need precision and carries the instant, and one sweep reads the rest, so no per-reminder job has to be
+  found and removed. **Every server-confirmed attempt is a new PaymentIntent and a new ledger row** (the failed one is
+  evidence); an intent the payer's browser confirms stays `pending` through a failed card, because Stripe lets them try
+  again on it — advancing it to `failed` would refuse the success that follows. A **bearer link that must be re-sent is
+  re-minted** (only the hash is stored, so the old link dies with each ask), and money that **arrives for something no
+  longer open is refunded**, keyed on the transaction, never kept. An **undecided reversal counts against its parent but
+  does not close it**: a chargeback marks the charge `disputed` and `LedgerService.closeDispute` recomputes it from what
+  is still live (q472) — a status the processor can still reverse must never be a terminal one.
+- **A purchase a third party already made, and its notifications (`modules/commerce/store`, TASK-078).** When a
+  store (App Store, Play) takes the money before JEIGER hears of it, **record what was sold, never refuse it**: map
+  the product through the catalogue whatever the plan's status (`planForStoreProduct`), and treat every door —
+  the phone's verify, a restore, each store's webhook — as **one decider applying state, not events**: re-derive
+  the subscription from what the store says now, key it on the store's own id (`(store, store_original_id)`),
+  and refuse only a snapshot older than the stored `store_state_at`, so order and replays stop mattering. A
+  signed receipt is a **bearer credential until bound**: hand the store an opaque per-account token
+  (`store_accounts.app_account_token`) that it signs back, and let `ownerOf` answer for all four doors (first
+  presenter owns a tokenless one, q491). **Verification stays outside the port and runs unmodified in tests**:
+  Apple's `SignedDataVerifier` against committed public roots, fed a chain the suite generates with Apple's
+  policy OIDs (`test/support/apple-signing.ts`); a Pub/Sub push's OIDC token through `OAuth2Client` with the
+  suite's own key — and check the token was minted **for the configured service account**, not just by Google.
+  A vendor library may refuse to build what the docs imply (no production verifier without the app id) — find
+  out from the library, not the docs. A catalogue that feeds a CHECK gained a value (`revoke`) → its own
+  migration file beside the table (`WalletRevokeReason`), so suites that only borrow the billing table need not
+  apply the wallet's. On the phone, a native store SDK is **imported inside a `try`** and **one session per
+  signed-in account** holds the account token and the only listener; the server records before
+  `finishTransaction`, and a pending purchase is never finished.
+- **One decision service behind every surface that sells a slot, and money in two funding shapes
+  (`modules/ads`, TASK-079).** When several pages must show something another module sells per viewer — a
+  sponsored unit — the seller exports **one `@Global()` port** (`SPONSORED_UNITS`) the page owners inject
+  **`@Optional()`** and only _label_ with (`sponsored: true` + a tracking id); they never rank, filter or price. A
+  registry in the page's module is the wrong shape when that module is neither global nor in every composition
+  root (the feed). What depends on the viewer or on a moving budget is **placed after the slice** of any cached
+  ordering, never cached with it (`interleaveSponsored`). A figure charged per event is accrued in **milli-minor
+  integers** (`chargeMillis`) and rounded down once, at the invoice; a Redis budget is **taken, then given back
+  on overshoot** (`INCRBY`/`DECRBY`, `takeUpTo`) rather than read-then-written. A served thing's **random id is
+  its click's only credential**, looked up in Redis for the window; an invalid click is counted, never charged,
+  and answered identically. An address is never stored: viewer keys hash over a **per-day random salt kept only
+  in Redis**. A capability a business buys but a _person's_ card pays for names a **billing member**
+  (`permission.billing.manage`) through a commerce port (`AD_BILLING`); **postpaid** spend is invoiced for
+  _completed_ local days under the payer's lock, charged after commit, and a decline stops the service
+  (`past_due`) rather than retrying; **prepaid** purchases keep their intent open through a browser-side decline
+  and refund money that arrives for something already cancelled (the ADR-085 rules). A number no document
+  states (auction weights, budget bounds) has **no default and a closed or empty shipped state**, so a fresh
+  install sells and serves nothing until an operator decides.
+- **A capability the other party holds, asked at the act (`modules/services`, TASK-080).** When a consumer
+  exercises something a **business** buys (`raq`: receiving a quote request), the consumer's route carries **no
+  `@Requires()`** (waived `universal`) and the business's capability is asked **service-side of each business,
+  at the act**: `EntitlementResolver.can({ userId: owner, audience: 'business', roles, categoryIds, country },
+key, { consume: false })` — one question answering flag, `TAX-4` category and plan in the pipeline's order,
+  a throw being "no". Its facts come from a narrow read port on the owner of the rows (`SERVICE_PROVIDERS`),
+  and every such question runs **before** the row lock (P60); the decision under it is a **pure contracts
+  function over the verdicts** (`planLeadDistribution`) with a unique key as the last word. The dashboard side
+  carries `@Requires(key)` only on taking on work, never on saying no. A **figure measured from an act** (first
+  response) is **one conditional update** fed by every door that can answer (the quote route and a
+  `message.sent` listener on the lead's thread), and the rate is recomputed, never incremented. A **consumer's
+  location** is rounded before it is stored and a business's view builder simply has no field for it. A
+  **concurrency test forces the overlap** it is about — a store wrapper that pauses inside the transaction —
+  and is mutation-checked: without the pause, `Promise.allSettled` never overlapped and a removed lock passed.
+- **An advertiser who is a person, and a ranking term that already exists (`modules/ads`, TASK-087a).**
+  When a module's one buyer becomes two, the widening is a **column and two CHECKs**, not a second
+  engine: `ad_campaigns` names a business **or** an organizer, and everything postpaid —
+  `advertisers`, billing members, invoices, `past_due` — stays the business's, because a person buys
+  one prepaid package on-session with their own card, the way a gift and a ticket already do. The
+  asymmetry is the design; writing it as a table in the ADR is what stops a later prompt widening the
+  half that should not be. A rule that reads "at most one owner" must say **why** it is not an
+  exclusive-or: `AUTH-6` cannot delete a row an append-only log references, so erasure **cancels then
+  detaches**, and `(business_id IS NOT NULL OR organizer_user_id IS NOT NULL OR status =
+'cancelled')` is that sentence in SQL. "One winner per business" becomes one winner per
+  **advertiser**, namespaced by owner type — a business id and an account id must never collide. A
+  capability §29's matrix sells no tier of gets **no feature key** (q543, sixth sighting) and no
+  audience-mismatched borrow (`ads.campaigns` is `audience: ['business']`): a flag with an empty
+  `gates` list, asked in the service, on top of the flag for the system it belongs to, and asked
+  **only at the act that begins something** — listing and cancelling are never gated, because a
+  switch turned off must stop new purchases rather than strand money already spent. Who may buy is
+  answered by the **port the module already injects** (`EVENT_BOOKINGS.factsFor().organizerUserId`),
+  and "anybody who may edit it" is a different permission from "anybody who may spend on it" — a
+  question to record, not to guess. **A new signal reuses the term that exists**: `SRCH-4` names six
+  ranking weights and q572 already refused a seventh, so a boost writes the same `featured` field
+  `masonry.featured.buy` does, asked through a narrow `@Optional()` port that **never throws** — not
+  featured is the ranking the platform already had, while a thrown read would take an event out of
+  search because an advertisement could not be checked. Both ends of the window must reindex or the
+  signal is left on by a timer nobody ran, so the domain event carries the **promoted subject** (the
+  indexer cannot ask which event a campaign promotes without reading `ad_campaigns`). Two things only
+  a live `api-core` shows: a **new flag key reaches the database only after `db:seed`**, and a
+  process that asked for it before that caches the absent row as _off_ for the cache TTL — so a
+  capability that refuses after the switch is flipped is a stale record, not a bug, and a restart is
+  the probe that tells you which. And the whole refusal chain is worth walking with `curl` in order
+  (flag → package on sale → priced here → ownership → live → cap → row → payment): it is how this
+  prompt saw the row written and then cancelled by `closeUnpaid` when Stripe was unconfigured, which
+  is the "row first, so a payment can never arrive for nothing" rule actually happening.

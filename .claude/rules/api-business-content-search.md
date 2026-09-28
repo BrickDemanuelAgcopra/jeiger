@@ -1,0 +1,229 @@
+---
+paths:
+  - 'apps/api/src/modules/business/**'
+  - 'apps/api/src/modules/restaurant/**'
+  - 'apps/api/src/modules/content/**'
+  - 'apps/api/src/modules/search/**'
+  - 'apps/api/src/modules/ai/**'
+  - 'apps/api/src/modules/feed/**'
+---
+
+# Restaurants, business pages, Q&A, reviews, surveys, search and AI
+
+Patterns learned while building these areas, moved verbatim from the root CLAUDE.md.
+Loaded only when Claude works with files matching the paths above.
+
+- **Two books over one room, and a hold that frees itself (`modules/restaurant`, TASK-081a).** When two
+  features draw on **one scarce thing** (a restaurant's covers: reservations and P44's venue bookings), they
+  take the **same advisory lock** and each counts the other under it — one lock key, one predicate, asserted
+  in both directions and **mutation-checked** by removing it. A capacity rule about a _span_ is **peak
+  concurrent occupancy**, not a sum of overlapping rows: an 18:00 and a 20:00 sitting both overlap a 19:00
+  request without ever being in the room together; a sweep line in contracts, swept against the naive
+  definition. The slots a page offers and the refusal a write gives are **one function** (`reservationSlots`
+  is `reservationFit` over a date), so "offered" and "accepted" cannot drift — a property test says so for
+  arbitrary bookings. A **temporary claim on inventory expires by being read**: `held` counts only while
+  `hold_expires_at` is ahead, so the sweep is bookkeeping and a confirmation that finds it lapsed settles it,
+  commits, and raises the refusal **outside** the transaction (P58). Terms a person agreed to are **copied
+  onto the row** when they agree (the policy at confirmation), and a fee **no `MON-2` stream prices is
+  recorded, never charged** (q537) — a card held through a commerce port is what lets a later prompt collect
+  it. A **line of people** is one lock, a pure order, a head told **once** (`front_notified_at`), and a
+  claim window timed out by a job carrying the `notified_at` that opened it; a bearer status link whose hash
+  is all that is stored is **re-minted with every message**, so the newest SMS is the one that works (P77). A
+  **model that quotes a number** is asked once, at the act, with **numbers only** in the prompt, bounded by
+  its own timeout and clamped to the heuristic's ceiling — never on a public read, where a per-page-view cost
+  is one nobody decided. A **device is not a person**: `@Public()` to the JWT guard, a token guard that is
+  the whole of its authentication (waived `device` in the sweep, asserted by naming the guard), and the
+  business's `can()` re-asked per request. And a **push deep link is a path**, never a variable holding a
+  URL: `DeepLinkTemplateSchema` refuses the latter and the row is read as having no link at all — sixty-eight
+  seeded rows from earlier prompts are in that state (q541).
+- **A capability that is a rendering decision, and a timer whose key must change (`modules/business`
+  page, TASK-082a).** When a plan sells **how a page looks** rather than what its owner may do, the
+  entitlement is asked **service-side on the owner's plan** (`audience: 'business'` named explicitly, so
+  q543's unpromoted account is not the blocker) and the projection simply **stops rendering** the
+  columns — never clears them, so buying the plan again brings the logo back and the toggle is not
+  destructive. A capability §29's matrix does not name gets **no new key**: the catalogued one whose
+  audience already spans both surfaces does the job (`branding` = logo + CTA + slideshow on a listing,
+  logo + website on a group), and a key the matrix does not list is a requirement nobody wrote. A
+  permission's `gates` may only carry a key whose audience is exactly `['business']` — an
+  organizer-reachable key passes step 5 for everyone, and `@RequiresPermission` says who while
+  `@Requires` says whether the plan sells it. A **click stays on JEIGER**: a "custom CTA" is a label
+  over the closed `BUSINESS_ACTIONS` set, never a URL, and it hides itself when the action it names is
+  unavailable. **A delayed job's idempotency key must carry the instant it was scheduled for** —
+  `QueueService.add` turns the key into BullMQ's `jobId` and BullMQ _silently ignores_ an `add` whose id
+  exists, so keying on the row alone makes a reschedule a no-op with no error anywhere; keyed on both,
+  the stale job finds a row that disagrees and does nothing, and removing it is hygiene. Two job names
+  that can fall due together share **one `settle`** applying them in a fixed order under one lock, and
+  the transition is **one conditional `UPDATE … RETURNING` in a CTE**, so a redelivery, a sweep and two
+  workers reduce to "exactly one matched". A **sweep** is warranted where the failure is silent —
+  nobody watches a screen for a post that never went live — and is bookkeeping calling the same method.
+  A fan-out **reads** another module's list through a port (never a registry), pages it by **keyset**
+  because an offset page over a table being written skips people, **throws** on a failed read, and sends
+  **one trigger per page** — P60's per-recipient rule is about a sentence that differs per recipient.
+  P50's "report with a second reader" **drops to just the enforcement listener** when the author is the
+  subject: a queue on the business's own console would hand the accused the complaints. Two traps the
+  gates caught and a reviewer would not: a CHECK saying `(status = 'published') = (published_at IS NOT
+NULL)` refuses an _expired_ row that did go live, and a window measured against `published_at` refuses
+  a post whose job ran late — measure against the instant the **author** chose. And a **backtick inside
+  a template literal ends the string**, so SQL comments in a migration use `--`.
+- **A capability §29 sells no tier of, and a model that must show its working (`modules/content/qa`,
+  TASK-083a).** When a feature's _only_ per-category control is a closed list that refuses it
+  (`CATEGORY_ELIGIBILITY_KEYS` is `TAX-4`'s five), **do not add a sixth feature key**: §29's matrix
+  sells no tier, so the key would refuse every account at `can()`'s `plan` step rather than gate
+  anything (q543, one prompt later). The feature owns its rule as a config row plus a pure contracts
+  function that **restates the existing semantics** (`qaCategoryAllows` ≡ `evaluateCategoryEligibility`:
+  empty is no rule, non-empty is an allow-list over the path, an unestablished path is refused), and
+  **only the write asks it** — turning a category off must stop new content, not hide what people
+  already wrote. Its flags then gate nothing, so per P82b the **service** asks them with `isOn()` and
+  every mutating route is waived `universal`. A route whose gate is an `ai_prompts` row's own
+  `feature_key` gets its own waiver reason (`ai-prompt`) with teeth: the controller must _say_ it runs
+  through `AI_ENGINE`, so a route that stops running a prompt and keeps the waiver fails the sweep.
+  **A grounded answer is only grounded if a citation resolves**: tag each source (`L1`, `R1` — never a
+  uuid a model must retype), and refuse an answer whose citations name nothing supplied, because an
+  invented source reads exactly like a real one; drop unknown tags but refuse an empty set, and collapse
+  every other failure — off, unregistered, refused, too slow, prose — into the **one** `available:
+false` a reader could act on. Send the model public text and nothing about a person, excerpt **per
+  line** where the block's tail is its most answerable part (hours), and let a count of `0` switch a
+  whole source off without switching the feature off. A label about who is talking is **derived per
+  read** (`assignmentsAt`), never frozen on the row, and is the _role's_ catalogue label rather than a
+  free-text job title the subject wrote. A report whose subject is the thing complained about has **no
+  second reader** (P50's queue drops to the enforcement listener alone), and erasure **tombstones**
+  rather than deletes wherever the row is the root of other people's words. Two things only a real
+  database finds: a new entity absent from `ENTITIES` throws on the first `getRepository` while every
+  boot test stays green, and a grounding half that was never excerpted — so **mutation-check the test
+  that caught it** and make the fixture long enough to fail without the fix.
+- **A vendor's query shape, an index whose mapping must change, and a floor that counts the wrong
+  thing (`modules/search`, `modules/ai`, TASK-083b).** **Probe the engine before designing the
+  feature**: a `knn` clause with the administrator's weights as boosts runs and does not blend, because
+  BM25 is unbounded and a vector score is not — and three facts found on the cluster decided everything
+  else. A `hybrid` query with **no** normalization pipeline returns its sub-queries _concatenated_, with
+  sentinel scores and the same document twice, so the pipeline travels **inline with every query**
+  rather than being a stored one somebody could delete; with **one** sub-query and `min_max` it scores
+  everything `1.0`, so a zero-weighted blend must never reach that shape; and it **refuses `_score`
+  beside any other sort**, so `search_after` is impossible and the cursor is an offset. A **second
+  ordering of one query is a second ordering**: the mode goes into `fingerprintOf`, or flipping a
+  setting mid-scroll resumes a stranger's ordering at this reader's position — and a cursor whose
+  inputs cannot be reproduced **ends the scroll**, because resuming the other ordering is a lie about
+  what is on screen and re-serving page one reads as a jump to the top. **A setting that shapes an
+  index is not a setting that shapes a query**: a `dynamic: 'strict'` mapping _rejects the whole
+  document_ over one unknown field, so turning a mapping switch on and running an in-place reindex does
+  not fail to add the field — it stops indexing every row it touched. The rebuild that can change a
+  mapping buys its alias swap back by **dual-writing through a second alias** (the marker lives in the
+  store's own metadata, so there is nothing to keep in step), and closes its one cache race **by
+  arithmetic** — wait twice the cache lifetime before walking, and prove it with **two service
+  instances**, because one instance clears its own cache and would pass either way. A **non-idempotent
+  job is `UnrecoverableError` on any failure**, which is how a job that cannot offer what
+  `JeigerWorkerHost` retries for stays honest. **Every model call on a hot read path is cached by a
+  normalised key, bounded by the _caller's_ own race, and degrades to what the platform did before** —
+  and check the port actually offers that bound: `embed` takes no caller timeout while `transcribe`
+  does. A call **§29 sells no tier of** names a `null` feature key (`AiGateKey`) rather than inventing
+  one that would refuse everybody at `plan`; `null` skips `can()` and nothing else, and what replaces it
+  is on the route where a reviewer sees it — a session and a bucket sized for a _vendor bill_. A waiver
+  reason shared by sixty routes **cannot assert what is specific to one**, so assert it in the module's
+  own test. **A refusal cached to stop a run asking again must be cleared by every caller that walks a
+  corpus**, or one outage silences a pod for its lifetime. And a floor over an aggregate that carries
+  no account id counts **searches, not searchers**: it is not k-anonymity, it cannot be without
+  attributing a query to somebody, and saying so is the difference between a privacy rule and a
+  privacy claim — the scrubber is the half no count can do.
+- **A ranking a vendor computes, and a second contributor seam (`modules/search`, TASK-083c).** When the
+  thing that decides an order runs **inside another system**, the formula does not go in
+  `@jeiger/contracts` — `scoreMasonryCandidate` is there because `apps/api` and the admin preview both
+  apply it, while a copy of a Lucene `function_score` could be applied to nothing and could only ever
+  disagree with what decides. **Probe the engine before choosing the shape**, and five facts did: a decay
+  function on a document **missing the field scores 1.0** (not zero, not excluded — so a listing with no
+  address wins "near me"), the `exists` guard that fixes it only works while **some** function matches
+  (`function_score` falls back to a neutral 1.0 otherwise, which is also what makes an always-matching
+  `{weight: 1}` base the thing that turns `Σ` into `1 + Σ`), `field_value_factor` with `missing: 0` does
+  **not** have that problem, a **filter-only query scores 0.0** (so a browse must **add** the terms where
+  a text search **multiplies** by them — multiplying, because bounded terms added to unbounded BM25 is
+  ADR-092's trap again), and `function_score` **cannot wrap** a `hybrid` but **can be** one of its
+  sub-queries. A ranking **wraps**: it touches `_score` and never the result set, so every filter and the
+  `search_after` cursor keep working. A **weight has no default and a scale does** — a weight is an
+  invented ordering, a scale cannot change a result while its weight is zero — so the shipped state builds
+  no wrapper at all and is byte for byte the query that ran before. A term the documents carry **no signal
+  for** is left out of the `.strict()` schema and written up as an open question, because a lever that
+  does nothing whatever it is set to is worse than a missing one. Anything **viewer-dependent enters the
+  cursor's fingerprint** beside the mode, hashed — a reader who joins a group has changed their own
+  ordering, and a cursor that listed their topics would be a shareable link disclosing them. The viewer
+  input is a **second contributor registry** on the module (`ViewerAffinityRegistry` beside
+  `SearchDocumentRegistry`), answering in the vocabulary the index actually carries, with a throwing
+  contributor **left out** (`EventAttendanceRegistry`'s posture, not `GroupSignalRegistry`'s: less
+  personalisation, never a failed search) — and a vocabulary nobody has bridged is not bridged by guessing.
+- **A shelf whose name is a promise, and a relation the data cannot support (`modules/search/discovery`,
+  TASK-083e).** When a document names a feature and states nothing about it, the work is mostly deciding
+  what **not** to invent. A browse shelf is a **pool** and an **order**, and they must stay apart: the pool
+  is a filter and is what the shelf's name promises ("new", "near", "popular"), the order is the
+  administrator's weights applied _inside_ it — so turning `popularity` up cannot silently reorder Hot &
+  New by popularity, which is exactly what pinning each shelf's own term at weight one would do the moment
+  anybody tuned anything. A **filter-only query scores `0.0`**, so "no weights" cannot mean "no ordering
+  clause" or the shelf comes back in document-id order: unweighted, it is a `random_score` seeded from
+  `(shelf, region, day)` — `HOME-1`'s "random across businesses" generalised — and the fallback is chosen
+  by asking whether the wrapper was **actually built** (`ranked !== pool`) rather than by re-deriving the
+  condition, which is what catches "weights are set but every weighted term is unanswerable here". A seed
+  carries the **shelf** (two shelves on one page must not visibly agree) and not the **viewer** (with
+  nothing weighted there is no personalisation to express, and seeding on an account makes an
+  unpersonalised shelf _look_ personal). A **second set of scales is two answers to one question**: "how
+  far is nearby" already has one per market, so a new pool reads `ranking.scales`, and a second weights key
+  reuses the **same schema object** rather than a copy of its fields, so a term refused in one place is
+  refused in both for one reason. When the obvious implementation of a feature **requires data the platform
+  deliberately does not keep** — "people also search for" over an aggregate with no account or session id —
+  compute the honest neighbour from public rows (two phrases are related when their _results_ overlap),
+  say so on the type, the route and the table's `COMMENT`, and let "it needs no erasure contributor" be the
+  test of the claim rather than a convenience. A **ranked set is replaced whole in one transaction**, so a
+  phrase that fell below the floor stops being answered. A shelf **has no cursor**: promising a position in
+  an ordering that rotates daily and moves when a reader joins a group is a promise nothing can keep. A
+  safety rule found to be **narrower than its description** (`scrubPii` misses a five-digit phone prefix,
+  so `/search/suggest` has always published one) is **pinned by a test that fails when it is fixed** and
+  raised as a question — not widened inside a prompt that owns one of its callers.
+- **One finding two modules read, and three rules that ship differently (`modules/content/reviews`,
+  TASK-085c).** When a module needs a judgement another module already made, read **the answer it
+  already computed** rather than the row it wrote: `ReviewService.scanText` had the `PolicyScanResult`
+  in hand, so `reviews.recommended` is decided from it — `trust` decides whether a **case** opens,
+  `content` decides how its own row displays, and the per-day `ON CONFLICT DO NOTHING` that makes
+  `trust_detections` a good queue record would have made a second edit look like a clean scan. A rule
+  whose number decides **against** somebody ships with **no config row at all** (`moderation.thresholds`'
+  posture, third sighting), and an unset key is read through a `try`/`catch` as "no rule", never as an
+  outage; a rule that only **grants** may ship working numbers, and does, because both earlier badge
+  engines do — with hysteresis, because a badge that flickers night to night is worse than none. **A
+  person's decision outranks a machine's as a condition on the write** (`WHERE
+recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a machine turned
+  somebody down goes on the **admin** response and the `AUTH-6` export but never the public one — a
+  score beside a name is an accusation. A **pool and an order stay apart** (P83e again): the pool is
+  what the feature's name promises, every weight ships zero, and with nothing weighted the pick is a
+  **seeded draw reporting a null score**, so no console can claim a ranking nobody configured; the row
+  stores the **key, never a copy**, has no cursor, and gains **no `region` parameter** that would always
+  fall back. A registry-shaped engine reads what the account already holds through **one narrow read
+  added to the port it already calls** (`EARNED_BADGES.heldAmong`) rather than a table of booleans
+  `user_badges` already holds, and its population is _actors in the window_ **∪ _current holders_**, or
+  nothing ever lapses. Two things only building it found: a `.strict()` wire schema **nobody had ever
+  embedded** had required `updatedAt` since P22 while no mapper sent it (P51, fourth sighting), and a
+  `@Global()` module must **export** a service before its own worker-only jobs module can inject it —
+  `test/composition-roots.test.ts` is what says so.
+- **Reading a document's columns literally, and a link that is the identity (`modules/restaurant/surveys`,
+  TASK-085d).** When a feature map row gives a Business column that says only "View dashboard", that is a
+  **screen you do not build**: the questions become a config row (`survey.template`, region-scoped, edited
+  in Central Settings) and the obvious guess — a per-business editor with a table, a service and a gate —
+  is a requirement nobody wrote. §29's matrix selling no tier means **no feature key** (a key no plan
+  grants refuses everybody at `plan`, q543's fourth sighting): the capability is a flag whose `gates` list
+  is empty, asked **in the service** (P82b) at the acts that decide something — the send and the venue's
+  read — and **never on the route a guest already holds a link for**, because turning a capability off
+  stops new sends rather than stranding somebody. A **mailed bearer link that is the whole identity**
+  follows ADR-054 with one addition: **reading never spends it**, so a forged token is 404, an _expired_
+  one still reads and says so, and only the answer is 409/409-family — re-checked under the row lock. A
+  notification carrying such a token has **no push and no inbox channel**: the two things a push could
+  carry are a token in an `inbox_items` row and a deep link to a signed-in page that often cannot exist.
+  A **rule that decides what a survey asked** is frozen on the row at send (P67), so editing the template
+  never re-tallies answers under questions nobody saw. **Two model calls run in the worker, never on a
+  read path**, behind four switches of which three ship closed, told the words and the numbers and nothing
+  about the person; a **summary quoting words nobody wrote is refused whole** (P85b's evidence rule applied
+  to a paragraph). Figures are a pure contracts function, recomputed never incremented, **`null` rather
+  than `0`** before anybody answers, with **no minimum cohort** when the figures are about the _business_
+  rather than about people, and a commentless response counted **silent, not neutral**. A send is made
+  idempotent by a **UNIQUE on the parent** rather than a lock; its delayed job carries the instant it was
+  scheduled for (P82a); and an expiry that only makes a column agree rides an **existing** sweep rather
+  than earning a cron. And a **vocabulary behind a CHECK must be its own constraint** in the plain
+  `col IN (${list(X)})` form — `check-catalogues.test.ts` watches only that shape, so folding it into a
+  compound rule silently leaves the catalogue unwatched. And **run the flow against a live
+  `api-core`**, which is the third prompt running where that found something no gate could: the
+  survey's expiry answered `410` with `"code": "internal_error"`, because `CODE_BY_STATUS` maps eight
+  statuses and never had `GONE` — so every expired invitation, gift code, pay link and Q&A window has
+  told its client the platform broke, since P19 (q628).

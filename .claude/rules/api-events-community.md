@@ -1,0 +1,232 @@
+---
+paths:
+  - 'apps/api/src/modules/event/**'
+  - 'apps/api/src/modules/costshare/**'
+  - 'apps/api/src/modules/rsvp/**'
+  - 'apps/api/src/modules/group/**'
+  - 'apps/api/src/modules/restaurant/**'
+---
+
+# Events, cost share, invitations, RSVPs, tickets, groups, venue bookings, templates
+
+Patterns learned while building these areas, moved verbatim from the root CLAUDE.md.
+Loaded only when Claude works with files matching the paths above.
+
+- **Events (`modules/event`, TASK-043).** An event is **one kind** (`events.type`, `EVENT_TYPE_RULES`:
+  each kind's `event.create.<type>` key and flag) **plus `format` and `is_paid` columns**; create and
+  copy use the `@Requires({ anyOf, select })` body selector, and a secondary capability a route cannot
+  gate (online, hybrid, paid) is a service-side `EntitlementResolver.can()` that refuses with the
+  pipeline's own reason (`EventCapabilities`). Publication is `status`; PDD §8.1's `state` is left
+  to cost-share. Two narrow cross-module ports were added and are the pattern to copy:
+  **`CONTACT_VAULT`** (identity) seals a non-account contact with `PiiCipher` plus the
+  `users.email_index` blind index, so no other module ever holds the cipher; **`GROUP_EVENTS`**
+  (group, `@Global()`) answers a group's status, visibility and active members. A cap is counted
+  under `SELECT … FOR UPDATE` on the parent row, and a per-actor anti-spam counter fails closed.
+- **Venue bookings and inbox routing (`modules/restaurant`, TASK-044).** Something another module
+  must put **into the business inbox** goes through `BUSINESS_THREADS` (social): `openSystemThread`
+  keyed on `(subjectType, subjectId)` — idempotent by `conversations_subject_key` — then
+  `postSystemLine`; the business side is always `permission.inbox.manage` at the business, never
+  a list the caller supplies. A module that needs **facts about an event** asks a read port on the
+  event module (`EVENT_BOOKINGS`), never `events`. A **rule that sums across rows** (capacity)
+  takes `pg_advisory_xact_lock(hashtextextended(<scope id>, 0))` before counting — a row lock on
+  one booking cannot protect a sum. A capability the platform exercises later on the user's
+  behalf (the venue request) is asked with the service-side `can()` **when the user makes the
+  choice** (binding the venue), not when the platform acts. Consumers on the event bus share one
+  connection: `EventBusRegistry` creates every group before any loop starts (PRD §12 q233).
+- **Negotiation (`modules/costshare`, TASK-045).** A module that must **decide what goes into another
+  module's columns** gets a write port from the owner that knows no rule - `EVENT_NEGOTIATION`:
+  `lockForNegotiation` (row `FOR UPDATE` + children) and `applyNegotiation(patch, manager)` inside the
+  decider's transaction - and the decision itself is **pure functions over contract tables**
+  (`EVENT_STATE_TRIGGER_RULES`, `PARTICIPANT_TRIGGER_RULES`, `apportion`), property-tested with
+  `fast-check`. A catalogue row's "plan required" is a **feature key asked through `can()`**, and a
+  region list is data matched against the request's country - never a plan or a country in code. Inputs
+  a rule does not take are **refused as structured field errors** (`{field, code, message, party}`),
+  not ignored. A delayed job that moves state carries the value it was scheduled for and **re-checks it
+  under the lock** before acting.
+- **Invitation links (`modules/costshare/invitations`, TASK-046).** A mailed single-use credential is
+  **minted inside the transaction that makes it meaningful** (`mintInvitationToken`: `randomBytes(32)`
+  base64url, only `sha256` stored), handed to the sender **after commit**, and never put on a domain
+  event, a log line or an inbox row — push/inbox deep-link to the session-authenticated route
+  instead. Look it up **scoped to its parent** (a real token under another id is a forged token) and
+  answer forged/foreign **404**, spent **409** (`invitation_used`), expired **410**
+  (`invitation_expired`) — in that order, and **again under the parent's row lock**, where the
+  spent marker is written. A URL a template emits raw (`{{{inviteUrl}}}`, because Handlebars escapes
+  `=` for SMS) is built only from validated parts (`buildInviteUrl`). A secret in a query string
+  goes into `SENSITIVE_KEYS`, which feeds both pino and OTel's `redactedQueryParamsServer`. A
+  public token route is `@Public()` + `InvitationThrottle()` + `@RequiresIdempotencyKey()` on the
+  answer, waived `signed-callback` in the `@Requires` sweep. Copy for a template whose rows may
+  already exist as placeholders is filled with `fillTemplatePlaceholders` (untouched rows only).
+- **Decision loops and windows (`modules/costshare/negotiation`, TASK-047).** A decision on a child
+  row (a `proposal_rounds` round) locks the **parent first** (`lockForNegotiation`), then the child
+  `FOR UPDATE`, and re-reads status **and window** under both - two decisions end as one 200 and
+  one 409. A step that asks somebody to act gives them a **whole window** and extends the parent's
+  deadline to meet it; the superseded delayed job stays harmless because every job carries the
+  instant it was scheduled for. When two delayed jobs can fall due **at the same instant** (a
+  child's window and the parent's extended deadline), the parent's job performs the child's due
+  work first through the **same shared method** (`lapseRound`), so the outcome never depends on
+  BullMQ order - prove it with a fake-clock test whose queue is `setTimeout` running the real
+  processor. A counter more than one module produces (`jeiger.event.funnel`) lives with its
+  recorder in `modules/analytics` (`EventFunnelRecorder`): one closed-label step per call, written
+  with its `analytics_events` row after commit.
+- **RSVPs and aggregates about people (`modules/rsvp`, TASK-048).** A list another module must
+  _extend_ without being read (the calendar's attending list) is a **registry in the owning module**
+  (`EventAttendanceRegistry`: `register({name, eventIdsFor})`), not a port the owner injects — a
+  registry keeps a composition root that lacks the contributor (the indexer) resolvable, and a
+  contributor that throws is left out. A plan **limit that bounds a setting** rather than a count
+  (`attendees.max` → capacity) is read off the guard with `@Entitlement()` on the route that sets
+  it. A figure **about people** (insights) comes from a port that answers **public answers only**
+  (`PROFILE_ATTRIBUTES`), goes through `aggregateCounts` with a config cohort
+  (`rsvp.insights_min_cohort`: rows under k summed into `suppressed`, the whole distribution
+  `null` below k), and leaves the viewer out. A shared queue's worker **fails** a job name it does
+  not know rather than completing it.
+- **Recurrence, online links and external calendars (`modules/event`, TASK-049).** A **repeating
+  thing is materialised rows**, not a rule every reader expands: `event_series` holds the RRULE and
+  each occurrence is an ordinary `events` row (`series_id`, `occurrence_starts_at` unique per series)
+  created to a horizon under the series row lock, so no other module learns what a series is. Expand
+  a rule **in the event's IANA zone** with `rrule-temporal` (`recurrence-engine.ts`), and validate a
+  rule's parts yourself — the library ignores unknown parts and out-of-range values. A **value only
+  some viewers may see gets one decision service** (`EventOnlineAccess.accessFor`) that every surface
+  — page, `.ics`, feed, Google copy — asks; lists never carry it. A **third-party credential JEIGER
+  must reuse** is sealed through a closed identity port (`CREDENTIAL_VAULT`, one AAD per column),
+  never a plaintext column; its editable half is a config row (`integrations.oauth`) and its secret
+  an environment value, unavailable (not broken) without it. A **calendar outside JEIGER is
+  reconciled, not replayed**: compute what it should hold, diff against what was written
+  (`calendar_sync_items` + content hash), and let every trigger just enqueue "sync this person".
+  A module's **background workers that must not run in every process importing the module** go in a
+  sibling module imported by `api-worker` alone (`EventJobsModule`). A bearer token in a URL (the
+  `.ics` feed) is 256 bits, stored as SHA-256, rotated by issuing a new one, and travels as a
+  parameter already in `SENSITIVE_KEYS`.
+- **Comments, discussions, chat and read models (`modules/event`, `modules/group`, TASK-050).** A **post
+  somebody can delete** keeps a bodiless tombstone while replies hang off it (`COMMUNITY_POST_STATUSES`,
+  CHECK "published ⇔ text"), counts are **recomputed in the write's transaction**, and a module's
+  `UPDATE … RETURNING` is **wrapped in a CTE** or TypeORM hands back `[rows, count]`. A **report with a
+  second reader** (the organizer) files with trust through `TRUST_REPORTS` first and keeps its own queue row
+  with the case id; `trust.action` `remove_content` is consumed by the module that owns the row. A
+  **conversation whose membership is another module's rule** is a social port (`EVENT_CHATS`) the owner calls
+  after deciding, joined on demand, with nobody holding `owner`. **One definition of a relation many surfaces
+  ask** gets its own service (`EventAttendees`: link, album, reviews, chat). A registry gains an **optional
+  hook** rather than a second registry when an owner needs one more answer (`canContribute`, `mayReview`),
+  absent meaning the old behaviour and a throw meaning no. A **read model fed by other modules**
+  (`GroupSignalRegistry`) **rejects when a source throws**, so an outage keeps yesterday's row instead of
+  scoring zeros; its arithmetic is a pure function in contracts, property-tested. A **rule engine that sets
+  what an administrator also sets** goes through a port that never overrides a person's decision
+  (`EARNED_BADGES`), and an administrator's revocation is a column the engine's upsert never writes.
+- **A lifecycle across two modules that already depend one way, and a safety default nobody can answer
+  yet (`modules/game`, `modules/event`, TASK-061).** When module A must act on B's decision but A already
+  depends on B through a port (game → cost share via `RPS_BINDING`), A **subscribes to B's domain event**
+  instead of B calling A. The subscriber re-asks every precondition through B's ports, because a message
+  can arrive late. It calls an **idempotent** create and **rethrows** when the effect would otherwise be lost
+  for good (`RpsChallengeListener`). A notification listener, by contrast, logs and acknowledges. Prove
+  at-least-once by delivering the same envelope twice in the integration suite. **A timer on the parent
+  must stop applying once a child process owns the outcome**: `invite_expired` skips an accepted challenge.
+  Otherwise a live match can be expired out from under its own result. A **safety rule whose answer
+  belongs to a later module** is a registry in the module that enforces it (`DateEventMatchRegistry`). With
+  the rule on and nothing registered, it **refuses**. Ask it at the write that creates the row and again at
+  the act that uses it, the second time **before** any row lock. **Copy a later task must change in rows
+  already seeded enabled** goes through `refreshSeededTemplateCopy` (only `version = 0 AND updated_by IS
+NULL`), never an unconditional UPDATE.
+- **A queue for a scarce thing, and a credential that is shown rather than stored (`modules/rsvp`,
+  TASK-086a).** When a feature adds a _state_ to something that already has one, ask whether the new
+  state is the same kind of fact: somebody **in a queue has not answered** and somebody **checked in
+  did** — so the queue is its own table and attendance is its own column, and the enum three other
+  rules read (`RSVP_STATUSES`, its transition table, the capacity sum and a literal database CHECK)
+  does not grow. A **temporary claim on inventory must be counted while it is live** or two people are
+  offered one seat; count it in the same sum as the real thing, decide "live" by comparing the
+  deadline to **the caller's own `now`**, and the delayed job becomes bookkeeping rather than the
+  guarantee — which also means every capacity check on the path must be passed that same `now`, or a
+  passer-by takes the seat the queue was holding (found by a test, not by review). Put the promotion
+  in **one pass** called inside the lock by every write that can free a place; it **returns** what
+  happened and the caller tells people after commit. The pass runs before the capacity check even on
+  an ordinary Yes, so **the queue beats a walk-up** — state that, because it is the feature. An
+  **ordering several surfaces read** is a pure contracts function, and its weight has **no default**:
+  at zero the queue is first come, first served and the perk an entitlement sells changes nothing
+  nobody asked for. Resolve that entitlement **at the join and on the person's own read**, never in a
+  fan-out over the queue — nothing needing a connection may run under a lock. A **capability §29 sells
+  no tier of** is a flag with an empty `gates` list, asked in the service, at the act that _begins_
+  something and not at the acts that finish work already begun. A **code somebody shows at a door** is
+  ADR-054's bearer credential **replaced on every ask** — that, not a signature, is what makes a
+  forwarded screenshot stop working, and a check-in is a write so the scanner is online anyway. And a
+  **catalogue folded into a compound CHECK or an index predicate is a catalogue nobody is watching**:
+  `check-catalogues.test.ts` matches only the plain `col IN (${list(X)})` form, so write those
+  statuses **literally** and pin them with a test — a literal plus a failing test forces an explicit
+  migration, where an interpolation quietly gives a fresh database one rule and every older one
+  another.
+- **Money a module outside `commerce` takes, and a second book over one room (`modules/rsvp/tickets`,
+  TASK-086b).** When a feature **PDD §4 files outside `commerce`** must charge somebody, money leaves
+  through ports (`LEDGER`, `STRIPE_GATEWAY`, `FEE_ENGINE`, and a new narrow `PAYOUT_ACCOUNTS`
+  answering only "may this owner be paid, and where") and the outcome comes back as a **domain
+  event** the owner publishes (`ticket.payment.updated`, `AdPaymentAnnouncer`'s arrangement) — never
+  an import back. The listener **re-reads the ledger row** rather than trusting the payload and
+  **rethrows**, because money has arrived and somebody is owed something; and the envelope is not the
+  guarantee — a delayed job carrying the instant it was scheduled for, a sweep and the buyer's own
+  read all call one idempotent `settle` that asks `LEDGER.findById`. Attaching a Stripe **customer**
+  means reading another module's table, so an on-session checkout creates a customerless intent and
+  the buyer enters a card each time. A **thing bought is the thing that already exists**: a settled
+  ticket order writes the buyer's `rsvps` row rather than inventing a per-attendee row, so capacity,
+  the attendee list, the QR and the door list keep working and the status catalogue does not grow;
+  the party is **recomputed from every settled order**, and a guest cap that bounds plus-ones does
+  not bound a party somebody paid for. An **unpaid order holds the places it is for** and the hold
+  **expires by being read** (P86a's mechanism), so a headcount already summing two tables sums three
+  under the one advisory lock; the capacity check is at **checkout**, and a payment that settles past
+  a lapsed hold is **honoured and logged** — money taken and a seat not given is the worse failure.
+  A discount is the **one** arithmetic the platform has (`applyCoupon`), applied to the **eligible
+  lines only**; a bad code rides the quote as a rejection rather than refusing a sale, while a code
+  that runs out **between** the quote and the order under the lock _is_ a refusal. §29 selling the
+  organizer's capability and **not** the buyer's means `@Requires()` on one half and a
+  service-asked flag on the other, and a **fee exemption is asked of the person who pays the fee**. A
+  figure a page sums is **counted once**: a refunded order is already out of the collected total, and
+  subtracting the refund again turns one refund into two. Three things only a build and a real
+  database find: a **backtick inside a template literal ends the string** (so a SQL comment uses `--`
+  and no backtick); an **`UPDATE … RETURNING` through `manager.query` returns `[rows, affected]`**,
+  so a count off it is always 2 unless it is wrapped in a CTE — P50's rule, written into this
+  module's own ADR and then broken in it; and a **`@Public()` route under a class-level
+  `@ApiBearerAuth()`** publishes a bearer requirement the contract sweep refuses, so the annotation
+  moves to each authenticated method.
+- **A catalogued name that is not a row, and versions nothing else keeps (`modules/event/templates`,
+  TASK-087b).** A value in a kind catalogue may be a **capability name rather than a kind**:
+  `EVENT_TYPES` carried `template` because `EVENT_TYPE_RULES` is where `event.create.template` is
+  paired with its flag, and leaving `events.type` able to hold it meant `eventTypeTakesRsvps` said
+  `true` for a blueprint — an event with a capacity, a waitlist and a door, and no start. The fix is
+  a second, narrower list (`CREATABLE_EVENT_TYPES`) feeding the re-created CHECK, the new table's
+  CHECK and the RSVP list; **narrowing a catalogue-built CHECK needs its own migration** for the
+  reason widening one does (P75), and only the plain `col IN (${list(X)})` form is watched. When a
+  feature is "save this and reuse it", **do not invent what it may hold**: `POST /events/:id/copy`
+  had already decided what carries from one event to the next, so the body is that field set, minus
+  the kind (a column, because the route resolves a key before parsing) and the group (a live event's
+  `group_id` exists; a blueprint's may not). Nulls are **dropped** on the way into `create`, whose
+  input spells absence `?:` and branches on `!== undefined`. A **version counter is enough only
+  where something else keeps the bodies** — `notification_templates` has `admin_audit`, and an
+  _organizer's_ edit writes no audit row, so this needs `ai_prompts`' immutable row per version; the
+  number is a **sequence on the parent** bumped under the lock, never a count of children, through a
+  CTE (P50). A route gating the capability to **use** blueprints is not the capability to create
+  what one produces: ask the produced kind's key **service-side, before any lock**, with the
+  pipeline's own reason — a template is a set of saved answers, never a set of saved permissions,
+  so the create it calls re-verifies the venue, the themes and the group against today. Editing and
+  deleting what you already made carry no `@Requires()` (the event module's own posture), and the
+  provenance row is written **after** the commit and allowed to fail, because a missing count is
+  cheaper than an event that did not happen. And the console for a feature whose every switch lives
+  elsewhere **resolves and explains** rather than offering a second editor. Two things only a run
+  found: **a row-value `IN (:...pairs)` cannot be bound** — TypeORM expands an array of arrays
+  into an anonymous composite and node-postgres refuses it, so "these (id, version) pairs" joins
+  against `unnest($1::uuid[], $2::int[])`, and the **full** `test:integration` is what said so
+  about a one-query optimisation added after the targeted run was green; and a **test whose own
+  `{ timeout: N }` waits exceed its `testTimeout` can only pass by being fast**, so one more module
+  in a barrel every test imports is enough to break it — when a failure looks like somebody else's,
+  stash and re-run against the committed build, and remember that one passing run is luck rather
+  than evidence.
+- **Something the platform itself runs, through a staff console (`modules/event/official`, TASK-088c).**
+  When a kind of row belongs to **the platform rather than a person** (an official community event),
+  three consumer-shaped assumptions break at once, and each needs its own fix. **Editing belongs to a
+  permission, not to whoever created the row**: `EventAccess.canEdit` answers the kind with
+  `permission.community.manage` alone. Every surface asking "editor?" then follows for free: RSVP
+  consoles, the door, and P88a's broadcasts. That is why "platform broadcasts" needed no new
+  registry entry. **A staff act asks the switch, never the staff member's plan.** `@Requires`
+  resolves the caller's plan, and `events.per_month` spends their allowance, so the row is created
+  and published only by an `@AdminOnly()` + `@RequiresPermission` console that marks the actor
+  (`EventActor.staff`), every other door refuses the kind, and the capabilities are asked at
+  `can()`'s **flag step alone** (`FlagsService.allowsFeature`) for the **row's** country, refusing in
+  `RequiresGuard`'s shape. **Money that would route through a person is refused, not invented**:
+  a paid or venue-booked official event would pay or charge `organizer_user_id`, i.e. one
+  employee. Refuse the fields in the console's DTOs (`OmitType`, so the pipe 400s) **and** in the
+  service for every route, because the kind decides and not the door. And **live-walk the console**:
+  Nest answers a `@Post` transition 201, so a route documenting 200 needs `@HttpCode(OK)`.

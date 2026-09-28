@@ -1,0 +1,54 @@
+---
+paths:
+  - 'apps/api/test/**'
+  - 'infra/**'
+  - '.github/**'
+  - '**/e2e/**'
+---
+
+# Phase gates, pilots, release rehearsal
+
+Patterns learned while building these areas, moved verbatim from the root CLAUDE.md.
+Loaded only when Claude works with files matching the paths above.
+
+- **Gating a phase, and piloting a capability (`apps/api/test/quality`, `infra/release`, TASK-057).**
+  A list a design document states and nothing checks is a list that rots: PDD §18's scenarios and
+  PRD §7's flows are now a **test that reads the documents** — each row's phrase must appear verbatim
+  in the section it cites, subtracting every claimed phrase from a bullet must leave nothing but
+  punctuation, a covering suite must contain the title it claims, and **a waiver names a task that is
+  still open in `Pending_Tasks.md`**, so completing that task fails the gate until the suite it
+  promised exists. Run `test:integration` at a phase gate **even when no prompt needed it**: thirteen
+  correct "nothing I changed needs it" decisions added up to three weeks of silent breakage. A suite
+  that builds its schema from a **hand-listed subset of migrations** will drift the first time another
+  module adds a column to a table it borrows. A test about a **constraint** constructs the state the
+  constraint refuses rather than relying on which seeded rows happen to be in it. A **concurrency test
+  asserts the invariant, not the scheduler** — `Promise.all` makes requests concurrent, not
+  simultaneous, so "exactly one 201" is a claim about the machine while "every success is the same
+  charge" is a claim about the code. **Restricting a capability to a pilot market is one
+  `geo_feature_rules` row**, and three of its properties are invisible from a console: a kind with no
+  flag was never off (so this is a restriction, not an enable), one `allowed: true` row makes the key
+  an **allow-list** that removes it everywhere else, and a caller whose country the edge did not
+  supply is **refused**. Verify a market rule by asking `can()` for a real person **inside, outside
+  and with no country** — a 200 from the admin write proves none of it — and give the reversal the
+  same three probes.
+- **A gate walks the flow in the configuration it will ship in (Phase 3 gate, TASK-075).** Every earlier
+  spec had turned a safety rule off to reach its subject, so five defects sat in the seams between them:
+  walk the key flow **once with every default on** (the match rule, the region's verification) **and the
+  edge's headers present** — added by a `context.route` on the web origin only, because `extraHTTPHeaders`
+  also decorates the cross-origin game-server matchmake and trips its CORS. **Every hop forwards the edge
+  headers**: a Server Action or a `can()` client that calls the API without `forwardedFromHeaders()` judges
+  a region- or city-targeted capability from nowhere (`edge-forwarding.test.ts` sweeps it). **A rule that
+  is a precondition of a mode is asked by every surface the mode governs**, not only by the feature keys the
+  mode hook claims — the deck and likes carry no key (`viewerFactsOf(userId, now, place)`). **A state change
+  a second process decides announces the same domain event the first path does**, after commit, or every
+  listener misses that branch (`RPS_BINDING.announceConfirmed` → `event.confirmed` → the venue booking). **A
+  page opened from a link is tested signed out.** A pilot is a command with `can()` probes as two real
+  people (`pilot-date-events.sh`: verified in a pilot city allowed, unverified `mode`, elsewhere `flag`),
+  and a staging release resets it (q457) — run it after each deploy. Coins stay behind
+  `docs/legal/VIRTUAL-GOODS-SIGNOFF.md`, and both pilot scripts fail when `virtual_goods` is on.
+  **A CHECK built from a live catalogue (`${list(X)}`) never widens on a long-lived database** —
+  every test database is fresh, so only staging shows it: changing such a catalogue needs a migration
+  that drops and re-adds the constraint (`RpsBadgeKeys`, `WidenDriftedCatalogueChecks`), and
+  `test/quality/check-catalogues.test.ts` fails CI until the snapshot is updated beside one. **A new
+  deployable, or the first real image of one, is a release event**: its Secret keys reach the rehearsal
+  through `fleet-secrets.sh` and its health through `smoke.sh`, and both had to be taught `colyseus`.

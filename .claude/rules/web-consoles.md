@@ -1,0 +1,491 @@
+---
+paths:
+  - 'apps/web/**'
+  - 'apps/business/**'
+  - 'apps/admin/**'
+  - 'packages/ui/**'
+---
+
+# Next.js surfaces: consumer web, business dashboard, admin
+
+Patterns learned while building these areas, moved verbatim from the root CLAUDE.md.
+Loaded only when Claude works with files matching the paths above.
+
+- **Consoles over a scoped role family (`apps/business` groups, TASK-051).** A dashboard scoped to one subject reads a
+  **`GET /me/<subjects>`** route that resolves permissions **at each subject** (`/me/businesses`, `/me/groups`),
+  draws its navigation from nodes naming **permissions, never roles** (`lib/group-nav.ts`, tested against the
+  catalogue), and re-reads that list in every Server Action (`authoriseGroup`) before writing. A UI read that
+  the API cannot answer is **added as a narrow read on the owning module** (`members/me`, the group events list in
+  `modules/event`), never inferred client-side. Responses are **parsed with the contracts wire schema** — a schema
+  nothing parses with drifts silently (`GroupSchema` described the row until P51). A privacy decision the API made
+  (`hiddenForViewer`, `memberCount: null`) is **rendered as a notice**, never as an empty section. A spec that
+  spans two apps runs each person in their own browser context against `WEB_E2E_BASE_URL` and skips with the
+  commands when the second app is not serving. An entitlement cell is its kind's shape — a `limit` is
+  `{ "limit": n }`, and a bare number is ignored with a log line.
+- **Server-backed forms over per-entity rules (`apps/web` events, TASK-052).** When a form's options are answered
+  **per entity** (the schemes a `can()`-filtered catalogue allows for _this_ event) or its rows are **children of the
+  entity** (participants under a cost share), create the draft first and make each section **its own Server Action
+  that saves itself**, locking by the entity's state. Render the option list the API sent, never a contracts default;
+  read limits from a narrow read on the owner (`GET /events/form-rules`) or the view (`pctSteps`). A structured 400
+  keeps its row: map `{field, party}` to `shares.<party>` and render the message **inside that row** with
+  `aria-describedby`; share the wording and money arithmetic with the server through contracts
+  (`notInStepsMessage`, `allocateMinor`). **An action whose success changes what the current page renders navigates
+  with `redirect()` itself** — a client effect waiting for the answer is unmounted by the re-render the answer causes.
+  Key a form on what makes it a different form (its parties), not on a value its own save changes. Playwright targets
+  `.filter({ visible: true })`: Next keeps the previous route mounted and hidden after a redirect.
+- **Two consoles over one record, and a read model's arithmetic (`apps/business` bookings, TASK-054).**
+  When **two permissions answer two different questions about one row**, build **two entry points named after
+  the permission each one's API routes ask for** - never one screen that hides half its controls
+  (`permission.reservation.manage` decides a venue booking, `permission.inbox.manage` sees its thread), share
+  one card component between them, and for a viewer holding only the weaker one **replace the buttons with a
+  sentence naming the permission** rather than drawing a control that 403s. Assert the split as a property of
+  the shipped RBAC catalogue in a unit test, so nothing ever names a role. A **figure a screen computes about
+  rows it already read** (occupancy) is a **pure function in contracts** restating the owner's SQL predicate and
+  swept against a naive reference - added only when the list's filter already guarantees the rows are present
+  (an overlap-shaped `from`/`to`), never a per-row route; it is a **view**, and the refusal stays the API's
+  under its lock. Dates that belong to a **place** are local dates in that place's IANA zone, resolved with the
+  hours engine's own `localDateOf`/`instantOfZoned` - no second date implementation, `now` a parameter, DST
+  weeks tested. A **rule another surface owns** is **explained, not edited**: resolve every figure through
+  `ConfigStore` and `RbacService` so the panel cannot drift, and record the "should this be editable here?"
+  question rather than inventing the editor. A **literal route beside a parameterised one** (`/routing` next to
+  `/:bookingId`) is declared first **and a test asserts the order**.
+- **A console over rows five modules own (`apps/admin` community, TASK-055).** When one console reads several
+  modules' tables, **split the read permission from the decision** and give the reads a **non-mutating**
+  catalogue entry (`permission.community.read` beside `permission.community.manage`) — that is what makes the
+  Read-only Auditor, derived as every non-mutating internal permission, able to see a console at all, and it
+  is one key for the whole subject rather than one per module. A nav node's permission must be **what its
+  routes actually ask**: a group- or business-scoped key on an internal section is invisible to every operator
+  and nothing catches it, because a nav permission only decides what to offer. Build the console **read-only
+  wherever no document names a decision** — an event, a negotiation round, a venue booking and an RSVP each
+  have an owner with a lock and an audit trail, and a console that acted for them would be a transition with
+  no honest actor — and say so on the screen. Several §40 screens that differ only by a filter are **one
+  route, one query builder and one preset table** read by both the page and its test; a list carries **both**
+  state columns when a row has two (`status` vs PDD §8.1's `state`) and **never** a value with its own
+  decision service (the online bundle). A screen §40 gives no node goes on a **page that already exists** —
+  the nav catalogue is compared to the document by a test, and an invented child breaks the only thing keeping
+  it honest. A child whose _feature_ is a later task **names that task** instead of rendering an empty table.
+  Cross-module lists keep the module rule: the **owner filters and pages its own table** through a narrow port
+  (`EVENT_NEGOTIATION.listNegotiations`) and the caller decorates the page from its own, one batch each. Two
+  facts bite on the first real run: a repeated query parameter arrives as a **string** when there is one of it,
+  so an array DTO field needs the `@Transform` that wraps a scalar; and a new permission reaches the guard
+  only after **`db:seed`**, which upserts the RBAC catalogue.
+
+- **Pages opened by a mailed single-use link (`apps/web` invitations, TASK-053).** The link is the identity: the page
+  reads the token route **without the session** (a signed-in visitor following a forwarded link is not the
+  recipient), and a session that _is_ the recipient is redirected to the in-app page first, leaving the link unspent.
+  Reading never spends; the answer does. The token goes back **in the form body** (CSRF + same-origin, no session
+  required), and success `redirect()`s to a page that **reads nothing and carries no token**, with its query values
+  checked against closed lists. The page is `noindex` + `referrer: no-referrer`, and each refusal (not found, spent,
+  expired) is a sentence rather than `notFound()`. One form component serves link and app (`mode` picks the action and
+  the hidden binding) and draws its actions and fields from the server's form description. A countdown first paints
+  from a server-supplied `now` (identical hydration) and is not a live region. The e2e stands in for the mailbox by
+  planting a token of the minted shape on the row (`plantInvitationLink`).
+- **A real-time client over a view, and a package two runtimes import (`apps/web` play, TASK-062).**
+  A **browser-consumed package exports no node builtin from its barrel**: `@jeiger/contracts` pulled
+  `node:crypto` into every route's shared chunk through `rpsCommitHash`, and Next's polyfill for it
+  `eval`s — the node-only helpers are a subpath (`@jeiger/contracts/crypto`) and the browser twin
+  (`lib/game/commitment.ts`) is tested **both ways** against it. A **client that shows a server's truth
+  decides nothing**: the room's absolute state is parsed (`RpsRoomStateSnapshotSchema`, `''` → `null`)
+  and projected for one seat by a pure function (`toViewState`, using `cycleResultFor` on the room's
+  `winner`), and `test/unit/rps-purity.test.ts` greps the client for `beats|resolveCycle|matchWinner…`.
+  A move is **API first, room second**: `compose` posts to a named BFF route and returns the message only
+  on success (a refusal is the panel's alert and the seal is forgotten), `onMessage` nudges the room with
+  `{ cycleNo }`; and a commit that completes a cycle is followed by reveals, a resolution and the next
+  window inside two seconds, so nothing assumes the cycle it committed to is the cycle on screen.
+  **"Reveal on request"** is the phase flipping to `reveal`, answered once per cycle when this tab holds
+  the seal, with the button as the hand-driven path. The seal waits in memory mirrored to
+  `sessionStorage` (`nonce-store.ts`, PRD §12 q352), never `localStorage`. A **3D scene in a React tree
+  without R3F** (its stable release refuses this React, PRD §12 q351) keeps R3F's shape — a pure
+  `poseFor(state)` table-tested without WebGL, a hook that only applies a pose — and composes the **same
+  DOM controls as the 2D arena** (`RpsPickPanel`), so keyboard, screen reader and Playwright do not
+  depend on `rps.render_mode`; the e2e picks a tile by focus + Space, because the painted face sits over
+  the radio. The 2D fallback is the config row, reduced motion, a `null` WebGL 2 context or a remembered
+  preference — never `deviceMemory` (q353); preferences and mute are `useSyncExternalStore` stores over
+  `localStorage` so both sides hydrate alike. The SDK's room JWT goes on `client.http.authToken`, never
+  through its `signIn…` helpers (they write `localStorage`), every request carries `?game=`, and the hook
+  reads its callbacks through a ref so a caller's inline function cannot re-join the room. `connect-src`
+  admits the socket host's **HTTP twin** (the SDK match-makes over HTTP first; schemes do not cross).
+  A **client rule is a read on the owner** (`GET /games/:gameId` `rules`), and the e2e that needs a
+  second deployable skips with its commands and CI starts it beside `api-core`.
+- **A consumer surface over a dozen gated routes (`apps/web` dating, TASK-072).** Reads live in one
+  `lib/server/<area>.ts` whose `read()` **parses with the contracts wire schema** and answers `T`, `null`
+  (404/400: a missing section) or a `Refused` that **keeps the pipeline's step** (403/409/503) — so a page draws
+  "turn Date Mode on" for `mode` and `UpgradeNotice` (worded by the step, never by a plan; a denial's
+  `upgradePath` is a plan id, not a page) for the rest. Actions return the step as `code` and scalar facts in
+  `ActionFailure.details` (a quota's `resetsAt`). **An outcome that must survive the re-render that removes its
+  card** ("It's a match") is published to a provider in the section's **layout**, which revalidation does not
+  remount. **A signed-in control gated by a flag** reads `myFlagsOf()` (`lib/server/flags.ts`: session + edge
+  headers, per request) — `cachedPublicFlags()` is the anonymous answer and resolves a country-targeted or beta
+  flag off. **A conversation whose rules another module owns** shows that module's decision as a lock sentence
+  instead of a composer that would 403; extras go through the **one** send action as ids and keys, and a
+  review warning's "send anyway" resends **the same attempt** (words and `clientToken`). An assertion after a
+  send checks the message **after a reload** — an optimistic bubble is on screen whether or not it was stored
+  (P72 found a missing CQL migration that way). `pnpm --filter api db:migrate:cql` is a separate step from
+  `db:migrate`.
+- **Consoles over rules other surfaces own (`apps/admin` Dating, Verification, TASK-074).** A console for a
+  feature whose every figure is a config row, a flag or a plan cell is **explained, then edited through the
+  editor that already owns it**: the page reads the owner's explained view (`/admin/dating/*`), shows the same
+  keys through `SettingsScreen` (`keys` for an exact list), the flags read-only with targeting, and the grants
+  by name — all from **one typed table** (`lib/dating-consoles.ts`, `satisfies` the catalogues, swept with one
+  home per key). A queue filter that must survive a decision (**under-age escalations**) is a **query, not a
+  status** (`?underage=true`, every status unless narrowed). A decision that stops its own form rendering
+  **redirects** with a closed-list outcome (`?decided=<status>`), the P52 rule. An admin e2e that seeds
+  accounts with `freshAccount(prefix)` needs an **email-safe prefix** (`p74dating-alice`, never a space).
+- **Two surfaces over one module, and the routes a notification already names (`apps/business`
+  Reservations, `apps/web` Reserve, TASK-081b).** When the API's **seeded copy already links** to a
+  path, that path is a contract between things that never import each other — the copy, the web's
+  routes and the phone's deep links — so it moves into `@jeiger/contracts` as a helper, the announcer
+  builds from it, and a test holds the seed to it (q541 was exactly a link that silently pointed
+  nowhere). A screen draws a control **only where the owning service would accept it**: the action
+  tables are derived from the same transition tables and the same `noShowAllowed` the service asks
+  under its row lock, and the unit test sweeps every status against both — a hand-written list agrees
+  today and drifts on the next transition. **Taking on new work is gated and clearing what you already
+  have is not**, so a lapsed plan still lets a business finish tonight; a form whose `can()` step needs
+  context the API puts on the _write_ alone is drawn unconditionally and the write answers. A rule the
+  surface may not edit is **explained** through a narrow read on the owner, resolved for _this_ row's
+  region, never copied into the app. A **device is not a person**: its own route group, public to the
+  proxy, the token in an `HttpOnly` path-scoped cookie (never `localStorage`) and carried to the API by
+  a **named** `ApiRequest` field rather than an arbitrary header bag; its actions skip the membership
+  guard but still check CSRF and same-origin, because the browser attaches that cookie to a cross-site
+  POST. A secret the API stores only as a hash is rendered **once, from the action's own result** — a
+  revalidation re-reads a route that no longer has it. Four traps the gates caught: a **function prop**
+  does not cross the server/client boundary; a `'use client'` file cannot declare a server action
+  inline (share one `useActionState` across many small forms); a design-system utility that exists in
+  one app may not exist in another (each app's real-Tailwind test is why); and **`fill()` focuses
+  before it sets**, so a grid filled with `Promise.all` races and lands empty. Above all: **run the
+  flow in a browser** — the console looked complete and saved nothing, because no account is ever
+  promoted to the `business` audience (q543), which is the account half of q216 and applies equally to
+  `venue.book`, `raq` and the rest of the dashboard.
+- **Surfaces over an API nothing had called yet (`apps/business` Posts, Portfolio, group Branding and
+  Sponsors, TASK-082b).** Building the first caller is what finds out whether an API works, and four
+  things were wrong in ways no unit test could see. **Two controllers can shadow each other**: Nest
+  matches in declaration order and does not fall through, so a dashboard `GET /x/:ownerId/posts`
+  registered after a `@Public()` `GET /x/:idOrSlug/posts` is answered by the _visitor's_ route — 200,
+  wrong projection, `?status=` refused as a property that should not exist. That is P54's rule across
+  **controllers**, and `test/route-shadowing.e2e.test.ts` now holds every method+pattern pair in the
+  shipped router to a list with its reason. **A flag with an empty `gates` list has nobody to ask it**:
+  a route carrying no `@Requires()` is a route the guard never runs, so the flag must be asked in the
+  service (`flagOn`, the `AdServerService` precedent) or the capability ships on. **A CHECK that reads
+  "a tombstone has no body" is an implication, never an equivalence** — the reverse refuses a title-only
+  row — and it takes its own migration, because a CHECK is created once and every test database is
+  fresh. **A contract stated on a shared DTO binds every route that takes it**: "an instant already past
+  publishes now" was true of `create` and not of `update`, and the fix is to call the same `settle` the
+  delayed job calls rather than to write a second path. On the surfaces themselves: a **`.strict()`
+  schema nothing parses with has already drifted** (P51 again — two fields and a whole missing post
+  schema); a **rule the console may not edit is read from the owner** (`…/page/portfolio/rules`) rather
+  than restated; a **control that offers nothing must say why**, and where the only way to get something
+  is an upload the screen has to carry one (a group has no gallery screen, so its Branding screen owns
+  the uploader); a **row's "edit" link is labelled Edit**, not the same words as the form's submit, or a
+  spec — and a person — clicks the wrong one; and **`fill()` before a client navigation lands types into
+  the screen being replaced**, so the save that follows submits the unchanged row and every message says
+  success (P81b's rule, second sighting). Above all: **run the flow in a browser**, and when something
+  fails, prove whose it is — stash the branch and re-run against the committed build before calling a
+  failure pre-existing.
+- **Building the first caller of an API (`apps/web`/`business`/`admin` Q&A, search, discovery,
+  TASK-083d).** Four defects shipped past typecheck, lint and the unit suites, and each had a **green
+  assertion over it** — so the rule is the old one with teeth: **run the flow in a browser, and assert
+  the thing the server stored rather than the text on screen**. `getByText(<answer>)` matched the
+  composer's own textarea while the page still said "No answers yet"; the assertion is the answer
+  **card**, and a console decision is checked in the **row**. **`revalidatePath` refreshes nothing on a
+  dynamic, uncached page** — there is no cache entry and the router keeps its payload — so a Server
+  Action whose write the page must show calls `redirect()` (P52). Its sibling: **a form whose success
+  removes it cannot report that success**, and the three instances have three different right answers —
+  redirect to the page (the form survives), a **closed-list outcome in the URL** the _page_ renders (the
+  form unmounts with the row it decided), or **nothing at all** (the thing itself arrives, and a
+  "Saved." that never renders is copy to delete). **A capability the header denies fails silently**:
+  `Permissions-Policy` still said `microphone=()`/`geolocation=()` under a comment promising a grant
+  "when those features ship", so `getUserMedia` rejected and `getCurrentPosition` took the error path,
+  for ever, with nothing in any log — grant `(self)` (the browser still asks) and assert in the CSP spec
+  both the grants **and** that the rest stay closed. **`Number(null)` is `0`**: presence and finiteness
+  are different questions, and a coordinate read without asking the first put every reader on Null
+  Island. A new band, shelf or panel is **added to** the page it lives on, never substituted for it —
+  replacing `/search`'s results with browse took the filter panel and the result count with them. A
+  client component using **`useSearchParams` needs a `<Suspense>` boundary this repo does not have** (a
+  `loading.tsx` chunk ships without the CSP nonce), and without it the section simply does not render:
+  take the address bar as a prop. `getByRole`'s `name` is a **substring** match, so two controls whose
+  names contain one another are one problem for the spec and for a screen reader — rename, do not
+  `.first()`. A **rule two surfaces apply** is a pure function in the module that owns the vocabulary
+  (`pinInterpretation` in `lib/search-params.ts`, where **explicit wins over inferred**), mutation-checked.
+  A **rule a composer may not set** is read from the owner (`…/qa/rules`), because a `.strict()` list
+  response cannot answer "may I write?" and a config limit far below the wire ceiling turns a form built
+  from the ceiling into a 400. A nav node names **what its routes actually ask** — Q&A asks no
+  permission, so its node names none and the test says why three nodes are ungated. And two suite-level
+  costs: `THROTTLE_BUCKETS.auth` is **twenty logins a minute**, so a spec signs in once per file and a
+  suite already at the ceiling breaks a _different_ spec with a 429 that looks like a navigation
+  timeout; and a failure blamed on your branch is **proved** by checking out the earlier source and
+  running it (the reindex script fails identically on both).
+- **Consoles over features that ship switched off, and the refresh nobody had measured (`apps/admin`,
+  TASK-085e).** A **`PlannedPanel` naming a task is read as a promise, and nobody checks it** against
+  `Pending_Tasks.md`: two of P84d's three were wrong a prompt later, so a panel now names a task **or an open
+  question** (`PlannedPanel`'s `question`), because sending an operator to read a task that does not own a
+  feature is worse than naming nothing. A console over a feature whose deciding numbers ship **unset** must say
+  **"nothing is being asked"** rather than show an empty table — "the platform is quiet" and "no threshold
+  exists" have different remedies — and must render an unmeasured rate as **blank, never zero**, which is the
+  most misleading number such a screen can show. A screen that **reads several modules' rows and decides
+  nothing** draws none of the owning desk's verbs and links to it instead (asserted by sweeping the page for
+  them), and its **pure vocabulary** — labels, the readers that narrow a hand-edited query to "no filter", the
+  href a redirect lands on — goes in a non-`server-only` module so a test can hold it to the shipped catalogue
+  in **both** directions. A config **prefix cannot be half-owned**: rows edited under one (`trust.`, `review.`)
+  stay with that screen and are _explained_ elsewhere through `ELSEWHERE`, whose test reads the owning page and
+  asserts the prefix is really there. A console **built inside an unbuilt section** is the established pattern
+  (Money has five, Enterprise one), pinned by its own `nav.test.ts` assertion so nobody tidies it away. **A UI
+  read the API cannot answer is a narrow read on the owner** — `/admin/badges` and `…/:badgeKey/holders`
+  existed as a sentence in a controller header since P18 and as a `plannedIn` since P31 — and a list about
+  people answers **numbers and a display name**, never an address. And two things only a browser found.
+  **`revalidatePath` and `redirect` each do nothing alone** on a dynamic page whose action returns to the URL
+  it is already on: the first has no cache entry to expire, the second is a navigation the router serves from
+  its cached segment — so an action whose write the current page must show does **both** (P83d's rule,
+  sharpened; where the destination differs, the navigation alone suffices). And **a `.strict()` response schema
+  nobody parses with has already drifted**, for the fifth time: P85c's widened `GET /admin/reviews` had been
+  failing this console's parse since the day it shipped, rendering "could not be read" where the queue should
+  be, because a read that degrades to a notice never throws (q630).
+- **A cover that is a cover, a link that is the identity, and a screen with no verb on it (`apps/web`,
+  `apps/business`, TASK-085f).** A **cover over a picture is not a blur over it**: blurring the real `<img>`
+  downloads it, decodes it and leaves it one devtools toggle away, so the covered state renders the ladder's
+  **narrowest** rung and the real picture is **not in the document** until somebody asks — the assertion an
+  e2e can make, and the one "it looks blurred" cannot. The server's decision (`media.sensitive`) rides on the
+  one type every surface draws a photograph through (`ResolvedImage`), required so a caller that drops it
+  cannot compile, and **absent reads as covered**: this reader does not parse, and a safety control fails
+  towards covering. Each of the row's other three affordances is drawn **only where it is true** — report
+  everywhere (the `media` reason catalogue, not the review one), **block** only where the owner is an account
+  (`ownerType: 'profile'`), **delete** only where the surface knows the viewer may, because the wire does not
+  say (P54 again) — and a surface with nowhere to put any of them (a card, a cover, a search thumbnail)
+  **drops** the item rather than drawing it unasked (q633). A cover's controls render in **both** states:
+  somebody who does not want to look is the person most likely to want to report. A covered tile is **not**
+  the button that opens the lightbox — a button inside a button is invalid HTML, and opening the viewer on a
+  picture nobody asked to see is the thing the cover exists to prevent. Reveal state is held by the **gallery**
+  so the grid and the viewer agree, and written down nowhere (q634).
+  A **mailed link with no signed-in twin** (a party of four has one reservation and four opinions) is read
+  signed out, `noindex` + `referrer: no-referrer`, its three ends three sentences and never `notFound()`; its
+  form is built from the **row's frozen template** and the action re-reads that template **from the API**
+  rather than trusting one the browser sent — reading never spends the token, so the extra round trip is
+  free. One module owns the control names, the `FormData` reader and the API's own `field` paths
+  (`ratings.<aspect>`, `nps`, `answers.<id>`), because a form and a reader that disagree lose an answer
+  silently; it is proved against `validateSurveyAnswer` rather than against string literals. An **empty
+  control is no answer, never a zero.**
+  A dashboard §16 gives the Business column **"View dashboard"** and nothing else is a screen with **no verb
+  on it** — asserted by sweeping the page for `button` and `form` — and every unmeasured figure is a dash and
+  a sentence, never `0.0`. Two reasons for an absent paragraph get two sentences: "not enough answers yet" is
+  something waiting fixes, "nothing is being produced" is a configuration decision, and saying the first for
+  the second invites a venue to wait for something that is never coming.
+  And the one only a live API could show: **a route that "answers `null`" answers an empty body.** Nest
+  serialises a `null` return as `200` with zero bytes, `readJson` turns that into `undefined`, and a reader
+  testing `=== null` falls through to its schema parse and error-boundaries the landing page (q632). Ask the
+  running API what a route actually sends — `curl -w 'status=%{http_code} len=%{size_download}'` — before
+  believing a handler's return type.
+- **The first caller of an API, and three ways a route can be unreachable (`apps/web` RSVPs,
+  `apps/mobile`, `apps/admin`, TASK-086c).** An **organizer console belongs where the API
+  authorises it**: `EventAccess.canEdit` is the organizer _or_ `permission.event.edit` at the
+  event's **group**, and an event need not have a group — so the queue, the door and the ticket
+  catalogue live in `apps/web` beside `/responses` and `/money`, because a `/g/:groupId` console
+  could not reach a Date Event or a standalone one. A **`@Public()` route may not carry
+  `@CurrentUser()`**: the parameter decorator runs before the handler and throws, so the guard
+  admits a visitor the parameter then refuses — take `@Req() request: RequestWithPrincipal` and
+  read `request.user?.id ?? null`. A **query parameter is a string**, so a numeric DTO field
+  without `@Type(() => Number)` answers 400 to every caller that pages and 200 to one that does
+  not. All three shipped, and no unit test, contract digest or route sweep models "what does a
+  request with no `Authorization` header get" — `public-routes.e2e.test.ts` and
+  `query-dtos.test.ts` do now. Above all: **a feature nobody can turn on is a feature nobody
+  has.** `RSVP-1`..`RSVP-4` were unreachable from any browser for three independent reasons —
+  no surface could create a kind that takes RSVPs (`/events/new` was built from the _draft_
+  keys, and `eventTypeTakesRsvps` excludes exactly those two), nothing could publish a kind with
+  no cost share (`SendPanel` publishes as half of _Send invitations_), and `PUT …/rsvp-settings`
+  had **no caller at all**, so `waitlist_enabled` could only be turned on with `psql`. Each half
+  was correct alone. A form whose read is a 404 until the write happens must **be the write**,
+  and what decides whether to draw it is the contract (`eventTypeTakesRsvps`), not the 404.
+  A control is drawn from the **transition table** the service asks, and a **held place is
+  judged by the instant, not the status** — an offer and a checkout hold expire by being read,
+  so the server's `now` is rendered and passed down rather than taken from a browser. A bearer
+  credential in a QR is the **bare token**, never a URL, and the scanner is a **typed field with
+  a camera beside it**; a capability the header denies (`camera=()`) fails silently, so
+  `Permissions-Policy` is granted and asserted in both directions. A **native payment SDK is not
+  done until it has run on a device**, so the phone prices a ticket and opens the web checkout.
+  And **run `test:integration` at a gate that does not need it** (P57's rule, third sighting): a
+  suite that builds its schema from a **hand-listed subset of migrations** drifts the moment
+  another module touches a table it borrows — P86b made `RsvpStore.headcount` read
+  `event_ticket_orders` and added the migration to its own integration file and not to the one
+  whose every capacity assertion now needs it, where the symptom was a **deadlock** and a pair of
+  errors rather than "relation does not exist".
+- **A screen over a service-asked flag, an entity whose primary key is not unique, and a 503 that
+  is indistinguishable from a crash (`apps/web` Boost and Recommend, `apps/admin` Advertising,
+  TASK-087e).** A capability gated **in the service** (P82b) leaves its read routes ungated, so a
+  screen that only read the catalogue would draw a whole purchase form and refuse the submit: it
+  asks `GET /flags/evaluate` for itself (`myFlagsOf`, session **and** edge headers, because a
+  country-targeted flag resolves off for a request from nowhere), requires **every** flag the
+  service requires, and lets the flag decide what to _draw_ while the write decides what _happens_
+  — the two disagree for the cache's lifetime and the panel words that window. A rule a second
+  surface will apply moves to contracts **before** the second copy exists, and one that restates an
+  owner's SQL must be **the owner's predicate, not a plausible paraphrase**: `liveBoostCount` counts
+  four statuses and "not terminal" is a fifth and a sixth (`rejected`, `suspended`) — the first
+  draft was wrong that way. A refusal carrying a **number the app cannot read**
+  (`ads.organizer_boosts_max`) is left **unworded** so the API's own sentence shows; a **5xx**,
+  conversely, arrives with no message and no reason at all — `AllExceptionsFilter` strips both on
+  purpose, so a module's deliberate `ServiceUnavailableException` reads as "an unexpected error
+  occurred" and is logged as unhandled (q680) — and the honest thing a surface can do is word the
+  **status** ("nothing was charged"). Three things only a live `api-core` and a real browser found.
+  **An entity whose `@PrimaryColumn` is not unique in its table is silently deduplicated by
+  TypeORM's identity map**: `ad_package_prices` keys on `(package_id, country)` with a nullable
+  `country`, so a package priced in two markets answered **one** price and the buyer's own market
+  was charged the global one — money, shipped at P79, invisible because every test priced a package
+  once (q681; read raw rows through `manager.query` and construct the two-price state in a test).
+  A **key added to a catalogue is not added to the console that explains it** unless somebody does
+  it (`ads.organizer_boosts_max` was missing from `EXPLAINED_KEYS`). And a **bearer link whose route
+  needs a session** is the one that is _not_ public: the proxy carries the recipient through sign-in
+  and back with the link unspent (reading never spends it), a **401 is the session rather than the
+  link** and gets its own sentence, and the token now rides `/login?next=` — so that page sets
+  `referrer: no-referrer` (q683). When a pending line names a surface an earlier decision has
+  already refused — a group editor may not spend the organizer's money (q660) and the group console
+  has no per-event screen (q657) — **build nothing and record why** (q682) rather than inventing a
+  console no document names. A console for a catalogue that **ships empty** goes in even inside an
+  unbuilt section (the Money precedent, pinned by `nav.test.ts`'s `builtOrphans`), because a feature
+  nobody can turn on is a feature nobody has; it asks the **read** permission its routes ask, draws
+  its forms on the **mutating** one, and reuses the sibling console's price-line parser rather than
+  a second copy of one format.
+- **A composer over a throttled, service-flagged send, and two things only two browsers found (`apps/web`
+  and `apps/business` broadcasts, TASK-088d).** A composer is built from **a rules read on the owner**
+  (`GET /broadcasts/rules`: the flag as `open`, the configured lengths, both windows), never from the
+  contracts' wire ceilings — 120 characters configured under a 300 ceiling is P83d's trap waiting. A
+  module's structured refusal rides in the envelope's **`details`**, not its top-level `fieldErrors`,
+  so the reader that maps `details.fieldErrors` (`field` → `path`) and the 429's `resetsAt` lives in
+  contracts beside the throttle (`broadcastFieldErrorsOf`, `broadcastThrottleOf`), and a wait is
+  **worded by units that are not zero** (`broadcastWaitUnits`: "24 hours", never "24 hours 0
+  minutes"). An audience of **0** disables Send with a sentence instead of offering a 422. The
+  idempotency key belongs to the **message**: reused on a retry of the same words, replaced when the
+  audience or the copy changes. Two facts a browser run found: under `cacheComponents` a page's
+  `notFound()` **arrives after a streamed 200**, so a spec asserts the "Page not found" heading, never
+  the status; and **WebKit can leave a controlled input empty after `fill()`**, so a spec that sends
+  what it typed fills through `expect(...).toPass()` and reads the value back first.
+- **A composer that must survive its own refusal, and a same-page write (`apps/web` Talk, TASK-088e).**
+  **React 19 resets a `<form action>` once the action settles — a refusal included** — so the answer that asks
+  somebody to try again empties what they wrote: the e2e saw a thread refused for the daily allowance come back
+  with a blank title, and once the title was held in state, with its **category** back on "Choose…", because a
+  reset `<select>` is not restored from React state. A form whose refusal is expected (an allowance, a flag, a 422) dispatches from **`onSubmit` in a transition** (`useForumForm`: `preventDefault`, `new FormData`,
+  `startTransition(() => dispatch(data))`), keeps `action` for a browser with no JavaScript, holds its fields in
+  state, and takes `pending` from `useActionState` — `useFormStatus` only sees a submission React dispatched. A
+  write the **current** page shows (an edit, a withdrawn reply) calls **`refresh()`** from `next/cache` rather
+  than rebuilding the URL to `redirect()` to (its `?offset=`, a `#reply-…` anchor); a write whose result is
+  **elsewhere** still `redirect()`s. Where the rules are **per place** (the flag and region-scoped lengths),
+  the composer page asks for the place first and reads the rules for it, rather than drawing a form bounded by
+  lengths from nowhere. A refusal is named by **one contracts function over status and `details.reason`**
+  (`forumRefusalOf`), which never guesses a 403 it does not recognise to be the flag; a module's 422 field
+  errors are read by the generalised `detailFieldErrorsOf`. Two things the API decided that a surface must not
+  paraphrase: a withdrawn **reply is deleted** (flat replies have nothing hanging off them), while a withdrawn
+  **thread** stays a tombstone if **any** reply row exists — so "has replies" is the replies read's `total`,
+  never the thread's published-only `replyCount`. And the old WebKit rule held a third time: a `fill()` on a
+  **required** field WebKit then empties blocks the submit silently — every spec fill reads its value back.
+- **A console over rows the platform owns, and a name frozen at send (`apps/admin` official events and Talk,
+  `apps/web`, TASK-088f).** P55 built the Events consoles read-only because every event had an owner; an
+  **official** event's owner is the community team, so its console **writes** — and draws each lifecycle control
+  from the transition table plus the service's own extra guards, over the server's `now`
+  (`officialEventActions`: archive only once ended, delete only a draft), swept for every status. Two reads for
+  two viewers: the summary from the admin row (the Read-only Auditor sees the page, no control), the edit form
+  from the entity's **own** organizer view parsed with the organizer schema alone — a public body would be a
+  form that writes blanks over fields it was never shown. A moderation screen for **one row in any status** needs
+  a narrow admin read on the owner (`GET /admin/forum/threads/:threadId`): the public read answers `published`
+  only, and the thread an appeal is about is the removed one. **A name frozen on a row at send cannot be hidden
+  by a page**: `sender_name` rides the push and the inbox copy too, so "present the platform, not the staff
+  member" is decided **at the send**, through an optional hook on the registry the sender already asks
+  (`BroadcastSubjectDescription.sentAs`), while `sender_user_id` keeps who pressed Send. When a kind becomes
+  staff-only, **every consumer list built from the catalogue must shrink with it** — `/events/new` kept
+  offering `community` (and `template`) from `EVENT_TYPES` after P88c refused both, so the list is now a
+  contracts constant (`CONSUMER_CREATABLE_EVENT_TYPES`) and the organizer controls drop Publish and Copy for
+  the kind. A column that "confers nothing" still opens **every door keyed on it**: an Event Boost is bought by
+  `organizerUserId` alone, so the staff member who created an official event could promote the platform's event
+  on their own card until `assertOrganizerOwned` refused the kind — grep for every check on the column, not
+  only the ones the earlier task changed. Admin forms whose refusal is expected dispatch from `onSubmit` (P88e's rule holds in every app);
+  and after a same-page redirect the previous render stays mounted and hidden, so every e2e locator on a
+  decided row is `.filter({ visible: true })`. A panel that explains rules through another console's permission
+  tells a moderator "you do not hold the permission" — honest, and worth a question (q708) when the people
+  it hides the switch from are the ones who run the feature.
+- **A read model drawn on two consoles, and a beacon whose only effect is a row (`apps/business` Analytics,
+  `apps/web`/`apps/mobile` beacons, TASK-089b).** What every surface must agree about in a dashboard — the range
+  ("N UTC days ending **yesterday**", the API's own default), how a rate or money is written, which sources a gap
+  names — is `@jeiger/contracts`' `analytics-presentation.ts`, and the one component that draws the response is
+  shared by the business and group consoles. **Unmeasured is drawn, not zero**: a `null` total is a dash and a
+  sentence, an uncomputed day a dashed tick (`BarChart`), a ratio nothing can divide a dash and why. A capability a
+  download is behind (`analytics.pro`) is asked with `can()` **before drawing the link** — a 403 on a download
+  lands somebody on plain text — and the refusal is worded by the step. A cell on the **shared default plan** is
+  every account's, so an e2e sets it for the one test that needs it and restores what it found. A beacon is **one
+  pure queue in contracts** (`AnalyticsBeaconQueue`: a view once per visit, every click, bounded, refused shapes
+  dropped) flushed at the platform's page hide (`visibilitychange`/`pagehide` + `sendBeacon` through a same-origin
+  BFF that forwards the edge headers; `AppState` background and screen blur on the phone), a visit forgotten **a
+  tick after** its effect's cleanup so React's double mount is one visit, and the platform travels as a **named**
+  client field (`platform`), never a header bag. Its only observable effect is a Cassandra row, so the e2e reads
+  the row (`cqlsh` in `jeiger-local-cassandra`) and is mutation-checked by removing the flush. Where a visit came
+  from rides the link (`?via=`, `withTrafficSource`), and nothing about a referrer beyond "was it this origin".
+  Three things only a device and a live stack found: the phone parsed `GET /businesses/:slug` with the **stored-row**
+  schema, so every listing failed on the phone (P51's drift, sixth sighting — a narrow `ListingSchema` of the
+  public projection, pinned by a test holding a real response); Detox **must disable synchronization** around a tap
+  that hands off to another app, or it waits for a backgrounded app to go idle; and a Python patch that inserts
+  non-ASCII text must open files with `encoding='utf-8'` — the default on this machine is cp1252, and Turbopack
+  then refuses the file as invalid UTF-8.
+- **A console for a read model that names nobody (`apps/admin` Analytics, TASK-089c).** When nine screens differ
+  only by which row of a catalogue they draw, they are **one table** (`lib/analytics-consoles.ts`: label,
+  dashboard, description, whether it narrows to a subject, its "who led" lists) swept against the nav
+  children and the dashboard catalogue in both directions, and each route file is the table's row named. A
+  dashboard §40 gives no node is drawn **below** the page that already owns the subject (masonry on Card
+  Actions), never as an invented child. A ranking that answers ids only is named from the **owners' public
+  reads** — what a visitor sees — and an id no owner publishes says so rather than borrowing privilege to
+  find a name. Every label a screen shows for a catalogue key (sections, sources) is a table the test holds
+  to the catalogue, or a new key ships as a bare slug. A page that reads the clock (`new Date()` for "ending
+  yesterday") before anything dynamic fails `next build` prerendering — `await connection()` first, or read
+  `searchParams` before the clock. And when a pending line promises a feature the new module **must not**
+  provide (a cohort is a list of people; analytics names nobody), re-point the placeholder at an open
+  question rather than build it or leave the wrong task named.
+- **An editor over a typed document tree, and a console that uploads (`apps/admin` CMS, TASK-090c).** When §40
+  names more screens than the API has types, **one pure table maps nodes to (type, kinds)** (`lib/cms-consoles.ts`)
+  and every node draws the same list/new/document screens with its row; a test holds the kind splits to the
+  contracts vocabularies in **both** directions, and the owner gains the **narrow read** that lets each node page
+  its own rows (`?kind=`, `draft_json->>'kind'`) rather than filtering someone else's page. A body that is a tree
+  (locales × blocks × items × visibility) is **React state posted whole as one JSON field**, parsed by the action
+  with the same contracts schema the API applies; the API's field names (`draft.items.2.labels` from a save,
+  `items.2.labels` from a publish) are **reduced to body paths** and drawn on the control or row that holds them,
+  with a list above the buttons for errors on a closed language tab — never lost. The pressed button travels as
+  the submitter (`new FormData(form, submitter)`), and the editor is keyed on `updatedAt` so a redirect remounts
+  it while an upload's `router.refresh()` does not. A draft that no longer parses opens as **JSON with the
+  reasons**, not a crash. A console that must upload gets **one BFF bound to one owner type** (`cms`), bytes
+  forwarded untouched (`rawBody`), CSRF by header — and the picker offers the document's **own gallery**, so a
+  picture is always uploaded against a row that exists. Three things only a browser found: `getByLabel` matches
+  **`aria-label`s too** (a row's "Move block 1 (Question and answer) up" button made `getByLabel('Question')`
+  ambiguous — use `exact`); **zod's union error is "Invalid input"**, useless under a link field, so a union an
+  editor fills carries its own `error`; and a link check cannot grep a page for the not-found text, because every
+  RSC payload embeds it and an unknown route answers **200** — render each link and read its `h1`. `Date`
+  parses nearly anything (`"not a date:00Z"` is a date in V8): a `datetime-local` value is checked against its
+  exact shape before it is converted.
+- **A composer over a mass send, and a consent screen that stops promising (`apps/admin` Campaigns, `apps/web` and
+  `apps/mobile` settings, TASK-090e).** A composer whose place is chosen **inside** the form asks its live count
+  through a **read-only Server Action** (the route's own read permission), because a navigation to re-read it takes
+  the words with it; a search that must navigate (the city search) goes **above** the form and says "search first".
+  **Send is offered only from a preview** that re-reads the count, never at 0, and the Idempotency-Key is minted
+  **in the submit handler** (a ref read during render is a lint error) and kept while a fingerprint of words,
+  channels and place is unchanged. A module refusal gets **one contracts reader over status and
+  `details.reason`** (`marketingCampaignRefusalOf`), and a throttle whose scope no earlier reader knows
+  (`place`) gets **its own schema** rather than widening the broadcast one. Each refusal says whether anything
+  was sent. A settings row stops drawing a switch that **decides nothing** (the six families' `marketingOptIn`)
+  and a channel **no template in the family uses** (`notificationFamilyChannels`, derived from the catalogue),
+  but **submits the stored value back unchanged**, so saving one row never rewrites a column its owner cannot
+  see. Prove that with `new FormData(form)` in the unit test and mutation-check it. Two browser facts: a
+  `<label>` that wraps its hint makes the hint part of the **accessible name** (`getByLabel(…, {exact})` fails,
+  and so does a screen reader) — label by `htmlFor`, hint outside. A `DataTable`'s **sr-only caption** repeats
+  its panel title, so `getByText(title, {exact})` is a strict-mode violation — assert the heading by role. And
+  a spec whose proof is a worker's write (the inbox) is **mutation-checked by stopping that worker**, with a
+  test timeout longer than its poll.
+- **A cache another deployable invalidates (`apps/web` CMS, `infra/helm`, TASK-090b).** Everything that decides
+  whether a read is shared goes in one file (`lib/server/cms.ts`): a **cached** read is anonymous, tagged with the
+  tags the sender computes from one contracts function (`cmsCacheTagsFor` ↔ `cmsCacheTag`), and keyed on every
+  fact its answer depends on — a signed-out menu can be country-gated, so the edge's `cf-ipcountry` is read
+  **outside** the `"use cache"` scope, passed in as an argument and forwarded as that header; a **per-viewer**
+  read (a signed-in menu, announcements, `/me/legal`) is React `cache` and never `"use cache"`. A 404 is cached as
+  `null`; any other failure **throws out of the scope** so nothing is cached, and the caller picks the fallback
+  (a never-published menu draws the built-in one). The receiver is a route handler that **refuses when its secret
+  is unset** (503, so the sender's job retries visibly), verifies the **raw bytes**, admits only its own tag
+  prefix and calls `revalidateTag(tag, { expire: 0 })` — `updateTag` exists only in Server Actions, and `'max'`
+  would serve the replaced text once more. `export const runtime` **fails `next build` under
+  `cacheComponents`** although the docs page for it says nothing (Node is the default). A per-pod cache needs a
+  **headless** Service (`headless: true` → `<name>-pods`, `clusterIP: None`) or the push reaches one pod; check
+  the NetworkPolicy you think you need against what already admits the path (`allow-intra-namespace` did) and
+  pin that in a test instead of adding a no-op policy. Locally, name `127.0.0.1`: the worker posts to every
+  address a name resolves to and the standalone server binds IPv4 only. The e2e drives the API routes the
+  console will call (never `psql`, which skips the queue job under test), **unpublishes shared singletons in
+  `afterAll`** (a live `web` menu replaces every other spec's header), restores a flag to the state it read,
+  and is mutation-checked by stopping `api-worker`: the second revision must then never arrive.
