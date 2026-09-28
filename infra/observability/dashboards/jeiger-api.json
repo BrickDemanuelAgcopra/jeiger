@@ -43,7 +43,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - (\n  sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\",http_response_status_code=~\"5..\"}[30d]))\n  /\n  sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[30d]))\n)",
+          "expr": "1 - (\n  (sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\",http_response_status_code=~\"5..\"}[30d])) or vector(0))\n  /\n  sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[30d]))\n)",
           "legendFormat": "availability",
           "instant": true
         }
@@ -75,7 +75,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - (\n  (\n    sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\",http_response_status_code=~\"5..\"}[30d]))\n    /\n    sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[30d]))\n  ) / 0.001\n)",
+          "expr": "1 - (\n  (\n    (sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\",http_response_status_code=~\"5..\"}[30d])) or vector(0))\n    /\n    sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[30d]))\n  ) / 0.001\n)",
           "legendFormat": "budget left",
           "instant": true
         }

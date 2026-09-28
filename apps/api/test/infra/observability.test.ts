@@ -564,6 +564,28 @@ describe('alert rules', () => {
     }
   });
 
+  it('answers zero, not nothing, when a window holds no 5xx', () => {
+    // With no 5xx the errors sum is an EMPTY vector, and an empty vector
+    // divided by anything is no series: the burn-rate and availability panels
+    // read "No data" exactly when the API was perfect (TASK-096, on staging).
+    // The rules fall back to `total * 0`, which keeps the namespace label.
+    const sli = allRules.filter((r) => r.rule.record?.startsWith('jeiger:api_error_ratio:'));
+    expect(sli.length).toBeGreaterThan(0);
+    for (const { rule } of sli) {
+      expect(rule.expr, rule.record).toMatch(/\bor\b[\s\S]*\* 0\s*\)/u);
+    }
+    // …and every dashboard expression dividing a 5xx sum falls back to zero.
+    for (const [file, dashboard] of dashboards) {
+      for (const panel of dashboard.panels ?? []) {
+        for (const target of panel.targets ?? []) {
+          const expr = target.expr ?? '';
+          if (!expr.includes('http_response_status_code=~"5.."') || !expr.includes('/')) continue;
+          expect(expr, `${file} › ${panel.title ?? ''}`).toContain('or vector(0)');
+        }
+      }
+    }
+  });
+
   it('derives every burn-rate threshold from the 99.9% objective', () => {
     // PRD §8's number appears as `0.001` in each threshold, multiplied by the
     // burn rate. A hard-coded `0.0144` would be the same number today and

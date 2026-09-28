@@ -85,41 +85,75 @@ spec:
       # alerts means Prometheus evaluates each once, and — more importantly — that
       # the SLI is DEFINED IN ONE PLACE. An alert that quietly used a different
       # denominator from its siblings is the kind of bug nobody finds.
+      #
+      # The numerator falls back to `total * 0`: with no 5xx in a window the
+      # errors sum is an EMPTY vector, so the ratio was no series at all and the
+      # burn-rate panel read "No data" exactly when the API was perfect
+      # (TASK-096, on staging). `total * 0` keeps the namespace label, which a
+      # bare `vector(0)` would not; a zero never fires an alert.
       interval: 30s
       rules:
         - record: jeiger:api_error_ratio:rate5m
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[5m]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[5m]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[5m])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[5m]))
         - record: jeiger:api_error_ratio:rate30m
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[30m]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[30m]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[30m])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[30m]))
         - record: jeiger:api_error_ratio:rate1h
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[1h]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[1h]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[1h])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[1h]))
         - record: jeiger:api_error_ratio:rate2h
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[2h]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[2h]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[2h])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[2h]))
         - record: jeiger:api_error_ratio:rate6h
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[6h]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[6h]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[6h])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[6h]))
         - record: jeiger:api_error_ratio:rate1d
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[1d]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[1d]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[1d])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[1d]))
         - record: jeiger:api_error_ratio:rate3d
           expr: |
-            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[3d]))
+            (
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[3d]))
+              or
+              sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[3d])) * 0
+            )
             /
             sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[3d]))
 
