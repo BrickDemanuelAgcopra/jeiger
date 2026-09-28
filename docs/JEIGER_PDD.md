@@ -599,6 +599,30 @@ Validation errors are returned as structured field errors so the form can highli
 - **Kiosk:** a device token (SHA-256 at rest) on `x-jeiger-kiosk-token`; `can('kiosk')` re-asked per request;
   check-in by a six-character code unique per business.
 
+### 8.8 The Guest Manager's floor (`RST-2`; P97a, ADR-130)
+- **Model:** `floor_plans` (a room, archived never deleted) → `restaurant_tables` (label, covers, shape and
+  geometry on the plan, the reservation area its covers count in, a server section) → `table_seatings` (one
+  party at one or more tables, with its course) and `table_assignments` (a table set aside for a reservation or
+  an accepted venue booking). An assignment is **a link only**: the slot, the party and whether the booking
+  still stands are read from the booking's owner, so a cancelled or declined booking frees its tables with no
+  job; a reservation whose slot or party changes loses its links.
+- **Table:** `available → seated → cleaning → available`, `available ⇄ blocked`, and `seated → available`
+  for a table that needs no bussing. "Reserved" is not a status: it is an assignment with a time. Seating and
+  clearing are acts on a **seating** (they may span tables); `block`, `unblock` and `mark_clean` are acts on a
+  table, each only from its own status. The course is `guest_manager.course_statuses`, on the seating.
+- **One transaction moves the floor and the party:** seating a reservation seats it, seating a waitlist party
+  takes it out of the line, clearing a reservation completes it — through the owning service's in-transaction
+  half, whose notices run after commit. The fit is decided before anything moves.
+- **Covers (q535):** an open seating of a party with no reservation holds its party in its tables' area until
+  it is expected to leave (the business's `durations`); the reservation engine and a venue booking's
+  acceptance both count it.
+- **Locks:** the venue lock, then the booking or seating row, then the tables in id order, then the waitlist
+  lock. `confirm` takes the venue before the row too, so no two paths hold what the other waits for.
+- **Gate:** `guest_manager` (business, behind `restaurant`) on setting the floor up and setting tables aside —
+  on the route and, because the route asks the caller's plans (q868), of the owner in the service. Reading,
+  seating, clearing, courses, blocking, releasing and archiving are never gated. Per location it cannot be
+  (q867).
+
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
 ### 9.1 Lifecycle

@@ -227,3 +227,20 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   survey's expiry answered `410` with `"code": "internal_error"`, because `CODE_BY_STATUS` maps eight
   statuses and never had `GONE` — so every expired invitation, gift code, pay link and Q&A window has
   told its client the platform broke, since P19 (q628).
+- **A floor over two books, and a link instead of a copy (`modules/restaurant/guest-manager`, TASK-097a).**
+  When a thing's state depends on **time**, store what is **physically true now** and derive the rest: a table
+  is `available`/`seated`/`cleaning`/`blocked`, and "reserved" is an assignment with a slot, never a status a
+  job must flip. A row that points at another row's **slot** stores the **link only** and reads the slot, the
+  party and "does it still stand" from the owner (`reservationWindows`, `acceptedWindows`), so every way a
+  booking can end frees it with no hook; the one change a link cannot absorb (a booking that **moves**) drops
+  the links in the mover's own transaction. When a new surface must **move another service's row in its
+  transaction**, split that service's act into an in-transaction half (`applyHostAction`, `departIn`) and an
+  after-commit half (`afterHostAction`, `afterDepart`), and have its own route call both — one code path, two
+  callers. **Decide the refusal before anything moves**, so a rejected act needs no rollback to be honest and
+  a fake store without rollback sees what PostgreSQL does. A new path that takes two existing locks **audits
+  the order every path takes**: `confirm` held the row then the venue while `modify` held the venue then the
+  row, and the fix is one order everywhere. A concurrency test must be mutation-checked against **every** lock
+  that could be doing the work: removing the venue lock left the race green because the tables' `FOR UPDATE`
+  was the real serialiser. A capability an **owner** buys but a **host** exercises is asked of the owner in
+  the service, because `@Requires` resolves the caller's plans (q868); and "per location" cannot be sold while
+  plans belong to accounts (q867) — record it, do not invent a scoped subscription.
