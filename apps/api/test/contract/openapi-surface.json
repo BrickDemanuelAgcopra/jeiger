@@ -7978,6 +7978,316 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/floor": {
+    "get": {
+      "operationId": "GuestManagerController_state_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/assignments": {
+    "get": {
+      "operationId": "GuestManagerController_assignments_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "GuestManagerController_assign_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:TableAssignmentWriteDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/assignments/{assignmentId}": {
+    "delete": {
+      "operationId": "GuestManagerController_unassign_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:assignmentId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/plans": {
+    "post": {
+      "operationId": "GuestManagerController_createPlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:FloorPlanWriteDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/plans/{planId}": {
+    "put": {
+      "operationId": "GuestManagerController_updatePlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:planId!:string"
+      ],
+      "requestBody": "application/json:FloorPlanWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/plans/{planId}/archive": {
+    "post": {
+      "operationId": "GuestManagerController_archivePlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:planId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/seatings": {
+    "post": {
+      "operationId": "GuestManagerController_seat_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:SeatRequestDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/seatings/{seatingId}/clear": {
+    "post": {
+      "operationId": "GuestManagerController_clear_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:seatingId!:string"
+      ],
+      "requestBody": "application/json:ClearSeatingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/seatings/{seatingId}/course": {
+    "put": {
+      "operationId": "GuestManagerController_course_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:seatingId!:string"
+      ],
+      "requestBody": "application/json:CourseUpdateDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/sections": {
+    "post": {
+      "operationId": "GuestManagerController_createSection_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:TableSectionWriteDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/sections/{sectionId}": {
+    "put": {
+      "operationId": "GuestManagerController_updateSection_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:sectionId!:string"
+      ],
+      "requestBody": "application/json:TableSectionWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/sections/{sectionId}/archive": {
+    "post": {
+      "operationId": "GuestManagerController_archiveSection_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:sectionId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/tables": {
+    "post": {
+      "operationId": "GuestManagerController_createTable_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:RestaurantTableWriteDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/tables/{tableId}": {
+    "put": {
+      "operationId": "GuestManagerController_updateTable_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:tableId!:string"
+      ],
+      "requestBody": "application/json:RestaurantTableWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/tables/{tableId}/action": {
+    "post": {
+      "operationId": "GuestManagerController_tableAction_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:tableId!:string"
+      ],
+      "requestBody": "application/json:TableHostActionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/floor/tables/{tableId}/archive": {
+    "post": {
+      "operationId": "GuestManagerController_archiveTable_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:tableId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/gifts": {
     "get": {
       "operationId": "BusinessGiftsController_list_v1",

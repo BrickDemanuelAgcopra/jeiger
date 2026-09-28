@@ -21,7 +21,11 @@
  * card are nulled, and the time, party size and outcome stay (`retained`).
  * A **waitlist party** is a place in a line that lasts an evening; it is
  * deleted (`removed`). Staff attribution — who saved the settings, made a
- * link, set up a kiosk — is forgotten and the row kept.
+ * link, set up a kiosk — is forgotten and the row kept. So is the Guest
+ * Manager's (P97a): who seated, cleared or set a table aside, who last edited
+ * a floor plan, and whose section it is. A seating names a reservation or a
+ * waitlist party, never a person, and survives the party's deletion as a count
+ * (`ON DELETE SET NULL`).
  *
  * ## The guest experience survey (P85d)
  *
@@ -44,6 +48,7 @@ import { DataSource } from 'typeorm';
 
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
+import { GuestManagerStore } from './guest-manager/guest-manager.store.js';
 import { RestaurantStore } from './restaurant.store.js';
 import { SurveyStore, sentimentScoreOf } from './surveys/survey.store.js';
 import { VenueBookingStore } from './venue-booking.store.js';
@@ -113,6 +118,7 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
     private readonly store: VenueBookingStore,
     private readonly restaurant: RestaurantStore,
     private readonly surveys: SurveyStore,
+    private readonly floor: GuestManagerStore,
   ) {}
 
   onModuleInit(): void {
@@ -127,7 +133,9 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
     const outcome = await this.dataSource.transaction(async (manager) => {
       const decisions = await this.store.forgetDecider(userId, manager);
       const reservations = await this.restaurant.detachUser(userId, now, manager);
-      const staff = await this.restaurant.forgetStaff(userId, manager);
+      const staff =
+        (await this.restaurant.forgetStaff(userId, manager)) +
+        (await this.floor.forgetStaff(userId, manager));
       const parties = await this.restaurant.deletePartiesOfUser(userId, manager);
       const surveys = await this.surveys.detachUser(userId, manager);
       return { retained: decisions + reservations + staff + surveys, removed: parties };

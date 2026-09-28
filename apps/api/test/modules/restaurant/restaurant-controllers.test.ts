@@ -336,8 +336,11 @@ describe('§40’s Restaurants console', () => {
         summaryMinIntervalMinutes: 360,
         flagKey: 'guest_survey',
       },
+      guestManager: {
+        courseStatuses: ['ordered', 'starters', 'mains', 'dessert', 'check', 'paid'],
+      },
       flagKey: 'restaurant',
-      featureKeys: ['reservations', 'kiosk'],
+      featureKeys: ['reservations', 'kiosk', 'guest_manager'],
       permission: 'permission.reservation.manage',
     });
 

@@ -8,7 +8,11 @@
  */
 
 import { vi } from 'vitest';
-import { ACTIVE_VENUE_BOOKING_STATUSES, type VenueBookingStatus } from '@jeiger/contracts';
+import {
+  ACTIVE_VENUE_BOOKING_STATUSES,
+  type OpenSeating,
+  type VenueBookingStatus,
+} from '@jeiger/contracts';
 
 import type { EventBookingFacts } from '../../../../src/modules/event/bookings/event-bookings.port.js';
 import type {
@@ -312,6 +316,8 @@ export interface HarnessOptions {
     partySize: number;
     areaId: string | null;
   }[];
+  /** P97a · q535: parties the floor seated with no reservation, still at their tables. */
+  readonly openSeatings?: readonly OpenSeating[];
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -375,6 +381,9 @@ export function harness(options: HarnessOptions = {}): Harness {
   const reservations = {
     reservationHoldings: vi.fn(async () => [...(options.reservationHoldings ?? [])]),
   };
+  const floor = {
+    openPartySeatings: vi.fn(async () => [...(options.openSeatings ?? [])]),
+  };
   const dataSource = {
     transaction: async <T>(run: (manager: unknown) => Promise<T>): Promise<T> => run({}),
   };
@@ -400,6 +409,8 @@ export function harness(options: HarnessOptions = {}): Harness {
     rbac as never,
     // P81: the room's reservations, as holdings. None unless a test supplies them.
     reservations as never,
+    // P97a (q535): the floor's open seatings of parties with no reservation.
+    floor as never,
   );
 
   return {

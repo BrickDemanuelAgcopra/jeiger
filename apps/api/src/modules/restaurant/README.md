@@ -2,7 +2,8 @@
 
 **PRD areas:** `RST-*` · **Opened by:** P44 · TASK-044 (`RST-4`, with `EVT-4` and `INB-1` routing)
 · **Reservations, waitlist and kiosk:** P81 · TASK-081a (`RST-1`) · **Guest experience survey:** P85d ·
-TASK-085d (`REV-3`) · **Rest of the suite:** P97 (Guest Manager, the full kiosk), P98 (menus) ·
+TASK-085d (`REV-3`) · **Guest Manager floor:** P97a · TASK-097a (`RST-2`) · **Rest of the suite:** P97b/c
+(the rest of the Guest Manager, the full kiosk, the surfaces), P98 (menus) ·
 **Source of truth:** PDD §4, §8.5, §8.7 · **Decision records:** ADR-052, ADR-089, ADR-102
 
 Reservations, the remote waitlist and kiosk basics (P81), the **guest experience survey** a completed
@@ -12,28 +13,32 @@ draw on one room, under one lock.
 
 ## Layout
 
-| File / folder                             | What it owns                                                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `restaurant.store.ts`                     | The only reader of the seven `RST-1` tables; the three advisory locks                            |
-| `restaurant-capabilities.service.ts`      | `can('reservations')` / `can('kiosk')` of the business, at the act, behind the `restaurant` flag |
-| `reservations/reservation-inventory.*`    | Settings, shifts, areas and the room's holdings → the pure engine's context                      |
-| `reservations/reservation.service.ts`     | Hold, confirm, modify, cancel, the front of house, the partner door, check-in, the timers        |
-| `reservations/reservation-settings.*`     | Settings, shifts, seating areas, booking links                                                   |
-| `reservations/reservation-availability.*` | What a guest may book: the options and one date's slots                                          |
-| `reservations/reservation-partners.ts`    | The partner registry — no adapter ships (PRD §12 q538)                                           |
-| `waitlist/waitlist.service.ts`            | The line, the SMS updates, the claim window, the status link                                     |
-| `waitlist/wait-estimator.service.ts`      | The model's minutes, else the heuristic                                                          |
-| `kiosk/`                                  | The device token, its guard, and what a kiosk may do                                             |
-| `restaurant.jobs.ts` / `-timers.service`  | The `restaurant` queue's names, keys and delayed jobs                                            |
-| `restaurant-jobs.module.ts`               | Its worker — imported by `api-worker` alone                                                      |
-| `restaurant.announcer.ts`                 | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit             |
-| `venue-booking.*`                         | P44: the request at the trigger, the three decisions, withdrawal, reconciliation                 |
-| `surveys/survey.store.ts`                 | The only reader of `guest_surveys` and `guest_survey_summaries`; the summary lock                |
-| `surveys/survey.service.ts`               | Send, read by the link, answer once, the figures, the venue's dashboard                          |
-| `surveys/survey-analyser.service.ts`      | The comment's sentiment and the venue's paragraph, or nothing                                    |
-| `surveys/survey.controller.ts`            | The guest's `@Public()` link, and the venue's dashboard read                                     |
-| `guest-contact.ts`                        | Opening a booking's sealed phone and address — the notices' and the survey's                     |
-| `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line              |
+| File / folder                             | What it owns                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `restaurant.store.ts`                     | The only reader of the seven `RST-1` tables; the three advisory locks                                |
+| `restaurant-capabilities.service.ts`      | `can('reservations')` / `can('kiosk')` of the business, at the act, behind the `restaurant` flag     |
+| `reservations/reservation-inventory.*`    | Settings, shifts, areas and the room's holdings → the pure engine's context                          |
+| `reservations/reservation.service.ts`     | Hold, confirm, modify, cancel, the front of house, the partner door, check-in, the timers            |
+| `reservations/reservation-settings.*`     | Settings, shifts, seating areas, booking links                                                       |
+| `reservations/reservation-availability.*` | What a guest may book: the options and one date's slots                                              |
+| `reservations/reservation-partners.ts`    | The partner registry — no adapter ships (PRD §12 q538)                                               |
+| `waitlist/waitlist.service.ts`            | The line, the SMS updates, the claim window, the status link                                         |
+| `waitlist/wait-estimator.service.ts`      | The model's minutes, else the heuristic                                                              |
+| `kiosk/`                                  | The device token, its guard, and what a kiosk may do                                                 |
+| `restaurant.jobs.ts` / `-timers.service`  | The `restaurant` queue's names, keys and delayed jobs                                                |
+| `restaurant-jobs.module.ts`               | Its worker — imported by `api-worker` alone                                                          |
+| `restaurant.announcer.ts`                 | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit                 |
+| `venue-booking.*`                         | P44: the request at the trigger, the three decisions, withdrawal, reconciliation                     |
+| `surveys/survey.store.ts`                 | The only reader of `guest_surveys` and `guest_survey_summaries`; the summary lock                    |
+| `surveys/survey.service.ts`               | Send, read by the link, answer once, the figures, the venue's dashboard                              |
+| `surveys/survey-analyser.service.ts`      | The comment's sentiment and the venue's paragraph, or nothing                                        |
+| `surveys/survey.controller.ts`            | The guest's `@Public()` link, and the venue's dashboard read                                         |
+| `guest-manager/guest-manager.store.ts`    | P97a: the only reader of the six floor tables (floor plans, sections, tables, seatings, assignments) |
+| `guest-manager/floor.service.ts`          | Floor plans, sections, tables and the floor read; the owner's `guest_manager` asked on setup         |
+| `guest-manager/seating.service.ts`        | Seat, clear, course, block/unblock/clean, set tables aside for a booking or a room                   |
+| `guest-manager/table-commitments.*`       | What a table is set aside for, read from the booking's owner (a link, never a copied slot)           |
+| `guest-contact.ts`                        | Opening a booking's sealed phone and address — the notices' and the survey's                         |
+| `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line                  |
 
 ## Rules this module holds
 
@@ -57,6 +62,23 @@ draw on one room, under one lock.
   message** — only the hash is stored, so the newest SMS is the one that works.
 - **A kiosk is a device, not a person**: a token on `x-jeiger-kiosk-token`, `@Public()` to the JWT guard,
   `KioskGuard` the whole of its authentication, and `can('kiosk')` re-asked per request.
+
+### The Guest Manager's floor (P97a)
+
+- **A table's status is what is physically true** (`available`, `seated`, `cleaning`, `blocked`); "reserved"
+  is an assignment with a time, derived when the console draws. Seating and clearing are acts on a
+  **seating** (one party at one or more tables, with its course).
+- **One transaction moves the floor and the party**: `ReservationService.applyHostAction` and
+  `WaitlistService.departIn` are the in-transaction halves of the host's own actions, and their `after…`
+  halves send the notices after commit. The fit is decided before either runs.
+- **One lock order**: the venue, then the booking or seating row, then the tables in id order, then the
+  waitlist. `confirm` takes the venue before the row for the same reason.
+- **An assignment is a link.** Its slot is read from the booking's owner (`reservationWindows`,
+  `acceptedWindows`), so an ended booking frees its tables with no job; a moved reservation drops its links.
+- **A seated party with no reservation holds covers** until it is expected to leave (q535): the reservation
+  engine and a venue booking's acceptance both count it.
+- **`guest_manager` on setup only**, asked on the route and of the owner's plan; working the floor is never
+  gated.
 
 ### The guest experience survey (P85d)
 

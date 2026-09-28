@@ -21,6 +21,7 @@ import {
   DEFAULT_RESERVATION_SETTINGS,
   addCalendarDays,
   instantOfZoned,
+  openSeatingHoldings,
   type CalendarDate,
   type ConfigContext,
   type ReservationBookingRules,
@@ -37,6 +38,7 @@ import type {
   ReservationSettingsRow,
   ReservationShiftRow,
 } from '../entities/restaurant.entities.js';
+import { GuestManagerStore } from '../guest-manager/guest-manager.store.js';
 import { RestaurantStore } from '../restaurant.store.js';
 import { VenueBookingStore } from '../venue-booking.store.js';
 
@@ -65,6 +67,7 @@ export class ReservationInventoryService {
     private readonly venueBookings: VenueBookingStore,
     private readonly venues: VenueService,
     private readonly config: ConfigStore,
+    private readonly floor: GuestManagerStore,
   ) {}
 
   async load(facts: ServiceProviderFacts): Promise<ReservationInventory> {
@@ -162,8 +165,11 @@ export class ReservationInventoryService {
 
   /**
    * Everything holding the room over `[from, to)`: reservations (a hold only
-   * while unexpired) and accepted venue bookings. Pass the transaction's
-   * manager when the answer decides a write.
+   * while unexpired), accepted venue bookings, and — P97a, PRD §12 q535 — the
+   * open seatings of parties with no reservation (a walk-in, a waitlist party
+   * the floor seated), each in its tables' area until it is expected to leave.
+   * A business that keeps no tables has no seatings, so its answer is P81's.
+   * Pass the transaction's manager when the answer decides a write.
    */
   async holdings(
     businessId: string,
@@ -185,7 +191,11 @@ export class ReservationInventoryService {
       manager,
     );
     const bookings = await this.venueBookings.acceptedHoldings(businessId, from, to, manager);
-    return [...reservations, ...bookings];
+    const seated = openSeatingHoldings(
+      await this.floor.openPartySeatings(businessId, to, manager),
+      now,
+    ).filter((holding) => holding.end.getTime() > from.getTime());
+    return [...reservations, ...bookings, ...seated];
   }
 
   /** The instants bounding one local date's seatings, overnight shifts included. */

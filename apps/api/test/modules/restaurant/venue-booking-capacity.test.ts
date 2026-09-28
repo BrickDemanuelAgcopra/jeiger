@@ -150,6 +150,31 @@ describe('capacity blocking on acceptance', () => {
     );
   });
 
+  it('counts a party the floor seated with no reservation as in the room (P97a, q535)', async () => {
+    // Capacity 40: twenty walk-ins seated at 18:30 and expected until 20:30
+    // overlap a 19:00 request for thirty.
+    const { service, store } = harness({
+      openSeatings: [
+        {
+          partyKind: 'walk_in',
+          partySize: 20,
+          areaId: null,
+          seatedAt: new Date(STARTS_AT.getTime() - HOUR / 2),
+          expectedEndAt: new Date(STARTS_AT.getTime() + 1.5 * HOUR),
+        },
+      ],
+    });
+    const booking = store.seed(bookingRow({ partySize: 30 }));
+
+    const refusal = await service
+      .decide(VENUE, booking.id, 'accept', {}, MANAGER, NOW)
+      .catch((error: unknown) => error);
+    expect(refusal).toMatchObject({
+      reason: 'capacity',
+      details: { capacity: 40, held: 20, reserved: 20, partySize: 30 },
+    });
+  });
+
   it('refuses to accept at a listing that is no longer a bookable venue', async () => {
     const { service, store, venues } = harness();
     venues.set(VENUE, { ...venues.get(VENUE)!, bookable: false });

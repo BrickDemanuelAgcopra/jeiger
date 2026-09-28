@@ -158,6 +158,8 @@ describe('venue bookings', () => {
       { assignmentsAt: async () => [], can: async () => false } as never,
       // P81's reservations share the room; this suite's schema has none, so none hold it.
       { reservationHoldings: async () => [] } as never,
+      // Nor has it P97a's floor, so nobody is seated without a reservation.
+      { openPartySeatings: async () => [] } as never,
     );
   }
 

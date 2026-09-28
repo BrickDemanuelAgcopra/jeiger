@@ -495,5 +495,9 @@
     "gift.updated"
   ],
   "SUPPORT_REQUEST_STATUSES": ["open", "in_progress", "closed"],
-  "SUPPORT_TIERS": ["priority", "standard"]
+  "SUPPORT_TIERS": ["priority", "standard"],
+  "SEATING_PARTY_KINDS": ["reservation", "waitlist", "walk_in"],
+  "TABLE_ASSIGNMENT_SUBJECTS": ["reservation", "venue_booking"],
+  "TABLE_SHAPES": ["round", "square", "rectangle", "booth", "bar"],
+  "TABLE_STATUSES": ["available", "seated", "cleaning", "blocked"]
 }

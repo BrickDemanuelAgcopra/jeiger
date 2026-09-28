@@ -581,6 +581,7 @@ describe('AUTH-6', () => {
         waitlistRowsOfUser: async () => [],
       } as never,
       h.surveyStore as never,
+      h.floorStore as never,
     );
   });
 

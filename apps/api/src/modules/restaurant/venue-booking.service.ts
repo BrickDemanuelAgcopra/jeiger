@@ -48,6 +48,7 @@ import {
   VENUE_BOOKING_DECISION_STATUS,
   VenueBookingProposeTimeSchema,
   canTransitionVenueBooking,
+  openSeatingHoldings,
   peakOccupancy,
   type ConfigContext,
   type EventState,
@@ -74,6 +75,7 @@ import {
   type BusinessThreadsPort,
 } from '../social/inbox/business-threads.port.js';
 import type { VenueBookingRow } from './entities/venue-booking.entity.js';
+import { GuestManagerStore } from './guest-manager/guest-manager.store.js';
 import { RestaurantStore } from './restaurant.store.js';
 import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
@@ -143,6 +145,7 @@ export class VenueBookingService {
     private readonly notices: ThemeNoticeService,
     private readonly rbac: RbacService,
     private readonly reservations: RestaurantStore,
+    private readonly floor: GuestManagerStore,
   ) {}
 
   /*
@@ -404,15 +407,22 @@ export class VenueBookingService {
         // P81: the room's reservations draw on the same places (ADR-089 §3).
         // Their peak over the slot, under the same lock every reservation write
         // takes, so a table booked a moment ago is counted.
+        // P97a (q535): and the parties the floor seated with no reservation.
         const reserved = peakOccupancy(
-          await this.reservations.reservationHoldings(
-            businessId,
-            row.slotStart,
-            row.slotEnd,
-            now,
-            null,
-            manager,
-          ),
+          [
+            ...(await this.reservations.reservationHoldings(
+              businessId,
+              row.slotStart,
+              row.slotEnd,
+              now,
+              null,
+              manager,
+            )),
+            ...openSeatingHoldings(
+              await this.floor.openPartySeatings(businessId, row.slotEnd, manager),
+              now,
+            ),
+          ],
           row.slotStart,
           row.slotEnd,
         );

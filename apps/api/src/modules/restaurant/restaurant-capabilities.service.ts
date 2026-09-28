@@ -27,11 +27,12 @@ import {
 import { RbacService } from '../config/rbac/rbac.service.js';
 import { EntitlementResolver } from '../entitlement/can/entitlement-resolver.service.js';
 import { FlagsService } from '../flags/flags.service.js';
+import { RestaurantRejectedError } from './restaurant.errors.js';
 
 /** The key a reservation, a waitlist and a kiosk are worked under at a business. */
 export const RESERVATION_PERMISSION = 'permission.reservation.manage' satisfies PermissionKey;
 
-export type RestaurantCapability = Extract<FeatureKey, 'reservations' | 'kiosk'>;
+export type RestaurantCapability = Extract<FeatureKey, 'reservations' | 'kiosk' | 'guest_manager'>;
 
 @Injectable()
 export class RestaurantCapabilities {
@@ -107,6 +108,24 @@ export class RestaurantCapabilities {
           (error instanceof Error ? error.message : 'unknown error'),
       );
       return false;
+    }
+  }
+
+  /**
+   * Setting up the Guest Manager's floor is the add-on (P97a · `RST-2`): asked
+   * of the **owner's** plan at every setup act, whoever the host is — the
+   * route's `@Requires('guest_manager')` reads the caller's own plan, and a
+   * host holds none (ADR-130 §2). Before any lock.
+   */
+  async assertGuestManager(businessId: string): Promise<void> {
+    const facts = await this.facts(businessId);
+    if (facts === undefined) throw new RestaurantRejectedError('not_found', 'Not found.');
+    if (!(await this.allows(facts, 'guest_manager'))) {
+      throw new RestaurantRejectedError(
+        'not_eligible',
+        'This restaurant’s plan does not include the Guest Manager.',
+        { featureKey: 'guest_manager' },
+      );
     }
   }
 

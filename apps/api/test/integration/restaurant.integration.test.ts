@@ -26,6 +26,11 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
+import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
+import { FloorService } from '../../src/modules/restaurant/guest-manager/floor.service.js';
+import { GuestManagerStore } from '../../src/modules/restaurant/guest-manager/guest-manager.store.js';
+import { SeatingService } from '../../src/modules/restaurant/guest-manager/seating.service.js';
+import { TableCommitments } from '../../src/modules/restaurant/guest-manager/table-commitments.service.js';
 import { RestaurantAnnouncer } from '../../src/modules/restaurant/restaurant.announcer.js';
 import { RestaurantDataRightsContributor } from '../../src/modules/restaurant/restaurant-data-rights.contributor.js';
 import { RestaurantRejectedError } from '../../src/modules/restaurant/restaurant.errors.js';
@@ -101,6 +106,8 @@ const CONFIG: Record<string, unknown> = {
   'survey.summary_window_days': 30,
   'survey.summary_min_responses': 5,
   'survey.summary_min_interval_minutes': 360,
+  // P97a · `RST-2`.
+  'guest_manager.course_statuses': ['ordered', 'mains', 'paid'],
 };
 
 let dataSource: DataSource;
@@ -113,6 +120,7 @@ let venueBookings: VenueBookingService;
 let erasure: RestaurantDataRightsContributor;
 let surveyStore: SurveyStore;
 let surveys: SurveyService;
+let floorStore: GuestManagerStore;
 let notifications: { trigger: ReturnType<typeof vi.fn> };
 /** Covers a venue declares beyond its areas, or null for "the areas are the room". */
 let venueCapacity: number | null;
@@ -203,6 +211,7 @@ function services(withStore: RestaurantStore) {
     bookings,
     venues as never,
     config as never,
+    floorStore,
   );
   const partners = new ReservationPartnerRegistry(config as never);
   const estimator = new WaitEstimator(
@@ -225,6 +234,7 @@ function services(withStore: RestaurantStore) {
       config as never,
       vault as never,
       { describe: async () => null } as never,
+      floorStore,
     ),
     waitlist: new WaitlistService(
       withStore,
@@ -253,6 +263,7 @@ function services(withStore: RestaurantStore) {
       { notify: async () => 0 } as never,
       { assignmentsAt: async () => [], can: async () => false } as never,
       withStore,
+      floorStore,
     ),
     surveys: new SurveyService(
       surveyStore,
@@ -355,6 +366,8 @@ beforeAll(async () => {
     CreateVenueBookings1789002600000,
     CreateRestaurantSuite1789006200000,
     CreateGuestSurveys1789007000000,
+    // P97a: its seatings count in the room (q535), so the holdings read them.
+    CreateGuestManager1789008950000,
   ]) {
     await new Migration().up(runner);
   }
@@ -369,12 +382,14 @@ beforeEach(async () => {
   await dataSource.query(
     `TRUNCATE reservations, waitlist_parties, reservation_links, reservation_areas,
               reservation_shifts, reservation_settings, restaurant_kiosks, venue_bookings,
-              guest_surveys, guest_survey_summaries CASCADE`,
+              guest_surveys, guest_survey_summaries, table_assignments, table_seating_tables,
+              table_seatings, restaurant_tables, table_sections, floor_plans CASCADE`,
   );
   venueCapacity = null;
   store = new RestaurantStore(dataSource);
   bookings = new VenueBookingStore(dataSource);
   surveyStore = new SurveyStore(dataSource);
+  floorStore = new GuestManagerStore(dataSource);
   const built = services(store);
   reservations = built.reservations;
   waitlist = built.waitlist;
@@ -387,6 +402,7 @@ beforeEach(async () => {
     bookings,
     store,
     surveyStore,
+    floorStore,
   );
 });
 
@@ -1085,5 +1101,349 @@ describe('the guest experience survey (P85d · `REV-3`)', () => {
       { user_id: string | null; comment: string | null; sentiment: string | null; nps: number }[]
     >(`SELECT user_id, comment, sentiment, nps FROM guest_surveys`);
     expect(rows[0]).toMatchObject({ user_id: null, comment: null, sentiment: null, nps: 9 });
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * P97a · `RST-2` — the Guest Manager's floor (ADR-130)
+ * ---------------------------------------------------------------------------
+ */
+
+/** A floor store whose read of a table's commitments pauses once — a forced overlap. */
+class PausingFloorStore extends GuestManagerStore {
+  pauses = 0;
+
+  override async assignmentsOfTables(
+    ...args: Parameters<GuestManagerStore['assignmentsOfTables']>
+  ): ReturnType<GuestManagerStore['assignmentsOfTables']> {
+    const rows = await super.assignmentsOfTables(...args);
+    if (this.pauses > 0) {
+      this.pauses -= 1;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    return rows;
+  }
+}
+
+function floorServices(withFloor: GuestManagerStore = floorStore) {
+  const config = {
+    get: async (key: string) => {
+      if (!(key in CONFIG)) throw new Error(`no config for ${key}`);
+      return CONFIG[key];
+    },
+  };
+  const capabilities = {
+    facts: async (businessId: string) => facts(businessId),
+    allows: async () => true,
+    assertGuestManager: async () => undefined,
+  };
+  const commitments = new TableCommitments(withFloor, store, bookings);
+  return {
+    floor: new FloorService(
+      withFloor,
+      store,
+      commitments,
+      capabilities as never,
+      { can: async (userId: string) => userId === HOST } as never,
+      config as never,
+    ),
+    seating: new SeatingService(
+      withFloor,
+      store,
+      commitments,
+      reservations,
+      waitlist,
+      capabilities as never,
+      config as never,
+    ),
+  };
+}
+
+describe('the Guest Manager’s floor (P97a · RST-2)', () => {
+  async function room(covers = 10) {
+    await settings({ durations: [{ maxParty: 8, minutes: 120 }] });
+    await dinnerShift();
+    const areaId = await area('Dining room', covers);
+    const { floor } = floorServices();
+    const plan = await floor.createPlan(BUSINESS, { name: 'Main', width: 1000, height: 600 }, HOST);
+    const table = (label: string, maxCovers: number, x: number) =>
+      floor.createTable(BUSINESS, {
+        floorPlanId: plan.id,
+        label,
+        maxCovers,
+        shape: 'square',
+        x,
+        y: 0,
+        width: 60,
+        height: 60,
+        areaId,
+      });
+    return { areaId, plan, table };
+  }
+
+  async function phoneBooking(partySize: number, startsAt: Date) {
+    return reservations.hostCreate(
+      BUSINESS,
+      {
+        startsAt: startsAt.toISOString(),
+        partySize,
+        areaId: null,
+        guaranteeArea: false,
+        guestName: 'Grace',
+        phone: '+447700900777',
+        email: null,
+        specialRequests: null,
+      },
+      HOST,
+      NOW,
+    );
+  }
+
+  it('reads the floor back from the real rows: a seating, its tables, their status', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const t2 = await table('T2', 4, 100);
+    const { floor, seating } = floorServices();
+
+    const seated = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id, t2.id], party: { kind: 'walk_in', partySize: 6 } },
+      HOST,
+      at('18:00'),
+    );
+    const state = await floor.floor(BUSINESS, at('18:00'));
+    expect(state.seatings).toEqual([
+      expect.objectContaining({
+        id: seated.id,
+        partyKind: 'walk_in',
+        tableIds: [t1.id, t2.id].toSorted(),
+        expectedEndAt: at('20:00').toISOString(),
+      }),
+    ]);
+    expect(state.tables.map((row) => [row.status, row.seatingId])).toEqual([
+      ['seated', seated.id],
+      ['seated', seated.id],
+    ]);
+    expect(state.courseStatuses).toEqual(['ordered', 'mains', 'paid']);
+
+    await seating.course(BUSINESS, seated.id, { courseStatus: 'mains' });
+    const cleared = await seating.clear(BUSINESS, seated.id, {}, HOST, at('19:30'));
+    expect(cleared).toMatchObject({ courseStatus: 'mains', clearedAt: at('19:30').toISOString() });
+    const after = await floor.floor(BUSINESS, at('19:30'));
+    expect(after.tables.map((row) => [row.status, row.seatingId])).toEqual([
+      ['cleaning', null],
+      ['cleaning', null],
+    ]);
+  });
+
+  it('takes a seated walk-in’s covers from its area until it is expected to leave (q535)', async () => {
+    const { areaId, table } = await room(10);
+    const big = await table('T1', 8, 0);
+    const { seating } = floorServices();
+
+    const walkIn = await seating.seat(
+      BUSINESS,
+      { tableIds: [big.id], party: { kind: 'walk_in', partySize: 8 } },
+      HOST,
+      at('18:00'),
+    );
+    // Real holdings through real SQL: eight of the ten covers are sitting down.
+    const fourAt = () =>
+      reservations.hostCreate(
+        BUSINESS,
+        {
+          startsAt: at('18:15').toISOString(),
+          partySize: 4,
+          areaId,
+          guaranteeArea: true,
+          guestName: 'Late',
+          phone: '+447700900555',
+          email: null,
+          specialRequests: null,
+        },
+        HOST,
+        at('18:00'),
+      );
+    await expect(fourAt()).rejects.toBeInstanceOf(RestaurantRejectedError);
+    await seating.clear(BUSINESS, walkIn.id, {}, HOST, at('18:05'));
+    await expect(fourAt()).resolves.toMatchObject({ areaId });
+  });
+
+  it('seats a booking and completes it on clearing, in the rows', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const booking = await phoneBooking(2, at('19:00'));
+    const { seating } = floorServices();
+
+    const seated = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'reservation', reservationId: booking.id } },
+      HOST,
+      at('19:00'),
+    );
+    let rows = await dataSource.query<{ status: string }[]>(
+      `SELECT status FROM reservations WHERE id = $1`,
+      [booking.id],
+    );
+    expect(rows[0]?.status).toBe('seated');
+    await seating.clear(BUSINESS, seated.id, { nextStatus: 'available' }, HOST, at('20:30'));
+    rows = await dataSource.query(`SELECT status FROM reservations WHERE id = $1`, [booking.id]);
+    expect(rows[0]?.status).toBe('completed');
+  });
+
+  it('sets a table aside for exactly one of two overlapping bookings asking at once', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const seven = await phoneBooking(2, at('19:00'));
+    const quarterPast = await phoneBooking(2, at('19:15'));
+
+    const pausing = new PausingFloorStore(dataSource);
+    pausing.pauses = 1;
+    const racing = floorServices(pausing).seating;
+    const outcomes = await Promise.allSettled([
+      racing.assign(
+        BUSINESS,
+        { subjectType: 'reservation', subjectId: seven.id, tableIds: [t1.id] },
+        HOST,
+        NOW,
+      ),
+      (async () => {
+        // Start the second while the first is inside its paused read.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return racing.assign(
+          BUSINESS,
+          { subjectType: 'reservation', subjectId: quarterPast.id, tableIds: [t1.id] },
+          HOST,
+          NOW,
+        );
+      })(),
+    ]);
+
+    // The invariant, not the scheduler: the table is set aside for one booking.
+    const rows = await dataSource.query<{ subject_id: string }[]>(
+      `SELECT subject_id FROM table_assignments WHERE table_id = $1`,
+      [t1.id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    const refused = outcomes.find((outcome) => outcome.status === 'rejected');
+    expect((refused as PromiseRejectedResult).reason).toMatchObject({
+      reason: 'table_refused',
+      details: { refusal: 'overlap' },
+    });
+  });
+
+  it('sets a room aside for an accepted venue booking, and frees it when the booking is declined', async () => {
+    const { plan, table } = await room();
+    await table('P1', 4, 0);
+    await table('P2', 4, 100);
+    const [booking] = await dataSource.query<{ id: string }[]>(
+      `INSERT INTO venue_bookings (event_id, business_id, slot_start, slot_end, party_size, status,
+                                   capacity_blocked, decided_by, decided_at)
+       VALUES ($1, $2, $3, $4, 30, 'accepted', true, $5, now()) RETURNING id`,
+      [EVENT, BUSINESS, at('18:00'), at('23:00'), HOST],
+    );
+    const { seating } = floorServices();
+
+    const assigned = await seating.assign(
+      BUSINESS,
+      { subjectType: 'venue_booking', subjectId: booking!.id, floorPlanId: plan.id },
+      HOST,
+      NOW,
+    );
+    expect(assigned).toHaveLength(2);
+    expect(assigned[0]).toMatchObject({
+      startsAt: at('18:00').toISOString(),
+      endsAt: at('23:00').toISOString(),
+      partySize: 30,
+    });
+
+    await dataSource.query(
+      `UPDATE venue_bookings SET status = 'declined', capacity_blocked = false WHERE id = $1`,
+      [booking!.id],
+    );
+    // Nothing deleted the links; the owner simply no longer answers for them.
+    expect(await seating.assignments(BUSINESS, {}, NOW)).toEqual([]);
+  });
+
+  it('refuses the rows the schemas refuse', async () => {
+    const { plan, table } = await room();
+    const t1 = await table('T1', 4, 0);
+    await expect(
+      dataSource.query(`UPDATE restaurant_tables SET status = 'reserved' WHERE id = $1`, [t1.id]),
+    ).rejects.toThrow(/restaurant_tables_status_check/u);
+    await expect(
+      dataSource.query(
+        `UPDATE restaurant_tables SET status = 'seated', archived_at = now() WHERE id = $1`,
+        [t1.id],
+      ),
+    ).rejects.toThrow(/restaurant_tables_archived_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO table_seatings (business_id, party_kind, waitlist_party_id, party_size, seated_at)
+         VALUES ($1, 'walk_in', NULL, 0, now())`,
+        [BUSINESS],
+      ),
+    ).rejects.toThrow(/table_seatings_party_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO restaurant_tables (business_id, floor_plan_id, label, max_covers, shape, x, y, width, height)
+         VALUES ($1, $2, 't1', 2, 'round', 0, 0, 10, 10)`,
+        [BUSINESS, plan.id],
+      ),
+    ).rejects.toThrow(/restaurant_tables_live_label_key/u);
+
+    // One open seating per table, whatever the services do.
+    const { seating } = floorServices();
+    await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'walk_in', partySize: 2 } },
+      HOST,
+      NOW,
+    );
+    const [other] = await dataSource.query<{ id: string }[]>(
+      `INSERT INTO table_seatings (business_id, party_kind, party_size, seated_at)
+       VALUES ($1, 'walk_in', 2, now()) RETURNING id`,
+      [BUSINESS],
+    );
+    await expect(
+      dataSource.query(`INSERT INTO table_seating_tables (seating_id, table_id) VALUES ($1, $2)`, [
+        other!.id,
+        t1.id,
+      ]),
+    ).rejects.toThrow(/table_seating_tables_open_key/u);
+  });
+
+  it('erasure forgets who worked the floor and keeps a seated waitlist party as a count', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const { floor, seating } = floorServices();
+    await floor.createSection(BUSINESS, { name: 'Window', colour: '#112233', staffUserId: HOST });
+    const joined = await waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW);
+    const seated = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'waitlist', partyId: joined.party.id } },
+      HOST,
+      NOW,
+    );
+
+    await erasure.erase(HOST);
+    const sections = await dataSource.query<{ staff_user_id: string | null }[]>(
+      `SELECT staff_user_id FROM table_sections`,
+    );
+    expect(sections).toEqual([{ staff_user_id: null }]);
+    const seatedBy = await dataSource.query<{ seated_by: string | null }[]>(
+      `SELECT seated_by FROM table_seatings WHERE id = $1`,
+      [seated.id],
+    );
+    expect(seatedBy).toEqual([{ seated_by: null }]);
+
+    await erasure.erase(GUEST);
+    const kept = await dataSource.query<{ waitlist_party_id: string | null; party_size: number }[]>(
+      `SELECT waitlist_party_id, party_size FROM table_seatings WHERE id = $1`,
+      [seated.id],
+    );
+    expect(kept).toEqual([{ waitlist_party_id: null, party_size: 2 }]);
   });
 });

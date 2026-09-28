@@ -100,6 +100,11 @@ import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
 import { VENUE_BOOKING_FACTS } from './venue-booking-facts.port.js';
 import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
 import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.source.js';
+import { FloorService } from './guest-manager/floor.service.js';
+import { GuestManagerController } from './guest-manager/guest-manager.controller.js';
+import { GuestManagerStore } from './guest-manager/guest-manager.store.js';
+import { SeatingService } from './guest-manager/seating.service.js';
+import { TableCommitments } from './guest-manager/table-commitments.service.js';
 
 @Global()
 @Module({
@@ -124,6 +129,8 @@ import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.sour
     SurveyController,
     BusinessSurveysController,
     AdminRestaurantController,
+    // P97a · `RST-2`: the Guest Manager's floor.
+    GuestManagerController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -146,6 +153,11 @@ import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.sour
     SurveyStore,
     SurveyAnalyser,
     SurveyService,
+    // P97a · `RST-2`: floor plans, tables, sections, seatings, assignments.
+    GuestManagerStore,
+    TableCommitments,
+    FloorService,
+    SeatingService,
 
     VenueBookingStore,
     VenueBookingEvents,

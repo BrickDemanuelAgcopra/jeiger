@@ -46,7 +46,12 @@ import type {
   GuestSurveyRow,
   GuestSurveySummaryRow,
 } from '../../../../src/modules/restaurant/entities/restaurant.entities.js';
+import { FloorService } from '../../../../src/modules/restaurant/guest-manager/floor.service.js';
+import { SeatingService } from '../../../../src/modules/restaurant/guest-manager/seating.service.js';
+import { TableCommitments } from '../../../../src/modules/restaurant/guest-manager/table-commitments.service.js';
 import { KioskService } from '../../../../src/modules/restaurant/kiosk/kiosk.service.js';
+import { RestaurantRejectedError } from '../../../../src/modules/restaurant/restaurant.errors.js';
+import { FakeGuestManagerStore } from './fake-guest-manager-store.js';
 import { SurveyAnalyser } from '../../../../src/modules/restaurant/surveys/survey-analyser.service.js';
 import { SurveyService } from '../../../../src/modules/restaurant/surveys/survey.service.js';
 import { RestaurantAnnouncer } from '../../../../src/modules/restaurant/restaurant.announcer.js';
@@ -92,7 +97,7 @@ export interface HarnessOptions {
   readonly noSettings?: boolean;
   readonly published?: boolean;
   readonly timezone?: string | null;
-  readonly allows?: Partial<Record<'reservations' | 'kiosk', boolean>>;
+  readonly allows?: Partial<Record<'reservations' | 'kiosk' | 'guest_manager', boolean>>;
   readonly flagOn?: boolean;
   /** P85d: the `guest_survey` flag, separate from `restaurant`'s. */
   readonly surveyFlagOn?: boolean;
@@ -101,6 +106,15 @@ export interface HarnessOptions {
   readonly config?: Record<string, unknown>;
   /** Accepted venue bookings holding the room (P44's rows). */
   readonly venueHoldings?: ReservationHolding[];
+  /** P97a: accounts that run this restaurant's front of house (a section's server). */
+  readonly frontOfHouse?: readonly string[];
+  /** P97a: accepted venue bookings a table may be set aside for, by id. */
+  readonly acceptedVenueBookings?: readonly {
+    id: string;
+    start: Date;
+    end: Date;
+    partySize: number;
+  }[];
 }
 
 const DEFAULT_CONFIG: Record<string, unknown> = {
@@ -140,6 +154,8 @@ const DEFAULT_CONFIG: Record<string, unknown> = {
   'survey.summary_window_days': 30,
   'survey.summary_min_responses': 5,
   'survey.summary_min_interval_minutes': 360,
+  // P97a · `RST-2`.
+  'guest_manager.course_statuses': ['ordered', 'starters', 'mains', 'dessert', 'check', 'paid'],
 };
 
 /** The seven tables, as maps. Only the methods the services call. */
@@ -309,6 +325,20 @@ export class FakeRestaurantStore {
   async lockReservation(id: string): Promise<ReservationRow | null> {
     this.locks.push(`reservation:${id}`);
     return this.reservations.get(id) ?? null;
+  }
+
+  async reservationWindows(
+    businessId: string,
+    ids: readonly string[],
+    now: Date,
+  ): Promise<{ id: string; start: Date; end: Date; partySize: number }[]> {
+    return ids.flatMap((id) => {
+      const row = this.reservations.get(id);
+      if (row === undefined || row.businessId !== businessId) return [];
+      if (!(HOLDING_RESERVATION_STATUSES as readonly string[]).includes(row.status)) return [];
+      if (row.status === 'held' && (row.holdExpiresAt?.getTime() ?? 0) <= now.getTime()) return [];
+      return [{ id, start: row.startsAt, end: row.endsAt, partySize: row.partySize }];
+    });
   }
 
   async isCodeTaken(businessId: string, code: string): Promise<boolean> {
@@ -553,6 +583,10 @@ export interface Harness {
   /** P85d · `REV-3`. */
   readonly surveys: SurveyService;
   readonly surveyStore: FakeSurveyStore;
+  /** P97a · `RST-2`: the floor. */
+  readonly floorStore: FakeGuestManagerStore;
+  readonly floor: FloorService;
+  readonly seating: SeatingService;
   readonly capabilities: RestaurantCapabilities;
   readonly notifications: { trigger: ReturnType<typeof vi.fn> };
   readonly bus: { publish: ReturnType<typeof vi.fn> };
@@ -723,6 +757,7 @@ export class FakeSurveyStore {
 
 export function harness(options: HarnessOptions = {}): Harness {
   const store = new FakeRestaurantStore();
+  const floorStore = new FakeGuestManagerStore(store.locks);
   const config = { ...DEFAULT_CONFIG, ...options.config };
 
   if (options.noSettings !== true) {
@@ -862,9 +897,18 @@ export function harness(options: HarnessOptions = {}): Harness {
     flagOn: vi.fn(async () => options.flagOn ?? true),
     facts: vi.fn(async () => facts),
     describe: vi.fn(async () => new Map([[BUSINESS, facts]])),
-    allows: vi.fn(async (_facts: unknown, key: 'reservations' | 'kiosk') =>
+    allows: vi.fn(async (_facts: unknown, key: 'reservations' | 'kiosk' | 'guest_manager') =>
       facts.published ? (options.allows?.[key] ?? true) : false,
     ),
+    assertGuestManager: vi.fn(async () => {
+      if (!facts.published || !(options.allows?.guest_manager ?? true)) {
+        throw new RestaurantRejectedError(
+          'not_eligible',
+          'This restaurant’s plan does not include the Guest Manager.',
+          { featureKey: 'guest_manager' },
+        );
+      }
+    }),
     worksBook: vi.fn(async () => options.worksBook ?? false),
     surveyFlagOn: vi.fn(async () => options.surveyFlagOn ?? true),
   } as unknown as RestaurantCapabilities;
@@ -872,6 +916,8 @@ export function harness(options: HarnessOptions = {}): Harness {
   const venueBookings = {
     acceptedHoldings: async (_businessId: string, from: Date, to: Date) =>
       (options.venueHoldings ?? []).filter((holding) => holding.start < to && holding.end > from),
+    acceptedWindows: async (_businessId: string, ids: readonly string[]) =>
+      (options.acceptedVenueBookings ?? []).filter((booking) => ids.includes(booking.id)),
   };
   const venues = {
     bookingProfile: async () => ({
@@ -894,6 +940,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     venueBookings as never,
     venues as never,
     configStore as never,
+    floorStore as never,
   );
   const partners = new ReservationPartnerRegistry(configStore as never);
   const estimator = new WaitEstimator(store as never, configStore as never, ai as never);
@@ -907,6 +954,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     configStore as never,
     vault as never,
     cards as never,
+    floorStore as never,
   );
   const waitlist = new WaitlistService(
     store as never,
@@ -924,6 +972,31 @@ export function harness(options: HarnessOptions = {}): Harness {
   );
   const availability = new ReservationAvailabilityService(inventory, capabilities);
   const kiosks = new KioskService(store as never, capabilities, waitlist, reservations);
+  const rbac = {
+    can: vi.fn(async (userId: string) => (options.frontOfHouse ?? []).includes(userId)),
+  };
+  const commitments = new TableCommitments(
+    floorStore as never,
+    store as never,
+    venueBookings as never,
+  );
+  const floor = new FloorService(
+    floorStore as never,
+    store as never,
+    commitments,
+    capabilities,
+    rbac as never,
+    configStore as never,
+  );
+  const seating = new SeatingService(
+    floorStore as never,
+    store as never,
+    commitments,
+    reservations,
+    waitlist,
+    capabilities,
+    configStore as never,
+  );
 
   const surveyStore = new FakeSurveyStore();
   const analyser = new SurveyAnalyser(configStore as never, ai as never);
@@ -949,6 +1022,9 @@ export function harness(options: HarnessOptions = {}): Harness {
     partners,
     surveys,
     surveyStore,
+    floorStore,
+    floor,
+    seating,
     capabilities,
     notifications,
     bus,

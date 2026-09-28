@@ -42,6 +42,17 @@ export type RestaurantRejectReason =
   | 'nobody_waiting'
   | 'link_inactive'
   /*
+   * P97a's floor (`RST-2`): a table, section or floor plan that is not this
+   * business's is `not_found`; one that cannot take the act right now — seated,
+   * set aside, too small — is 409 with the contracts' refusal and the tables it
+   * names, so a console can outline them.
+   */
+  | 'table_refused'
+  | 'table_in_use'
+  | 'floor_limit'
+  | 'duplicate_name'
+  | 'not_assignable'
+  /*
    * P85d's survey link, in the order ADR-054 fixed and P46 wrote down: a token
    * that is not ours (or is somebody else's) is the same 404 as none, a spent
    * one is 409 and an expired one is 410. Reading never spends — only

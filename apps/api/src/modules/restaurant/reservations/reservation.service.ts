@@ -67,6 +67,7 @@ import { CARD_HOLDS, type CardHoldsPort } from '../../commerce/card-holds/card-h
 import { ConfigStore } from '../../config/config-store.service.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
 import { openGuestContact } from '../guest-contact.js';
+import { GuestManagerStore } from '../guest-manager/guest-manager.store.js';
 import type { ReservationRow } from '../entities/restaurant.entities.js';
 import {
   RestaurantAnnouncer,
@@ -119,6 +120,7 @@ export class ReservationService {
     private readonly config: ConfigStore,
     @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
     @Inject(CARD_HOLDS) private readonly cards: CardHoldsPort,
+    private readonly floor: GuestManagerStore,
   ) {}
 
   /* =================================================================== guest */
@@ -251,6 +253,11 @@ export class ReservationService {
 
     const outcome = await this.store.transaction(async (manager) => {
       await this.store.lockUser(caller.userId, manager);
+      // The venue before the row (P97a, ADR-130 §3): every path that takes both
+      // takes them in this order — `modify`, the floor's seating — so two of
+      // them cannot each hold what the other waits for. `place` takes it again
+      // below, which a transaction-scoped advisory lock allows.
+      await this.store.lockVenue(found.businessId, manager);
       const row = await this.store.lockReservation(reservationId, manager);
       if (row === null || row.userId !== caller.userId) return { kind: 'missing' as const };
       if (row.status !== 'held') return { kind: 'moved' as const, status: row.status };
@@ -371,7 +378,15 @@ export class ReservationService {
           ? {}
           : { specialRequests: change.specialRequests }),
       };
+      const moved =
+        locked.startsAt.getTime() !== startsAt.getTime() ||
+        locked.endsAt.getTime() !== placed.end.getTime() ||
+        locked.partySize !== partySize;
       await this.store.updateReservation(locked.id, patch, manager);
+      // P97a · `RST-2`: tables set aside for the old slot or party may not fit
+      // the new one (or may now overlap another booking's), so the booking
+      // loses them and the host sets it again.
+      if (moved) await this.floor.deleteAssignmentsOf('reservation', locked.id, manager);
       return Object.assign(locked, patch);
     });
 
@@ -615,53 +630,85 @@ export class ReservationService {
     actorId: string,
     now = new Date(),
   ): Promise<BusinessReservation> {
-    const target = RESERVATION_HOST_ACTION_STATUS[action];
-    const grace = await this.config.get('reservation.no_show_grace_minutes');
-    const row = await this.store.transaction(async (manager) => {
-      const locked = await this.store.lockReservation(reservationId, manager);
-      if (locked === null || locked.businessId !== businessId) throw notFound();
-      if (!canTransitionReservation(locked.status, target)) {
-        throw invalidTransition(locked.status, target);
-      }
-      const patch: ReservationPatch = note === null ? {} : { hostNote: note };
-      switch (action) {
-        case 'arrive':
-          Object.assign(patch, { status: target, arrivedAt: now });
-          break;
-        case 'seat':
-          Object.assign(patch, {
-            status: target,
-            seatedAt: now,
-            arrivedAt: locked.arrivedAt ?? now,
-          });
-          break;
-        case 'complete':
-          Object.assign(patch, { status: target, closedAt: now });
-          break;
-        case 'no_show': {
-          if (!noShowAllowed(locked.startsAt, now, grace)) {
-            throw new RestaurantRejectedError(
-              'too_early',
-              `A booking can be marked a no-show ${grace} minutes after it starts.`,
-              { graceMinutes: grace },
-            );
-          }
-          const charge = noShowCharge(locked.policy, locked.partySize);
-          Object.assign(patch, {
-            status: target,
-            feeDueMinor: charge.feeMinor,
-            feeCurrency: charge.currency,
-            closedAt: now,
-          });
-          break;
-        }
-        default:
-          Object.assign(patch, { status: target, cancelledBy: 'business', closedAt: now });
-      }
-      await this.store.updateReservation(locked.id, patch, manager);
-      return Object.assign(locked, patch);
-    });
+    const graceMinutes = await this.config.get('reservation.no_show_grace_minutes');
+    const row = await this.store.transaction((manager) =>
+      this.applyHostAction(manager, { businessId, reservationId, action, note, now, graceMinutes }),
+    );
+    return this.afterHostAction(businessId, row, action, actorId);
+  }
 
+  /**
+   * One host action's transition, inside the caller's transaction (P97a): the
+   * Guest Manager seats a booking at its tables, and completes it when the
+   * tables are cleared, in the same transaction that writes the floor. Reads
+   * nothing but the row it locks, so it is safe under the venue lock (P60).
+   * `graceMinutes` is `reservation.no_show_grace_minutes`, read by the caller
+   * before any lock; only `no_show` consults it.
+   */
+  async applyHostAction(
+    manager: EntityManager,
+    input: {
+      readonly businessId: string;
+      readonly reservationId: string;
+      readonly action: ReservationHostActionName;
+      readonly note: string | null;
+      readonly now: Date;
+      readonly graceMinutes: number;
+    },
+  ): Promise<ReservationRow> {
+    const { businessId, reservationId, action, note, now, graceMinutes: grace } = input;
+    const target = RESERVATION_HOST_ACTION_STATUS[action];
+    const locked = await this.store.lockReservation(reservationId, manager);
+    if (locked === null || locked.businessId !== businessId) throw notFound();
+    if (!canTransitionReservation(locked.status, target)) {
+      throw invalidTransition(locked.status, target);
+    }
+    const patch: ReservationPatch = note === null ? {} : { hostNote: note };
+    switch (action) {
+      case 'arrive':
+        Object.assign(patch, { status: target, arrivedAt: now });
+        break;
+      case 'seat':
+        Object.assign(patch, {
+          status: target,
+          seatedAt: now,
+          arrivedAt: locked.arrivedAt ?? now,
+        });
+        break;
+      case 'complete':
+        Object.assign(patch, { status: target, closedAt: now });
+        break;
+      case 'no_show': {
+        if (!noShowAllowed(locked.startsAt, now, grace)) {
+          throw new RestaurantRejectedError(
+            'too_early',
+            `A booking can be marked a no-show ${grace} minutes after it starts.`,
+            { graceMinutes: grace },
+          );
+        }
+        const charge = noShowCharge(locked.policy, locked.partySize);
+        Object.assign(patch, {
+          status: target,
+          feeDueMinor: charge.feeMinor,
+          feeCurrency: charge.currency,
+          closedAt: now,
+        });
+        break;
+      }
+      default:
+        Object.assign(patch, { status: target, cancelledBy: 'business', closedAt: now });
+    }
+    await this.store.updateReservation(locked.id, patch, manager);
+    return Object.assign(locked, patch);
+  }
+
+  /** Everything a host action does after its transaction commits: notices, timers, the event. */
+  async afterHostAction(
+    businessId: string,
+    row: ReservationRow,
+    action: ReservationHostActionName,
+    actorId: string,
+  ): Promise<BusinessReservation> {
     const facts = await this.capabilities.facts(businessId);
     const actor: RestaurantActor = { type: 'business', id: actorId };
     if (action === 'cancel' || action === 'no_show') {

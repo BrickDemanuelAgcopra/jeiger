@@ -386,6 +386,39 @@ export class RestaurantStore {
     }));
   }
 
+  /**
+   * The slot of each of these reservations that still holds its table (P97a):
+   * a hold only while unexpired, and nothing for a booking that was cancelled,
+   * completed, expired or never came. The Guest Manager reads a table's
+   * commitments through this rather than copying the slot, so a modified or
+   * cancelled booking never leaves a stale block on a table.
+   */
+  async reservationWindows(
+    businessId: string,
+    ids: readonly string[],
+    now: Date,
+    manager?: EntityManager,
+  ): Promise<{ id: string; start: Date; end: Date; partySize: number }[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.manager(manager).query<
+      { id: string; starts_at: Date; ends_at: Date; party_size: number }[]
+    >(
+      `SELECT id, starts_at, ends_at, party_size
+         FROM reservations
+        WHERE business_id = $1
+          AND id = ANY($2::uuid[])
+          AND status = ANY($3::text[])
+          AND (status <> 'held' OR hold_expires_at > $4)`,
+      [businessId, [...ids], [...HOLDING_RESERVATION_STATUSES], now],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      start: new Date(row.starts_at),
+      end: new Date(row.ends_at),
+      partySize: Number(row.party_size),
+    }));
+  }
+
   async countLiveHolds(userId: string, now: Date, manager: EntityManager): Promise<number> {
     const rows = await manager.query<{ n: number }[]>(
       `SELECT count(*)::int AS n FROM reservations

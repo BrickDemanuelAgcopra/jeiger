@@ -220,6 +220,33 @@ export class VenueBookingStore {
     }));
   }
 
+  /**
+   * The slot of each of these bookings while it is `accepted` (P97a) — what a
+   * table set aside for a venue booking is committed to. A declined, withdrawn
+   * or reconciled-away booking answers nothing, so its tables free themselves.
+   */
+  async acceptedWindows(
+    businessId: string,
+    ids: readonly string[],
+    manager?: EntityManager,
+  ): Promise<{ id: string; start: Date; end: Date; partySize: number }[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.manager(manager).query<
+      { id: string; slot_start: Date; slot_end: Date; party_size: number }[]
+    >(
+      `SELECT id, slot_start, slot_end, party_size
+         FROM venue_bookings
+        WHERE business_id = $1 AND id = ANY($2::uuid[]) AND status = 'accepted'`,
+      [businessId, [...ids]],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      start: new Date(row.slot_start),
+      end: new Date(row.slot_end),
+      partySize: Number(row.party_size),
+    }));
+  }
+
   /** `placesHeld` for many venues at once — the availability hint's read. */
   async placesHeldByVenue(
     businessIds: readonly string[],

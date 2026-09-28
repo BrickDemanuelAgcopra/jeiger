@@ -91,8 +91,13 @@ const RestaurantRulesSchema = z
       })
       .strict(),
     survey: SurveyRulesSchema,
+    guestManager: z.object({ courseStatuses: z.array(z.string()) }).strict(),
     flagKey: z.literal('restaurant'),
-    featureKeys: z.tuple([z.literal('reservations'), z.literal('kiosk')]),
+    featureKeys: z.tuple([
+      z.literal('reservations'),
+      z.literal('kiosk'),
+      z.literal('guest_manager'),
+    ]),
     permission: z.literal('permission.reservation.manage'),
   })
   .strict();

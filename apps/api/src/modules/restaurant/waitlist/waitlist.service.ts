@@ -53,6 +53,7 @@ import {
   type WaitlistStatus,
   type WaitlistSummary,
 } from '@jeiger/contracts';
+import type { EntityManager } from 'typeorm';
 
 import type { ServiceProviderFacts } from '../../business/service-providers/service-providers.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -98,6 +99,12 @@ const UPDATE_OF: Partial<Record<WaitlistStatus, string>> = {
   removed: 'The restaurant took your party off the waitlist.',
   no_show: 'Your table was held but nobody arrived in time, so your party has left the waitlist.',
 };
+
+/** A party that has just left the line, and whether a claim timer was running for it. */
+export interface WaitlistDeparture {
+  readonly row: WaitlistPartyRow;
+  readonly wasNotified: Date | null;
+}
 
 @Injectable()
 export class WaitlistService {
@@ -488,27 +495,51 @@ export class WaitlistService {
     actor: RestaurantActor,
     now: Date,
   ): Promise<WaitlistPartyRow> {
-    const row = await this.store.transaction(async (manager) => {
-      await this.store.lockWaitlist(businessId, manager);
-      const locked = await this.store.lockParty(partyId, manager);
-      if (locked === null || locked.businessId !== businessId) throw notFound();
-      if (!canTransitionWaitlist(locked.status, target)) {
-        throw invalidTransition(locked.status, target);
-      }
-      const patch: WaitlistPatch = {
-        status: target,
-        closedAt: now,
-        ...(target === 'seated' ? { seatedAt: now } : {}),
-      };
-      const wasNotified = locked.status === 'notified' ? locked.notifiedAt : null;
-      await this.store.updateParty(locked.id, patch, manager);
-      return { row: Object.assign(locked, patch), wasNotified };
-    });
-    if (row.wasNotified !== null) {
-      await this.timers.cancelClaimExpiry({ id: row.row.id, notifiedAt: row.wasNotified });
+    const departed = await this.store.transaction((manager) =>
+      this.departIn(manager, businessId, partyId, target, now),
+    );
+    await this.afterDepart(departed, actor, now);
+    return departed.row;
+  }
+
+  /**
+   * A party leaves the line, inside the caller's transaction (P97a): the Guest
+   * Manager seats a waitlist party at its tables in the same transaction that
+   * writes the floor. Takes the waitlist lock itself, so a caller holding the
+   * venue lock takes it second — the order every path keeps (ADR-130 §3).
+   */
+  async departIn(
+    manager: EntityManager,
+    businessId: string,
+    partyId: string,
+    target: WaitlistStatus,
+    now: Date,
+  ): Promise<WaitlistDeparture> {
+    await this.store.lockWaitlist(businessId, manager);
+    const locked = await this.store.lockParty(partyId, manager);
+    if (locked === null || locked.businessId !== businessId) throw notFound();
+    if (!canTransitionWaitlist(locked.status, target)) {
+      throw invalidTransition(locked.status, target);
     }
-    await this.afterDeparture(row.row, target as WaitlistChange, actor, now);
-    return row.row;
+    const patch: WaitlistPatch = {
+      status: target,
+      closedAt: now,
+      ...(target === 'seated' ? { seatedAt: now } : {}),
+    };
+    const wasNotified = locked.status === 'notified' ? locked.notifiedAt : null;
+    await this.store.updateParty(locked.id, patch, manager);
+    return { row: Object.assign(locked, patch), wasNotified };
+  }
+
+  /** Everything a departure does after commit: the claim timer, the SMS, the new head of the line. */
+  async afterDepart(departed: WaitlistDeparture, actor: RestaurantActor, now: Date): Promise<void> {
+    if (departed.wasNotified !== null) {
+      await this.timers.cancelClaimExpiry({
+        id: departed.row.id,
+        notifiedAt: departed.wasNotified,
+      });
+    }
+    await this.afterDeparture(departed.row, departed.row.status as WaitlistChange, actor, now);
   }
 
   private async afterDeparture(

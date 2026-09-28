@@ -158,12 +158,15 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
     };
     // P85d's surveys: nothing of this person's here either.
     const surveys = { detachUser: async () => 0, surveysOfUser: async () => [] };
+    // P97a's floor: who seated or set a table aside, forgotten; nothing here.
+    const floor = { forgetStaff: vi.fn(async () => 0) };
     const contributor = new RestaurantDataRightsContributor(
       registry as never,
       dataSource as never,
       store as never,
       restaurant as never,
       surveys as never,
+      floor as never,
     );
     contributor.onModuleInit();
     expect(registry.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'restaurant' }));
@@ -188,6 +191,7 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       retained: { postgres: 1 },
     });
     expect(store.rows.get(decided.id)).toMatchObject({ status: 'declined', decidedBy: null });
+    expect(floor.forgetStaff).toHaveBeenCalledWith(MANAGER, expect.anything());
     expect(await contributor.erase(MANAGER)).toEqual({
       removed: { postgres: 0 },
       retained: { postgres: 0 },
