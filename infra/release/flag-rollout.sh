@@ -201,7 +201,8 @@ json_string() { printf '%s' "$1" | node -e 'let d="";process.stdin.on("data",c=>
 [[ -n ${SMOKE_ADMIN_EMAIL-} && -n ${SMOKE_ADMIN_PASSWORD-} ]] ||
   die 'SMOKE_ADMIN_EMAIL and SMOKE_ADMIN_PASSWORD are required — this writes a flag.'
 
-read -r ADMIN_TOKEN _ <<<"$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")"
+SESSION="$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")" || exit 1
+read -r ADMIN_TOKEN _ <<<"$SESSION"
 pass "signed in as ${SMOKE_ADMIN_EMAIL}"
 
 # ---------------------------------------------------------------------------
@@ -331,7 +332,8 @@ fi
 # ---------------------------------------------------------------------------
 
 if [[ -n ${SMOKE_USER_EMAIL-} && -n ${SMOKE_USER_PASSWORD-} ]]; then
-  read -r USER_TOKEN USER_ID <<<"$(login "$SMOKE_USER_EMAIL" "$SMOKE_USER_PASSWORD")"
+  SESSION="$(login "$SMOKE_USER_EMAIL" "$SMOKE_USER_PASSWORD")" || exit 1
+  read -r USER_TOKEN USER_ID <<<"$SESSION"
 
   EXPECTED="$(
     node --input-type=module -e '

@@ -191,7 +191,8 @@ login() {
 [[ -n ${SMOKE_ADMIN_EMAIL-} && -n ${SMOKE_ADMIN_PASSWORD-} ]] ||
   die 'SMOKE_ADMIN_EMAIL and SMOKE_ADMIN_PASSWORD are required — this writes a market restriction.'
 
-read -r ADMIN_TOKEN _ <<<"$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")"
+SESSION="$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")" || exit 1
+read -r ADMIN_TOKEN _ <<<"$SESSION"
 pass "signed in as ${SMOKE_ADMIN_EMAIL}"
 
 # `admin <method> <path> [body]` — echoes the body, dies on a non-2xx.
@@ -307,7 +308,8 @@ COUNTRY_HEADER="$(admin GET '/admin/config/geo.ip_headers' |
 detail "country header: ${COUNTRY_HEADER}"
 
 if [[ -n ${SMOKE_USER_EMAIL-} && -n ${SMOKE_USER_PASSWORD-} ]]; then
-  read -r USER_TOKEN _ <<<"$(login "$SMOKE_USER_EMAIL" "$SMOKE_USER_PASSWORD")"
+  SESSION="$(login "$SMOKE_USER_EMAIL" "$SMOKE_USER_PASSWORD")" || exit 1
+  read -r USER_TOKEN _ <<<"$SESSION"
 
   # `decide <label> <country|-> <want allowed> <want reason|->`
   decide() {

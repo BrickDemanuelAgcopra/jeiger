@@ -199,7 +199,8 @@ login() {
 [[ -n ${SMOKE_ADMIN_EMAIL-} && -n ${SMOKE_ADMIN_PASSWORD-} ]] ||
   die 'SMOKE_ADMIN_EMAIL and SMOKE_ADMIN_PASSWORD are required.'
 
-read -r ADMIN_TOKEN _ <<<"$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")"
+SESSION="$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")" || exit 1
+read -r ADMIN_TOKEN _ <<<"$SESSION"
 pass "signed in as ${SMOKE_ADMIN_EMAIL}"
 
 # `admin <method> <path> [body]` — echoes the body, dies on a non-2xx.
@@ -301,7 +302,8 @@ CITY_HEADER="$(jq -r '(.rows[0].value.city // .default.city)' <<<"$HEADERS_JSON"
 detail "edge headers: ${COUNTRY_HEADER}, ${CITY_HEADER}"
 
 if [[ -n ${PILOT_DATER_EMAIL-} && -n ${PILOT_DATER_PASSWORD-} ]]; then
-  read -r DATER_TOKEN DATER_ID <<<"$(login "$PILOT_DATER_EMAIL" "$PILOT_DATER_PASSWORD")"
+  SESSION="$(login "$PILOT_DATER_EMAIL" "$PILOT_DATER_PASSWORD")" || exit 1
+  read -r DATER_TOKEN DATER_ID <<<"$SESSION"
 
   if ((SHOW_ONLY == 0 && OFF == 0)); then
     admin POST "/admin/users/${DATER_ID}/badges" "$(jq -nc \
@@ -343,7 +345,8 @@ if [[ -n ${PILOT_DATER_EMAIL-} && -n ${PILOT_DATER_PASSWORD-} ]]; then
   else
     decide "verified, in ${FIRST_CITY}" "$DATER_TOKEN" "$COUNTRY" "$FIRST_CITY" 'true' '-'
     if [[ -n ${PILOT_DATER2_EMAIL-} && -n ${PILOT_DATER2_PASSWORD-} ]]; then
-      read -r DATER2_TOKEN _ <<<"$(login "$PILOT_DATER2_EMAIL" "$PILOT_DATER2_PASSWORD")"
+      SESSION="$(login "$PILOT_DATER2_EMAIL" "$PILOT_DATER2_PASSWORD")" || exit 1
+      read -r DATER2_TOKEN _ <<<"$SESSION"
       decide "UNverified, in ${FIRST_CITY}" "$DATER2_TOKEN" "$COUNTRY" "$FIRST_CITY" 'false' 'mode'
     else
       warn 'PILOT_DATER2_* unset: nothing showed the pilot refusing an unverified dater.'

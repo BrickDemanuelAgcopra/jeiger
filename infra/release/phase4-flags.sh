@@ -173,24 +173,7 @@ trap cleanup EXIT
 HERE="$(dirname "${BASH_SOURCE[0]}")"
 
 # ---------------------------------------------------------------------------
-# The steps — one flag-rollout.sh run per flag, so each keeps its evidence
-# ---------------------------------------------------------------------------
-
-if ((SHOW_ONLY == 0 && OFF == 0)); then
-  for flag in "${FLAGS[@]}"; do
-    log "${flag}"
-    if ((ENABLE)); then
-      "${HERE}/flag-rollout.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" \
-        --flag "$flag" --enable
-    else
-      "${HERE}/flag-rollout.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" \
-        --flag "$flag" --to "$TO"
-    fi || die "${flag} did not move; the rest of wave ${WAVE} was left where it was"
-  done
-fi
-
-# ---------------------------------------------------------------------------
-# A session of our own, for --off and for the read-back of every list
+# A session of our own: the states before a step, --off, and the read-back
 # ---------------------------------------------------------------------------
 
 kubectl port-forward -n "$NAMESPACE" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
@@ -225,6 +208,40 @@ flag_state() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+# The steps — one flag-rollout.sh run per flag, so each keeps its evidence
+# ---------------------------------------------------------------------------
+
+# A percentage step never takes an ENABLED flag back down to a percentage: on
+# a long-lived environment some of a wave may already be on (the rehearsal's
+# database is shared with local development), and "progressive" only moves up.
+declare -a LEFT=()
+# Each flag-rollout.sh run signs in twice, and `THROTTLE_BUCKETS.auth` admits
+# twenty logins a minute from one address: a whole wave in one go was refused
+# at its seventh flag with a 429 (TASK-096). Seven seconds apart is at most
+# eighteen a minute, with this script's own sign-in and the smoke run's beside it.
+readonly PACE_SECONDS=7
+FIRST=1
+if ((SHOW_ONLY == 0 && OFF == 0)); then
+  for flag in "${FLAGS[@]}"; do
+    ((FIRST)) || sleep "$PACE_SECONDS"
+    FIRST=0
+    if ((ENABLE == 0)) && [[ "$(flag_state "$flag")" == enabled* ]]; then
+      LEFT+=("$flag")
+      detail "${flag} is already enabled; a --to step leaves it there"
+      continue
+    fi
+    log "${flag}"
+    if ((ENABLE)); then
+      "${HERE}/flag-rollout.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" \
+        --flag "$flag" --enable
+    else
+      "${HERE}/flag-rollout.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" \
+        --flag "$flag" --to "$TO"
+    fi || die "${flag} did not move; the rest of wave ${WAVE} was left where it was"
+  done
+fi
+
 if ((OFF)); then
   for flag in "${FLAGS[@]}"; do
     status="$(curl -sS --max-time 25 -o "${TMP}/put" -w '%{http_code}' \
@@ -248,7 +265,15 @@ show_list() {
 if ((SHOW_ONLY == 0)); then
   for flag in "${FLAGS[@]}"; do
     got="$(flag_state "$flag")"
-    if ((OFF)); then want='disabled 0'; elif ((ENABLE)); then want='enabled 100'; else want="rollout ${TO}"; fi
+    if ((OFF)); then
+      want='disabled 0'
+    elif ((ENABLE)); then
+      want='enabled 100'
+    elif [[ " ${LEFT[*]} " == *" ${flag} "* ]]; then
+      want="$(flag_state "$flag")"
+    else
+      want="rollout ${TO}"
+    fi
     [[ $got == "$want" ]] && pass "${flag} reads back ${got}" ||
       fail "${flag} reads back '${got}', expected '${want}'"
   done
