@@ -265,6 +265,14 @@ export const messagingEnv = {
    * should not be forced to buy a number to boot.
    */
   TWILIO_VOICE_FROM_NUMBER: z.string().min(1).optional(),
+  /**
+   * The exact public URL Twilio posts inbound SMS to (`RST-2` two-way texting,
+   * P97b) — `/api/v1/webhooks/sms/twilio` behind this deployment's host.
+   * Twilio signs the URL it called, so it cannot be derived from a request that
+   * crossed a proxy. Optional: unset, inbound texts are refused with 503 and
+   * the Guest Manager's texting is one-way.
+   */
+  TWILIO_SMS_INBOUND_URL: z.url().optional(),
 
   EMAIL_PROVIDER: z.enum(['smtp', 'sendgrid', 'brevo']),
   EMAIL_FROM_ADDRESS: z.email(),

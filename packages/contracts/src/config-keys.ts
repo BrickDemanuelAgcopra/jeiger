@@ -66,7 +66,17 @@ import {
   DEFAULT_RESERVATION_BOOKING_RULES,
   ReservationBookingRulesSchema,
 } from './reservations.js';
-import { DEFAULT_WAIT_ESTIMATE_RULES, WaitEstimateRulesSchema } from './waitlist.js';
+import {
+  DEFAULT_WAIT_ESTIMATE_RULES,
+  GuestRequestKeySchema,
+  WaitEstimateRulesSchema,
+} from './waitlist.js';
+import {
+  DEFAULT_GUEST_TEXTING_RULES,
+  GuestTextingRulesSchema,
+  NO_POS_PROVIDER,
+  PosProviderKeySchema,
+} from './guest-operations.js';
 import { DEFAULT_GUEST_SURVEY_TEMPLATE, GuestSurveyTemplateSchema } from './guest-surveys.js';
 import { RECURRENCE_COUNT_CEILING } from './event-recurrence.js';
 import {
@@ -3898,7 +3908,7 @@ const restaurantKeys = [
     source:
       'Feature map §22 ("no-show tracking"); PRD RST-1 — ADR-089 working default (PRD §12 q534)',
     description:
-      'How long after the start a booking may be marked a no-show. Nothing marks one automatically.',
+      'How long after the start a booking may be marked a no-show — by the host, or by a Guest Manager’s auto-remove, which is never sooner.',
   }),
   define({
     key: 'guest_manager.course_statuses',
@@ -3913,6 +3923,57 @@ const restaurantKeys = [
     source: 'Feature map §22 ("course status"); PRD RST-2 — ADR-130 working default (PRD §12 q866)',
     description:
       'The courses a seated table moves through, in order. Empty: the floor tracks no course.',
+  }),
+  define({
+    key: 'guest_manager.texting',
+    schema: GuestTextingRulesSchema,
+    default: DEFAULT_GUEST_TEXTING_RULES,
+    scope: 'global',
+    source:
+      'Feature map §22 ("two-way texting"); PRD RST-2 — ADR-131 working default (PRD §12 q869)',
+    description:
+      'Two-way texting from the Guest Manager: how long after a booking, party or to-go order closes it may still be texted, how long a reply is threaded onto the last text sent to its number, and how many texts one business may send a day.',
+  }),
+  define({
+    key: 'guest_manager.pos_providers',
+    schema: z.array(PosProviderKeySchema).min(1).max(10),
+    default: [NO_POS_PROVIDER],
+    scope: 'global',
+    source:
+      'Feature map §22 ("POS integrations", Super Admin column) — no POS documented; ADR-131 (PRD §12 q871)',
+    description:
+      'Which POS adapters a business may choose for its floor. `none` is the only one that ships; it tells no till anything.',
+  }),
+  define({
+    key: 'kiosk.request_options',
+    schema: z
+      .array(GuestRequestKeySchema)
+      .max(12)
+      .refine((keys) => new Set(keys).size === keys.length, {
+        message: 'A request is listed twice.',
+      }),
+    default: [
+      'high_chair',
+      'booster_seat',
+      'wheelchair_access',
+      'quiet_table',
+      'outdoor_seating',
+      'bar_seating',
+    ],
+    scope: 'global',
+    source:
+      'Feature map §22 row 4 ("requests") — no list documented; ADR-131 working default (PRD §12 q870)',
+    description:
+      'The requests a guest may tap at a kiosk. Keys, so the host reads them in their own language whatever the guest’s. Empty: the kiosk offers none.',
+  }),
+  define({
+    key: 'kiosk.free_table_horizon_minutes',
+    schema: z.int().min(0).max(240),
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §22 row 4 ("sync with host") — ADR-131 working default (PRD §12 q870)',
+    description:
+      'A free table the kiosk counts must not be set aside for a booking starting within this many minutes.',
   }),
   define({
     key: 'reservation.partner_providers',

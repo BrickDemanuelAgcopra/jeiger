@@ -165,6 +165,9 @@ describe('placeholder and transactional flags', () => {
       'business.table_ready',
       'business.reservation_update',
       'business.waitlist_joined',
+      // P97b · `RST-2`: the Guest Manager's two texts.
+      'business.guest_text',
+      'business.to_go_ready',
       'business.waitlist_update',
       // P85d's guest experience survey fires from `modules/restaurant`.
       'business.guest_survey',

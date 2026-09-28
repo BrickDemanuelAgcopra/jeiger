@@ -120,6 +120,7 @@ export * from './services.js';
 export * from './reservations.js';
 export * from './waitlist.js';
 export * from './guest-manager.js';
+export * from './guest-operations.js';
 export * from './restaurant-surfaces.js';
 export * from './services-surfaces.js';
 /* P94d · "Gift this" as the web and the phone draw it: the checkout path the

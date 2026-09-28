@@ -325,6 +325,8 @@ export const TableSeatingSchema = z
     partySize: z.int(),
     tableIds: z.array(IdSchema),
     courseStatus: CourseStatusKeySchema.nullable(),
+    /** P97b: the host's note on this visit — what the guestbook shows beside it. */
+    visitNote: z.string().nullable(),
     seatedAt: IsoDateTimeSchema,
     /** When the party is expected to leave, by the business's durations; `null` when no rule covers it. */
     expectedEndAt: IsoDateTimeSchema.nullable(),

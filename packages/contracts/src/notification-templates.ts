@@ -596,6 +596,34 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P97b · `RST-2`. The Guest Manager's two texts (feature map §22 row 3
+   * "two-way texting", "to-go"). **SMS only**: each goes to the number a party
+   * or an order gave, which is all texting is; a guest with an account already
+   * hears about their booking through the P81 notices. `body` is what a host
+   * typed, so the SMS renders it unescaped (`{{{body}}}`) — an SMS is not HTML,
+   * and "Tom &amp; Jerry" is what escaping would send.
+   */
+  define({
+    key: 'business.guest_text',
+    category: 'business',
+    description: 'A text the front of house typed to a party’s number, from the Guest Manager.',
+    source: 'Feature map §22 row 3 ("two-way texting"); PRD RST-2',
+    channels: ['sms'],
+    variables: ['businessName', 'body'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.to_go_ready',
+    category: 'business',
+    description: 'A to-go order is ready for pickup.',
+    source: 'Feature map §22 row 3 ("to-go"); PRD RST-2',
+    channels: ['sms'],
+    variables: ['businessName', 'guestName'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'business.waitlist_update',
     category: 'business',

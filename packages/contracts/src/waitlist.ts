@@ -224,14 +224,25 @@ export function claimDeadline(notifiedAt: Date, claimWindowMinutes: number): Dat
  * ---------------------------------------------------------------------------
  */
 
+/** Structured requests one party may make (the vocabulary is `kiosk.request_options`). */
+export const GUEST_REQUESTS_MAX = 6;
+
+export const GuestRequestKeySchema = z.string().regex(/^[a-z][a-z0-9_]{1,31}$/u);
+export const GuestRequestsSchema = z
+  .array(GuestRequestKeySchema)
+  .max(GUEST_REQUESTS_MAX)
+  .refine((keys) => new Set(keys).size === keys.length, { message: 'A request is listed twice.' });
+
 export const WaitlistJoinSchema = z
   .object({
     partySize: z.int().min(1).max(100),
     guestName: z.string().trim().min(1).max(80),
     /** Where the SMS updates go. Without one there are none. */
     phone: PhoneNumberSchema.nullable().default(null),
-    /** Seating requests (feature map §22 kiosk "requests"). */
+    /** Seating requests in the guest's words (feature map §22 kiosk "requests"). */
     note: z.string().trim().min(1).max(300).nullable().default(null),
+    /** P97b: structured requests from `kiosk.request_options`, readable in any language. */
+    requests: GuestRequestsSchema.default([]),
   })
   .strict();
 export type WaitlistJoin = z.infer<typeof WaitlistJoinSchema>;
@@ -286,6 +297,7 @@ export type WaitlistParty = z.infer<typeof WaitlistPartySchema>;
 export const BusinessWaitlistPartySchema = WaitlistPartyCoreSchema.extend({
   guestPhone: z.string().nullable(),
   note: z.string().nullable(),
+  requests: z.array(z.string()),
   hasAccount: z.boolean(),
 }).strict();
 export type BusinessWaitlistParty = z.infer<typeof BusinessWaitlistPartySchema>;
@@ -308,12 +320,74 @@ export type WaitlistJoinResult = z.infer<typeof WaitlistJoinResultSchema>;
 /** BCP-47, the language the kiosk's screens are drawn in (feature map §22 "language"). */
 const LocaleSchema = z.string().regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/u);
 
+/** What the kiosk may say about the floor: counts only, never a table or a party. */
+export const KioskFloorSchema = z
+  .object({
+    /** Tables free now and not set aside within `kiosk.free_table_horizon_minutes`. */
+    tablesFree: z.int().min(0),
+    largestFreeCovers: z.int().min(1).nullable(),
+  })
+  .strict();
+export type KioskFloor = z.infer<typeof KioskFloorSchema>;
+
+export interface KioskFloorTable {
+  readonly id: string;
+  readonly status: string;
+  readonly maxCovers: number;
+}
+
+export interface KioskFloorCommitment {
+  readonly tableId: string;
+  readonly start: Date;
+  readonly end: Date;
+}
+
+/**
+ * The floor as a walk-in may be told it: an `available` table counts unless a
+ * booking has it set aside before `now + horizonMinutes`. `null` for a venue
+ * with no tables, which the kiosk shows as nothing rather than "0 free".
+ */
+export function kioskFloorOf(
+  tables: readonly KioskFloorTable[],
+  commitments: readonly KioskFloorCommitment[],
+  now: Date,
+  horizonMinutes: number,
+): KioskFloor | null {
+  if (tables.length === 0) return null;
+  const horizon = now.getTime() + horizonMinutes * MS_PER_MINUTE;
+  const free = tables.filter(
+    (table) =>
+      table.status === 'available' &&
+      !commitments.some(
+        (commitment) =>
+          commitment.tableId === table.id &&
+          commitment.start.getTime() < horizon &&
+          commitment.end.getTime() > now.getTime(),
+      ),
+  );
+  return {
+    tablesFree: free.length,
+    largestFreeCovers: free.length === 0 ? null : Math.max(...free.map((table) => table.maxCovers)),
+  };
+}
+
+/** The most further languages one kiosk offers beside its own. */
+export const KIOSK_LANGUAGES_MAX = 5;
+
 export const KioskWriteSchema = z
   .object({
     name: z.string().trim().min(1).max(60),
     locale: LocaleSchema.default('en'),
+    /** P97b: languages a guest may switch the screen (and their texts) to, beside `locale`. */
+    languages: z.array(LocaleSchema).max(KIOSK_LANGUAGES_MAX).default([]),
   })
-  .strict();
+  .strict()
+  .refine(
+    (kiosk) =>
+      !kiosk.languages.includes(kiosk.locale) &&
+      new Set(kiosk.languages).size === kiosk.languages.length,
+    { message: 'A language is listed twice.', path: ['languages'] },
+  );
 export type KioskWrite = z.infer<typeof KioskWriteSchema>;
 
 export const KioskSchema = z
@@ -322,6 +396,7 @@ export const KioskSchema = z
     businessId: IdSchema,
     name: z.string(),
     locale: z.string(),
+    languages: z.array(z.string()),
     active: z.boolean(),
     lastSeenAt: IsoDateTimeSchema.nullable(),
     createdAt: IsoDateTimeSchema,
@@ -340,12 +415,24 @@ export const KioskSessionSchema = z
     businessId: IdSchema,
     businessName: z.string(),
     locale: z.string(),
+    /** P97b: every language the screen may be drawn in, `locale` first. */
+    languages: z.array(z.string()),
+    /** P97b: the structured requests a guest may tap (`kiosk.request_options`). */
+    requestOptions: z.array(z.string()),
     waitlist: WaitlistSummarySchema,
+    /** P97b host sync: free tables now, counts only; null for a venue with no floor. */
+    floor: KioskFloorSchema.nullable(),
   })
   .strict();
 export type KioskSession = z.infer<typeof KioskSessionSchema>;
 
-export const KioskCheckInSchema = z.object({ code: z.string().trim().min(4).max(12) }).strict();
+export const KioskCheckInSchema = z
+  .object({
+    code: z.string().trim().min(4).max(12),
+    /** P97b: requests made at check-in, added to the booking's. */
+    requests: GuestRequestsSchema.default([]),
+  })
+  .strict();
 export type KioskCheckIn = z.infer<typeof KioskCheckInSchema>;
 
 /** What the kiosk shows after a check-in: no name, no contact — the screen is public. */
@@ -371,11 +458,54 @@ export const KioskWaitlistResultSchema = z
   .strict();
 export type KioskWaitlistResult = z.infer<typeof KioskWaitlistResultSchema>;
 
+/**
+ * Joining at a kiosk (P97b): the app's join plus the language the guest chose,
+ * which their texts are sent in, and an address they may leave for the
+ * restaurant with their consent (email capture). An address needs a number:
+ * the guestbook knows a guest with no account by the number they gave.
+ */
+export const KioskWaitlistJoinSchema = WaitlistJoinSchema.extend({
+  locale: LocaleSchema.nullable().default(null),
+  email: z.email().max(254).nullable().default(null),
+  emailConsent: z.boolean().default(false),
+})
+  .strict()
+  .refine((join) => join.email === null || (join.emailConsent && join.phone !== null), {
+    message: 'An address is kept only with the guest’s consent and a number.',
+    path: ['email'],
+  });
+export type KioskWaitlistJoin = z.infer<typeof KioskWaitlistJoinSchema>;
+
+/**
+ * A party the kiosk just added, as the screen may keep showing it (P97b
+ * "place in line", "sync with host"): no name, no number. The quoted wait is
+ * the one given at joining — a public read never asks the model.
+ */
+export const KioskPartyStatusSchema = z
+  .object({
+    partyId: IdSchema,
+    status: WaitlistStatusSchema,
+    position: z.int().min(1).nullable(),
+    quotedWaitMinutes: z.int().min(0).nullable(),
+    estimatedWaitMinutes: z.int().min(0).nullable(),
+    /** The host said the table is ready. */
+    tableReady: z.boolean(),
+  })
+  .strict();
+export type KioskPartyStatus = z.infer<typeof KioskPartyStatusSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * The Super Admin's explained view
  * ---------------------------------------------------------------------------
  */
+
+/** `guest_manager.texting` as the rules view carries it (the schema lives in `guest-operations.ts`). */
+export interface GuestTextingRulesView {
+  readonly windowHours: number;
+  readonly replyWindowHours: number;
+  readonly dailyCap: number;
+}
 
 export interface RestaurantRulesView {
   readonly bookingRules: ReservationBookingRules;
@@ -396,7 +526,17 @@ export interface RestaurantRulesView {
   /** P85d · `REV-3`: the survey's own rules, behind its own flag. */
   readonly survey: SurveyRulesView;
   /** P97a · `RST-2`: the courses a seated table moves through (`guest_manager.course_statuses`). */
-  readonly guestManager: { readonly courseStatuses: readonly string[] };
+  readonly guestManager: {
+    readonly courseStatuses: readonly string[];
+    /** P97b: `guest_manager.texting` and `guest_manager.pos_providers`. */
+    readonly texting: GuestTextingRulesView;
+    readonly posProviders: readonly string[];
+  };
+  /** P97b: the full kiosk's rows. */
+  readonly kiosk: {
+    readonly requestOptions: readonly string[];
+    readonly freeTableHorizonMinutes: number;
+  };
   readonly flagKey: 'restaurant';
   readonly featureKeys: readonly ['reservations', 'kiosk', 'guest_manager'];
   readonly permission: 'permission.reservation.manage';

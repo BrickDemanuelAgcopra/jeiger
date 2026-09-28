@@ -1009,6 +1009,8 @@ export const BusinessReservationSchema = ReservationCoreSchema.extend({
   linkId: IdSchema.nullable(),
   partnerKey: z.string().nullable(),
   hostNote: z.string().nullable(),
+  /** P97b: structured requests the guest made at a kiosk check-in (`kiosk.request_options`). */
+  guestRequests: z.array(z.string()),
   guestHistory: GuestHistorySchema,
 }).strict();
 export type BusinessReservation = z.infer<typeof BusinessReservationSchema>;

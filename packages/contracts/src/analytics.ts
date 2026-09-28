@@ -411,6 +411,40 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
     source: 'restaurant',
     subjects: PLATFORM_BUSINESS,
   }),
+  // The Guest Manager (RST-2, P97b): usage of the floor, and traffic attribution.
+  metric({
+    key: 'restaurant.link_reservations',
+    label: 'Reservations by booking-link channel',
+    source: 'restaurant',
+    subjects: PLATFORM_BUSINESS,
+    dimensions: ['source'],
+  }),
+  metric({
+    key: 'restaurant.seatings',
+    label: 'Parties seated',
+    source: 'restaurant',
+    subjects: PLATFORM_BUSINESS,
+    dimensions: ['type'],
+  }),
+  metric({
+    key: 'restaurant.seated_covers',
+    label: 'Covers seated',
+    source: 'restaurant',
+    subjects: PLATFORM_BUSINESS,
+  }),
+  metric({
+    key: 'restaurant.to_go_orders',
+    label: 'To-go orders',
+    source: 'restaurant',
+    subjects: PLATFORM_BUSINESS,
+  }),
+  metric({
+    key: 'restaurant.guest_texts',
+    label: 'Guest texts',
+    source: 'restaurant',
+    subjects: PLATFORM_BUSINESS,
+    dimensions: ['type'],
+  }),
 
   // Messaging (SOC-2, INB-1).
   metric({
@@ -791,6 +825,11 @@ const BUSINESS_METRICS = [
   'restaurant.covers',
   'restaurant.waitlist_joins',
   'restaurant.venue_bookings',
+  'restaurant.link_reservations',
+  'restaurant.seatings',
+  'restaurant.seated_covers',
+  'restaurant.to_go_orders',
+  'restaurant.guest_texts',
   'social.business_threads',
   'reviews.created',
   'product.likes',
@@ -815,6 +854,9 @@ const BUSINESS_BREAKDOWNS: readonly AnalyticsBreakdownDefinition[] = [
   { metric: 'business.page_view', dimension: 'source' },
   { metric: 'restaurant.reservations', dimension: 'source' },
   { metric: 'restaurant.waitlist_joins', dimension: 'source' },
+  { metric: 'restaurant.link_reservations', dimension: 'source' },
+  { metric: 'restaurant.seatings', dimension: 'type' },
+  { metric: 'restaurant.guest_texts', dimension: 'type' },
   { metric: 'ads.clicks', dimension: 'type' },
 ];
 
