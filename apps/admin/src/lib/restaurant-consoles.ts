@@ -39,7 +39,7 @@ export const RESTAURANT_CONSOLES = {
     ],
   },
   // A kiosk is a device a business registers; its only rule is the `kiosk`
-  // entitlement, re-asked per request (P81a). The full kiosk is TASK-097's.
+  // entitlement, re-asked per request (P81a). The full kiosk is TASK-097b's.
   kiosks: { keys: [] },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
 

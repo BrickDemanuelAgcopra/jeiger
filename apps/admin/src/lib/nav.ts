@@ -487,11 +487,11 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'Reservations',
       'Waitlists',
-      // `RST-2`'s front of house and floor plans are TASK-097's; tables are the
+      // `RST-2`'s front of house and floor plans: the API is P97a's, the console TASK-097c's; tables are the
       // inventory nothing has yet (PRD §12 q535).
-      { label: 'Guest Manager', task: 'TASK-097' },
-      { label: 'Tables/Floor Plans', task: 'TASK-097' },
-      // P81a's kiosks, read-only; the full kiosk (languages, host sync) is TASK-097's.
+      { label: 'Guest Manager', task: 'TASK-097c' },
+      { label: 'Tables/Floor Plans', task: 'TASK-097c' },
+      // P81a's kiosks, read-only; the full kiosk (languages, host sync) is TASK-097b's.
       'Kiosks',
       // `RST-3`'s menus, Menu Vision and ordering integrations.
       { label: 'Menus/Ordering', task: 'TASK-098' },

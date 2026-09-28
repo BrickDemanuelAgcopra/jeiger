@@ -202,8 +202,9 @@ describe('the §40 catalogue', () => {
        * attribution.
        */
       '/social/calls': 'TASK-104',
-      '/restaurants/guest-manager': 'TASK-097',
-      '/restaurants/tables-floor-plans': 'TASK-097',
+      // P97a built the floor's API and split the task; the console is TASK-097c's.
+      '/restaurants/guest-manager': 'TASK-097c',
+      '/restaurants/tables-floor-plans': 'TASK-097c',
       '/restaurants/menus-ordering': 'TASK-098',
       '/advertising/enterprise-ads': 'TASK-101',
       '/advertising/audiences': 'TASK-101',
@@ -279,7 +280,11 @@ describe('the §40 catalogue', () => {
       pending.indexOf('## Part F — Phase 5'),
       pending.indexOf('## Part G'),
     );
-    const openPhase5 = new Set([...partF.matchAll(/^- \[ \] (TASK-\d{3})/gmu)].map((m) => m[1]));
+    // A split task keeps its letter (`TASK-097c`): without it, an open 097b
+    // would vouch for a node naming the completed 097.
+    const openPhase5 = new Set(
+      [...partF.matchAll(/^- \[ \] (TASK-\d{3}[a-z]?) /gmu)].map((m) => m[1]),
+    );
     expect(openPhase5.size, 'Part F could not be read').toBeGreaterThan(5);
 
     const unbuilt = NAV_NODES.filter((node) => !node.built);

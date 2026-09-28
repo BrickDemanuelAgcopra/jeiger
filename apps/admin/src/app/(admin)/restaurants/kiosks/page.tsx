@@ -6,7 +6,7 @@
  * registered. A kiosk is a device, not a person: it authenticates with its own
  * token and the restaurant's `kiosk` entitlement is re-asked on every request
  * (P81a), so revoking one is the restaurant's act. The full kiosk — device
- * entitlement, languages beyond one `locale`, host sync — is TASK-097's.
+ * entitlement, languages beyond one `locale`, host sync — is TASK-097b's.
  */
 
 import type { Metadata } from 'next';
@@ -91,7 +91,8 @@ export default async function KiosksPage({
           A restaurant may register kiosks while its plan grants <Key>kiosk</Key> (
           <EditorLink href="/subscriptions/entitlements">Subscriptions ▸ Entitlements</EditorLink>),
           asked again on every request the device makes — so a lapsed plan stops its kiosks at once
-          without anybody revoking them. Each kiosk speaks one language. The full kiosk is TASK-097.
+          without anybody revoking them. Each kiosk speaks one language. The full kiosk is
+          TASK-097b.
         </p>
       </Panel>
     </>
