@@ -42,7 +42,8 @@
         "@nestjs/throttler>@nestjs/core": "12",
         "jest-watch-typeahead>jest": "30",
         "@wix-pilot/detox>expect": "30",
-        "htmlnano>cssnano": "7"
+        "htmlnano>cssnano": "7",
+        "@nestjs/swagger>typescript": "7"
       }
     },
     "auditConfig": {
