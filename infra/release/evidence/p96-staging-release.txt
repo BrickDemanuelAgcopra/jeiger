@@ -1,0 +1,197 @@
+JEIGER — v0.4.0 to staging, the Phase-4 gate, and PDD §19 step 4
+=================================================================
+
+P96 · TASK-096 · PDD §18, §19 step 4 · docs/ops/CHECKLIST-release.md · docs/ops/GO-LIVE.md
+Recorded 2026-09-27. Driven by hand against the local k3s rehearsal cluster
+(infra/release/local/README.md lists its deviations from a real cluster).
+
+THE HEADLINE
+------------
+v0.4.0 is on staging (revision 13, smoke 25/25, first attempt). The Phase-4
+flags went on progressively, two waves, 10% -> 100% -> enabled, with smoke
+25/25 after every step. A fee stream was expanded with no deploy.
+
+Nothing went to production. There is no git remote, no VPS and no second
+reviewer; PRD §12 q865 records it, and the production release and its 24-hour
+dashboard watch are TASK-096b.
+
+  revision 12  v0.3.0   (P75)
+  revision 13  v0.4.0   smoke 25/25
+
+WHAT THE GATE FOUND BEFORE THE TAG
+----------------------------------
+  1. Coverage had fallen below the floor, unmeasured since P75:
+        82.59 / 73.84 / 79.30 / 84.53   (branches and functions under 80)
+     155 unit-test files added over the Phase-4 modules (commerce, business,
+     group, content, rsvp, services, event, ads, monetization, search,
+     notification, entitlement), no source changed:
+        93.01 / 87.32 / 92.38 / 94.12   (vitest run --coverage: unit and
+                                          integration, 695 files, 12,255 tests)
+     `pnpm test:cov -- --flag` had never applied its flags (a literal `--`
+     makes them file filters); the P75 figure was measured the same way.
+  2. The api images could not be built at all. @nestjs/swagger 12.0.2
+     (taken after v0.3.0) declares an optional peer typescript@^5.5 || ^6,
+     and `pnpm deploy --prod` under strict-peer-dependencies refused 7.0.2.
+     Nothing had built an image since P75. Fixed with a peerDependencyRules
+     entry; the peer serves only the compile-time plugin, which nothing loads.
+  3. Four e2e flakes that were real races or clocks, not the product:
+     the Reserve journeys booked "today" in Europe/London (no slot after
+     ~23:00); WebKit dropped fill() on the door scanner and the promotion
+     editor (fields now read back); one WebKit door step needed >30 s; and
+     the web "Send anyway" test clicked a button still disabled by a pending
+     transition. Ten API tests froze Date.now around a timeout computed off
+     the clock (19,999 for 20,000 under load).
+
+BEFORE THE TAG (docs/ops/CHECKLIST-release.md)
+----------------------------------------------
+  pnpm -r outdated                sharp 0.35.5 taken; rrule-temporal 2.2.7 still
+                                  fails the P49 DST test (held at 2.2.5); the rest
+                                  are the held pins (Expo/RN SDK 57, React 19.3,
+                                  jsdom, oxlint 1.85, socket.io)
+  turbo run lint typecheck        23/23 successful
+  pnpm format:check               clean
+  vitest run --coverage (api)     695 files: 12,255 passed, 7 skipped; the only
+                                  failures were the user's untracked
+                                  test/quality/claude-md.test.ts (work in progress,
+                                  not part of this release)
+  turbo run test (non-api)        green at --concurrency=2; contracts property
+                                  tests time out only with all 12 suites at once
+  pnpm audit --audit-level=high   exit 0; 3 moderate
+  shellcheck --severity=warning   every infra/release script, exit 0
+  infra/helm/jeiger/verify.sh     snapshot matches (3,714 lines)
+  migrations since v0.3.0         60 files, +6,739 / -0, all additive; the CHECK
+                                  re-creations widen, except events_type_check,
+                                  which drops `template` — a kind v0.3.0 could only
+                                  write behind `event_templates`, which was off
+  catalogue CHECK drift audit     211 catalogue-built CHECKs on the long-lived
+                                  database, 0 drifted (the audit catches a removed
+                                  value when one is removed from its input)
+
+  git tag -a v0.4.0               annotated, local, unpushed (as v0.2.0, v0.3.0);
+                                  moved once, to include the swagger fix
+
+BROWSERS (local stack, PRD §7 journeys with every default on)
+------------------------------------------------------------
+  apps/web       phase4-gate, gifts, settlements, rsvp-attendance, ads-and-plans,
+                 services, wallet-and-organizer, p87e-surfaces, talk
+                   Chromium 50/50 (after the Reserve date fix)
+                   WebKit   all passing (43, then the three failing files 20/20
+                            after the fill/timeout fixes)
+  apps/business  gifts, settlements, ads, quotes, reservations, surveys
+                   Chromium and WebKit all passing (two sign-ins hit the auth
+                   throttle, 20 logins/min, and passed on a re-run)
+                 venue-bookings: 2 failing, recorded as failing on main since
+                   P75 (the Date Event match rule); not changed here
+  apps/admin     phase4-consoles, gifts, settlements, advertising, monetization
+                   Chromium 25/25; WebKit 23/25, then advertising 14/14 in both
+                   engines after its fields were read back
+
+WHAT THE ENVIRONMENT NEEDED FIRST
+---------------------------------
+jeiger-k3s had been stopped for eight days. Four of the five staging-data
+EndpointSlices pointed at old container addresses (P57's and P75's finding,
+third sighting):
+
+  postgres .9 -> .3   redis .7 -> .4   opensearch .2 -> .6   minio .4 -> .9
+  cassandra .8 (unchanged)
+
+fleet-secrets.sh re-applied all eight Secrets (api-core 14 keys, api-worker 14,
+notification-worker 12, indexer 6, colyseus 2, web-consumer 2, web-business 1,
+web-admin 1).
+
+THE RELEASE
+-----------
+  infra/release/local/build-fleet.sh v0.4.0      eight images (second run)
+  deploy.sh --environment staging --tag v0.4.0 \
+    --values infra/release/local/values-local.yaml \
+    --values infra/release/local/values-fleet.yaml
+
+  ==> current release: revision 12 at v0.3.0
+  ==> revision 13 is deployed
+  25 passed, 0 failed
+  ==> released v0.4.0 to staging (revision 13)
+
+  jobs:  jeiger-migrate Complete (no migrations pending — the rehearsal shares
+         the database db:migrate had already brought up to date, as at P75)
+         jeiger-seed    Complete (db:seed:staging: done)
+  pods:  all ten on jeiger/*:v0.4.0 (web images v0.4.0-staging), ready, 0 restarts
+
+PDD §19 STEP 3, PUT BACK (q457)
+-------------------------------
+  pilot-date-events.sh --environment staging            22 passed, 0 failed
+
+PHASE-4 FLAGS, PROGRESSIVELY (PRD §12 q864)
+-------------------------------------------
+  phase4-flags.sh --environment staging --wave <a|b> <step> --smoke-tag v0.4.0
+
+  wave a  page_upgrades business_posts portfolio sponsors business_qa
+          talk_forum qr_checkin event_waitlist organizer_broadcasts
+          --to 10     5 moved; 4 already enabled in the shared database, left
+                      there (the script now never takes an enabled flag down)
+          --to 100    9 read back; smoke 25/25
+          --enable    9 read back "enabled 100"; smoke 25/25
+  wave b  gift_this event_ticketing services restaurant guest_survey ads
+          event_boost ads_free_upsell support_requests
+          --to 10     9 read back "rollout 10";  smoke 25/25
+          --to 100    9 read back "rollout 100"; smoke 25/25
+          --enable    9 read back "enabled 100"; smoke 25/25
+  held    ai_business_qa ai_event_planner ai_gift_suggestions ai_business_digest
+          ai_lead_summaries rps_trash_talk media_ai_moderation trust_detectors
+          marketing_campaigns outbound_webhooks virtual_goods — all disabled
+  PASS    virtual_goods is disabled — coins wait for the legal sign-off
+
+  Found on the way: the first --enable of wave a was refused at its seventh
+  flag by THROTTLE_BUCKETS.auth (429). flag-rollout.sh then printed
+  "PASS signed in" after the failed sign-in and carried on with an empty
+  token until a 401 — `read … <<<"$(login …)"` hides a subshell's `die` from
+  `set -e`. Fixed at all seven sites in three scripts; the waves are paced
+  seven seconds apart.
+
+PDD §19 STEP 4 — A FEE STREAM WITHOUT A DEPLOY
+----------------------------------------------
+  fee-stream.sh --environment staging --stream gift_fee --region CA \
+    --fee-type pct --value 500 --currency CAD --amount 10000
+
+    before: revision=13 pods=api-core-78659c569c-f6sjf:0
+    before: CA -> 200 150 (the seeded CA row)   US -> 200 0 -
+    PASS  POST /admin/fee-schedule gift_fee CA pct 500 CAD -> df808083-…
+    PASS  CA: the resolver now charges 500 on 10000 CAD, from the new row
+    PASS  US: unchanged (200 0 -) — the row reached only the region it names
+    PASS  DELETE /admin/fee-schedule/df808083-… (deactivated; the row stays readable)
+    PASS  CA: back to '200 150 …'
+    PASS  nothing was deployed or restarted: revision=13 pods=api-core-…:0
+    7 passed, 0 failed
+
+DASHBOARDS AGAINST LIVE PROMETHEUS
+----------------------------------
+100 requests through the deployed api-core as the smoke consumer (discovery,
+search, broadcast rules, flags, can()), then every Prometheus panel of
+jeiger-api and jeiger-commerce with $env=staging:
+
+  jeiger-api    Latency p50/p95 1 series each; Responses by status class 2
+                series (2xx, 4xx); Requests by module 11 series; Failing
+                modules (5xx) 0 series; Denials by reason 2 series
+  jeiger-commerce  0 series on the PaymentIntent and webhook panels: no Stripe
+                key in the rehearsal, so no money moved — the P87a refusal
+                chain, not a dead panel. Venue payouts 1 series.
+
+  A DEFECT: availability read 0.129 over 30 days and nothing at all over 1h,
+  1d or 7d. Every 5xx in the window (~19,900, no route label) is older than
+  seven days — P75's stale-slice outage — and when a window holds no 5xx the
+  errors sum is an EMPTY vector, so availability, the error budget and all
+  seven jeiger:api_error_ratio:* recording rules answered NO SERIES exactly
+  when the API was perfect. The 24-hour production watch TASK-096b needs
+  would have read a healthy API as "No data". Fixed: the rules fall back to
+  `total * 0` (keeps the namespace label), the two panels to `or vector(0)`;
+  observability.test.ts fails on either half (mutation-checked); re-applied
+  with 01-install.sh --rules-only and 03-dashboards.sh.
+
+WHAT THIS DID NOT DO
+--------------------
+  · No production release and no 24-hour production watch — TASK-096b
+    (no remote, no VPS, no reviewer; q204, q857, q865).
+  · No GitHub Actions run; the tag is local and deploy.sh was driven by hand.
+  · The Playwright suites ran against the local stack, not against staging.
+  · No real payment: the rehearsal has no Stripe key.
+  · The Detox journeys were not re-run (TASK-094j ran them at the Phase-4
+    consumer gate; no mobile source changed since).

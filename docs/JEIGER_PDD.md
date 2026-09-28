@@ -1203,6 +1203,20 @@ Slack, `ticket` to Slack only.
    script is a post-release step. PRD §12 questions 450–457; ADR-083.*
 4. Expand streams in `fee_schedule` without deploys as partners and regions onboard.
 
+   *P96 took this step against staging with `infra/release/fee-stream.sh`, which proves it rather than
+   asserts it. **The expansion is one audited `POST /admin/fee-schedule`** (a row is never edited: a price
+   change is a new row with a later `effective_date`, and the old one is deactivated). **"Without deploys"
+   is the part that needs evidence**, so the script asks the same resolver a charge runs
+   (`GET /admin/fee-schedule/preview`) before the write, after it and after the deactivation, for the
+   onboarded region and for a control region that must not move. It also compares the Helm revision and
+   api-core's pods and restart counts before and after. The resolver reads rows on every resolution and
+   caches only `commerce.fee_schedule_ref`, so the next charge sees the row. On staging: CA's gift fee on
+   10,000 CAD went from the seeded 150 to 500 and back, US stayed 0, and revision 13's one pod never
+   restarted. The same release turned Phase 4's flags on in two waves, 10% → 100% → enabled, through
+   `infra/release/phase4-flags.sh`. The model-backed flags, the two outbound senders and `virtual_goods`
+   stay off (PRD §12 q864). **The first production release did not happen**: there is no remote, no VPS
+   and no second reviewer (q865, TASK-096b).*
+
 ## 20. Risks and Mitigations
 
 | Risk | Mitigation |
