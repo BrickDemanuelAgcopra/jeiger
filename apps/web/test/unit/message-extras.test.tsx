@@ -162,7 +162,13 @@ describe('MessageThread', () => {
     // moved it across the line. Three 5 s waits plus a render is 20 s.
     const warning = await screen.findByTestId('review-warn', {}, { timeout: 5_000 });
     expect(warning).toHaveTextContent(/may come across as hurtful/u);
-    fireEvent.click(screen.getByRole('button', { name: 'Send anyway' }));
+    // The button is `disabled={pending}` and the warning can render a tick
+    // before the transition settles; a click then is dropped, and the wait
+    // below ran out on every slow run. So press it only once it is enabled
+    // (the flake in `pnpm test`, fixed at TASK-096).
+    const sendAnyway = screen.getByRole('button', { name: 'Send anyway' });
+    await waitFor(() => expect(sendAnyway).toBeEnabled(), { timeout: 5_000 });
+    fireEvent.click(sendAnyway);
 
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2), { timeout: 5_000 });
     const first = sendMessage.mock.calls[0]?.[1] as FormData;
