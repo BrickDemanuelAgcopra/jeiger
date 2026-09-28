@@ -21,7 +21,7 @@
  * the other.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 import { sessionCookies, useSession } from './support/console';
 import {
@@ -45,6 +45,19 @@ let admin: StaffAccount | undefined;
 let auditor: StaffAccount | undefined;
 let session: readonly import('@playwright/test').Cookie[] = [];
 let auditorSession: readonly import('@playwright/test').Cookie[] = [];
+
+/**
+ * Fill a field and confirm it holds the text before anything is saved. WebKit
+ * left an edited, prefilled Prices box unchanged after `fill()`, so the save
+ * resubmitted the old list and answered "Saved." (TASK-096; the
+ * `broadcasts.spec.ts` rule in apps/web).
+ */
+async function typeInto(field: Locator, value: string): Promise<void> {
+  await expect(async () => {
+    await field.fill(value);
+    await expect(field).toHaveValue(value, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(180_000);
@@ -81,14 +94,14 @@ test.describe('the promotion catalogue', () => {
     await expect(page.getByRole('heading', { name: 'Boosts/Spotlights', level: 1 })).toBeVisible();
 
     const form = page.getByTestId('create-package');
-    await form.getByLabel('Code').fill(CODE);
+    await typeInto(form.getByLabel('Code'), CODE);
     await form.getByLabel('Kind').selectOption('event_boost');
-    await form.getByLabel('Name').fill('Event Boost, 7 days');
-    await form.getByLabel('Runs for (days)').fill('7');
-    await form.getByLabel('Description').fill('Seen first in search for a week.');
+    await typeInto(form.getByLabel('Name'), 'Event Boost, 7 days');
+    await typeInto(form.getByLabel('Runs for (days)'), '7');
+    await typeInto(form.getByLabel('Description'), 'Seen first in search for a week.');
     // One line per price, in minor units — the same syntax Subscriptions ▸
     // Consumables uses, because it is the same parser.
-    await form.getByLabel('Prices').fill('* USD 2500\nGB GBP 1999');
+    await typeInto(form.getByLabel('Prices'), '* USD 2500\nGB GBP 1999');
     await form.getByRole('button', { name: 'Create package' }).click();
 
     await expect(page.getByText(/^Created\./u)).toBeVisible();
@@ -143,7 +156,7 @@ test.describe('the promotion catalogue', () => {
     const editor = page.getByTestId(`edit-package-${CODE}`);
     // Not "COUNTRY CURRENCY AMOUNT", and a decimal is refused outright:
     // money here is integer minor units and `25.00` is not 2500.
-    await editor.getByLabel('Prices').fill('GB GBP 19.99');
+    await typeInto(editor.getByLabel('Prices'), 'GB GBP 19.99');
     await editor.getByRole('button', { name: 'Save' }).click();
 
     await expect(page.getByText(/is not COUNTRY CURRENCY AMOUNT/u)).toBeVisible();
