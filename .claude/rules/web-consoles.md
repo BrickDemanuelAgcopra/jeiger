@@ -470,6 +470,30 @@ Loaded only when Claude works with files matching the paths above.
   its panel title, so `getByText(title, {exact})` is a strict-mode violation — assert the heading by role. And
   a spec whose proof is a worker's write (the inbox) is **mutation-checked by stopping that worker**, with a
   test timeout longer than its poll.
+- **A floor drawn to scale, a state derived for one instant, and a device screen in the guest's language
+  (`apps/business` Floor and kiosk, TASK-097c).** A **drawing of stored geometry is an SVG whose `viewBox`
+  is the stored extent** — rooms and tables are integers in the owner's own units, so nothing is scaled
+  in code and `vector-effect: non-scaling-stroke` keeps a line readable at any size. Choosing a thing on
+  the drawing is a **navigation, not a state** (`<a href="?table=">` inside the SVG), so it works with no
+  script, each shape is a tab stop whose name says everything its colour does, and a text list under it
+  says the same for a screen reader and a phone. A status that depends on **time** ("reserved") is never
+  a stored field the screen trusts: it is a pure contracts function over rows the page already read
+  (`tableBookingsAt`, half-open like the owner's fit, swept against a naive reference) evaluated at the
+  **API's** `now` (`FloorState.now`), never the tablet's. Every control is the service's own table
+  (`tableHostActionsFor`, `isSeatable`, `seatableBookings`, `assignableBookings`), swept per status in
+  the unit test. A form field the surface cannot offer honestly (a section's server: the only people-read
+  asks a permission a host lacks and answers no names) is **carried back unchanged in a hidden field**,
+  so a save never clears a choice made elsewhere, and the gap is a question (q877). A **device screen's
+  language is the device's, then the guest's tap** — `getTranslations({ locale })` for that one render,
+  never the shared locale cookie the next guest would inherit — and **`getRequestConfig` must honour the
+  `locale` next-intl passes it**, or the messages are the cookie's while the formatter claims the other
+  language. Offer only languages the app has a catalogue for (q876); a key-valued vocabulary an operator
+  can extend (requests, courses) is labelled through `t.has(key)` with a readable fallback
+  (`keyLabel`), never by comparing against `getMessageFallback`'s output, whose `key` is
+  namespace-relative. A device screen that shows one guest's result **gives itself back**: a join
+  navigates to the party's own screen, which polls while active and returns to the start on a timer or
+  "Done". And a **`'use server'` module is a pinned list** (`server-boundary.test.ts`) — a new actions
+  file is an edit there too.
 - **A cache another deployable invalidates (`apps/web` CMS, `infra/helm`, TASK-090b).** Everything that decides
   whether a read is shared goes in one file (`lib/server/cms.ts`): a **cached** read is anonymous, tagged with the
   tags the sender computes from one contracts function (`cmsCacheTagsFor` ↔ `cmsCacheTag`), and keyed on every
