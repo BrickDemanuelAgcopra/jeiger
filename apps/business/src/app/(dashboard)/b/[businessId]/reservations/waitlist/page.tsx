@@ -47,7 +47,11 @@ export default async function WaitlistPage({
 }: {
   readonly params: Promise<{ businessId: string }>;
 }): Promise<React.JSX.Element> {
-  const [{ businessId }, t] = await Promise.all([params, getTranslations('reservations')]);
+  const [{ businessId }, t, tRequests] = await Promise.all([
+    params,
+    getTranslations('reservations'),
+    getTranslations('guestRequests'),
+  ]);
 
   const mine = await membership(businessId);
   if (mine === undefined) notFound();
@@ -93,6 +97,12 @@ export default async function WaitlistPage({
       cancelled: t('waitlist.statuses.cancelled'),
       removed: t('waitlist.statuses.removed'),
     },
+    requestsLabel: t('waitlist.requests'),
+    requestLabels: Object.fromEntries(
+      [...new Set(parties.flatMap((party) => party.requests))]
+        .filter((key) => tRequests.has(key))
+        .map((key) => [key, tRequests(key)]),
+    ),
   };
 
   return (

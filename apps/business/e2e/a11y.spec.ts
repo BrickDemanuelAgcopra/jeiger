@@ -59,6 +59,11 @@ const SECTIONS = [
   ['/reservations/areas', 'the seating areas'],
   ['/reservations/links', 'the booking links'],
   ['/reservations/kiosks', 'the kiosks'],
+  // P97c's floor and its setup, empty here (no room drawn: the "draw a floor
+  // plan" sentence and the three add forms); `guest-manager.spec.ts` sweeps
+  // them drawn, with a table chosen and seated.
+  ['/reservations/floor', 'the floor'],
+  ['/reservations/floor-plans', 'the floor plans'],
   // P82b's §25 sections: what a business publishes on its own page and what it
   // shows of its past work.
   ['/posts', 'the posts console'],

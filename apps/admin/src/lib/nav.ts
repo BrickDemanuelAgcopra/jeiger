@@ -487,10 +487,12 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'Reservations',
       'Waitlists',
-      // `RST-2`'s front of house and floor plans: the API is P97a's, the console TASK-097c's; tables are the
-      // inventory nothing has yet (PRD §12 q535).
-      { label: 'Guest Manager', task: 'TASK-097c' },
-      { label: 'Tables/Floor Plans', task: 'TASK-097c' },
+      // `RST-2`'s front of house and floor plans: the API is P97a/b's and the business's floor console
+      // P97c's; the Super Admin column ("Entitlement, POS integrations" — the `guest_manager.*` and
+      // `kiosk.*` rows `GET /admin/restaurant/rules` already carries) went to TASK-097d with the
+      // Guest Manager settings and POS screen it explains (the 097c/097d split).
+      { label: 'Guest Manager', task: 'TASK-097d' },
+      { label: 'Tables/Floor Plans', task: 'TASK-097d' },
       // P81a's kiosks, read-only, and P97b's two `kiosk.*` rows (languages, requests, host sync).
       'Kiosks',
       // `RST-3`'s menus, Menu Vision and ordering integrations.

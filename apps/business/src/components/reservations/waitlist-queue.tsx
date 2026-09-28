@@ -43,6 +43,7 @@ import {
   seatParty,
 } from '@/actions/waitlist.actions';
 import { ActionForm, Submit, type ConsoleAction } from '@/components/action-form';
+import { keyLabel } from '@/lib/floor';
 
 export interface WaitlistCopy {
   readonly guestName: string;
@@ -63,6 +64,9 @@ export interface WaitlistCopy {
   readonly quoted: string;
   readonly noPhone: string;
   readonly statuses: Readonly<Record<string, string>>;
+  readonly requestsLabel: string;
+  /** The app's words for each request key it knows; an unknown key reads its own name. */
+  readonly requestLabels: Readonly<Record<string, string>>;
 }
 
 const ACTIONS: Readonly<Record<WaitlistHostActionName, ConsoleAction<BusinessWaitlistParty>>> = {
@@ -198,6 +202,17 @@ export function WaitlistRow({
       </p>
 
       {party.note === null ? null : <p className="text-sm">{party.note}</p>}
+
+      {/*
+        P97c: the requests a guest tapped at the kiosk, stored as keys (q870)
+        and read here in the host's own language.
+      */}
+      {party.requests.length === 0 ? null : (
+        <p className="text-sm" data-testid="waitlist-requests">
+          {copy.requestsLabel}:{' '}
+          {party.requests.map((key) => keyLabel(key, copy.requestLabels)).join(', ')}
+        </p>
+      )}
 
       {offered.length === 0 ? (
         <p className="text-sm text-foreground-muted" data-testid="waitlist-done">

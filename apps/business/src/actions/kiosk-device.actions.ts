@@ -27,13 +27,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
-import {
-  KioskWaitlistResultSchema,
-  WaitlistJoinSchema,
-  type KioskWaitlistResult,
-} from '@jeiger/contracts';
+import { redirect } from 'next/navigation';
+import { KioskWaitlistResultSchema, type KioskWaitlistResult } from '@jeiger/contracts';
 
-import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
+import { failure, success, type ActionResult } from '@/actions/action-result';
 import {
   KIOSK_COOKIE,
   KIOSK_COOKIE_MAX_AGE,
@@ -43,8 +40,9 @@ import {
 } from '@/lib/cookies';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { siteUrl } from '@/lib/server/env';
+import { readKioskCheckIn, readKioskJoin } from '@/lib/kiosk-form';
 import { kioskCheckIn, kioskJoin, kioskSession, kioskToken } from '@/lib/server/kiosk';
-import { KIOSK_PATH } from '@/lib/routes';
+import { KIOSK_PATH, kioskPartyPath } from '@/lib/routes';
 
 type Write<T> = ActionResult<T>;
 
@@ -112,7 +110,19 @@ export async function signOutKiosk(
   return success(null);
 }
 
-/** A walk-in joining the line at the kiosk. */
+/**
+ * A walk-in joining the line at the kiosk.
+ *
+ * P97c: with the structured requests the guest tapped (`request`, keys from
+ * `session.requestOptions`), the language the screen was drawn in (`locale`,
+ * which their texts are sent in) and, with their consent and a number, an
+ * address for the restaurant (email capture, q873). The form is read by
+ * `readKioskJoin`, and `KioskWaitlistJoinSchema` is what the API applies.
+ *
+ * Success **navigates** to the party's own screen (the P52 rule): the answer
+ * changes what the tablet shows, and that screen keeps the place in line up to
+ * date where a sentence under this form could not.
+ */
 export async function joinFromKiosk(
   _previous: Write<KioskWaitlistResult> | undefined,
   form: FormData,
@@ -123,35 +133,24 @@ export async function joinFromKiosk(
   const token = await kioskToken();
   if (token === undefined) return signedOut();
 
-  const partySize = Number(String(form.get('partySize') ?? '').trim());
-  if (!Number.isInteger(partySize) || partySize < 1) {
-    return failure('How many people are in your party?', {
-      fieldErrors: [{ path: 'partySize', code: 'invalid', message: 'A whole number above zero.' }],
-      code: 'validation_failed',
-    });
-  }
+  const read = readKioskJoin(form);
+  if (!read.ok) return read.failure;
 
-  const phone = String(form.get('phone') ?? '').trim();
-  const note = String(form.get('note') ?? '').trim();
-  const parsed = WaitlistJoinSchema.safeParse({
-    partySize,
-    guestName: String(form.get('guestName') ?? '').trim(),
-    phone: phone.length === 0 ? null : phone,
-    note: note.length === 0 ? null : note,
-  });
-  if (!parsed.success) return fromZod(parsed.error, 'That could not be added to the line.');
-
-  const joined = await kioskJoin(token, parsed.data);
+  const joined = await kioskJoin(token, read.data);
   if (!joined.ok) {
     return joined.reason === 'signed_out'
       ? signedOut()
       : failure(joined.message ?? 'The line could not be reached. Please ask a member of staff.');
   }
 
-  // The screen shows the place in line from the answer; the line itself is
-  // re-read on the next render.
+  const result = KioskWaitlistResultSchema.parse(joined.data);
   revalidatePath(KIOSK_PATH);
-  return success(KioskWaitlistResultSchema.parse(joined.data));
+  redirect(
+    kioskPartyPath(result.partyId, {
+      lang: read.data.locale ?? undefined,
+      sms: result.smsUpdates,
+    }),
+  );
 }
 
 /** Checking a booking in by its six-character confirmation code. */
@@ -165,15 +164,10 @@ export async function checkInAtKiosk(
   const token = await kioskToken();
   if (token === undefined) return signedOut();
 
-  const code = String(form.get('code') ?? '').trim();
-  if (code.length < 4) {
-    return failure('Enter the code from your confirmation.', {
-      fieldErrors: [{ path: 'code', code: 'required', message: 'Required.' }],
-      code: 'validation_failed',
-    });
-  }
+  const read = readKioskCheckIn(form);
+  if (!read.ok) return read.failure;
 
-  const result = await kioskCheckIn(token, code);
+  const result = await kioskCheckIn(token, read.data);
   if (!result.ok) {
     return result.reason === 'signed_out'
       ? signedOut()

@@ -45,6 +45,8 @@ type Write<T> = ActionResult<T>;
 function revalidateQueue(businessId: string): void {
   revalidatePath(businessPath(businessId, 'reservations/waitlist'));
   revalidatePath(businessPath(businessId, 'reservations'));
+  // The floor offers the line's parties to seat (P97c).
+  revalidatePath(businessPath(businessId, 'reservations/floor'));
 }
 
 async function call<T>(token: string, path: string, body: unknown): Promise<T> {

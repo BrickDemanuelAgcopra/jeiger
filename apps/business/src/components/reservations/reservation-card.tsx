@@ -27,6 +27,8 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { Badge, type BadgeProps } from '@jeiger/ui';
 import type { BusinessReservation, ReservationStatus } from '@jeiger/contracts';
 
+import { keyLabel } from '@/lib/floor';
+
 /** The tone each status carries. Total, so a new status must state one. */
 const TONES = {
   held: 'warning',
@@ -49,7 +51,11 @@ export async function ReservationCard({
   readonly timezone: string | null;
   readonly headingLevel?: 'h2' | 'h3';
 }): Promise<React.JSX.Element> {
-  const [t, format] = await Promise.all([getTranslations('reservations'), getFormatter()]);
+  const [t, tRequests, format] = await Promise.all([
+    getTranslations('reservations'),
+    getTranslations('guestRequests'),
+    getFormatter(),
+  ]);
   const zone = timezone ?? 'UTC';
   const Heading = headingLevel;
 
@@ -102,6 +108,20 @@ export async function ReservationCard({
       {booking.specialRequests === null ? null : (
         <p className="text-sm" data-testid="reservation-requests">
           {t('card.requests', { text: booking.specialRequests })}
+        </p>
+      )}
+
+      {/*
+        P97c: what the guest tapped at a kiosk check-in, as keys (q870), drawn
+        in the host's language whatever the guest's.
+      */}
+      {booking.guestRequests.length === 0 ? null : (
+        <p className="text-sm" data-testid="reservation-guest-requests">
+          {t('card.guestRequests', {
+            list: booking.guestRequests
+              .map((key) => (tRequests.has(key) ? tRequests(key) : keyLabel(key, {})))
+              .join(', '),
+          })}
         </p>
       )}
 

@@ -31,18 +31,25 @@ import { cookies, headers } from 'next/headers';
 import { getRequestConfig } from 'next-intl/server';
 
 import { LOCALE_COOKIE } from '@/lib/cookies';
-import { DEFAULT_FORMATTING, formattingFor, resolveLocale } from '@/i18n/locales';
+import { DEFAULT_FORMATTING, formattingFor, isLocale, resolveLocale } from '@/i18n/locales';
 
 /** The country header the API's geo step sets, mirrored by the ingress. */
 const COUNTRY_HEADER = 'x-jeiger-country';
 
-export default getRequestConfig(async () => {
+export default getRequestConfig(async ({ locale: explicit }) => {
   const [cookieStore, headerList] = await Promise.all([cookies(), headers()]);
 
-  const locale = resolveLocale(
-    cookieStore.get(LOCALE_COOKIE)?.value,
-    headerList.get('accept-language'),
-  );
+  /*
+   * 0. **A locale a caller named** — `getTranslations({ locale })`. Only the
+   *    kiosk does (P97c): its screen is drawn in the language a guest tapped,
+   *    which is the tablet's choice for this one screen and never written to
+   *    the `jg_locale` cookie the next guest would inherit. next-intl passes it
+   *    here, and without honouring it the messages loaded would be the
+   *    cookie's while the formatter claimed the other language.
+   */
+  const locale = isLocale(explicit)
+    ? explicit
+    : resolveLocale(cookieStore.get(LOCALE_COOKIE)?.value, headerList.get('accept-language'));
 
   const formatting = formattingFor(headerList.get(COUNTRY_HEADER));
 

@@ -29,6 +29,7 @@ import { KioskWriteSchema, type Kiosk, type KioskCreated } from '@jeiger/contrac
 
 import { fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
+import { languagesOf } from '@/lib/kiosk-languages';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { apiFailure } from '@/lib/server/api-failure';
@@ -52,6 +53,9 @@ export async function createKiosk(
   const parsed = KioskWriteSchema.safeParse({
     name: String(form.get('name') ?? '').trim(),
     ...(locale.length === 0 ? {} : { locale }),
+    // P97c: the further languages a guest may switch the screen to, typed as a
+    // list ("es, fr"). The schema refuses a repeat or the kiosk's own language.
+    languages: languagesOf(String(form.get('languages') ?? '')),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That kiosk could not be set up.');
 

@@ -68,10 +68,21 @@ type Write<T> = ActionResult<T>;
 /**
  * Every screen in the section draws from the same few reads, and a change to
  * the terms changes what the book offers — so the whole section is
- * revalidated rather than one page. It is seven paths, all cheap.
+ * revalidated rather than one page. It is nine paths, all cheap — the floor
+ * (P97c) offers today's bookings to seat, and its setup names the areas.
  */
 function revalidateSection(businessId: string): void {
-  for (const segment of ['', 'waitlist', 'settings', 'shifts', 'areas', 'links', 'kiosks']) {
+  for (const segment of [
+    '',
+    'waitlist',
+    'floor',
+    'settings',
+    'shifts',
+    'areas',
+    'floor-plans',
+    'links',
+    'kiosks',
+  ]) {
     revalidatePath(businessPath(businessId, `reservations${segment === '' ? '' : `/${segment}`}`));
   }
 }

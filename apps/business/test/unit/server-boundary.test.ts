@@ -188,6 +188,8 @@ describe("'use server' modules", () => {
         'actions/broadcast.actions.ts',
         'actions/business-page.actions.ts',
         'actions/developer.actions.ts',
+        // P97c's floor: seat, clear, course, table acts, setting aside, and the setup.
+        'actions/floor.actions.ts',
         'actions/gift.actions.ts',
         'actions/group-branding.actions.ts',
         'actions/group.actions.ts',

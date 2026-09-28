@@ -26,6 +26,30 @@
 export const KIOSK_PATH = '/kiosk';
 
 /**
+ * The screen a kiosk shows a party it just added (P97c): their place in line
+ * and whether the table is ready. Under `KIOSK_PATH`, so the device cookie
+ * (path-scoped to `/kiosk`) reaches it and the proxy treats it as public.
+ * `lang` keeps the language the guest chose; `sms` is a closed-list outcome
+ * of the join ("we will text you" or "we will call your name"), which the
+ * party read does not repeat.
+ */
+export function kioskPartyPath(
+  partyId: string,
+  options: { readonly lang?: string | undefined; readonly sms?: boolean } = {},
+): string {
+  const search = new URLSearchParams();
+  if (options.lang !== undefined) search.set('lang', options.lang);
+  if (options.sms !== undefined) search.set('sms', options.sms ? 'on' : 'off');
+  const query = search.toString();
+  return `${KIOSK_PATH}/party/${encodeURIComponent(partyId)}${query.length === 0 ? '' : `?${query}`}`;
+}
+
+/** The kiosk's front screen, in a chosen language. */
+export function kioskHomePath(lang?: string): string {
+  return lang === undefined ? KIOSK_PATH : `${KIOSK_PATH}?lang=${encodeURIComponent(lang)}`;
+}
+
+/**
  * Paths reachable with no session.
  *
  * `/kiosk` is here because a kiosk is a **device, not a person**: it has no

@@ -1897,3 +1897,86 @@ export async function restoreDeveloper(
     await client.end();
   }
 }
+
+/* ------------------------------------------------- the Guest Manager (P97c · RST-2) */
+
+/**
+ * One cell on the business audience's default plan, as it is — `null` when no
+ * cell exists, which is how a fresh database ships every key. The spec reads it
+ * before changing it so `setDefaultPlanCell` can put back exactly that: the
+ * default plan is every account's, and a cell left behind silently changes
+ * what the next suite sees (the P89b rule).
+ */
+export async function defaultPlanCell(featureKey: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = $1`,
+      [featureKey],
+    );
+    return found.rows[0]?.value_json ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Write (or, with `null`, remove) that cell, and drop the entitlement caches of
+ * `userIds` so the next `can()` reads the new matrix — `EntitlementMatrixService`
+ * caches the whole resolved matrix per account, so a revocation nobody busted
+ * would still be granted for the cache's lifetime.
+ */
+export async function setDefaultPlanCell(
+  featureKey: string,
+  value: unknown,
+  userIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    if (value === null) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = $1`,
+        [featureKey],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'business' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
+}
+
+/**
+ * What a kiosk join stored on the party, read from the row rather than from
+ * the screen (the P83d rule: assert what the server kept). `locale` is what the
+ * API texts the party in; `requests` are the keys the guest tapped.
+ */
+export async function waitlistPartyRow(
+  businessId: string,
+  guestName: string,
+): Promise<
+  | { readonly id: string; readonly locale: string | null; readonly requests: readonly string[] }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; locale: string | null; requests: string[] }>(
+      `SELECT id, locale, requests FROM waitlist_parties
+        WHERE business_id = $1 AND guest_name = $2
+        ORDER BY joined_at DESC LIMIT 1`,
+      [businessId, guestName],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}

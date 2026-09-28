@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The tablet on the counter (P81b · `RST-1`; feature map §22 row 4: "self
- * check-in, language, party size, requests, AI wait, queue position, SMS
- * alert, sync with host").
+ * The tablet on the counter (P81b · `RST-1`, the full kiosk P97c · `RST-2`;
+ * feature map §22 row 4: "self check-in, language, party size, requests, AI
+ * wait, queue position, SMS alert, sync with host").
  *
  * ## Two things and a large font
  *
@@ -12,22 +12,39 @@
  * so the controls are large, there is no navigation, and each answer is one
  * sentence the whole queue can read over a shoulder.
  *
+ * ## Language is a link, and the screen's own
+ *
+ * The switch is a row of links (`?lang=`), each naming its language in that
+ * language, because a guest who cannot read the current one must still find
+ * theirs. Only languages this app can draw are offered (`kiosk-languages.ts`).
+ * The screen is drawn in the choice and the join carries it as `locale`, which
+ * the API texts the party in; the next guest gets the kiosk's first language
+ * back when the party screen returns itself.
+ *
+ * ## Requests are buttons that submit keys
+ *
+ * `session.requestOptions` is a list of keys (q870); each is a checkbox whose
+ * label is the app's own words in the screen's language and whose value is the
+ * key, so the host reads "High chair" in theirs.
+ *
  * ## The answer carries no name and no contact
  *
- * `KioskCheckInResult` is deliberately a time, a party size and an area: the
- * screen is public, and confirming "Yes, Sarah Chen, table for two at eight"
- * to whoever typed a guessed code would be the leak. Guessing is what the
- * route's throttle bucket exists for, and why every refusal reads the same.
+ * `KioskCheckInResult` is deliberately a time, a party size and an area, and
+ * the party screen a place and a wait: the screen is public, and confirming
+ * "Yes, Sarah Chen, table for two at eight" to whoever typed a guessed code
+ * would be the leak. Guessing is what the route's throttle bucket exists for,
+ * and why every refusal reads the same.
  *
  * ## After an answer, the screen returns itself to the next person
  *
- * A result left on screen is the previous customer's business. The forms reset
- * on success and the sentence stays until somebody starts typing again.
+ * Joining navigates to the party's own screen, which goes back to the start
+ * on its own; a check-in resets its form and the sentence stays until somebody
+ * starts typing again.
  */
 
 import { useActionState } from 'react';
 import type { KioskSession, KioskWaitlistResult } from '@jeiger/contracts';
-import { Button, Input } from '@jeiger/ui';
+import { Button, Checkbox, Input } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import {
@@ -52,12 +69,12 @@ export interface KioskScreenCopy {
   readonly phone: string;
   readonly phoneHint: string;
   readonly note: string;
+  readonly requests: string;
+  readonly requestsHint: string;
+  readonly email: string;
+  readonly emailHint: string;
+  readonly emailConsent: string;
   readonly join: string;
-  readonly joined: string;
-  readonly position: string;
-  readonly wait: string;
-  readonly smsOn: string;
-  readonly smsOff: string;
   readonly checkInTitle: string;
   readonly checkInBody: string;
   readonly code: string;
@@ -65,6 +82,22 @@ export interface KioskScreenCopy {
   readonly checkedIn: string;
   readonly waiting: string;
   readonly closed: string;
+  readonly language: string;
+}
+
+/** One language the guest may switch the screen to. */
+export interface KioskLanguageLink {
+  readonly tag: string;
+  /** Its name in itself: "Español". */
+  readonly name: string;
+  readonly href: string;
+  readonly current: boolean;
+}
+
+/** One request a guest may tap: the key the API stores, the words this screen shows. */
+export interface KioskRequestOption {
+  readonly key: string;
+  readonly label: string;
 }
 
 /** The sign-in form, for a tablet that holds no token yet. */
@@ -103,13 +136,24 @@ export function KioskSignIn({
 
 export function KioskScreen({
   session,
+  locale,
+  languages,
+  requestOptions,
+  floorLine,
   csrfField,
   copy,
 }: {
   readonly session: KioskSession;
+  /** The kiosk tag the screen is drawn in; `null` when it offers none this app can draw. */
+  readonly locale: string | null;
+  readonly languages: readonly KioskLanguageLink[];
+  readonly requestOptions: readonly KioskRequestOption[];
+  /** "3 tables free now, for up to 6" — worded by the page; `null` when the venue has no floor. */
+  readonly floorLine: string | null;
   readonly csrfField: React.ReactNode;
   readonly copy: KioskScreenCopy;
 }): React.JSX.Element {
+  // A join that succeeds navigates to the party screen; only a refusal comes back here.
   const [joinState, joinAction] = useActionState<
     ActionResult<KioskWaitlistResult> | undefined,
     FormData
@@ -123,9 +167,55 @@ export function KioskScreen({
     IDLE,
   );
 
+  const requestBoxes = (prefix: string): React.JSX.Element | null =>
+    requestOptions.length === 0 ? null : (
+      <fieldset className="space-y-2">
+        <legend className="type-body font-medium">{copy.requests}</legend>
+        <p className="text-sm text-foreground-muted">{copy.requestsHint}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {requestOptions.map((option) => (
+            <Checkbox
+              key={option.key}
+              name="request"
+              value={option.key}
+              label={option.label}
+              className="size-7"
+              containerClassName="rounded-md border border-border p-3"
+              data-testid={`${prefix}-request-${option.key}`}
+            />
+          ))}
+        </div>
+      </fieldset>
+    );
+
   return (
-    <div className="mx-auto max-w-2xl space-y-8 p-6">
-      <header className="space-y-1">
+    <div className="mx-auto max-w-2xl space-y-8 p-6" lang={locale ?? undefined}>
+      <header className="space-y-3">
+        {languages.length > 1 ? (
+          <nav
+            aria-label={copy.language}
+            className="flex flex-wrap gap-2"
+            data-testid="kiosk-languages"
+          >
+            {languages.map((language) => (
+              <a
+                key={language.tag}
+                href={language.href}
+                hrefLang={language.tag}
+                lang={language.tag}
+                aria-current={language.current ? 'true' : undefined}
+                className={
+                  language.current
+                    ? 'rounded-md border border-brand bg-brand-soft px-4 py-2 font-medium'
+                    : 'rounded-md border border-border px-4 py-2'
+                }
+                data-testid={`kiosk-language-${language.tag}`}
+              >
+                {language.name}
+              </a>
+            ))}
+          </nav>
+        ) : null}
         <h1 className="type-h1" data-testid="kiosk-business">
           {session.businessName}
         </h1>
@@ -134,6 +224,11 @@ export function KioskScreen({
             ? `${copy.waiting}: ${String(session.waitlist.partiesWaiting)}`
             : copy.closed}
         </p>
+        {floorLine === null ? null : (
+          <p className="text-sm" data-testid="kiosk-floor">
+            {floorLine}
+          </p>
+        )}
       </header>
 
       {/*
@@ -146,6 +241,7 @@ export function KioskScreen({
           <h2 className="type-h3">{copy.joinTitle}</h2>
           <p className="text-sm text-foreground-muted">{copy.joinBody}</p>
           {csrfField}
+          {locale === null ? null : <input type="hidden" name="locale" value={locale} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <Input name="guestName" label={copy.guestName} size="lg" data-testid="kiosk-name" />
             <Input
@@ -165,25 +261,29 @@ export function KioskScreen({
               size="lg"
               data-testid="kiosk-phone"
             />
-            <Input name="note" label={copy.note} size="lg" />
+            <Input name="note" label={copy.note} size="lg" data-testid="kiosk-note" />
+          </div>
+          {requestBoxes('kiosk-join')}
+          <div className="space-y-3">
+            <Input
+              name="email"
+              type="email"
+              autoComplete="email"
+              label={copy.email}
+              hint={copy.emailHint}
+              size="lg"
+              data-testid="kiosk-email"
+            />
+            <Checkbox
+              name="emailConsent"
+              label={copy.emailConsent}
+              data-testid="kiosk-email-consent"
+            />
           </div>
           <Submit size="lg" data-testid="kiosk-join">
             {copy.join}
           </Submit>
           <FormMessage state={joinState} />
-          {joinState?.ok === true ? (
-            <output className="type-h3 block" data-testid="kiosk-joined">
-              {copy.joined}
-              {joinState.data.position === null
-                ? ''
-                : ` · ${copy.position} ${String(joinState.data.position)}`}
-              {joinState.data.quotedWaitMinutes === null
-                ? ''
-                : ` · ${copy.wait} ${String(joinState.data.quotedWaitMinutes)}`}
-              {' · '}
-              {joinState.data.smsUpdates ? copy.smsOn : copy.smsOff}
-            </output>
-          ) : null}
         </form>
       ) : null}
 
@@ -202,6 +302,7 @@ export function KioskScreen({
           className="uppercase"
           data-testid="kiosk-code"
         />
+        {requestBoxes('kiosk-checkin')}
         <Submit size="lg" data-testid="kiosk-checkin">
           {copy.checkIn}
         </Submit>

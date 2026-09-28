@@ -30,6 +30,8 @@ export interface KiosksCopy {
   readonly name: string;
   readonly locale: string;
   readonly localeHint: string;
+  readonly languages: string;
+  readonly languagesHint: string;
   readonly create: string;
   readonly token: string;
   readonly tokenOnce: string;
@@ -62,7 +64,7 @@ export function CreateKioskForm({
       {csrfField}
       <input type="hidden" name="businessId" value={businessId} />
 
-      <div className="grid items-end gap-3 sm:grid-cols-3">
+      <div className="grid items-end gap-3 sm:grid-cols-4">
         <Input name="name" label={copy.name} data-testid="kiosk-name" />
         <Input
           name="locale"
@@ -70,6 +72,12 @@ export function CreateKioskForm({
           label={copy.locale}
           hint={copy.localeHint}
           data-testid="kiosk-locale"
+        />
+        <Input
+          name="languages"
+          label={copy.languages}
+          hint={copy.languagesHint}
+          data-testid="kiosk-other-languages"
         />
         <Submit data-testid="kiosk-create">{copy.create}</Submit>
       </div>
@@ -122,7 +130,10 @@ export function KioskRow({
     <div className="space-y-2 py-3" data-testid="kiosk-row" data-kiosk-id={kiosk.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-medium">
-          {kiosk.name} <span className="text-foreground-muted">· {kiosk.locale}</span>
+          {kiosk.name}{' '}
+          <span className="text-foreground-muted" data-testid="kiosk-row-languages">
+            · {[kiosk.locale, ...kiosk.languages].join(', ')}
+          </span>
         </p>
         <Badge tone={kiosk.active ? 'success' : 'neutral'} data-testid="kiosk-state">
           {kiosk.active ? copy.active : copy.inactive}

@@ -5,8 +5,9 @@ import 'server-only';
  *
  * ## A device, not a person
  *
- * Nothing here reads a session. `GET /kiosk/session`, `POST /kiosk/waitlist`
- * and `POST /kiosk/check-in` are `@Public()` to the API's JWT guard and
+ * Nothing here reads a session. `GET /kiosk/session`, `POST /kiosk/waitlist`,
+ * `GET /kiosk/waitlist/:partyId` (P97c) and `POST /kiosk/check-in` are
+ * `@Public()` to the API's JWT guard and
  * authenticated entirely by `KioskGuard` against the device token on
  * `x-jeiger-kiosk-token`. `can('kiosk')` is re-asked per request on the
  * business owner's plan, so a tablet left on a counter stops working the day
@@ -31,9 +32,11 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import {
   KioskCheckInResultSchema,
+  KioskPartyStatusSchema,
   KioskSessionSchema,
   KioskWaitlistResultSchema,
   type KioskCheckInResult,
+  type KioskPartyStatus,
   type KioskSession,
   type KioskWaitlistResult,
 } from '@jeiger/contracts';
@@ -108,11 +111,27 @@ export async function kioskJoin(
 
 export async function kioskCheckIn(
   token: string,
-  code: string,
+  body: { readonly code: string; readonly requests: readonly string[] },
 ): Promise<KioskRead<KioskCheckInResult>> {
   return kioskCall(
     token,
-    { method: 'POST', path: '/kiosk/check-in', body: { code } },
+    { method: 'POST', path: '/kiosk/check-in', body },
     KioskCheckInResultSchema,
+  );
+}
+
+/**
+ * A party this kiosk took: its place, the wait quoted at joining and whether
+ * the table is ready (P97b). No name and no number — the screen is public —
+ * and a party another kiosk took is the API's 404, which is `unavailable`.
+ */
+export async function kioskParty(
+  token: string,
+  partyId: string,
+): Promise<KioskRead<KioskPartyStatus>> {
+  return kioskCall(
+    token,
+    { path: `/kiosk/waitlist/${encodeURIComponent(partyId)}` },
+    KioskPartyStatusSchema,
   );
 }

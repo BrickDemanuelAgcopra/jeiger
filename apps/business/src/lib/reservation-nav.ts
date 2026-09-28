@@ -48,6 +48,15 @@ export const RESERVATION_TABS: readonly ReservationTab[] = [
   { segment: '', messageKey: 'reservations.tabs.book' },
   { segment: 'waitlist', messageKey: 'reservations.tabs.waitlist' },
   /*
+   * P97c · `RST-2`. The Guest Manager's floor (feature map §22 row 3, "Full FOH
+   * console"), beside the book and the line because it is the third thing the
+   * same host works in the same shift: seat who the book and the line hand
+   * them, clear, move a course along. Its setup — floor plans, sections,
+   * tables — is the `floor-plans` tab below, among the things set once.
+   * Both ask `permission.reservation.manage`, like everything here.
+   */
+  { segment: 'floor', messageKey: 'reservations.tabs.floor' },
+  /*
    * P85f · `REV-3`. The guest experience survey's dashboard, here rather than
    * as a sidebar node of its own for the reason this catalogue exists: it asks
    * `permission.reservation.manage`, it is about the visits in the book beside
@@ -58,6 +67,7 @@ export const RESERVATION_TABS: readonly ReservationTab[] = [
   { segment: 'settings', messageKey: 'reservations.tabs.settings' },
   { segment: 'shifts', messageKey: 'reservations.tabs.shifts' },
   { segment: 'areas', messageKey: 'reservations.tabs.areas' },
+  { segment: 'floor-plans', messageKey: 'reservations.tabs.floorPlans' },
   { segment: 'links', messageKey: 'reservations.tabs.links' },
   { segment: 'kiosks', messageKey: 'reservations.tabs.kiosks' },
 ];

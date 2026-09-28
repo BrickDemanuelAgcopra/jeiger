@@ -202,9 +202,10 @@ describe('the §40 catalogue', () => {
        * attribution.
        */
       '/social/calls': 'TASK-104',
-      // P97a built the floor's API and split the task; the console is TASK-097c's.
-      '/restaurants/guest-manager': 'TASK-097c',
-      '/restaurants/tables-floor-plans': 'TASK-097c',
+      // P97a built the floor's API and split the task; P97c built the business's floor console and
+      // split again, and the Super Admin nodes went to TASK-097d with the settings they explain.
+      '/restaurants/guest-manager': 'TASK-097d',
+      '/restaurants/tables-floor-plans': 'TASK-097d',
       '/restaurants/menus-ordering': 'TASK-098',
       '/advertising/enterprise-ads': 'TASK-101',
       '/advertising/audiences': 'TASK-101',

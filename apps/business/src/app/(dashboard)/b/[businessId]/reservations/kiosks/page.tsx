@@ -56,6 +56,8 @@ export default async function KiosksPage({
     name: t('kiosks.name'),
     locale: t('kiosks.locale'),
     localeHint: t('kiosks.localeHint'),
+    languages: t('kiosks.languages'),
+    languagesHint: t('kiosks.languagesHint'),
     create: t('kiosks.create'),
     token: t('kiosks.token'),
     tokenOnce: t('kiosks.tokenOnce'),
