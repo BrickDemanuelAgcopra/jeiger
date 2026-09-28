@@ -244,3 +244,23 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   was the real serialiser. A capability an **owner** buys but a **host** exercises is asked of the owner in
   the service, because `@Requires` resolves the caller's plans (q868); and "per location" cannot be sold while
   plans belong to accounts (q867) — record it, do not invent a scoped subscription.
+- **A book that is already a guestbook, a thread keyed by what was texted, and automation through the manual
+  act (`modules/restaurant/guest-manager`, TASK-097b).** When a feature asks for a list of people the module
+  **already records** (the guests its bookings and line have seen), the list is a **projection of those rows**
+  keyed exactly as the existing record keys them, and a new table holds **only what was added** (tags, a note),
+  created on first write — no hook in every path that can create a guest. An internal key that is also an
+  account lookup key (a blind index) **never reaches the wire**: give out a business-scoped digest computed
+  identically in TypeScript and in SQL (`guestIdOf` / `GUEST_ID_SQL`), and hold the two to each other in the
+  integration suite (a one-character mutation failed five tests). A **message thread is keyed by the subject
+  the number belongs to**, not by a person; a provider callback belongs to the module that owns the provider,
+  which **dispatches to a registry** the meaning's owner registers with (`InboundSmsRegistry`), verified with
+  the SDK's own validator against a **configured** URL (the request's host is not what was signed), and made
+  idempotent by a unique provider id. Write the row, then queue the send, and **delete the row when the queue
+  refuses** — a thread must not show a text that never went. When the platform **automates a person's act**
+  (auto-remove of a no-show), run it through that act's in-transaction half (`applyHostAction`) with a
+  `system` actor so fees, notices and events cannot drift, only where a business opted in, and re-ask the
+  owner's add-on each run. Free text in an SMS template is `{{{body}}}` — Handlebars escapes `&` and `'` for a
+  channel that is not HTML — and only a render through the real engine proves it. Two rows **created at the
+  same instant** order by a random id: a test about places in a line must stagger its clock (it failed two
+  runs in five before it did). And a new route on a device's door re-asks the device's `can()` like every
+  other, **mutation-checked**, because a guard added per route is the one a new route forgets.

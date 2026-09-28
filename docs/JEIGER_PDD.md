@@ -623,6 +623,37 @@ Validation errors are returned as structured field errors so the form can highli
   seating, clearing, courses, blocking, releasing and archiving are never gated. Per location it cannot be
   (q867).
 
+### 8.9 Around the floor, and the full kiosk (`RST-2`; P97b, ADR-131)
+- **Guestbook:** a guest is somebody the book has seen (a reservation beyond a hold, a party in the line),
+  keyed as P81's record keys them; their record is P81's `guestHistories`. `restaurant_guests` holds only
+  what was added (tags, a note, an address with consent), created on first write. The wire carries
+  `guestIdOf` — `sha256(business:key)`, 32 hex — never the blind index; `GUEST_ID_SQL` is the same digest in
+  SQL. A **visit note** is on the seating (`table_seatings.visit_note`).
+- **Texting:** a thread is `(subject_type, subject_id)` — a reservation, a waitlist party or a to-go
+  order — on the number that row carries, within `guest_manager.texting.windowHours` of its close and
+  `dailyCap` per business per day (advisory lock). The row is written, then queued (`business.guest_text`,
+  SMS only); a text the engine refuses is deleted. Inbound: `POST /webhooks/sms/twilio`
+  (`validateRequest` against `TWILIO_SMS_INBOUND_URL`) → `InboundSmsRegistry` → restaurant's handler, which
+  threads a reply onto the latest text sent to its blind index within `replyWindowHours`, once per
+  provider message id.
+- **To-go:** `placed → ready → picked_up`, `cancelled` from either open status; no price (q872); "ready"
+  texts `business.to_go_ready` once per order.
+- **Settings:** `guest_manager_settings` — `auto_no_show_minutes` (≥ the grace, ≤ 240, null off) drives
+  the restaurant sweep's auto-remove through `applyHostAction` (confirmed only, the owner's add-on asked per
+  run); `pos_provider` is one of `PosRegistry.available()` (registered ∩ `guest_manager.pos_providers`),
+  told of a seating opened and cleared after commit.
+- **Reads:** the calendar (≤ 62 local days) and the daily report are pure contracts functions over the
+  day's rows in the listing's zone; shift copy duplicates a P81 shift inactive; §34 gains
+  `restaurant.link_reservations` (by link channel), `restaurant.seatings` (by kind), `seated_covers`,
+  `to_go_orders` and `guest_texts` (by direction).
+- **Kiosk:** `can('kiosk')` per request on every route; `locale` + up to five `languages` (a party's texts
+  go in the one it chose: `waitlist_parties.locale` → the recipient's locale); requests from
+  `kiosk.request_options` at joining and at check-in; `GET /kiosk/waitlist/:partyId` (a kiosk party's
+  place, quote and "table ready", no name or number, no model call); the session's `floor` as counts
+  (`kioskFloorOf`, horizon `kiosk.free_table_horizon_minutes`).
+- **Gate:** `@Requires('guest_manager')` and the owner's plan on a profile, an address, a visit note, a
+  text, a to-go order and the settings; reads, forgetting an address and moving an order along never.
+
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
 ### 9.1 Lifecycle
