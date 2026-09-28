@@ -506,6 +506,52 @@ export function seatingAreaOf(tableAreaIds: readonly (string | null)[]): string 
   return tableAreaIds.every((areaId) => areaId === first) ? first : null;
 }
 
+/** The slot of a table set aside for a booking, as a screen reads it off the wire. */
+export interface TableSlot {
+  readonly tableId: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
+/** What a table is set aside for around one instant. */
+export interface TableBookingsAt<T extends TableSlot> {
+  /** A booking whose slot holds `now`: the table is reserved at this instant. */
+  readonly current: T | null;
+  /** The earliest booking that starts after `now`. */
+  readonly next: T | null;
+}
+
+/**
+ * "Reserved" at an instant, derived rather than stored (ADR-130 §1): a table
+ * is reserved while a booking it is set aside for holds `now`, and otherwise
+ * shows its next one. Slots are half-open like {@link tableAssignmentFit}'s —
+ * a slot ending at 20:00 does not hold 20:00, and one starting then does.
+ *
+ * The floor console draws this for the instant the server rendered, from the
+ * `GET …/floor/assignments` rows it already read; nothing here is a per-table
+ * question to the API.
+ */
+export function tableBookingsAt<T extends TableSlot>(
+  tableId: string,
+  slots: readonly T[],
+  now: Date,
+): TableBookingsAt<T> {
+  const at = now.getTime();
+  let current: T | null = null;
+  let next: T | null = null;
+  for (const slot of slots) {
+    if (slot.tableId !== tableId) continue;
+    const start = Date.parse(slot.startsAt);
+    const end = Date.parse(slot.endsAt);
+    if (start <= at && at < end) {
+      if (current === null || start < Date.parse(current.startsAt)) current = slot;
+    } else if (start > at && (next === null || start < Date.parse(next.startsAt))) {
+      next = slot;
+    }
+  }
+  return { current, next };
+}
+
 /** An open seating, as the occupancy engine needs it. */
 export interface OpenSeating {
   readonly partyKind: SeatingPartyKind;

@@ -22,6 +22,7 @@ import {
   seatingExpectedEnd,
   seatingFit,
   tableAssignmentFit,
+  tableBookingsAt,
   tableFitsPlan,
   tableHostActionAllowed,
   type OpenSeating,
@@ -233,6 +234,68 @@ describe('tableAssignmentFit', () => {
             expect(fit.ok).toBe(false);
             expect(fit.ok ? [] : [...fit.tableIds].toSorted()).toEqual([...clash].toSorted());
           }
+        },
+      ),
+    );
+  });
+});
+
+/** The earliest start among some slots, or `null` — the naive reference's "which one". */
+function earliest(rows: readonly { readonly startsAt: string }[]): number | null {
+  return rows.length === 0 ? null : Math.min(...rows.map((row) => Date.parse(row.startsAt)));
+}
+
+describe('tableBookingsAt — "reserved" derived for one instant (P97c)', () => {
+  const slot = (tableId: string, start: number, length: number) => ({
+    id: `${tableId}:${String(start)}`,
+    tableId,
+    startsAt: at(start).toISOString(),
+    endsAt: at(start + length).toISOString(),
+  });
+
+  it('is reserved while a slot holds now, and half-open like the fit', () => {
+    const slots = [slot(A, 0, 90)];
+    expect(tableBookingsAt(A, slots, at(0)).current?.id).toBe(`${A}:0`);
+    expect(tableBookingsAt(A, slots, at(89)).current?.id).toBe(`${A}:0`);
+    expect(tableBookingsAt(A, slots, at(90))).toEqual({ current: null, next: null });
+    expect(tableBookingsAt(A, slots, at(-1))).toEqual({ current: null, next: slots[0] });
+  });
+
+  it('reads only its own table, and names the earliest next booking', () => {
+    const slots = [slot(B, 10, 60), slot(A, 240, 60), slot(A, 120, 60)];
+    expect(tableBookingsAt(A, slots, at(0))).toEqual({ current: null, next: slots[2] });
+    expect(tableBookingsAt(C, slots, at(0))).toEqual({ current: null, next: null });
+  });
+
+  it('agrees with the naive definition for arbitrary slots', () => {
+    const ids = [A, B];
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            tableId: fc.constantFrom(...ids),
+            start: fc.integer({ min: -300, max: 300 }),
+            length: fc.integer({ min: 1, max: 240 }),
+          }),
+          { maxLength: 10 },
+        ),
+        fc.integer({ min: -300, max: 300 }),
+        (raw, nowMinutes) => {
+          const slots = raw.map((row, index) => ({
+            ...slot(row.tableId, row.start, row.length),
+            index,
+          }));
+          const now = at(nowMinutes).getTime();
+          const mine = slots.filter((row) => row.tableId === A);
+          const holding = mine.filter(
+            (row) => Date.parse(row.startsAt) <= now && now < Date.parse(row.endsAt),
+          );
+          const later = mine.filter((row) => Date.parse(row.startsAt) > now);
+          const got = tableBookingsAt(A, slots, at(nowMinutes));
+          expect(got.current === null ? null : Date.parse(got.current.startsAt)).toBe(
+            earliest(holding),
+          );
+          expect(got.next === null ? null : Date.parse(got.next.startsAt)).toBe(earliest(later));
         },
       ),
     );
