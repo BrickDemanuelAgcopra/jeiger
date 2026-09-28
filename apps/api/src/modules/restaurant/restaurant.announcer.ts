@@ -65,6 +65,11 @@ export interface GuestContact {
   readonly userId: string | null;
   readonly phone: string | null;
   readonly email: string | null;
+  /**
+   * P97b: the language the guest chose at a kiosk. Absent or null: the
+   * account's own, else `notification.default_locale` (the template ladder).
+   */
+  readonly locale?: string | null;
 }
 
 interface ReservationFacts {
@@ -348,6 +353,44 @@ export class RestaurantAnnouncer {
     return (await this.config.get('notification.web_base_url')).replace(/\/+$/u, '');
   }
 
+  /* --------------------------------------------------------- Guest Manager */
+
+  /**
+   * P97b: a text the front of house typed (feature map §22 "two-way
+   * texting"). Unlike every other notice here a failure is **raised**: the
+   * host is looking at the thread and must not be told it went.
+   */
+  async guestText(
+    textId: string,
+    businessName: string,
+    phone: string,
+    locale: string | null,
+    body: string,
+  ): Promise<void> {
+    await this.notify(
+      'business.guest_text',
+      { userId: null, phone, email: null, locale },
+      `guest-text:${textId}`,
+      { businessName, body },
+      'raise',
+    );
+  }
+
+  /** P97b: a to-go order is ready (feature map §22 "to-go"). Once per order. */
+  async toGoReady(
+    orderId: string,
+    businessName: string,
+    guestName: string,
+    phone: string,
+  ): Promise<void> {
+    await this.notify(
+      'business.to_go_ready',
+      { userId: null, phone, email: null },
+      `to-go-ready:${orderId}`,
+      { businessName, guestName },
+    );
+  }
+
   /* --------------------------------------------------------------- private */
 
   private async notify(
@@ -363,6 +406,9 @@ export class RestaurantAnnouncer {
       ...(contact.email === null ? {} : { email: contact.email }),
     };
     if (Object.keys(recipient).length === 0) return;
+    if (contact.locale !== undefined && contact.locale !== null) {
+      Object.assign(recipient, { locale: contact.locale });
+    }
     const send = async (): Promise<void> => {
       await this.notifications.trigger({
         templateKey,

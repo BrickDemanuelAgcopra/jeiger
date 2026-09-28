@@ -178,6 +178,8 @@ const EXCLUDED = new Set([
   // P78: Apple's Server Notifications v2 and Play's RTDN push. Same reason.
   'StoreWebhookController.appleNotification',
   'StoreWebhookController.googleNotification',
+  // P97b: a reply to a Guest Manager text, Twilio-signed. Same reason.
+  'TwilioInboundController.twilio',
   'GameInternalController.beat',
   'GameInternalController.join',
   'GameInternalController.start',

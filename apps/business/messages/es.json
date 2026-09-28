@@ -1504,7 +1504,12 @@
         "reservations": "Reservas",
         "covers": "Comensales",
         "waitlist_joins": "Entradas en lista de espera",
-        "venue_bookings": "Eventos reservados aquí como lugar"
+        "venue_bookings": "Eventos reservados aquí como lugar",
+        "link_reservations": "Reservas por enlaces de reserva",
+        "seatings": "Grupos sentados",
+        "seated_covers": "Comensales sentados",
+        "to_go_orders": "Pedidos para llevar",
+        "guest_texts": "Mensajes con clientes"
       },
       "social": {
         "business_threads": "Conversaciones nuevas"

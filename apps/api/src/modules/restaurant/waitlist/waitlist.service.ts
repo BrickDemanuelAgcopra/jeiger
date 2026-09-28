@@ -46,6 +46,7 @@ import {
   waitlistLine,
   type BusinessWaitlistParty,
   type FlagContext,
+  type KioskPartyStatus,
   type WaitlistHostActionName,
   type WaitlistJoinResult,
   type WaitlistParty,
@@ -77,6 +78,7 @@ import { RestaurantStore, type WaitlistPatch } from '../restaurant.store.js';
 import { RestaurantTimers } from '../restaurant-timers.service.js';
 import { toBusinessParty, toParty, type PartyPlace } from '../restaurant.views.js';
 import { WaitEstimator } from './wait-estimator.service.js';
+import { assertGuestRequests } from '../guest-requests.js';
 
 const MS_PER_HOUR = 3_600_000;
 /** How far back the front of house's list shows parties that already left. */
@@ -91,6 +93,8 @@ export interface WaitlistCaller {
   readonly source: WaitlistSource;
   /** Who acted: the account, the host, or the kiosk's business. */
   readonly actor: RestaurantActor;
+  /** P97b: the language a kiosk party chose, which its texts are sent in. */
+  readonly locale?: string | null;
 }
 
 export type ClaimOutcome = 'no_show' | 'stale' | 'missing';
@@ -164,6 +168,7 @@ export class WaitlistService {
     now = new Date(),
   ): Promise<WaitlistJoinResult> {
     const request = parse(WaitlistJoinSchema, body);
+    await assertGuestRequests(this.config, request.requests);
     const facts = await this.capabilities.facts(businessId);
     if (facts === undefined || !facts.published) {
       throw new RestaurantRejectedError('not_found', 'No such business.');
@@ -255,6 +260,8 @@ export class WaitlistService {
           guestPhoneEncrypted: phone?.envelope ?? null,
           guestPhoneIndex: phone?.index ?? null,
           note: request.note,
+          requests: [...request.requests],
+          locale: caller.locale ?? null,
           quotedWaitMinutes: quoted.minutes,
           quotedSource: quoted.source,
           statusTokenHash: token?.hash ?? null,
@@ -305,6 +312,30 @@ export class WaitlistService {
 
   async listOwn(userId: string, now = new Date()): Promise<WaitlistParty[]> {
     return this.viewPage(await this.store.partiesOfUser(userId), now);
+  }
+
+  /**
+   * A party a kiosk added, as that kiosk may keep showing it (P97b): place,
+   * the wait quoted at joining, the live heuristic, and whether the host said
+   * the table is ready — no name, no number. Only a kiosk party of this
+   * business; anything else is `not_found`.
+   */
+  async kioskStatus(
+    businessId: string,
+    partyId: string,
+    now = new Date(),
+  ): Promise<KioskPartyStatus> {
+    const row = await this.store.findParty(partyId);
+    if (row?.businessId !== businessId || row.source !== 'kiosk') throw notFound();
+    const view = await this.guestView(row, now);
+    return {
+      partyId: row.id,
+      status: row.status,
+      position: view.position,
+      quotedWaitMinutes: row.quotedWaitMinutes,
+      estimatedWaitMinutes: view.estimatedWaitMinutes,
+      tableReady: row.status === 'notified',
+    };
   }
 
   async statusByToken(token: unknown, now = new Date()): Promise<WaitlistParty> {
@@ -716,6 +747,7 @@ export class WaitlistService {
       ...view,
       guestPhone: this.openPhone(row),
       note: row.note,
+      requests: [...(row.requests ?? [])],
       hasAccount: row.userId !== null,
     };
   }
@@ -728,7 +760,7 @@ export class WaitlistService {
   }
 
   private contactOf(row: WaitlistPartyRow): GuestContact {
-    return { userId: row.userId, phone: this.openPhone(row), email: null };
+    return { userId: row.userId, phone: this.openPhone(row), email: null, locale: row.locale };
   }
 
   private openPhone(row: WaitlistPartyRow): string | null {

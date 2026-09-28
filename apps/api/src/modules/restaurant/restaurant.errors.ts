@@ -13,6 +13,8 @@ import {
   ConflictException,
   ForbiddenException,
   GoneException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -60,7 +62,15 @@ export type RestaurantRejectReason =
    * both times and is refused only on the second *answer*.
    */
   | 'survey_answered'
-  | 'survey_expired';
+  | 'survey_expired'
+  /*
+   * P97b's texting (`RST-2`): a subject that gave no number, or closed longer
+   * ago than `guest_manager.texting.windowHours`, is 409; a business past its
+   * daily cap is 429, which a console shows as "try again tomorrow".
+   */
+  | 'no_phone'
+  | 'text_window_closed'
+  | 'text_limit';
 
 export class RestaurantRejectedError extends Error {
   constructor(
@@ -97,6 +107,8 @@ export function mapRestaurantError(error: unknown): unknown {
       return new ServiceUnavailableException(body);
     case 'survey_expired':
       return new GoneException(body);
+    case 'text_limit':
+      return new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
     default:
       return new ConflictException(body);
   }

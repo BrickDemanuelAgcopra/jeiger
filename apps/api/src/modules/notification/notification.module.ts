@@ -52,6 +52,8 @@ import { ConfigStore } from '../config/config-store.service.js';
 import { IntegrationRegistry } from '../config/integrations/integration-registry.service.js';
 import { AdminNotificationTemplatesController } from './admin-notification-templates.controller.js';
 import { BroadcastAudienceRegistry } from './broadcasts/broadcast-audience.registry.js';
+import { InboundSmsRegistry } from './inbound/inbound-sms.registry.js';
+import { TwilioInboundController } from './inbound/twilio-inbound.controller.js';
 import {
   IsAudienceRuleConstraint,
   IsDelayPolicyConstraint,
@@ -149,6 +151,7 @@ export class NotificationModule {
         MeDevicesController,
         AdminNotificationTemplatesController,
         UnsubscribeController,
+        TwilioInboundController,
       ],
       providers: [
         NotificationsService,
@@ -169,6 +172,7 @@ export class NotificationModule {
         // instantiates a contributor resolves it; the service that reads it is
         // `BroadcastModule`'s, which only api-core and api-worker import.
         BroadcastAudienceRegistry,
+        InboundSmsRegistry,
 
         // The throttle counters run on the `cache` connection: they are short
         // request/response commands, not queue or stream traffic.
@@ -233,7 +237,12 @@ export class NotificationModule {
         IsFrequencyCapConstraint,
         IsThrottleRuleConstraint,
       ],
-      exports: [NotificationsService, VoiceOtpService, BroadcastAudienceRegistry],
+      exports: [
+        NotificationsService,
+        VoiceOtpService,
+        BroadcastAudienceRegistry,
+        InboundSmsRegistry,
+      ],
     };
   }
 }

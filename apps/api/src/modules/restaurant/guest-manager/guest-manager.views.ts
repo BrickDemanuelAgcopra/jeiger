@@ -72,6 +72,7 @@ export function toTableSeating(row: TableSeatingRow): TableSeating {
     partySize: row.partySize,
     tableIds: [...row.tableIds],
     courseStatus: row.courseStatus,
+    visitNote: row.visitNote,
     seatedAt: row.seatedAt.toISOString(),
     expectedEndAt: row.expectedEndAt?.toISOString() ?? null,
     clearedAt: row.clearedAt?.toISOString() ?? null,

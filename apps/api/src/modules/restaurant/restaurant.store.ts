@@ -55,9 +55,16 @@ export interface Page {
 
 export type NewReservation = Omit<
   ReservationRow,
-  'id' | 'createdAt' | 'updatedAt' | 'confirmedAt' | 'arrivedAt' | 'seatedAt' | 'closedAt'
+  | 'id'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'confirmedAt'
+  | 'arrivedAt'
+  | 'seatedAt'
+  | 'closedAt'
+  | 'guestRequests'
 > &
-  Partial<Pick<ReservationRow, 'confirmedAt'>>;
+  Partial<Pick<ReservationRow, 'confirmedAt' | 'guestRequests'>>;
 
 export type ReservationPatch = Partial<
   Omit<ReservationRow, 'id' | 'businessId' | 'code' | 'createdAt' | 'updatedAt'>
@@ -73,6 +80,8 @@ export type NewWaitlistParty = Pick<
   | 'guestPhoneEncrypted'
   | 'guestPhoneIndex'
   | 'note'
+  | 'requests'
+  | 'locale'
   | 'quotedWaitMinutes'
   | 'quotedSource'
   | 'statusTokenHash'
@@ -648,12 +657,19 @@ export class RestaurantStore {
     businessId: string;
     name: string;
     locale: string;
+    languages: readonly string[];
     tokenHash: string;
     createdBy: string;
   }): Promise<RestaurantKioskRow> {
     const repository = this.manager().getRepository(RestaurantKioskRow);
     return repository.save(
-      repository.create({ ...kiosk, active: true, lastSeenAt: null, revokedAt: null }),
+      repository.create({
+        ...kiosk,
+        languages: [...kiosk.languages],
+        active: true,
+        lastSeenAt: null,
+        revokedAt: null,
+      }),
     );
   }
 

@@ -338,6 +338,12 @@ describe('§40’s Restaurants console', () => {
       },
       guestManager: {
         courseStatuses: ['ordered', 'starters', 'mains', 'dessert', 'check', 'paid'],
+        texting: { windowHours: 12, replyWindowHours: 24, dailyCap: 200 },
+        posProviders: ['none'],
+      },
+      kiosk: {
+        requestOptions: ['high_chair', 'booster_seat', 'wheelchair_access', 'outdoor_seating'],
+        freeTableHorizonMinutes: 30,
       },
       flagKey: 'restaurant',
       featureKeys: ['reservations', 'kiosk', 'guest_manager'],

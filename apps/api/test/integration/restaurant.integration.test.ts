@@ -27,8 +27,23 @@ import { CreateVenueBookings1789002600000 } from '../../src/migrations/178900260
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
+import { GuestManagerOperations1789009000000 } from '../../src/migrations/1789009000000-GuestManagerOperations.js';
 import { FloorService } from '../../src/modules/restaurant/guest-manager/floor.service.js';
 import { GuestManagerStore } from '../../src/modules/restaurant/guest-manager/guest-manager.store.js';
+import {
+  GuestOperationsStore,
+  guestIdOf,
+} from '../../src/modules/restaurant/guest-manager/guest-operations.store.js';
+import { PosRegistry } from '../../src/modules/restaurant/guest-manager/pos.port.js';
+import { GuestbookService } from '../../src/modules/restaurant/guest-manager/guestbook.service.js';
+import { GuestManagerReportsService } from '../../src/modules/restaurant/guest-manager/guest-manager-reports.service.js';
+import { GuestManagerSettingsService } from '../../src/modules/restaurant/guest-manager/guest-manager-settings.service.js';
+import { GuestTextsService } from '../../src/modules/restaurant/guest-manager/guest-texts.service.js';
+import { ToGoService } from '../../src/modules/restaurant/guest-manager/to-go.service.js';
+import { KioskService } from '../../src/modules/restaurant/kiosk/kiosk.service.js';
+import { ReservationSettingsService } from '../../src/modules/restaurant/reservations/reservation-settings.service.js';
+import { RestaurantAnalyticsSource } from '../../src/modules/restaurant/analytics/restaurant-analytics.source.js';
+import { InboundSmsRegistry } from '../../src/modules/notification/inbound/inbound-sms.registry.js';
 import { SeatingService } from '../../src/modules/restaurant/guest-manager/seating.service.js';
 import { TableCommitments } from '../../src/modules/restaurant/guest-manager/table-commitments.service.js';
 import { RestaurantAnnouncer } from '../../src/modules/restaurant/restaurant.announcer.js';
@@ -108,6 +123,11 @@ const CONFIG: Record<string, unknown> = {
   'survey.summary_min_interval_minutes': 360,
   // P97a · `RST-2`.
   'guest_manager.course_statuses': ['ordered', 'mains', 'paid'],
+  // P97b · `RST-2`.
+  'guest_manager.texting': { windowHours: 12, replyWindowHours: 24, dailyCap: 2 },
+  'guest_manager.pos_providers': ['none'],
+  'kiosk.request_options': ['high_chair', 'outdoor_seating'],
+  'kiosk.free_table_horizon_minutes': 30,
 };
 
 let dataSource: DataSource;
@@ -121,6 +141,7 @@ let erasure: RestaurantDataRightsContributor;
 let surveyStore: SurveyStore;
 let surveys: SurveyService;
 let floorStore: GuestManagerStore;
+let operationsStore: GuestOperationsStore;
 let notifications: { trigger: ReturnType<typeof vi.fn> };
 /** Covers a venue declares beyond its areas, or null for "the areas are the room". */
 let venueCapacity: number | null;
@@ -368,6 +389,8 @@ beforeAll(async () => {
     CreateGuestSurveys1789007000000,
     // P97a: its seatings count in the room (q535), so the holdings read them.
     CreateGuestManager1789008950000,
+    // P97b: guestbook, texts, to-go, settings; the kiosk's languages and requests.
+    GuestManagerOperations1789009000000,
   ]) {
     await new Migration().up(runner);
   }
@@ -383,7 +406,8 @@ beforeEach(async () => {
     `TRUNCATE reservations, waitlist_parties, reservation_links, reservation_areas,
               reservation_shifts, reservation_settings, restaurant_kiosks, venue_bookings,
               guest_surveys, guest_survey_summaries, table_assignments, table_seating_tables,
-              table_seatings, restaurant_tables, table_sections, floor_plans CASCADE`,
+              table_seatings, restaurant_tables, table_sections, floor_plans,
+              restaurant_guests, guest_texts, to_go_orders, guest_manager_settings CASCADE`,
   );
   venueCapacity = null;
   store = new RestaurantStore(dataSource);
@@ -396,6 +420,7 @@ beforeEach(async () => {
   availability = built.availability;
   venueBookings = built.venueBookings;
   surveys = built.surveys;
+  operationsStore = new GuestOperationsStore(dataSource);
   erasure = new RestaurantDataRightsContributor(
     { register: () => undefined } as never,
     dataSource,
@@ -403,6 +428,7 @@ beforeEach(async () => {
     store,
     surveyStore,
     floorStore,
+    operationsStore,
   );
 });
 
@@ -843,6 +869,7 @@ describe('the store’s own SQL', () => {
       businessId: BUSINESS,
       name: 'Front desk',
       locale: 'en',
+      languages: ['es'],
       tokenHash: 'hash-1',
       createdBy: HOST,
     });
@@ -1156,6 +1183,8 @@ function floorServices(withFloor: GuestManagerStore = floorStore) {
       waitlist,
       capabilities as never,
       config as never,
+      operationsStore,
+      new PosRegistry(config as never),
     ),
   };
 }
@@ -1445,5 +1474,674 @@ describe('the Guest Manager’s floor (P97a · RST-2)', () => {
       [seated.id],
     );
     expect(kept).toEqual([{ waitlist_party_id: null, party_size: 2 }]);
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * P97b · RST-2 — everything around the floor, over the rows P97a's floor writes
+ * ---------------------------------------------------------------------------
+ */
+
+const PHONE = '+447700900777';
+
+function aroundFloor() {
+  const config = {
+    get: async (key: string) => {
+      if (!(key in CONFIG)) throw new Error(`no config for ${key}`);
+      return CONFIG[key];
+    },
+  };
+  const capabilities = {
+    flagOn: async () => true,
+    facts: async (businessId: string) => facts(businessId),
+    allows: async () => true,
+    assertGuestManager: async () => undefined,
+  };
+  const vault = {
+    seal: (field: string, value: string) => ({
+      envelope: Buffer.from(`${field}:${value}`),
+      index: `idx:${value}`,
+    }),
+    open: (_field: string, envelope: Buffer) => envelope.toString().split(':').slice(1).join(':'),
+  };
+  const announcer = new RestaurantAnnouncer(
+    { publish: async () => ({ id: 'e' }) } as never,
+    notifications as never,
+    config as never,
+  );
+  const inbound = new InboundSmsRegistry();
+  const pos = new PosRegistry(config as never);
+  const guestbook = new GuestbookService(
+    operationsStore,
+    floorStore,
+    store,
+    capabilities as never,
+    vault as never,
+  );
+  const texts = new GuestTextsService(
+    operationsStore,
+    store,
+    capabilities as never,
+    announcer,
+    config as never,
+    inbound,
+    vault as never,
+  );
+  texts.onModuleInit();
+  const commitments = new TableCommitments(floorStore, store, bookings);
+  return {
+    guestbook,
+    texts,
+    inbound,
+    toGo: new ToGoService(operationsStore, capabilities as never, announcer, vault as never),
+    settings: new GuestManagerSettingsService(
+      operationsStore,
+      store,
+      reservations,
+      capabilities as never,
+      pos,
+      config as never,
+    ),
+    reports: new GuestManagerReportsService(operationsStore, capabilities as never),
+    kiosks: new KioskService(
+      store,
+      capabilities as never,
+      waitlist,
+      reservations,
+      config as never,
+      floorStore,
+      commitments,
+      guestbook,
+    ),
+    shifts: new ReservationSettingsService(store, capabilities as never, config as never),
+  };
+}
+
+describe('around the Guest Manager’s floor (P97b · RST-2)', () => {
+  async function room() {
+    await settings({ durations: [{ maxParty: 8, minutes: 120 }] });
+    await dinnerShift();
+    const areaId = await area('Dining room', 12);
+    const { floor } = floorServices();
+    const plan = await floor.createPlan(BUSINESS, { name: 'Main', width: 1000, height: 600 }, HOST);
+    const window = await floor.createSection(BUSINESS, {
+      name: 'Window',
+      colour: '#112233',
+      staffUserId: null,
+    });
+    const table = (label: string, maxCovers: number, x: number, sectionId: string | null = null) =>
+      floor.createTable(BUSINESS, {
+        floorPlanId: plan.id,
+        label,
+        maxCovers,
+        shape: 'square',
+        x,
+        y: 0,
+        width: 60,
+        height: 60,
+        areaId,
+        sectionId,
+      });
+    return { areaId, plan, window, table };
+  }
+
+  const byPhone = (
+    partySize: number,
+    startsAt: Date,
+    guestName = 'Grace',
+    phone: string | null = PHONE,
+  ) =>
+    reservations.hostCreate(
+      BUSINESS,
+      {
+        startsAt: startsAt.toISOString(),
+        partySize,
+        areaId: null,
+        guaranteeArea: false,
+        guestName,
+        phone,
+        email: null,
+        specialRequests: null,
+      },
+      HOST,
+      NOW,
+    );
+
+  it('finds every guest the book has seen, by the same id SQL and TypeScript derive', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const t2 = await table('T2', 4, 100);
+    const { seating } = floorServices();
+    const { guestbook } = aroundFloor();
+
+    // Grace, by number: a booking seated at T1 with a visit note, then a walk-up in the line.
+    const graceBooking = await byPhone(2, at('19:00'));
+    const graceSeat = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'reservation', reservationId: graceBooking.id } },
+      HOST,
+      at('19:00'),
+    );
+    await guestbook.setVisitNote(BUSINESS, graceSeat.id, { note: 'Prefers the window' });
+    await seating.clear(BUSINESS, graceSeat.id, { nextStatus: 'available' }, HOST, at('20:30'));
+    const line = await waitlist.join(
+      appJoin(null),
+      BUSINESS,
+      join({ guestName: 'Grace H', phone: PHONE }),
+      at('20:40'),
+    );
+    await seating.seat(
+      BUSINESS,
+      { tableIds: [t2.id], party: { kind: 'waitlist', partyId: line.party.id } },
+      HOST,
+      at('20:45'),
+    );
+    // Ada, by account: a booking she never came to.
+    const held = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ startsAt: at('18:00').toISOString() }),
+      NOW,
+    );
+    const ada = await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+    await reservations.hostAction(BUSINESS, ada.id, 'no_show', null, HOST, at('18:30'));
+    // A hold nobody confirmed is not a guest.
+    await reservations.hold(caller(OTHER_GUEST), BUSINESS, hold(), NOW);
+
+    const graceId = guestIdOf(BUSINESS, `phone:idx:${PHONE}`);
+    const adaId = guestIdOf(BUSINESS, `user:${GUEST}`);
+    const book = await guestbook.list(BUSINESS, {});
+    expect(book.total).toBe(2);
+    expect(book.items).toEqual([
+      expect.objectContaining({
+        guestId: graceId,
+        name: 'Grace H',
+        hasAccount: false,
+        history: { visits: 1, noShows: 0, lateCancels: 0 },
+        lastSeenAt: at('20:40').toISOString(),
+        tags: [],
+      }),
+      expect.objectContaining({
+        guestId: adaId,
+        name: 'Ada Lovelace',
+        hasAccount: true,
+        history: { visits: 0, noShows: 1, lateCancels: 0 },
+      }),
+    ]);
+    expect(
+      (await guestbook.list(BUSINESS, { search: 'lovel' })).items.map((g) => g.guestId),
+    ).toEqual([adaId]);
+    expect((await guestbook.list(BUSINESS, { limit: 1, offset: 1 })).items).toHaveLength(1);
+
+    const grace = await guestbook.get(BUSINESS, graceId);
+    expect(grace.visits.map((visit) => [visit.kind, visit.status, visit.visitNote])).toEqual([
+      ['waitlist', 'seated', null],
+      ['reservation', 'completed', 'Prefers the window'],
+    ]);
+    await expect(guestbook.get(OTHER_BUSINESS, graceId)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    await expect(guestbook.get(BUSINESS, 'f'.repeat(32))).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+
+  it('keeps tags, a note and a consented address on a real row, and forgets the address', async () => {
+    await room();
+    const { guestbook } = aroundFloor();
+    await byPhone(2, at('19:00'));
+    const guestId = guestIdOf(BUSINESS, `phone:idx:${PHONE}`);
+
+    await guestbook.saveProfile(
+      BUSINESS,
+      guestId,
+      { tags: ['VIP', 'Nut allergy'], note: 'Birthday in June' },
+      HOST,
+    );
+    const captured = await guestbook.captureEmail(
+      BUSINESS,
+      guestId,
+      { email: 'grace@example.test', consent: true },
+      HOST,
+      at('10:00'),
+    );
+    expect(captured).toMatchObject({
+      tags: ['VIP', 'Nut allergy'],
+      note: 'Birthday in June',
+      email: 'grace@example.test',
+      emailConsentAt: at('10:00').toISOString(),
+      hasNote: true,
+      emailCaptured: true,
+    });
+    const rows = await dataSource.query<
+      { phone_index: string; user_id: string | null; email_encrypted: Buffer }[]
+    >(
+      `SELECT phone_index, user_id, email_encrypted FROM restaurant_guests WHERE business_id = $1`,
+      [BUSINESS],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ phone_index: `idx:${PHONE}`, user_id: null });
+    // Sealed, never the address in clear.
+    expect(rows[0]?.email_encrypted.toString()).toBe('restaurant_guests.email:grace@example.test');
+
+    await expect(guestbook.forgetEmail(BUSINESS, guestId, HOST)).resolves.toMatchObject({
+      email: null,
+      emailConsentAt: null,
+      emailCaptured: false,
+      tags: ['VIP', 'Nut allergy'],
+    });
+    await expect(
+      dataSource.query(
+        `UPDATE restaurant_guests SET email_consent_at = now() WHERE business_id = $1`,
+        [BUSINESS],
+      ),
+    ).rejects.toMatchObject({ constraint: 'restaurant_guests_email_check' });
+  });
+
+  it('threads a reply onto the last text to its number, once per provider message, under a daily cap', async () => {
+    await room();
+    const { texts, inbound } = aroundFloor();
+    const booking = await byPhone(2, at('19:00'));
+    const other = await byPhone(4, at('19:30'), 'Hal', '+447700900888');
+
+    await texts.send(
+      BUSINESS,
+      { subjectType: 'reservation', subjectId: booking.id, body: 'Table by the window?' },
+      HOST,
+      at('10:00'),
+    );
+    await texts.send(
+      BUSINESS,
+      { subjectType: 'reservation', subjectId: other.id, body: 'See you at 19:30' },
+      HOST,
+      at('10:01'),
+    );
+    // `dailyCap` is 2 in this suite.
+    await expect(
+      texts.send(
+        BUSINESS,
+        { subjectType: 'reservation', subjectId: booking.id, body: 'Third' },
+        HOST,
+        at('10:02'),
+      ),
+    ).rejects.toMatchObject({ reason: 'text_limit' });
+
+    const reply = {
+      from: PHONE,
+      body: 'Yes please',
+      providerMessageId: 'SM-grace-1',
+      receivedAt: at('10:05'),
+    };
+    await expect(inbound.dispatch(reply)).resolves.toBe('restaurant.guest_texts');
+    await expect(inbound.dispatch(reply)).resolves.toBe('restaurant.guest_texts');
+    await expect(
+      inbound.dispatch({ ...reply, from: '+447700900999', providerMessageId: 'SM-stranger' }),
+    ).resolves.toBeNull();
+
+    const thread = await texts.thread(BUSINESS, {
+      subjectType: 'reservation',
+      subjectId: booking.id,
+    });
+    expect(thread.map((row) => [row.direction, row.body])).toEqual([
+      ['out', 'Table by the window?'],
+      ['in', 'Yes please'],
+    ]);
+    expect(
+      await texts.thread(BUSINESS, { subjectType: 'reservation', subjectId: other.id }),
+    ).toHaveLength(1);
+    await expect(
+      dataSource.query(
+        `INSERT INTO guest_texts (business_id, subject_type, subject_id, direction, body, sent_by)
+         VALUES ($1, 'reservation', $2, 'in', 'x', $3)`,
+        [BUSINESS, booking.id, HOST],
+      ),
+    ).rejects.toMatchObject({ constraint: 'guest_texts_sender_check' });
+    await expect(
+      dataSource.query(
+        `INSERT INTO guest_texts (business_id, subject_type, subject_id, direction, body)
+         VALUES ($1, 'email', $2, 'out', 'x')`,
+        [BUSINESS, booking.id],
+      ),
+    ).rejects.toMatchObject({ constraint: 'guest_texts_subject_check' });
+  });
+
+  it('keeps a to-go order’s day in the listing’s zone, and its times with its status', async () => {
+    await room();
+    const { toGo, texts } = aroundFloor();
+    // 23:30 London on the 16th is 22:30 UTC — still the 16th here.
+    const late = await toGo.create(
+      BUSINESS,
+      { guestName: 'Owl', phone: PHONE, items: 'Chips', pickupAt: at('23:30').toISOString() },
+      HOST,
+    );
+    await toGo.create(
+      BUSINESS,
+      { guestName: 'Lark', items: 'Tea', pickupAt: at('08:00').toISOString() },
+      HOST,
+    );
+    expect(
+      (await toGo.list(BUSINESS, { date: '2026-06-16' }, NOW)).map((o) => o.guestName),
+    ).toEqual(['Lark', 'Owl']);
+    expect(await toGo.list(BUSINESS, { date: '2026-06-17' }, NOW)).toEqual([]);
+
+    await toGo.act(BUSINESS, late.id, { action: 'ready' }, at('23:20'));
+    await toGo.act(BUSINESS, late.id, { action: 'pick_up' }, at('23:31'));
+    const rows = await dataSource.query<{ status: string; ready_at: Date; closed_at: Date }[]>(
+      `SELECT status, ready_at, closed_at FROM to_go_orders WHERE id = $1`,
+      [late.id],
+    );
+    expect(rows).toEqual([{ status: 'picked_up', ready_at: at('23:20'), closed_at: at('23:31') }]);
+    // A to-go order is a thread subject of its own.
+    await expect(
+      texts.send(
+        BUSINESS,
+        { subjectType: 'to_go', subjectId: late.id, body: 'Thanks!' },
+        HOST,
+        at('23:40'),
+      ),
+    ).resolves.toMatchObject({ subjectType: 'to_go' });
+    await expect(
+      dataSource.query(`UPDATE to_go_orders SET status = 'eaten' WHERE id = $1`, [late.id]),
+    ).rejects.toMatchObject({ constraint: 'to_go_orders_status_check' });
+  });
+
+  it('reports one day from the book, the line and the floor, and draws the calendar in the zone', async () => {
+    const { window, table } = await room();
+    const t1 = await table('T1', 4, 0, window.id);
+    const t2 = await table('T2', 4, 100);
+    const { seating } = floorServices();
+    const { reports, toGo, texts } = aroundFloor();
+
+    const booking = await byPhone(2, at('19:00'));
+    await byPhone(4, at('21:00'), 'Hal', '+447700900888');
+    const walkIn = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id, t2.id], party: { kind: 'walk_in', partySize: 6 } },
+      HOST,
+      at('18:00'),
+    );
+    await seating.clear(BUSINESS, walkIn.id, { nextStatus: 'available' }, HOST, at('18:50'));
+    const seated = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'reservation', reservationId: booking.id } },
+      HOST,
+      at('19:00'),
+    );
+    const party = await waitlist.join(
+      appJoin(null),
+      BUSINESS,
+      join({ phone: '+447700900555' }),
+      at('19:05'),
+    );
+    await waitlist.hostAction(BUSINESS, party.party.id, 'remove', HOST, at('19:20'));
+    await toGo.create(
+      BUSINESS,
+      { guestName: 'Owl', items: 'Chips', pickupAt: at('20:00').toISOString() },
+      HOST,
+    );
+    await texts.send(
+      BUSINESS,
+      { subjectType: 'reservation', subjectId: booking.id, body: 'Hi' },
+      HOST,
+      at('12:00'),
+    );
+
+    const report = await reports.daily(BUSINESS, { date: '2026-06-16' });
+    expect(report).toMatchObject({
+      date: '2026-06-16',
+      timezone: ZONE,
+      reservations: { booked: 2, covers: 6, byStatus: { confirmed: 1, seated: 1 } },
+      waitlist: { joined: 1, byStatus: { removed: 1 }, averageWaitedMinutes: null },
+      seatings: {
+        count: 2,
+        covers: 8,
+        byKind: { walk_in: 1, reservation: 1 },
+        averageTurnMinutes: 50,
+        bySection: [
+          { sectionId: window.id, name: 'Window', seatings: 2, covers: 8 },
+          { sectionId: null, name: null, seatings: 1, covers: 6 },
+        ],
+      },
+      toGo: { orders: 1, byStatus: { placed: 1 } },
+      texts: { sent: 1, received: 0 },
+    });
+    expect(seated.clearedAt).toBeNull();
+    expect((await reports.daily(BUSINESS, { date: '2026-06-17' })).reservations.booked).toBe(0);
+
+    const calendar = await reports.calendar(BUSINESS, { from: '2026-06-15', to: '2026-06-17' });
+    expect(calendar).toEqual({
+      timezone: ZONE,
+      days: [
+        { date: '2026-06-15', reservations: 0, covers: 0, byStatus: {}, venueBookings: 0 },
+        {
+          date: '2026-06-16',
+          reservations: 2,
+          covers: 6,
+          byStatus: { confirmed: 1, seated: 1 },
+          venueBookings: 0,
+        },
+        { date: '2026-06-17', reservations: 0, covers: 0, byStatus: {}, venueBookings: 0 },
+      ],
+    });
+    await expect(
+      reports.calendar(BUSINESS, { from: '2026-06-01', to: '2026-08-31' }),
+    ).rejects.toMatchObject({
+      reason: 'invalid',
+    });
+  });
+
+  it('auto-removes a confirmed booking nobody arrived for, recording the policy’s fee', async () => {
+    await room();
+    const { settings: gm } = aroundFloor();
+    const absent = await byPhone(2, at('19:00'));
+    const arrived = await byPhone(2, at('19:00'), 'Here', '+447700900888');
+    await reservations.hostAction(BUSINESS, arrived.id, 'arrive', null, HOST, at('18:55'));
+
+    await expect(operationsStore.autoNoShowDue(at('23:00'), 10)).resolves.toEqual([]);
+    await gm.put(BUSINESS, { autoNoShowMinutes: 30, posProvider: 'none' }, HOST);
+    await expect(operationsStore.autoNoShowDue(at('19:29'), 10)).resolves.toEqual([]);
+    await expect(operationsStore.autoNoShowDue(at('19:30'), 10)).resolves.toEqual([
+      { id: absent.id, businessId: BUSINESS },
+    ]);
+    await expect(gm.autoRemoveNoShows(at('19:30'), 10)).resolves.toBe(1);
+    const rows = await dataSource.query<{ id: string; status: string; fee_due_minor: number }[]>(
+      `SELECT id, status, fee_due_minor FROM reservations WHERE id = ANY($1::uuid[]) ORDER BY guest_name`,
+      [[absent.id, arrived.id]],
+    );
+    expect(rows).toEqual([
+      { id: absent.id, status: 'no_show', fee_due_minor: 4000 },
+      { id: arrived.id, status: 'arrived', fee_due_minor: 0 },
+    ]);
+    await expect(gm.get(BUSINESS)).resolves.toEqual({ autoNoShowMinutes: 30, posProvider: 'none' });
+  });
+
+  it('copies a shift, inactive, beside the others', async () => {
+    await room();
+    const { shifts } = aroundFloor();
+    const [dinner] = await shifts.shifts(BUSINESS);
+    const after = await shifts.copyShift(BUSINESS, dinner?.id as string, { name: 'Late dinner' });
+    expect(after.map((shift) => [shift.name, shift.active, shift.windows])).toEqual([
+      ['Dinner', true, { '2': [{ opens: '18:00', closes: '22:00' }] }],
+      ['Late dinner', false, { '2': [{ opens: '18:00', closes: '22:00' }] }],
+    ]);
+    await expect(shifts.copyShift(BUSINESS, OTHER_GUEST, { name: 'x' })).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+
+  it('keeps a kiosk party’s language and requests, a check-in’s requests, and counts the floor', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    await table('T2', 6, 100);
+    const { seating } = floorServices();
+    const { kiosks } = aroundFloor();
+    const kiosk = await store.insertKiosk({
+      businessId: BUSINESS,
+      name: 'Door',
+      locale: 'en',
+      languages: ['es'],
+      tokenHash: 'kiosk-hash',
+      createdBy: HOST,
+    });
+
+    const joined = await kiosks.joinWaitlist(
+      kiosk,
+      { partySize: 2, guestName: 'Lucía', phone: PHONE, locale: 'es', requests: ['high_chair'] },
+      {},
+      at('18:00'),
+    );
+    const party = await dataSource.query<{ locale: string; requests: string[] }[]>(
+      `SELECT locale, requests FROM waitlist_parties WHERE id = $1`,
+      [joined.partyId],
+    );
+    expect(party).toEqual([{ locale: 'es', requests: ['high_chair'] }]);
+
+    const booking = await byPhone(2, at('19:00'), 'Grace', null);
+    await kiosks.checkIn(
+      kiosk,
+      { code: booking.code, requests: ['outdoor_seating'] },
+      {},
+      at('18:50'),
+    );
+    const checked = await dataSource.query<{ status: string; guest_requests: string[] }[]>(
+      `SELECT status, guest_requests FROM reservations WHERE id = $1`,
+      [booking.id],
+    );
+    expect(checked).toEqual([{ status: 'arrived', guest_requests: ['outdoor_seating'] }]);
+
+    await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'walk_in', partySize: 2 } },
+      HOST,
+      at('18:55'),
+    );
+    await expect(kiosks.session(kiosk, {}, at('18:55'))).resolves.toMatchObject({
+      languages: ['en', 'es'],
+      floor: { tablesFree: 1, largestFreeCovers: 6 },
+    });
+  });
+
+  it('exports and erases what the guestbook kept about an account, and forgets the host', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const { seating } = floorServices();
+    const { guestbook, texts, toGo } = aroundFloor();
+    const held = await reservations.hold(caller(GUEST), BUSINESS, hold(), NOW);
+    const ada = await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+    const adaId = guestIdOf(BUSINESS, `user:${GUEST}`);
+    await guestbook.saveProfile(BUSINESS, adaId, { tags: ['Regular'], note: 'Likes jazz' }, HOST);
+    await guestbook.captureEmail(
+      BUSINESS,
+      adaId,
+      { email: 'ada@example.test', consent: true },
+      HOST,
+      NOW,
+    );
+    await texts.send(
+      BUSINESS,
+      { subjectType: 'reservation', subjectId: ada.id, body: 'See you soon' },
+      HOST,
+      NOW,
+    );
+    const seat = await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'reservation', reservationId: ada.id } },
+      HOST,
+      at('19:00'),
+    );
+    await guestbook.setVisitNote(BUSINESS, seat.id, { note: 'Proposed tonight' });
+    await toGo.create(
+      BUSINESS,
+      { guestName: 'Someone', items: 'Tea', pickupAt: at('20:00').toISOString() },
+      HOST,
+    );
+
+    const exported = await erasure.exportFor(GUEST);
+    expect(exported.guestProfiles).toEqual([
+      {
+        businessId: BUSINESS,
+        tags: ['Regular'],
+        note: 'Likes jazz',
+        emailCaptured: true,
+        emailConsentAt: NOW.toISOString(),
+      },
+    ]);
+    expect(exported.guestTexts).toEqual([
+      expect.objectContaining({ subjectId: ada.id, direction: 'out', body: 'See you soon' }),
+    ]);
+
+    await erasure.erase(GUEST);
+    expect(await dataSource.query(`SELECT id FROM restaurant_guests`)).toEqual([]);
+    expect(await dataSource.query(`SELECT id FROM guest_texts`)).toEqual([]);
+    const notes = await dataSource.query<{ visit_note: string | null }[]>(
+      `SELECT visit_note FROM table_seatings WHERE id = $1`,
+      [seat.id],
+    );
+    expect(notes).toEqual([{ visit_note: null }]);
+
+    await erasure.erase(HOST);
+    const created = await dataSource.query<{ created_by: string | null }[]>(
+      `SELECT created_by FROM to_go_orders`,
+    );
+    expect(created).toEqual([{ created_by: null }]);
+  });
+
+  it('counts the floor’s usage and the booking links’ channels for §34', async () => {
+    const { table } = await room();
+    const t1 = await table('T1', 4, 0);
+    const { seating } = floorServices();
+    const { toGo, texts } = aroundFloor();
+    const link = await store.insertLink({
+      businessId: BUSINESS,
+      code: 'InstaBio01',
+      label: 'Bio',
+      source: 'instagram',
+      createdBy: HOST,
+    });
+    const held = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ linkCode: link.code }),
+      NOW,
+    );
+    await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+    const booking = await byPhone(2, at('19:30'), 'Hal', '+447700900888');
+    await seating.seat(
+      BUSINESS,
+      { tableIds: [t1.id], party: { kind: 'walk_in', partySize: 3 } },
+      HOST,
+      NOW,
+    );
+    await toGo.create(
+      BUSINESS,
+      { guestName: 'Owl', items: 'Chips', pickupAt: at('20:00').toISOString() },
+      HOST,
+    );
+    await texts.send(
+      BUSINESS,
+      { subjectType: 'reservation', subjectId: booking.id, body: 'Hi' },
+      HOST,
+      NOW,
+    );
+
+    const source = new RestaurantAnalyticsSource(
+      { register: () => undefined } as never,
+      dataSource,
+    );
+    const drafts = await source.factsFor(new Date(0), new Date(Date.now() + 86_400_000));
+    const value = (metric: string, dimKey = '', dimValue = '') =>
+      drafts.find(
+        (fact) =>
+          fact.metric === metric &&
+          fact.subjectType === 'business' &&
+          fact.dimKey === dimKey &&
+          fact.dimValue === dimValue,
+      )?.value;
+    expect(value('restaurant.link_reservations', 'source', 'instagram')).toBe(1);
+    expect(value('restaurant.seatings', 'type', 'walk_in')).toBe(1);
+    expect(value('restaurant.seated_covers')).toBe(3);
+    expect(value('restaurant.to_go_orders')).toBe(1);
+    expect(value('restaurant.guest_texts', 'type', 'out')).toBe(1);
   });
 });

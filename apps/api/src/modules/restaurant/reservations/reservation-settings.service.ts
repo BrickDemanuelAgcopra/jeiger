@@ -16,6 +16,7 @@ import {
   ReservationAreaListWriteSchema,
   ReservationSettingsWriteSchema,
   ReservationShiftListWriteSchema,
+  ShiftCopySchema,
   type BookingLink,
   type BookingLinkTarget,
   type BusinessReservationRules,
@@ -95,6 +96,31 @@ export class ReservationSettingsService {
     await this.store.transaction(async (manager) => {
       await this.store.lockVenue(businessId, manager);
       await this.store.replaceShifts(businessId, write.shifts, manager);
+    });
+    return this.shifts(businessId);
+  }
+
+  /**
+   * P97b · `RST-2` "shifts (copy)": the shift again under a new name, inactive,
+   * appended — through the same replace-the-list write as `putShifts`, under
+   * the venue lock, so the twelve-shift ceiling is the list schema's.
+   */
+  async copyShift(businessId: string, shiftId: string, body: unknown): Promise<ReservationShift[]> {
+    const { name } = parse(ShiftCopySchema, body);
+    await this.store.transaction(async (manager) => {
+      await this.store.lockVenue(businessId, manager);
+      const shifts = (await this.store.shiftsOf(businessId, manager)).map(toShift);
+      const source = shifts.find((shift) => shift.id === shiftId);
+      if (source === undefined) throw new RestaurantRejectedError('not_found', 'No such shift.');
+      const copy = {
+        name,
+        windows: source.windows,
+        intervalMinutes: source.intervalMinutes,
+        maxParty: source.maxParty,
+        active: false,
+      };
+      const list = parse(ReservationShiftListWriteSchema, { shifts: [...shifts, copy] });
+      await this.store.replaceShifts(businessId, list.shifts, manager);
     });
     return this.shifts(businessId);
   }

@@ -702,15 +702,20 @@ export class ReservationService {
     return Object.assign(locked, patch);
   }
 
-  /** Everything a host action does after its transaction commits: notices, timers, the event. */
+  /**
+   * Everything a host action does after its transaction commits: notices,
+   * timers, the event. `actorId` null is the platform acting for the business
+   * (P97b's auto-remove of a no-show), announced as `system`.
+   */
   async afterHostAction(
     businessId: string,
     row: ReservationRow,
     action: ReservationHostActionName,
-    actorId: string,
+    actorId: string | null,
   ): Promise<BusinessReservation> {
     const facts = await this.capabilities.facts(businessId);
-    const actor: RestaurantActor = { type: 'business', id: actorId };
+    const actor: RestaurantActor =
+      actorId === null ? { type: 'system', id: null } : { type: 'business', id: actorId };
     if (action === 'cancel' || action === 'no_show') {
       await this.timers.cancelReminders(row);
       await this.partners.changed(row, action === 'cancel' ? 'cancelled' : 'no_show');
@@ -745,11 +750,14 @@ export class ReservationService {
    * A guest checks in at a kiosk with their confirmation code (feature map §22
    * row 4). Idempotent: an arrived party checking in again sees the same
    * answer. Only within two hours before the start and until the table's end.
+   * P97b: `requests` (already checked against `kiosk.request_options`) are
+   * added to the booking's, on a repeated check-in too.
    */
   async checkInByCode(
     businessId: string,
     rawCode: string,
     now = new Date(),
+    requests: readonly string[] = [],
   ): Promise<KioskCheckInResult> {
     const code = normaliseReservationCode(rawCode);
     if (code === null) throw notFound();
@@ -767,14 +775,18 @@ export class ReservationService {
     const row = await this.store.transaction(async (manager) => {
       const locked = await this.store.lockReservation(found.id, manager);
       if (locked === null) throw notFound();
-      if (locked.status === 'arrived' || locked.status === 'seated')
-        return { row: locked, moved: false };
-      if (locked.status !== 'confirmed') throw invalidTransition(locked.status, 'arrived');
-      await this.store.updateReservation(locked.id, { status: 'arrived', arrivedAt: now }, manager);
-      return {
-        row: Object.assign(locked, { status: 'arrived' as const, arrivedAt: now }),
-        moved: true,
-      };
+      const already = locked.status === 'arrived' || locked.status === 'seated';
+      if (!already && locked.status !== 'confirmed') {
+        throw invalidTransition(locked.status, 'arrived');
+      }
+      const guestRequests = [...new Set([...(locked.guestRequests ?? []), ...requests])];
+      const patch: ReservationPatch = already
+        ? { guestRequests }
+        : { status: 'arrived', arrivedAt: now, guestRequests };
+      if (!already || guestRequests.length !== (locked.guestRequests ?? []).length) {
+        await this.store.updateReservation(locked.id, patch, manager);
+      }
+      return { row: Object.assign(locked, patch), moved: !already };
     });
     if (row.moved) {
       await this.announcer.reservationChanged(row.row, 'arrived', {

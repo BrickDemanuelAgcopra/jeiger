@@ -28,6 +28,7 @@ import 'server-only';
 
 import {
   GuestSurveyTemplateSchema,
+  GuestTextingRulesSchema,
   KioskSchema,
   ReservationBookingRulesSchema,
   ReservationSchema,
@@ -91,7 +92,18 @@ const RestaurantRulesSchema = z
       })
       .strict(),
     survey: SurveyRulesSchema,
-    guestManager: z.object({ courseStatuses: z.array(z.string()) }).strict(),
+    guestManager: z
+      .object({
+        courseStatuses: z.array(z.string()),
+        // P97b: `guest_manager.texting` and `guest_manager.pos_providers`.
+        texting: GuestTextingRulesSchema,
+        posProviders: z.array(z.string()),
+      })
+      .strict(),
+    // P97b: the full kiosk's rows.
+    kiosk: z
+      .object({ requestOptions: z.array(z.string()), freeTableHorizonMinutes: z.number() })
+      .strict(),
     flagKey: z.literal('restaurant'),
     featureKeys: z.tuple([
       z.literal('reservations'),

@@ -1,7 +1,8 @@
 /**
- * The kiosk's own routes (P81 · `RST-1`; feature map §22 row 4): its session
- * (the business, its language, the waitlist's summary), joining the waitlist,
- * and checking in a reservation by its code.
+ * The kiosk's own routes (P81 · `RST-1`, the full kiosk P97b · `RST-2`;
+ * feature map §22 row 4): its session (the business, its languages and request
+ * options, the waitlist's summary, the floor as counts), joining the waitlist,
+ * a kiosk party's place in line, and checking in a reservation by its code.
  *
  * `@Public()` to the JWT guard and authenticated by `KioskGuard` — a device
  * token, not a person. **No `@Requires()`, waived `device` in the sweep**:
@@ -11,15 +12,31 @@
  * throttle bucket.
  */
 
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { KioskCheckInResult, KioskSession, KioskWaitlistResult } from '@jeiger/contracts';
+import type {
+  KioskCheckInResult,
+  KioskPartyStatus,
+  KioskSession,
+  KioskWaitlistResult,
+} from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { InvitationThrottle } from '../../../security/throttle-buckets.js';
 import { buildFlagContext } from '../../flags/flag-context.js';
 import type { RestaurantKioskRow } from '../entities/restaurant.entities.js';
-import { KioskCheckInDto, WaitlistJoinDto } from '../restaurant.dto.js';
+import { KioskCheckInDto, KioskWaitlistJoinDto } from '../restaurant.dto.js';
 import { answer } from '../restaurant.errors.js';
 import type { RestaurantHttpRequest } from '../restaurants.controller.js';
 import { CurrentKiosk, KIOSK_TOKEN_HEADER, KioskGuard } from './kiosk.guard.js';
@@ -54,9 +71,23 @@ export class KioskController {
   async join(
     @CurrentKiosk() kiosk: RestaurantKioskRow,
     @Req() request: RestaurantHttpRequest,
-    @Body() body: WaitlistJoinDto,
+    @Body() body: KioskWaitlistJoinDto,
   ): Promise<KioskWaitlistResult> {
     return answer(() => this.kiosks.joinWaitlist(kiosk, body, buildFlagContext(request)));
+  }
+
+  @Get('waitlist/:partyId')
+  @ApiOperation({
+    summary: 'A party this kiosk took: its place in line, and whether its table is ready.',
+    description: 'No name and no number. The wait is the one quoted at joining — never re-asked.',
+  })
+  @ApiOkResponse({ description: 'The party’s place.' })
+  async party(
+    @CurrentKiosk() kiosk: RestaurantKioskRow,
+    @Req() request: RestaurantHttpRequest,
+    @Param('partyId', ParseUUIDPipe) partyId: string,
+  ): Promise<KioskPartyStatus> {
+    return answer(() => this.kiosks.partyStatus(kiosk, partyId, buildFlagContext(request)));
   }
 
   @Post('check-in')

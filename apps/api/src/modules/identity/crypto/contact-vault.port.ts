@@ -40,7 +40,10 @@ export type ContactField =
   // P81 · a reservation's and a waitlist party's contact: the guest's own, for SMS updates.
   | 'reservations.guest_phone'
   | 'reservations.guest_email'
-  | 'waitlist_parties.guest_phone';
+  | 'waitlist_parties.guest_phone'
+  // P97b · the address a guest left a restaurant (email capture), and a to-go order's number.
+  | 'restaurant_guests.email'
+  | 'to_go_orders.guest_phone';
 
 /** What a sealed value is stored as. */
 export interface SealedContact {

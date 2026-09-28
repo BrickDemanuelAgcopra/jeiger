@@ -2,9 +2,10 @@
 
 **PRD areas:** `RST-*` · **Opened by:** P44 · TASK-044 (`RST-4`, with `EVT-4` and `INB-1` routing)
 · **Reservations, waitlist and kiosk:** P81 · TASK-081a (`RST-1`) · **Guest experience survey:** P85d ·
-TASK-085d (`REV-3`) · **Guest Manager floor:** P97a · TASK-097a (`RST-2`) · **Rest of the suite:** P97b/c
-(the rest of the Guest Manager, the full kiosk, the surfaces), P98 (menus) ·
-**Source of truth:** PDD §4, §8.5, §8.7 · **Decision records:** ADR-052, ADR-089, ADR-102
+TASK-085d (`REV-3`) · **Guest Manager floor:** P97a · TASK-097a (`RST-2`) · **Around the floor and the
+full kiosk:** P97b · TASK-097b (`RST-2`) · **Rest of the suite:** P97c (the surfaces), P98 (menus) ·
+**Source of truth:** PDD §4, §8.5, §8.7–§8.9 · **Decision records:** ADR-052, ADR-089, ADR-102, ADR-130,
+ADR-131
 
 Reservations, the remote waitlist and kiosk basics (P81), the **guest experience survey** a completed
 visit is texted (P85d), and — from P44 — **venue event bookings**: a Meetup or Date Event's request to
@@ -13,32 +14,40 @@ draw on one room, under one lock.
 
 ## Layout
 
-| File / folder                             | What it owns                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `restaurant.store.ts`                     | The only reader of the seven `RST-1` tables; the three advisory locks                                |
-| `restaurant-capabilities.service.ts`      | `can('reservations')` / `can('kiosk')` of the business, at the act, behind the `restaurant` flag     |
-| `reservations/reservation-inventory.*`    | Settings, shifts, areas and the room's holdings → the pure engine's context                          |
-| `reservations/reservation.service.ts`     | Hold, confirm, modify, cancel, the front of house, the partner door, check-in, the timers            |
-| `reservations/reservation-settings.*`     | Settings, shifts, seating areas, booking links                                                       |
-| `reservations/reservation-availability.*` | What a guest may book: the options and one date's slots                                              |
-| `reservations/reservation-partners.ts`    | The partner registry — no adapter ships (PRD §12 q538)                                               |
-| `waitlist/waitlist.service.ts`            | The line, the SMS updates, the claim window, the status link                                         |
-| `waitlist/wait-estimator.service.ts`      | The model's minutes, else the heuristic                                                              |
-| `kiosk/`                                  | The device token, its guard, and what a kiosk may do                                                 |
-| `restaurant.jobs.ts` / `-timers.service`  | The `restaurant` queue's names, keys and delayed jobs                                                |
-| `restaurant-jobs.module.ts`               | Its worker — imported by `api-worker` alone                                                          |
-| `restaurant.announcer.ts`                 | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit                 |
-| `venue-booking.*`                         | P44: the request at the trigger, the three decisions, withdrawal, reconciliation                     |
-| `surveys/survey.store.ts`                 | The only reader of `guest_surveys` and `guest_survey_summaries`; the summary lock                    |
-| `surveys/survey.service.ts`               | Send, read by the link, answer once, the figures, the venue's dashboard                              |
-| `surveys/survey-analyser.service.ts`      | The comment's sentiment and the venue's paragraph, or nothing                                        |
-| `surveys/survey.controller.ts`            | The guest's `@Public()` link, and the venue's dashboard read                                         |
-| `guest-manager/guest-manager.store.ts`    | P97a: the only reader of the six floor tables (floor plans, sections, tables, seatings, assignments) |
-| `guest-manager/floor.service.ts`          | Floor plans, sections, tables and the floor read; the owner's `guest_manager` asked on setup         |
-| `guest-manager/seating.service.ts`        | Seat, clear, course, block/unblock/clean, set tables aside for a booking or a room                   |
-| `guest-manager/table-commitments.*`       | What a table is set aside for, read from the booking's owner (a link, never a copied slot)           |
-| `guest-contact.ts`                        | Opening a booking's sealed phone and address — the notices' and the survey's                         |
-| `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line                  |
+| File / folder                             | What it owns                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `restaurant.store.ts`                     | The only reader of the seven `RST-1` tables; the three advisory locks                                 |
+| `restaurant-capabilities.service.ts`      | `can('reservations')` / `can('kiosk')` of the business, at the act, behind the `restaurant` flag      |
+| `reservations/reservation-inventory.*`    | Settings, shifts, areas and the room's holdings → the pure engine's context                           |
+| `reservations/reservation.service.ts`     | Hold, confirm, modify, cancel, the front of house, the partner door, check-in, the timers             |
+| `reservations/reservation-settings.*`     | Settings, shifts, seating areas, booking links                                                        |
+| `reservations/reservation-availability.*` | What a guest may book: the options and one date's slots                                               |
+| `reservations/reservation-partners.ts`    | The partner registry — no adapter ships (PRD §12 q538)                                                |
+| `waitlist/waitlist.service.ts`            | The line, the SMS updates, the claim window, the status link                                          |
+| `waitlist/wait-estimator.service.ts`      | The model's minutes, else the heuristic                                                               |
+| `kiosk/`                                  | The device token, its guard, and what a kiosk may do                                                  |
+| `restaurant.jobs.ts` / `-timers.service`  | The `restaurant` queue's names, keys and delayed jobs                                                 |
+| `restaurant-jobs.module.ts`               | Its worker — imported by `api-worker` alone                                                           |
+| `restaurant.announcer.ts`                 | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit                  |
+| `venue-booking.*`                         | P44: the request at the trigger, the three decisions, withdrawal, reconciliation                      |
+| `surveys/survey.store.ts`                 | The only reader of `guest_surveys` and `guest_survey_summaries`; the summary lock                     |
+| `surveys/survey.service.ts`               | Send, read by the link, answer once, the figures, the venue's dashboard                               |
+| `surveys/survey-analyser.service.ts`      | The comment's sentiment and the venue's paragraph, or nothing                                         |
+| `surveys/survey.controller.ts`            | The guest's `@Public()` link, and the venue's dashboard read                                          |
+| `guest-manager/guest-manager.store.ts`    | P97a: the only reader of the six floor tables (floor plans, sections, tables, seatings, assignments)  |
+| `guest-manager/floor.service.ts`          | Floor plans, sections, tables and the floor read; the owner's `guest_manager` asked on setup          |
+| `guest-manager/seating.service.ts`        | Seat, clear, course, block/unblock/clean, set tables aside for a booking or a room                    |
+| `guest-manager/table-commitments.*`       | What a table is set aside for, read from the booking's owner (a link, never a copied slot)            |
+| `guest-manager/guest-operations.store.ts` | P97b: the only reader of `restaurant_guests`, `guest_texts`, `to_go_orders`, `guest_manager_settings` |
+| `guest-manager/guestbook.service.ts`      | The guestbook, a guest's profile, visit notes, email capture                                          |
+| `guest-manager/guest-texts.service.ts`    | Two-way texting; the `InboundSmsRegistry` handler that threads a reply                                |
+| `guest-manager/to-go.service.ts`          | To-go tickets (no price) and "ready"                                                                  |
+| `guest-manager/guest-manager-settings.*`  | Auto-remove of a no-show (the sweep's half) and the chosen POS                                        |
+| `guest-manager/guest-manager-reports.*`   | The book's calendar and the daily report, in the listing's zone                                       |
+| `guest-manager/pos.port.ts`               | The POS port and its one adapter, `none` (PRD §12 q871)                                               |
+| `guest-requests.ts`                       | A guest's structured requests, checked against `kiosk.request_options`                                |
+| `guest-contact.ts`                        | Opening a booking's sealed phone and address — the notices' and the survey's                          |
+| `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line                   |
 
 ## Rules this module holds
 
@@ -79,6 +88,20 @@ draw on one room, under one lock.
   engine and a venue booking's acceptance both count it.
 - **`guest_manager` on setup only**, asked on the route and of the owner's plan; working the floor is never
   gated.
+
+### Around the floor, and the full kiosk (P97b)
+
+- **The book is the guestbook.** A guest is somebody the book has seen, keyed as P81's record keys them;
+  `restaurant_guests` holds only what was added, created on first write. The wire carries `guestIdOf`
+  (`sha256(business:key)`, 32 hex) and never the blind index; `GUEST_ID_SQL` is the same digest in SQL.
+- **A thread is a subject**, not a person: a booking, a party or a to-go order, on the number it carries,
+  inside `guest_manager.texting`'s window and daily cap. The row, then the send; a refused send deletes the
+  row. A reply joins the latest text to its number (`InboundSmsRegistry`, once per provider message id).
+- **A to-go order is a ticket** with no price (q872); moving one along is never gated.
+- **Auto-remove goes through the host's path** (`applyHostAction`): confirmed only, never sooner than the
+  grace, the owner's add-on asked per run.
+- **The kiosk re-asks `can('kiosk')` on every route**; a party's texts go in the language it chose; a
+  public read never asks the model.
 
 ### The guest experience survey (P85d)
 
@@ -124,7 +147,8 @@ draw on one room, under one lock.
 
 `EVENT_BOOKINGS` (event), `BUSINESS_THREADS` (social), `SERVICE_PROVIDERS`, `VenueService` and
 `ProductService` (business), `CARD_HOLDS` (commerce), `CONTACT_VAULT` (identity), `AI_ENGINE`,
-`EntitlementResolver`, `FlagsService`, `RbacService`, `NotificationsService`, `ConfigStore`,
+`EntitlementResolver`, `FlagsService`, `RbacService`, `NotificationsService`, `InboundSmsRegistry`
+(notification, P97b), `ConfigStore`,
 `QueueService`, `EventBusPublisher`, `DataRightsRegistry`. It reads no other module's table.
 
 ## Composition roots
@@ -137,5 +161,6 @@ the indexer.
 
 - Other modules reach this one through `VENUE_OCCUPANCY`, `VENUE_BOOKING_FACTS`, `venue.booking.updated`,
   `reservation.updated` or `waitlist.updated`; nothing reads its tables. `ReservationService`,
-  `WaitlistService` and `SurveyService` are exported for `RestaurantJobsModule` alone.
+  `WaitlistService`, `SurveyService` and `GuestManagerSettingsService` are exported for
+  `RestaurantJobsModule` alone.
 - Product rules belong in the `config` table (PDD §21), never as constants here.

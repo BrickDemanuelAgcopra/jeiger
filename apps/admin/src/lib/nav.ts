@@ -491,7 +491,7 @@ const SECTIONS: readonly SectionSource[] = [
       // inventory nothing has yet (PRD §12 q535).
       { label: 'Guest Manager', task: 'TASK-097c' },
       { label: 'Tables/Floor Plans', task: 'TASK-097c' },
-      // P81a's kiosks, read-only; the full kiosk (languages, host sync) is TASK-097b's.
+      // P81a's kiosks, read-only, and P97b's two `kiosk.*` rows (languages, requests, host sync).
       'Kiosks',
       // `RST-3`'s menus, Menu Vision and ordering integrations.
       { label: 'Menus/Ordering', task: 'TASK-098' },

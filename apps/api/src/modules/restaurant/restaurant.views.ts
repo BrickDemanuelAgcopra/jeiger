@@ -159,6 +159,7 @@ export function toBusinessReservation(
     linkId: row.linkId,
     partnerKey: row.partnerKey,
     hostNote: row.hostNote,
+    guestRequests: [...(row.guestRequests ?? [])],
     guestHistory: { ...extras.guestHistory },
   };
 }
@@ -204,6 +205,7 @@ export function toBusinessParty(
     ...toParty(row, place),
     guestPhone,
     note: row.note,
+    requests: [...(row.requests ?? [])],
     hasAccount: row.userId !== null,
   };
 }
@@ -214,6 +216,7 @@ export function toKiosk(row: RestaurantKioskRow): Kiosk {
     businessId: row.businessId,
     name: row.name,
     locale: row.locale,
+    languages: [...(row.languages ?? [])],
     active: row.active,
     lastSeenAt: iso(row.lastSeenAt),
     createdAt: row.createdAt.toISOString(),

@@ -104,6 +104,14 @@ import { FloorService } from './guest-manager/floor.service.js';
 import { GuestManagerController } from './guest-manager/guest-manager.controller.js';
 import { GuestManagerStore } from './guest-manager/guest-manager.store.js';
 import { SeatingService } from './guest-manager/seating.service.js';
+import { GuestbookService } from './guest-manager/guestbook.service.js';
+import { GuestManagerReportsService } from './guest-manager/guest-manager-reports.service.js';
+import { GuestManagerSettingsService } from './guest-manager/guest-manager-settings.service.js';
+import { GuestOperationsController } from './guest-manager/guest-operations.controller.js';
+import { GuestOperationsStore } from './guest-manager/guest-operations.store.js';
+import { GuestTextsService } from './guest-manager/guest-texts.service.js';
+import { PosRegistry } from './guest-manager/pos.port.js';
+import { ToGoService } from './guest-manager/to-go.service.js';
 import { TableCommitments } from './guest-manager/table-commitments.service.js';
 
 @Global()
@@ -131,6 +139,8 @@ import { TableCommitments } from './guest-manager/table-commitments.service.js';
     AdminRestaurantController,
     // P97a · `RST-2`: the Guest Manager's floor.
     GuestManagerController,
+    // P97b · `RST-2`: guestbook, texting, to-go, settings, calendar, daily report.
+    GuestOperationsController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -158,6 +168,14 @@ import { TableCommitments } from './guest-manager/table-commitments.service.js';
     TableCommitments,
     FloorService,
     SeatingService,
+    // P97b · `RST-2`: everything around the floor, and the POS port.
+    GuestOperationsStore,
+    PosRegistry,
+    GuestbookService,
+    GuestTextsService,
+    ToGoService,
+    GuestManagerSettingsService,
+    GuestManagerReportsService,
 
     VenueBookingStore,
     VenueBookingEvents,
@@ -179,6 +197,7 @@ import { TableCommitments } from './guest-manager/table-commitments.service.js';
     ReservationService,
     WaitlistService,
     SurveyService,
+    GuestManagerSettingsService,
   ],
 })
 export class RestaurantModule {}

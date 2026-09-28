@@ -130,6 +130,8 @@ function JoinForm({
         guestName: guestName.trim(),
         phone: phone.trim().length === 0 ? null : phone.trim(),
         note: note.trim().length === 0 ? null : note.trim(),
+        // P97b's structured requests are the kiosk's; the phone sends the guest's words.
+        requests: [],
       });
       const texts = phone.trim().length === 0 ? 'call' : 'text';
       router.replace(`${waitlistPartyPath(joined.party.id)}?joined=${texts}` as Href);

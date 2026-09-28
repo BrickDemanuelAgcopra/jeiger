@@ -58,8 +58,14 @@ import { RestaurantRejectedError, parse } from '../restaurant.errors.js';
 import { RestaurantStore } from '../restaurant.store.js';
 import { ReservationService } from '../reservations/reservation.service.js';
 import { WaitlistService, type WaitlistDeparture } from '../waitlist/waitlist.service.js';
-import { GuestManagerStore, type RestaurantTableRow } from './guest-manager.store.js';
+import {
+  GuestManagerStore,
+  type RestaurantTableRow,
+  type TableSeatingRow,
+} from './guest-manager.store.js';
 import { toRestaurantTable, toTableAssignment, toTableSeating } from './guest-manager.views.js';
+import { GuestOperationsStore } from './guest-operations.store.js';
+import { PosRegistry, type PosSeatingEvent } from './pos.port.js';
 import { TableCommitments } from './table-commitments.service.js';
 
 function factsOf(table: RestaurantTableRow): TableFacts {
@@ -99,6 +105,8 @@ export class SeatingService {
     private readonly waitlist: WaitlistService,
     private readonly capabilities: RestaurantCapabilities,
     private readonly config: ConfigStore,
+    private readonly operations: GuestOperationsStore,
+    private readonly pos: PosRegistry,
   ) {}
 
   /* ------------------------------------------------------------------- seat */
@@ -183,6 +191,7 @@ export class SeatingService {
     if (outcome.departure !== null) {
       await this.waitlist.afterDepart(outcome.departure, this.actor(actorId), now);
     }
+    await this.tellPos(outcome.seating, 'opened', now);
     return toTableSeating(outcome.seating);
   }
 
@@ -237,6 +246,7 @@ export class SeatingService {
     if (outcome.completed !== null) {
       await this.reservations.afterHostAction(businessId, outcome.completed, 'complete', actorId);
     }
+    await this.tellPos(outcome.seating, 'cleared', now);
     return toTableSeating(outcome.seating);
   }
 
@@ -403,6 +413,34 @@ export class SeatingService {
   }
 
   /* ---------------------------------------------------------------- private */
+
+  /**
+   * P97b: the business's chosen till hears that a check opened or closed
+   * (ADR-131 §6). After commit and never raised — `PosRegistry` swallows a
+   * failing adapter, and an unreadable setting is `none`.
+   */
+  private async tellPos(
+    seating: TableSeatingRow,
+    change: PosSeatingEvent['change'],
+    now: Date,
+  ): Promise<void> {
+    let provider: string | undefined;
+    try {
+      provider = (await this.operations.settings(seating.businessId))?.posProvider;
+    } catch {
+      provider = undefined;
+    }
+    if (provider === undefined) return;
+    await this.pos.seatingChanged(provider, {
+      businessId: seating.businessId,
+      seatingId: seating.id,
+      change,
+      partyKind: seating.partyKind,
+      partySize: seating.partySize,
+      tableIds: seating.tableIds,
+      at: now.toISOString(),
+    });
+  }
 
   private actor(actorId: string): RestaurantActor {
     return { type: 'business', id: actorId };

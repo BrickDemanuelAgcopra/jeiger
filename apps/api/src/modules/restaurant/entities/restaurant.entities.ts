@@ -234,6 +234,10 @@ export class ReservationRow {
   @Column({ name: 'host_note', type: 'text', nullable: true })
   hostNote!: string | null;
 
+  /** P97b: structured requests made at a kiosk check-in (`kiosk.request_options`). */
+  @Column({ name: 'guest_requests', type: 'text', array: true, default: () => `'{}'` })
+  guestRequests!: string[];
+
   @Column({ name: 'hold_expires_at', type: 'timestamptz', nullable: true })
   holdExpiresAt!: Date | null;
 
@@ -309,6 +313,14 @@ export class WaitlistPartyRow {
   @Column({ type: 'text', nullable: true })
   note!: string | null;
 
+  /** P97b: structured requests (`kiosk.request_options`). */
+  @Column({ type: 'text', array: true, default: () => `'{}'` })
+  requests!: string[];
+
+  /** P97b: the language a kiosk party chose; its texts go in it. Null: the account's own. */
+  @Column({ type: 'text', nullable: true })
+  locale!: string | null;
+
   @Column({ name: 'quoted_wait_minutes', type: 'int', nullable: true })
   quotedWaitMinutes!: number | null;
 
@@ -353,6 +365,10 @@ export class RestaurantKioskRow {
 
   @Column({ type: 'text', default: 'en' })
   locale!: string;
+
+  /** P97b: the further languages a guest may switch this kiosk to. */
+  @Column({ type: 'text', array: true, default: () => `'{}'` })
+  languages!: string[];
 
   @Column({ name: 'token_hash', type: 'text', unique: true })
   tokenHash!: string;

@@ -47,11 +47,18 @@ import type {
   GuestSurveySummaryRow,
 } from '../../../../src/modules/restaurant/entities/restaurant.entities.js';
 import { FloorService } from '../../../../src/modules/restaurant/guest-manager/floor.service.js';
+import { GuestbookService } from '../../../../src/modules/restaurant/guest-manager/guestbook.service.js';
+import { GuestManagerSettingsService } from '../../../../src/modules/restaurant/guest-manager/guest-manager-settings.service.js';
+import { GuestTextsService } from '../../../../src/modules/restaurant/guest-manager/guest-texts.service.js';
+import { PosRegistry } from '../../../../src/modules/restaurant/guest-manager/pos.port.js';
+import { ToGoService } from '../../../../src/modules/restaurant/guest-manager/to-go.service.js';
+import { InboundSmsRegistry } from '../../../../src/modules/notification/inbound/inbound-sms.registry.js';
 import { SeatingService } from '../../../../src/modules/restaurant/guest-manager/seating.service.js';
 import { TableCommitments } from '../../../../src/modules/restaurant/guest-manager/table-commitments.service.js';
 import { KioskService } from '../../../../src/modules/restaurant/kiosk/kiosk.service.js';
 import { RestaurantRejectedError } from '../../../../src/modules/restaurant/restaurant.errors.js';
 import { FakeGuestManagerStore } from './fake-guest-manager-store.js';
+import { FakeGuestOperationsStore } from './fake-guest-operations-store.js';
 import { SurveyAnalyser } from '../../../../src/modules/restaurant/surveys/survey-analyser.service.js';
 import { SurveyService } from '../../../../src/modules/restaurant/surveys/survey.service.js';
 import { RestaurantAnnouncer } from '../../../../src/modules/restaurant/restaurant.announcer.js';
@@ -156,6 +163,11 @@ const DEFAULT_CONFIG: Record<string, unknown> = {
   'survey.summary_min_interval_minutes': 360,
   // P97a · `RST-2`.
   'guest_manager.course_statuses': ['ordered', 'starters', 'mains', 'dessert', 'check', 'paid'],
+  // P97b · `RST-2`.
+  'guest_manager.texting': { windowHours: 12, replyWindowHours: 24, dailyCap: 200 },
+  'guest_manager.pos_providers': ['none'],
+  'kiosk.request_options': ['high_chair', 'booster_seat', 'wheelchair_access', 'outdoor_seating'],
+  'kiosk.free_table_horizon_minutes': 30,
 };
 
 /** The seven tables, as maps. Only the methods the services call. */
@@ -587,6 +599,14 @@ export interface Harness {
   readonly floorStore: FakeGuestManagerStore;
   readonly floor: FloorService;
   readonly seating: SeatingService;
+  /** P97b · `RST-2`: everything around the floor. */
+  readonly operationsStore: FakeGuestOperationsStore;
+  readonly pos: PosRegistry;
+  readonly inbound: InboundSmsRegistry;
+  readonly guestbook: GuestbookService;
+  readonly texts: GuestTextsService;
+  readonly toGo: ToGoService;
+  readonly guestManagerSettings: GuestManagerSettingsService;
   readonly capabilities: RestaurantCapabilities;
   readonly notifications: { trigger: ReturnType<typeof vi.fn> };
   readonly bus: { publish: ReturnType<typeof vi.fn> };
@@ -758,6 +778,7 @@ export class FakeSurveyStore {
 export function harness(options: HarnessOptions = {}): Harness {
   const store = new FakeRestaurantStore();
   const floorStore = new FakeGuestManagerStore(store.locks);
+  const operationsStore = new FakeGuestOperationsStore(store);
   const config = { ...DEFAULT_CONFIG, ...options.config };
 
   if (options.noSettings !== true) {
@@ -971,7 +992,8 @@ export function harness(options: HarnessOptions = {}): Harness {
     configStore as never,
   );
   const availability = new ReservationAvailabilityService(inventory, capabilities);
-  const kiosks = new KioskService(store as never, capabilities, waitlist, reservations);
+  const inbound = new InboundSmsRegistry();
+  const pos = new PosRegistry(configStore as never);
   const rbac = {
     can: vi.fn(async (userId: string) => (options.frontOfHouse ?? []).includes(userId)),
   };
@@ -996,6 +1018,45 @@ export function harness(options: HarnessOptions = {}): Harness {
     waitlist,
     capabilities,
     configStore as never,
+    operationsStore as never,
+    pos,
+  );
+  // P97b · `RST-2`: everything around the floor, and the full kiosk.
+  const guestbook = new GuestbookService(
+    operationsStore as never,
+    floorStore as never,
+    store as never,
+    capabilities,
+    vault as never,
+  );
+  const texts = new GuestTextsService(
+    operationsStore as never,
+    store as never,
+    capabilities,
+    announcer,
+    configStore as never,
+    inbound,
+    vault as never,
+  );
+  texts.onModuleInit();
+  const toGo = new ToGoService(operationsStore as never, capabilities, announcer, vault as never);
+  const guestManagerSettings = new GuestManagerSettingsService(
+    operationsStore as never,
+    store as never,
+    reservations,
+    capabilities,
+    pos,
+    configStore as never,
+  );
+  const kiosks = new KioskService(
+    store as never,
+    capabilities,
+    waitlist,
+    reservations,
+    configStore as never,
+    floorStore as never,
+    commitments,
+    guestbook,
   );
 
   const surveyStore = new FakeSurveyStore();
@@ -1025,6 +1086,13 @@ export function harness(options: HarnessOptions = {}): Harness {
     floorStore,
     floor,
     seating,
+    operationsStore,
+    pos,
+    inbound,
+    guestbook,
+    texts,
+    toGo,
+    guestManagerSettings,
     capabilities,
     notifications,
     bus,

@@ -265,6 +265,7 @@ export class FakeGuestManagerStore {
       partySize: seating.partySize,
       areaId: seating.areaId,
       courseStatus: null,
+      visitNote: null,
       seatedAt: seating.seatedAt,
       expectedEndAt: seating.expectedEndAt,
       clearedAt: null,
@@ -316,6 +317,11 @@ export class FakeGuestManagerStore {
   async setCourse(seatingId: string, course: string | null): Promise<void> {
     const row = this.seatings.get(seatingId);
     if (row !== undefined) row.courseStatus = course;
+  }
+
+  async setVisitNote(seatingId: string, note: string | null): Promise<void> {
+    const row = this.seatings.get(seatingId);
+    if (row !== undefined) row.visitNote = note;
   }
 
   /* ---------------------------------------------------------- assignments */

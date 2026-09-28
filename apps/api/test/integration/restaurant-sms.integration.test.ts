@@ -31,6 +31,7 @@ import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { RestaurantNotificationCopy1789006210000 } from '../../src/migrations/1789006210000-RestaurantNotificationCopy.js';
+import { GuestManagerNotificationCopy1789009010000 } from '../../src/migrations/1789009010000-GuestManagerNotificationCopy.js';
 import { NotificationWorkerModule } from '../../src/notification-worker.module.js';
 import { ConfigStore } from '../../src/modules/config/config-store.service.js';
 import { NotificationsService } from '../../src/modules/notification/notifications.service.js';
@@ -112,6 +113,8 @@ beforeAll(async () => {
     // P81's own migration: the seven keys' rows, and the copy for the four P09
     // catalogued as placeholders.
     await new RestaurantNotificationCopy1789006210000().up(runner);
+    // P97b's two Guest Manager texts.
+    await new GuestManagerNotificationCopy1789009010000().up(runner);
   } finally {
     await runner.release();
   }
@@ -150,6 +153,32 @@ afterAll(async () => {
   await app?.close();
   await cassandra?.shutdown();
   if (dataSource?.isInitialized) await dataSource.destroy();
+});
+
+describe('the Guest Manager’s texts (P97b · RST-2)', () => {
+  it('sends the host’s own words unescaped — an SMS is not HTML', async () => {
+    const phone = `+4477008${String(Math.floor(Math.random() * 100_000)).padStart(5, '0')}`;
+    await announcer.guestText(
+      randomUUID(),
+      'The Old Hall',
+      phone,
+      null,
+      'Fish & chips? We’ve 2 <left>',
+    );
+    const message = await until(async () =>
+      sms.messages.find((candidate) => candidate.to === phone),
+    );
+    expect(message.body).toBe('The Old Hall: Fish & chips? We’ve 2 <left>');
+  }, 120_000);
+
+  it('tells a to-go guest their order is ready', async () => {
+    const phone = `+4477007${String(Math.floor(Math.random() * 100_000)).padStart(5, '0')}`;
+    await announcer.toGoReady(randomUUID(), 'The Old Hall', 'Ada', phone);
+    const message = await until(async () =>
+      sms.messages.find((candidate) => candidate.to === phone),
+    );
+    expect(message.body).toContain('Ada, your to-go order at The Old Hall is ready to collect.');
+  }, 120_000);
 });
 
 describe('“your table is ready”', () => {

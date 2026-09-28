@@ -175,6 +175,17 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
       deepLinkTpl: '/waitlist/{{partyId}}',
     },
   },
+  // P97b · `RST-2`: the Guest Manager's texts. SMS only; `body` is the host's own words.
+  'business.guest_text': {
+    sms: {
+      body: '{{businessName}}: {{{body}}}',
+    },
+  },
+  'business.to_go_ready': {
+    sms: {
+      body: '{{siteName}}: {{guestName}}, your to-go order at {{businessName}} is ready to collect.',
+    },
+  },
   'business.waitlist_update': {
     sms: {
       body: '{{siteName}} · {{businessName}}: {{update}}{{#if statusUrl}} {{{statusUrl}}}{{/if}}',

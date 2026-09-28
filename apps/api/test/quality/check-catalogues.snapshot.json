@@ -499,5 +499,8 @@
   "SEATING_PARTY_KINDS": ["reservation", "waitlist", "walk_in"],
   "TABLE_ASSIGNMENT_SUBJECTS": ["reservation", "venue_booking"],
   "TABLE_SHAPES": ["round", "square", "rectangle", "booth", "bar"],
-  "TABLE_STATUSES": ["available", "seated", "cleaning", "blocked"]
+  "TABLE_STATUSES": ["available", "seated", "cleaning", "blocked"],
+  "GUEST_TEXT_SUBJECTS": ["reservation", "waitlist", "to_go"],
+  "GUEST_TEXT_DIRECTIONS": ["out", "in"],
+  "TO_GO_STATUSES": ["placed", "ready", "picked_up", "cancelled"]
 }

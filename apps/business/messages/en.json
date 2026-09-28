@@ -1504,7 +1504,12 @@
         "reservations": "Reservations",
         "covers": "Covers",
         "waitlist_joins": "Waitlist joins",
-        "venue_bookings": "Events booked here as a venue"
+        "venue_bookings": "Events booked here as a venue",
+        "link_reservations": "Reservations through booking links",
+        "seatings": "Parties seated",
+        "seated_covers": "Covers seated",
+        "to_go_orders": "To-go orders",
+        "guest_texts": "Texts with guests"
       },
       "social": {
         "business_threads": "New conversations"

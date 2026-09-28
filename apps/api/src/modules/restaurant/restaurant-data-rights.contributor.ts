@@ -36,6 +36,19 @@
  * (`retained`), exactly as a reservation does. The answers are exported with
  * what was asked, so `AUTH-6`'s copy says which survey each one answered.
  *
+ * ## The Guest Manager's guestbook and texts (P97b)
+ *
+ * What a restaurant **wrote about** an account — its tags, its standing note,
+ * the address it captured — is about the person and goes (`removed`), as do
+ * the texts on the account's bookings and places in line (their words and the
+ * host's). A host's note on one of their visits is nulled and the seating kept
+ * as a count (`retained`). A guest known only by a number is not an account,
+ * so an account's erasure cannot reach them; P81's bookings are in the same
+ * position. Whoever on a team sent a text, wrote a profile, took a to-go order
+ * or saved the Guest Manager's settings is forgotten and the row kept. The
+ * erasure runs **before** the bookings are detached, because the account's
+ * bookings are how its texts are found.
+ *
  * ## Why this module has to be in `api-worker.module.ts`
  *
  * CLAUDE.md: "a module absent from `api-worker.module.ts` is a module whose rows
@@ -49,6 +62,7 @@ import { DataSource } from 'typeorm';
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { GuestManagerStore } from './guest-manager/guest-manager.store.js';
+import { GuestOperationsStore } from './guest-manager/guest-operations.store.js';
 import { RestaurantStore } from './restaurant.store.js';
 import { SurveyStore, sentimentScoreOf } from './surveys/survey.store.js';
 import { VenueBookingStore } from './venue-booking.store.js';
@@ -103,11 +117,32 @@ export interface GuestSurveyExport {
   readonly sentimentScore: number | null;
 }
 
+/** What a restaurant kept about the person in its guestbook (P97b). */
+export interface GuestProfileExport {
+  readonly businessId: string;
+  readonly tags: readonly string[];
+  readonly note: string | null;
+  readonly emailCaptured: boolean;
+  readonly emailConsentAt: string | null;
+}
+
+/** A text on one of the person's bookings or places in line (P97b). */
+export interface GuestTextExport {
+  readonly businessId: string;
+  readonly subjectType: string;
+  readonly subjectId: string;
+  readonly direction: string;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
 export interface RestaurantExportSection {
   readonly venueBookingDecisions: VenueDecisionExport[];
   readonly reservations: ReservationExport[];
   readonly waitlistParties: WaitlistPartyExport[];
   readonly guestSurveys: GuestSurveyExport[];
+  readonly guestProfiles: GuestProfileExport[];
+  readonly guestTexts: GuestTextExport[];
 }
 
 @Injectable()
@@ -119,6 +154,7 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
     private readonly restaurant: RestaurantStore,
     private readonly surveys: SurveyStore,
     private readonly floor: GuestManagerStore,
+    private readonly guests: GuestOperationsStore,
   ) {}
 
   onModuleInit(): void {
@@ -132,23 +168,29 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
   async erase(userId: string, now = new Date()): Promise<ErasureOutcome> {
     const outcome = await this.dataSource.transaction(async (manager) => {
       const decisions = await this.store.forgetDecider(userId, manager);
+      // Before the detach below: the account's bookings are how its texts are found.
+      const guestbook = await this.guests.eraseUser(userId, manager);
       const reservations = await this.restaurant.detachUser(userId, now, manager);
       const staff =
         (await this.restaurant.forgetStaff(userId, manager)) +
         (await this.floor.forgetStaff(userId, manager));
       const parties = await this.restaurant.deletePartiesOfUser(userId, manager);
       const surveys = await this.surveys.detachUser(userId, manager);
-      return { retained: decisions + reservations + staff + surveys, removed: parties };
+      return {
+        retained: decisions + reservations + staff + surveys + guestbook.retained,
+        removed: parties + guestbook.removed,
+      };
     });
     return { removed: { postgres: outcome.removed }, retained: { postgres: outcome.retained } };
   }
 
   async exportFor(userId: string): Promise<RestaurantExportSection> {
-    const [rows, reservations, parties, surveys] = await Promise.all([
+    const [rows, reservations, parties, surveys, guestbook] = await Promise.all([
       this.store.decidedBy(userId),
       this.restaurant.reservationRowsOfUser(userId),
       this.restaurant.waitlistRowsOfUser(userId),
       this.surveys.surveysOfUser(userId),
+      this.guests.ofUser(userId),
     ]);
     return {
       venueBookingDecisions: rows.map((row) => ({
@@ -193,6 +235,21 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
         comment: row.comment,
         sentiment: row.sentiment,
         sentimentScore: sentimentScoreOf(row),
+      })),
+      guestProfiles: guestbook.profiles.map((row) => ({
+        businessId: row.businessId,
+        tags: [...row.tags],
+        note: row.note,
+        emailCaptured: row.emailEncrypted !== null,
+        emailConsentAt: row.emailConsentAt?.toISOString() ?? null,
+      })),
+      guestTexts: guestbook.texts.map((row) => ({
+        businessId: row.businessId,
+        subjectType: row.subjectType,
+        subjectId: row.subjectId,
+        direction: row.direction,
+        body: row.body,
+        createdAt: row.createdAt.toISOString(),
       })),
     };
   }

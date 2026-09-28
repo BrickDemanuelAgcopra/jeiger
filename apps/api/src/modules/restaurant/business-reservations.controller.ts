@@ -62,6 +62,7 @@ import {
   ReservationListQueryDto,
   ReservationSettingsWriteDto,
   ReservationShiftListDto,
+  ShiftCopyDto,
   WaitlistHostActionDto,
   WaitlistJoinDto,
   WaitlistNotifyNextDto,
@@ -167,6 +168,21 @@ export class BusinessReservationsController {
     @Body() body: ReservationShiftListDto,
   ): Promise<ReservationShift[]> {
     return answer(() => this.settings.putShifts(businessId, body));
+  }
+
+  @Post('shifts/:shiftId/copy')
+  @RequiresPermission(RESERVATION_PERMISSION, SCOPE)
+  @Requires('reservations')
+  @ApiOperation({
+    summary: 'Copy a shift under a new name (P97b "shifts (copy)"). The copy starts inactive.',
+  })
+  @ApiOkResponse({ description: 'The shifts, the copy last.' })
+  async copyShift(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('shiftId', ParseUUIDPipe) shiftId: string,
+    @Body() body: ShiftCopyDto,
+  ): Promise<ReservationShift[]> {
+    return answer(() => this.settings.copyShift(businessId, shiftId, body));
   }
 
   @Get('areas')

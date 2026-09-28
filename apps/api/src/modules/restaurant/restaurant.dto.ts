@@ -12,6 +12,8 @@
 
 import {
   BOOKING_LINK_SOURCES,
+  GUEST_REQUESTS_MAX,
+  KIOSK_LANGUAGES_MAX,
   RESERVATION_CARD_RULES,
   RESERVATION_HOST_ACTIONS,
   RESERVATION_STATUSES,
@@ -539,6 +541,15 @@ export class ReservationHostActionDto {
   note?: string | null;
 }
 
+/** P97b · "shifts (copy)": the copy's name. */
+export class ShiftCopyDto {
+  @ApiProperty({ maxLength: 60 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  name!: string;
+}
+
 /* --------------------------------------------------------------- waitlist */
 
 export class WaitlistJoinDto {
@@ -565,6 +576,45 @@ export class WaitlistJoinDto {
   @IsString()
   @MaxLength(300)
   note?: string | null;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: GUEST_REQUESTS_MAX,
+    description: 'Keys from `kiosk.request_options` (P97b).',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(GUEST_REQUESTS_MAX)
+  @IsString({ each: true })
+  @Matches(/^[a-z][a-z0-9_]{1,31}$/u, { each: true })
+  requests?: string[];
+}
+
+/**
+ * Joining at a kiosk (P97b): the language the guest chose, and an address they
+ * leave for the restaurant — only with their consent and a number.
+ */
+export class KioskWaitlistJoinDto extends WaitlistJoinDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'es',
+    description: 'One of the kiosk’s languages.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z]{2,3}(?:-[A-Z]{2})?$/u)
+  locale?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 254 })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(254)
+  email?: string | null;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  emailConsent?: boolean;
 }
 
 export class WaitlistHostActionDto {
@@ -596,6 +646,18 @@ export class KioskWriteDto {
   @IsString()
   @Matches(/^[a-z]{2,3}(?:-[A-Z]{2})?$/u)
   locale?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: KIOSK_LANGUAGES_MAX,
+    description: 'Further languages a guest may switch the screen to (P97b).',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(KIOSK_LANGUAGES_MAX)
+  @IsString({ each: true })
+  @Matches(/^[a-z]{2,3}(?:-[A-Z]{2})?$/u, { each: true })
+  languages?: string[];
 }
 
 export class KioskCheckInDto {
@@ -604,4 +666,16 @@ export class KioskCheckInDto {
   @MinLength(4)
   @MaxLength(12)
   code!: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: GUEST_REQUESTS_MAX,
+    description: 'Keys from `kiosk.request_options` (P97b).',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(GUEST_REQUESTS_MAX)
+  @IsString({ each: true })
+  @Matches(/^[a-z][a-z0-9_]{1,31}$/u, { each: true })
+  requests?: string[];
 }

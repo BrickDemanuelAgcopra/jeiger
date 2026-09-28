@@ -95,6 +95,14 @@ export type PiiField =
   | 'reservations.guest_email'
   | 'waitlist_parties.guest_phone'
   /**
+   * P97b, `RST-2`. The address a guest left a restaurant with their consent
+   * (the Guest Manager's email capture), and the number a to-go order is
+   * texted at. Sealed through `CONTACT_VAULT`, with AADs of their own for the
+   * reason the participant columns give.
+   */
+  | 'restaurant_guests.email'
+  | 'to_go_orders.guest_phone'
+  /**
    * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
    * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
    * access token can never be replayed as a refresh token by moving bytes.

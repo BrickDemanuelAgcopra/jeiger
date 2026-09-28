@@ -81,6 +81,10 @@ export class AdminRestaurantController {
       summaryMinResponses,
       summaryMinIntervalMinutes,
       courseStatuses,
+      texting,
+      posProviders,
+      requestOptions,
+      freeTableHorizonMinutes,
     ] = await Promise.all([
       this.config.get('reservation.booking_rules'),
       this.config.get('reservation.hold_minutes'),
@@ -106,8 +110,12 @@ export class AdminRestaurantController {
       this.config.get('survey.summary_window_days'),
       this.config.get('survey.summary_min_responses'),
       this.config.get('survey.summary_min_interval_minutes'),
-      // P97a · `RST-2`: the Guest Manager's one rule.
+      // P97a/P97b · `RST-2`: the Guest Manager's rules and the full kiosk's.
       this.config.get('guest_manager.course_statuses'),
+      this.config.get('guest_manager.texting'),
+      this.config.get('guest_manager.pos_providers'),
+      this.config.get('kiosk.request_options'),
+      this.config.get('kiosk.free_table_horizon_minutes'),
     ]);
     return {
       bookingRules,
@@ -137,7 +145,8 @@ export class AdminRestaurantController {
         summaryMinIntervalMinutes,
         flagKey: 'guest_survey',
       },
-      guestManager: { courseStatuses },
+      guestManager: { courseStatuses, texting, posProviders },
+      kiosk: { requestOptions, freeTableHorizonMinutes },
       flagKey: 'restaurant',
       featureKeys: ['reservations', 'kiosk', 'guest_manager'],
       permission: 'permission.reservation.manage',

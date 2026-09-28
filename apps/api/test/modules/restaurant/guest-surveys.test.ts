@@ -582,6 +582,10 @@ describe('AUTH-6', () => {
       } as never,
       h.surveyStore as never,
       h.floorStore as never,
+      {
+        eraseUser: async () => ({ removed: 0, retained: 0 }),
+        ofUser: async () => ({ profiles: [], texts: [] }),
+      } as never,
     );
   });
 

@@ -79,6 +79,8 @@ export interface TableSeatingRow {
   readonly partySize: number;
   readonly areaId: string | null;
   readonly courseStatus: string | null;
+  /** P97b: the host's note on this visit. */
+  readonly visitNote: string | null;
   readonly seatedAt: Date;
   readonly expectedEndAt: Date | null;
   readonly clearedAt: Date | null;
@@ -155,6 +157,7 @@ interface SeatingRecord {
   party_size: number;
   area_id: string | null;
   course_status: string | null;
+  visit_note: string | null;
   seated_at: Date;
   expected_end_at: Date | null;
   cleared_at: Date | null;
@@ -229,6 +232,7 @@ function seatingOf(row: SeatingRecord): TableSeatingRow {
     partySize: Number(row.party_size),
     areaId: row.area_id,
     courseStatus: row.course_status,
+    visitNote: row.visit_note,
     seatedAt: date(row.seated_at),
     expectedEndAt: dateOrNull(row.expected_end_at),
     clearedAt: dateOrNull(row.cleared_at),
@@ -257,7 +261,7 @@ const TABLE_SELECT = `
     FROM restaurant_tables t`;
 const SEATING_SELECT = `
   SELECT s.id, s.business_id, s.party_kind, s.reservation_id, s.waitlist_party_id,
-         s.party_size, s.area_id, s.course_status, s.seated_at, s.expected_end_at,
+         s.party_size, s.area_id, s.course_status, s.visit_note, s.seated_at, s.expected_end_at,
          s.cleared_at,
          (SELECT array_agg(st.table_id) FROM table_seating_tables st
            WHERE st.seating_id = s.id) AS table_ids
@@ -725,6 +729,18 @@ export class GuestManagerStore {
     await manager.query(`UPDATE table_seatings SET course_status = $2 WHERE id = $1`, [
       seatingId,
       course,
+    ]);
+  }
+
+  /** P97b: the host's note on this visit; `null` removes it. */
+  async setVisitNote(
+    seatingId: string,
+    note: string | null,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.query(`UPDATE table_seatings SET visit_note = $2 WHERE id = $1`, [
+      seatingId,
+      note,
     ]);
   }
 

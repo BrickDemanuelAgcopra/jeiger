@@ -160,6 +160,11 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
     const surveys = { detachUser: async () => 0, surveysOfUser: async () => [] };
     // P97a's floor: who seated or set a table aside, forgotten; nothing here.
     const floor = { forgetStaff: vi.fn(async () => 0) };
+    // P97b's guestbook and texts: nothing of this person's here either.
+    const guests = {
+      eraseUser: vi.fn(async () => ({ removed: 0, retained: 0 })),
+      ofUser: async () => ({ profiles: [], texts: [] }),
+    };
     const contributor = new RestaurantDataRightsContributor(
       registry as never,
       dataSource as never,
@@ -167,6 +172,7 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       restaurant as never,
       surveys as never,
       floor as never,
+      guests as never,
     );
     contributor.onModuleInit();
     expect(registry.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'restaurant' }));
@@ -184,6 +190,8 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       reservations: [],
       waitlistParties: [],
       guestSurveys: [],
+      guestProfiles: [],
+      guestTexts: [],
     });
 
     expect(await contributor.erase(MANAGER)).toEqual({

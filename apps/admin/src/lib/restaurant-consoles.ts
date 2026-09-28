@@ -38,9 +38,9 @@ export const RESTAURANT_CONSOLES = {
       'waitlist.estimate_timeout_ms',
     ],
   },
-  // A kiosk is a device a business registers; its only rule is the `kiosk`
-  // entitlement, re-asked per request (P81a). The full kiosk is TASK-097b's.
-  kiosks: { keys: [] },
+  // A kiosk is a device a business registers, behind the `kiosk` entitlement
+  // re-asked per request (P81a); P97b's full kiosk adds its two rows.
+  kiosks: { keys: ['kiosk.request_options', 'kiosk.free_table_horizon_minutes'] },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
 
 /** A `YYYY-MM-DD` filter value, or `undefined` — the route refuses anything else. */
