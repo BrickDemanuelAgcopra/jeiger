@@ -103,7 +103,7 @@
   "devDependencies": {
     "@nestjs/testing": "12.1.1",
     "@peculiar/x509": "2.1.0",
-    "@swc/core": "1.16.12",
+    "@swc/core": "1.16.2",
     "@testcontainers/cassandra": "12.2.0",
     "@testcontainers/opensearch": "12.2.0",
     "@testcontainers/postgresql": "12.2.0",
