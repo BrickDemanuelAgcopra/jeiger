@@ -8795,6 +8795,21 @@
     }
   },
   "/api/v1/businesses/{businessId}/menu-imports": {
+    "get": {
+      "operationId": "MenusController_openImports_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
     "post": {
       "operationId": "MenusController_importMenu_v1",
       "security": [

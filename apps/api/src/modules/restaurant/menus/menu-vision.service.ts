@@ -35,12 +35,14 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   MENU_MAX_MENUS,
+  MENU_OPEN_DRAFTS_MAX,
   MenuDraftSchema,
   MenuImportCreateSchema,
   MenuVisionOutputSchema,
   parsePrintedPrice,
   type MenuDraft,
   type MenuImport,
+  type MenuImportList,
 } from '@jeiger/contracts';
 
 import { AI_ENGINE, AiRefusedError, type AiEnginePort } from '../../ai/ai.port.js';
@@ -134,6 +136,12 @@ export class MenuVisionService {
     const row = await this.store.findImport(businessId, importId);
     if (row === null) throw new RestaurantRejectedError('not_found', 'Not found.');
     return importView(row);
+  }
+
+  /** The drafts still waiting for a reviewer, newest first. Never gated: it reads work already paid for. */
+  async openDrafts(businessId: string): Promise<MenuImportList> {
+    const rows = await this.store.openImports(businessId, MENU_OPEN_DRAFTS_MAX);
+    return { imports: rows.map(importView) };
   }
 
   /**

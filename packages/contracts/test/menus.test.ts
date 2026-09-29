@@ -23,6 +23,9 @@ describe('parsePrintedPrice (P98a · RST-3)', () => {
     ['9.5', 'USD', 950],
     ['1200', 'JPY', 1200],
     ['¥1200', 'JPY', 1200],
+    ['12000000', 'VND', 12_000_000],
+    ['100000000', 'JPY', 100_000_000],
+    ['1000000.00', 'USD', 100_000_000],
   ])('reads %s in %s as %d minor units', (text, currency, minor) => {
     expect(parsePrintedPrice(text, currency)).toBe(minor);
   });
@@ -35,6 +38,10 @@ describe('parsePrintedPrice (P98a · RST-3)', () => {
     ['12.5', 'JPY'],
     ['', 'USD'],
     ['from 9', 'USD'],
+    // Past the typo guard, however it is written.
+    ['100000001', 'JPY'],
+    ['1000000.01', 'USD'],
+    ['1234567890', 'VND'],
   ])('answers null for %s in %s rather than guessing', (text, currency) => {
     expect(parsePrintedPrice(text, currency)).toBeNull();
   });

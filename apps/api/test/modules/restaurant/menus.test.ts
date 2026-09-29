@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MenuDraftSchema, type MediaView } from '@jeiger/contracts';
+import { MenuDraftSchema, MenuImportListSchema, type MediaView } from '@jeiger/contracts';
 
 import { AiService } from '../../../src/modules/ai/ai.service.js';
 import { GuardrailsService } from '../../../src/modules/ai/guardrails/guardrails.service.js';
@@ -494,6 +494,26 @@ describe('Menu Vision (P98a · RST-3) — the acceptance import', () => {
     expect((await s.vision.discard(BUSINESS, imported.id)).status).toBe('discarded');
     expect((await s.menus.list(BUSINESS)).menus).toEqual([]);
     await expect(s.vision.get(OTHER_BUSINESS, imported.id)).rejects.toEqual(rejection('not_found'));
+  });
+
+  it('lists the drafts still waiting for review, newest first, and nobody else’s (P98b)', async () => {
+    const s = setup();
+    const first = await s.vision.import(actor, BUSINESS, { mediaId: MENU_PHOTO, currency: 'USD' });
+    const second = await s.vision.import(actor, BUSINESS, { mediaId: MENU_PHOTO, currency: 'EUR' });
+    const stored = s.store.imports.get(first.id);
+    if (stored !== undefined) {
+      s.store.imports.set(first.id, { ...stored, createdAt: new Date(Date.now() - 60_000) });
+    }
+    const third = await s.vision.import(actor, BUSINESS, { mediaId: MENU_PHOTO, currency: 'GBP' });
+    await s.vision.discard(BUSINESS, third.id);
+
+    const { imports } = await s.vision.openDrafts(BUSINESS);
+    expect(imports.map((row) => row.id)).toEqual([second.id, first.id]);
+    expect(MenuImportListSchema.parse({ imports })).toBeTruthy();
+    expect((await s.vision.openDrafts(OTHER_BUSINESS)).imports).toEqual([]);
+
+    await s.vision.apply(actor, BUSINESS, second.id, second.draft);
+    expect((await s.vision.openDrafts(BUSINESS)).imports.map((row) => row.id)).toEqual([first.id]);
   });
 
   describe('refusals — each before anything is stored', () => {

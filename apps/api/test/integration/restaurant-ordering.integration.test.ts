@@ -246,6 +246,9 @@ describe('MenuStore', () => {
       createdBy: MANAGER,
     });
     expect(imported).toMatchObject({ status: 'draft', unmatchedDietary: ['organic'], draft });
+    // P98b's "waiting for review" list: this business's drafts, and only drafts.
+    expect((await menus.openImports(BUSINESS, 20)).map((row) => row.id)).toEqual([imported.id]);
+    expect(await menus.openImports(OTHER_BUSINESS, 20)).toEqual([]);
 
     const [first, second] = await Promise.all([
       menus.applyImport(BUSINESS, imported.id, draft, MANAGER),
@@ -253,6 +256,7 @@ describe('MenuStore', () => {
     ]);
     // The import row's lock: two reviewers pressing Apply make one menu.
     expect([first, second].filter((row) => row !== null)).toHaveLength(1);
+    expect(await menus.openImports(BUSINESS, 20)).toEqual([]);
     const tree = await menus.tree(BUSINESS);
     expect(tree.menus).toHaveLength(1);
     expect(tree.items.map((item) => [item.name, item.priceMinor, item.dietary])).toEqual([

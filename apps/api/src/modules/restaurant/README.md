@@ -118,7 +118,8 @@ draw on one room, under one lock.
   restaurant's mark. Archiving cascades; nothing is deleted.
 - **A model writes a draft.** Menu Vision reads a derived variant of a gallery photograph (never the
   original), asks for prices **as printed** and parses them on the server; the reviewer applies the edited
-  draft as a new menu, once, or discards it. The prompt ships unregistered.
+  draft as a new menu, once, or discards it. The prompt ships unregistered. `GET …/menu-imports` lists the
+  drafts still waiting (P98b's narrow read for the dashboard, newest first, at most 20).
 - **The owner's plan is asked for Menu Vision** (q868); nothing else here is sold, so the rest asks
   `permission.menu.manage` and the `restaurant` flag in the service (q886).
 - **An Order tap records a surface, never a person.** A provider that reports the order back with the

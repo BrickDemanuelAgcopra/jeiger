@@ -38,7 +38,14 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Menu, MenuImport, MenuItem, MenuList, MenuSection } from '@jeiger/contracts';
+import type {
+  Menu,
+  MenuImport,
+  MenuImportList,
+  MenuItem,
+  MenuList,
+  MenuSection,
+} from '@jeiger/contracts';
 
 import { AiThrottle } from '../../../security/throttle-buckets.js';
 import { WithBusinessCategoryContext } from '../../business/category-context.guard.js';
@@ -244,6 +251,19 @@ export class MenusController {
     @Body() body: MenuImportCreateDto,
   ): Promise<MenuImport> {
     return answer(() => this.vision.import(actorOf(principal, request), businessId, plain(body)));
+  }
+
+  @Get('menu-imports')
+  @RequiresPermission(MENU_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'The Menu Vision drafts still waiting for review, newest first.',
+    description: 'At most `MENU_OPEN_DRAFTS_MAX`; an applied or discarded import is not listed.',
+  })
+  @ApiOkResponse({ description: '`{ imports }`.' })
+  async openImports(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<MenuImportList> {
+    return answer(() => this.vision.openDrafts(businessId));
   }
 
   @Get('menu-imports/:importId')

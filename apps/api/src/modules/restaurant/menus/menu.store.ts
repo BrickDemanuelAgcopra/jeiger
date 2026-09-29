@@ -478,6 +478,18 @@ export class MenuStore {
     return rows[0] === undefined ? null : importOf(rows[0]);
   }
 
+  /** The open drafts, newest first — the menu manager's "waiting for review" list (P98b). */
+  async openImports(businessId: string, limit: number): Promise<MenuImportRow[]> {
+    const rows = await this.dataSource.query<ImportRecord[]>(
+      `SELECT ${IMPORT_COLUMNS} FROM restaurant_menu_imports
+        WHERE business_id = $1 AND status = 'draft'
+        ORDER BY created_at DESC, id
+        LIMIT $2`,
+      [businessId, limit],
+    );
+    return rows.map(importOf);
+  }
+
   /**
    * Write a reviewed draft as a new menu and mark the import applied — one
    * transaction, the import locked first, so two reviewers pressing Apply at

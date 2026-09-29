@@ -311,6 +311,18 @@ export const MenuImportSchema = z
   .strict();
 export type MenuImport = z.infer<typeof MenuImportSchema>;
 
+/** How many open drafts the menu manager lists — newest first; an older one is still read by id. */
+export const MENU_OPEN_DRAFTS_MAX = 20;
+
+/**
+ * The drafts still waiting for a reviewer (P98b): without this read, a draft
+ * somebody navigated away from could only be found again by its id.
+ */
+export const MenuImportListSchema = z
+  .object({ imports: z.array(MenuImportSchema).max(MENU_OPEN_DRAFTS_MAX) })
+  .strict();
+export type MenuImportList = z.infer<typeof MenuImportListSchema>;
+
 /**
  * A price as printed on a menu, in minor units of `currency` — or `null` when
  * the text is not one amount ("market price", "12/18", "from 9").
@@ -329,7 +341,13 @@ export function parsePrintedPrice(
   if (text === null || text === undefined) return null;
   const exponent = currencyExponent(currency);
   const bare = text.replace(/[\s\p{Sc}]/gu, '').replace(/^[A-Za-z]{1,3}|[A-Za-z]{1,3}$/gu, '');
-  const match = /^(\d{1,7})(?:[.,](\d+))?$/u.exec(bare);
+  /*
+   * Nine whole digits: a zero-decimal currency (JPY, VND, KRW) prices a
+   * catering menu in the millions, and every amount this reads is still held
+   * to `MAX_MENU_PRICE_MINOR` below — so a stored price always reads back
+   * (P98b found a ₫12,000,000 dish its own form could not re-read at seven).
+   */
+  const match = /^(\d{1,9})(?:[.,](\d+))?$/u.exec(bare);
   if (match === null) return null;
   const whole = Number(match[1]);
   const fraction = match[2] ?? '';

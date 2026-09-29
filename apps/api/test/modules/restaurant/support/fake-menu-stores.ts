@@ -212,6 +212,13 @@ export class FakeMenuStore {
     return row?.businessId === businessId ? row : null;
   }
 
+  async openImports(businessId: string, limit: number): Promise<MenuImportRow[]> {
+    return [...this.imports.values()]
+      .filter((row) => row.businessId === businessId && row.status === 'draft')
+      .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit);
+  }
+
   async applyImport(
     businessId: string,
     importId: string,
