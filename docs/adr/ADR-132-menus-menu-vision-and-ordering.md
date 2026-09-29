@@ -133,6 +133,17 @@ empty list — not a 404 — for an unpublished listing or with the flag off.
   `parsePrintedPrice` reads up to nine whole digits, because at seven a VND or JPY dish priced in the
   millions was stored and could not be read back by its own form. Who may upload the photograph is q889.
 
+- **P98c (the guest's menu, the Order button, the consoles) moved the button onto the links.** Order is
+  a `listing` precondition (`ordering`: the restaurant offers a link) with no account, not the `delivery`
+  attribute — a tap opens somebody else's page, so it is Call's case, and a declared attribute with no
+  link would be a button that opens nothing (q887). The tap goes out with **no session** on both
+  clients, the answered URL is parsed (`https:` only) before a browser or the OS is handed it, and the
+  dietary reading is one contracts function (`dietaryMarksOf`) the dashboard and both guest surfaces
+  share, over the `DIETARY_GROUP_KEY` the service now imports from the same place — written without ES2023 copy methods, because the phone runs it on
+  Hermes (q856). The admin rules read gained `menus`, whose providers are `OrderingRegistry.catalogue()`
+  — the answer a restaurant's link form gets — so a configured key no adapter implements is visibly
+  offered to nobody.
+
 ## Alternatives rejected
 
 - **Menus as `products` rows.** Moderation, stock and a masonry card per dish, and a price per product

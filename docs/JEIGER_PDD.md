@@ -717,6 +717,22 @@ Validation errors are returned as structured field errors so the form can highli
   `MENU_OPEN_DRAFTS_MAX` = 20, `draft` only; ungated beyond the permission). The review editor posts the
   draft as indexed fields read back into `MenuDraftSchema`; a Menu Vision 5xx (message stripped, q680) is
   worded by its status — nothing stored. The uploader is drawn only for `permission.business.edit` (q889).
+- **Guest surfaces (P98c):** `apps/web` `/biz/:slug/menu` and `apps/mobile` `jeiger://biz/:slug/menu`, a
+  tab/screen offered only when the public reads return a menu or an ordering option (both answer empty
+  off a restaurant, and every failure there is "nothing to show", never an error of the listing). The
+  **Order button is keyed on the ordering links**: `resolveBusinessActions` gains the listing fact
+  `ordering` (at least one `GET …/ordering` option) and `order` requires it with **no account** — the
+  `delivery` attribute stays a search filter (q887). Order lands on the menu's Order panel, one button
+  per link; a tap calls `POST …/ordering/referrals` with **no session** (the web's `orderFrom` Server
+  Action checks CSRF and same-origin and sends no bearer; the phone's `orderFrom` goes through
+  `fetchJson`), parses the answer with `OrderReferralSchema` (`https:` only) and hands the URL to the
+  browser (`window.location.assign`) or the OS (`Linking.openURL`). Dietary labels are
+  `dietaryMarksOf`/`dietaryLabelsFor` (`@jeiger/contracts`, Hermes-safe): a retired mark is not drawn.
+- **Admin (P98c):** Restaurants ▸ Menus/Ordering over `GET /admin/restaurant/rules`, which gains
+  `menus` (`RestaurantMenuRulesView`: Menu Vision's three rows, `ordering.providers` as configured and
+  `OrderingRegistry.catalogue()` — registered ∩ configured, the modes and whether each reports orders —
+  the attribution window, the limits, `menu_vision`, `permission.menu.manage`, `commission_ordering`);
+  it edits the five `menu.*`/`ordering.*` rows. AI ▸ Vision lists Menu Vision as its third caller.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 

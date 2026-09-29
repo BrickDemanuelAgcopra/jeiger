@@ -550,3 +550,24 @@ Loaded only when Claude works with files matching the paths above.
   fresh load worked, Chromium never showed it, and a link to an already-visited route still worked.
   `prefetch={false}` on the links a manager reaches after a redirect fixed it (four failing runs, then
   green on both engines). Run every new spec on WebKit before calling a flow done.
+- **A button that hands the guest to somebody else's checkout, a read that must never fail the page, and a
+  console over a registry (`apps/web`/`apps/mobile` menu and Order, `apps/admin` Menus/Ordering, TASK-098c).**
+  A button whose tap **opens a link** is keyed on the link existing (a `listing` fact in
+  `resolveBusinessActions`, like Call's phone), never on a taxonomy attribute that says the business "does"
+  it — an attribute with nothing behind it is a button that opens nothing (q887). A tap that records a
+  **surface, never a person** sends **no session** on either client (a Server Action with CSRF and
+  same-origin but no bearer; `fetchJson` on the phone), and the unit test asserts the session was never
+  even read. A URL the API answers for the browser to follow is **parsed with the contracts schema
+  (`https:` only)** before `window.location.assign`/`Linking.openURL` — never `window.open` after an
+  `await` (a blocked popup) — and the hand-off lives in a one-line module (`lib/leave-for.ts`) because
+  jsdom's `location.assign` is unforgeable and cannot be spied on. A public read the listing's **layout**
+  asks on every page (does this place have a menu?) is `React.cache`d and turns every failure into
+  "nothing to show", so a menu outage never takes the address and phone number down with it; the tab is
+  offered only when the read has something. A **contracts rule the phone reaches** is written without
+  ES2023 copy methods (`filter` then `sort`, q856) and gets a Jest case that deletes them for the call —
+  here the throw would have been swallowed by the read's `catch` and every dish silently unlabelled. An
+  admin page over a **registry** reads what the registry answers a business (`catalogue()`: configured ∩
+  registered), not the config row, and its e2e saves a key no adapter implements and asserts it is shown
+  as offered to nobody, then restores it through the same editor. In a Playwright spec that follows the
+  hand-off, answer the provider's origin with `page.route` so nothing leaves the machine; in Detox, turn
+  synchronization off around the tap and prove the hand-off from `dumpsys activity`.
