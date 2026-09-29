@@ -69,6 +69,10 @@ const SECTIONS = [
   ['/reservations/texts', 'the texts'],
   ['/reservations/guests', 'the guestbook'],
   ['/reservations/calendar', 'the calendar and the daily report'],
+  // P98b: the menu manager's three tabs (menus, Menu Vision, ordering links).
+  ['/menus', 'the menus'],
+  ['/menus/vision', 'Menu Vision'],
+  ['/menus/ordering', 'the ordering links'],
   // P82b's §25 sections: what a business publishes on its own page and what it
   // shows of its past work.
   ['/posts', 'the posts console'],

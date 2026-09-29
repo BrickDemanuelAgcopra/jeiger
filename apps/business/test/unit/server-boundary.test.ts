@@ -210,6 +210,8 @@ describe("'use server' modules", () => {
         'actions/kiosk.actions.ts',
         'actions/listing.actions.ts',
         'actions/media.actions.ts',
+        // P98b · the menu manager: menus, sections, dishes, Menu Vision drafts, ordering links.
+        'actions/menu.actions.ts',
         'actions/product.actions.ts',
         /*
          * P83d's. The second module here that does not call `authorise`, and

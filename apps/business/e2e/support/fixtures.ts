@@ -1980,3 +1980,104 @@ export async function waitlistPartyRow(
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------------ menus */
+
+/**
+ * One catalogued dietary mark (P98b). The taxonomy's `dietary` group is seeded
+ * and its attributes are not (q885), so a dish can carry no mark on a fresh
+ * database; the spec writes the one an administrator would, in the group the
+ * service reads, and removes it after.
+ */
+export async function plantDietaryMark(key: string, label: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO attributes (group_id, key, label, type)
+       SELECT id, $1, $2, 'boolean' FROM attribute_groups WHERE key = 'dietary'
+       ON CONFLICT (key) DO UPDATE SET label = EXCLUDED.label, status = 'active'`,
+      [key, label],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+export async function removeDietaryMark(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM attributes WHERE key = $1`, [key]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A Menu Vision draft, as `POST …/menu-imports` stores one after the model
+ * answered. The read itself is P98a's acceptance (a real photograph through a
+ * mocked provider); no provider runs locally — the prompt ships unregistered —
+ * so the review flow is driven over a planted row, the way P53's specs plant
+ * an invitation token for the mailbox they cannot read.
+ */
+export async function plantMenuDraft(options: {
+  readonly businessId: string;
+  readonly mediaId: string;
+  readonly currency: string;
+  readonly draft: unknown;
+  readonly unmatchedDietary: readonly string[];
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ id: string }>(
+      `INSERT INTO restaurant_menu_imports (business_id, media_id, currency, draft, unmatched_dietary)
+       VALUES ($1, $2, $3, $4::jsonb, $5) RETURNING id`,
+      [
+        options.businessId,
+        options.mediaId,
+        options.currency,
+        JSON.stringify(options.draft),
+        options.unmatchedDietary,
+      ],
+    );
+    return rows.rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+export async function menuImportRows(
+  businessId: string,
+): Promise<readonly { id: string; status: string; applied_menu_id: string | null }[]> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ id: string; status: string; applied_menu_id: string | null }>(
+      `SELECT id, status, applied_menu_id FROM restaurant_menu_imports
+        WHERE business_id = $1 ORDER BY created_at`,
+      [businessId],
+    );
+    return rows.rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every menu row a listing has — nothing references `businesses` (the module rule), so no cascade. */
+export async function cleanUpMenus(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    for (const statement of [
+      'DELETE FROM restaurant_orders WHERE business_id = $1',
+      'DELETE FROM restaurant_order_referrals WHERE business_id = $1',
+      'DELETE FROM restaurant_ordering_links WHERE business_id = $1',
+      'DELETE FROM restaurant_menu_imports WHERE business_id = $1',
+      'DELETE FROM restaurant_menu_items WHERE business_id = $1',
+      'DELETE FROM restaurant_menu_sections WHERE business_id = $1',
+      'DELETE FROM restaurant_menus WHERE business_id = $1',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- children before parents.
+      await client.query(statement, [businessId]);
+    }
+  } finally {
+    await client.end();
+  }
+}

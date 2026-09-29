@@ -48,6 +48,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-093a',
   'TASK-093b',
   'TASK-093c',
+  'TASK-098b',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -301,6 +302,22 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.reservations',
     permission: 'permission.reservation.manage',
     task: 'TASK-081b',
+  },
+  /*
+   * P98b · `RST-3` (feature map §22 row 5, "Menu & ordering", Business column
+   * "Configure/integrate"): menus, sections and dishes, Menu Vision's drafts
+   * and the ordering links, over P98a's routes — every one of which asks
+   * `permission.menu.manage` at the business, the key the Owner, Manager and
+   * Restaurant Host hold. Its own node rather than a Reservations tab because
+   * its routes ask a different permission (P55: a node names what its routes
+   * ask). The sub-pages are `lib/menus.ts`'s `MENU_TABS`.
+   */
+  {
+    label: 'Menus',
+    segment: 'menus',
+    messageKey: 'nav.menus',
+    permission: 'permission.menu.manage',
+    task: 'TASK-098b',
   },
   /*
    * P82b · `PAGE-1`, feature map §25 rows 2 and 3: what a business publishes on
