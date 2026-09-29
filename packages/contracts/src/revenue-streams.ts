@@ -117,6 +117,8 @@ export const FEE_STREAM_CATALOGUE = {
   referral_commission: { wave: 'second_wave', named: 'Certified Partner Program' },
   virtual_goods: { wave: 'second_wave', named: 'virtual goods' },
   boost: { wave: null, named: null },
+  // §39's commissions row names food ordering; `MON-2` does not (PRD §12 q882).
+  commission_ordering: { wave: null, named: null },
 } as const satisfies Readonly<Record<FeeStream, FeeStreamCatalogueEntry>>;
 
 /** A stream `MON-2` names, as a type, so a table keyed on it must price every one. */

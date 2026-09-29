@@ -66,6 +66,9 @@ export const SALE_TRANSACTION_TYPES = [
   'virtual_goods',
   'boost',
   'api_overage',
+  // `order` (P98a) is deliberately absent: a provider took the guest's money
+  // for the food, not JEIGER and not through JEIGER, so its subtotal is no
+  // part of GMV. It is attributed like a payout — where it earns something.
 ] as const satisfies readonly TransactionType[];
 
 const SALES: ReadonlySet<TransactionType> = new Set(SALE_TRANSACTION_TYPES);
@@ -98,7 +101,7 @@ export function requiredAttributionOf(
       : ['stream', 'region', 'surface'];
   }
   if (type === 'refund' || type === 'chargeback') return ['stream', 'region', 'surface'];
-  // `payout`, `adjustment`: attributed where they earn something.
+  // `payout`, `adjustment`, `order`: attributed where they earn something.
   return feeAmount > 0 ? ['stream', 'region', 'surface'] : ['surface'];
 }
 
@@ -253,6 +256,9 @@ export const STREAM_PAYER_AUDIENCES = {
   referral_commission: ['business'],
   virtual_goods: ['consumer'],
   boost: ['organizer', 'business'],
+  // The provider pays JEIGER its share of a business's order; there is no
+  // account payer, so the plan in force is the business's when one is asked.
+  commission_ordering: ['business'],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
 /**

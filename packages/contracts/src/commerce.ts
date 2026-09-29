@@ -109,6 +109,13 @@ export const TRANSACTION_TYPES = [
   'boost',
   /** `MON-3` metered API calls past the tier. P91. */
   'api_overage',
+  /**
+   * `RST-3` a food order a provider reported as coming from a JEIGER referral.
+   * P98a. `amount` is the order's subtotal and `feeAmount` JEIGER's commission
+   * on it; no money moves through JEIGER, so it is recorded `pending` until the
+   * provider's revenue-share is reconciled (TASK-106, q882).
+   */
+  'order',
 
   // The four that are not a sale.
   /** Money returned. Always points at a parent; never edits it (rule 4). */

@@ -162,6 +162,7 @@ import {
   AiProviderNameSchema,
 } from './ai.js';
 import { RPS_BANTER_HARD_MAX } from './rps-ai.js';
+import { DIRECT_ORDERING_PROVIDER, OrderingProviderKeySchema } from './menus.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
@@ -3974,6 +3975,74 @@ const restaurantKeys = [
     source: 'Feature map §22 row 4 ("sync with host") — ADR-131 working default (PRD §12 q870)',
     description:
       'A free table the kiosk counts must not be set aside for a booking starting within this many minutes.',
+  }),
+  /*
+   * P98a · `RST-3` (ADR-132). Menu Vision's three rows, in the
+   * `profile.photo_insights_*` shape: a vision prompt that ships unregistered,
+   * a bound, and which derived variant the model is shown — a larger one than
+   * the detectors see, because small print is the whole of a menu.
+   */
+  define({
+    key: 'menu.vision_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'restaurant.menu_vision',
+    scope: 'global',
+    source: 'Feature map §22 ("Menu Vision"), §33 — ADR-132 working default (PRD §12 q883)',
+    description:
+      'The `ai_prompts` key, of capability `vision`, that reads a photographed menu; must answer {"name":…,"sections":[{"name":…,"items":[{"name":…,"description":…,"price":"<as printed>","dietary":[…]}]}]} with `{{currency}}` and `{{dietary}}` offered. Ships unregistered.',
+  }),
+  define({
+    key: 'menu.vision_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    default: 20_000,
+    scope: 'global',
+    source:
+      'Feature map §22 ("Menu Vision") — `profile.photo_insights_timeout_ms` precedent; ADR-132',
+    description: 'How long a Menu Vision import waits for the model before it is refused.',
+  }),
+  define({
+    key: 'menu.vision_image',
+    schema: z
+      .object({
+        maxWidth: z.int().min(256).max(4_096),
+        maxBytes: z.int().min(10_000).max(20_000_000),
+      })
+      .strict(),
+    default: { maxWidth: 2_048, maxBytes: 4_000_000 },
+    scope: 'global',
+    source: 'ADR-098, ADR-099 (`moderation.media_vision_image`) — ADR-132 working default',
+    description:
+      'Which derived variant of the menu photograph the model is shown. Never the original: it still carries the EXIF.',
+  }),
+  /*
+   * P98a · `RST-3`. The ordering integration registry (§22's Super Admin
+   * column): which adapters a business may link, and how long after an Order
+   * tap a provider's order still counts as JEIGER's.
+   */
+  define({
+    key: 'ordering.providers',
+    schema: z
+      .array(OrderingProviderKeySchema)
+      .max(10)
+      .refine((keys) => new Set(keys).size === keys.length, {
+        message: 'A provider is listed twice.',
+      }),
+    default: [DIRECT_ORDERING_PROVIDER],
+    scope: 'global',
+    source:
+      'Feature map §22 ("ordering integration registry"), §36 ("reservation & ordering providers") — no provider documented; ADR-132 (PRD §12 q883)',
+    description:
+      'Which ordering adapters a restaurant may link for delivery, takeout or catering. `direct` — its own ordering page — is the only one that ships, and it reports no orders, so it earns no commission. Empty: no Order button anywhere.',
+  }),
+  define({
+    key: 'ordering.attribution_window_hours',
+    schema: z.int().min(1).max(720),
+    default: 24,
+    scope: 'global',
+    source:
+      'Feature map §39 ("attribution (originating surface)") — no window documented; ADR-132 working default (PRD §12 q884)',
+    description:
+      'How long after an Order tap a provider-reported order is still credited to JEIGER, and so earns `commission_ordering`.',
   }),
   define({
     key: 'reservation.partner_providers',

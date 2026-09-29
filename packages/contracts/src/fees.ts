@@ -137,6 +137,13 @@ export const FEE_STREAMS = [
   'virtual_goods',
   /** Feature map §39 "Visibility boosts & profile promotion"; `ADS-2` Event Boost. P87. */
   'boost',
+  /**
+   * Feature map §39 "Transaction commissions & partner revenue-share (food
+   * ordering/delivery …)"; `RST-3`. P98a. JEIGER's share of an order a
+   * delivery, takeout or catering provider reports as having come from a
+   * JEIGER referral — so a provider that reports nothing earns nothing on it.
+   */
+  'commission_ordering',
 ] as const;
 export const FeeStreamSchema = z.enum(FEE_STREAMS);
 export type FeeStream = z.infer<typeof FeeStreamSchema>;

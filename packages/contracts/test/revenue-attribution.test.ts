@@ -84,7 +84,12 @@ describe('requiredAttributionOf', () => {
     const others = TRANSACTION_TYPES.filter(
       (type) => !(SALE_TRANSACTION_TYPES as readonly string[]).includes(type),
     );
-    expect(others.toSorted()).toEqual(['adjustment', 'chargeback', 'payout', 'refund']);
+    expect(others.toSorted()).toEqual(['adjustment', 'chargeback', 'order', 'payout', 'refund']);
+  });
+
+  it('holds a reported food order to stream, region and surface once it earns a commission (P98a)', () => {
+    expect(requiredAttributionOf('order', 150, false)).toEqual(['stream', 'region', 'surface']);
+    expect(requiredAttributionOf('order', 0, false)).toEqual(['surface']);
   });
 });
 
