@@ -29,6 +29,7 @@ import {
   DEFAULT_GUEST_MANAGER_SETTINGS,
   GuestManagerSettingsWriteSchema,
   autoNoShowDue,
+  type GuestManagerRules,
   type GuestManagerSettings,
 } from '@jeiger/contracts';
 
@@ -55,6 +56,20 @@ export class GuestManagerSettingsService {
 
   async get(businessId: string): Promise<GuestManagerSettings> {
     return { ...DEFAULT_GUEST_MANAGER_SETTINGS, ...(await this.store.settings(businessId)) };
+  }
+
+  /**
+   * What `put` holds a write to, and what a thread is held to (P97d): each read
+   * exactly as the write that enforces it reads it, so a form built from this
+   * cannot offer a minute or a till the write refuses.
+   */
+  async rules(): Promise<GuestManagerRules> {
+    const [noShowGraceMinutes, posProviders, texting] = await Promise.all([
+      this.config.get('reservation.no_show_grace_minutes'),
+      this.pos.available(),
+      this.config.get('guest_manager.texting'),
+    ]);
+    return { noShowGraceMinutes, posProviders, texting };
   }
 
   async put(businessId: string, body: unknown, actorId: string): Promise<GuestManagerSettings> {

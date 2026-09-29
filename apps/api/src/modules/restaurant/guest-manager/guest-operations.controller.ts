@@ -41,6 +41,7 @@ import type {
   BookCalendar,
   DailyReport,
   GuestbookEntry,
+  GuestManagerRules,
   GuestManagerSettings,
   GuestProfile,
   GuestText,
@@ -181,6 +182,22 @@ export class GuestOperationsController {
     @Param('businessId', ParseUUIDPipe) businessId: string,
   ): Promise<GuestManagerSettings> {
     return this.settings.get(businessId);
+  }
+
+  @Get('floor/settings/rules')
+  @RequiresPermission(RESERVATION_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'What the settings and the texts are held to: the earliest auto-remove, the POS.',
+    description:
+      '`reservation.no_show_grace_minutes`, `PosRegistry.available()` and `guest_manager.texting`, read as the writes read them.',
+  })
+  @ApiOkResponse({ description: '`GuestManagerRules`. Never gated.' })
+  async settingsRules(
+    // Declared so the path parameter is validated and documented like its siblings';
+    // the rules are the platform's, the same for every business (RBAC scopes the read).
+    @Param('businessId', ParseUUIDPipe) _businessId: string,
+  ): Promise<GuestManagerRules> {
+    return this.settings.rules();
   }
 
   @Put('floor/settings')

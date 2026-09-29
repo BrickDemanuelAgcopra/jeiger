@@ -333,6 +333,21 @@ export type GuestManagerSettings = z.infer<typeof GuestManagerSettingsSchema>;
 export const GuestManagerSettingsWriteSchema = GuestManagerSettingsSchema;
 export type GuestManagerSettingsWrite = GuestManagerSettings;
 
+/**
+ * What a business's settings form is held to (P97d): the earliest auto-remove
+ * the service accepts, the POS adapters it may choose, and the texting rules its
+ * threads run under — resolved exactly as the writes that enforce them resolve
+ * them, so the form cannot offer what the write refuses.
+ */
+export const GuestManagerRulesSchema = z
+  .object({
+    noShowGraceMinutes: z.int().min(0),
+    posProviders: z.array(PosProviderKeySchema),
+    texting: GuestTextingRulesSchema,
+  })
+  .strict();
+export type GuestManagerRules = z.infer<typeof GuestManagerRulesSchema>;
+
 export const DEFAULT_GUEST_MANAGER_SETTINGS: GuestManagerSettings = {
   autoNoShowMinutes: null,
   posProvider: NO_POS_PROVIDER,

@@ -41,6 +41,7 @@ describe('the Guest Manager’s other router', () => {
       'guest',
       'forgetEmail',
       'getSettings',
+      'settingsRules',
       'calendar',
       'daily',
       'thread',
@@ -74,7 +75,11 @@ describe('the Guest Manager’s other router', () => {
       create: vi.fn(async () => ({})),
       act: vi.fn(async () => ({})),
     };
-    const settings = { get: vi.fn(async () => ({})), put: vi.fn(async () => ({})) };
+    const settings = {
+      get: vi.fn(async () => ({})),
+      put: vi.fn(async () => ({})),
+      rules: vi.fn(async () => ({})),
+    };
     const reports = { calendar: vi.fn(async () => ({})), daily: vi.fn(async () => ({})) };
     const controller = new GuestOperationsController(
       guestbook as never,
@@ -102,6 +107,8 @@ describe('the Guest Manager’s other router', () => {
 
     await controller.getSettings(BUSINESS);
     expect(settings.get).toHaveBeenCalledWith(BUSINESS);
+    await controller.settingsRules(BUSINESS);
+    expect(settings.rules).toHaveBeenCalledWith();
     await controller.putSettings(BUSINESS, principal, body);
     expect(settings.put).toHaveBeenCalledWith(BUSINESS, body, HOST);
 

@@ -8303,6 +8303,23 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/floor/settings/rules": {
+    "get": {
+      "operationId": "GuestOperationsController_settingsRules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/floor/tables": {
     "post": {
       "operationId": "GuestManagerController_createTable_v1",

@@ -373,6 +373,34 @@ describe('the Guest Manager’s settings and auto-remove of a no-show', () => {
     ).rejects.toMatchObject({ reason: 'not_eligible' });
   });
 
+  it('reads the rules the write holds itself to, so a form built from them is accepted (P97d)', async () => {
+    const h = harness();
+    const rules = await h.guestManagerSettings.rules();
+    expect(rules).toEqual({
+      noShowGraceMinutes: 15,
+      posProviders: ['none'],
+      texting: { windowHours: 12, replyWindowHours: 24, dailyCap: 200 },
+    });
+    // The earliest minute the rules name is accepted, one sooner is not; every POS offered is.
+    for (const posProvider of rules.posProviders) {
+      // oxlint-disable-next-line no-await-in-loop -- writes to one row, one after another.
+      await expect(
+        h.guestManagerSettings.put(
+          BUSINESS,
+          { autoNoShowMinutes: rules.noShowGraceMinutes, posProvider },
+          HOST,
+        ),
+      ).resolves.toMatchObject({ autoNoShowMinutes: rules.noShowGraceMinutes, posProvider });
+    }
+    await expect(
+      h.guestManagerSettings.put(
+        BUSINESS,
+        { autoNoShowMinutes: rules.noShowGraceMinutes - 1, posProvider: 'none' },
+        HOST,
+      ),
+    ).rejects.toMatchObject({ details: { field: 'autoNoShowMinutes' } });
+  });
+
   it('marks a confirmed booking a no-show through the host’s own path — never an arrived one', async () => {
     const h = harness();
     await h.guestManagerSettings.put(
