@@ -641,7 +641,9 @@ Validation errors are returned as structured field errors so the form can highli
 - **Settings:** `guest_manager_settings` — `auto_no_show_minutes` (≥ the grace, ≤ 240, null off) drives
   the restaurant sweep's auto-remove through `applyHostAction` (confirmed only, the owner's add-on asked per
   run); `pos_provider` is one of `PosRegistry.available()` (registered ∩ `guest_manager.pos_providers`),
-  told of a seating opened and cleared after commit.
+  told of a seating opened and cleared after commit. `GET …/floor/settings/rules` (P97d, ungated) answers
+  what the write enforces — the grace, `PosRegistry.available()`, `guest_manager.texting` — so the
+  dashboard's form is bounded by the owner, never by a copy.
 - **Reads:** the calendar (≤ 62 local days) and the daily report are pure contracts functions over the
   day's rows in the listing's zone; shift copy duplicates a P81 shift inactive; §34 gains
   `restaurant.link_reservations` (by link channel), `restaurant.seatings` (by kind), `seated_covers`,

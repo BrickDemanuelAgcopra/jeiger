@@ -494,6 +494,21 @@ Loaded only when Claude works with files matching the paths above.
   navigates to the party's own screen, which polls while active and returns to the start on a timer or
   "Done". And a **`'use server'` module is a pinned list** (`server-boundary.test.ts`) — a new actions
   file is an edit there too.
+- **A back office over an add-on, a grid that gains a row, and a thread that is not a person (`apps/business`
+  Guest Manager, `apps/admin` Restaurants, TASK-097d).** A form bounded by rules the **write** enforces gets a
+  narrow read that resolves them **exactly as the write does** (`GET …/floor/settings/rules`: the same
+  `config.get` call, `PosRegistry.available()` rather than the config row), and its unit test writes the bounds
+  back — the earliest minute accepted, one sooner refused, every offered option accepted. A **grid saved whole
+  with uncontrolled fields** keys each **row** on the entity it holds (`shift?.id ?? empty-<i>`), never the form:
+  keying the form on the list wipes its result line on the first save (a browser found it), and keying on the
+  index leaves a Radix box ticked by an empty row's default over a copy that is meant to be off — the next save
+  would switch it on. An action that adds a row to such a grid is offered only while the grid has a free row, or
+  the next save deletes what did not fit. A **thread keyed on a row** (a booking, a party, an order) has no inbox
+  to page: the tab offers today's rows that carry what the write needs (a number), and a reply nobody is told
+  about is a question (q880), not an unread badge invented client-side. The composer and any form whose refusal
+  is expected are P88e's `onSubmit` dispatch, and the e2e asserts the words **survive** the refusal. An admin
+  node over an add-on whose rows are people (a guestbook) **explains the grant and edits its config rows only**,
+  and records that no admin read exists (q879) rather than borrowing one.
 - **A cache another deployable invalidates (`apps/web` CMS, `infra/helm`, TASK-090b).** Everything that decides
   whether a read is shared goes in one file (`lib/server/cms.ts`): a **cached** read is anonymous, tagged with the
   tags the sender computes from one contracts function (`cmsCacheTagsFor` ↔ `cmsCacheTag`), and keyed on every
