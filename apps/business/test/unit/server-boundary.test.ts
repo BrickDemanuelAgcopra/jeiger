@@ -191,6 +191,8 @@ describe("'use server' modules", () => {
         // P97c's floor: seat, clear, course, table acts, setting aside, and the setup.
         'actions/floor.actions.ts',
         'actions/gift.actions.ts',
+        // P97d · the Guest Manager's back office: guestbook, texts, to-go, settings, shift copy.
+        'actions/guest-manager.actions.ts',
         'actions/group-branding.actions.ts',
         'actions/group.actions.ts',
         'actions/hours.actions.ts',

@@ -1,5 +1,10 @@
 /**
  * The shifts seatings may start in (P81b · `RST-1`; feature map §22 "Shifts").
+ *
+ * P97d · `RST-2` "shifts (copy)": copy one under a new name. The copy starts
+ * **inactive** so the host can change its hours before it offers a single start
+ * (PRD §12 q874). It is offered only while the grid has a free row: the grid is
+ * saved whole and a shift beyond its rows would be deleted by the next save.
  */
 
 import type { Metadata } from 'next';
@@ -11,7 +16,9 @@ import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { ReservationTabs } from '@/components/reservations/reservation-tabs';
 import { ShiftsForm } from '@/components/reservations/shifts-form';
+import { ShiftCopyForm } from '@/components/guest-manager/guest-manager-forms';
 import { WEEKDAYS } from '@/lib/hours-form';
+import { MAX_SHIFT_ROWS } from '@/lib/reservation-form';
 import { can } from '@/lib/membership';
 import { membership } from '@/lib/server/memberships';
 import { reservationShifts } from '@/lib/server/restaurant';
@@ -78,6 +85,18 @@ export default async function ReservationShiftsPage({
           <ReadNotice reason={shifts.reason} />
         )}
       </Panel>
+
+      {shifts.ok && shifts.data.length > 0 ? (
+        <Panel title={t('shifts.copyTitle')} description={t('shifts.copyHint')}>
+          {shifts.data.length < MAX_SHIFT_ROWS ? (
+            <ShiftCopyForm businessId={businessId} shifts={shifts.data} csrfField={<CsrfField />} />
+          ) : (
+            <p className="text-sm text-foreground-muted">
+              {t('shifts.copyFull', { max: MAX_SHIFT_ROWS })}
+            </p>
+          )}
+        </Panel>
+      ) : null}
     </>
   );
 }

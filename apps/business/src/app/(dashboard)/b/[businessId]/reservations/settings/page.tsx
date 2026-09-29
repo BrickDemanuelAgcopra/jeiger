@@ -11,18 +11,27 @@
  * The platform's own rules are read beside it and rendered as hints, because
  * `reservation.booking_rules` is region-scoped: a business narrows them and
  * cannot widen them, and it deserves to see the numbers it is narrowing.
+ *
+ * P97d adds the Guest Manager's own settings (feature map §22 row 3
+ * "auto-remove", "POS integrations"): auto-remove of a no-show and which till
+ * the floor tells, bounded by `GET …/floor/settings/rules` — the earliest minute
+ * and the POS list the write itself enforces. Saving them is the add-on, and the
+ * form is drawn for the same reason this page's is.
  */
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { AUTO_NO_SHOW_MAX_MINUTES } from '@jeiger/contracts';
 
 import { CsrfField } from '@/components/csrf-field';
+import { GuestManagerSettingsForm } from '@/components/guest-manager/guest-manager-forms';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { ReservationTabs } from '@/components/reservations/reservation-tabs';
 import { SettingsForm } from '@/components/reservations/settings-form';
 import { can } from '@/lib/membership';
+import { guestManagerRules, guestManagerSettings } from '@/lib/server/guest-manager';
 import { membership } from '@/lib/server/memberships';
 import { reservationRules, reservationSettings } from '@/lib/server/restaurant';
 
@@ -44,9 +53,11 @@ export default async function ReservationSettingsPage({
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const [settings, rules] = await Promise.all([
+  const [settings, rules, gmSettings, gmRules] = await Promise.all([
     reservationSettings(businessId),
     reservationRules(businessId),
+    guestManagerSettings(businessId),
+    guestManagerRules(businessId),
   ]);
 
   return (
@@ -140,6 +151,22 @@ export default async function ReservationSettingsPage({
           </dl>
         ) : (
           <ReadNotice reason={rules.reason} />
+        )}
+      </Panel>
+
+      <Panel title={t('gmSettings.title')} description={t('gmSettings.hint')}>
+        {!gmSettings.ok ? (
+          <ReadNotice reason={gmSettings.reason} />
+        ) : !gmRules.ok ? (
+          <ReadNotice reason={gmRules.reason} />
+        ) : (
+          <GuestManagerSettingsForm
+            businessId={businessId}
+            settings={gmSettings.data}
+            rules={gmRules.data}
+            maxMinutes={AUTO_NO_SHOW_MAX_MINUTES}
+            csrfField={<CsrfField />}
+          />
         )}
       </Panel>
     </>

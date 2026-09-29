@@ -57,6 +57,17 @@ export const RESERVATION_TABS: readonly ReservationTab[] = [
    */
   { segment: 'floor', messageKey: 'reservations.tabs.floor' },
   /*
+   * P97d · `RST-2`. The rest of the same shift's work (feature map §22 row 3):
+   * the to-go pickups on the host stand, the texts on a booking's, a party's or
+   * an order's number, the guestbook of everybody the book has seen, and the
+   * book by month with one day's report. All ask
+   * `permission.reservation.manage`; the add-on decides on each write.
+   */
+  { segment: 'to-go', messageKey: 'reservations.tabs.toGo' },
+  { segment: 'texts', messageKey: 'reservations.tabs.texts' },
+  { segment: 'guests', messageKey: 'reservations.tabs.guests' },
+  { segment: 'calendar', messageKey: 'reservations.tabs.calendar' },
+  /*
    * P85f · `REV-3`. The guest experience survey's dashboard, here rather than
    * as a sidebar node of its own for the reason this catalogue exists: it asks
    * `permission.reservation.manage`, it is about the visits in the book beside

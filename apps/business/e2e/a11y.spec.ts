@@ -64,6 +64,11 @@ const SECTIONS = [
   // them drawn, with a table chosen and seated.
   ['/reservations/floor', 'the floor'],
   ['/reservations/floor-plans', 'the floor plans'],
+  // P97d: the Guest Manager's back office (the guestbook, texts, to-go and the calendar).
+  ['/reservations/to-go', 'the to-go pickups'],
+  ['/reservations/texts', 'the texts'],
+  ['/reservations/guests', 'the guestbook'],
+  ['/reservations/calendar', 'the calendar and the daily report'],
   // P82b's §25 sections: what a business publishes on its own page and what it
   // shows of its past work.
   ['/posts', 'the posts console'],

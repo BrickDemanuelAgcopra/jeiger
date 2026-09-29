@@ -31,10 +31,12 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
+import { GUEST_NOTE_MAX } from '@jeiger/contracts';
 import { Badge } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
 import { FloorMap, type FloorMapCopy } from '@/components/floor/floor-map';
+import { VisitNoteForm } from '@/components/guest-manager/guest-manager-forms';
 import {
   AssignForm,
   AssignmentRow,
@@ -434,6 +436,22 @@ export default async function FloorPage({
                 saved: t('floor.saved'),
               }}
             />
+
+            {/*
+              P97d: a note on this visit, which the guest's profile shows beside
+              it. Written on the seating, so it is only offered while somebody
+              is sitting here; the add-on decides on the write.
+            */}
+            {selected.seating === null ? null : (
+              <VisitNoteForm
+                key={selected.seating.id}
+                businessId={businessId}
+                seatingId={selected.seating.id}
+                note={selected.seating.visitNote}
+                noteMax={GUEST_NOTE_MAX}
+                csrfField={<CsrfField />}
+              />
+            )}
           </div>
         )}
       </Panel>

@@ -75,9 +75,12 @@ export function ShiftsForm({
 
       {rows.slice(0, MAX_SHIFT_ROWS).map((shift, index) => (
         <fieldset
-          // The index is the identity — see the header.
-          // eslint-disable-next-line react/no-array-index-key
-          key={index}
+          // The field names are the index (see the header); the React key is the
+          // shift a row holds, so a row that comes to hold a different shift — a
+          // copy landing in an empty row (P97d), a first save — remounts with that
+          // shift's own defaults. Otherwise an uncontrolled "Active" box would stay
+          // ticked over an inactive copy and the next save would switch it on.
+          key={shift?.id ?? `empty-${String(index)}`}
           className="space-y-3 rounded-md border border-border p-4"
           data-testid={`shift-row-${String(index)}`}
         >
