@@ -1,0 +1,477 @@
+/* oxlint-disable no-await-in-loop -- migrations run in order. */
+/**
+ * P98a · `RST-3` against PostgreSQL: the menu and ordering stores, and the
+ * acceptance's **commission attribution** through the **real** fee resolver and
+ * the **real** ledger (`attributedLedger`, TASK-092a's rule) — a reported order
+ * becomes one `transactions` row on `commission_ordering`, priced by a
+ * `fee_schedule` row, with no attribution gap.
+ *
+ * The schema is every migration in `src/migrations`, imported rather than
+ * hand-listed (the P57/P86c drift), which is also what proves the widened
+ * stream and type CHECKs (`OrderingFeeStream`) and the new tables' own.
+ */
+
+import { createHmac, randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import type { MenuDraft, OrderingCallbackEvent, OrderingMode } from '@jeiger/contracts';
+import { DataSource, type MigrationInterface } from 'typeorm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
+import type { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
+import { LedgerStore } from '../../src/modules/commerce/ledger/ledger.store.js';
+import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
+import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
+import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
+import type { MenuService } from '../../src/modules/restaurant/menus/menu.service.js';
+import { MenuStore } from '../../src/modules/restaurant/menus/menu.store.js';
+import {
+  OrderingCallbackRefusedError,
+  OrderingRegistry,
+  type OrderingProvider,
+} from '../../src/modules/restaurant/ordering/ordering.port.js';
+import { OrderingService } from '../../src/modules/restaurant/ordering/ordering.service.js';
+import {
+  OrderingStore,
+  isUniqueViolation,
+} from '../../src/modules/restaurant/ordering/ordering.store.js';
+import type { RestaurantCapabilities } from '../../src/modules/restaurant/restaurant-capabilities.service.js';
+import { FakeConfigStore } from '../modules/business/support/fakes.js';
+import {
+  attributedLedger,
+  expectEveryTransactionAttributed,
+} from '../support/ledger-attribution.js';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 10,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+const MIGRATIONS_DIR = join(import.meta.dirname, '../../src/migrations');
+const BUSINESS = '98989898-3333-4000-8000-000000000001';
+const OTHER_BUSINESS = '98989898-3333-4000-8000-000000000002';
+const MANAGER = '98989898-3333-4000-8000-000000000003';
+const MEDIA = '98989898-3333-4000-8000-000000000004';
+const SECRET = 'integration-provider-secret';
+
+async function allMigrations(): Promise<MigrationInterface[]> {
+  const files = readdirSync(MIGRATIONS_DIR)
+    .filter((name) => /^\d+-.+\.ts$/u.test(name))
+    .toSorted();
+  const migrations: MigrationInterface[] = [];
+  for (const file of files) {
+    const module = (await import(pathToFileURL(join(MIGRATIONS_DIR, file)).href)) as Record<
+      string,
+      unknown
+    >;
+    for (const exported of Object.values(module)) {
+      if (typeof exported === 'function' && /\d{13}$/u.test(exported.name)) {
+        migrations.push(new (exported as new () => MigrationInterface)());
+      }
+    }
+  }
+  return migrations;
+}
+
+/** A reporting provider signed with an HMAC of the raw body. */
+class SignedProvider implements OrderingProvider {
+  readonly key = 'test_delivery';
+  readonly modes: readonly OrderingMode[] = ['delivery'];
+  validateRef(): string | null {
+    return null;
+  }
+  orderUrl(input: { externalRef: string; referralId: string }): string {
+    return `https://orders.test/${input.externalRef}?ref=${input.referralId}`;
+  }
+  async verifyCallback(
+    rawBody: Buffer,
+    headers: Readonly<Record<string, string | string[] | undefined>>,
+  ): Promise<readonly OrderingCallbackEvent[]> {
+    const expected = createHmac('sha256', SECRET).update(rawBody).digest('hex');
+    if (headers['x-signature'] !== expected) {
+      throw new OrderingCallbackRefusedError(this.key, 'bad signature');
+    }
+    return JSON.parse(rawBody.toString('utf8')) as OrderingCallbackEvent[];
+  }
+}
+
+function signed(events: readonly unknown[]) {
+  const body = Buffer.from(JSON.stringify(events));
+  return {
+    body,
+    headers: { 'x-signature': createHmac('sha256', SECRET).update(body).digest('hex') },
+  };
+}
+
+let dataSource: DataSource;
+let menus: MenuStore;
+let orderingStore: OrderingStore;
+let ledger: LedgerService;
+let service: OrderingService;
+/** The restaurant's country, which picks the fee row. */
+let country = 'US';
+
+beforeAll(async () => {
+  dataSource = new DataSource(dataSourceOptionsFrom(env));
+  await dataSource.initialize();
+  await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+  await dataSource.query('CREATE EXTENSION IF NOT EXISTS postgis');
+  const runner = dataSource.createQueryRunner();
+  try {
+    for (const migration of await allMigrations()) await migration.up(runner);
+  } finally {
+    await runner.release();
+  }
+
+  menus = new MenuStore(dataSource);
+  orderingStore = new OrderingStore(dataSource);
+  const config = new FakeConfigStore({
+    'ordering.providers': ['direct', 'test_delivery'],
+  } as never);
+  const fees = new FeeResolverService(
+    new FeeStore(dataSource.getRepository(FeeScheduleRowEntity)),
+    config as never,
+  );
+  ledger = attributedLedger(
+    dataSource,
+    new LedgerStore(dataSource.getRepository(TransactionRow), dataSource),
+    fees,
+  );
+  const registry = new OrderingRegistry(config as never);
+  registry.register(new SignedProvider());
+  const facts = {
+    businessId: BUSINESS,
+    name: 'The Old Hall',
+    published: true,
+    ownerUserId: MANAGER,
+    categoryIds: [],
+    coordinates: null,
+    timezone: null,
+  };
+  service = new OrderingService(
+    orderingStore,
+    registry,
+    {
+      flagOn: vi.fn(async () => true),
+      facts: vi.fn(async (id: string) => (id === BUSINESS ? { ...facts, country } : undefined)),
+    } as unknown as RestaurantCapabilities,
+    { assertOn: async () => undefined } as unknown as MenuService,
+    config as never,
+    fees,
+    ledger,
+  );
+}, 180_000);
+
+afterAll(async () => {
+  await dataSource?.destroy();
+});
+
+/**
+ * `transactions` is the append-only ledger — its trigger refuses a TRUNCATE, and
+ * `fee_schedule` cannot be emptied under it (the ledger cites its rows) — so
+ * every test reads its own rows by the `provider_ref` its random order id gives
+ * them, and a fee row is written for a region no other test prices.
+ */
+beforeEach(async () => {
+  await dataSource.query(`TRUNCATE restaurant_orders, restaurant_order_referrals, restaurant_ordering_links,
+    restaurant_menu_imports, restaurant_menu_items, restaurant_menu_sections, restaurant_menus`);
+  country = 'US';
+});
+
+const refOf = (orderId: string): string => `ordering:test_delivery:${orderId}`;
+
+afterEach(async () => {
+  await expectEveryTransactionAttributed(dataSource);
+});
+
+describe('the catalogues the migrations widened', () => {
+  it('accepts commission_ordering on fee_schedule and transactions, and the order type', async () => {
+    await dataSource.query(
+      `INSERT INTO fee_schedule (stream, region, effective_date, fee_type, value, currency)
+       VALUES ('commission_ordering', 'NZ', now(), 'pct', 500, 'NZD')`,
+    );
+    await expect(
+      dataSource.query(
+        `INSERT INTO fee_schedule (stream, effective_date, fee_type, value, currency)
+         VALUES ('commission_takeaway', now(), 'pct', 500, 'USD')`,
+      ),
+    ).rejects.toThrow(/fee_schedule_stream_check/u);
+  });
+
+  it('refuses a vocabulary the contracts do not catalogue', async () => {
+    await expect(
+      dataSource.query(
+        `INSERT INTO restaurant_ordering_links (business_id, provider, mode, external_ref)
+         VALUES ($1, 'direct', 'drone', 'https://x.example')`,
+        [BUSINESS],
+      ),
+    ).rejects.toThrow(/restaurant_ordering_links_mode_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO restaurant_menus (business_id, name, currency, status) VALUES ($1, 'M', 'USD', 'hidden')`,
+        [BUSINESS],
+      ),
+    ).rejects.toThrow(/restaurant_menus_status_check/u);
+  });
+});
+
+describe('MenuStore', () => {
+  const draft: MenuDraft = {
+    name: 'Dinner',
+    description: null,
+    sections: [
+      {
+        name: 'Mains',
+        description: null,
+        items: [
+          { name: 'Risotto', description: null, priceMinor: 1_800, dietary: ['vegetarian'] },
+          { name: 'Oysters', description: null, priceMinor: null, dietary: [] },
+        ],
+      },
+    ],
+  };
+
+  it('writes a reviewed draft as one menu, once, and archives it whole', async () => {
+    const imported = await menus.insertImport({
+      businessId: BUSINESS,
+      mediaId: MEDIA,
+      currency: 'USD',
+      draft,
+      unmatchedDietary: ['organic'],
+      createdBy: MANAGER,
+    });
+    expect(imported).toMatchObject({ status: 'draft', unmatchedDietary: ['organic'], draft });
+
+    const [first, second] = await Promise.all([
+      menus.applyImport(BUSINESS, imported.id, draft, MANAGER),
+      menus.applyImport(BUSINESS, imported.id, draft, MANAGER),
+    ]);
+    // The import row's lock: two reviewers pressing Apply make one menu.
+    expect([first, second].filter((row) => row !== null)).toHaveLength(1);
+    const tree = await menus.tree(BUSINESS);
+    expect(tree.menus).toHaveLength(1);
+    expect(tree.items.map((item) => [item.name, item.priceMinor, item.dietary])).toEqual([
+      ['Risotto', 1_800, ['vegetarian']],
+      ['Oysters', null, []],
+    ]);
+    expect(await menus.tree(OTHER_BUSINESS)).toEqual({ menus: [], sections: [], items: [] });
+
+    const menuId = tree.menus[0]?.id ?? '';
+    expect(await menus.archiveMenu(OTHER_BUSINESS, menuId, MANAGER)).toBe(false);
+    expect(await menus.archiveMenu(BUSINESS, menuId, MANAGER)).toBe(true);
+    expect(await menus.tree(BUSINESS)).toEqual({ menus: [], sections: [], items: [] });
+    expect(await menus.archiveMenu(BUSINESS, menuId, MANAGER)).toBe(false);
+  });
+
+  it('round-trips a dish and forgets staff on erasure without losing the menu', async () => {
+    const menu = await menus.insertMenu(
+      BUSINESS,
+      { name: 'Lunch', description: null, currency: 'GBP', position: 0 },
+      MANAGER,
+    );
+    const section = await menus.insertSection(BUSINESS, menu.id, {
+      name: 'Soups',
+      description: null,
+      position: 0,
+    });
+    const item = await menus.insertItem(section, {
+      name: 'Soup',
+      description: 'Of the day',
+      priceMinor: 650,
+      dietary: ['vegan'],
+      popular: true,
+      photoIds: [MEDIA],
+      available: false,
+      position: 3,
+    });
+    expect(item).toMatchObject({
+      priceMinor: 650,
+      photoIds: [MEDIA],
+      popular: true,
+      available: false,
+    });
+    expect(await menus.counts(BUSINESS, menu.id)).toEqual({
+      menus: 1,
+      sectionsInMenu: 1,
+      itemsInMenu: 1,
+    });
+    const updated = await menus.updateItem(BUSINESS, item.id, {
+      name: 'Soup',
+      description: null,
+      priceMinor: null,
+      dietary: [],
+      popular: false,
+      photoIds: [],
+      available: true,
+      position: 0,
+    });
+    expect(updated).toMatchObject({ priceMinor: null, dietary: [], photoIds: [] });
+    expect(
+      await menus.updateItem(OTHER_BUSINESS, item.id, {
+        name: 'Soup',
+        description: null,
+        priceMinor: 100,
+        dietary: [],
+        popular: false,
+        photoIds: [],
+        available: true,
+        position: 0,
+      }),
+    ).toBeNull();
+
+    const forgotten = await dataSource.transaction((manager) =>
+      menus.forgetStaff(MANAGER, manager),
+    );
+    expect(forgotten).toBe(1);
+    const [row] = (await dataSource.query(`SELECT updated_by FROM restaurant_menus WHERE id = $1`, [
+      menu.id,
+    ])) as { updated_by: string | null }[];
+    expect(row?.updated_by).toBeNull();
+  });
+});
+
+describe('OrderingStore', () => {
+  it('holds one active link per provider and mode, and frees it on archive', async () => {
+    const input = {
+      businessId: BUSINESS,
+      provider: 'direct',
+      mode: 'takeout' as const,
+      externalRef: 'https://oldhall.example',
+      actorId: MANAGER,
+    };
+    const link = await orderingStore.insertLink(input);
+    const clash = await orderingStore.insertLink(input).catch((error: unknown) => error);
+    expect(isUniqueViolation(clash)).toBe(true);
+
+    expect(await orderingStore.archiveLink(BUSINESS, link.id, MANAGER)).toBe(true);
+    expect(await orderingStore.archiveLink(BUSINESS, link.id, MANAGER)).toBe(false);
+    await expect(orderingStore.insertLink(input)).resolves.toMatchObject({ provider: 'direct' });
+  });
+});
+
+/** One order as the provider reports it. */
+function order(reference: string | null, overrides: Record<string, unknown> = {}) {
+  return {
+    providerOrderId: `order-${randomUUID()}`,
+    reference,
+    status: 'completed',
+    subtotalMinor: 4_000,
+    currency: 'USD',
+    occurredAt: new Date(Date.now() + 60_000).toISOString(),
+    ...overrides,
+  };
+}
+
+describe('commission attribution — the acceptance, on the real ledger', () => {
+  async function referral(): Promise<string> {
+    const link = await service.link({ userId: MANAGER, flags: {} }, BUSINESS, {
+      provider: 'test_delivery',
+      mode: 'delivery',
+      externalRef: 'store-42',
+    });
+    const tap = await service.refer(BUSINESS, { linkId: link.id, surface: 'search' }, {});
+    expect(tap.url).toBe(`https://orders.test/store-42?ref=${tap.referralId}`);
+    return tap.referralId;
+  }
+
+  it('records one attributed transaction on commission_ordering, priced by the fee schedule', async () => {
+    const [feeRow] = (await dataSource.query(
+      `INSERT INTO fee_schedule (stream, region, effective_date, fee_type, value, currency)
+       VALUES ('commission_ordering', 'US', now() - interval '1 day', 'pct', 500, 'USD')
+       RETURNING id`,
+    )) as { id: string }[];
+    const referralId = await referral();
+    const event = order(referralId);
+    const { body, headers } = signed([event]);
+
+    expect(await service.callback('test_delivery', body, headers)).toEqual(['recorded']);
+    // Redelivered: the ledger's (provider, provider_ref) and the order's unique key agree.
+    expect(await service.callback('test_delivery', body, headers)).toEqual(['duplicate']);
+
+    const rows = (await dataSource.query(
+      `SELECT type, payer_id, payee_id, amount, fee_amount, currency, stream, surface, region,
+              provider, provider_ref, status, fee_schedule_id
+         FROM transactions WHERE provider_ref = $1`,
+      [refOf(event.providerOrderId)],
+    )) as Record<string, unknown>[];
+    expect(rows).toEqual([
+      {
+        type: 'order',
+        payer_id: null,
+        payee_id: BUSINESS,
+        amount: '4000',
+        fee_amount: '200',
+        currency: 'USD',
+        stream: 'commission_ordering',
+        surface: 'search',
+        region: 'US',
+        provider: 'internal',
+        provider_ref: `ordering:test_delivery:${event.providerOrderId}`,
+        status: 'pending',
+        fee_schedule_id: feeRow?.id,
+      },
+    ]);
+    const [stored] = (await dataSource.query(
+      `SELECT referral_id, commission_minor, surface, status FROM restaurant_orders`,
+    )) as Record<string, unknown>[];
+    expect(stored).toEqual({
+      referral_id: referralId,
+      commission_minor: '200',
+      surface: 'search',
+      status: 'completed',
+    });
+
+    const cancel = signed([{ ...event, status: 'cancelled' }]);
+    expect(await service.callback('test_delivery', cancel.body, cancel.headers)).toEqual([
+      'cancelled',
+    ]);
+    const [after] = (await dataSource.query(
+      `SELECT status FROM transactions WHERE provider_ref = $1`,
+      [refOf(event.providerOrderId)],
+    )) as { status: string }[];
+    expect(after?.status).toBe('cancelled');
+  });
+
+  it('records an order at no fee when no fee row prices the stream, and nothing for no referral', async () => {
+    country = 'CA';
+    const referralId = await referral();
+    const credited = order(referralId);
+    const walkIn = order(null);
+    const { body, headers } = signed([credited, walkIn]);
+
+    expect(await service.callback('test_delivery', body, headers)).toEqual([
+      'recorded',
+      'unattributed',
+    ]);
+    const rows = (await dataSource.query(
+      `SELECT fee_amount, fee_schedule_id FROM transactions WHERE provider_ref = ANY($1)`,
+      [[refOf(credited.providerOrderId), refOf(walkIn.providerOrderId)]],
+    )) as {
+      fee_amount: string;
+      fee_schedule_id: string | null;
+    }[];
+    expect(rows).toEqual([{ fee_amount: '0', fee_schedule_id: null }]);
+  });
+
+  it('refuses a forged signature and writes nothing', async () => {
+    const referralId = await referral();
+    const forged = order(referralId);
+    const { body } = signed([forged]);
+
+    await expect(
+      service.callback('test_delivery', body, { 'x-signature': 'forged' }),
+    ).rejects.toMatchObject({
+      reason: 'callback_refused',
+    });
+    expect(
+      await dataSource.query(`SELECT id FROM transactions WHERE provider_ref = $1`, [
+        refOf(forged.providerOrderId),
+      ]),
+    ).toEqual([]);
+  });
+});

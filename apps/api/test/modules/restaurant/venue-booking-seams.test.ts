@@ -165,6 +165,9 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       eraseUser: vi.fn(async () => ({ removed: 0, retained: 0 })),
       ofUser: async () => ({ profiles: [], texts: [] }),
     };
+    // P98a's menus and ordering links: who last edited them, forgotten.
+    const menus = { forgetStaff: vi.fn(async () => 0) };
+    const ordering = { forgetStaff: vi.fn(async () => 0) };
     const contributor = new RestaurantDataRightsContributor(
       registry as never,
       dataSource as never,
@@ -173,6 +176,8 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       surveys as never,
       floor as never,
       guests as never,
+      menus as never,
+      ordering as never,
     );
     contributor.onModuleInit();
     expect(registry.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'restaurant' }));
@@ -200,6 +205,8 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
     });
     expect(store.rows.get(decided.id)).toMatchObject({ status: 'declined', decidedBy: null });
     expect(floor.forgetStaff).toHaveBeenCalledWith(MANAGER, expect.anything());
+    expect(menus.forgetStaff).toHaveBeenCalledWith(MANAGER, expect.anything());
+    expect(ordering.forgetStaff).toHaveBeenCalledWith(MANAGER, expect.anything());
     expect(await contributor.erase(MANAGER)).toEqual({
       removed: { postgres: 0 },
       retained: { postgres: 0 },

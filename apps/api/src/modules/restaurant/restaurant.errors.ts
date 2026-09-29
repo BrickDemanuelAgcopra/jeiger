@@ -17,6 +17,7 @@ import {
   HttpStatus,
   NotFoundException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -70,7 +71,20 @@ export type RestaurantRejectReason =
    */
   | 'no_phone'
   | 'text_window_closed'
-  | 'text_limit';
+  | 'text_limit'
+  /*
+   * P98a's menus and ordering (`RST-3`): a business past a menu limit or a
+   * provider this platform has not switched on is 409; Menu Vision that cannot
+   * run here is 503 and a photograph it could not read into a menu is 422; a
+   * callback whose signature does not verify is 403 (nothing is echoed).
+   */
+  | 'menu_limit'
+  | 'provider_unavailable'
+  | 'duplicate_link'
+  | 'import_closed'
+  | 'vision_unavailable'
+  | 'vision_unreadable'
+  | 'callback_refused';
 
 export class RestaurantRejectedError extends Error {
   constructor(
@@ -104,7 +118,12 @@ export function mapRestaurantError(error: unknown): unknown {
       return new BadRequestException(body);
     case 'unconfigured':
     case 'no_timezone':
+    case 'vision_unavailable':
       return new ServiceUnavailableException(body);
+    case 'vision_unreadable':
+      return new UnprocessableEntityException(body);
+    case 'callback_refused':
+      return new ForbiddenException({ message: error.message, reason: error.reason });
     case 'survey_expired':
       return new GoneException(body);
     case 'text_limit':

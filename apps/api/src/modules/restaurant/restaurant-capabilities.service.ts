@@ -32,7 +32,19 @@ import { RestaurantRejectedError } from './restaurant.errors.js';
 /** The key a reservation, a waitlist and a kiosk are worked under at a business. */
 export const RESERVATION_PERMISSION = 'permission.reservation.manage' satisfies PermissionKey;
 
-export type RestaurantCapability = Extract<FeatureKey, 'reservations' | 'kiosk' | 'guest_manager'>;
+export type RestaurantCapability = Extract<
+  FeatureKey,
+  'reservations' | 'kiosk' | 'guest_manager' | 'menu_vision'
+>;
+
+/** Who a model call made on a restaurant's behalf is made as: its owner (P98a). */
+export interface OwnerCallContext {
+  readonly userId: string;
+  readonly audience: 'business';
+  readonly roles: readonly string[];
+  readonly categoryIds: readonly string[];
+  readonly country?: string;
+}
 
 @Injectable()
 export class RestaurantCapabilities {
@@ -127,6 +139,42 @@ export class RestaurantCapabilities {
         { featureKey: 'guest_manager' },
       );
     }
+  }
+
+  /**
+   * Menu Vision is sold to the business (P98a · `RST-3`; feature map §29), so
+   * it is asked of the **owner's** plan at every import — the q868 rule the
+   * Guest Manager set, because a manager holding `permission.menu.manage`
+   * holds no plan of their own. Before any model is reached.
+   */
+  async assertMenuVision(businessId: string): Promise<ServiceProviderFacts> {
+    const facts = await this.facts(businessId);
+    if (facts === undefined) throw new RestaurantRejectedError('not_found', 'Not found.');
+    if (!(await this.allows(facts, 'menu_vision'))) {
+      throw new RestaurantRejectedError(
+        'not_eligible',
+        'This restaurant’s plan does not include Menu Vision.',
+        { featureKey: 'menu_vision' },
+      );
+    }
+    return facts;
+  }
+
+  /**
+   * The owner's `can()` context, for a model call whose prompt row names a
+   * feature key: `AiService` asks the row's key again with it, and the owner is
+   * who the capability was sold to. `null` for an unclaimed listing.
+   */
+  async ownerContext(facts: ServiceProviderFacts): Promise<OwnerCallContext | null> {
+    if (facts.ownerUserId === null) return null;
+    const roles = await this.rbac.rolesOf(facts.ownerUserId);
+    return {
+      userId: facts.ownerUserId,
+      audience: 'business',
+      roles,
+      categoryIds: facts.categoryIds,
+      ...(facts.country === null ? {} : { country: facts.country }),
+    };
   }
 
   /**

@@ -66,6 +66,8 @@ import { GuestOperationsStore } from './guest-manager/guest-operations.store.js'
 import { RestaurantStore } from './restaurant.store.js';
 import { SurveyStore, sentimentScoreOf } from './surveys/survey.store.js';
 import { VenueBookingStore } from './venue-booking.store.js';
+import { MenuStore } from './menus/menu.store.js';
+import { OrderingStore } from './ordering/ordering.store.js';
 
 /** One decision the person took on a venue's behalf. */
 export interface VenueDecisionExport {
@@ -155,6 +157,8 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
     private readonly surveys: SurveyStore,
     private readonly floor: GuestManagerStore,
     private readonly guests: GuestOperationsStore,
+    private readonly menus: MenuStore,
+    private readonly ordering: OrderingStore,
   ) {}
 
   onModuleInit(): void {
@@ -173,7 +177,9 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
       const reservations = await this.restaurant.detachUser(userId, now, manager);
       const staff =
         (await this.restaurant.forgetStaff(userId, manager)) +
-        (await this.floor.forgetStaff(userId, manager));
+        (await this.floor.forgetStaff(userId, manager)) +
+        (await this.menus.forgetStaff(userId, manager)) +
+        (await this.ordering.forgetStaff(userId, manager));
       const parties = await this.restaurant.deletePartiesOfUser(userId, manager);
       const surveys = await this.surveys.detachUser(userId, manager);
       return {

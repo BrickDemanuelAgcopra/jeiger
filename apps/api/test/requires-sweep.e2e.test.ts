@@ -633,6 +633,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * else, because the flag stops new posts only (P82b, P86a).
    */
   { controller: 'ForumController', handlers: 'all', reason: 'universal' },
+  /*
+   * P98a · `RST-3`. The Order tap: anybody may tap Order on a listing, signed
+   * in or not, and it records the surface it came from and nobody — a
+   * measurement a page reports, whose only credential is the referral id it
+   * mints. See `beacon` above. The provider's order callback is verified by
+   * the adapter's own signature over the raw body inside the handler.
+   */
+  { controller: 'RestaurantMenusController', handlers: ['refer'], reason: 'beacon' },
+  { controller: 'OrderingWebhookController', handlers: 'all', reason: 'signed-callback' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */

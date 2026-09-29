@@ -113,6 +113,18 @@ import { GuestTextsService } from './guest-manager/guest-texts.service.js';
 import { PosRegistry } from './guest-manager/pos.port.js';
 import { ToGoService } from './guest-manager/to-go.service.js';
 import { TableCommitments } from './guest-manager/table-commitments.service.js';
+import { MenuStore } from './menus/menu.store.js';
+import { MenuService } from './menus/menu.service.js';
+import { MenuVisionService } from './menus/menu-vision.service.js';
+import { MenusController } from './menus/menus.controller.js';
+import {
+  OrderingLinksController,
+  OrderingWebhookController,
+  RestaurantMenusController,
+} from './ordering/ordering.controller.js';
+import { OrderingRegistry } from './ordering/ordering.port.js';
+import { OrderingService } from './ordering/ordering.service.js';
+import { OrderingStore } from './ordering/ordering.store.js';
 
 @Global()
 @Module({
@@ -141,6 +153,12 @@ import { TableCommitments } from './guest-manager/table-commitments.service.js';
     GuestManagerController,
     // P97b · `RST-2`: guestbook, texting, to-go, settings, calendar, daily report.
     GuestOperationsController,
+    // P98a · `RST-3`: the menu manager and Menu Vision, ordering links, the guest's menu and
+    // Order tap, and a provider's order callback.
+    MenusController,
+    OrderingLinksController,
+    RestaurantMenusController,
+    OrderingWebhookController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -176,6 +194,13 @@ import { TableCommitments } from './guest-manager/table-commitments.service.js';
     ToGoService,
     GuestManagerSettingsService,
     GuestManagerReportsService,
+    // P98a · `RST-3`: menus, Menu Vision, the ordering registry and commission attribution.
+    MenuStore,
+    MenuService,
+    MenuVisionService,
+    OrderingStore,
+    OrderingRegistry,
+    OrderingService,
 
     VenueBookingStore,
     VenueBookingEvents,
@@ -198,6 +223,8 @@ import { TableCommitments } from './guest-manager/table-commitments.service.js';
     WaitlistService,
     SurveyService,
     GuestManagerSettingsService,
+    // P98a: where an ordering adapter registers (`register`), wherever it is written.
+    OrderingRegistry,
   ],
 })
 export class RestaurantModule {}

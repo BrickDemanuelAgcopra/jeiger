@@ -28,6 +28,7 @@ import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
 import { GuestManagerOperations1789009000000 } from '../../src/migrations/1789009000000-GuestManagerOperations.js';
+import { CreateMenusAndOrdering1789009100000 } from '../../src/migrations/1789009100000-CreateMenusAndOrdering.js';
 import { FloorService } from '../../src/modules/restaurant/guest-manager/floor.service.js';
 import { GuestManagerStore } from '../../src/modules/restaurant/guest-manager/guest-manager.store.js';
 import {
@@ -47,6 +48,8 @@ import { InboundSmsRegistry } from '../../src/modules/notification/inbound/inbou
 import { SeatingService } from '../../src/modules/restaurant/guest-manager/seating.service.js';
 import { TableCommitments } from '../../src/modules/restaurant/guest-manager/table-commitments.service.js';
 import { RestaurantAnnouncer } from '../../src/modules/restaurant/restaurant.announcer.js';
+import { MenuStore } from '../../src/modules/restaurant/menus/menu.store.js';
+import { OrderingStore } from '../../src/modules/restaurant/ordering/ordering.store.js';
 import { RestaurantDataRightsContributor } from '../../src/modules/restaurant/restaurant-data-rights.contributor.js';
 import { RestaurantRejectedError } from '../../src/modules/restaurant/restaurant.errors.js';
 import { RestaurantStore } from '../../src/modules/restaurant/restaurant.store.js';
@@ -391,6 +394,8 @@ beforeAll(async () => {
     CreateGuestManager1789008950000,
     // P97b: guestbook, texts, to-go, settings; the kiosk's languages and requests.
     GuestManagerOperations1789009000000,
+    // P98a: the menus and ordering links erasure now forgets staff on.
+    CreateMenusAndOrdering1789009100000,
   ]) {
     await new Migration().up(runner);
   }
@@ -429,6 +434,8 @@ beforeEach(async () => {
     surveyStore,
     floorStore,
     operationsStore,
+    new MenuStore(dataSource),
+    new OrderingStore(dataSource),
   );
 });
 

@@ -180,6 +180,8 @@ const EXCLUDED = new Set([
   'StoreWebhookController.googleNotification',
   // P97b: a reply to a Guest Manager text, Twilio-signed. Same reason.
   'TwilioInboundController.twilio',
+  // P98a: an ordering provider reporting orders, signed by its adapter. Same reason.
+  'OrderingWebhookController.callback',
   'GameInternalController.beat',
   'GameInternalController.join',
   'GameInternalController.start',

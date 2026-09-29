@@ -224,7 +224,8 @@
     "api_overage",
     "referral_commission",
     "virtual_goods",
-    "boost"
+    "boost",
+    "commission_ordering"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
@@ -405,6 +406,7 @@
     "virtual_goods",
     "boost",
     "api_overage",
+    "order",
     "refund",
     "chargeback",
     "payout",
@@ -502,5 +504,10 @@
   "TABLE_STATUSES": ["available", "seated", "cleaning", "blocked"],
   "GUEST_TEXT_SUBJECTS": ["reservation", "waitlist", "to_go"],
   "GUEST_TEXT_DIRECTIONS": ["out", "in"],
-  "TO_GO_STATUSES": ["placed", "ready", "picked_up", "cancelled"]
+  "TO_GO_STATUSES": ["placed", "ready", "picked_up", "cancelled"],
+  "MENU_STATUSES": ["active", "archived"],
+  "MENU_IMPORT_STATUSES": ["draft", "applied", "discarded"],
+  "ORDERING_MODES": ["delivery", "takeout", "catering"],
+  "ORDER_REFERRAL_SURFACES": ["business_page", "search", "product_page"],
+  "ORDER_EVENT_STATUSES": ["completed", "cancelled"]
 }

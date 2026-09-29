@@ -586,6 +586,8 @@ describe('AUTH-6', () => {
         eraseUser: async () => ({ removed: 0, retained: 0 }),
         ofUser: async () => ({ profiles: [], texts: [] }),
       } as never,
+      { forgetStaff: async () => 0 } as never,
+      { forgetStaff: async () => 0 } as never,
     );
   });
 

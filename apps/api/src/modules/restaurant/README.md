@@ -3,9 +3,9 @@
 **PRD areas:** `RST-*` · **Opened by:** P44 · TASK-044 (`RST-4`, with `EVT-4` and `INB-1` routing)
 · **Reservations, waitlist and kiosk:** P81 · TASK-081a (`RST-1`) · **Guest experience survey:** P85d ·
 TASK-085d (`REV-3`) · **Guest Manager floor:** P97a · TASK-097a (`RST-2`) · **Around the floor and the
-full kiosk:** P97b · TASK-097b (`RST-2`) · **Rest of the suite:** P97c (the surfaces), P98 (menus) ·
-**Source of truth:** PDD §4, §8.5, §8.7–§8.9 · **Decision records:** ADR-052, ADR-089, ADR-102, ADR-130,
-ADR-131
+full kiosk:** P97b · TASK-097b (`RST-2`) · **Menus, Menu Vision and ordering:** P98a · TASK-098a
+(`RST-3`) · **Source of truth:** PDD §4, §8.5, §8.7–§8.10 · **Decision records:** ADR-052, ADR-089,
+ADR-102, ADR-130, ADR-131, ADR-132
 
 Reservations, the remote waitlist and kiosk basics (P81), the **guest experience survey** a completed
 visit is texted (P85d), and — from P44 — **venue event bookings**: a Meetup or Date Event's request to
@@ -45,6 +45,14 @@ draw on one room, under one lock.
 | `guest-manager/guest-manager-settings.*`  | Auto-remove of a no-show (the sweep's half) and the chosen POS                                        |
 | `guest-manager/guest-manager-reports.*`   | The book's calendar and the daily report, in the listing's zone                                       |
 | `guest-manager/pos.port.ts`               | The POS port and its one adapter, `none` (PRD §12 q871)                                               |
+| `menus/menu.store.ts`                     | P98a: the only reader of the three menu tables and `restaurant_menu_imports`                          |
+| `menus/menu.service.ts`                   | Menus, sections, dishes (dietary keys, owned photos); the public read with approved photos only       |
+| `menus/menu-vision.service.ts`            | Menu Vision: a gallery photograph → a draft, the owner's `menu_vision` asked; apply or discard        |
+| `menus/menus.controller.ts`               | The dashboard's menu manager and Menu Vision, `permission.menu.manage`                                |
+| `ordering/ordering.port.ts`               | `OrderingRegistry` and its one adapter, `direct` (PRD §12 q883)                                       |
+| `ordering/ordering.store.ts`              | P98a: the only reader of ordering links, referrals and `restaurant_orders`                            |
+| `ordering/ordering.service.ts`            | Links, the Order tap (a referral), and `commission_ordering` on a reported order                      |
+| `ordering/ordering.controller.ts`         | The links, the guest's menus/Order doors (`@Public()`), and the provider's signed callback            |
 | `guest-requests.ts`                       | A guest's structured requests, checked against `kiosk.request_options`                                |
 | `guest-contact.ts`                        | Opening a booking's sealed phone and address — the notices' and the survey's                          |
 | `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line                   |
@@ -102,6 +110,20 @@ draw on one room, under one lock.
   grace, the owner's add-on asked per run.
 - **The kiosk re-asks `can('kiosk')` on every route**; a party's texts go in the language it chose; a
   public read never asks the model.
+
+### Menus, Menu Vision and ordering (P98a)
+
+- **A menu is the restaurant's own**, not `products`: prices in minor units of the menu's currency (fixed
+  at creation), dietary marks from the taxonomy's `dietary` group, photos the business owns, `popular` the
+  restaurant's mark. Archiving cascades; nothing is deleted.
+- **A model writes a draft.** Menu Vision reads a derived variant of a gallery photograph (never the
+  original), asks for prices **as printed** and parses them on the server; the reviewer applies the edited
+  draft as a new menu, once, or discards it. The prompt ships unregistered.
+- **The owner's plan is asked for Menu Vision** (q868); nothing else here is sold, so the rest asks
+  `permission.menu.manage` and the `restaurant` flag in the service (q886).
+- **An Order tap records a surface, never a person.** A provider that reports the order back with the
+  referral id earns JEIGER `commission_ordering` — a `pending` `order` row, ledger first, idempotent on
+  the provider's order id. `direct` reports nothing and earns nothing.
 
 ### The guest experience survey (P85d)
 
