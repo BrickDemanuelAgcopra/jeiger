@@ -528,3 +528,25 @@ Loaded only when Claude works with files matching the paths above.
   console will call (never `psql`, which skips the queue job under test), **unpublishes shared singletons in
   `afterAll`** (a live `web` menu replaces every other spec's header), restores a flag to the state it read,
   and is mutation-checked by stopping `api-worker`: the second revision must then never arrive.
+- **A manager over a tree priced in its own currency, a draft reviewed as rows, and a click WebKit never
+  finished (`apps/business` Menus, TASK-098b).** A price box belongs to a **currency the API owns**: the
+  action re-reads the menu (or the import) and reads the box in _its_ exponent, never a hidden `currency`
+  field a hand-edited form could change; read it with the **same parser the server reads printed prices
+  with** (`parsePrintedPrice`), empty as "no price" and unreadable as a field error on that box — never a
+  silent `null`. Sweep it **both ways** in a two-, zero- and three-decimal currency: the round trip found
+  that the parser's seven whole digits could not re-read a stored ₫12,000,000 dish, so the shared parser
+  was widened (the typo bound stayed). A **reviewed draft whose rows the reviewer adds and removes** keeps
+  the structure in state (stable keys) and the values in uncontrolled inputs named by index and renumbered
+  each render, with **explicit counts** as hidden fields so the reader never guesses where a list ends;
+  the unit test **renders the editor** and parses `new FormData(form)` before and after a remove and an
+  add (mutation-checked by renaming one input). Errors on a long draft are listed **by place** ("Section
+  2, dish 1") above the button. A work queue the API cannot list (drafts somebody walked away from) is a
+  **narrow read on the owner** (`GET …/menu-imports`), not a lost row. A control whose route asks a
+  permission the viewer lacks (the gallery upload asks `permission.business.edit`) is replaced by a
+  sentence **naming that permission** (q889). A 5xx whose message the filter strips is worded **by its
+  status** in the action ("nothing was stored"). And the one only a browser found: in **WebKit**, a
+  `<Link>` to a never-visited route, clicked right after a Server Action's `redirect()`, fetched its RSC
+  payload (200) and **never committed the navigation** — thirty seconds, no error; the same click from a
+  fresh load worked, Chromium never showed it, and a link to an already-visited route still worked.
+  `prefetch={false}` on the links a manager reaches after a redirect fixed it (four failing runs, then
+  green on both engines). Run every new spec on WebKit before calling a flow done.

@@ -708,6 +708,15 @@ Validation errors are returned as structured field errors so the form can highli
 - **Gate:** `permission.menu.manage` at the business on every dashboard route; no feature key but
   `menu_vision` on the import (q886); the `restaurant` flag asked in the service on every write;
   archiving, applying, discarding and unlinking never gated.
+- **Dashboard (P98b):** `apps/business` ▸ Menus (`permission.menu.manage`; tabs Menus, Menu Vision,
+  Ordering). A price box is read in the **menu's** currency (the action re-reads it from the API, never a
+  hidden field) by `parsePrintedPrice` — empty is no price, unreadable a field error — whose whole part
+  P98b widened from 7 to 9 digits so a zero-decimal currency's stored price always reads back (the
+  `MAX_MENU_PRICE_MINOR` bound is unchanged). Drafts still waiting are listed by the narrow read
+  **`GET /businesses/:id/menu-imports`** (`MenuImportListSchema`, newest first, at most
+  `MENU_OPEN_DRAFTS_MAX` = 20, `draft` only; ungated beyond the permission). The review editor posts the
+  draft as indexed fields read back into `MenuDraftSchema`; a Menu Vision 5xx (message stripped, q680) is
+  worded by its status — nothing stored. The uploader is drawn only for `permission.business.edit` (q889).
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 

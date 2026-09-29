@@ -128,6 +128,11 @@ empty list — not a 404 — for an unpublished listing or with the flag off.
 - Erasure forgets who edited a menu or link and who asked for an import; menus and orders stay (they are
   the restaurant's), and a referral names nobody to forget.
 
+- **P98b (the dashboard) added one read and widened one parser.** `GET /businesses/:id/menu-imports`
+  lists the open drafts (without it a draft somebody walked away from could only be found by its id), and
+  `parsePrintedPrice` reads up to nine whole digits, because at seven a VND or JPY dish priced in the
+  millions was stored and could not be read back by its own form. Who may upload the photograph is q889.
+
 ## Alternatives rejected
 
 - **Menus as `products` rows.** Moderation, stock and a masonry card per dish, and a price per product
