@@ -273,6 +273,18 @@ export const messagingEnv = {
    * the Guest Manager's texting is one-way.
    */
   TWILIO_SMS_INBOUND_URL: z.url().optional(),
+  /**
+   * The public base Twilio calls the AI receptionist's voice webhooks under
+   * (`AIP-1`, P99a) — `…/api/v1/webhooks/voice/twilio` behind this
+   * deployment's host, without a trailing slash; the route appends
+   * `/incoming`, `/turn`… Signed like the SMS URL, so it cannot be derived from
+   * a request. Optional: unset, no number can be provisioned and every voice
+   * webhook is refused with 503.
+   */
+  TWILIO_VOICE_WEBHOOK_BASE_URL: z
+    .url({ protocol: /^https$/u })
+    .refine((value) => !value.endsWith('/'), 'No trailing slash')
+    .optional(),
 
   EMAIL_PROVIDER: z.enum(['smtp', 'sendgrid', 'brevo']),
   EMAIL_FROM_ADDRESS: z.email(),

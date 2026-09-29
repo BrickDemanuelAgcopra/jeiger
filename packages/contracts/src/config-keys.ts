@@ -163,6 +163,19 @@ import {
 } from './ai.js';
 import { RPS_BANTER_HARD_MAX } from './rps-ai.js';
 import { DIRECT_ORDERING_PROVIDER, OrderingProviderKeySchema } from './menus.js';
+import {
+  DEFAULT_RECEPTIONIST_CALL_LIMITS,
+  DEFAULT_RECEPTIONIST_PHRASES,
+  DEFAULT_RECEPTIONIST_RETENTION,
+  DEFAULT_RECEPTIONIST_SPAM_RULES,
+  ReceptionistCallLimitsSchema,
+  ReceptionistLanguageSchema,
+  ReceptionistPhrasesSchema,
+  ReceptionistRetentionSchema,
+  ReceptionistSpamRulesSchema,
+  ReceptionistVoiceSchema,
+  TelephonyProviderKeySchema,
+} from './receptionist.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
@@ -7985,6 +7998,155 @@ const analyticsKeys = [
   }),
 ] as const;
 
+/*
+ * P99a · `AIP-1` (ADR-133): the AI Receptionist / Host. Feature map §23's
+ * Super Admin column — "telephony provider, voice catalog, RAG/LLM config,
+ * retention/security" — as rows. Both prompts ship **unregistered**, so a fresh
+ * deployment sends no caller's words to any vendor until an operator writes
+ * them; every number below is a working default (PRD §12 q890–q895).
+ */
+const receptionistKeys = [
+  define({
+    key: 'receptionist.telephony_providers',
+    schema: z
+      .array(TelephonyProviderKeySchema)
+      .max(10)
+      .refine((keys) => new Set(keys).size === keys.length, {
+        message: 'A provider is listed twice.',
+      }),
+    default: ['twilio'],
+    scope: 'global',
+    source:
+      'Feature map §23 (Super Admin: "telephony provider"); PDD §2 (Twilio SMS/voice) — ADR-133',
+    description:
+      'Which Programmable Voice adapters may give a business its number, first preferred. Empty: no number can be provisioned; numbers already given keep answering.',
+  }),
+  define({
+    key: 'receptionist.turn_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'receptionist.turn',
+    scope: 'global',
+    source: 'Feature map §23 (Super Admin: "RAG/LLM config"), §33 — ADR-133 (PRD §12 q891)',
+    description:
+      'The `ai_prompts` key that answers one thing a caller said; must answer {"reply":…,"action":"answer|ask|qualify_lead|take_message|transfer|send_link|skill|goodbye",…} with `{{businessName}}`, `{{agentName}}`, `{{language}}`, `{{grounding}}`, `{{faq}}`, `{{leadQuestions}}`, `{{links}}`, `{{skills}}`, `{{history}}` and `{{utterance}}` offered. Ships unregistered: until it is written every caller is asked to leave a message.',
+  }),
+  define({
+    key: 'receptionist.summary_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'receptionist.summary',
+    scope: 'global',
+    source: 'Feature map §23 ("AI summary") — ADR-133 (PRD §12 q891)',
+    description:
+      'The `ai_prompts` key that summarises a finished call for the business, with `{{businessName}}`, `{{language}}`, `{{transcript}}`, `{{message}}` and `{{lead}}` offered. Ships unregistered.',
+  }),
+  define({
+    key: 'receptionist.turn_timeout_ms',
+    schema: z.int().min(500).max(12_000),
+    // A provider waits about fifteen seconds for a webhook before it gives up
+    // on the call, and the answer still has to be rendered and sent back.
+    default: 8_000,
+    scope: 'global',
+    source: 'ADR-133 working default (Twilio webhook timeout, 15 s)',
+    description:
+      'How long one turn waits for the model before the caller is asked to leave a message instead.',
+  }),
+  define({
+    key: 'receptionist.faq_top_k',
+    schema: z.int().min(0).max(20),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §23 ("FAQ/RAG answers") — ADR-133 working default',
+    description: 'How many of a business’s FAQ entries one turn is grounded in.',
+  }),
+  define({
+    key: 'receptionist.languages',
+    schema: z.array(ReceptionistLanguageSchema).min(1).max(20),
+    default: [
+      { locale: 'en-US', label: 'English' },
+      { locale: 'es-US', label: 'Español' },
+    ],
+    scope: 'global',
+    source: 'Feature map §23 ("multiple languages") — ADR-133 working default (PRD §12 q893)',
+    description:
+      'The languages a receptionist may speak, each named in itself for the keypad menu. A business picks its main language and up to four more from these.',
+  }),
+  define({
+    key: 'receptionist.voices',
+    schema: z.array(ReceptionistVoiceSchema).min(1).max(20),
+    default: [
+      {
+        key: 'warm',
+        label: 'Warm',
+        voices: {
+          'en-US': { twilio: 'Polly.Joanna-Neural' },
+          'es-US': { twilio: 'Polly.Lupe-Neural' },
+        },
+      },
+      {
+        key: 'calm',
+        label: 'Calm',
+        voices: {
+          'en-US': { twilio: 'Polly.Matthew-Neural' },
+          'es-US': { twilio: 'Polly.Pedro-Neural' },
+        },
+      },
+    ],
+    scope: 'global',
+    source: 'Feature map §23 ("voice", Super Admin: "voice catalog") — ADR-133 working default',
+    description:
+      'The voices a business may choose, and per language the provider’s own text-to-speech voice. A voice must speak every language the business chose.',
+  }),
+  define({
+    key: 'receptionist.phrases',
+    schema: ReceptionistPhrasesSchema,
+    default: DEFAULT_RECEPTIONIST_PHRASES,
+    scope: 'global',
+    source: 'Feature map §23 ("custom greeting", "multiple languages") — ADR-133 (PRD §12 q893)',
+    description:
+      'The fixed sentences the receptionist speaks around the business’s greeting and the model’s replies, per language (`en` required; a language falls back to its subtag, then `en`).',
+  }),
+  define({
+    key: 'receptionist.call_limits',
+    schema: ReceptionistCallLimitsSchema,
+    default: DEFAULT_RECEPTIONIST_CALL_LIMITS,
+    scope: 'global',
+    source: 'ADR-133 working default (PRD §12 q892)',
+    description:
+      'How many exchanges and minutes one call may run, how many silences end it, how long the receptionist listens, and how long a transfer rings.',
+  }),
+  define({
+    key: 'receptionist.spam',
+    schema: ReceptionistSpamRulesSchema,
+    default: DEFAULT_RECEPTIONIST_SPAM_RULES,
+    scope: 'global',
+    source: 'Feature map §23 ("spam filtering") — ADR-133 working default (PRD §12 q894)',
+    description:
+      'When a call is refused before anything is said: more than this many calls an hour from one number to one business, and optionally a withheld number. A business also blocks callers one by one.',
+  }),
+  define({
+    key: 'receptionist.retention',
+    schema: ReceptionistRetentionSchema,
+    default: DEFAULT_RECEPTIONIST_RETENTION,
+    scope: 'global',
+    source:
+      'Feature map §23 (Super Admin: "retention/security"); CLAUDE.md (PII) — ADR-133 working default (PRD §12 q895)',
+    description:
+      'Days a call recording is kept at the provider, and days its words — transcript, summary, turns, message, lead answers and the caller’s number — are kept before they are erased. The call stays as a count.',
+  }),
+  define({
+    key: 'receptionist.retention_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    default: '20 3 * * *',
+    scope: 'global',
+    source: 'ADR-133; mirrors reservation.sweep_cron',
+    description: 'When the receptionist retention sweep runs (UTC cron).',
+  }),
+] as const;
+
 export const CONFIG_KEYS = [
   ...reviewRecognitionKeys,
   ...verificationKeys,
@@ -8041,6 +8203,7 @@ export const CONFIG_KEYS = [
   ...analyticsKeys,
   ...publicApiKeys,
   ...integrationKeys,
+  ...receptionistKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

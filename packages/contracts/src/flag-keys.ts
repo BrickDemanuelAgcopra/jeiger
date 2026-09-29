@@ -506,6 +506,18 @@ const sectionGatedKeys = [
     gates: ['reservations', 'kiosk', 'guest_manager'],
   }),
   define({
+    key: 'ai_receptionist',
+    description:
+      'The AI Receptionist / Host (P99): a business’s dedicated number answered by the AI. Off: ' +
+      'no number can be provisioned or configured, and a call to a number already given hears ' +
+      '"not taking calls" and is hung up — nothing reaches a model.',
+    source:
+      'PRD AIP-1; feature map §23; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // The business's side of the add-on: `can('receptionist')`, asked of the
+    // owner at every setting write and at every call (ADR-133).
+    gates: ['receptionist'],
+  }),
+  define({
     key: 'guest_survey',
     description:
       'The guest experience survey (P85d): a visitor is texted a link after a completed visit, ' +

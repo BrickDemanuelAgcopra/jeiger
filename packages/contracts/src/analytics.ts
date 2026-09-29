@@ -169,6 +169,7 @@ export const ANALYTICS_SOURCES = [
   'ads',
   'services',
   'restaurant',
+  'receptionist',
   'social',
   'group',
   'event',
@@ -444,6 +445,22 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
     source: 'restaurant',
     subjects: PLATFORM_BUSINESS,
     dimensions: ['type'],
+  }),
+
+  // The AI Receptionist / Host (AIP-1, P99a): calls by what they came to, and minutes.
+  metric({
+    key: 'receptionist.calls',
+    label: 'Calls answered by the AI receptionist',
+    source: 'receptionist',
+    subjects: PLATFORM_BUSINESS,
+    dimensions: ['type'],
+  }),
+  metric({
+    key: 'receptionist.call_minutes',
+    label: 'Receptionist call minutes',
+    unit: 'minutes',
+    source: 'receptionist',
+    subjects: PLATFORM_BUSINESS,
   }),
 
   // Messaging (SOC-2, INB-1).
@@ -830,6 +847,8 @@ const BUSINESS_METRICS = [
   'restaurant.seated_covers',
   'restaurant.to_go_orders',
   'restaurant.guest_texts',
+  'receptionist.calls',
+  'receptionist.call_minutes',
   'social.business_threads',
   'reviews.created',
   'product.likes',
@@ -857,6 +876,7 @@ const BUSINESS_BREAKDOWNS: readonly AnalyticsBreakdownDefinition[] = [
   { metric: 'restaurant.link_reservations', dimension: 'source' },
   { metric: 'restaurant.seatings', dimension: 'type' },
   { metric: 'restaurant.guest_texts', dimension: 'type' },
+  { metric: 'receptionist.calls', dimension: 'type' },
   { metric: 'ads.clicks', dimension: 'type' },
 ];
 

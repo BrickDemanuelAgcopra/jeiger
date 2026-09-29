@@ -168,6 +168,9 @@ describe('placeholder and transactional flags', () => {
       // P97b · `RST-2`: the Guest Manager's two texts.
       'business.guest_text',
       'business.to_go_ready',
+      // P99a · `AIP-1`: the receptionist's texted link and its message notice.
+      'business.receptionist_link',
+      'business.receptionist_message',
       'business.waitlist_update',
       // P85d's guest experience survey fires from `modules/restaurant`.
       'business.guest_survey',

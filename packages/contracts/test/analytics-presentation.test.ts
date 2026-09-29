@@ -178,6 +178,7 @@ describe('sections and gaps', () => {
       'ads',
       'services',
       'restaurant',
+      'receptionist',
       'social',
       'reviews',
       'product',

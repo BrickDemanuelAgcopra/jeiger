@@ -625,6 +625,28 @@ const businessTemplates = [
     placeholder: false,
   }),
   define({
+    key: 'business.receptionist_link',
+    category: 'business',
+    description:
+      'A link the AI receptionist texted a caller during a call: an appointment page, a menu to order from.',
+    source: 'Feature map §23 ("SMS appointment/takeout link"); PRD AIP-1',
+    channels: ['sms'],
+    variables: ['businessName', 'label', 'url'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.receptionist_message',
+    category: 'business',
+    description:
+      'The AI receptionist took a message or qualified a lead, for the business to call back.',
+    source: 'Feature map §23 ("message taking", "lead qualification"); PRD AIP-1',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'businessId', 'callId', 'outcome', 'callerName'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
     key: 'business.waitlist_update',
     category: 'business',
     description:
