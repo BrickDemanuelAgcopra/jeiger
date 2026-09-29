@@ -288,3 +288,21 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   already sent there silently stop earning. And a **mutation check found a test that could not fail**: a
   "wrong provider" case built its referral in a second harness, so the referral was simply missing —
   build every case in the store under test.
+- **A conversation a vendor drives, a model that only proposes, and a clock that erases (`modules/ai/receptionist`,
+  TASK-099a).** When a third party calls back step by step (a phone call's webhooks), make the flow a **pure
+  contracts machine** from `(stored state, event)` to **provider-neutral actions** plus effects, store the state
+  on the row between callbacks, and let an adapter render the actions (TwiML) — every transition is then a unit
+  test with no network, and a second vendor is a renderer. A model inside that flow **proposes one of a closed
+  set of actions** in a `.strict()` schema and the machine decides what it means given what the business has
+  (no transfer number → a message; an unknown link or skill → "can't do that") — every model failure, including
+  one that never answers (race it, `QaRagService`'s idiom), becomes a spoken fallback, never silence. A second
+  callback for the same step is lost with `WHERE version = <read>` and answered with what the winner stored; a
+  redelivered first callback finds its row by a unique provider id and gets the stored answer again. A
+  capability sold to the owner is asked of the owner **per call**, not per configuration, so a lapse stops the
+  next call. What another module lets the flow _do_ is a **skill registry** on the global owner (the
+  `BroadcastAudienceRegistry` shape) whose `run` validates the model's input as untrusted. A vendor's copy of
+  something personal (a recording) is **deleted at the vendor** by the retention sweep and only then marked;
+  a vendor that cannot answer leaves the row for the next run. Webhook URLs are **rebuilt from configuration**
+  plus the request's own query string, and a recording is fetched **by its id**, never from a URL a webhook
+  carried. Mock the model through the **real `AiService`** with a scripted provider so the test reads what the
+  vendor was sent (the listing's words, the FAQ shortlist, never the caller's number).

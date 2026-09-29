@@ -93,7 +93,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **ads** | Campaigns, placements, boosts, targeting, pacing, attribution | ADS-* |
 | **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
 | **notification** | Template pipeline, channel adapters, preferences, throttling, retries — P91c: outbound webhooks (`webhooks/`: endpoints per business or platform, one delivery per endpoint and domain event, signed attempts from `api-worker` on the `webhooks` queue with a retry schedule and an append-only attempt log; ADR-120) | NOT-*, INT-1 |
-| **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost | AI-* |
+| **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost — P99a: the AI Receptionist / Host (`receptionist/`: its own Nest module reaching the engine through `AI_ENGINE` only — settings and a dedicated number per business, the call-flow machine, `TelephonyRegistry` with a Twilio adapter, the voice webhooks, `ReceptionistSkillRegistry` for what other modules let a call do, a `receptionist` queue for summaries and retention; §8.11, ADR-133) | AI-*, AIP-1 |
 | **cms** | Homepage/masonry rules, landing pages, legal, navigation, localization | CMS-* |
 | **flags** | Feature flags, targeting, % rollout, experiments/cohorts | FLAG-* |
 | **config** | Central settings, config tables, RBAC (business/organizer/internal), admin audit log — P91c: the integration provider registry (`integrations/`: `integration_providers` enable/priority/rate limit/sealed credential, `integration_errors`, the failover order the email, geocoder, AI and CAPTCHA registries read; ADR-120) | CFG-*, INT-1 |
@@ -733,6 +733,45 @@ Validation errors are returned as structured field errors so the form can highli
   `OrderingRegistry.catalogue()` — registered ∩ configured, the modes and whether each reports orders —
   the attribution window, the limits, `menu_vision`, `permission.menu.manage`, `commission_ordering`);
   it edits the five `menu.*`/`ordering.*` rows. AI ▸ Vision lists Menu Vision as its third caller.
+
+### 8.11 The AI Receptionist / Host (`AIP-1`; P99a, ADR-133)
+- **The machine:** a call is `receptionistOpening` / `receptionistForward` / `receptionistStep` in
+  `@jeiger/contracts` — pure, over provider-neutral `CallAction`s (`say`, `gather` speech|dtmf, `dial`,
+  `record`, `hangup`, `reject`) and a stored `ReceptionistCallState` (phase `forwarding → language →
+  conversation ⇄ message|transferring → ended`, language, turns, silences, the last 20 turns). A turn's model
+  answer is a strict `ReceptionistTurn` (`reply` + one of `answer|ask|qualify_lead|take_message|transfer|
+  send_link|skill|goodbye`); the machine decides what it means — no transfer number → a message, an unknown
+  link or skill → "can't do that by phone", no parsable answer → "please leave a message" — and wraps up at
+  `receptionist.call_limits`. The fixed sentences are `receptionist.phrases` (tag → subtag → `en`).
+- **Telephony:** `TelephonyRegistry` = registered ∩ `receptionist.telephony_providers`; `TwilioVoiceAdapter`
+  provisions (`availablePhoneNumbers(country).local` → `incomingPhoneNumbers.create`, voice and status
+  webhooks), renders TwiML with the SDK's `VoiceResponse`, verifies `X-Twilio-Signature` over
+  `TWILIO_VOICE_WEBHOOK_BASE_URL/<event>` + the request's query string, starts recording with
+  `<Start><Recording>`, fetches a recording as MP3 by its `RE…` id with the account's credentials and removes
+  it. `POST /webhooks/voice/:provider/:event` (`incoming|turn|dial|status|recording`, `?call=<id>` on turns)
+  is `@Public()`, `signed-callback`.
+- **A call:** `incoming` → the live number (`receptionist_numbers`) → refused (spoken, `refused`) if the
+  settings are off or the owner's `can('receptionist')` denies (flag `ai_receptionist` at step 1); rejected
+  (`spam`) if the caller's blind index is blocked or over `receptionist.spam` per hour; in `after_hours` mode
+  while `BUSINESS_OPEN_STATE` says open, the transfer number is dialled first (`forwarded`) and the AI takes
+  over only if nobody answers; otherwise the greeting (+ `recordingDisclosure`, `record` first when on) and
+  a keypad language menu when there is more than one language. `turn`: the model (`receptionist.turn_prompt_key`
+  as the owner, bounded by `receptionist.turn_timeout_ms` and raced), then a skill if proposed
+  (`ReceptionistSkillRegistry.run`), then the machine; a link is texted as `business.receptionist_link` to the
+  caller's number; the row is written `WHERE version = <read>`. `status` ends the row once and tells the owner
+  (`business.receptionist_message`) of a message or lead; the summary job is enqueued on the recording
+  callback, or at the end for an unrecorded worked call.
+- **Records:** `receptionist_calls` — caller number sealed + blind index, outcome, state, message, lead,
+  links, skills, recording ref, transcript, summary; `receptionist_settings` (transfer number sealed);
+  `receptionist_blocked_callers` (index only). Worker (`receptionist` queue): the summary job
+  (`fetchRecording` → `AI_ENGINE.transcribe(…, 'receptionist', owner)` → `receptionist.summary_prompt_key`;
+  refusals final, fetch failures retried) and the retention sweep (`receptionist.retention_cron`): recordings
+  past `recordingDays` deleted at the provider then marked; words and number of finished calls past
+  `transcriptDays` erased (`redacted_at`), the row kept as a count.
+- **Gate:** `permission.reservation.manage` at the business on every dashboard route; `@Requires('receptionist')`
+  and the owner's plan on saving settings that switch it on and on buying a number (`Idempotency-Key`);
+  switching off, releasing, reading the log and blocking never gated. §34: `receptionist.calls` (by outcome)
+  and `receptionist.call_minutes`.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
@@ -1562,3 +1601,15 @@ Slack, `ticket` to Slack only.
 | `billing.store_price_parity_tolerance_bps` | `0` | How far (bps of the catalogue price) a store price may differ and still be parity — TASK-092c, ADR-123, q803 |
 | `billing.organizer_seat_sweep_cron` | `'40 3 * * *'` | When every live per-group organizer subscription is recounted against the groups its holder runs (UTC); bookkeeping for a transfer's previous organizer and a lost event — TASK-092f, ADR-125, q810 |
 | `billing.lifetime_refund_policy` | `{ windowDays: 14, revokeOn: 'full_refund' }` | How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan (a full refund or a lost dispute always does); region-scoped — TASK-092b, ADR-122, q791 |
+| `receptionist.telephony_providers` | `['twilio']` | Which voice adapters may sell a business its receptionist number, first preferred — P99a |
+| `receptionist.turn_prompt_key` | `receptionist.turn` | The prompt that answers one caller utterance with a strict `ReceptionistTurn`; ships unregistered — P99a (q891) |
+| `receptionist.summary_prompt_key` | `receptionist.summary` | The prompt that summarises a finished call; ships unregistered — P99a (q891) |
+| `receptionist.turn_timeout_ms` | 8000 | How long one turn waits for the model before asking for a message — P99a |
+| `receptionist.faq_top_k` | 5 | FAQ entries one turn is grounded in — P99a |
+| `receptionist.languages` | en-US, es-US | Languages a receptionist may speak, named in themselves — P99a (q893) |
+| `receptionist.voices` | Warm, Calm (Polly Neural) | Voices a business may pick, per language per provider — P99a (q893) |
+| `receptionist.phrases` | en, es | The fixed sentences spoken around the greeting and the model's replies — P99a (q893) |
+| `receptionist.call_limits` | 12 turns, 10 min, 2 silences, 6 s, 20 s ring | How long and how patient one call is — P99a (q892) |
+| `receptionist.spam` | 5/h per number, withheld answered | When a call is rejected before a word — P99a (q894) |
+| `receptionist.retention` | recordings 30 d, words 90 d | When a recording is deleted at the provider and a call's words and number are erased — P99a (q895) |
+| `receptionist.retention_cron` | `20 3 * * *` | When the retention sweep runs (UTC) — P99a |
