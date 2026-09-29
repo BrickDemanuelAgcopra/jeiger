@@ -338,6 +338,23 @@ guest_surveys(id, business_id, reservation_id UNIQUE REFERENCES reservations ON 
               sentiment positive|neutral|negative, sentiment_score, analysed_at)
               -- no contact column: the guest is reached through the reservation's own sealed
               --   phone/address. `template` is the survey **as asked**, frozen at send.
+
+-- P98a · `RST-3` (ADR-132): menus, Menu Vision imports, ordering links, referrals and orders.
+restaurant_menus(id, business_id, name, description, currency, position, status active|archived,
+                 updated_by, created_at, updated_at)
+restaurant_menu_sections(id, menu_id REFERENCES restaurant_menus, business_id, name, description,
+                         position, status active|archived)
+restaurant_menu_items(id, section_id, menu_id, business_id, name, description, price_minor bigint NULL,
+                      dietary text[], popular, photo_ids uuid[], available, position, status active|archived)
+restaurant_menu_imports(id, business_id, media_id, currency, status draft|applied|discarded, draft jsonb,
+                        unmatched_dietary text[], applied_menu_id, created_by)
+                        -- applied ⇔ applied_menu_id
+restaurant_ordering_links(id, business_id, provider, mode delivery|takeout|catering, external_ref,
+                          status active|archived, updated_by)  -- UNIQUE (business_id, provider, mode) WHERE active
+restaurant_order_referrals(id, business_id, link_id, provider, mode, surface, created_at)  -- no person
+restaurant_orders(id, business_id, provider, provider_order_id, referral_id, mode, surface, subtotal_minor,
+                  currency, commission_minor, fee_schedule_id, transaction_id, status completed|cancelled,
+                  completed_at, cancelled_at)  -- UNIQUE (provider, provider_order_id)
               -- a row that is not `answered` carries no answers (CHECK)
 guest_survey_summaries(business_id PK, window_days, responses, summary, prompt_key, prompt_version,
                        computed_at)   -- one written paragraph per venue, replaced whole; null by default
@@ -656,6 +673,42 @@ Validation errors are returned as structured field errors so the form can highli
 - **Gate:** `@Requires('guest_manager')` and the owner's plan on a profile, an address, a visit note, a
   text, a to-go order and the settings; reads, forgetting an address and moving an order along never.
 
+### 8.10 Menus, Menu Vision and ordering (`RST-3`; P98a, ADR-132)
+- **Menus:** `restaurant_menus → restaurant_menu_sections → restaurant_menu_items`, a restaurant's own,
+  not `products` (q881). A price is `bigint` minor units of the **menu's** currency, fixed at creation,
+  `NULL` for a dish printed without one; `dietary` holds keys of the active attributes of the taxonomy's
+  `dietary` group (q885), checked through `AttributeService`; `photo_ids` are media the business owns
+  (`MEDIA_LOOKUP`), and the public read resolves them through `MEDIA_CARDS` (approved only); `popular` is
+  the restaurant's mark (q881). Archiving cascades; nothing is deleted. Limits: 20 menus, 60 sections and
+  800 dishes a menu. `GET /restaurants/:id/menus` is public (a published listing, the `restaurant` flag).
+- **Menu Vision:** `POST /businesses/:id/menu-imports` (`@Requires('menu_vision')`, the owner's plan asked
+  in the service, q868) reads a gallery photograph through `MEDIA_PIXELS` (a derived variant,
+  `menu.vision_image`) into `AI_ENGINE.vision(menu.vision_prompt_key, { currency, dietary })`, bounded by
+  `menu.vision_timeout_ms`. The model answers each price **as printed**; `parsePrintedPrice` decides
+  minor units (a range or a thousands separator is `null`), and a dietary word no key matches is kept in
+  `unmatched_dietary`. The result is a `draft` import; `apply` writes the **reviewed** draft (the same
+  `.strict()` schema) as a new menu in one transaction under the import's row lock, `discard` closes it.
+  The prompt ships unregistered (q883): a fresh deployment sends no photograph anywhere.
+- **Ordering:** `OrderingRegistry` (registered ∩ `ordering.providers`, the `PosRegistry` shape) with one
+  adapter, `direct` (the restaurant's own https page, reports nothing, q883). A link is one active per
+  `(business, provider, mode)`, mode `delivery|takeout|catering`. The Order tap
+  `POST /restaurants/:id/ordering/referrals` (`@Public()`, `beacon`) writes a
+  `restaurant_order_referrals` row — surface, never person (q887) — and answers the provider URL
+  carrying the referral id.
+- **Commission attribution:** `POST /webhooks/ordering/:provider` (`@Public()`, `signed-callback`, raw
+  body) → the adapter's `verifyCallback` → per event: a `completed` order whose referral is this
+  provider's and within `ordering.attribution_window_hours` of the tap (q884) is priced by
+  `FEE_ENGINE.resolveFee({ stream: 'commission_ordering', region: <restaurant's country> })` and recorded
+  through `LEDGER.record` as `type: 'order'`, `payerId` none, `payeeId` the restaurant, `amount` the
+  subtotal, `feeAmount` the commission (≤ the subtotal; 0 when the schedule prices another currency),
+  `surface` from the referral, `provider: 'internal'`, `providerRef: ordering:<provider>:<order id>`,
+  `status: 'pending'` (q882) — then `restaurant_orders` `ON CONFLICT DO NOTHING`. Ledger first, so a
+  redelivery repairs a crash between the two. A `cancelled` event cancels the pending row (or reverses a
+  settled one in full, q888). No referral, another provider's, or out of the window: recorded nowhere.
+- **Gate:** `permission.menu.manage` at the business on every dashboard route; no feature key but
+  `menu_vision` on the import (q886); the `restaurant` flag asked in the service on every write;
+  archiving, applying, discarding and unlinking never gated.
+
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
 ### 9.1 Lifecycle
@@ -865,6 +918,9 @@ trigger event → template lookup → audience resolution → preference & suppr
     files a Trust & Safety case on the event (ADR-009 q2); an organizer's cancellation cancels unpaid shares and refunds paid
     ones, keeping the venue's deposit once it had accepted (`settlement.deposit_retained_on_cancel`). Finance: Money ▸
     Cost-Share Settlements (`/admin/settlements`: release, retry payout, refund, cancel — audited). PRD §12 q477–q488.
+- **Food ordering (P98a, ADR-132):** `commission_ordering` — JEIGER's share of an order a provider reports as
+  having come from a JEIGER referral, recorded as a `pending` `order` row (not a sale, not GMV) for the
+  restaurant; see §8.10 and PRD §12 q882.
 - **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
   - **As built (P76, ADR-084).** `POST /gifts` (`@Requires('gift.send')`, `gift_this` flag) resolves `gift_fee`
     (charged on top) and `commission_gift` (taken at payout) for the sender's region, stores both on the gift,
@@ -1345,6 +1401,11 @@ Slack, `ticket` to Slack only.
 | `services.appointment_rules` (region) | `{ minNoticeMinutes: 60, maxDaysAhead: 60 }` | JEIGER-calendar appointment notice and horizon — P80 (q527, working default) |
 | `services.suggest_prompt_key` / `services.suggest_timeout_ms` | `services.suggest` / 2000 | The service-suggestion prompt and the wait before the taxonomy answers — P80 (q526) |
 | `venue.request_on_send` | false | Request venue availability at send vs confirm |
+| `menu.vision_prompt_key` | `restaurant.menu_vision` | The `vision` prompt that reads a photographed menu into a draft; ships unregistered — P98a (q883) |
+| `menu.vision_timeout_ms` | 20000 | How long a Menu Vision import waits for the model before it is refused — P98a |
+| `menu.vision_image` | `{ maxWidth: 2048, maxBytes: 4000000 }` | Which derived variant of the menu photograph the model is shown; never the original — P98a |
+| `ordering.providers` | `['direct']` | Ordering adapters a restaurant may link; `direct` reports no orders, so earns no commission — P98a (q883) |
+| `ordering.attribution_window_hours` | 24 | How long after an Order tap a provider-reported order is credited to JEIGER (`commission_ordering`) — P98a (q884) |
 | `reservation.booking_rules` (region) | `{ minNoticeMinutes: 30, maxDaysAhead: 60, maxLiveHoldsPerUser: 3, maxUpcomingPerUser: 10 }` | The booking window a restaurant may narrow but not widen, and one account's holds and upcoming bookings — P81, ADR-089 (PRD §12 q532) |
 | `reservation.hold_minutes` | 5 | How long a table is held while a guest fills in their details — P81 (q532) |
 | `reservation.reminder_offsets_minutes` | `[1440, 120]` | Minutes before a reservation its guest is reminded; one job per offset, empty sends none — P81 (q533) |

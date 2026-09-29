@@ -264,3 +264,27 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   same instant** order by a random id: a test about places in a line must stagger its clock (it failed two
   runs in five before it did). And a new route on a device's door re-asks the device's `can()` like every
   other, **mutation-checked**, because a guard added per route is the one a new route forgets.
+- **A model that writes a draft, a price a server parses, and a commission that is only an attribution
+  (`modules/restaurant/menus`, `ordering`, TASK-098a).** When a model **reads a document into records**
+  (a photographed menu), it writes a **draft row** a person reviews and applies — never the records
+  themselves — and the apply takes the **same `.strict()` schema** back, so an edit cannot produce a shape
+  the import could not; apply locks the draft row, so two reviewers make one menu. Ask the model for a
+  **number as printed** and parse it on the server with a pure contracts function that refuses what is
+  ambiguous (a range, a thousands separator, too many decimals) rather than guessing — a price a thousand
+  times too high reads exactly like a real one. A model's word that matches no catalogued key is **kept
+  aside and shown**, never stored. The photograph is a **derived variant** through `MEDIA_PIXELS`, owned
+  by the business, and the prompt **ships unregistered**. A capability an owner buys is asked of the
+  **owner** in the service (q868) before any byte is read, and finishing a reading already paid for asks no
+  plan. A vocabulary an administrator must write (dietary marks) is **read from the taxonomy group** at every
+  write, not invented as a list. When JEIGER **earns on somebody else's sale**, the claim is an
+  **attribution**: a tap writes a referral (surface, never person — a `beacon`), a provider's **signed**
+  callback names it back, and only a referral that is that provider's and inside a config window earns.
+  Record it through `LEDGER` as its own non-sale type (`order`: no money moved through JEIGER, so it is no
+  part of GMV) with `status: 'pending'`, **ledger first** because the ledger is idempotent on
+  `(provider, providerRef)` and the provider's redelivery then repairs a crash between the two writes; a
+  cancellation **cancels** a pending claim and reverses only a settled one. A registry whose only shippable
+  adapter reports nothing (`direct`) is honest: a commission computed from a guessed provider API is not.
+  Verify callbacks through a **registered** adapter even after the platform stops offering it, or taps
+  already sent there silently stop earning. And a **mutation check found a test that could not fail**: a
+  "wrong provider" case built its referral in a second harness, so the referral was simply missing —
+  build every case in the store under test.
