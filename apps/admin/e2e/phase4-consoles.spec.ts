@@ -77,6 +77,9 @@ const P95_PATHS = [
   '/restaurants/reservations',
   '/restaurants/waitlists',
   '/restaurants/kiosks',
+  // P97d · `RST-2`'s two Super Admin nodes, built under this section.
+  '/restaurants/guest-manager',
+  '/restaurants/tables-floor-plans',
   '/advertising',
   '/advertising/advertisers',
   '/advertising/campaigns',
@@ -151,6 +154,35 @@ test.describe('the Phase 4 consoles', () => {
       if (!node.built) {
         await expect(page.getByText(`Planned in ${node.task}`), node.path).toBeVisible();
       }
+    }
+  });
+
+  test('Guest Manager and Tables/Floor Plans explain the add-on and carry their rows (P97d)', async ({
+    page,
+  }) => {
+    test.skip(admin === undefined, STACK_REQUIRED);
+    test.setTimeout(120_000);
+    await useSession(page, session);
+
+    await page.goto('/restaurants/guest-manager');
+    await expect(page.getByTestId('gm-entitlement')).toContainText('guest_manager');
+    await expect(page.getByText('Texts per restaurant per day', { exact: true })).toBeVisible();
+    await expect(page.getByText('Configured adapters', { exact: true })).toBeVisible();
+    // The two rows, through the one config editor — and no restaurant's guests anywhere.
+    await expect(page.getByText('guest_manager.texting', { exact: true })).toBeVisible();
+    await expect(page.getByText('guest_manager.pos_providers', { exact: true })).toBeVisible();
+    await expect(page.getByText('PRD §12 q879').first()).toBeVisible();
+
+    await page.goto('/restaurants/tables-floor-plans');
+    await expect(page.getByTestId('floor-entitlement')).toContainText('guest_manager');
+    await expect(page.getByText('guest_manager.course_statuses', { exact: true })).toBeVisible();
+
+    // The Read-only Auditor reads both; neither draws the editor's save for them.
+    await useSession(page, auditorSession);
+    for (const path of ['/restaurants/guest-manager', '/restaurants/tables-floor-plans']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 }), path).not.toHaveText('Page not found');
+      await expect(page.getByText('do not hold the permission'), path).toHaveCount(0);
     }
   });
 

@@ -144,8 +144,9 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * P95 · the Phase 4 consoles: Social, Discovery, Services Marketplace,
    * Restaurants, Advertising and Money, plus Content ▸ Comments and
    * Monetization ▸ Ad Auction & CPC. Every child whose *feature* is a Phase-5
-   * task now names that task (Calls TASK-104, Guest Manager and Tables
-   * TASK-097, Menus TASK-098, Enterprise Ads/Audiences/Attribution TASK-101),
+   * task now names that task (Calls TASK-104, Menus TASK-098, Enterprise
+   * Ads/Audiences/Attribution TASK-101; Guest Manager and Tables were built by
+   * TASK-097d under this task's section, so they inherit it),
    * so building the section did not build a placeholder that claims otherwise.
    */
   'TASK-095',
@@ -487,12 +488,11 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'Reservations',
       'Waitlists',
-      // `RST-2`'s front of house and floor plans: the API is P97a/b's and the business's floor console
-      // P97c's; the Super Admin column ("Entitlement, POS integrations" — the `guest_manager.*` and
-      // `kiosk.*` rows `GET /admin/restaurant/rules` already carries) went to TASK-097d with the
-      // Guest Manager settings and POS screen it explains (the 097c/097d split).
-      { label: 'Guest Manager', task: 'TASK-097d' },
-      { label: 'Tables/Floor Plans', task: 'TASK-097d' },
+      // `RST-2`'s front of house and floor plans (P97d): the Super Admin column is "Entitlement, POS
+      // integrations", so each explains the `guest_manager` grant and edits its `guest_manager.*`
+      // rows. Neither reads a restaurant's guests or floor — no admin read of either exists (q879).
+      'Guest Manager',
+      'Tables/Floor Plans',
       // P81a's kiosks, read-only, and P97b's two `kiosk.*` rows (languages, requests, host sync).
       'Kiosks',
       // `RST-3`'s menus, Menu Vision and ordering integrations.

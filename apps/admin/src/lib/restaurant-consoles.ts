@@ -4,7 +4,7 @@
  * own list.
  *
  * Every console here is **read-only** over the rows: a reservation, a waitlist
- * party and a kiosk each belong to a business, move under that business's
+ * party, a kiosk, a floor plan and a guest each belong to a business, move under that business's
  * lock, and no document names an operator decision over any of them. §22's
  * Super Admin column is rules — "booking engine, interval/party rules,
  * cancellation policy, partner APIs", "AI wait model, timeout rules" — so the
@@ -41,6 +41,14 @@ export const RESTAURANT_CONSOLES = {
   // A kiosk is a device a business registers, behind the `kiosk` entitlement
   // re-asked per request (P81a); P97b's full kiosk adds its two rows.
   kiosks: { keys: ['kiosk.request_options', 'kiosk.free_table_horizon_minutes'] },
+  /*
+   * P97d · `RST-2`'s two Super Admin nodes ("Entitlement, POS integrations"):
+   * the texting rules and the POS adapters a business may choose on Guest
+   * Manager, the courses a seated table moves through on Tables/Floor Plans.
+   * Keyed by the §40 slug, which the Phase 4 test holds to a built node.
+   */
+  'guest-manager': { keys: ['guest_manager.texting', 'guest_manager.pos_providers'] },
+  'tables-floor-plans': { keys: ['guest_manager.course_statuses'] },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
 
 /** A `YYYY-MM-DD` filter value, or `undefined` — the route refuses anything else. */
