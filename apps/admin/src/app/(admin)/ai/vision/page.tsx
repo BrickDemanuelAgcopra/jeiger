@@ -14,6 +14,8 @@
  * - **Menu Vision is TASK-098's.** Its flag and its feature key have been
  *   catalogued and seeded off since P08, and `MEDIA_DETECTORS` deliberately
  *   does not list it — this pipeline makes no decision about a menu photograph.
+ *   P98a built the API (a draft a person reviews, the owner's plan asked); the
+ *   panel below names TASK-098c, whose console this line becomes.
  * - **Photo recognition arrived**, as P85a's media detectors: nudity, weapon,
  *   QR code, celebrity and the dish labels, one `vision()` call per item. So
  *   that panel is no longer a promise; it is a second caller, and it is drawn.
@@ -120,11 +122,13 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
         </ul>
       </Panel>
 
-      <PlannedPanel title="Menu Vision" task="TASK-098">
-        Importing a restaurant menu from a photograph. <Key>menu_vision</Key> is catalogued and
-        seeded off, and §29 sells the cell below, so the capability can be priced and staged before
-        the feature exists — but nothing reads either yet, and it is deliberately not one of the
-        media detectors: this pipeline makes no decision about a menu photograph.
+      <PlannedPanel title="Menu Vision" task="TASK-098c">
+        Importing a restaurant menu from a photograph. The API is built (P98a): a gallery photograph
+        is read into a <em>draft</em> a person reviews before anything is published, behind{' '}
+        <Key>menu_vision</Key> asked of the restaurant owner&rsquo;s plan, and its prompt{' '}
+        <span className="font-mono">menu.vision_prompt_key</span> ships unregistered — so nothing is
+        sent to a vendor until somebody writes it. It is deliberately not one of the media
+        detectors: this pipeline makes no decision about a menu photograph.
       </PlannedPanel>
 
       <PlannedPanel title="Response-quality badges" question="PRD §12 q526">
@@ -149,11 +153,11 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
         canEdit={can(session, 'permission.config.edit')}
         grantNote={
           <p className="text-sm text-foreground-muted">
-            Sold and unread — <Key>menu_vision</Key> gates TASK-098&rsquo;s import and nothing reads
-            it yet. <Key>photo.insights</Key>, the capability that <em>is</em> read, is priced on AI
-            ▸ Profile/Photo Guidance; the media detectors are priced by nobody, because §29 sells no
-            tier of moderation and a feature key invented for it would refuse every account at{' '}
-            <span className="font-mono">can()</span>&rsquo;s plan step.
+            <Key>menu_vision</Key> gates Menu Vision&rsquo;s import (P98a), asked of the restaurant
+            owner&rsquo;s plan. <Key>photo.insights</Key>, the capability that <em>is</em> read, is
+            priced on AI ▸ Profile/Photo Guidance; the media detectors are priced by nobody, because
+            §29 sells no tier of moderation and a feature key invented for it would refuse every
+            account at <span className="font-mono">can()</span>&rsquo;s plan step.
           </p>
         }
       />

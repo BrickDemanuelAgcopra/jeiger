@@ -318,7 +318,7 @@ test.describe('the P85 consoles', () => {
     // P84d filed Menu Vision under TASK-085. It is TASK-098's, and a panel
     // naming a task is read as a promise by somebody who will not check it
     // against `Pending_Tasks.md`.
-    await expect(page.getByText('Not built yet — TASK-098.')).toBeVisible();
+    await expect(page.getByText('Not built yet — TASK-098c.')).toBeVisible();
     await expect(page.getByText('Not built yet — TASK-085.')).toHaveCount(0);
 
     // Photo recognition stopped being a promise and became a caller.

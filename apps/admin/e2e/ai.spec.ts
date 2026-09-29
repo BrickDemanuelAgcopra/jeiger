@@ -215,7 +215,7 @@ test.describe('AI console', () => {
      */
     await page.goto('/ai/vision');
     // P85e re-pointed Menu Vision at TASK-098 (the spec still said TASK-085; found at P95).
-    await expect(page.getByText('Not built yet — TASK-098.').first()).toBeVisible();
+    await expect(page.getByText('Not built yet — TASK-098c.').first()).toBeVisible();
     await expect(page.getByText(/Nothing about an image is scrubbed/u)).toBeVisible();
 
     // And the one child with no API at all takes the catch-all placeholder,

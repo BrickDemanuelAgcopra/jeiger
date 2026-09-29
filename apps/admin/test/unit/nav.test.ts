@@ -204,7 +204,7 @@ describe('the §40 catalogue', () => {
       '/social/calls': 'TASK-104',
       // `/restaurants/guest-manager` and `/restaurants/tables-floor-plans` left this map at P97d:
       // each explains the `guest_manager` grant and edits its `guest_manager.*` rows.
-      '/restaurants/menus-ordering': 'TASK-098',
+      '/restaurants/menus-ordering': 'TASK-098c',
       '/advertising/enterprise-ads': 'TASK-101',
       '/advertising/audiences': 'TASK-101',
       '/advertising/attribution': 'TASK-101',

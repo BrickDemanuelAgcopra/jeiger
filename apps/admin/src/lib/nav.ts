@@ -496,7 +496,8 @@ const SECTIONS: readonly SectionSource[] = [
       // P81a's kiosks, read-only, and P97b's two `kiosk.*` rows (languages, requests, host sync).
       'Kiosks',
       // `RST-3`'s menus, Menu Vision and ordering integrations.
-      { label: 'Menus/Ordering', task: 'TASK-098' },
+      // P98a built the API; the console is TASK-098c's.
+      { label: 'Menus/Ordering', task: 'TASK-098c' },
       /*
        * P85e · `REV-3`. The one child of this section whose feature exists:
        * the survey's rules are nine `survey.*` config rows and its capability
