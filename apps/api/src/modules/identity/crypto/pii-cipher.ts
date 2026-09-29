@@ -103,6 +103,14 @@ export type PiiField =
   | 'restaurant_guests.email'
   | 'to_go_orders.guest_phone'
   /**
+   * P99a, `AIP-1`. The number a caller rang the AI receptionist from (a person
+   * who may never have agreed to be on JEIGER), and the number a business has
+   * the receptionist transfer to — often somebody's own mobile. Sealed through
+   * `CONTACT_VAULT`.
+   */
+  | 'receptionist_calls.caller_phone'
+  | 'receptionist_settings.transfer_phone'
+  /**
    * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
    * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
    * access token can never be replayed as a refresh token by moving bytes.

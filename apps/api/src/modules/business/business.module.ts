@@ -125,6 +125,8 @@ import { BusinessDigestRow } from './digest/business-digest.entity.js';
 import { BusinessDigestService } from './digest/business-digest.service.js';
 import { BusinessDigestStore } from './digest/business-digest.store.js';
 import { BUSINESS_QA } from './qa/business-qa.port.js';
+import { BUSINESS_OPEN_STATE } from './hours/business-open-state.port.js';
+import { BusinessOpenStateSource } from './hours/business-open-state.source.js';
 import { BusinessQaSource } from './qa/business-qa.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
 import { BusinessesController } from './businesses.controller.js';
@@ -369,6 +371,12 @@ export class BusinessModule {
         BusinessQaSource,
         { provide: BUSINESS_QA, useExisting: BusinessQaSource },
         /*
+         * P99a · `AIP-1`. The AI receptionist's `after_hours` mode asks whether
+         * the listing is open now; `business-open-state.port.ts` is the line.
+         */
+        BusinessOpenStateSource,
+        { provide: BUSINESS_OPEN_STATE, useExisting: BusinessOpenStateSource },
+        /*
          * P84b · `AI-1`, `BIZ-6`. The digest is written by `api-worker` and read
          * by the listing page (in this module) and by `modules/search`, which
          * decorates a page of result cards from `BUSINESS_DIGESTS` in one batch
@@ -418,6 +426,7 @@ export class BusinessModule {
         SERVICE_PROVIDERS,
         BUSINESS_PUBLIC_API,
         BUSINESS_QA,
+        BUSINESS_OPEN_STATE,
         // P84b: the port `modules/search` decorates its cards from, and the
         // service `BusinessDigestJobsModule` drives — which imports nothing.
         BUSINESS_DIGESTS,

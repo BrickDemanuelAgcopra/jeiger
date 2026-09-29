@@ -61,6 +61,7 @@ import { QA_COPY } from './qa-copy.js';
 import { BROADCAST_COPY } from './broadcast-copy.js';
 import { MARKETING_COPY } from './marketing-copy.js';
 import { PUBLIC_API_COPY } from './public-api-copy.js';
+import { RECEPTIONIST_COPY } from './receptionist-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -118,6 +119,8 @@ const SEEDED_COPY = {
   ...MARKETING_COPY,
   // P91b · `MON-3`: a failed API invoice and a usage alert, to the billing member.
   ...PUBLIC_API_COPY,
+  // P99a · `AIP-1`: the receptionist's texted link and its message notice.
+  ...RECEPTIONIST_COPY,
 };
 
 /**

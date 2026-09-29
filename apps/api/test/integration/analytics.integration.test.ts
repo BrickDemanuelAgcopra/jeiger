@@ -57,6 +57,7 @@ import { GameAnalyticsSource } from '../../src/modules/game/analytics/game-analy
 import { GroupAnalyticsSource } from '../../src/modules/group/analytics/group-analytics.source.js';
 import { IdentityAnalyticsSource } from '../../src/modules/identity/analytics/identity-analytics.source.js';
 import { RestaurantAnalyticsSource } from '../../src/modules/restaurant/analytics/restaurant-analytics.source.js';
+import { ReceptionistAnalyticsSource } from '../../src/modules/ai/receptionist/receptionist-analytics.source.js';
 import { RsvpAnalyticsSource } from '../../src/modules/rsvp/analytics/rsvp-analytics.source.js';
 import { ServicesAnalyticsSource } from '../../src/modules/services/analytics/services-analytics.source.js';
 import { SocialAnalyticsSource } from '../../src/modules/social/analytics/social-analytics.source.js';
@@ -153,6 +154,7 @@ describe('analytics against PostgreSQL and Cassandra', () => {
       new AdsAnalyticsSource(registry, dataSource),
       new ServicesAnalyticsSource(registry, dataSource),
       new RestaurantAnalyticsSource(registry, dataSource),
+      new ReceptionistAnalyticsSource(registry, dataSource),
       new SocialAnalyticsSource(registry, dataSource),
       new GroupAnalyticsSource(registry, dataSource),
       new EventAnalyticsSource(registry, dataSource),

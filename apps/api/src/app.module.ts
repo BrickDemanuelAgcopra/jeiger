@@ -138,6 +138,7 @@ import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
+import { ReceptionistModule } from './modules/ai/receptionist/receptionist.module.js';
 import { AdsModule } from './modules/ads/ads.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
@@ -392,6 +393,12 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * accumulated by the call that incurred it.
      */
     AiModule,
+    /*
+     * P99a · `AIP-1`. The AI receptionist: a business's settings and number,
+     * its call log, and the voice webhooks a telephony provider calls. After
+     * `AiModule`, whose `@Global()` `ReceptionistSkillRegistry` it reads.
+     */
+    ReceptionistModule,
     HealthModule,
   ],
   providers: [

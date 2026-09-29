@@ -589,6 +589,9 @@ deployables:
       - messaging-retention
       - product-stats
       - quota
+      # P99a · `AIP-1`: a finished call's transcription and summary (waits on a vendor),
+      # and the receptionist retention sweep that deletes recordings at the provider.
+      - receptionist
       # P81 · `RST-1`: reservation reminders, the waitlist claim window and the hold sweep.
       - restaurant
       # P85c · `REV-2`, `REV-3`: the nightly reviewer-recognition pass and the

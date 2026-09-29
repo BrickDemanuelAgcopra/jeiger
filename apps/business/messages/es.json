@@ -1805,6 +1805,7 @@
       "ads": "Publicidad",
       "services": "Presupuestos y contactos",
       "restaurant": "Reservas",
+      "receptionist": "Llamadas del recepcionista con IA",
       "social": "Mensajes",
       "group": "Membresía",
       "event": "Eventos",
@@ -1821,6 +1822,7 @@
       "ads": "Publicidad",
       "services": "Presupuestos y contactos",
       "restaurant": "Reservas y lista de espera",
+      "receptionist": "Recepcionista con IA",
       "social": "Mensajes",
       "reviews": "Reseñas",
       "product": "Productos",
@@ -1861,6 +1863,10 @@
         "seated_covers": "Comensales sentados",
         "to_go_orders": "Pedidos para llevar",
         "guest_texts": "Mensajes con clientes"
+      },
+      "receptionist": {
+        "calls": "Llamadas atendidas por el recepcionista con IA",
+        "call_minutes": "Minutos de llamadas del recepcionista"
       },
       "social": {
         "business_threads": "Conversaciones nuevas"

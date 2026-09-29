@@ -32,6 +32,7 @@
     "ads",
     "services",
     "restaurant",
+    "receptionist",
     "social",
     "group",
     "event",
@@ -509,5 +510,19 @@
   "MENU_IMPORT_STATUSES": ["draft", "applied", "discarded"],
   "ORDERING_MODES": ["delivery", "takeout", "catering"],
   "ORDER_REFERRAL_SURFACES": ["business_page", "search", "product_page"],
-  "ORDER_EVENT_STATUSES": ["completed", "cancelled"]
+  "ORDER_EVENT_STATUSES": ["completed", "cancelled"],
+  "RECEPTIONIST_MODES": ["always", "after_hours"],
+  "RECEPTIONIST_CALL_STATUSES": ["in_progress", "completed"],
+  "RECEPTIONIST_OUTCOMES": [
+    "answered",
+    "message",
+    "lead",
+    "transferred",
+    "forwarded",
+    "link_sent",
+    "skill",
+    "spam",
+    "refused",
+    "abandoned"
+  ]
 }

@@ -160,6 +160,9 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'VeriffWebhookController', handlers: 'all', reason: 'signed-callback' },
   // P97b · `RST-2`. A reply to a Guest Manager text, verified by Twilio's HMAC over URL and form.
   { controller: 'TwilioInboundController', handlers: 'all', reason: 'signed-callback' },
+  // P99a · `AIP-1`: a telephony provider's voice webhooks, verified by the adapter's
+  // signature over the configured URL. The business's add-on is asked per call inside.
+  { controller: 'ReceptionistWebhookController', handlers: 'all', reason: 'signed-callback' },
   /*
    * P46 · `CS-5`. The invitation link: the caller may have no account, and
    * what authorises the answer is the mailed single-use token (hashed at rest,

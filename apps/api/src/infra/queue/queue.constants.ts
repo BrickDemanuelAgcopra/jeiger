@@ -209,6 +209,16 @@ export const QUEUE_NAMES = [
    */
   'restaurant',
   /**
+   * The AI receptionist (`AIP-1`), P99a: transcribing and summarising a
+   * finished call's recording, and the retention sweep that deletes old
+   * recordings and erases old calls' words.
+   *
+   * Its own queue for `business-digest`'s reason — a transcription waits on a
+   * vendor — and because the sweep deletes objects at the telephony provider,
+   * whose outage must not hold up anybody else's work.
+   */
+  'receptionist',
+  /**
    * Business posts (`PAGE-1`), P82: the delayed publish and expiry of a
    * scheduled post, the promotion fan-out to a business's followers, and the
    * bookkeeping sweep.

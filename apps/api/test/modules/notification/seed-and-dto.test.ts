@@ -41,6 +41,7 @@ import { QA_COPY } from '../../../src/modules/notification/seed/qa-copy.js';
 import { BROADCAST_COPY } from '../../../src/modules/notification/seed/broadcast-copy.js';
 import { MARKETING_COPY } from '../../../src/modules/notification/seed/marketing-copy.js';
 import { PUBLIC_API_COPY } from '../../../src/modules/notification/seed/public-api-copy.js';
+import { RECEPTIONIST_COPY } from '../../../src/modules/notification/seed/receptionist-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
@@ -183,6 +184,8 @@ describe('the Account copy', () => {
       ...MARKETING_COPY,
       // P91b · a failed API invoice and a usage alert.
       ...PUBLIC_API_COPY,
+      // P99a · the receptionist's texted link and its message notice.
+      ...RECEPTIONIST_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

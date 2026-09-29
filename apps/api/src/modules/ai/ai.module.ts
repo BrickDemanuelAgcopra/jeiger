@@ -69,6 +69,7 @@ import { UsageReportService } from './usage/usage-report.service.js';
 import { UsageService } from './usage/usage.service.js';
 import { UsageStore } from './usage/usage.store.js';
 import { AiAnalyticsSource } from './analytics/ai-analytics.source.js';
+import { ReceptionistSkillRegistry } from './receptionist/receptionist-skill.registry.js';
 
 @Global()
 @Module({
@@ -108,7 +109,11 @@ import { AiAnalyticsSource } from './analytics/ai-analytics.source.js';
     AiDataRightsContributor,
 
     { provide: AI_ENGINE, useExisting: AiService },
+
+    // P99a · `AIP-1`: where a module registers what the AI receptionist can do
+    // on a call (P99b's Host skills). Dependency-free, so every root resolves it.
+    ReceptionistSkillRegistry,
   ],
-  exports: [AI_ENGINE],
+  exports: [AI_ENGINE, ReceptionistSkillRegistry],
 })
 export class AiModule {}

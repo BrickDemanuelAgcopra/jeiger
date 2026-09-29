@@ -43,7 +43,10 @@ export type ContactField =
   | 'waitlist_parties.guest_phone'
   // P97b · the address a guest left a restaurant (email capture), and a to-go order's number.
   | 'restaurant_guests.email'
-  | 'to_go_orders.guest_phone';
+  | 'to_go_orders.guest_phone'
+  // P99a · the AI receptionist: who called, and the business's transfer number.
+  | 'receptionist_calls.caller_phone'
+  | 'receptionist_settings.transfer_phone';
 
 /** What a sealed value is stored as. */
 export interface SealedContact {

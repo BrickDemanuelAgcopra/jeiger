@@ -1805,6 +1805,7 @@
       "ads": "Advertising",
       "services": "Quotes and leads",
       "restaurant": "Reservations",
+      "receptionist": "AI receptionist calls",
       "social": "Messages",
       "group": "Membership",
       "event": "Events",
@@ -1821,6 +1822,7 @@
       "ads": "Advertising",
       "services": "Quotes and leads",
       "restaurant": "Reservations and waitlist",
+      "receptionist": "AI receptionist",
       "social": "Messages",
       "reviews": "Reviews",
       "product": "Products",
@@ -1861,6 +1863,10 @@
         "seated_covers": "Covers seated",
         "to_go_orders": "To-go orders",
         "guest_texts": "Texts with guests"
+      },
+      "receptionist": {
+        "calls": "Calls answered by the AI receptionist",
+        "call_minutes": "Receptionist call minutes"
       },
       "social": {
         "business_threads": "New conversations"

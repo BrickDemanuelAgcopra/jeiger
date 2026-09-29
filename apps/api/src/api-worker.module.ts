@@ -83,6 +83,8 @@ import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
+import { ReceptionistModule } from './modules/ai/receptionist/receptionist.module.js';
+import { ReceptionistJobsModule } from './modules/ai/receptionist/receptionist-jobs.module.js';
 import { AdsModule } from './modules/ads/ads.module.js';
 import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
@@ -435,6 +437,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * is not the subject's to erase (ADR-034).
      */
     AiModule,
+    /*
+     * P99a · `AIP-1`. In the worker for erasure (its contributor forgets staff
+     * attribution) and its analytics source, and — here alone — the
+     * `receptionist` queue's worker: a call's transcription and summary, and
+     * the retention sweep that deletes recordings and erases old calls' words.
+     */
+    ReceptionistModule,
+    ReceptionistJobsModule,
   ],
 })
 export class ApiWorkerModule {}
