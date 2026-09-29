@@ -228,6 +228,7 @@ const PAGES = [
   ['/restaurants/kiosks', 'the registered kiosks'],
   ['/restaurants/guest-manager', 'the Guest Manager rules'],
   ['/restaurants/tables-floor-plans', 'the floor rules'],
+  ['/restaurants/menus-ordering', 'the menu and ordering rules'],
   ['/advertising/advertisers', 'the advertisers'],
   ['/advertising/campaigns', 'the campaign review queue'],
   ['/advertising/placements', 'the ad placements'],

@@ -24,6 +24,8 @@ import {
   MenuImportSchema,
   MenuListSchema,
   OrderingLinkListSchema,
+  dietaryMarksOf,
+  type DietaryMark,
   type Menu,
   type MenuImport,
   type MenuList,
@@ -32,9 +34,6 @@ import {
 import { z } from 'zod';
 
 import { readApi, type ReadResult } from '@/lib/server/read';
-
-/** The taxonomy group whose attributes are a dish's dietary marks — P98a's `DIETARY_GROUP_KEY`. */
-export const DIETARY_GROUP_KEY = 'dietary';
 
 const base = (businessId: string): string => `/businesses/${encodeURIComponent(businessId)}`;
 
@@ -82,23 +81,9 @@ const AttributeTreeSchema = z.array(
   }),
 );
 
-export interface DietaryMark {
-  readonly key: string;
-  readonly label: string;
-}
-
 /** The catalogued dietary marks, active only, in the administrator's order. */
 export async function dietaryMarks(): Promise<ReadResult<readonly DietaryMark[]>> {
   const tree = await readApi('/taxonomy/attributes', AttributeTreeSchema);
-  if (!tree.ok) return tree;
-  const group = tree.data.find(
-    (candidate) => candidate.key === DIETARY_GROUP_KEY && candidate.status === 'active',
-  );
-  return {
-    ok: true,
-    data: (group?.attributes ?? [])
-      .filter((attribute) => attribute.status === 'active')
-      .toSorted((a, b) => a.position - b.position)
-      .map((attribute) => ({ key: attribute.key, label: attribute.label })),
-  };
+  // P98c: the reading is `@jeiger/contracts`', shared with the guest's menu.
+  return tree.ok ? { ok: true, data: dietaryMarksOf(tree.data) } : tree;
 }

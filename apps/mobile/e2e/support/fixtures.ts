@@ -3024,3 +3024,78 @@ export async function activeMatchId(dater: Organizer, otherUserId: string): Prom
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
 }
+
+/* ------------------------------------------------ the menu and Order (P98c) */
+
+/**
+ * A menu (USD, one section, a priced popular dish and one with no price) and
+ * a `direct` takeout link, written by the owner through P98a's routes.
+ */
+export async function plantMenuAndOrdering(
+  restaurant: OpenRestaurant,
+  orderUrl: string,
+): Promise<{ linkId: string }> {
+  const token = restaurant.owner.accessToken;
+  const base = `/businesses/${restaurant.businessId}`;
+  const menu = await call<{ id: string }>(`${base}/menus`, {
+    method: 'POST',
+    token,
+    body: { name: 'Dinner', currency: 'USD' },
+  });
+  const section = await call<{ id: string }>(`${base}/menus/${menu.id}/sections`, {
+    method: 'POST',
+    token,
+    body: { name: 'Bowls' },
+  });
+  await call(`${base}/menu-sections/${section.id}/items`, {
+    method: 'POST',
+    token,
+    body: { name: 'Tonkotsu ramen', priceMinor: 1850, popular: true, position: 0 },
+  });
+  await call(`${base}/menu-sections/${section.id}/items`, {
+    method: 'POST',
+    token,
+    body: { name: 'Market fish', priceMinor: null, position: 1 },
+  });
+  const link = await call<{ id: string }>(`${base}/ordering/links`, {
+    method: 'POST',
+    token,
+    body: { provider: 'direct', mode: 'takeout', externalRef: orderUrl },
+  });
+  return { linkId: link.id };
+}
+
+/** Every referral a restaurant's Order buttons stored, oldest first. */
+export async function orderReferralRows(
+  businessId: string,
+): Promise<{ linkId: string; mode: string; surface: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ link_id: string; mode: string; surface: string }>(
+      `SELECT link_id, mode, surface FROM restaurant_order_referrals
+        WHERE business_id = $1 ORDER BY created_at`,
+      [businessId],
+    );
+    return rows.map((row) => ({ linkId: row.link_id, mode: row.mode, surface: row.surface }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove what `plantMenuAndOrdering` and the taps wrote; none has a key to `businesses`. */
+export async function cleanUpMenusAndOrdering(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM restaurant_order_referrals WHERE business_id = $1`, [
+      businessId,
+    ]);
+    await client.query(`DELETE FROM restaurant_ordering_links WHERE business_id = $1`, [
+      businessId,
+    ]);
+    await client.query(`DELETE FROM restaurant_menu_items WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM restaurant_menu_sections WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM restaurant_menus WHERE business_id = $1`, [businessId]);
+  } finally {
+    await client.end();
+  }
+}

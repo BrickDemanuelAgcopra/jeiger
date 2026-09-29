@@ -43,7 +43,9 @@ import {
   SearchFilterPanelSchema,
   SearchResponseSchema,
   VoiceSearchResultSchema,
+  dietaryMarksOf,
   type Category,
+  type DietaryMark,
   type Product,
   type SearchFilterPanel,
   type SearchQuery,
@@ -219,6 +221,34 @@ export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> 
     );
   } catch {
     return new Map();
+  }
+}
+
+/** The slice of the catalogue `dietaryMarksOf` reads (P98c). */
+const DietaryCatalogueSchema = z.array(
+  z
+    .object({
+      key: z.string(),
+      status: z.string(),
+      attributes: z.array(
+        z
+          .object({ key: z.string(), label: z.string(), status: z.string(), position: z.number() })
+          .loose(),
+      ),
+    })
+    .loose(),
+);
+
+/**
+ * The catalogued dietary marks a dish may carry (P98c · `RST-3`, q885), read
+ * by `@jeiger/contracts`' `dietaryMarksOf` — the web's and the service's
+ * reading. A failed read is no marks: the dish is drawn without its labels.
+ */
+export async function dietaryMarks(): Promise<readonly DietaryMark[]> {
+  try {
+    return dietaryMarksOf(await api({ path: '/taxonomy/attributes' }, DietaryCatalogueSchema));
+  } catch {
+    return [];
   }
 }
 

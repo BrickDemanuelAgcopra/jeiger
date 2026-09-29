@@ -140,6 +140,7 @@ describe('businessActions', () => {
       flags: {},
       features: {},
       signedIn: true,
+      orderable: false,
     });
 
     expect(outcomes.call).toBe('allow');
@@ -155,6 +156,7 @@ describe('businessActions', () => {
       flags: {},
       features: {},
       signedIn: true,
+      orderable: false,
     });
 
     expect(outcomes.directions).toBe('allow');
@@ -168,6 +170,7 @@ describe('businessActions', () => {
       flags: {},
       features,
       signedIn: true,
+      orderable: false,
     });
     const venue = businessActions({
       listing: listing({ venueCapable: true, venueBookable: true }),
@@ -175,6 +178,7 @@ describe('businessActions', () => {
       flags: {},
       features,
       signedIn: true,
+      orderable: false,
     });
 
     expect(plain.create_event).toBe('hide');
@@ -188,9 +192,24 @@ describe('businessActions', () => {
       flags: {},
       features: {},
       signedIn: true,
+      orderable: false,
     });
 
     expect(outcomes.call).toBe('hide');
+  });
+
+  it('keys Order on the ordering links, not the delivery attribute (P98c, q887)', () => {
+    const base = {
+      listing: listing(),
+      attributeKeys: ['delivery'],
+      flags: {},
+      features: {},
+      signedIn: false,
+    };
+
+    expect(businessActions({ ...base, orderable: false }).order).toBe('hide');
+    // No account: a guest orders from the restaurant's provider signed in or not.
+    expect(businessActions({ ...base, orderable: true }).order).toBe('allow');
   });
 });
 

@@ -8,6 +8,8 @@ import {
   MenuUpdateSchema,
   MenuVisionOutputSchema,
   configKey,
+  dietaryLabelsFor,
+  dietaryMarksOf,
   OrderReferralCreateSchema,
   OrderingCallbackEventSchema,
   payerAudiencesOf,
@@ -144,5 +146,40 @@ describe('ordering', () => {
     expect(configKey('ordering.providers')?.default).toEqual(['direct']);
     expect(configKey('ordering.attribution_window_hours')?.default).toBe(24);
     expect(configKey('menu.vision_prompt_key')?.default).toBe('restaurant.menu_vision');
+  });
+});
+
+function attribute(key: string, position: number, status = 'active') {
+  return { key, label: key.toUpperCase(), status, position };
+}
+
+describe('dietary marks (P98c · RST-3, PRD §12 q885)', () => {
+  const tree = [
+    { key: 'amenities', status: 'active', attributes: [attribute('wifi', 0)] },
+    {
+      key: 'dietary',
+      status: 'active',
+      attributes: [attribute('vegan', 2), attribute('halal', 0), attribute('kosher', 1, 'retired')],
+    },
+  ];
+
+  it('reads the active marks of the active dietary group, in the administrator’s order', () => {
+    expect(dietaryMarksOf(tree)).toEqual([
+      { key: 'halal', label: 'HALAL' },
+      { key: 'vegan', label: 'VEGAN' },
+    ]);
+  });
+
+  it('offers nothing while the group is retired or absent', () => {
+    expect(dietaryMarksOf([{ ...tree[1]!, status: 'retired' }])).toEqual([]);
+    expect(dietaryMarksOf([tree[0]!])).toEqual([]);
+  });
+
+  it('labels a dish in the catalogue’s order and drops a mark the catalogue no longer lists', () => {
+    const marks = dietaryMarksOf(tree);
+    expect(dietaryLabelsFor({ dietary: ['vegan', 'kosher', 'halal'] }, marks)).toEqual([
+      'HALAL',
+      'VEGAN',
+    ]);
   });
 });

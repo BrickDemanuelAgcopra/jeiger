@@ -675,6 +675,7 @@
     "tabs": {
       "label": "Sections of this listing",
       "overview": "Overview",
+      "menu": "Menu",
       "products": "Products",
       "photos": "Photos",
       "reviews": "Reviews",
@@ -707,6 +708,20 @@
       "upgrade": "Upgrade",
       "saveUnavailable": "You have no collection to save this to yet.",
       "notAvailableYet": "That isn't available yet."
+    },
+    "menu": {
+      "orderHeading": "Order",
+      "orderDelivery": "Order delivery",
+      "orderTakeout": "Order takeout",
+      "orderCatering": "Order catering",
+      "orderVia": "{mode} with {provider}",
+      "orderLeaves": "You will leave JEIGER to order from the restaurant's own ordering page or provider. JEIGER records that an order started here, never who you are.",
+      "none": "This restaurant has not published a menu here.",
+      "emptySection": "Nothing in this section yet.",
+      "noPrice": "Price on request",
+      "marks": "About this dish",
+      "popular": "Popular",
+      "unavailable": "Unavailable today"
     },
     "message": {
       "title": "Message {name}",

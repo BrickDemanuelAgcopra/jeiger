@@ -52,7 +52,8 @@ import { createConversation } from '@/lib/api/social';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
 import { qaScreenPath } from '@/lib/qa-routes';
-import { joinWaitlistPath, reservePath } from '@/lib/restaurant-routes';
+import { orderingOptions, publicMenus } from '@/lib/api/restaurant';
+import { joinWaitlistPath, menuPath, reservePath } from '@/lib/restaurant-routes';
 import { businessBookPath, businessQuotePath } from '@/lib/services-routes';
 import { sessionState } from '@/lib/session/session-store';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
@@ -64,6 +65,10 @@ interface Loaded {
   readonly products: readonly { id: string; name: string; priceMinor: number | null }[];
   /** Taxonomy attribute keys this listing declares — what Reserve and Join Waitlist are keyed on. */
   readonly attributeKeys: readonly string[];
+  /** P98c: the restaurant offers an ordering link here — what Order is keyed on (q887). */
+  readonly orderable: boolean;
+  /** P98c: a published menu or an ordering link, so the Menu screen has something to show. */
+  readonly hasMenu: boolean;
 }
 
 export default function BusinessScreen() {
@@ -91,13 +96,16 @@ export default function BusinessScreen() {
        * blank the page: the name, the address and the phone number are the
        * reason somebody opened this screen.
        */
-      const [schedule, summary, products, keysById] = await Promise.all([
+      const [schedule, summary, products, keysById, menus, options] = await Promise.all([
         businessHours(slug).catch(() => null),
         reviewSummary('business', listing.id).catch(() => null),
         productSearch({ businessId: listing.id, limit: 6 })
           .then((page) => page.items)
           .catch(() => []),
         attributeKeysById(),
+        // P98c: both answer empty — never an error — off a restaurant.
+        publicMenus(listing.id),
+        orderingOptions(listing.id),
       ]);
 
       setData({
@@ -110,6 +118,8 @@ export default function BusinessScreen() {
           priceMinor: product.priceMinor,
         })),
         attributeKeys: declaredAttributeKeys(listing, keysById),
+        orderable: options.length > 0,
+        hasMenu: menus.length > 0 || options.length > 0,
       });
     } catch (caught) {
       setError(describeError(caught));
@@ -151,7 +161,8 @@ export default function BusinessScreen() {
    * asks it (a listing without it says so rather than offering times).
    */
   const outcomes = resolveBusinessActions({
-    listing: {},
+    // P98c: Order is keyed on the restaurant's ordering links, as on the web (q887).
+    listing: { ordering: data.orderable },
     attributeKeys: data.attributeKeys,
     flags: {},
     features: {},
@@ -306,6 +317,19 @@ export default function BusinessScreen() {
             />
           )}
           {/*
+           * P98c: Order, from the same rule — keyed on the ordering links, no
+           * account needed. It opens the Menu screen, where each link is its
+           * own button and the tap records the referral.
+           */}
+          {outcomes.order === 'hide' ? null : (
+            <Action
+              icon="external-link"
+              label="Order"
+              onPress={() => router.push(menuPath(listing.slug))}
+              testID="biz-order"
+            />
+          )}
+          {/*
            * P94f: Request Quote and Book, from the same rule — keyed on the
            * `raq` and `appointments` taxonomy attributes (q530, q846). Whether
            * this business takes a request or books through JEIGER is each
@@ -380,6 +404,13 @@ export default function BusinessScreen() {
           locationId={listing.locationId ?? undefined}
         />
 
+        {data.hasMenu ? (
+          <Link href={menuPath(listing.slug)} asChild>
+            <Button variant="secondary" fullWidth testID="biz-menu">
+              Menu
+            </Button>
+          </Link>
+        ) : null}
         <Link href={`/biz/${listing.slug}/reviews`} asChild>
           <Button variant="secondary" fullWidth testID="biz-reviews">
             Reviews

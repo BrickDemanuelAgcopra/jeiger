@@ -206,6 +206,64 @@ export type PublicMenuList = z.infer<typeof PublicMenuListSchema>;
 
 /*
  * ---------------------------------------------------------------------------
+ * Dietary marks — the taxonomy's vocabulary, read one way everywhere
+ * ---------------------------------------------------------------------------
+ */
+
+/** The taxonomy group whose active attributes are the marks a dish may carry (q885). */
+export const DIETARY_GROUP_KEY = 'dietary';
+
+export interface DietaryMark {
+  readonly key: string;
+  readonly label: string;
+}
+
+/** The slice of `GET /taxonomy/attributes` (`AttributeGroupWithAttributes`) this reads. */
+export interface DietaryTreeGroup {
+  readonly key: string;
+  readonly status: string;
+  readonly attributes: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly status: string;
+    readonly position: number;
+  }[];
+}
+
+/**
+ * The catalogued dietary marks — the active attributes of the active
+ * `dietary` group, in the administrator's order.
+ *
+ * One reading for the service's check, the dashboard's boxes, and the guest's
+ * labels on the web and the phone (P98c): a retired mark still stored on a
+ * dish is **not** in this list, so a guest never reads a mark the platform no
+ * longer stands behind, and the dashboard shows it ticked so a save drops it.
+ */
+export function dietaryMarksOf(tree: readonly DietaryTreeGroup[]): readonly DietaryMark[] {
+  const group = tree.find(
+    (candidate) => candidate.key === DIETARY_GROUP_KEY && candidate.status === 'active',
+  );
+  // `.sort()` on the array `.filter()` just made, not `.toSorted()`: the phone
+  // runs this on Hermes, which has no ES2023 change-by-copy methods (q856).
+  const active = (group?.attributes ?? []).filter((attribute) => attribute.status === 'active');
+  active.sort((a, b) => a.position - b.position);
+  return active.map((attribute) => ({ key: attribute.key, label: attribute.label }));
+}
+
+/**
+ * A dish's marks as a guest reads them: the catalogue's labels, in the
+ * catalogue's order, and nothing the catalogue no longer lists.
+ */
+export function dietaryLabelsFor(
+  dish: { readonly dietary: readonly string[] },
+  marks: readonly DietaryMark[],
+): readonly string[] {
+  const carried = new Set(dish.dietary);
+  return marks.filter((mark) => carried.has(mark.key)).map((mark) => mark.label);
+}
+
+/*
+ * ---------------------------------------------------------------------------
  * Menu Vision — a photograph of a menu, read into a draft a person reviews
  * ---------------------------------------------------------------------------
  */

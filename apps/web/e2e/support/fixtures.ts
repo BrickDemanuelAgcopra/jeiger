@@ -3144,3 +3144,68 @@ export async function closeRestaurant(restaurant: OpenRestaurant): Promise<void>
   }
   await setFlagState('restaurant', restaurant.previousFlag === 'enabled' ? 'enabled' : 'disabled');
 }
+
+/* ------------------------------------------------ the menu and Order (P98c) */
+
+/** Every referral a restaurant's Order buttons recorded, oldest first — what a tap stored. */
+export async function orderReferralsOf(
+  businessId: string,
+): Promise<{ linkId: string; provider: string; mode: string; surface: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      link_id: string;
+      provider: string;
+      mode: string;
+      surface: string;
+    }>(
+      `SELECT link_id, provider, mode, surface FROM restaurant_order_referrals
+        WHERE business_id = $1 ORDER BY created_at`,
+      [businessId],
+    );
+    return rows.map((row) => ({
+      linkId: row.link_id,
+      provider: row.provider,
+      mode: row.mode,
+      surface: row.surface,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** The columns a referral row has — a tap records a surface, never a person (q887). */
+export async function orderReferralColumns(): Promise<string[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_name = 'restaurant_order_referrals' ORDER BY ordinal_position`,
+    );
+    return rows.map((row) => row.column_name);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove a restaurant's menus, links and referrals. None carries a key to
+ * `businesses` (another module's table, P97a), so `closeRestaurant`'s delete
+ * of the listing leaves them behind.
+ */
+export async function cleanUpMenusAndOrdering(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM restaurant_order_referrals WHERE business_id = $1`, [
+      businessId,
+    ]);
+    await client.query(`DELETE FROM restaurant_ordering_links WHERE business_id = $1`, [
+      businessId,
+    ]);
+    await client.query(`DELETE FROM restaurant_menu_items WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM restaurant_menu_sections WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM restaurant_menus WHERE business_id = $1`, [businessId]);
+  } finally {
+    await client.end();
+  }
+}

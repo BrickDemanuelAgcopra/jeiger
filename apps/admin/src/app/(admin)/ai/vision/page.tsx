@@ -14,8 +14,9 @@
  * - **Menu Vision is TASK-098's.** Its flag and its feature key have been
  *   catalogued and seeded off since P08, and `MEDIA_DETECTORS` deliberately
  *   does not list it — this pipeline makes no decision about a menu photograph.
- *   P98a built the API (a draft a person reviews, the owner's plan asked); the
- *   panel below names TASK-098c, whose console this line becomes.
+ *   P98a built the API (a draft a person reviews, the owner's plan asked), and
+ *   P98c made it the third caller drawn below: its switches stay on this
+ *   page's console, its rows on Restaurants ▸ Menus/Ordering.
  * - **Photo recognition arrived**, as P85a's media detectors: nudity, weapon,
  *   QR code, celebrity and the dish labels, one `vision()` call per item. So
  *   that panel is no longer a promise; it is a second caller, and it is drawn.
@@ -66,7 +67,7 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
     <>
       <PageHeader
         title="Vision"
-        description="Prompts sent with photographs. Two callers: a person asking about their own pictures, and the detectors that look at everybody's."
+        description="Prompts sent with photographs. Three callers: a person asking about their own pictures, the detectors that look at everybody's, and a restaurant reading its own menu."
       />
 
       <CapabilityPanel status={status} only={['vision']} />
@@ -100,8 +101,8 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
       </Panel>
 
       <Panel
-        title="The two callers"
-        description="One sends a person their own photographs back. The other sends everybody's."
+        title="The three callers"
+        description="One sends a person their own photographs back, one sends everybody's, and one a restaurant's menu."
       >
         <ul className="space-y-3 text-sm text-foreground-muted">
           <li>
@@ -119,17 +120,19 @@ export default async function AiVisionPage(): Promise<React.JSX.Element> {
             including photographs of people who have no JEIGER account and have agreed to nothing,
             which is why it ships behind four independent switches rather than one.
           </li>
+          <li data-testid="vision-menu-vision">
+            <strong className="text-foreground">Menu Vision</strong>, behind the{' '}
+            <Key>menu_vision</Key> flag and grant listed below (the grant asked of the restaurant{' '}
+            <em>owner&rsquo;s</em> plan), configured at{' '}
+            <EditorLink href="/restaurants/menus-ordering">Restaurants ▸ Menus/Ordering</EditorLink>
+            . A photograph already in the listing&rsquo;s gallery is read into a <em>draft</em> a
+            person reviews before anything is published. Its prompt,{' '}
+            <span className="font-mono">menu.vision_prompt_key</span>, ships unregistered, so no
+            menu reaches a vendor until somebody writes it. It is deliberately not one of the media
+            detectors: this pipeline makes no decision about a menu photograph.
+          </li>
         </ul>
       </Panel>
-
-      <PlannedPanel title="Menu Vision" task="TASK-098c">
-        Importing a restaurant menu from a photograph. The API is built (P98a): a gallery photograph
-        is read into a <em>draft</em> a person reviews before anything is published, behind{' '}
-        <Key>menu_vision</Key> asked of the restaurant owner&rsquo;s plan, and its prompt{' '}
-        <span className="font-mono">menu.vision_prompt_key</span> ships unregistered — so nothing is
-        sent to a vendor until somebody writes it. It is deliberately not one of the media
-        detectors: this pipeline makes no decision about a menu photograph.
-      </PlannedPanel>
 
       <PlannedPanel title="Response-quality badges" question="PRD §12 q526">
         A score for how well a business answers the people who write to it.{' '}

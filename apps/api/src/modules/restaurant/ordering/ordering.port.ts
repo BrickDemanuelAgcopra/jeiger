@@ -115,6 +115,19 @@ export class OrderingRegistry {
     });
   }
 
+  /**
+   * The available providers as a restaurant's link form and the admin console
+   * read them (P98c): what each offers and whether it reports orders back —
+   * which is what makes a link able to earn `commission_ordering` at all.
+   */
+  async catalogue(): Promise<{ key: string; modes: OrderingMode[]; reportsOrders: boolean }[]> {
+    return (await this.available()).map((provider) => ({
+      key: provider.key,
+      modes: [...provider.modes],
+      reportsOrders: provider.verifyCallback !== undefined,
+    }));
+  }
+
   /** One available provider, or `undefined`. */
   async get(key: string): Promise<OrderingProvider | undefined> {
     return (await this.available()).find((provider) => provider.key === key);

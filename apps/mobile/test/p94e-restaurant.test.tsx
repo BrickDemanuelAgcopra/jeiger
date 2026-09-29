@@ -31,6 +31,9 @@ const mockRestaurant = {
   modifyReservation: jest.fn(),
   myWaitlistParty: jest.fn(),
   leaveWaitlist: jest.fn(),
+  // P98c: the listing asks both; neither is this file's subject.
+  publicMenus: jest.fn(() => Promise.resolve([])),
+  orderingOptions: jest.fn(() => Promise.resolve([])),
 };
 jest.mock('@/lib/api/restaurant', () =>
   Object.fromEntries(
@@ -45,6 +48,8 @@ jest.mock('@/lib/api/restaurant', () =>
       'modifyReservation',
       'myWaitlistParty',
       'leaveWaitlist',
+      'publicMenus',
+      'orderingOptions',
     ].map((name) => [
       name,
       (...args: unknown[]) =>
@@ -514,6 +519,8 @@ describe('the listing’s Reserve and Join Waitlist', () => {
 
   beforeEach(() => {
     mockParams['slug'] = 'old-hall';
+    mockRestaurant.publicMenus.mockResolvedValue([]);
+    mockRestaurant.orderingOptions.mockResolvedValue([]);
     mockDiscovery.businessHours.mockResolvedValue(null);
     mockDiscovery.productSearch.mockResolvedValue({ items: [] });
     mockDiscovery.attributeKeysById.mockResolvedValue(

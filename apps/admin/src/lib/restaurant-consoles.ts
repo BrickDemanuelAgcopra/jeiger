@@ -49,6 +49,20 @@ export const RESTAURANT_CONSOLES = {
    */
   'guest-manager': { keys: ['guest_manager.texting', 'guest_manager.pos_providers'] },
   'tables-floor-plans': { keys: ['guest_manager.course_statuses'] },
+  /*
+   * P98c · `RST-3`'s node ("Menu Vision settings, ordering integration
+   * registry"): Menu Vision's three rows and the registry's two. The
+   * `menu_vision` flag and grant stay on AI ▸ Vision, whose console lists them.
+   */
+  'menus-ordering': {
+    keys: [
+      'menu.vision_prompt_key',
+      'menu.vision_timeout_ms',
+      'menu.vision_image',
+      'ordering.providers',
+      'ordering.attribution_window_hours',
+    ],
+  },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
 
 /** A `YYYY-MM-DD` filter value, or `undefined` — the route refuses anything else. */

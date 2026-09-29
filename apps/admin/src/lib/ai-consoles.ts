@@ -256,7 +256,7 @@ export const CAPABILITY_BLURB: Readonly<Record<string, string>> = {
   chat: 'Every generated sentence on the platform: descriptions, summaries, highlights, guidance, banter.',
   embed: 'Vectors for semantic search. Read by the indexer, not by a person.',
   vision:
-    'Prompts sent with photographs. Two callers: photo feedback on a person’s own pictures, and the media detectors on every upload.',
+    'Prompts sent with photographs. Three callers: photo feedback on a person’s own pictures, the media detectors on every upload, and Menu Vision on a restaurant’s menu.',
   transcribe: 'Speech to text. Voice search today; the receptionist (TASK-099) later.',
   speak: 'Text to speech. Nothing calls it yet.',
 };

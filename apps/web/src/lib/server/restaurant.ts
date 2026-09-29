@@ -35,9 +35,12 @@ import 'server-only';
  * and that is where the sign-in prompt belongs.
  */
 
+import { cache } from 'react';
 import {
   BookingLinkTargetSchema,
   PaymentMethodSchema,
+  PublicMenuListSchema,
+  PublicOrderingSchema,
   ReservationAvailabilitySchema,
   ReservationOptionsSchema,
   ReservationSchema,
@@ -45,6 +48,8 @@ import {
   WaitlistSummarySchema,
   type BookingLinkTarget,
   type PaymentMethod,
+  type PublicMenu,
+  type PublicOrdering,
   type Reservation,
   type ReservationAvailability,
   type ReservationOptions,
@@ -131,6 +136,52 @@ async function readMine<T>(route: string, path: string, schema: z.ZodType<T>): P
     throw error;
   }
 }
+
+/* ------------------------------------------------- the menu and Order (P98c) */
+
+/**
+ * The restaurant's menus as a guest reads them (`RST-3`): sections, dishes,
+ * prices in the menu's currency, dietary keys and approved photos only.
+ *
+ * Public, and **never a failure of the listing**: the tab strip asks this on
+ * every listing page, and a menu read that failed must not take the address
+ * and the phone number down with it. A refusal, a 404 and a thrown read are
+ * all "no menu here" — the API itself answers empty for a listing that is not
+ * a restaurant and while the `restaurant` flag is off. `React.cache`, so the
+ * layout and the menu tab share one round trip.
+ */
+export const publicMenus = cache(async (businessId: string): Promise<readonly PublicMenu[]> => {
+  try {
+    const read = await readPublic(
+      'GET /restaurants/:id/menus',
+      `/restaurants/${encodeURIComponent(businessId)}/menus`,
+      PublicMenuListSchema,
+    );
+    return read === null || isRefused(read) ? [] : read.menus;
+  } catch {
+    return [];
+  }
+});
+
+/**
+ * What the Order button offers — delivery, takeout, catering — never the
+ * provider's reference (the tap is what resolves a link to a URL). The same
+ * "empty, never an error" rule, because the action row is on every tab.
+ */
+export const orderingOptions = cache(
+  async (businessId: string): Promise<PublicOrdering['options']> => {
+    try {
+      const read = await readPublic(
+        'GET /restaurants/:id/ordering',
+        `/restaurants/${encodeURIComponent(businessId)}/ordering`,
+        PublicOrderingSchema,
+      );
+      return read === null || isRefused(read) ? [] : read.options;
+    } catch {
+      return [];
+    }
+  },
+);
 
 /* ------------------------------------------------------------- the terms */
 

@@ -14,7 +14,15 @@
 
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Kiosk, Reservation, RestaurantRulesView, WaitlistParty } from '@jeiger/contracts';
+import {
+  MENU_MAX_ITEMS,
+  MENU_MAX_MENUS,
+  MENU_MAX_SECTIONS,
+  type Kiosk,
+  type Reservation,
+  type RestaurantRulesView,
+  type WaitlistParty,
+} from '@jeiger/contracts';
 
 import { ConfigStore } from '../config/config-store.service.js';
 import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
@@ -23,6 +31,7 @@ import {
   AdminWaitlistListQueryDto,
   RestaurantPageQueryDto,
 } from './restaurant.dto.js';
+import { OrderingRegistry } from './ordering/ordering.port.js';
 import { RestaurantStore } from './restaurant.store.js';
 import { toKiosk } from './restaurant.views.js';
 import { ReservationService } from './reservations/reservation.service.js';
@@ -44,12 +53,13 @@ export class AdminRestaurantController {
     private readonly waitlist: WaitlistService,
     private readonly store: RestaurantStore,
     private readonly config: ConfigStore,
+    private readonly ordering: OrderingRegistry,
   ) {}
 
   @Get('rules')
   @RequiresPermission(READ)
   @ApiOperation({
-    summary: 'The booking, reminder, waitlist and estimate rules, as resolved.',
+    summary: 'The booking, reminder, waitlist, estimate, menu and ordering rules, as resolved.',
     description:
       'Explained, not edited here: each is a config row in Central Settings; `reservations` and ' +
       '`kiosk` are granted by plans, behind the `restaurant` flag. The guest experience survey ' +
@@ -85,6 +95,12 @@ export class AdminRestaurantController {
       posProviders,
       requestOptions,
       freeTableHorizonMinutes,
+      visionPromptKey,
+      visionTimeoutMs,
+      visionImage,
+      configuredProviders,
+      attributionWindowHours,
+      availableProviders,
     ] = await Promise.all([
       this.config.get('reservation.booking_rules'),
       this.config.get('reservation.hold_minutes'),
@@ -116,6 +132,14 @@ export class AdminRestaurantController {
       this.config.get('guest_manager.pos_providers'),
       this.config.get('kiosk.request_options'),
       this.config.get('kiosk.free_table_horizon_minutes'),
+      // P98c · `RST-3`: Menu Vision's rows and the ordering registry, the
+      // providers resolved exactly as a restaurant's link form resolves them.
+      this.config.get('menu.vision_prompt_key'),
+      this.config.get('menu.vision_timeout_ms'),
+      this.config.get('menu.vision_image'),
+      this.config.get('ordering.providers'),
+      this.config.get('ordering.attribution_window_hours'),
+      this.ordering.catalogue(),
     ]);
     return {
       bookingRules,
@@ -147,6 +171,18 @@ export class AdminRestaurantController {
       },
       guestManager: { courseStatuses, texting, posProviders },
       kiosk: { requestOptions, freeTableHorizonMinutes },
+      menus: {
+        visionPromptKey,
+        visionTimeoutMs,
+        visionImage,
+        configuredProviders,
+        availableProviders,
+        attributionWindowHours,
+        limits: { menus: MENU_MAX_MENUS, sections: MENU_MAX_SECTIONS, items: MENU_MAX_ITEMS },
+        featureKey: 'menu_vision',
+        permission: 'permission.menu.manage',
+        feeStream: 'commission_ordering',
+      },
       flagKey: 'restaurant',
       featureKeys: ['reservations', 'kiosk', 'guest_manager'],
       permission: 'permission.reservation.manage',

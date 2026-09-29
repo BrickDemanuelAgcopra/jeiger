@@ -309,21 +309,22 @@ test.describe('the P85 consoles', () => {
 
   /* ------------------------------------------------------ AI ▸ Vision */
 
-  test('Vision points Menu Vision at the task that owns it, and names no other', async ({
-    page,
-  }) => {
+  test('Vision draws Menu Vision as a caller, and names no task for it', async ({ page }) => {
     await useSession(page, adminSession);
     await page.goto('/ai/vision');
 
-    // P84d filed Menu Vision under TASK-085. It is TASK-098's, and a panel
-    // naming a task is read as a promise by somebody who will not check it
-    // against `Pending_Tasks.md`.
-    await expect(page.getByText('Not built yet — TASK-098c.')).toBeVisible();
+    // P84d filed Menu Vision under TASK-085, P85e under TASK-098; P98c built it,
+    // so no panel promises it any more — it is the third caller, with its rows
+    // one link away.
+    await expect(page.getByText('Not built yet — TASK-098c.')).toHaveCount(0);
     await expect(page.getByText('Not built yet — TASK-085.')).toHaveCount(0);
 
     // Photo recognition stopped being a promise and became a caller.
-    await expect(page.getByRole('heading', { name: 'The two callers' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The three callers' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'AI ▸ Safety Models' })).toBeVisible();
+    await page.getByRole('link', { name: 'Restaurants ▸ Menus/Ordering' }).click();
+    await expect(page.getByRole('heading', { name: 'Menus/Ordering', level: 1 })).toBeVisible();
+    await page.goBack();
 
     // Response-quality badges belong to no task, so the panel names the open
     // question instead of sending an operator to read a task that does not own

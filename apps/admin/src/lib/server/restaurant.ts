@@ -30,6 +30,7 @@ import {
   GuestSurveyTemplateSchema,
   GuestTextingRulesSchema,
   KioskSchema,
+  OrderingModeSchema,
   ReservationBookingRulesSchema,
   ReservationSchema,
   WaitEstimateRulesSchema,
@@ -103,6 +104,29 @@ const RestaurantRulesSchema = z
     // P97b: the full kiosk's rows.
     kiosk: z
       .object({ requestOptions: z.array(z.string()), freeTableHorizonMinutes: z.number() })
+      .strict(),
+    // P98c · `RST-3`: menus, Menu Vision and the ordering registry.
+    menus: z
+      .object({
+        visionPromptKey: z.string(),
+        visionTimeoutMs: z.number(),
+        visionImage: z.object({ maxWidth: z.number(), maxBytes: z.number() }).strict(),
+        configuredProviders: z.array(z.string()),
+        availableProviders: z.array(
+          z
+            .object({
+              key: z.string(),
+              modes: z.array(OrderingModeSchema),
+              reportsOrders: z.boolean(),
+            })
+            .strict(),
+        ),
+        attributionWindowHours: z.number(),
+        limits: z.object({ menus: z.number(), sections: z.number(), items: z.number() }).strict(),
+        featureKey: z.literal('menu_vision'),
+        permission: z.literal('permission.menu.manage'),
+        feeStream: z.literal('commission_ordering'),
+      })
       .strict(),
     flagKey: z.literal('restaurant'),
     featureKeys: z.tuple([

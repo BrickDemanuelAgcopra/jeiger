@@ -96,9 +96,10 @@ export class OrderingService {
    */
 
   async links(businessId: string): Promise<OrderingLinkList> {
-    const [rows, available] = await Promise.all([
+    const [rows, available, providers] = await Promise.all([
       this.store.links(businessId),
       this.registry.available(),
+      this.registry.catalogue(),
     ]);
     const on = new Map(available.map((provider) => [provider.key, provider]));
     return {
@@ -109,11 +110,7 @@ export class OrderingService {
           on.has(row.provider),
         ),
       ),
-      providers: available.map((provider) => ({
-        key: provider.key,
-        modes: [...provider.modes],
-        reportsOrders: provider.verifyCallback !== undefined,
-      })),
+      providers,
     };
   }
 

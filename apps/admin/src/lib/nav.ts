@@ -495,9 +495,10 @@ const SECTIONS: readonly SectionSource[] = [
       'Tables/Floor Plans',
       // P81a's kiosks, read-only, and P97b's two `kiosk.*` rows (languages, requests, host sync).
       'Kiosks',
-      // `RST-3`'s menus, Menu Vision and ordering integrations.
-      // P98a built the API; the console is TASK-098c's.
-      { label: 'Menus/Ordering', task: 'TASK-098c' },
+      // `RST-3`'s menus, Menu Vision and ordering integrations (P98c): explains the grant, the
+      // registry as it resolves and the commission, and edits the `menu.*`/`ordering.*` rows.
+      // Every menu and link belongs to its restaurant; no admin read of either exists.
+      'Menus/Ordering',
       /*
        * P85e · `REV-3`. The one child of this section whose feature exists:
        * the survey's rules are nine `survey.*` config rows and its capability

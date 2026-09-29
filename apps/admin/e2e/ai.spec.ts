@@ -214,8 +214,9 @@ test.describe('AI console', () => {
      * rest, rather than an empty table (the P55 rule).
      */
     await page.goto('/ai/vision');
-    // P85e re-pointed Menu Vision at TASK-098 (the spec still said TASK-085; found at P95).
-    await expect(page.getByText('Not built yet — TASK-098c.').first()).toBeVisible();
+    // P98c built Menu Vision's line: a caller, and a link to its rows.
+    await expect(page.getByTestId('vision-menu-vision')).toBeVisible();
+    await expect(page.getByText('Not built yet — TASK-098c.')).toHaveCount(0);
     await expect(page.getByText(/Nothing about an image is scrubbed/u)).toBeVisible();
 
     // And the one child with no API at all takes the catch-all placeholder,

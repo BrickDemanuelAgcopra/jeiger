@@ -80,6 +80,8 @@ const P95_PATHS = [
   // P97d · `RST-2`'s two Super Admin nodes, built under this section.
   '/restaurants/guest-manager',
   '/restaurants/tables-floor-plans',
+  // P98c · `RST-3`'s node.
+  '/restaurants/menus-ordering',
   '/advertising',
   '/advertising/advertisers',
   '/advertising/campaigns',
@@ -179,11 +181,66 @@ test.describe('the Phase 4 consoles', () => {
 
     // The Read-only Auditor reads both; neither draws the editor's save for them.
     await useSession(page, auditorSession);
-    for (const path of ['/restaurants/guest-manager', '/restaurants/tables-floor-plans']) {
+    for (const path of [
+      '/restaurants/guest-manager',
+      '/restaurants/tables-floor-plans',
+      '/restaurants/menus-ordering',
+    ]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 }), path).not.toHaveText('Page not found');
       await expect(page.getByText('do not hold the permission'), path).toHaveCount(0);
     }
+  });
+
+  test('Menus/Ordering explains the registry as it resolves and edits its rows (P98c)', async ({
+    page,
+  }) => {
+    test.skip(admin === undefined, STACK_REQUIRED);
+    test.setTimeout(180_000);
+    await useSession(page, session);
+
+    await page.goto('/restaurants/menus-ordering');
+    await expect(page.getByTestId('menus-who')).toContainText('permission.menu.manage');
+    await expect(page.getByTestId('menus-who')).toContainText('menu_vision');
+    const providers = page.getByTestId('ordering-providers');
+    await expect(providers.getByRole('cell', { name: 'direct', exact: true })).toBeVisible();
+    await expect(page.getByTestId('ordering-unregistered')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'commission_ordering' })).toBeVisible();
+    for (const key of [
+      'menu.vision_prompt_key',
+      'menu.vision_timeout_ms',
+      'menu.vision_image',
+      'ordering.providers',
+      'ordering.attribution_window_hours',
+    ]) {
+      await expect(page.getByRole('heading', { name: key, exact: true }), key).toBeVisible();
+    }
+
+    /*
+     * The registry as a restaurant's link form resolves it, not the row: a key
+     * no adapter implements is saved, and the page lists it as offered to
+     * nobody rather than as an integration. Restored through the same editor.
+     */
+    const editor = page
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: 'ordering.providers', exact: true }) });
+    const save = async (value: string): Promise<void> => {
+      await editor.getByLabel('Scope', { exact: true }).fill('global');
+      await editor.getByLabel('Value', { exact: true }).fill(value);
+      await editor.getByRole('button', { name: 'Save' }).click();
+      await expect(editor.getByText(/Saved, and recorded/u)).toBeVisible({ timeout: 30_000 });
+    };
+    try {
+      await save('["direct","ghost"]');
+      await page.reload();
+      await expect(page.getByTestId('ordering-unregistered')).toContainText('ghost');
+      await expect(providers.getByRole('cell', { name: 'ghost', exact: true })).toHaveCount(0);
+    } finally {
+      await page.goto('/restaurants/menus-ordering');
+      await save('["direct"]');
+    }
+    await page.reload();
+    await expect(page.getByTestId('ordering-unregistered')).toHaveCount(0);
   });
 
   test('Campaigns: a planted campaign is approved from the queue, then suspended and reinstated', async ({

@@ -123,16 +123,19 @@ describe('Request a quote and Book (TASK-094c)', () => {
   });
 });
 
-describe('the action nothing has built', () => {
-  it('still renders as a button that goes nowhere, because its module has not shipped', () => {
+describe('Order (P98c)', () => {
+  it('links to the Menu tab’s Order panel, where each ordering link is its own button', () => {
     /*
-     * Order is a later prompt's. It is drawn as a button rather than a link on
-     * purpose — the attribute says the listing offers it, and the toast says
-     * JEIGER cannot do it yet. This asserts the split so that wiring it later
-     * is a deliberate edit here.
+     * Until P98c Order was drawn as a button whose toast said JEIGER could not
+     * do it yet; wiring it was to be a deliberate edit here, and this is it. It
+     * is keyed on the restaurant's ordering links now (PRD §12 q887), and the
+     * referral is recorded on the panel, once the guest has chosen a mode.
      */
     draw({ order: 'allow' });
-    expect(screen.getByRole('button', { name: /order/iu })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /order/iu })).toBeNull();
+    expect(screen.getByRole('link', { name: /^order$/iu })).toHaveAttribute(
+      'href',
+      `/biz/${SLUG}/menu#order`,
+    );
+    expect(screen.queryByRole('button', { name: /^order$/iu })).toBeNull();
   });
 });

@@ -37,6 +37,9 @@ import {
   availability,
   holdTable,
   leaveByToken,
+  orderFrom,
+  orderingOptions,
+  publicMenus,
   reservationOptions,
   waitlistByToken,
 } from '@/lib/api/restaurant';
@@ -50,6 +53,7 @@ import {
 } from '@/lib/reservation-copy';
 import {
   joinWaitlistPath,
+  menuPath,
   readHoldParam,
   readLinkCodeParam,
   reservePath,
@@ -192,6 +196,56 @@ describe('the texted status link', () => {
   it('lets a server failure through rather than calling it a dead link', async () => {
     fetchMock.mockResolvedValueOnce(answer(500, { code: 'internal_error', message: 'x' }));
     await expect(waitlistByToken('t')).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('the menu and the Order tap (P98c, q887)', () => {
+  const fetchMock = jest.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it('posts the tap with no Authorization header — a surface, never a person', async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(201, { referralId: ID(9), url: 'https://order.example/old-hall' }),
+    );
+    await expect(orderFrom(ID(2), ID(3))).resolves.toEqual({
+      referralId: ID(9),
+      url: 'https://order.example/old-hall',
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(new RegExp(`/restaurants/${ID(2)}/ordering/referrals$`, 'u'));
+    expect(JSON.parse(String(init.body))).toEqual({ linkId: ID(3), surface: 'business_page' });
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain('authorization');
+  });
+
+  it('refuses an answer that is not an https URL rather than opening it', async () => {
+    fetchMock.mockResolvedValueOnce(answer(201, { referralId: ID(9), url: 'http://x.example/' }));
+    await expect(orderFrom(ID(2), ID(3))).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('reads the menus and the options, and any failure as nothing to show', async () => {
+    mockApi.mockResolvedValueOnce({ menus: [] }).mockResolvedValueOnce({ options: [] });
+    await expect(publicMenus(ID(2))).resolves.toEqual([]);
+    await expect(orderingOptions(ID(2))).resolves.toEqual([]);
+    expect(mockApi.mock.calls.map(([request]) => (request as { path: string }).path)).toEqual([
+      `/restaurants/${ID(2)}/menus`,
+      `/restaurants/${ID(2)}/ordering`,
+    ]);
+
+    mockApi.mockRejectedValue(new ApiError(503, { code: 'x', message: 'off' } as never));
+    await expect(publicMenus(ID(2))).resolves.toEqual([]);
+    await expect(orderingOptions(ID(2))).resolves.toEqual([]);
+  });
+
+  it('the Menu screen has a file', () => {
+    expect(
+      existsSync(join(APP, `${String(menuPath('old-hall')).replace('/old-hall', '/[slug]')}.tsx`)),
+    ).toBe(true);
   });
 });
 

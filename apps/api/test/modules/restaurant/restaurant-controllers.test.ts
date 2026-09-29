@@ -11,6 +11,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { AdminRestaurantController } from '../../../src/modules/restaurant/admin-restaurant.controller.js';
+import { OrderingRegistry } from '../../../src/modules/restaurant/ordering/ordering.port.js';
 import {
   BusinessKiosksController,
   BusinessReservationsController,
@@ -298,12 +299,24 @@ describe('the kiosk’s router', () => {
 
 describe('§40’s Restaurants console', () => {
   it('explains every rule through the config ladder, and lists without contact', async () => {
-    const h = harness();
+    const h = harness({
+      config: {
+        'menu.vision_prompt_key': 'restaurant.menu_vision',
+        'menu.vision_timeout_ms': 20_000,
+        'menu.vision_image': { maxWidth: 2048, maxBytes: 4_000_000 },
+        // P98c: `ghost` is configured and registered nowhere, so no restaurant
+        // may link it — the console must say so rather than list it as offered.
+        'ordering.providers': ['direct', 'ghost'],
+        'ordering.attribution_window_hours': 24,
+      },
+    });
+    const config = { get: async (key: string) => h.config[key] };
     const controller = new AdminRestaurantController(
       h.reservations,
       h.waitlist,
       h.store as never,
-      { get: async (key: string) => h.config[key] } as never,
+      config as never,
+      new OrderingRegistry(config as never),
     );
 
     await expect(controller.rules()).resolves.toEqual({
@@ -344,6 +357,20 @@ describe('§40’s Restaurants console', () => {
       kiosk: {
         requestOptions: ['high_chair', 'booster_seat', 'wheelchair_access', 'outdoor_seating'],
         freeTableHorizonMinutes: 30,
+      },
+      menus: {
+        visionPromptKey: 'restaurant.menu_vision',
+        visionTimeoutMs: 20_000,
+        visionImage: { maxWidth: 2048, maxBytes: 4_000_000 },
+        configuredProviders: ['direct', 'ghost'],
+        availableProviders: [
+          { key: 'direct', modes: ['delivery', 'takeout', 'catering'], reportsOrders: false },
+        ],
+        attributionWindowHours: 24,
+        limits: { menus: 20, sections: 60, items: 800 },
+        featureKey: 'menu_vision',
+        permission: 'permission.menu.manage',
+        feeStream: 'commission_ordering',
       },
       flagKey: 'restaurant',
       featureKeys: ['reservations', 'kiosk', 'guest_manager'],

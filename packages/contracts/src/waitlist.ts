@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { ReservationStatusSchema, type ReservationBookingRules } from './reservations.js';
 import type { SurveyRulesView } from './guest-surveys.js';
+import type { OrderingMode } from './menus.js';
 import { PhoneNumberSchema } from './identity.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
@@ -537,7 +538,33 @@ export interface RestaurantRulesView {
     readonly requestOptions: readonly string[];
     readonly freeTableHorizonMinutes: number;
   };
+  /**
+   * P98c · `RST-3`: menus, Menu Vision and the ordering integration registry,
+   * resolved as the writes resolve them — the providers a restaurant may link
+   * are `OrderingRegistry.catalogue()` (registered **and** configured), never
+   * the config row alone.
+   */
+  readonly menus: RestaurantMenuRulesView;
   readonly flagKey: 'restaurant';
   readonly featureKeys: readonly ['reservations', 'kiosk', 'guest_manager'];
   readonly permission: 'permission.reservation.manage';
+}
+
+export interface RestaurantMenuRulesView {
+  readonly visionPromptKey: string;
+  readonly visionTimeoutMs: number;
+  readonly visionImage: { readonly maxWidth: number; readonly maxBytes: number };
+  /** `ordering.providers` as configured. */
+  readonly configuredProviders: readonly string[];
+  /** The configured providers registered in code — what a restaurant may link. */
+  readonly availableProviders: readonly {
+    readonly key: string;
+    readonly modes: readonly OrderingMode[];
+    readonly reportsOrders: boolean;
+  }[];
+  readonly attributionWindowHours: number;
+  readonly limits: { readonly menus: number; readonly sections: number; readonly items: number };
+  readonly featureKey: 'menu_vision';
+  readonly permission: 'permission.menu.manage';
+  readonly feeStream: 'commission_ordering';
 }

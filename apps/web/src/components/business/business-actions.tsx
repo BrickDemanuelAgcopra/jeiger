@@ -30,13 +30,14 @@
  * teach them the feature does not exist; sending them to sign in and back tells
  * them what it is for.
  *
- * ## Order is not built yet, and does not render
+ * ## Order opens the Menu tab's Order panel (P98c)
  *
- * Order depends on the `delivery` taxonomy attribute, and `TAX-3` seeds none —
- * so it is absent until an administrator catalogues the attribute *and* the
- * module behind it ships. A button that opened a flow the platform cannot
- * complete is worse than its absence, which is why the gate is data rather
- * than a `TODO`.
+ * Order is keyed on the restaurant offering at least one ordering link
+ * (`resolveBusinessActions`' `ordering` listing fact, PRD §12 q887), never on
+ * the `delivery` attribute. It goes to `/biz/:slug/menu#order`, where each
+ * link is its own button — "Order delivery", "Order takeout" — because a
+ * restaurant may offer several and the guest must choose one before JEIGER
+ * records a referral and sends them to the provider.
  *
  * **Request Quote and Book are built** (TASK-094c) and go to
  * `/biz/:slug/quote` and `/biz/:slug/book`, keyed on the `raq` and
@@ -265,7 +266,10 @@ export function BusinessActions({
                           // a *product*, and "Create Event here" starts from a venue.
                           // P52's form reads `venue` and preselects it.
                           `/events/new?venue=${encodeURIComponent(businessId)}`
-                        : undefined;
+                        : action === 'order'
+                          ? // P98c. The Order panel on the Menu tab: one button per link.
+                            `/biz/${businessSlug}/menu#order`
+                          : undefined;
 
     if (href !== undefined) {
       const external = href.startsWith('http');

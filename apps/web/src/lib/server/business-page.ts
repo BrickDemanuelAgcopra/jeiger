@@ -39,6 +39,7 @@ import { gateAll } from '@/lib/server/can';
 import { publishedPortfolio, publishedPosts } from '@/lib/server/business-page-content';
 import { cachedImage, drawableUnasked, type ResolvedImage } from '@/lib/server/media';
 import { reviewSummary, type ApiReviewSummary } from '@/lib/server/content';
+import { orderingOptions, publicMenus } from '@/lib/server/restaurant';
 import { hasSessionCookie } from '@/lib/server/session';
 import { categoryLabels } from '@/lib/server/taxonomy';
 
@@ -87,6 +88,11 @@ export interface BusinessPageData {
    * a tab that says "there is no Q&A section", never a broken page.
    */
   readonly qaEnabled: boolean;
+  /**
+   * P98c · `RST-3`: whether the listing has a Menu tab — a published menu, or
+   * an ordering link to open (the Order button lands on that tab).
+   */
+  readonly hasMenu: boolean;
 }
 
 /**
@@ -109,15 +115,19 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
   const listing = await business(slug);
   if (listing === null) notFound();
 
-  const [locale, signedIn, hours, summary, labels, keysById, flags] = await Promise.all([
-    getLocale(),
-    hasSessionCookie(),
-    schedule(listing.id),
-    reviewSummary('business', listing.id),
-    categoryLabels('business'),
-    attributeKeysById(),
-    cachedPublicFlags(),
-  ]);
+  const [locale, signedIn, hours, summary, labels, keysById, flags, menus, ordering] =
+    await Promise.all([
+      getLocale(),
+      hasSessionCookie(),
+      schedule(listing.id),
+      reviewSummary('business', listing.id),
+      categoryLabels('business'),
+      attributeKeysById(),
+      cachedPublicFlags(),
+      // P98c: both public, both empty for a listing that is not a restaurant.
+      publicMenus(listing.id),
+      orderingOptions(listing.id),
+    ]);
 
   /*
    * The two event keys, resolved in one round trip.
@@ -137,6 +147,7 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
     flags,
     features,
     signedIn,
+    orderable: ordering.length > 0,
   };
 
   /*
@@ -167,6 +178,7 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
     postCount: posts?.total ?? 0,
     portfolio,
     qaEnabled: signedIn ? qaFlags.business_qa : flags['business_qa'] === true,
+    hasMenu: menus.length > 0 || ordering.length > 0,
     business: listing,
     schedule: hours,
     summary,

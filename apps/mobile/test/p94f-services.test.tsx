@@ -104,6 +104,11 @@ jest.mock('@/lib/api/discovery', () => ({
   attributeKeysById: (...a: unknown[]) => mockDiscovery.attributeKeysById(...a),
 }));
 jest.mock('@/lib/api/content', () => ({ reviewSummary: () => Promise.resolve(null) }));
+// P98c: the listing asks the restaurant's menus and Order options; none here.
+jest.mock('@/lib/api/restaurant', () => ({
+  publicMenus: () => Promise.resolve([]),
+  orderingOptions: () => Promise.resolve([]),
+}));
 jest.mock('@/lib/api/social', () => ({ createConversation: jest.fn() }));
 jest.mock('@/lib/api/media', () => ({ uploadMedia: jest.fn() }));
 jest.mock('@/lib/analytics', () => ({ recordAnalytics: jest.fn() }));

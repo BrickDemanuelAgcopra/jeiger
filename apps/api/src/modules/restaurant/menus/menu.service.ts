@@ -21,6 +21,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  DIETARY_GROUP_KEY,
   MENU_MAX_ITEMS,
   MENU_MAX_MENUS,
   MENU_MAX_SECTIONS,
@@ -49,9 +50,6 @@ import {
   type MenuSectionRow,
   type MenuTree,
 } from './menu.store.js';
-
-/** The taxonomy group whose attributes are a dish's dietary vocabulary (`TAX-3`). */
-export const DIETARY_GROUP_KEY = 'dietary';
 
 /** The owner type a business's gallery is uploaded under. */
 const BUSINESS_MEDIA_OWNER = 'business';

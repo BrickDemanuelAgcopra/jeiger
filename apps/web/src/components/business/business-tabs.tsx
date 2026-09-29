@@ -19,6 +19,7 @@ export interface BusinessTabsProps {
   readonly basePath: string;
   readonly labels: {
     readonly overview: string;
+    readonly menu: string;
     readonly products: string;
     readonly photos: string;
     readonly reviews: string;
@@ -47,6 +48,13 @@ export interface BusinessTabsProps {
    * not turned it on — which is the shipped state, flags seeding off.
    */
   readonly hasQa: boolean;
+  /**
+   * Whether the restaurant publishes a menu or offers an ordering link here
+   * (P98c · `RST-3`) — the same rule again: the public reads answer empty for
+   * a listing that is not a restaurant, and for every one while the
+   * `restaurant` flag is off, so an always-present tab would lead to nothing.
+   */
+  readonly hasMenu: boolean;
 }
 
 export function BusinessTabs({
@@ -56,11 +64,13 @@ export function BusinessTabs({
   hasPosts,
   hasPortfolio,
   hasQa,
+  hasMenu,
 }: BusinessTabsProps): React.JSX.Element {
   const pathname = usePathname();
 
   const tabs = [
     { href: basePath, label: labels.overview },
+    ...(hasMenu ? [{ href: `${basePath}/menu`, label: labels.menu }] : []),
     { href: `${basePath}/products`, label: labels.products },
     { href: `${basePath}/photos`, label: labels.photos },
     ...(hasPosts ? [{ href: `${basePath}/posts`, label: labels.posts }] : []),

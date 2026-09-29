@@ -29,6 +29,11 @@ export function joinWaitlistPath(slug: string): Href {
   return `/biz/${encodeURIComponent(slug)}/waitlist`;
 }
 
+/** A restaurant's menus and Order options (P98c · `RST-3`), by its listing slug. */
+export function menuPath(slug: string): Href {
+  return `/biz/${encodeURIComponent(slug)}/menu`;
+}
+
 /** Expo Router hands a repeated parameter over as an array; the first is the one. */
 function first(value: string | string[] | undefined): string | undefined {
   const one = Array.isArray(value) ? value[0] : value;

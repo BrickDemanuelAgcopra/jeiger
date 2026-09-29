@@ -28,7 +28,10 @@
 
 import {
   BookingLinkTargetSchema,
+  OrderReferralSchema,
   PaymentMethodSchema,
+  PublicMenuListSchema,
+  PublicOrderingSchema,
   ReservationAvailabilitySchema,
   ReservationOptionsSchema,
   ReservationSchema,
@@ -36,7 +39,10 @@ import {
   WaitlistPartySchema,
   WaitlistSummarySchema,
   type BookingLinkTarget,
+  type OrderReferral,
   type PaymentMethod,
+  type PublicMenu,
+  type PublicOrdering,
   type Reservation,
   type ReservationAvailability,
   type ReservationConfirm,
@@ -75,6 +81,53 @@ async function read<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>> {
 
 const restaurantPath = (businessId: string, rest: string): string =>
   `/restaurants/${encodeURIComponent(businessId)}/${rest}`;
+
+/* ---------------------------------------------- the menu and Order (P98c) */
+
+/*
+ * `RST-3`'s guest half. The menus and the Order options are public reads the
+ * API answers **empty** for a listing that is not a restaurant and while the
+ * `restaurant` flag is off, so every failure here is "nothing to show" rather
+ * than an error: the listing draws its Order button and Menu entry from them,
+ * and a failed menu read must not take the phone number down with it.
+ */
+
+/** The restaurant's menus: sections, dishes, prices in the menu's currency, approved photos. */
+export async function publicMenus(businessId: string): Promise<readonly PublicMenu[]> {
+  try {
+    return (await api({ path: restaurantPath(businessId, 'menus') }, PublicMenuListSchema)).menus;
+  } catch {
+    return [];
+  }
+}
+
+/** What the Order button offers — never the provider's reference. */
+export async function orderingOptions(businessId: string): Promise<PublicOrdering['options']> {
+  try {
+    return (await api({ path: restaurantPath(businessId, 'ordering') }, PublicOrderingSchema))
+      .options;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * An Order tap: records the listing, link, provider, mode and surface, and
+ * answers the provider's `https:` URL (parsed — never a URL this version does
+ * not recognise). **Sends no session**, like the texted status link: the tap
+ * records a surface and never who tapped (PRD §12 q887). A refusal throws the
+ * `ApiError` a screen turns into a sentence.
+ */
+export async function orderFrom(businessId: string, linkId: string): Promise<OrderReferral> {
+  return fetchJson(
+    {
+      method: 'POST',
+      path: restaurantPath(businessId, 'ordering/referrals'),
+      body: { linkId, surface: 'business_page' },
+    },
+    OrderReferralSchema,
+  );
+}
 
 /* -------------------------------------------------------------- the terms */
 

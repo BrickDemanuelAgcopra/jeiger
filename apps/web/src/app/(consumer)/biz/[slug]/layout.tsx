@@ -114,6 +114,7 @@ export default async function BusinessLayout({
         basePath={listingPath}
         labels={{
           overview: t('tabs.overview'),
+          menu: t('tabs.menu'),
           products: t('tabs.products'),
           photos: t('tabs.photos'),
           reviews: t('tabs.reviews'),
@@ -125,6 +126,7 @@ export default async function BusinessLayout({
         hasPosts={data.postCount > 0}
         hasPortfolio={data.portfolio.length > 0}
         hasQa={data.qaEnabled}
+        hasMenu={data.hasMenu}
       />
 
       {children}

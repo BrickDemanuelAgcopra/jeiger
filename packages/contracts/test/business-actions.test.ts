@@ -110,22 +110,21 @@ describe('listing preconditions', () => {
 });
 
 describe('attribute preconditions', () => {
-  it('hides all five while the taxonomy catalogues nothing — TAX-3 ships empty', () => {
+  it('hides all four while the taxonomy catalogues nothing — TAX-3 ships empty', () => {
     const outcomes = resolveBusinessActions(context());
 
     expect(outcomes.request_quote).toBe('hide');
     expect(outcomes.book).toBe('hide');
     expect(outcomes.reserve).toBe('hide');
     expect(outcomes.join_waitlist).toBe('hide');
-    expect(outcomes.order).toBe('hide');
   });
 
   it('shows one as soon as the listing declares its attribute', () => {
     const outcomes = resolveBusinessActions(context({ attributeKeys: ['reservations'] }));
 
     expect(outcomes.reserve).toBe('allow');
-    // And only that one — declaring reservations does not imply delivery.
-    expect(outcomes.order).toBe('hide');
+    // And only that one — declaring reservations does not imply waitlist.
+    expect(outcomes.join_waitlist).toBe('hide');
   });
 
   it('asks a signed-out visitor to sign in rather than hiding a real capability', () => {
@@ -134,6 +133,22 @@ describe('attribute preconditions', () => {
     );
 
     expect(outcomes.reserve).toBe('signin');
+  });
+});
+
+describe('Order (P98c, PRD §12 q887)', () => {
+  it('is keyed on the ordering links, never on the delivery attribute', () => {
+    // Declaring delivery with nothing to open is a button with nothing behind it.
+    expect(resolveBusinessActions(context({ attributeKeys: ['delivery'] })).order).toBe('hide');
+    expect(resolveBusinessActions(context({ listing: { ordering: true } })).order).toBe('allow');
+  });
+
+  it('needs no account — the tap records a surface, never a person', () => {
+    const outcomes = resolveBusinessActions(
+      context({ signedIn: false, listing: { ordering: true } }),
+    );
+
+    expect(outcomes.order).toBe('allow');
   });
 });
 

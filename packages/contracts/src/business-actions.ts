@@ -21,7 +21,7 @@
  *
  * | Kind | Means | Example |
  * | --- | --- | --- |
- * | `listing` | a column on the listing is non-null | `phone` → Call |
+ * | `listing` | a column on the listing is non-null, or a fact about it | `phone` → Call |
  * | `attribute` | the listing declares a taxonomy attribute | `reservation` → Reserve |
  * | `flag` | a `FLAG-1` feature flag is on | `qr_checkin` → Check-in |
  * | `feature` | a `can()` decision allows it | — |
@@ -40,7 +40,19 @@
  * would be an action whose availability is a rule, and a rule belongs in
  * `config` or in the `can()` pipeline — not in a table a component reads.
  *
- * ## The five attribute-backed buttons do not render today, and that is correct
+ * ## Order is keyed on the restaurant's ordering links (P98c, PRD §12 q887)
+ *
+ * Order was the fifth attribute-backed button, keyed on `delivery` — which no
+ * administrator had catalogued, so it rendered nowhere, and which would have
+ * drawn a button with nothing behind it on a listing that declared delivery
+ * and linked no provider. An Order tap *opens a link*: it is the Call button's
+ * case, not Reserve's (a reservation is a JEIGER flow; an order is somebody
+ * else's checkout). So it is a `listing` precondition, `ordering` — the
+ * listing has at least one option `GET /restaurants/:id/ordering` offers —
+ * and, like Call, it needs no account: the tap records a surface and never a
+ * person. The `delivery` attribute stays what §5 made it, a search filter.
+ *
+ * ## The four remaining attribute-backed buttons do not render today, and that is correct
  *
  * `TAX-3` seeds attribute *groups* and **no attributes**, which is the same
  * arrangement `SearchFilterPanelSchema` relies on: an administrator catalogues
@@ -94,7 +106,14 @@ export const BUSINESS_ACTIONS = [
 export type BusinessAction = (typeof BUSINESS_ACTIONS)[number];
 
 /** Which listing columns an action can depend on. */
-export const BUSINESS_ACTION_LISTING_FIELDS = ['phone', 'website', 'location', 'venue'] as const;
+export const BUSINESS_ACTION_LISTING_FIELDS = [
+  'phone',
+  'website',
+  'location',
+  'venue',
+  // P98c: at least one ordering option is offered (`GET /restaurants/:id/ordering`).
+  'ordering',
+] as const;
 export type BusinessActionListingField = (typeof BUSINESS_ACTION_LISTING_FIELDS)[number];
 
 /**
@@ -147,7 +166,7 @@ export const BUSINESS_ACTION_DEFINITIONS = {
   // is a message from an account, so there has to be one.
   message: { action: 'message', requires: { kind: 'always' }, needsAccount: true },
 
-  // The five the taxonomy answers for. See the header.
+  // The four the taxonomy answers for. See the header.
   request_quote: {
     action: 'request_quote',
     requires: { kind: 'attribute', attributeKey: 'raq' },
@@ -168,11 +187,12 @@ export const BUSINESS_ACTION_DEFINITIONS = {
     requires: { kind: 'attribute', attributeKey: 'waitlist' },
     needsAccount: true,
   },
-  order: {
-    action: 'order',
-    requires: { kind: 'attribute', attributeKey: 'delivery' },
-    needsAccount: true,
-  },
+
+  // P98c (q887): the listing's ordering links, not the `delivery` attribute —
+  // an Order tap opens a provider's page, so a button with no link behind it
+  // would be Call with no number. No account: the tap records a surface, never
+  // a person, and a guest orders from the restaurant's provider signed in or not.
+  order: { action: 'order', requires: { kind: 'listing', field: 'ordering' }, needsAccount: false },
 
   // `COL-1`: every account has a "Want to go" collection from registration, so
   // Save needs nothing but an account.

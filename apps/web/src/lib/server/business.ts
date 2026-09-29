@@ -60,8 +60,10 @@ import {
   OpenStateNameSchema,
   PageUpgradesSchema,
   PriceLevelSchema,
+  dietaryMarksOf,
   resolveBusinessActions,
   type AttributeGroupWithAttributes,
+  type DietaryMark,
   type BusinessAction,
   type BusinessActionContext,
   type BusinessActionOutcome,
@@ -338,6 +340,27 @@ export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> 
   }
 }
 
+/**
+ * The catalogued dietary marks a dish may carry (P98c · `RST-3`, q885) — the
+ * same read and the same `hours` cache as {@link attributeKeysById}, narrowed
+ * by `@jeiger/contracts`' `dietaryMarksOf`, the reading the service and the
+ * dashboard use. A failed read is no marks: a dish is drawn without its labels
+ * rather than the menu failing.
+ */
+export async function dietaryMarks(): Promise<readonly DietaryMark[]> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(ATTRIBUTE_CACHE_TAG);
+
+  try {
+    return dietaryMarksOf(
+      await apiFetch<AttributeGroupWithAttributes[]>({ path: '/taxonomy/attributes' }),
+    );
+  } catch {
+    return [];
+  }
+}
+
 /* -------------------------------------------------------------- the decision */
 
 /**
@@ -372,6 +395,11 @@ export interface BusinessActionInput {
   readonly flags: Readonly<Record<string, boolean>>;
   readonly features: Partial<Record<FeatureKey, GateOutcome>>;
   readonly signedIn: boolean;
+  /**
+   * P98c: the restaurant offers at least one ordering link here
+   * (`GET /restaurants/:id/ordering`) — what the Order button is keyed on (q887).
+   */
+  readonly orderable: boolean;
 }
 
 /**
@@ -395,6 +423,8 @@ export function businessActionContext(input: BusinessActionInput): BusinessActio
       location: listing.coordinates !== null || listing.address !== null,
       // P44: "Create Event here" only on a listing that can actually be booked.
       venue: listing.venueBookable,
+      // P98c (q887): an Order tap opens a provider's page, so there must be one.
+      ordering: input.orderable,
     },
     attributeKeys: input.attributeKeys,
     flags: input.flags,
