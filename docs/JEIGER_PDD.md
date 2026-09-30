@@ -77,7 +77,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue | BIZ-* |
 | **feed** | Masonry ranking, featured weighting, randomization, card actions (like/wishlist/rate/gift/create-event) | HOME-* |
 | **search** | Indexing pipeline, query parsing, filters, ranking weights, suggestions, semantic search, discovery shelves | SRCH-* |
-| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation | GRP-* |
+| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation — P100a: Pro Networks (`networks/`: `networks` + `network_groups`, the network's admins reaching its approved groups through `RbacScopeParentRegistry`; ADR-135) | GRP-*, NET-1 |
 | **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar | EVT-* |
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
@@ -491,6 +491,20 @@ removal carries its reason and a suppressed organizer holds no recognition (CHEC
 retention periods have no default. ADR-058; PRD §12 q283–298.*
 
 *P88b · `SOC-4` added the Talk forum to the social module: `forum_threads(id, location_id, category_id, author_id, title, body, status published|deleted|removed, reply_count, last_activity_at, locked_at, locked_by, edited_at, removed_by, removal_reason)` and `forum_replies(id, thread_id → forum_threads ON DELETE CASCADE, author_id, body, status, edited_at, removed_by, removal_reason)`. `location_id` is a supported geo `city` and `category_id` an active taxonomy category, checked through `LocationService`/`CategoryService` when written — no foreign key crosses the module boundary and the forum has no vocabulary of its own. A tombstone has neither title nor body, a removal carries its reason, a lock names nobody without a time, and `reply_count` is recomputed under the thread's row lock. There is no report table: a `talk_post` is reported to Trust & Safety alone. ADR-113; PRD §12 q696–699.*
+
+*P100a · `NET-1` (feature map §27 row 2) added the Pro Network to the `group` module.
+`networks(id, slug UNIQUE, name, description, status pending|approved|rejected|suspended|closed,
+website_url, links_json, logo_media_id, header_media_id, owner_user_id, created_by, decided_by,
+decided_at, decision_note)` and `network_groups(id, network_id → networks, group_id, status
+invited|active|declined|removed|left, invited_by, decided_by, invited_at, joined_at, ended_at)` — one
+row per invitation, with two partial unique indexes: one `active` row per group (a group is in one
+network, q906) and one live (`invited`/`active`) row per network and group. A network's admins are
+`network.admin` grants at the network; **`RbacService.can` asks `RbacScopeParentRegistry` for a
+group's parents** (the approved networks it is active in) when a caller's network grant carries the
+permission, so every surface asking "may this person run this group" follows without an edit.
+The network invites; the group's Primary Organizer (`permission.group.transfer`) accepts (q907).
+`MEDIA_OWNER_TYPES` gains `network`; `permission.enterprise.read` joins the matrix; the flag
+`pro_networks` gates `network.create`; `network.admins_max`. ADR-135; PRD §12 q906–q913.*
 
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
@@ -1670,3 +1684,4 @@ Slack, `ticket` to Slack only.
 | `receptionist.spam` | 5/h per number, withheld answered | When a call is rejected before a word — P99a (q894) |
 | `receptionist.retention` | recordings 30 d, words 90 d | When a recording is deleted at the provider and a call's words and number are erased — P99a (q895) |
 | `receptionist.retention_cron` | `20 3 * * *` | When the retention sweep runs (UTC) — P99a |
+| `network.admins_max` | 25 | How many Network Admins one Pro Network may have; the last cannot be removed — P100a (q909) |

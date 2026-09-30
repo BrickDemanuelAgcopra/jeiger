@@ -230,3 +230,25 @@ NULL`), never an unconditional UPDATE.
   employee. Refuse the fields in the console's DTOs (`OmitType`, so the pipe 400s) **and** in the
   service for every route, because the kind decides and not the door. And **live-walk the console**:
   Nest answers a `@Post` transition 201, so a route documenting 200 needs `@HttpCode(OK)`.
+- **A role that must reach the subjects beneath its own (`modules/config/rbac`, `modules/group/networks`,
+  TASK-100a).** When a grant at a parent (a network) must answer questions asked at its children (the
+  network's groups), **do not copy the grant onto each child** — every join, leave, suspension and admin
+  change becomes a row to keep in step, and a missed one is a stranger who still runs a group — and do not
+  teach the pure `grantAllows` a hierarchy. Put **one hook in `RbacService.can`**: after the exact answer
+  says no, the pure `grantsReachingChildren` (contracts) picks the caller's grants whose role scope is in
+  `PARENT_ROLE_SCOPES` and that carry the permission. With none, **no query runs**, so nobody without such
+  a grant pays. Otherwise ask `RbacScopeParentRegistry.parentsOf(scopeId)`, which the owning module
+  contributes in its `onModuleInit` ("the approved networks this group is active in"). A throwing lookup
+  answers **no**, and the platform-wide question never goes through a parent. Every surface that already
+  asks "may this person run this group" then follows **with no edit**. Prove that with the **real**
+  `RbacService` (the RBAC suite's fake repository), the real registry and the real surfaces
+  (`GroupViewerService`, the media owner, `EventAccess`), **mutation-checked** by disabling the hook.
+  Make reach a property of the parent's **state** (approved, active), not of the grant, so a suspension
+  takes it away and a reinstatement gives it back with no grant touched. A join that hands one party power
+  over another's subject needs **both owners' consent**: the parent invites, and the child's owner accepts
+  through the one permission only they hold (`permission.group.transfer`), which the reached role never
+  carries. A one-per-child rule is a **partial unique index**, with the service's check only improving
+  the message and the index's `23505` mapped to the same 409. Found only by the integration run: a new
+  entity must also join **`infra/database/entity-registry.ts`** (`ENTITIES`) — `TypeOrmModule.forFeature`
+  alone gives a real DataSource "No metadata for NetworkRow" — and a test helper named `join` shadows
+  `node:path`'s `join` in a suite that imports it.
