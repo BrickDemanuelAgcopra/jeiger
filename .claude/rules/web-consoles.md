@@ -589,3 +589,18 @@ Loaded only when Claude works with files matching the paths above.
   read, a REST call would fail auth rather than buy, and the rows are sealed and blind-indexed by the API
   itself (a fixture must never compute a seal). Plant only what is a purchase (the number). Mutation-check
   the acceptance's **never gated** half by routing it through the gated route.
+- **A console over a feature whose readiness is environment, and tables that are the call's own resolutions
+  (`apps/admin` AI ▸ Receptionist/Host, TASK-099d).** When the rows an operator edits cannot say whether the
+  feature can run at all (a provider's credentials and public webhook base are env values), add **one narrow
+  admin read on the owner** that answers exactly that — per adapter: listed, implemented, the two readiness
+  halves apart (`TelephonyAdapter.readiness()`, because they have different remedies), and what the purchase
+  would pick **from the registry's own `available()`**, never a restatement of its rule — plus **counts only**,
+  never a business id (q904). A table explaining a catalogue row is drawn through the **same contracts
+  function the live path calls** (`receptionistVoiceIdFor`, `phraseBookTagOf` — moved out of the service so
+  both import it), and the unit test proves it against the write's own validator (a voice "speaks" a language
+  exactly when `receptionistSettingsProblem` accepts the pair). A figure the §40 analytics console already
+  draws is **sliced from that dashboard's response** (`receptionistFiguresOf`) and drawn with the same
+  component, never a second read; its permission may differ from the page's, so it degrades to a notice.
+  "Credentials present" is worded as **present, not valid** when nothing probes the vendor (q905). The e2e
+  edits a row **through the config editor**, asserts the stored row and then the page's resolution of it (a
+  language no voice speaks, a phrase falling back to English), and restores the row exactly as it was found.

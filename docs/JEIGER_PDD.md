@@ -779,6 +779,17 @@ Validation errors are returned as structured field errors so the form can highli
   edits `enabled` (Save keeps the API's value, "Save and switch on" sets it, switching off is `disable`), edits
   only the main language's greeting (q902) and maps `details.field` onto its controls; a 403 is worded by its
   `can()` step (q903). The owner's notice still has no deep link (q834, q901).
+- **Super Admin (P99d):** §40 AI ▸ Receptionist/Host (`permission.ai.manage`) explains the thirteen
+  `receptionist.*` rows, the flag and the grant and edits the rows through the one config editor. Its one
+  read is `GET /admin/ai/receptionist` (`AdminReceptionistController`, `@AdminOnly()`): per provider — listed in
+  `receptionist.telephony_providers` then unlisted adapters (`TelephonyRegistry.catalogue()`) — implemented,
+  `TelephonyAdapter.readiness()` (credentials present; public webhook base deployed) with the incoming URL,
+  live numbers; `preferred` = `TelephonyRegistry.available()[0]`; businesses switched on. **Counts only, no
+  business id** (q904); credentials are not verified (q905). The voice and phrase tables are the call's own
+  resolutions (`receptionistVoiceIdFor`, `phraseBookTagOf` in contracts, which the call service now uses too).
+  A phrase book's schema trims each sentence and `ConfigStore.get` parses a stored row, so a sentence may not
+  rely on a leading or trailing space: Host mode's `inArea` gains its space in the skill (found at P99d), and
+  the contracts suite holds every catalogued default to be a fixed point of its own schema.
 
 ### 8.12 Host mode — the restaurant's skills on a call (`AIP-1`, `RST-1`–`RST-3`; P99b, ADR-134)
 - **Seven skills**, registered by `modules/restaurant/host/host-skills.ts` (`HostSkills.onModuleInit`) with

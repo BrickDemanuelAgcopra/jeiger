@@ -222,3 +222,10 @@ Loaded only when Claude works with files matching the paths above.
   with a store that pauses between read and write — the plain `Promise.all` version passed with the lock
   removed. A module another root needs only part of is **split along the deployables** (`CmsDataModule` in both,
   `CmsModule` importing `FeedModule` in `api-core` alone).
+- **A catalogued default must be a fixed point of its own schema (`packages/contracts` config, TASK-099d).**
+  `insertConfigDefaults` seeds the default **raw**, and `ConfigStore.get` parses the stored row with the key's
+  schema, so a schema that **transforms** (a `.trim()`, a coercion) makes a seeded database answer something
+  other than the default every unit test sees through a fake store. Host mode's `inArea` shipped as
+  `" in {{area}}"` and was spoken "7:00 PMin Patio" on every seeded database. `config-keys.test.ts` now asserts
+  `schema.parse(default)` deep-equals the default for every key; a sentence that needs a space gets it from
+  the code that joins it, and a test of the stored path feeds the harness `parseConfigValue(key, default)`.
