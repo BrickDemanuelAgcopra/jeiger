@@ -15,6 +15,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -34,6 +36,8 @@ import {
   EVENT_CALENDAR_LISTS,
   EVENT_FORMATS,
   EVENT_HOST_ROLES,
+  NETWORK_EVENT_GROUPS_MAX,
+  NETWORK_EVENT_GROUPS_MIN,
   ONLINE_PASSWORD_MAX_LENGTH,
   type CreatableEventType,
   type EventCalendarList,
@@ -176,6 +180,33 @@ export class CreateEventDto extends EventFieldsDto {
   @IsOptional()
   @IsUUID('4')
   groupId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'NET-1 (P100b). A `network` event’s Pro Network; refused on any other kind. ' +
+      'The caller must administer it (`permission.event.create` at the network).',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  networkId?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    minItems: NETWORK_EVENT_GROUPS_MIN,
+    maxItems: NETWORK_EVENT_GROUPS_MAX,
+    description:
+      'NET-1 (P100b). The network’s groups a `network` event runs in — each active in the ' +
+      'network and approved, the first its home group. `groupId` is then omitted.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(NETWORK_EVENT_GROUPS_MIN)
+  @ArrayMaxSize(NETWORK_EVENT_GROUPS_MAX)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  networkGroupIds?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()

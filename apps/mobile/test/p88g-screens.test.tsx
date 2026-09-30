@@ -205,6 +205,20 @@ describe('the received broadcast', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(`/events/${ID(8)}`);
   });
 
+  it('offers nothing to open for a network broadcast — a network has no consumer page (P100b)', async () => {
+    mockParams['broadcastId'] = ID(9);
+    mockBroadcast.mockResolvedValue({
+      ...BROADCAST,
+      subjectType: 'network' as const,
+      subjectName: 'Harbour Clubs',
+    });
+    await render(wrap(<BroadcastScreen />));
+
+    expect(await screen.findByText('Bring gloves')).toBeTruthy();
+    expect(screen.getByText('From Harbour Clubs')).toBeTruthy();
+    expect(screen.queryByTestId('broadcast-subject-link')).toBeNull();
+  });
+
   it('says neither "missing" nor "not yours" apart, and asks a signed-out reader to sign in', async () => {
     mockParams['broadcastId'] = ID(9);
     mockBroadcast.mockResolvedValueOnce(null);

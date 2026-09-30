@@ -70,6 +70,7 @@ import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
@@ -319,6 +320,7 @@ describe('the RPS domain', () => {
         CreateNotificationTables1789000200000,
         CreateEventDrafts1789001600000,
         CreateEventTables1789002500000,
+        NetworkEvents1789009500000,
         SuggestADate1789004600000,
         CreateCostShareTables1789002700000,
         CreateInvitationsAndProposalRounds1789002800000,

@@ -76,6 +76,7 @@ function build(
       activeMemberIds: vi.fn(),
       isActiveMember: vi.fn(),
     } as never,
+    {} as never,
   );
   const registry = new EventAttendanceRegistry();
   registry.register({

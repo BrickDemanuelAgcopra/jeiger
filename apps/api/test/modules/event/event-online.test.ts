@@ -89,7 +89,7 @@ function build(
     contextFor: vi.fn(async () => ({ status: 'approved', visibility: 'public' })),
     isActiveMember: vi.fn(async () => false),
   };
-  const access = new EventAccess(store as never, rbac as never, groups as never);
+  const access = new EventAccess(store as never, rbac as never, groups as never, {} as never);
   const attendance = new EventAttendanceRegistry();
   attendance.register({
     name: 'rsvp',

@@ -150,6 +150,8 @@ function build() {
     fakeAudit() as never,
     rbac,
     { mediaIdsFor: vi.fn(async () => []) } as never,
+    { organizerHolds: vi.fn(async () => false) } as never,
+    { listPublic: vi.fn(async () => []) } as never,
   );
 
   const viewer = new GroupViewerService({} as never, groups as never, rbac);
@@ -180,6 +182,7 @@ function build() {
       isActiveMember: async (groupId: string, userId: string) =>
         (await groups.member(groupId, userId))?.status === 'active',
     } as never,
+    {} as never,
   );
 
   /** Bring A and B into the network the way people would, and approve it. */

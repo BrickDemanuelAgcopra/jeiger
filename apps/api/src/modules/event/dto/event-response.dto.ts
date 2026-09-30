@@ -52,6 +52,18 @@ export class EventResponse {
   @ApiProperty() type!: string;
   @ApiProperty() status!: string;
   @ApiProperty({ nullable: true }) groupId!: string | null;
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'NET-1 (P100b). A network event’s Pro Network; `groupId` is then its home group.',
+  })
+  networkId!: string | null;
+  @ApiProperty({
+    type: [String],
+    nullable: true,
+    description: 'NET-1 (P100b). The groups a network event runs in, the home group first.',
+  })
+  networkGroupIds!: string[] | null;
   @ApiProperty({ nullable: true }) organizerUserId!: string | null;
   @ApiProperty({ nullable: true }) title!: string | null;
   @ApiProperty({ nullable: true }) description!: string | null;
@@ -185,6 +197,9 @@ export function toEventResponse(
     type: row.type,
     status: row.status,
     groupId: row.groupId,
+    // `?? null`: a row read through a projection that predates the columns.
+    networkId: row.networkId ?? null,
+    networkGroupIds: row.networkGroupIds ?? null,
     organizerUserId: row.organizerUserId,
     title: row.title,
     description: row.description,

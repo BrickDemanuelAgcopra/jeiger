@@ -73,6 +73,7 @@ import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { TopicService } from '../../taxonomy/topics/topic.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
+import { isNetworkEvent, NetworkEventRules } from '../network/network-event-rules.js';
 
 interface PlaceContext {
   readonly path: string[];
@@ -93,6 +94,7 @@ export class EventSearchContributor implements OnModuleInit {
     private readonly categories: CategoryService,
     private readonly locations: LocationService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+    private readonly networks: NetworkEventRules,
     @Optional()
     @Inject(SPONSORED_SUBJECTS)
     private readonly promotions?: SponsoredSubjectsPort,
@@ -118,8 +120,14 @@ export class EventSearchContributor implements OnModuleInit {
     if (candidates.length === 0) return ids.map(() => null);
 
     const groupIds = candidates.flatMap((row) => (row.groupId === null ? [] : [row.groupId]));
-    const groups = await this.groups.contextsFor(groupIds);
-    const live = candidates.filter((row) => groupAllows(row, groups));
+    const [groups, networkAudiences] = await Promise.all([
+      this.groups.contextsFor(groupIds),
+      this.networks.audiencesOf(candidates),
+    ]);
+    // P100b: a network event is indexed exactly when anybody may see it (ADR-136).
+    const live = candidates.filter((row) =>
+      isNetworkEvent(row) ? networkAudiences.get(row.id) === 'everyone' : groupAllows(row, groups),
+    );
     if (live.length === 0) return ids.map(() => null);
 
     const liveIds = live.map((row) => row.id);

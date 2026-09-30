@@ -70,6 +70,25 @@ export class GroupUpgradesService {
     }
   }
 
+  /**
+   * Whether one organizer's own plan holds `key` — P100b's network page, whose
+   * sponsors are its founder's to buy as a group's are its Primary
+   * Organizer's (PRD §12 q917). Never throws: an answer nobody could confirm
+   * is `false`, the rule above.
+   */
+  async organizerHolds(organizerUserId: string | null, key: 'sponsors'): Promise<boolean> {
+    if (organizerUserId === null) return false;
+    try {
+      return await this.allows(organizerUserId, key);
+    } catch (error) {
+      this.logger.error(
+        `could not resolve ${key} for organizer ${organizerUserId}; rendering none: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
+  }
+
   /** The branding this group's page renders, given that answer. */
   brandingFor(row: GroupRow, upgrades: GroupUpgrades): GroupBrandingView {
     return upgrades.branding ? { logoMediaId: row.logoMediaId, websiteUrl: row.websiteUrl } : NONE;

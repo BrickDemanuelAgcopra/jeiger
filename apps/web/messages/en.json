@@ -3393,7 +3393,7 @@
       "from": "{sender} · {when}",
       "toEvent": "Open {name}",
       "toGroup": "Open {name}",
-      "why": "You received this because you are part of this group or event."
+      "why": "You received this because you are part of this group, event or network."
     }
   },
   "talk": {

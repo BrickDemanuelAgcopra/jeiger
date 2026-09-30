@@ -44,7 +44,13 @@ function assignment(id: string, userId: string): RoleAssignment {
 }
 
 function build(
-  options: { config?: Record<string, unknown>; admins?: RoleAssignment[]; can?: boolean } = {},
+  options: {
+    config?: Record<string, unknown>;
+    admins?: RoleAssignment[];
+    can?: boolean;
+    sponsorsHeld?: boolean;
+    sponsorRows?: readonly unknown[];
+  } = {},
 ) {
   const store = new FakeNetworkStore();
   const groups = new FakeGroupStore();
@@ -67,6 +73,8 @@ function build(
     assignmentsFor: vi.fn(async () => [...admins]),
   };
   const media = { mediaIdsFor: vi.fn(async () => [LOGO]) };
+  const upgrades = { organizerHolds: vi.fn(async () => options.sponsorsHeld ?? false) };
+  const sponsors = { listPublic: vi.fn(async () => options.sponsorRows ?? []) };
   const service = new NetworkService(
     fakeDataSource(),
     store as never,
@@ -79,6 +87,8 @@ function build(
     audit as never,
     rbac as never,
     media as never,
+    upgrades as never,
+    sponsors as never,
   );
   const memberships = new NetworkGroupsService(
     fakeDataSource(),
@@ -87,7 +97,7 @@ function build(
     rbac as never,
     audit as never,
   );
-  return { service, memberships, store, groups, audit, rbac, admins, media };
+  return { service, memberships, store, groups, audit, rbac, admins, media, upgrades, sponsors };
 }
 
 describe('founding (`network.create`)', () => {
@@ -224,6 +234,38 @@ describe('reading', () => {
 
     const network = await service.read('hikers', null);
     expect(network.groups.map((group) => group.slug)).toEqual(['walkers']);
+  });
+
+  it('carries its approved sponsors only while the founder holds `sponsors` (P100b, q917)', async () => {
+    const sponsor = {
+      id: 'dddddddd-2222-4000-8000-000000000001',
+      scope: 'network',
+      scopeId: NETWORK,
+      name: 'Trail Co',
+      logoMediaId: LOGO,
+      url: 'https://trail.test',
+      description: null,
+      position: 0,
+      status: 'approved',
+      decisionNote: 'fine',
+      createdAt: new Date('2026-09-01T00:00:00Z'),
+      updatedAt: new Date('2026-09-02T00:00:00Z'),
+    };
+    const held = build({ sponsorsHeld: true, sponsorRows: [sponsor] });
+    held.store.seedNetwork(networkRow({ ownerUserId: FOUNDER }));
+    const network = await held.service.read(NETWORK, null);
+    expect(held.upgrades.organizerHolds).toHaveBeenCalledWith(FOUNDER, 'sponsors');
+    expect(held.sponsors.listPublic).toHaveBeenCalledWith('network', NETWORK);
+    // Never the review state or the administrator's note.
+    expect(network.sponsors).toEqual([
+      expect.not.objectContaining({ status: expect.anything(), decisionNote: expect.anything() }),
+    ]);
+    expect(network.sponsors[0]).toMatchObject({ name: 'Trail Co', scope: 'network' });
+
+    const lapsed = build({ sponsorsHeld: false, sponsorRows: [sponsor] });
+    lapsed.store.seedNetwork(networkRow({ ownerUserId: FOUNDER }));
+    expect((await lapsed.service.read(NETWORK, null)).sponsors).toEqual([]);
+    expect(lapsed.sponsors.listPublic).not.toHaveBeenCalled();
   });
 
   it('hides a pending network from everybody but its admins and Enterprise staff', async () => {

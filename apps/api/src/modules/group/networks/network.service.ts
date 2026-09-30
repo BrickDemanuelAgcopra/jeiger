@@ -60,8 +60,11 @@ import { RbacService } from '../../config/rbac/rbac.service.js';
 import { RoleGrantRejectedError } from '../../config/rbac/rbac.types.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { toPublicSponsor } from '../../business/page/business-page.views.js';
 import { GroupStore } from '../group.store.js';
 import { slugifyGroupName } from '../listing/group.service.js';
+import { GroupUpgradesService } from '../sponsors/group-upgrades.service.js';
+import { SponsorService } from '../sponsors/sponsor.service.js';
 import {
   NETWORK_ADMIN_ROLE,
   NETWORK_AUDIT_ACTIONS,
@@ -90,6 +93,8 @@ export class NetworkService {
     private readonly audit: AuditService,
     private readonly rbac: RbacService,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
+    private readonly upgrades: GroupUpgradesService,
+    private readonly sponsors: SponsorService,
   ) {}
 
   /* ------------------------------------------------------------ founding */
@@ -432,6 +437,10 @@ export class NetworkService {
   }
 
   private async view(row: NetworkRow): Promise<Network> {
+    const [groups, sponsors] = await Promise.all([
+      this.groupSummaries(row.id),
+      this.sponsorStrip(row),
+    ]);
     return {
       id: row.id,
       slug: row.slug,
@@ -442,7 +451,8 @@ export class NetworkService {
       socialLinks: row.socialLinks,
       logoMediaId: row.logoMediaId,
       headerMediaId: row.headerMediaId,
-      groups: await this.groupSummaries(row.id),
+      groups,
+      sponsors,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -463,6 +473,17 @@ export class NetworkService {
       activeGroupCount: counts.get(row.id) ?? 0,
       adminCount: admins.length,
     };
+  }
+
+  /**
+   * P100b: the approved sponsors, in the admins' order, while the network's
+   * founder holds `sponsors` — the group page's rule with the founder in the
+   * Primary Organizer's place (PRD §12 q917). A lapsed plan hides them and
+   * keeps the rows; a network whose founder's account was erased shows none.
+   */
+  private async sponsorStrip(row: NetworkRow): Promise<Network['sponsors']> {
+    if (!(await this.upgrades.organizerHolds(row.ownerUserId, 'sponsors'))) return [];
+    return (await this.sponsors.listPublic('network', row.id)).map(toPublicSponsor);
   }
 
   /** The network's active groups that are themselves approved — a pending or closed group is nobody's to list. */

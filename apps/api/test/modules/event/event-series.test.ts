@@ -113,7 +113,7 @@ function build(
     contextFor: vi.fn(async () => ({ status: 'approved', visibility: 'public' })),
     isActiveMember: vi.fn(async () => false),
   };
-  const access = new EventAccess(store as never, rbac as never, groups as never);
+  const access = new EventAccess(store as never, rbac as never, groups as never, {} as never);
   const publisher = fakeEvents();
   const audit = fakeAudit();
   const topics = { assign: vi.fn(async () => []), assignedTo: vi.fn(async () => [{ id: 't1' }]) };
@@ -493,6 +493,7 @@ describe('edit series and cancel series', () => {
         local.store as never,
         { can: vi.fn(async () => false) } as never,
         local.groups as never,
+        {} as never,
       ),
       keeping.events as never,
       fakeConfig(),

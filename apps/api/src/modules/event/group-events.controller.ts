@@ -21,6 +21,15 @@
  * Everybody else gets a 404 — never an empty page, which would confirm the
  * group exists and has nothing on — and never a 403.
  *
+ * ## A network event is on each of its groups' lists (P100b)
+ *
+ * An event a Pro Network runs across several of its groups (ADR-136) is listed
+ * by every group in `network_group_ids`, not only its home group — each list's
+ * reader is somebody who may see that group, whom the event's per-group rule
+ * (`networkEventAudience`) already admits. One the network's state hides (the
+ * network suspended or closed) is dropped from the page; `total` still counts
+ * it, the price of deciding a network's state outside the SQL (PRD §12 q914).
+ *
  * ## A summary, never `EventResponse`
  *
  * The online link is a per-viewer value (`EventOnlineAccess`), and CLAUDE.md's
@@ -58,6 +67,7 @@ import { EVENT_EDIT_PERMISSION } from './access/event-access.service.js';
 import type { EventRow } from './entities/event.entity.js';
 import { CALENDAR_DEFAULT_LIMIT } from './event.constants.js';
 import { EventStore } from './event.store.js';
+import { NetworkEventRules } from './network/network-event-rules.js';
 
 export class GroupEventsParamDto {
   @ApiProperty({ format: 'uuid' })
@@ -112,6 +122,7 @@ export class GroupEventsController {
     private readonly store: EventStore,
     private readonly rbac: RbacService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+    private readonly networks: NetworkEventRules,
   ) {}
 
   @Get()
@@ -139,7 +150,9 @@ export class GroupEventsController {
       limit: query.limit ?? CALENDAR_DEFAULT_LIMIT,
       offset: query.offset ?? 0,
     });
-    return { items: page.items.map(toGroupEventSummary), total: page.total };
+    const audiences = await this.networks.audiencesOf(page.items);
+    const items = page.items.filter((row) => audiences.get(row.id) !== 'nobody');
+    return { items: items.map(toGroupEventSummary), total: page.total };
   }
 
   private async mayList(viewerId: string | null, groupId: string): Promise<boolean> {

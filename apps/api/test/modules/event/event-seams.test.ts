@@ -84,7 +84,7 @@ function accessFor(
     activeMemberIds: vi.fn(),
     isActiveMember: vi.fn(async () => options.member ?? false),
   };
-  return new EventAccess(store as never, rbac as never, groups as never);
+  return new EventAccess(store as never, rbac as never, groups as never, {} as never);
 }
 
 describe('EventAccess', () => {

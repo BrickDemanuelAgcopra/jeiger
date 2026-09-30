@@ -50,6 +50,8 @@ export default async function ReceivedBroadcastPage({
     timeStyle: 'short',
   }).format(new Date(broadcast.sentAt));
 
+  const subjectPath = broadcastSubjectPath(broadcast);
+
   return (
     <article className="flex max-w-2xl flex-col gap-4" aria-labelledby="broadcast-title">
       <p className="text-sm text-foreground-muted" data-testid="broadcast-about">
@@ -66,17 +68,19 @@ export default async function ReceivedBroadcastPage({
       <div className="whitespace-pre-wrap break-words text-base" data-testid="broadcast-text">
         {broadcast.body}
       </div>
-      <p>
-        <Link
-          href={broadcastSubjectPath(broadcast)}
-          className="text-sm underline"
-          data-testid="broadcast-subject-link"
-        >
-          {t(broadcast.subjectType === 'event' ? 'toEvent' : 'toGroup', {
-            name: broadcast.subjectName,
-          })}
-        </Link>
-      </p>
+      {subjectPath === null ? null : (
+        <p>
+          <Link
+            href={subjectPath}
+            className="text-sm underline"
+            data-testid="broadcast-subject-link"
+          >
+            {t(broadcast.subjectType === 'event' ? 'toEvent' : 'toGroup', {
+              name: broadcast.subjectName,
+            })}
+          </Link>
+        </p>
+      )}
       <p className="text-xs text-foreground-muted">{t('why')}</p>
     </article>
   );

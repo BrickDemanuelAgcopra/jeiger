@@ -21,6 +21,7 @@ import {
   localMinutes,
 } from '../../../src/modules/event/search/event-search.contributor.js';
 import { SearchCdcConsumer } from '../../../src/modules/search/cdc/search-cdc.consumer.js';
+import { NetworkEventRules } from '../../../src/modules/event/network/network-event-rules.js';
 import { EVENT, eventRow, FakeEventStore, GROUP } from './support/event-fakes.js';
 
 const HOUR = 3_600_000;
@@ -38,6 +39,10 @@ function build(
   store: FakeEventStore,
   group?: { status: string; visibility: string },
   promotions?: { promotedIds: (type: string, ids: readonly string[]) => Promise<Set<string>> },
+  network?: {
+    status: string;
+    groups: Record<string, { status: string; visibility: string }>;
+  },
 ) {
   const registry = { register: vi.fn() };
   const topics = { assignedToMany: vi.fn(async () => new Map()) };
@@ -47,12 +52,30 @@ function build(
     contextsFor: vi.fn(
       async (ids: readonly string[]) =>
         new Map(
-          group === undefined
-            ? []
-            : ids.map((id) => [id, { ...group, name: 'g', slug: 'g' }] as const),
+          ids.flatMap((id) => {
+            const context = network?.groups[id] ?? group;
+            return context === undefined
+              ? []
+              : [[id, { ...context, name: 'g', slug: 'g' }] as const];
+          }),
         ),
     ),
   };
+  // P100b: the real rules, over a network port that knows one network.
+  const networks = new NetworkEventRules(
+    { can: vi.fn(async () => false) } as never,
+    {
+      contextsFor: vi.fn(
+        async (ids: readonly string[]) =>
+          new Map(
+            network === undefined
+              ? []
+              : ids.map((id) => [id, { status: network.status, name: 'n' }]),
+          ),
+      ),
+    } as never,
+    groups as never,
+  );
   const contributor = new EventSearchContributor(
     registry as never,
     store as never,
@@ -60,6 +83,7 @@ function build(
     categories as never,
     locations as never,
     groups as never,
+    networks,
     promotions as never,
   );
   return { contributor, registry, groups, topics };
@@ -139,6 +163,50 @@ describe('what enters event_index', () => {
     expect(document).toMatchObject({ groupId: GROUP });
   });
 
+  it('indexes a network event exactly when one of its groups is public and the network approved (P100b)', async () => {
+    const OTHER = 'bbbbbbbb-0000-4000-8000-000000000002';
+    const seedNetworkEvent = (store: FakeEventStore) =>
+      store.seed(
+        eventRow({
+          type: 'network',
+          status: 'published',
+          publishedAt: new Date(),
+          groupId: GROUP,
+          networkId: 'dddddddd-0000-4000-8000-000000000001',
+          networkGroupIds: [GROUP, OTHER],
+        }),
+      );
+    const privateGroup = { status: 'approved', visibility: 'private' };
+    const publicGroup = { status: 'approved', visibility: 'public' };
+
+    // The home group is private and the other public: somebody can see it anywhere.
+    const oneOpen = new FakeEventStore();
+    seedNetworkEvent(oneOpen);
+    const opened = build(oneOpen, undefined, undefined, {
+      status: 'approved',
+      groups: { [GROUP]: privateGroup, [OTHER]: publicGroup },
+    });
+    expect((await opened.contributor.load([EVENT]))[0]).not.toBeNull();
+
+    // Both private: members only, so never a directory entry.
+    const closed = new FakeEventStore();
+    seedNetworkEvent(closed);
+    const allPrivate = build(closed, undefined, undefined, {
+      status: 'approved',
+      groups: { [GROUP]: privateGroup, [OTHER]: privateGroup },
+    });
+    expect(await allPrivate.contributor.load([EVENT])).toEqual([null]);
+
+    // A suspended network hides even an open one.
+    const suspended = new FakeEventStore();
+    seedNetworkEvent(suspended);
+    const off = build(suspended, undefined, undefined, {
+      status: 'suspended',
+      groups: { [GROUP]: publicGroup, [OTHER]: publicGroup },
+    });
+    expect(await off.contributor.load([EVENT])).toEqual([null]);
+  });
+
   it('answers in the order asked, with null for an unknown id, and batches the group read', async () => {
     const store = new FakeEventStore();
     store.seed(live({ groupId: GROUP }));
@@ -188,6 +256,7 @@ describe('what a document carries', () => {
         }),
       } as never,
       { contextsFor: vi.fn(async () => new Map()) } as never,
+      { audiencesOf: vi.fn(async () => new Map()) } as never,
     );
 
     const [first, second] = await contributor.load([EVENT, located]);

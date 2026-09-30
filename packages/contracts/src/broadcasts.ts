@@ -16,7 +16,7 @@
  * | RSVP yes/maybe      | `event` / `going`, `event` / `maybe` — one status each |
  * | waitlist            | `event` / `waitlist` — the live queue, `waiting` or `offered` |
  * | custom segments     | `custom` — people the organizer picked, each of whom must be in the subject's population |
- * | network broadcast   | **not catalogued yet**: networks exist since TASK-100a (ADR-135); TASK-100b registers the subject (PRD §12 q690) |
+ * | network broadcast   | `network` / `members` — every active member of the network's active, approved groups, **once each** (P100b, PRD §12 q690) |
  * | Mailchimp-style export | the audience as CSV — **without addresses** (q692) |
  * | throttling          | {@link broadcastThrottleDecision} over `broadcast.subject_limit` and `broadcast.sender_limit` |
  *
@@ -32,8 +32,12 @@ import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /* ------------------------------------------------------------ vocabulary */
 
-/** What a broadcast is addressed about. `network` arrives with TASK-100b (q690). */
-export const BROADCAST_SUBJECT_TYPES = ['group', 'event'] as const;
+/**
+ * What a broadcast is addressed about. `network` is P100b's (q690): §32's
+ * "network broadcast" — every active member of the network's groups, each
+ * person once however many of its groups they belong to.
+ */
+export const BROADCAST_SUBJECT_TYPES = ['group', 'event', 'network'] as const;
 export const BroadcastSubjectTypeSchema = z.enum(BROADCAST_SUBJECT_TYPES);
 export type BroadcastSubjectType = z.infer<typeof BroadcastSubjectTypeSchema>;
 
@@ -60,6 +64,7 @@ export type BroadcastAudienceKind = z.infer<typeof BroadcastAudienceKindSchema>;
 export const BROADCAST_AUDIENCES_BY_SUBJECT = {
   group: ['members', 'custom'],
   event: ['attendees', 'going', 'maybe', 'waitlist', 'custom'],
+  network: ['members', 'custom'],
 } as const satisfies Readonly<Record<BroadcastSubjectType, readonly BroadcastAudienceKind[]>>;
 
 /** Whether `kind` is an audience `subjectType` answers. */
@@ -264,12 +269,24 @@ export function broadcastPath(broadcastId: string): string {
  * group's (whose route takes an id or a slug). The web page and the phone's
  * screen both draw it (P88g), and `/events/:id` and `/groups/:idOrSlug` are
  * the same path on both surfaces, so one function names it for both.
+ *
+ * `null` for a **network** (P100b): §27 gives a Pro Network no consumer page
+ * (its Consumer column is "—"), so there is nowhere to open, and a link to a
+ * route neither surface has would be a 404 in the recipient's hand. Both
+ * surfaces draw no link then (PRD §12 q916).
  */
 export function broadcastSubjectPath(
   broadcast: Pick<ReceivedBroadcast, 'subjectType' | 'subjectId'>,
-): string {
+): string | null {
   const id = encodeURIComponent(broadcast.subjectId);
-  return broadcast.subjectType === 'event' ? `/events/${id}` : `/groups/${id}`;
+  switch (broadcast.subjectType) {
+    case 'event':
+      return `/events/${id}`;
+    case 'group':
+      return `/groups/${id}`;
+    case 'network':
+      return null;
+  }
 }
 
 /**

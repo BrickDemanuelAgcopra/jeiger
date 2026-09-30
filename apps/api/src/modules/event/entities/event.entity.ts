@@ -51,6 +51,20 @@ export class EventRow {
   @Column({ name: 'group_id', type: 'uuid', nullable: true })
   groupId!: string | null;
 
+  /**
+   * P100b · `NET-1`. The Pro Network a `network` event belongs to; null on every
+   * other row (and on a `network` row older than P100b). ADR-136.
+   */
+  @Column({ name: 'network_id', type: 'uuid', nullable: true })
+  networkId!: string | null;
+
+  /**
+   * P100b. The groups a network event runs in, the home group (`groupId`)
+   * first. Null exactly when `networkId` is.
+   */
+  @Column({ name: 'network_group_ids', type: 'uuid', array: true, nullable: true })
+  networkGroupIds!: string[] | null;
+
   /** Null once the organizer's account is erased; the event survives, cancelled. */
   @Column({ name: 'organizer_user_id', type: 'uuid', nullable: true })
   organizerUserId!: string | null;

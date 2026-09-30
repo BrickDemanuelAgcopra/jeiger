@@ -497,6 +497,61 @@ export function attributeFeatureKeysFor(event: {
 export const STANDALONE_ONLY_EVENT_TYPES: readonly EventType[] = ['date'];
 
 /**
+ * A **network event** — one a Pro Network runs across several of its groups
+ * (P100b · `NET-1`, `EVT-1`; feature map §27 "network/cross-group events";
+ * ADR-136).
+ *
+ * The row names its network (`events.network_id`) and the groups it runs in
+ * (`events.network_group_ids`, first the **home** group, which is also
+ * `events.group_id`). The home group is what keeps every surface that asks
+ * only "which group is this event in?" at least as private as that group.
+ *
+ * "Several" is at least two: an event in one group is a group event, and a
+ * network admin already runs every group of the network (ADR-135). The upper
+ * bound is a wire bound, not a product rule — a network has "unlimited
+ * groups" (§27), and a list this long is a network-wide event.
+ */
+export const NETWORK_EVENT_TYPE = 'network' as const satisfies CreatableEventType;
+export const NETWORK_EVENT_GROUPS_MIN = 2;
+export const NETWORK_EVENT_GROUPS_MAX = 100;
+
+/** What {@link networkEventAudience} needs to know about one participating group. */
+export interface NetworkEventGroupFacts {
+  /** The group is `approved` (not pending, closed, suspended or deleted). */
+  readonly approved: boolean;
+  /** The group's visibility is `public`. */
+  readonly isPublic: boolean;
+}
+
+/**
+ * Who may see a published network event, from its network and its groups — the
+ * private-group rule (`EventAccess.canView`) **applied per participating
+ * group**:
+ *
+ * - `nobody` — the network is not approved (a suspension is a Trust & Safety
+ *   decision, and the network's events staying live would be the decision
+ *   not taking effect), or no participating group is approved;
+ * - `everyone` — some approved participating group is public: a public group's
+ *   events are anybody's to see, and this is one of them;
+ * - `members` — otherwise: the active members of an approved participating
+ *   group, and nobody else.
+ *
+ * The event's editors and hosts are answered before this is asked. The search
+ * index lists exactly the `everyone` events.
+ */
+export type NetworkEventAudience = 'nobody' | 'members' | 'everyone';
+
+export function networkEventAudience(
+  networkApproved: boolean,
+  groups: readonly NetworkEventGroupFacts[],
+): NetworkEventAudience {
+  if (!networkApproved) return 'nobody';
+  const approved = groups.filter((group) => group.approved);
+  if (approved.length === 0) return 'nobody';
+  return approved.some((group) => group.isPublic) ? 'everyone' : 'members';
+}
+
+/**
  * Kinds that never enter `event_index`, whatever their status (ADR-051, PRD §12 q225).
  *
  * A Date Event is two people and a table for two; an Elite-only event is open to

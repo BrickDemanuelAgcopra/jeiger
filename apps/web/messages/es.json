@@ -3393,7 +3393,7 @@
       "from": "{sender} · {when}",
       "toEvent": "Abrir {name}",
       "toGroup": "Abrir {name}",
-      "why": "Lo recibes porque formas parte de este grupo o evento."
+      "why": "Lo recibes porque formas parte de este grupo, evento o red."
     }
   },
   "talk": {

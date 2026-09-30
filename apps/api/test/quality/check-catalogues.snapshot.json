@@ -79,7 +79,7 @@
   ],
   "BROADCAST_AUDIENCE_KINDS": ["members", "attendees", "going", "maybe", "waitlist", "custom"],
   "BROADCAST_STATUSES": ["queued", "sending", "sent", "failed"],
-  "BROADCAST_SUBJECT_TYPES": ["group", "event"],
+  "BROADCAST_SUBJECT_TYPES": ["group", "event", "network"],
   "BUSINESS_POST_KINDS": ["update", "promotion", "seasonal", "new_product"],
   "BUSINESS_POST_REVIEW_STATUSES": ["pending", "approved", "rejected"],
   "BUSINESS_POST_STATUSES": ["draft", "scheduled", "published", "expired", "removed"],

@@ -19,6 +19,8 @@ export class CreateOfficialEventDto extends OmitType(CreateEventDto, [
   'type',
   'draftId',
   'groupId',
+  'networkId',
+  'networkGroupIds',
   'venueBusinessId',
   'isPaid',
 ] as const) {}

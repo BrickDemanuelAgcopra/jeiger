@@ -40,6 +40,8 @@ export function eventRow(overrides: Partial<EventRow> = {}): EventRow {
     status: 'draft',
     state: 'Draft',
     groupId: null,
+    networkId: null,
+    networkGroupIds: null,
     organizerUserId: ORGANIZER,
     title: 'Tuesday bake-off',
     description: null,

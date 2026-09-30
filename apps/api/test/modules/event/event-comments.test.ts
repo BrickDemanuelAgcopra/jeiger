@@ -66,7 +66,7 @@ function build(options: BuildOptions = {}) {
       (options.members ?? []).includes(userId),
     ),
   };
-  const access = new EventAccess(events as never, rbac as never, groups as never);
+  const access = new EventAccess(events as never, rbac as never, groups as never, {} as never);
   const store = new FakeCommentStore();
   store.events = events.eventRows;
   const config = catalogueConfig(options.config);

@@ -39,8 +39,8 @@ import {
 const HOUR = 3_600_000;
 
 describe('the vocabulary', () => {
-  it('names two subjects and no network until NET-1 (q690)', () => {
-    expect(BROADCAST_SUBJECT_TYPES).toEqual(['group', 'event']);
+  it('names three subjects — the network arrived with NET-1 (P100b, q690)', () => {
+    expect(BROADCAST_SUBJECT_TYPES).toEqual(['group', 'event', 'network']);
   });
 
   it('gives every audience kind to at least one subject, and custom to both', () => {
@@ -57,6 +57,13 @@ describe('the vocabulary', () => {
     expect(broadcastAudienceAllowed('event', 'members')).toBe(false);
     for (const kind of ['attendees', 'going', 'maybe', 'waitlist'] as const) {
       expect(broadcastAudienceAllowed('event', kind)).toBe(true);
+    }
+  });
+
+  it('keeps a network to its members, as a group is — never an event audience', () => {
+    expect(BROADCAST_AUDIENCES_BY_SUBJECT.network).toEqual(['members', 'custom']);
+    for (const kind of ['attendees', 'going', 'maybe', 'waitlist'] as const) {
+      expect(broadcastAudienceAllowed('network', kind)).toBe(false);
     }
   });
 
@@ -303,6 +310,11 @@ describe('broadcastSubjectPath (P88g)', () => {
     const id = '00000000-0000-4000-8000-000000000001';
     expect(broadcastSubjectPath({ subjectType: 'event', subjectId: id })).toBe(`/events/${id}`);
     expect(broadcastSubjectPath({ subjectType: 'group', subjectId: id })).toBe(`/groups/${id}`);
+  });
+
+  it('names nothing for a network, which has no consumer page (P100b, q916)', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(broadcastSubjectPath({ subjectType: 'network', subjectId: id })).toBeNull();
   });
 
   it('encodes the id, so a hand-edited one cannot add a segment', () => {

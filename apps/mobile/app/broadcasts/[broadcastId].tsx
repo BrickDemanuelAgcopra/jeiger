@@ -98,6 +98,7 @@ export default function ReceivedBroadcastScreen() {
 
   const { broadcast } = state;
   const event = broadcast.subjectType === 'event';
+  const subjectPath = broadcastSubjectPath(broadcast);
 
   return (
     <Screen scroll insetBottom testID="broadcast-screen">
@@ -117,15 +118,17 @@ export default function ReceivedBroadcastScreen() {
             {broadcast.body}
           </Text>
         </Card>
-        <Button
-          variant="secondary"
-          onPress={() => router.push(broadcastSubjectPath(broadcast) as never)}
-          testID="broadcast-subject-link"
-        >
-          {`Open ${broadcast.subjectName}`}
-        </Button>
+        {subjectPath === null ? null : (
+          <Button
+            variant="secondary"
+            onPress={() => router.push(subjectPath as never)}
+            testID="broadcast-subject-link"
+          >
+            {`Open ${broadcast.subjectName}`}
+          </Button>
+        )}
         <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
-          You received this because you are part of this group or event.
+          You received this because you are part of this group, event or network.
         </Text>
       </View>
     </Screen>

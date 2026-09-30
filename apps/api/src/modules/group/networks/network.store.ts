@@ -297,6 +297,63 @@ export class NetworkStore {
     return rows.map((row) => row.network_id);
   }
 
+  /* ---------------------------------------------------------- audience */
+
+  /*
+   * P100b · `NOT-1`: a network broadcast's people — every active member of a
+   * group that is `active` in the network and itself `approved`, **once each**
+   * however many of those groups they belong to (q690). `NETWORK_AUDIENCE`
+   * is the one definition the four reads share, so the count, the pages, a
+   * custom segment's check and the export cannot disagree about who is in it.
+   */
+
+  async audienceCount(networkId: string): Promise<number> {
+    const rows = await this.dataSource.query<{ n: number }[]>(
+      `${NETWORK_AUDIENCE} SELECT count(DISTINCT user_id)::int AS n FROM reached`,
+      [networkId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  /** Up to `limit` distinct account ids after `after` (exclusive), ascending — the keyset. */
+  async audiencePage(networkId: string, after: string | null, limit: number): Promise<string[]> {
+    const rows = await this.dataSource.query<{ user_id: string }[]>(
+      `${NETWORK_AUDIENCE}
+       SELECT DISTINCT user_id FROM reached
+        WHERE $2::uuid IS NULL OR user_id > $2::uuid
+        ORDER BY user_id
+        LIMIT $3`,
+      [networkId, after, limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
+  /**
+   * Which of these accounts are in the audience, with how many of the
+   * network's groups each belongs to and when they first joined one.
+   */
+  async audienceAmong(
+    networkId: string,
+    userIds: readonly string[],
+  ): Promise<{ userId: string; groupCount: number; joinedAt: Date | null }[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.dataSource.query<
+      { user_id: string; group_count: number; joined_at: Date | null }[]
+    >(
+      `${NETWORK_AUDIENCE}
+       SELECT user_id, count(*)::int AS group_count, min(joined_at) AS joined_at
+         FROM reached
+        WHERE user_id = ANY($2::uuid[])
+        GROUP BY user_id`,
+      [networkId, [...userIds]],
+    );
+    return rows.map((row) => ({
+      userId: row.user_id,
+      groupCount: Number(row.group_count),
+      joinedAt: row.joined_at === null ? null : new Date(row.joined_at),
+    }));
+  }
+
   /* ------------------------------------------------------------- erasure */
 
   /** The networks an account founded, for its data export. */
@@ -328,3 +385,19 @@ export class NetworkStore {
     );
   }
 }
+
+/**
+ * One row per (person, group) for the network's reachable members: `$1` is the
+ * network. Groups joined to the network but not approved themselves (closed,
+ * suspended, deleted) reach nobody, the rule a group's own broadcast keeps.
+ */
+const NETWORK_AUDIENCE = `WITH reached AS (
+  SELECT member.user_id, member.joined_at
+    FROM group_members member
+    JOIN network_groups membership
+      ON membership.group_id = member.group_id
+     AND membership.network_id = $1
+     AND membership.status = 'active'
+    JOIN groups grp ON grp.id = member.group_id AND grp.status = 'approved'
+   WHERE member.status = 'active'
+)`;

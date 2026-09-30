@@ -36,6 +36,14 @@
  * editors: the group's suspension is a Trust & Safety decision, and its events
  * staying live would be the decision not taking effect.
  *
+ * A **network event** (P100b, ADR-136) is its network's: an admin of the
+ * network edits it while the network is approved (`permission.event.edit` at
+ * the network), and it is seen by the private-group rule **per participating
+ * group** — anybody when one of them is public; when all are private, whoever
+ * one of them admits to its own events (its active members and its editors);
+ * nobody else while the network is not approved (`NetworkEventRules`,
+ * `networkEventAudience`).
+ *
  * A **Date Event** and an **Elite-only event** are visible to their organizer,
  * hosts and participants only. They are never in the directory
  * (`UNINDEXED_EVENT_TYPES`), and an id somebody guessed must not be a page.
@@ -52,6 +60,7 @@ import { GROUP_EVENTS, type GroupEventsPort } from '../../group/group-events.por
 import type { EventRow } from '../entities/event.entity.js';
 import { EventRejectedError } from '../event-errors.js';
 import { EventStore } from '../event.store.js';
+import { isNetworkEvent, NetworkEventRules } from '../network/network-event-rules.js';
 import {
   COMMUNITY_MANAGE_PERMISSION,
   OFFICIAL_EVENT_TYPE,
@@ -66,6 +75,7 @@ export class EventAccess {
     private readonly store: EventStore,
     private readonly rbac: RbacService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+    private readonly networks: NetworkEventRules,
   ) {}
 
   /** The event, if it exists. A 404 otherwise. */
@@ -81,6 +91,7 @@ export class EventAccess {
       return this.rbac.can(userId, COMMUNITY_MANAGE_PERMISSION);
     }
     if (event.organizerUserId === userId) return true;
+    if (isNetworkEvent(event)) return this.networks.mayEdit(userId, event);
     if (event.groupId === null) return false;
     return this.rbac.can(userId, EVENT_EDIT_PERMISSION, event.groupId);
   }
@@ -106,6 +117,8 @@ export class EventAccess {
       const participants = await this.store.participantsFor(event.id);
       return participants.some((participant) => participant.userId === userId);
     }
+
+    if (isNetworkEvent(event)) return this.networks.mayView(userId, event);
 
     if (event.groupId === null) return true;
 

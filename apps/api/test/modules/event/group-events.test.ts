@@ -39,8 +39,11 @@ function build(options: {
   readonly group?: { status: GroupStatus; visibility: GroupVisibility };
   readonly member?: boolean;
   readonly editor?: boolean;
+  readonly items?: readonly EventRow[];
+  readonly audiences?: ReadonlyMap<string, string>;
 }) {
-  const forGroup = vi.fn(async () => ({ items: [event], total: 1 }));
+  const items = options.items ?? [event];
+  const forGroup = vi.fn(async () => ({ items, total: items.length }));
   const controller = new GroupEventsController(
     { forGroup } as never,
     { can: vi.fn(async () => options.editor ?? false) } as never,
@@ -49,6 +52,7 @@ function build(options: {
         options.group === undefined ? undefined : { ...options.group, name: 'G', slug: 'g' },
       isActiveMember: async () => options.member ?? false,
     } as never,
+    { audiencesOf: vi.fn(async () => options.audiences ?? new Map()) } as never,
   );
   return { controller, forGroup };
 }
@@ -130,5 +134,37 @@ describe('what the page asks the store for', () => {
       format: 'in_person',
       isPaid: false,
     });
+  });
+});
+
+describe('network events on a group’s list (P100b, ADR-136)', () => {
+  const networkEvent = {
+    ...event,
+    id: 'cccccccc-0000-4000-8000-000000000002',
+    type: 'network',
+    networkId: 'dddddddd-0000-4000-8000-000000000001',
+    networkGroupIds: ['bbbbbbbb-0000-4000-8000-000000000009', GROUP],
+  } as unknown as EventRow;
+
+  it('lists a network event the group takes part in, and drops one its network’s state hides', async () => {
+    const group = { status: 'approved', visibility: 'public' } as const;
+    const shown = build({
+      group,
+      items: [event, networkEvent],
+      audiences: new Map([[networkEvent.id, 'members']]),
+    });
+    expect((await shown.controller.list(as(null), params, {})).items.map((i) => i.id)).toEqual([
+      event.id,
+      networkEvent.id,
+    ]);
+
+    const hidden = build({
+      group,
+      items: [event, networkEvent],
+      audiences: new Map([[networkEvent.id, 'nobody']]),
+    });
+    expect((await hidden.controller.list(as(null), params, {})).items.map((i) => i.id)).toEqual([
+      event.id,
+    ]);
   });
 });

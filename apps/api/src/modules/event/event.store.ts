@@ -762,7 +762,7 @@ export class EventStore {
 /** `forGroup`'s two pages. Constant text; every value is a parameter. */
 const GROUP_UPCOMING_SQL = `SELECT e.id, count(*) OVER ()::int AS total
      FROM events e
-    WHERE e.group_id = $1
+    WHERE (e.group_id = $1 OR e.network_group_ids @> ARRAY[$1::uuid])
       AND e.type <> ALL($2::text[])
       AND e.status IN ('published', 'cancelled')
       AND e.starts_at IS NOT NULL
@@ -772,7 +772,7 @@ const GROUP_UPCOMING_SQL = `SELECT e.id, count(*) OVER ()::int AS total
 
 const GROUP_PAST_SQL = `SELECT e.id, count(*) OVER ()::int AS total
      FROM events e
-    WHERE e.group_id = $1
+    WHERE (e.group_id = $1 OR e.network_group_ids @> ARRAY[$1::uuid])
       AND e.type <> ALL($2::text[])
       AND e.status IN ('published', 'archived')
       AND e.starts_at IS NOT NULL

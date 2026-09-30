@@ -374,9 +374,9 @@ describe('portfolioAlbumViolations', () => {
 });
 
 describe('sponsors', () => {
-  it('catalogues §25 row 5’s three scopes and lets an organizer write only the group', () => {
+  it('catalogues §25 row 5’s three scopes and lets an organizer write the group and, since P100b, the network', () => {
     expect(SPONSOR_SCOPES).toEqual(['group', 'network', 'global']);
-    expect(ORGANIZER_SPONSOR_SCOPES).toEqual(['group']);
+    expect(ORGANIZER_SPONSOR_SCOPES).toEqual(['group', 'network']);
   });
 
   it('ships pending and shows only what an administrator approved', () => {

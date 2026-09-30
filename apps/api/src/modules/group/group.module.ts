@@ -160,6 +160,10 @@ import {
 import { NetworkGroupRow, NetworkRow } from './networks/network.entity.js';
 import { NetworkGroupsService } from './networks/network-groups.service.js';
 import { NetworkService } from './networks/network.service.js';
+import { NetworkBroadcastAudience } from './networks/network-broadcast-audience.js';
+import { NETWORK_EVENTS } from './networks/network-events.port.js';
+import { NetworkEventsProvider } from './networks/network-events.provider.js';
+import { NetworkSponsorsController } from './networks/network-sponsors.controller.js';
 import { NetworkStore } from './networks/network.store.js';
 import {
   GroupNetworkController,
@@ -229,6 +233,8 @@ import {
     MeNetworksController,
     GroupNetworkController,
     AdminNetworksController,
+    // P100b · `NET-1`: a network's sponsors.
+    NetworkSponsorsController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -241,6 +247,10 @@ import {
     NetworkScopeParents,
     NetworkMediaOwnerContributor,
     NetworkDataRightsContributor,
+    // P100b · `NET-1`: the `network` broadcast audience, and the port `modules/event` runs network events on.
+    NetworkBroadcastAudience,
+    NetworkEventsProvider,
+    { provide: NETWORK_EVENTS, useExisting: NetworkEventsProvider },
     // P82 · `PAGE-1`.
     GroupBrandingService,
     GroupUpgradesService,
@@ -289,6 +299,8 @@ import {
    */
   exports: [
     GROUP_EVENTS,
+    // P100b. The network half of the same question (`network-events.port.ts`).
+    NETWORK_EVENTS,
     ORGANIZER_GROUPS,
     // P50. `modules/event` and `modules/rsvp` register signals; `GroupJobsModule` runs the refreshes.
     GroupSignalRegistry,

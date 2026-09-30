@@ -246,7 +246,9 @@ describe('organizer broadcasts', () => {
 
     it('holds its invariants', async () => {
       expect(await insert(base, values('group', 'members'))).toBe('');
-      expect(await insert(base, values('network', 'members'))).toBe(
+      // `network` became a subject at P100b (q690); a kind nothing catalogues is still refused.
+      expect(await insert(base, values('network', 'members'))).toBe('');
+      expect(await insert(base, values('planet', 'members'))).toBe(
         'organizer_broadcasts_subject_type_check',
       );
       expect(await insert(base, values('group', 'everyone'))).toBe(

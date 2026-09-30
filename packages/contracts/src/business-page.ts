@@ -741,11 +741,11 @@ export function portfolioAlbumViolations(
 /**
  * §25 row 5's three scopes, verbatim: "Sponsors (group / network / global)".
  *
- * **`network` is catalogued and unreachable.** `NET-1` is P2 and there is no
- * network concept in the API at all, so a row can name the scope but nothing
- * creates one until TASK-101. Catalogued rather than omitted because the
- * alternative is a migration widening a CHECK later, which P75 records as the
- * thing that only breaks on a long-lived database.
+ * **`network` was catalogued before it was reachable** (P82): Pro Networks
+ * arrived with `NET-1` (P100a), and P100b opens the scope to a network's
+ * admins at `/networks/:networkId/sponsors`. Catalogued first because the
+ * alternative was a migration widening a CHECK later, which P75 records as
+ * the thing that only breaks on a long-lived database.
  *
  * `global` is the platform's own sponsor and is admin-only: no organizer buys
  * a logo on everybody's page.
@@ -754,8 +754,11 @@ export const SPONSOR_SCOPES = ['group', 'network', 'global'] as const;
 export const SponsorScopeSchema = z.enum(SPONSOR_SCOPES);
 export type SponsorScope = z.infer<typeof SponsorScopeSchema>;
 
-/** Which scopes an organizer may write. The rest are the Super Admin's. */
-export const ORGANIZER_SPONSOR_SCOPES: readonly SponsorScope[] = ['group'];
+/**
+ * Which scopes an organizer may write — a group's organizers and, since P100b,
+ * a network's admins. `global` is the Super Admin's.
+ */
+export const ORGANIZER_SPONSOR_SCOPES: readonly SponsorScope[] = ['group', 'network'];
 
 /**
  * Approval, because §25 gives the Super Admin "Approve, file validation, URL

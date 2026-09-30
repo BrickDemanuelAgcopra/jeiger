@@ -18116,6 +18116,92 @@
       }
     }
   },
+  "/api/v1/networks/{networkId}/sponsors": {
+    "get": {
+      "operationId": "NetworkSponsorsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "NetworkSponsorsController_add_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:SponsorWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/sponsors/{sponsorId}": {
+    "put": {
+      "operationId": "NetworkSponsorsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string",
+        "path:sponsorId!:string"
+      ],
+      "requestBody": "application/json:SponsorWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "NetworkSponsorsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string",
+        "path:sponsorId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/sponsors/order": {
+    "put": {
+      "operationId": "NetworkSponsorsController_reorder_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:ReorderDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/notifications/unsubscribe": {
     "get": {
       "operationId": "UnsubscribeController_preview_v1",

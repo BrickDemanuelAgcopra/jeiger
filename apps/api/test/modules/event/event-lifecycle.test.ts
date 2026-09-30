@@ -24,6 +24,7 @@ import { ProductRejectedError } from '../../../src/modules/business/products/pro
 import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
 import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
 import { EventOnlineRules } from '../../../src/modules/event/online/event-online-rules.js';
+import { NetworkEventRules } from '../../../src/modules/event/network/network-event-rules.js';
 import {
   COMMUNITY_MANAGE_PERMISSION,
   OfficialEventRules,
@@ -76,6 +77,10 @@ interface Options {
   readonly staff?: readonly string[];
   /** P88c: the feature keys whose flags resolve off. */
   readonly flagsOff?: readonly string[];
+  /** P100b: the network a network event names, and the groups active in it. */
+  readonly network?: { status: string; activeGroupIds: readonly string[] };
+  /** P100b: members per group, for a network event's announcement. */
+  readonly membersByGroup?: Record<string, readonly string[]>;
 }
 
 function build(store: FakeEventStore, options: Options = {}) {
@@ -97,10 +102,29 @@ function build(store: FakeEventStore, options: Options = {}) {
         ? undefined
         : { ...options.group, name: 'Tuesday Bakers', slug: 'bakers' },
     ),
-    contextsFor: vi.fn(async () => new Map()),
-    activeMemberIds: vi.fn(async () => options.members ?? []),
+    contextsFor: vi.fn(
+      async (ids: readonly string[]) =>
+        new Map(
+          options.group === undefined
+            ? []
+            : ids.map((id) => [id, { ...options.group, name: 'Tuesday Bakers', slug: 'bakers' }]),
+        ),
+    ),
+    activeMemberIds: vi.fn(
+      async (groupId: string) => options.membersByGroup?.[groupId] ?? options.members ?? [],
+    ),
     isActiveMember: vi.fn(async () => false),
   };
+  const networks = {
+    contextFor: vi.fn(async () =>
+      options.network === undefined
+        ? undefined
+        : { status: options.network.status, name: 'Harbour Clubs' },
+    ),
+    contextsFor: vi.fn(async () => new Map()),
+    activeGroupIds: vi.fn(async () => options.network?.activeGroupIds ?? []),
+  };
+  const networkRules = new NetworkEventRules(rbac as never, networks as never, groups as never);
   const capabilities = {
     assertAttributes: vi.fn(async () => undefined),
     assertVenueBooking: vi.fn(async () => {
@@ -151,7 +175,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     delete: vi.fn(async () => undefined),
   };
 
-  const access = new EventAccess(store as never, rbac as never, groups as never);
+  const access = new EventAccess(store as never, rbac as never, groups as never, networkRules);
   const service = new EventService(
     fakeDataSource(),
     store as never,
@@ -175,6 +199,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     matches as never,
     names as never,
     new OfficialEventRules(flags as never, rbac as never),
+    networkRules,
   );
 
   return {
@@ -193,6 +218,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     notifications,
     funnel,
     flags,
+    networks,
   };
 }
 
@@ -1205,7 +1231,7 @@ describe('official community events (P88c, SOC-4)', () => {
     it('makes a Community Manager an editor, which is what the RSVP consoles and broadcasts ask', async () => {
       const row = official();
       const { rbac, groups } = build(store, team);
-      const access = new EventAccess(store as never, rbac as never, groups as never);
+      const access = new EventAccess(store as never, rbac as never, groups as never, {} as never);
       expect(await access.canEdit(MEMBER, row)).toBe(true);
       expect(await access.canEdit(OUTSIDER, row)).toBe(false);
       expect(rbac.can).toHaveBeenCalledWith(MEMBER, COMMUNITY_MANAGE_PERMISSION);
@@ -1244,5 +1270,165 @@ describe('official community events (P88c, SOC-4)', () => {
       const { service } = build(store, team);
       expect(await reasonOf(() => service.publish(STAFF, EVENT, false))).toBe('invalid');
     });
+  });
+});
+
+describe('network events (P100b · NET-1, ADR-136)', () => {
+  const NETWORK_ID = 'dddddddd-5555-4000-8000-000000000001';
+  const GROUP_A = 'bbbbbbbb-5555-4000-8000-00000000000a';
+  const GROUP_B = 'bbbbbbbb-5555-4000-8000-00000000000b';
+  const GROUP_OUT = 'bbbbbbbb-5555-4000-8000-00000000000c';
+  const approvedGroup = { status: 'approved', visibility: 'private' };
+  const running = {
+    group: approvedGroup,
+    network: { status: 'approved', activeGroupIds: [GROUP_A, GROUP_B] },
+    permissions: { 'permission.event.create': true },
+  } as const;
+  const placed = { type: 'network', networkId: NETWORK_ID, networkGroupIds: [GROUP_A, GROUP_B] };
+
+  it('creates one in its network, the first group its home, asking the network’s admin verb', async () => {
+    const { service, rbac } = build(store, running);
+    const created = await service.create(ACTOR, placed as never);
+
+    expect(created).toMatchObject({
+      type: 'network',
+      groupId: GROUP_A,
+      networkId: NETWORK_ID,
+      networkGroupIds: [GROUP_A, GROUP_B],
+    });
+    expect(rbac.can).toHaveBeenCalledWith(ORGANIZER, 'permission.event.create', NETWORK_ID);
+    // Never the home group's own verb: the event is the network's.
+    expect(rbac.can).not.toHaveBeenCalledWith(ORGANIZER, 'permission.event.create', GROUP_A);
+  });
+
+  it.each([
+    ['names no network', { type: 'network', networkGroupIds: [GROUP_A, GROUP_B] }, 'invalid'],
+    ['names one group', { ...placed, networkGroupIds: [GROUP_A] }, 'invalid'],
+    ['lists a group twice', { ...placed, networkGroupIds: [GROUP_A, GROUP_A] }, 'invalid'],
+    ['sends a groupId beside its list', { ...placed, groupId: GROUP_A }, 'invalid'],
+    [
+      'names a group outside the network',
+      { ...placed, networkGroupIds: [GROUP_A, GROUP_OUT] },
+      'invalid',
+    ],
+    ['is another kind naming a network', { type: 'standard', networkId: NETWORK_ID }, 'invalid'],
+  ])('refuses one that %s', async (_label, input, reason) => {
+    const { service } = build(store, running);
+    expect(await reasonOf(() => service.create(ACTOR, input as never))).toBe(reason);
+    expect(store.eventRows.size).toBe(0);
+  });
+
+  it('refuses a network that is not approved, a group that is not, and a caller who is not its admin', async () => {
+    expect(
+      await reasonOf(() =>
+        build(store, {
+          ...running,
+          network: { status: 'suspended', activeGroupIds: [GROUP_A, GROUP_B] },
+        }).service.create(ACTOR, placed as never),
+      ),
+    ).toBe('group_unavailable');
+    expect(
+      await reasonOf(() =>
+        build(store, {
+          ...running,
+          group: { status: 'suspended', visibility: 'private' },
+        }).service.create(ACTOR, placed as never),
+      ),
+    ).toBe('group_unavailable');
+    expect(
+      await reasonOf(() =>
+        build(store, { ...running, permissions: {} }).service.create(ACTOR, placed as never),
+      ),
+    ).toBe('not_permitted');
+  });
+
+  it('re-checks at publish: a group that left the network in between stops it', async () => {
+    const created = await build(store, running).service.create(ACTOR, {
+      ...placed,
+      title: 'Harbour clean-up',
+      startsAt: new Date(Date.now() + 72 * HOUR).toISOString(),
+      durationMin: 120,
+      timezone: 'Europe/Berlin',
+    } as never);
+    const left = build(store, {
+      ...running,
+      permissions: { 'permission.event.create': true, 'permission.event.edit': true },
+      network: { status: 'approved', activeGroupIds: [GROUP_A] },
+    });
+    expect(await reasonOf(() => left.service.publish(ACTOR, created.id, true))).toBe('invalid');
+    expect(store.eventRows.get(created.id)?.status).toBe('draft');
+  });
+
+  it('announces once to each member of its groups, under the network’s name', async () => {
+    const BOTH = 'aaaaaaaa-5555-4000-8000-000000000001';
+    const ONLY_A = 'aaaaaaaa-5555-4000-8000-000000000002';
+    const ONLY_B = 'aaaaaaaa-5555-4000-8000-000000000003';
+    const created = await build(store, running).service.create(ACTOR, {
+      ...placed,
+      title: 'Harbour clean-up',
+      startsAt: new Date(Date.now() + 72 * HOUR).toISOString(),
+      durationMin: 120,
+      timezone: 'Europe/Berlin',
+    } as never);
+    const { service, notifications } = build(store, {
+      ...running,
+      membersByGroup: { [GROUP_A]: [BOTH, ONLY_A, ORGANIZER], [GROUP_B]: [BOTH, ONLY_B] },
+    });
+    await service.publish(ACTOR, created.id, true);
+
+    const calls = notifications.trigger.mock.calls as unknown as [
+      { recipients: { userId: string }[] },
+    ][];
+    const told = calls.flatMap(([call]) => call.recipients.map((r) => r.userId));
+    expect(told.toSorted()).toEqual([BOTH, ONLY_A, ONLY_B].toSorted());
+    expect(calls[0]?.[0]).toMatchObject({
+      variables: { groupName: 'Harbour Clubs' },
+    });
+  });
+
+  it('copies into the same network and groups, re-checked as a create', async () => {
+    store.seed(
+      eventRow({
+        type: 'network',
+        status: 'published',
+        publishedAt: new Date(),
+        groupId: GROUP_A,
+        networkId: NETWORK_ID,
+        networkGroupIds: [GROUP_A, GROUP_B],
+      }),
+    );
+    const { service } = build(store, {
+      ...running,
+      permissions: { 'permission.event.create': true, 'permission.event.edit': true },
+    });
+    const copy = await service.copy(ACTOR, EVENT, 'network');
+    expect(copy).toMatchObject({
+      groupId: GROUP_A,
+      networkId: NETWORK_ID,
+      networkGroupIds: [GROUP_A, GROUP_B],
+    });
+  });
+
+  it('takes a host holding the Event Host verb at the network or one of its groups', async () => {
+    const HOST = 'aaaaaaaa-5555-4000-8000-000000000009';
+    const { service, rbac } = build(store, {
+      ...running,
+      permissions: { 'permission.event.create': true, 'permission.event.host': true },
+    });
+    await service.create(ACTOR, {
+      ...placed,
+      hosts: [{ userId: HOST, name: 'Hana', role: 'host' }],
+    } as never);
+    expect(rbac.can).toHaveBeenCalledWith(HOST, 'permission.event.host', NETWORK_ID);
+
+    const refused = build(store, running);
+    expect(
+      await reasonOf(() =>
+        refused.service.create(ACTOR, {
+          ...placed,
+          hosts: [{ userId: HOST, name: 'Hana', role: 'host' }],
+        } as never),
+      ),
+    ).toBe('not_permitted');
   });
 });

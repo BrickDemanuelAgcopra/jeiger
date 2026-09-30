@@ -57,6 +57,7 @@ import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { EventAccess } from './access/event-access.service.js';
+import { NetworkEventRules } from './network/network-event-rules.js';
 import { EVENT_AI_DRAFTER } from './ai/event-ai-drafter.js';
 import { AiEventDrafter } from './ai/ai-event-drafter.js';
 import { EventPlannerService } from './ai/event-planner.service.js';
@@ -233,6 +234,8 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EventStore,
     EventEvents,
     EventAccess,
+    // P100b · `NET-1`: what a network event is, for every surface above (ADR-136).
+    NetworkEventRules,
     EventCapabilities,
     OfficialEventRules,
     EventService,

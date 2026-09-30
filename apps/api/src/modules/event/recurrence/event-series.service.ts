@@ -62,6 +62,7 @@ import {
 } from '../event.constants.js';
 import { EventEvents } from '../event.events.js';
 import { EventStore } from '../event.store.js';
+import { isNetworkEvent } from '../network/network-event-rules.js';
 import { EventConfigContext } from '../lifecycle/event-config-context.js';
 import {
   EventService,
@@ -635,6 +636,11 @@ export function occurrenceCopy(
     status: 'published',
     state: 'Draft',
     groupId: source.groupId,
+    // P100b: a network event's occurrences run in the same network and groups
+    // (ADR-136). Who sees each is decided when it is read, as for the first.
+    ...(isNetworkEvent(source)
+      ? { networkId: source.networkId, networkGroupIds: [...source.networkGroupIds] }
+      : {}),
     organizerUserId: source.organizerUserId,
     title: source.title,
     description: source.description,

@@ -18,7 +18,9 @@
  * | local organizers            | derived: the organizer grants at each member group (q908), {@link NetworkLocalOrganizerSchema} |
  * | Approve/manage              | a network is created `pending` and an administrator decides ({@link NETWORK_DECISIONS}) |
  * | limits                      | `network.admins_max` |
- * | sponsors, cross-group events and messaging | TASK-100b |
+ * | sponsors                    | P100b: `/networks/:networkId/sponsors` (`@Requires('sponsors')`); the approved ones ride {@link NetworkSchema} while the founder's plan holds `sponsors` |
+ * | network/cross-group events  | P100b: an event of kind `network` naming the network and two or more of its groups (`NETWORK_EVENT_GROUPS_MIN`, `networkEventAudience`, ADR-136) |
+ * | cross-group messaging       | P100b: the `network` broadcast subject — each active member of its groups once |
  * | member analytics/exports, API keys | TASK-100c |
  *
  * **Joining is consented to by both owners** (q907): the network invites, and
@@ -30,6 +32,7 @@
 
 import { z } from 'zod';
 
+import { PublicSponsorSchema } from './business-page.js';
 import { GroupSocialLinkSchema, GroupStatusSchema, GroupVisibilitySchema } from './group.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
@@ -144,6 +147,12 @@ export const NetworkSchema = z
     logoMediaId: IdSchema.nullable(),
     headerMediaId: IdSchema.nullable(),
     groups: z.array(NetworkGroupSummarySchema),
+    /**
+     * P100b: the approved sponsors, in the admins' order — empty unless the
+     * network's founder holds `sponsors` (the group page's rule, with the
+     * founder in the Primary Organizer's place; PRD §12 q917).
+     */
+    sponsors: z.array(PublicSponsorSchema),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })

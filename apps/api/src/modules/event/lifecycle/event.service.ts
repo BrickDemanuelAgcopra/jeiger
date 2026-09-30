@@ -89,6 +89,11 @@ import { EventCapabilities } from '../gating/event-capabilities.service.js';
 import { EventOnlineRules } from '../online/event-online-rules.js';
 import { EventSeriesStore } from '../recurrence/event-series.store.js';
 import { OFFICIAL_EVENT_TYPE, OfficialEventRules } from '../official/official-event-rules.js';
+import {
+  isNetworkEvent,
+  NetworkEventRules,
+  type NetworkEventPlacement,
+} from '../network/network-event-rules.js';
 import { DateEventMatchRegistry } from '../participants/date-event-match.registry.js';
 import {
   PROFILE_NAMES,
@@ -100,6 +105,10 @@ export interface CreateEventInput {
   readonly type: EventType;
   readonly draftId?: string | undefined;
   readonly groupId?: string | undefined;
+  /** P100b. A `network` event's network (ADR-136); refused on any other kind. */
+  readonly networkId?: string | undefined;
+  /** P100b. The network's groups it runs in, the home group first; `groupId` is then omitted. */
+  readonly networkGroupIds?: readonly string[] | undefined;
   readonly title?: string | undefined;
   readonly description?: string | undefined;
   readonly startsAt?: string | undefined;
@@ -132,6 +141,8 @@ export type UpdateEventInput = Partial<
     | 'type'
     | 'draftId'
     | 'groupId'
+    | 'networkId'
+    | 'networkGroupIds'
     | 'description'
     | 'onlineUrl'
     | 'onlinePassword'
@@ -200,6 +211,12 @@ const GROUP_CREATE_PERMISSION = 'permission.event.create';
 /** The group permission a host must hold at a group event. */
 const GROUP_HOST_PERMISSION = 'permission.event.host';
 
+/** Where `assertHosts` asks: one group, or a network event's placement (P100b). */
+interface HostScope {
+  readonly groupId: string | null;
+  readonly placement: NetworkEventPlacement | null;
+}
+
 @Injectable()
 export class EventService {
   private readonly logger = new Logger(EventService.name);
@@ -227,6 +244,7 @@ export class EventService {
     private readonly matches: DateEventMatchRegistry,
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     private readonly official: OfficialEventRules,
+    private readonly networkRules: NetworkEventRules,
   ) {}
 
   /*
@@ -258,7 +276,12 @@ export class EventService {
       throw new EventRejectedError('invalid', `A ${input.type} event cannot belong to a group.`);
     }
 
-    if (input.groupId !== undefined) await this.assertGroupPublishable(actor.userId, input.groupId);
+    // P100b: a network event is placed by its network's rules; every other kind names no network.
+    const placement = await this.networkRules.placementFor(actor.userId, input);
+    const groupId = placement?.groupIds[0] ?? input.groupId;
+    if (placement === null && groupId !== undefined) {
+      await this.assertGroupPublishable(actor.userId, groupId);
+    }
 
     const format = input.format ?? 'in_person';
     const isPaid = input.isPaid ?? false;
@@ -293,7 +316,7 @@ export class EventService {
     await this.assertThemes(themeProductIds, context);
 
     const hosts = input.hosts ?? [];
-    await this.assertHosts(hosts, input.groupId ?? null, context);
+    await this.assertHosts(hosts, { groupId: groupId ?? null, placement }, context);
 
     const currency =
       input.currency ?? draft?.currency ?? (await this.currencyFor(input.locationId ?? null));
@@ -306,7 +329,9 @@ export class EventService {
           type: input.type,
           status: 'draft',
           state: 'Draft',
-          groupId: input.groupId ?? null,
+          groupId: groupId ?? null,
+          networkId: placement?.networkId ?? null,
+          networkGroupIds: placement === null ? null : [...placement.groupIds],
           organizerUserId: actor.userId,
           title: input.title ?? null,
           description: input.description ?? null,
@@ -454,7 +479,9 @@ export class EventService {
     }
     if (patch.themeProductIds !== undefined)
       await this.assertThemes(patch.themeProductIds, context);
-    if (patch.hosts !== undefined) await this.assertHosts(patch.hosts, existing.groupId, context);
+    if (patch.hosts !== undefined) {
+      await this.assertHosts(patch.hosts, this.hostScopeOf(existing), context);
+    }
 
     const onlineUrl = patch.onlineUrl === undefined ? existing.onlineUrl : patch.onlineUrl;
     const onlineTouched =
@@ -579,8 +606,12 @@ export class EventService {
     if (official) await this.official.assertOpen(officialFlagContext(actor.userId, context));
     await this.assertSchedule(existing.startsAt, existing.durationMin, existing.timezone, context);
     await this.assertLeadTime(existing.startsAt, context);
-    if (existing.groupId !== null)
+    if (isNetworkEvent(existing)) {
+      // P100b: the network approved, the caller its admin, every group still in it.
+      await this.networkRules.assertRunnable(actor.userId, this.networkRules.placementOf(existing));
+    } else if (existing.groupId !== null) {
       await this.assertGroupPublishable(actor.userId, existing.groupId);
+    }
 
     const published = await this.dataSource.transaction(async (manager) => {
       const saved = await this.store.update(
@@ -731,7 +762,12 @@ export class EventService {
 
     const copied = await this.create(actor, {
       type: source.type,
-      ...(source.groupId === null ? {} : { groupId: source.groupId }),
+      // P100b: a network event copies into the same network and groups, re-checked as a create.
+      ...(isNetworkEvent(source)
+        ? { networkId: source.networkId, networkGroupIds: source.networkGroupIds }
+        : source.groupId === null
+          ? {}
+          : { groupId: source.groupId }),
       ...(source.title === null ? {} : { title: source.title }),
       ...(source.description === null ? {} : { description: source.description }),
       ...(source.durationMin === null ? {} : { durationMin: source.durationMin }),
@@ -956,12 +992,24 @@ export class EventService {
     );
   }
 
-  /** Feature map §11: hosts and speakers within their limits, hosts with permission at a group. */
+  /** Where a host's permission is asked: the event's group, or its network and groups (P100b). */
+  private hostScopeOf(event: EventRow): HostScope {
+    return isNetworkEvent(event)
+      ? { groupId: event.groupId, placement: this.networkRules.placementOf(event) }
+      : { groupId: event.groupId, placement: null };
+  }
+
+  /**
+   * Feature map §11: hosts and speakers within their limits, hosts with
+   * permission at a group — or, for a network event, at the network or one of
+   * its groups (P100b, PRD §12 q915).
+   */
   private async assertHosts(
     hosts: readonly EventHostWrite[],
-    groupId: string | null,
+    scope: HostScope,
     context: ConfigContext,
   ): Promise<void> {
+    const { groupId, placement } = scope;
     const [maxHosts, maxSpeakers] = await Promise.all([
       this.config.get('event.max_hosts', context),
       this.config.get('event.max_speakers', context),
@@ -982,35 +1030,41 @@ export class EventService {
         },
       );
     }
-    if (groupId === null) return;
+    if (groupId === null && placement === null) return;
 
     for (const host of hostRows) {
       // At most `event.max_hosts`, and the first refusal is the one reported.
-      const held =
-        host.userId === undefined ||
-        // oxlint-disable-next-line no-await-in-loop
-        (await this.rbac.can(host.userId, GROUP_HOST_PERMISSION, groupId));
+      // oxlint-disable-next-line no-await-in-loop
+      const held = host.userId === undefined || (await this.mayHost(host.userId, scope));
       if (!held) {
         throw new EventRejectedError(
           'not_permitted',
-          `${host.name} does not hold the Event Host role in this group.`,
+          placement === null
+            ? `${host.name} does not hold the Event Host role in this group.`
+            : `${host.name} does not hold the Event Host role in this network or its groups.`,
           { field: 'hosts', userId: host.userId },
         );
       }
     }
   }
 
-  /** `events.new_event` to the group's active members, in batches. Never fails a publish. */
+  /** One host's permission, at the group or across the network event's placement. */
+  private async mayHost(userId: string, scope: HostScope): Promise<boolean> {
+    if (scope.placement !== null) return this.networkRules.mayHost(userId, scope.placement);
+    return scope.groupId !== null && this.rbac.can(userId, GROUP_HOST_PERMISSION, scope.groupId);
+  }
+
+  /**
+   * `events.new_event` to the group's active members, in batches — or, for a
+   * network event, to the active members of its groups, each once, under the
+   * network's name (P100b). Never fails a publish.
+   */
   private async announce(event: EventRow): Promise<void> {
     if (event.groupId === null) return;
     try {
-      const [group, memberIds] = await Promise.all([
-        this.groups.contextFor(event.groupId),
-        this.groups.activeMemberIds(event.groupId),
-      ]);
-      if (group === undefined) return;
-
-      const recipients = memberIds.filter((id) => id !== event.organizerUserId);
+      const audience = await this.announcementAudience(event, event.groupId);
+      if (audience === null) return;
+      const recipients = audience.memberIds.filter((id) => id !== event.organizerUserId);
       for (let start = 0; start < recipients.length; start += ANNOUNCE_BATCH) {
         const batch = recipients.slice(start, start + ANNOUNCE_BATCH);
         // oxlint-disable-next-line no-await-in-loop -- each call only enqueues; ordered batches keep the key stable
@@ -1018,7 +1072,7 @@ export class EventService {
           templateKey: 'events.new_event',
           recipients: batch.map((userId) => ({ userId })),
           variables: {
-            groupName: group.name,
+            groupName: audience.name,
             eventTitle: event.title ?? '',
             startsAt: event.startsAt?.toISOString() ?? '',
             eventUrl: `/events/${event.id}`,
@@ -1033,6 +1087,19 @@ export class EventService {
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }
+  }
+
+  /** The name an announcement goes out under and who hears it; `null` when the owner is gone. */
+  private async announcementAudience(
+    event: EventRow,
+    groupId: string,
+  ): Promise<{ readonly name: string; readonly memberIds: readonly string[] } | null> {
+    if (isNetworkEvent(event)) return this.networkRules.announcementFor(event);
+    const [group, memberIds] = await Promise.all([
+      this.groups.contextFor(groupId),
+      this.groups.activeMemberIds(groupId),
+    ]);
+    return group === undefined ? null : { name: group.name, memberIds };
   }
 
   private async record(
