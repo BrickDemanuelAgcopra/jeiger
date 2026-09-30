@@ -306,3 +306,22 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   plus the request's own query string, and a recording is fetched **by its id**, never from a URL a webhook
   carried. Mock the model through the **real `AiService`** with a scripted provider so the test reads what the
   vendor was sent (the listing's words, the FAQ shortlist, never the caller's number).
+- **A conversational front door onto rules that already exist (`modules/restaurant/host`, TASK-099b).** When
+  another channel (a phone call) must do what a guest already does on a page, each capability is a **skill
+  that calls the guest's own service method**, never a second implementation — so the phone is refused by
+  the same rules, lands in the same book and sends the same notices; split the existing method's
+  **in-transaction half** out (`moveIn`, `cancelIn`) so the new path reuses it rather than copying it. A
+  person with **no account** is keyed by what the channel proves (the caller's number's blind index): the
+  account's caps become that key's caps at this venue under an advisory lock on it, and a **destructive act
+  needs two factors** the channel cannot forge together (the confirmation code **and** the number) — either
+  alone is the same "not found". The act the channel runs **before** the conversation's version check can be
+  redelivered, so it is **idempotent on its own facts** (same number, start and party → the booking it has).
+  **Offer what the owner's capability allows; speak what the state refuses**: availability is the flag and
+  the plan, while a closed line or a full room is a refusal the caller hears with the nearest alternative, and
+  the call carries on. A channel with **no request context** evaluates flags with what the subject knows (the
+  listing's country), and a flag targeted by a dimension it cannot answer is then off for it — write that
+  down. Spoken copy is a **config phrase book** resolved like the channel's own (`phraseFromBook`); a name a
+  person says is matched by **word sets** (articles dropped, plurals singular, one side's words inside the
+  other's) and two fits are **no answer** — "I couldn't find it" beats the wrong dish in an allergy question.
+  A mutation check found a **vacuous assertion**: "the model is never asked" passed with the guard removed
+  because the fake engine was disabled; switch the thing on so the claim depends on the code.

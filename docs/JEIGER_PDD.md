@@ -86,7 +86,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio | REV-*, MED-*, COL-*, QA-* |
 | **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send, the Talk forum | SOC-* |
 | **services** | Request-a-Quote, leads, appointments, business inbox routing | SVC-*, INB-* |
-| **restaurant** | Reservations, waitlist, Guest Manager, kiosk, menus, venue bookings | RST-* |
+| **restaurant** | Reservations, waitlist, Guest Manager, kiosk, menus, venue bookings — P99b: Host mode (`host/`: the seven skills a call to the AI receptionist runs here, registered with `ReceptionistSkillRegistry`; §8.12) | RST-*, AIP-1 |
 | **commerce** | Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine | PAY-* |
 | **entitlement** | Plan builder, entitlement matrix, quotas, weekly reset, `can()` resolver | PLAN-* |
 | **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing — P91a: the public API (`public-api/`: `api_plans` tiers, applications, keys and OAuth client-credentials, `ApiKeyGuard`, per-tier Redis rate limit, Redis metering → `api_usage_daily` → hourly `api_usage_monthly` priced through `fee_schedule` `api_overage`; ADR-118. P91b: `api_invoices` per closed application-month charged through commerce's `API_BILLING` to the business's billing member, a separate `billing_status` that makes the gateway answer 402, burst/scrape detectors over `api_usage_signals_daily` filing through `TRUST_DETECTIONS`, usage alerts; ADR-119) | MON-*, INT-1 |
@@ -772,6 +772,44 @@ Validation errors are returned as structured field errors so the form can highli
   and the owner's plan on saving settings that switch it on and on buying a number (`Idempotency-Key`);
   switching off, releasing, reading the log and blocking never gated. §34: `receptionist.calls` (by outcome)
   and `receptionist.call_minutes`.
+
+### 8.12 Host mode — the restaurant's skills on a call (`AIP-1`, `RST-1`–`RST-3`; P99b, ADR-134)
+- **Seven skills**, registered by `modules/restaurant/host/host-skills.ts` (`HostSkills.onModuleInit`) with
+  §8.11's `ReceptionistSkillRegistry`: `host.book_reservation`, `host.modify_reservation`,
+  `host.cancel_reservation`, `host.join_waitlist`, `host.current_wait`, `host.dietary`, `host.order_link`.
+  Each input is a `.strict()` schema in `@jeiger/contracts/host.ts` (a model's proposal is untrusted); `date`
+  is `YYYY-MM-DD`, `today`, `tomorrow` or an English weekday and `time` a 24- or 12-hour clock, read in the
+  listing's zone (`hostInstant`) — the turn prompt carries `{{today}}` for it. What does not parse is
+  "I didn't catch all the details"; an unrecognised failure is thrown, which the registry speaks as "I can't
+  do that by phone".
+- **Offered (`availableFor`) = the capability, asked of the owner:** the `restaurant` flag for the listing's
+  country, plus the owner's `can('reservations')` for booking, changing, the waitlist and the wait; cancel,
+  dietary and ordering ask the flag only (a guest's cancel is never gated; menus are no plan's, q886); the
+  ordering skill also needs a link the listing's Order button offers. The book's **state is not
+  availability**: a closed waitlist, a full room or a taken guaranteed area is a refusal the caller hears.
+  A turn's seven `availableFor` share one read of the listing (in-flight dedupe, never kept past it).
+- **Reservations** (`ReservationService`, P81's rules): `bookByPhone` is the hold and the confirmation in one
+  transaction — the owner's `can('reservations')`, `assertAccepting`, a card-required party refused
+  (`card_required`, before any lock), `lockGuestPhone` (the number at this restaurant, carrying
+  `maxUpcomingPerUser`), the same number + start + party answered with the booking it has, `reservationFit`
+  under the venue lock, source `phone`, the caller's number sealed on the row, the policy copied, then the
+  confirmation texted, reminders, `reservation.updated`. `modifyByPhone` / `cancelByPhone` find the booking
+  by its **code and** the caller's `guest_phone_index` (q896) and run `modify`'s and `cancelOwn`'s own
+  in-transaction halves (`moveIn`, `cancelIn`). A slot refusal is spoken with `reservationFit`'s reason and,
+  for `full` / `misaligned` / `area_unavailable`, the nearest starts `reservationSlots` offers that party on
+  that date (in the guaranteed area when one was insisted on).
+- **The line:** `WaitlistService.join` with source `phone`, the caller's number and the call's language as
+  the party's `locale`, so its status link is texted as a kiosk party's is; quoted by the heuristic, never
+  the estimate model (q900). **The wait:** the waitlist's `summary` (P81's heuristic).
+- **Menus:** `MenuService.list` against `MenuService.dietaryMarks()` (`dietaryMarksOf` over the taxonomy):
+  a mark or a dish matched by its words (`matchSpokenName`, `matchDietaryMark` — two fits are no answer), at
+  most six available dishes named, a retired mark never read out, and the allergy caveat on every answer.
+  **Ordering:** `OrderingService.phoneLink` — the first link `publicOptions` offers for the mode, a referral
+  with surface `phone`, the provider's `https:` page texted as the skill's link (keyed by the mode); the
+  ledger records such an order's surface as `system` (`ledgerSurfaceOfReferral`, q899).
+- **Words:** `receptionist.host_phrases` (en, es; tag → subtag → `en`), dates and lists through `Intl` in the
+  call's language. Rows: `reservations.source`, `waitlist_parties.source` and
+  `restaurant_order_referrals.surface` gain `phone` (migration `HostModeSources`).
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
@@ -1609,6 +1647,7 @@ Slack, `ticket` to Slack only.
 | `receptionist.languages` | en-US, es-US | Languages a receptionist may speak, named in themselves — P99a (q893) |
 | `receptionist.voices` | Warm, Calm (Polly Neural) | Voices a business may pick, per language per provider — P99a (q893) |
 | `receptionist.phrases` | en, es | The fixed sentences spoken around the greeting and the model's replies — P99a (q893) |
+| `receptionist.host_phrases` | en, es | The sentences a restaurant's Host skills answer with — a booking made, moved or cancelled, a refusal, the line, the wait, a dietary answer, an ordering link — P99b (q898) |
 | `receptionist.call_limits` | 12 turns, 10 min, 2 silences, 6 s, 20 s ring | How long and how patient one call is — P99a (q892) |
 | `receptionist.spam` | 5/h per number, withheld answered | When a call is rejected before a word — P99a (q894) |
 | `receptionist.retention` | recordings 30 d, words 90 d | When a recording is deleted at the provider and a call's words and number are erased — P99a (q895) |
