@@ -182,6 +182,22 @@ describe('CONFIG_KEYS', () => {
     }
   });
 
+  it('parses every default to itself, since a seeded row is read back through the schema', () => {
+    /*
+     * P99d · `ConfigStore.get` parses a stored row with the key's schema, so a
+     * default the schema *transforms* (a trim, a coercion) is not the value a
+     * seeded database answers. `receptionist.host_phrases`' `inArea` shipped as
+     * " in {{area}}" and was spoken "7:00 PMin Patio" on every seeded database.
+     */
+    for (const definition of CONFIG_KEYS) {
+      if (definition.default === undefined) continue;
+      const parsed = definition.schema.safeParse(definition.default);
+      expect(parsed.success && parsed.data, `${definition.key} changes when parsed`).toEqual(
+        definition.default,
+      );
+    }
+  });
+
   it('leaves undefaulted exactly the values that are product or legal decisions', () => {
     // Rule 2, enumerated. PRD §12 question 7 covers the two dating entries
     // (`dating.weights` left the list at P65 — ADR-073, the ADR-030 argument);

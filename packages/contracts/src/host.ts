@@ -400,7 +400,7 @@ export const DEFAULT_HOST_PHRASES: HostPhrases = {
     needDetails: 'I didn’t catch all the details for that. Could you tell me again?',
     needNumber:
       'Your number is withheld, so I can’t do that by phone. Please call from a number that shows, or use the app.',
-    inArea: ' in {{area}}',
+    inArea: 'in {{area}}',
     notAccepting: 'The restaurant isn’t taking reservations by phone right now.',
     full: 'Sorry, we’re fully booked for {{partySize}} on {{when}}.',
     areaUnavailable: 'Sorry, {{area}} is fully booked for {{partySize}} on {{when}}.',
@@ -453,7 +453,7 @@ export const DEFAULT_HOST_PHRASES: HostPhrases = {
     needDetails: 'No entendí todos los detalles. ¿Me los puede repetir?',
     needNumber:
       'Su número está oculto, así que no puedo hacerlo por teléfono. Llame desde un número visible o use la aplicación.',
-    inArea: ' en {{area}}',
+    inArea: 'en {{area}}',
     notAccepting: 'El restaurante no está tomando reservas por teléfono ahora.',
     full: 'Lo siento, no hay mesa para {{partySize}} el {{when}}.',
     areaUnavailable: 'Lo siento, {{area}} está completo para {{partySize}} el {{when}}.',

@@ -478,7 +478,10 @@ export class HostSkills implements OnModuleInit {
     return {
       partySize: String(booking.row.partySize),
       when: spokenWhen(language, booking.timezone, booking.row.startsAt),
-      area: booking.areaName === null ? '' : say('inArea', { area: booking.areaName }),
+      // The space is added here, not written into the phrase: the phrase book's
+      // schema trims every sentence, so a stored row never keeps a leading one
+      // (P99d found `…at 7:00 PMin Patio` on a seeded database).
+      area: booking.areaName === null ? '' : ` ${say('inArea', { area: booking.areaName })}`,
     };
   }
 

@@ -18,6 +18,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_HOST_PHRASES,
+  parseConfigValue,
   HOST_SKILLS,
   hostPhraseFor,
   spokenCode,
@@ -404,6 +405,18 @@ describe('booking a table by phone (P99b · RST-1)', () => {
     );
     const inside = await s.call.say(id, 'Anywhere is fine then');
     expect(spokenIn(inside)[0]).toContain(' in Dining room');
+  });
+
+  it('speaks the area with its space from the stored row, which the schema trims (P99d)', async () => {
+    // `ConfigStore.get` parses a stored row with the catalogue schema, and the
+    // phrase schema trims — so the harness is given what a seeded database answers.
+    const stored = parseConfigValue('receptionist.host_phrases', DEFAULT_HOST_PHRASES);
+    if (!stored.success) throw new Error('the shipped phrase book no longer parses');
+    const s = await setup({ config: { 'receptionist.host_phrases': stored.data } });
+    const { heard } = await s.ask(
+      skillTurn(HOST_SKILLS.book, { date: 'tomorrow', time: '19:00', partySize: 2, name: 'Ada' }),
+    );
+    expect(spokenIn(heard)[0]).toMatch(/ at 7:00\sPM in Dining room, under Ada\./u);
   });
 
   it('an area the restaurant does not have is named back with the ones it does', async () => {
