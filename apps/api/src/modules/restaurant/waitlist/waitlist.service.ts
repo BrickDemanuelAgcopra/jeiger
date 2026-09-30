@@ -87,13 +87,13 @@ const RECENT_HOURS = 12;
 const RECENT_PAGE = 500;
 
 export interface WaitlistCaller {
-  /** The account joining, or null for a kiosk or a host adding a walk-in. */
+  /** The account joining, or null for a kiosk, a host adding a walk-in, or a phone call (P99b). */
   readonly userId: string | null;
   readonly flags: FlagContext;
   readonly source: WaitlistSource;
   /** Who acted: the account, the host, or the kiosk's business. */
   readonly actor: RestaurantActor;
-  /** P97b: the language a kiosk party chose, which its texts are sent in. */
+  /** P97b: the language a kiosk party chose (P99b: a caller's), which its texts are sent in. */
   readonly locale?: string | null;
 }
 
@@ -218,7 +218,10 @@ export class WaitlistService {
       request.partySize,
       ahead,
       {
-        allowModel: caller.source !== 'host',
+        // A host is adding a walk-in in front of them, and a caller (P99b's
+        // `phone`) is on a live line the receptionist's own model turn has
+        // already spent seconds of: both are quoted the heuristic, at once.
+        allowModel: caller.source !== 'host' && caller.source !== 'phone',
         context: caller.userId === null ? {} : { userId: caller.userId },
       },
       now,

@@ -124,6 +124,7 @@ import {
 } from './ordering/ordering.controller.js';
 import { OrderingRegistry } from './ordering/ordering.port.js';
 import { OrderingService } from './ordering/ordering.service.js';
+import { HostSkills } from './host/host-skills.js';
 import { OrderingStore } from './ordering/ordering.store.js';
 
 @Global()
@@ -201,6 +202,10 @@ import { OrderingStore } from './ordering/ordering.store.js';
     OrderingStore,
     OrderingRegistry,
     OrderingService,
+    // P99b · `AIP-1`: Host mode — the skills a call to the AI receptionist can run
+    // here, registered with the `@Global()` `ReceptionistSkillRegistry` in its own
+    // `onModuleInit`. Injected by nothing.
+    HostSkills,
 
     VenueBookingStore,
     VenueBookingEvents,

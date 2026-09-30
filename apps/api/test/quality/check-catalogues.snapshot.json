@@ -319,7 +319,7 @@
   "REPLY_VISIBILITIES": ["public", "private"],
   "REPORT_STATES": ["open", "actioned", "dismissed"],
   "RESERVATION_CANCELLERS": ["guest", "business", "system"],
-  "RESERVATION_SOURCES": ["app", "link", "host", "kiosk", "partner"],
+  "RESERVATION_SOURCES": ["app", "link", "host", "kiosk", "partner", "phone"],
   "RESERVATION_STATUSES": [
     "held",
     "confirmed",
@@ -436,7 +436,7 @@
   "VERIFICATION_KINDS": ["business", "license", "organizer"],
   "VERIFICATION_STATUSES": ["pending", "approved", "rejected", "expired"],
   "VERIFICATION_SUBJECT_TYPES": ["business", "user"],
-  "WAITLIST_SOURCES": ["app", "kiosk", "host"],
+  "WAITLIST_SOURCES": ["app", "kiosk", "host", "phone"],
   "WAITLIST_STATUSES": ["waiting", "notified", "seated", "no_show", "cancelled", "removed"],
   "WAIT_ESTIMATE_SOURCES": ["ai", "heuristic"],
   "WALLET_LEDGER_REASONS": [
@@ -509,7 +509,7 @@
   "MENU_STATUSES": ["active", "archived"],
   "MENU_IMPORT_STATUSES": ["draft", "applied", "discarded"],
   "ORDERING_MODES": ["delivery", "takeout", "catering"],
-  "ORDER_REFERRAL_SURFACES": ["business_page", "search", "product_page"],
+  "ORDER_REFERRAL_SURFACES": ["business_page", "search", "product_page", "phone"],
   "ORDER_EVENT_STATUSES": ["completed", "cancelled"],
   "RECEPTIONIST_MODES": ["always", "after_hours"],
   "RECEPTIONIST_CALL_STATUSES": ["in_progress", "completed"],

@@ -101,10 +101,10 @@ export type ReceptionistWebhookEvent = (typeof RECEPTIONIST_WEBHOOK_EVENTS)[numb
 /** A telephony adapter's key (`receptionist.telephony_providers`). */
 export const TelephonyProviderKeySchema = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/u);
 
-/** A link the receptionist may text a caller: `appointment`, or a skill's (P99b: `takeout`, `reservation`). */
+/** A link the receptionist may text a caller: `appointment`, or a skill's (P99b: an ordering mode — `takeout`, `delivery`, `catering`). */
 export const ReceptionistLinkKeySchema = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/u);
 
-/** A skill a module registered (P99b: `host.book_reservation`…). */
+/** A skill a module registered (P99b's `HOST_SKILLS`: `host.book_reservation`…). */
 export const ReceptionistSkillKeySchema = z
   .string()
   .regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/u)
@@ -391,6 +391,19 @@ export function phraseFor(
   book: ReceptionistPhrases,
   locale: string,
   key: ReceptionistPhraseKey,
+  variables: Readonly<Record<string, string>> = {},
+): string {
+  return phraseFromBook(book, locale, key, variables);
+}
+
+/**
+ * {@link phraseFor} over any phrase book keyed by locale — P99b's Host phrases
+ * (`receptionist.host_phrases`) resolve exactly as the receptionist's own do.
+ */
+export function phraseFromBook<K extends string>(
+  book: Readonly<Record<string, Readonly<Record<K, string>>>>,
+  locale: string,
+  key: K,
   variables: Readonly<Record<string, string>> = {},
 ): string {
   const lower = locale.toLowerCase();

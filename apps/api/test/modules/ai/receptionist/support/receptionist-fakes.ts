@@ -392,6 +392,11 @@ export class ScriptedAiProvider extends FakeAiProvider {
     this.script.push(...answers);
   }
 
+  /** P99b: replace the queue — the next turns answer these, then the last again. */
+  answer(...answers: string[]): void {
+    this.script.splice(0, this.script.length, ...answers);
+  }
+
   override async chat(request: AiChatRequest): Promise<AiChatResponse> {
     const response = await super.chat(request);
     const next = this.script.length > 1 ? this.script.shift() : this.script[0];

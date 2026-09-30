@@ -146,6 +146,18 @@ export class RestaurantStore {
     await manager.query(LOCK_SQL, [`restaurant:user:${userId}`]);
   }
 
+  /**
+   * P99b · Host mode: a caller's number at one restaurant — the caps an
+   * account carries, carried by the number a phone booking is made on.
+   */
+  async lockGuestPhone(
+    businessId: string,
+    phoneIndex: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.query(LOCK_SQL, [`restaurant:phone:${businessId}:${phoneIndex}`]);
+  }
+
   /* ---------------------------------------------------------------- settings */
 
   settingsOf(businessId: string, manager?: EntityManager): Promise<ReservationSettingsRow | null> {
@@ -444,6 +456,29 @@ export class RestaurantStore {
       [userId, [...UPCOMING_RESERVATION_STATUSES], now],
     );
     return Number(rows[0]?.n ?? 0);
+  }
+
+  /**
+   * P99b: this number's upcoming bookings at this restaurant, earliest first —
+   * whoever made them (a phone booking, a host's, an account's confirmed with
+   * this number). Served by `reservations_guest_phone_idx`.
+   */
+  upcomingByPhone(
+    businessId: string,
+    phoneIndex: string,
+    now: Date,
+    manager?: EntityManager,
+  ): Promise<ReservationRow[]> {
+    return this.manager(manager)
+      .getRepository(ReservationRow)
+      .createQueryBuilder('r')
+      .where('r.business_id = :businessId', { businessId })
+      .andWhere('r.guest_phone_index = :phoneIndex', { phoneIndex })
+      .andWhere('r.status IN (:...statuses)', { statuses: [...UPCOMING_RESERVATION_STATUSES] })
+      .andWhere('r.ends_at > :now', { now })
+      .orderBy('r.starts_at', 'ASC')
+      .addOrderBy('r.id', 'ASC')
+      .getMany();
   }
 
   async listReservations(

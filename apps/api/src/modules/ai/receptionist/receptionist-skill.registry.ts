@@ -13,9 +13,10 @@
  *
  * Provided by the `@Global()` `AiModule` and depending on nothing, so every
  * composition root resolves it wherever a contributor lives (P88a's rule).
- * P99a ships the registry with **no** skill; P99b's Host mode is its first
- * contributor (reservations, the waitlist, the current wait, dietary questions,
- * takeout links).
+ * P99a shipped the registry with **no** skill; P99b's Host mode
+ * (`modules/restaurant/host/host-skills.ts`, ADR-134) is its first contributor:
+ * reservations, the waitlist, the current wait, dietary questions and ordering
+ * links.
  *
  * A skill's `run` must **validate its own input** — it is a model's proposal,
  * exactly as untrusted as anything a caller says — and answer in the call's

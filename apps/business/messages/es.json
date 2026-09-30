@@ -976,7 +976,8 @@
       "link": "Enlace de reserva",
       "host": "Anotada por ti",
       "kiosk": "Quiosco",
-      "partner": "Socio"
+      "partner": "Socio",
+      "phone": "Recepcionista IA"
     },
     "card": {
       "slot": "De {start} a {end}",

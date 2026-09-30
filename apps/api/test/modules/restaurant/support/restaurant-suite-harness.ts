@@ -22,6 +22,7 @@ import {
   NOTIFICATION_TEMPLATES,
   HOLDING_RESERVATION_STATUSES,
   NO_FEE_POLICY,
+  UPCOMING_RESERVATION_STATUSES,
   type CancellationPolicy,
   type PartyDurationRule,
   type ReservationHolding,
@@ -200,6 +201,28 @@ export class FakeRestaurantStore {
 
   async lockUser(userId: string): Promise<void> {
     this.locks.push(`user:${userId}`);
+  }
+
+  /** P99b: a caller's number at one restaurant. */
+  async lockGuestPhone(businessId: string, phoneIndex: string): Promise<void> {
+    this.locks.push(`phone:${businessId}:${phoneIndex}`);
+  }
+
+  /** P99b: this number's upcoming bookings here, earliest first. */
+  async upcomingByPhone(
+    businessId: string,
+    phoneIndex: string,
+    now: Date,
+  ): Promise<ReservationRow[]> {
+    return [...this.reservations.values()]
+      .filter(
+        (row) =>
+          row.businessId === businessId &&
+          row.guestPhoneIndex === phoneIndex &&
+          (UPCOMING_RESERVATION_STATUSES as readonly string[]).includes(row.status) &&
+          row.endsAt.getTime() > now.getTime(),
+      )
+      .toSorted((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id));
   }
 
   /* ---------------------------------------------------------------- settings */

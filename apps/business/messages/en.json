@@ -976,7 +976,8 @@
       "link": "Booking link",
       "host": "Taken by you",
       "kiosk": "Kiosk",
-      "partner": "Partner"
+      "partner": "Partner",
+      "phone": "AI receptionist"
     },
     "card": {
       "slot": "{start} to {end}",

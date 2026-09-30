@@ -22,6 +22,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   DIETARY_GROUP_KEY,
+  dietaryMarksOf,
   MENU_MAX_ITEMS,
   MENU_MAX_MENUS,
   MENU_MAX_SECTIONS,
@@ -29,6 +30,7 @@ import {
   MenuItemWriteSchema,
   MenuSectionWriteSchema,
   MenuUpdateSchema,
+  type DietaryMark,
   type FlagContext,
   type Menu,
   type MenuItem,
@@ -270,6 +272,15 @@ export class MenuService {
    */
 
   /** The catalogued dietary keys, active only. Empty until an administrator writes some. */
+  /**
+   * The catalogued marks with their labels, in the administrator's order — the
+   * one reading the dashboard and the guest's pages use (`dietaryMarksOf`).
+   * P99b's dietary skill matches what a caller says against these.
+   */
+  async dietaryMarks(): Promise<readonly DietaryMark[]> {
+    return dietaryMarksOf(await this.attributes.tree({ status: 'active' }));
+  }
+
   async dietaryVocabulary(): Promise<ReadonlySet<string>> {
     const groups = await this.attributes.tree({ status: 'active' });
     const group = groups.find((candidate) => candidate.key === DIETARY_GROUP_KEY);

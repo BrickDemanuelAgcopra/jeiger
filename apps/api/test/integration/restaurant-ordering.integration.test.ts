@@ -441,6 +441,40 @@ describe('commission attribution — the acceptance, on the real ledger', () => 
     expect(after?.status).toBe('cancelled');
   });
 
+  it('P99b: a link texted on a call is a `phone` referral, recorded in the ledger as `system`', async () => {
+    const link = await service.link({ userId: MANAGER, flags: {} }, BUSINESS, {
+      provider: 'test_delivery',
+      mode: 'delivery',
+      externalRef: 'store-42',
+    });
+    const texted = await service.phoneLink(BUSINESS, 'delivery', {});
+    expect(texted?.url).toBe(`https://orders.test/store-42?ref=${texted?.referralId}`);
+    expect(await service.phoneLink(BUSINESS, 'catering', {})).toBeNull();
+    const [referralRow] = (await dataSource.query(
+      `SELECT link_id, surface FROM restaurant_order_referrals WHERE id = $1`,
+      [texted?.referralId],
+    )) as Record<string, unknown>[];
+    expect(referralRow).toEqual({ link_id: link.id, surface: 'phone' });
+
+    const event = order(texted?.referralId as string);
+    const { body, headers } = signed([event]);
+    expect(await service.callback('test_delivery', body, headers)).toEqual(['recorded']);
+    const [transaction] = (await dataSource.query(
+      `SELECT surface, stream FROM transactions WHERE provider_ref = $1`,
+      [refOf(event.providerOrderId)],
+    )) as Record<string, unknown>[];
+    expect(transaction).toEqual({ surface: 'system', stream: 'commission_ordering' });
+    const [stored] = (await dataSource.query(
+      `SELECT surface FROM restaurant_orders WHERE provider_order_id = $1`,
+      [event.providerOrderId],
+    )) as Record<string, unknown>[];
+    expect(stored).toEqual({ surface: 'phone' });
+    // The public tap is still refused a phone's surface.
+    await expect(
+      service.refer(BUSINESS, { linkId: link.id, surface: 'phone' }, {}),
+    ).rejects.toMatchObject({ reason: 'invalid' });
+  });
+
   it('records an order at no fee when no fee row prices the stream, and nothing for no referral', async () => {
     country = 'CA';
     const referralId = await referral();

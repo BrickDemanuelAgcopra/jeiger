@@ -681,8 +681,12 @@ export const RESERVATION_HOST_ACTION_STATUS: Readonly<
 export const RESERVATION_CANCELLERS = ['guest', 'business', 'system'] as const;
 export type ReservationCanceller = (typeof RESERVATION_CANCELLERS)[number];
 
-/** Where a reservation came from (feature map §22 "booking links", "social booking", partner APIs). */
-export const RESERVATION_SOURCES = ['app', 'link', 'host', 'kiosk', 'partner'] as const;
+/**
+ * Where a reservation came from (feature map §22 "booking links", "social
+ * booking", partner APIs). `phone` is P99b's Host mode: the AI receptionist
+ * booked it on a call, on the caller's number (feature map §23).
+ */
+export const RESERVATION_SOURCES = ['app', 'link', 'host', 'kiosk', 'partner', 'phone'] as const;
 export const ReservationSourceSchema = z.enum(RESERVATION_SOURCES);
 export type ReservationSource = z.infer<typeof ReservationSourceSchema>;
 

@@ -29,6 +29,7 @@ import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
 import { GuestManagerOperations1789009000000 } from '../../src/migrations/1789009000000-GuestManagerOperations.js';
 import { CreateMenusAndOrdering1789009100000 } from '../../src/migrations/1789009100000-CreateMenusAndOrdering.js';
+import { HostModeSources1789009300000 } from '../../src/migrations/1789009300000-HostModeSources.js';
 import { FloorService } from '../../src/modules/restaurant/guest-manager/floor.service.js';
 import { GuestManagerStore } from '../../src/modules/restaurant/guest-manager/guest-manager.store.js';
 import {
@@ -396,6 +397,8 @@ beforeAll(async () => {
     GuestManagerOperations1789009000000,
     // P98a: the menus and ordering links erasure now forgets staff on.
     CreateMenusAndOrdering1789009100000,
+    // P99b: a booking, a party and a referral made on a call say `phone`.
+    HostModeSources1789009300000,
   ]) {
     await new Migration().up(runner);
   }
@@ -2150,5 +2153,78 @@ describe('around the Guest Manager’s floor (P97b · RST-2)', () => {
     expect(value('restaurant.seated_covers')).toBe(3);
     expect(value('restaurant.to_go_orders')).toBe(1);
     expect(value('restaurant.guest_texts', 'type', 'out')).toBe(1);
+  });
+});
+
+describe('a booking and a party made on a call (P99b · AIP-1, RST-1)', () => {
+  const onTheLine = { businessId: BUSINESS, phone: '+14155551234', flags: {} };
+  const table = {
+    startsAt: at('19:00'),
+    partySize: 2,
+    guestName: 'Ada',
+    areaId: null,
+    guaranteeArea: false,
+    specialRequests: null,
+  };
+
+  it('is a `phone` row, booked once for a repeated ask, and moved or cancelled only on its number', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+
+    const first = await reservations.bookByPhone(onTheLine, table, NOW);
+    const again = await reservations.bookByPhone(onTheLine, table, NOW);
+    expect(again).toMatchObject({ already: true, row: { id: first.row.id } });
+    expect(
+      await dataSource.query(`SELECT source, status, user_id, guest_phone_index FROM reservations`),
+    ).toEqual([
+      {
+        source: 'phone',
+        status: 'confirmed',
+        user_id: null,
+        guest_phone_index: 'idx:+14155551234',
+      },
+    ]);
+    expect(await store.upcomingByPhone(BUSINESS, 'idx:+14155551234', NOW)).toHaveLength(1);
+    expect(await store.upcomingByPhone(BUSINESS, 'idx:+14155557777', NOW)).toEqual([]);
+
+    await expect(
+      reservations.modifyByPhone(
+        { ...onTheLine, phone: '+14155557777' },
+        first.row.code,
+        { partySize: 3 },
+        NOW,
+      ),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+    const moved = await reservations.modifyByPhone(
+      onTheLine,
+      first.row.code.toLowerCase(),
+      { startsAt: at('20:00').toISOString() },
+      NOW,
+    );
+    expect(moved.row.startsAt).toEqual(at('20:00'));
+
+    const cancelled = await reservations.cancelByPhone(onTheLine, first.row.code, NOW);
+    expect(cancelled.row).toMatchObject({ status: 'cancelled', cancelledBy: 'guest' });
+    expect(await store.upcomingByPhone(BUSINESS, 'idx:+14155551234', NOW)).toEqual([]);
+  });
+
+  it('takes a waitlist party from a call, in the call’s language', async () => {
+    await settings();
+    await waitlist.join(
+      {
+        userId: null,
+        flags: {},
+        source: 'phone',
+        actor: { type: 'system', id: null },
+        locale: 'es-US',
+      },
+      BUSINESS,
+      join({ phone: '+14155551234' }),
+      NOW,
+    );
+    expect(
+      await dataSource.query(`SELECT source, locale, quoted_source FROM waitlist_parties`),
+    ).toEqual([{ source: 'phone', locale: 'es-US', quoted_source: 'heuristic' }]);
   });
 });

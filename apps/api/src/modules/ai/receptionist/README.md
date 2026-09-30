@@ -56,3 +56,6 @@ The machine (`receptionistOpening`, `receptionistForward`, `receptionistStep`) i
 - **Recordings stay at the provider** and are deleted there by the retention sweep; audio is never stored.
 - **Both prompts ship unregistered.**
 - A skill's owner validates the model's input and answers in the caller's language.
+- **Host mode (P99b, ADR-134)** is the first skill owner: `modules/restaurant/host/host-skills.ts` registers
+  seven `host.*` skills. The turn prompt's `{{today}}` (the listing's local date and English weekday) is there
+  so a model can turn "tomorrow" into a skill's `date`.

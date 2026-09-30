@@ -49,10 +49,10 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import {
-  ORDER_REFERRAL_SURFACES,
+  ORDER_TAP_SURFACES,
   ORDERING_MODES,
   type OrderReferral,
-  type OrderReferralSurface,
+  type OrderTapSurface,
   type OrderingLink,
   type OrderingLinkList,
   type OrderingMode,
@@ -101,10 +101,10 @@ export class OrderReferralCreateDto {
   @IsUUID()
   linkId!: string;
 
-  @ApiPropertyOptional({ enum: ORDER_REFERRAL_SURFACES, default: 'business_page' })
+  @ApiPropertyOptional({ enum: ORDER_TAP_SURFACES, default: 'business_page' })
   @IsOptional()
-  @IsIn(ORDER_REFERRAL_SURFACES)
-  surface?: OrderReferralSurface;
+  @IsIn(ORDER_TAP_SURFACES)
+  surface?: OrderTapSurface;
 }
 
 @ApiTags('business-ordering')

@@ -176,6 +176,7 @@ import {
   ReceptionistVoiceSchema,
   TelephonyProviderKeySchema,
 } from './receptionist.js';
+import { DEFAULT_HOST_PHRASES, HostPhrasesSchema } from './host.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
@@ -8104,6 +8105,16 @@ const receptionistKeys = [
     source: 'Feature map §23 ("custom greeting", "multiple languages") — ADR-133 (PRD §12 q893)',
     description:
       'The fixed sentences the receptionist speaks around the business’s greeting and the model’s replies, per language (`en` required; a language falls back to its subtag, then `en`).',
+  }),
+  define({
+    key: 'receptionist.host_phrases',
+    schema: HostPhrasesSchema,
+    default: DEFAULT_HOST_PHRASES,
+    scope: 'global',
+    source:
+      'Feature map §23 row 2 (Host mode: reservations, the waitlist, the wait, dietary questions, takeout) — ADR-134 (PRD §12 q893, q896)',
+    description:
+      'The sentences a restaurant’s Host skills answer a caller with — a booking made, moved or cancelled, a refusal, the waitlist, the wait, a dietary answer, an ordering link — per language (`en` required; a language falls back to its subtag, then `en`).',
   }),
   define({
     key: 'receptionist.call_limits',

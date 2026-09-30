@@ -56,6 +56,7 @@ import {
   type KioskCheckInResult,
   type Reservation,
   type ReservationHostActionName,
+  type ReservationModify,
   type ReservationRefusal,
   type ReservationStatus,
 } from '@jeiger/contracts';
@@ -105,6 +106,39 @@ export interface ReservationCaller {
 
 /** Outcomes a timer or a sweep reports, for logs and tests. */
 export type ReminderOutcome = 'sent' | 'stale' | 'missing';
+
+/**
+ * P99b · Host mode: who is on the line — the restaurant called, the caller's
+ * number (E.164; a withheld number never reaches here), and the restaurant's
+ * market for the `restaurant` flag.
+ */
+export interface PhoneCaller {
+  readonly businessId: string;
+  readonly phone: string;
+  readonly flags: FlagContext;
+}
+
+/** What a phone booking asks for, already read from the call. */
+export interface PhoneBookingRequest {
+  readonly startsAt: Date;
+  readonly partySize: number;
+  readonly guestName: string;
+  readonly areaId: string | null;
+  readonly guaranteeArea: boolean;
+  readonly specialRequests: string | null;
+}
+
+/** A booking a phone skill made, found or changed, and what speaking it needs. */
+export interface PhoneReservation {
+  readonly row: ReservationRow;
+  readonly timezone: string;
+  readonly areaName: string | null;
+  /** A repeated booking (the same number, start and party) found rather than made. */
+  readonly already: boolean;
+}
+
+/** The actor a phone booking is announced as: the platform, acting for the restaurant. */
+const PHONE_ACTOR: RestaurantActor = { type: 'system', id: null };
 
 @Injectable()
 export class ReservationService {
@@ -335,74 +369,15 @@ export class ReservationService {
     const inventory = await this.inventory.load(facts);
     this.assertAccepting(inventory);
 
-    const startsAt = change.startsAt === undefined ? found.startsAt : new Date(change.startsAt);
-    const partySize = change.partySize ?? found.partySize;
-    const areaId = change.areaId === undefined ? found.requestedAreaId : change.areaId;
-    const guaranteed = areaId !== null && (change.guaranteeArea ?? found.areaGuaranteed);
-    if (cardRequiredFor(found.policy, partySize) && found.cardMethodId === null) {
-      throw new RestaurantRejectedError(
-        'card_required',
-        'A party this size needs a card held. Book again with a card to add guests.',
-        { field: 'partySize' },
-      );
-    }
+    const plan = planMove(found, change);
 
     const previous = { id: found.id, startsAt: found.startsAt };
     const row = await this.store.transaction(async (manager) => {
       const locked = await this.lockedOwn(caller.userId, reservationId, manager, inventory);
-      if (!isModifiableReservation(locked.status)) {
-        throw new RestaurantRejectedError(
-          'not_modifiable',
-          `A ${locked.status} reservation cannot be changed.`,
-          { status: locked.status },
-        );
-      }
-      const placed = await this.place(
-        inventory,
-        startsAt,
-        partySize,
-        { areaId, guaranteed },
-        now,
-        locked.id,
-        {},
-        manager,
-      );
-      const patch: ReservationPatch = {
-        startsAt,
-        endsAt: placed.end,
-        partySize,
-        areaId: placed.areaId,
-        requestedAreaId: areaId,
-        areaGuaranteed: guaranteed,
-        ...(change.specialRequests === undefined
-          ? {}
-          : { specialRequests: change.specialRequests }),
-      };
-      const moved =
-        locked.startsAt.getTime() !== startsAt.getTime() ||
-        locked.endsAt.getTime() !== placed.end.getTime() ||
-        locked.partySize !== partySize;
-      await this.store.updateReservation(locked.id, patch, manager);
-      // P97a · `RST-2`: tables set aside for the old slot or party may not fit
-      // the new one (or may now overlap another booking's), so the booking
-      // loses them and the host sets it again.
-      if (moved) await this.floor.deleteAssignmentsOf('reservation', locked.id, manager);
-      return Object.assign(locked, patch);
+      return this.moveIn(locked, plan, change, inventory, now, manager);
     });
 
-    if (row.startsAt.getTime() !== previous.startsAt.getTime()) {
-      await this.timers.cancelReminders(previous);
-      await this.timers.scheduleReminders(row, now);
-    }
-    await this.announcer.reservationUpdate(
-      row,
-      facts.name,
-      this.contactOf(row),
-      `Your reservation is now for ${row.partySize} at ${row.startsAt.toISOString()}.`,
-      `modified:${row.updatedAt.getTime()}:${row.startsAt.getTime()}:${row.partySize}`,
-    );
-    await this.announcer.reservationChanged(row, 'modified', { type: 'user', id: caller.userId });
-    await this.partners.changed(row, 'modified');
+    await this.afterMoved(row, previous, facts, { type: 'user', id: caller.userId }, now);
     return this.guestView(row, facts, inventory);
   }
 
@@ -412,31 +387,11 @@ export class ReservationService {
     const row = await this.store.transaction(async (manager) => {
       const locked = await this.store.lockReservation(reservationId, manager);
       if (locked === null || locked.userId !== userId) throw notFound();
-      if (!canTransitionReservation(locked.status, 'cancelled')) {
-        throw invalidTransition(locked.status, 'cancelled');
-      }
-      const charge =
-        locked.status === 'held'
-          ? { late: false, feeMinor: 0, currency: null }
-          : cancellationCharge(locked.policy, locked.partySize, locked.startsAt, now);
-      const patch: ReservationPatch = {
-        status: 'cancelled',
-        cancelledBy: 'guest',
-        lateCancel: charge.late,
-        feeDueMinor: charge.feeMinor,
-        feeCurrency: charge.currency,
-        closedAt: now,
-      };
-      await this.store.updateReservation(locked.id, patch, manager);
-      return { row: Object.assign(locked, patch), wasConfirmed: locked.confirmedAt !== null };
+      return this.cancelIn(locked, now, manager);
     });
 
     const facts = await this.capabilities.facts(row.row.businessId);
-    if (row.wasConfirmed) {
-      await this.timers.cancelReminders(row.row);
-      await this.partners.changed(row.row, 'cancelled');
-    }
-    await this.announcer.reservationChanged(row.row, 'cancelled', { type: 'user', id: userId });
+    await this.afterGuestCancelled(row, { type: 'user', id: userId });
     return toReservation(row.row, {
       businessName: facts?.name ?? null,
       areaName: await this.areaName(row.row),
@@ -894,7 +849,371 @@ export class ReservationService {
     return expired;
   }
 
+  /* ================================================================== phone */
+
+  /**
+   * A table booked on a call to the AI receptionist (P99b · `AIP-1`, `RST-1`;
+   * feature map §23 row 2).
+   *
+   * **The hold and the confirmation are one act here.** By the time the model
+   * proposes the booking the caller has said everything `confirm` asks — a
+   * name, and the number is the line itself — so there is nothing to wait for
+   * between them. Everything else is the guest's path: the owner's
+   * `can('reservations')`, `assertAccepting`, `reservationFit` under the venue
+   * lock, the policy copied onto the row, the confirmation texted to the
+   * caller's number, the reminders, the event.
+   *
+   * **A phone cannot hold a card**, so a party the policy wants one for is
+   * refused `card_required` before any lock — JEIGER never takes card details
+   * by voice. The caps an account carries are carried by the caller's number at
+   * this restaurant (`maxUpcomingPerUser`), under a lock on that number.
+   *
+   * **A repeated booking is the one already made.** A telephony provider may
+   * deliver one turn twice, and a model may propose the same booking twice; the
+   * same number asking for the same start and party is answered with the
+   * booking it has (`already: true`), found under the same lock.
+   */
+  async bookByPhone(
+    caller: PhoneCaller,
+    request: PhoneBookingRequest,
+    now = new Date(),
+  ): Promise<PhoneReservation> {
+    await this.assertFlag(caller.flags);
+    const valid = parse(HostReservationCreateSchema, {
+      startsAt: request.startsAt.toISOString(),
+      partySize: request.partySize,
+      areaId: request.areaId,
+      guaranteeArea: request.guaranteeArea,
+      guestName: request.guestName,
+      phone: caller.phone,
+      email: null,
+      specialRequests: request.specialRequests,
+    });
+    const facts = await this.phoneBookable(caller.businessId);
+    const inventory = await this.inventory.load(facts);
+    this.assertAccepting(inventory);
+    const policy = inventory.settings?.policy ?? NO_FEE_POLICY;
+    if (cardRequiredFor(policy, valid.partySize)) {
+      throw new RestaurantRejectedError(
+        'card_required',
+        'This restaurant holds a card for a party this size, which cannot be taken by phone.',
+        { field: 'partySize' },
+      );
+    }
+    const phone = this.vault.seal('reservations.guest_phone', caller.phone);
+    const startsAt = new Date(valid.startsAt);
+
+    const outcome = await this.store.transaction(async (manager) => {
+      await this.store.lockGuestPhone(caller.businessId, phone.index, manager);
+      const upcoming = await this.store.upcomingByPhone(
+        caller.businessId,
+        phone.index,
+        now,
+        manager,
+      );
+      const same = upcoming.find(
+        (row) => row.startsAt.getTime() === startsAt.getTime() && row.partySize === valid.partySize,
+      );
+      if (same !== undefined) return { row: same, already: true };
+      if (upcoming.length >= inventory.rules.maxUpcomingPerUser) {
+        throw new RestaurantRejectedError(
+          'too_many_reservations',
+          'This number already has as many upcoming reservations here as it can hold.',
+          { limit: inventory.rules.maxUpcomingPerUser },
+        );
+      }
+      const placed = await this.place(
+        inventory,
+        startsAt,
+        valid.partySize,
+        { areaId: valid.areaId, guaranteed: valid.guaranteeArea },
+        now,
+        null,
+        {},
+        manager,
+      );
+      const row = await this.store.insertReservation(
+        {
+          businessId: caller.businessId,
+          userId: null,
+          code: await this.freshCode(caller.businessId, manager),
+          status: 'confirmed',
+          source: 'phone',
+          linkId: null,
+          partnerKey: null,
+          partnerRef: null,
+          startsAt,
+          endsAt: placed.end,
+          partySize: valid.partySize,
+          areaId: placed.areaId,
+          requestedAreaId: valid.areaId,
+          areaGuaranteed: valid.guaranteeArea,
+          guestName: valid.guestName,
+          guestPhoneEncrypted: phone.envelope,
+          guestPhoneIndex: phone.index,
+          guestEmailEncrypted: null,
+          specialRequests: valid.specialRequests,
+          hostNote: null,
+          holdExpiresAt: null,
+          cardMethodId: null,
+          cardHeldAt: null,
+          policy: { ...policy },
+          feeDueMinor: 0,
+          feeCurrency: null,
+          lateCancel: false,
+          cancelledBy: null,
+          confirmedAt: now,
+        },
+        manager,
+      );
+      return { row, already: false };
+    });
+
+    if (!outcome.already) await this.afterConfirmed(outcome.row, facts, PHONE_ACTOR);
+    return this.phoneView(outcome.row, facts, inventory, outcome.already);
+  }
+
+  /**
+   * The booking a caller names by its code, if it was made on the number they
+   * call from — what the modify skill reads to keep the date when only the time
+   * changes. 404 otherwise, the same answer as a code that does not exist.
+   */
+  async findByPhone(caller: PhoneCaller, code: string): Promise<PhoneReservation> {
+    const phone = this.vault.seal('reservations.guest_phone', caller.phone);
+    const row = await this.phoneRow(caller.businessId, code, phone.index);
+    const facts = await this.capabilities.facts(caller.businessId);
+    if (facts === undefined) throw notFound();
+    return this.phoneView(row, facts, await this.inventory.load(facts), false);
+  }
+
+  /**
+   * Move a booking on a call: the confirmation code the caller reads out
+   * **and** the number they call from must both be the booking's. Caller ID can
+   * be forged, and a code can be overheard; neither alone moves somebody's
+   * table. Asks what `modify` asks — the owner's plan again (P61), the book's
+   * rules, the card a larger party needs — through the same in-transaction half.
+   */
+  async modifyByPhone(
+    caller: PhoneCaller,
+    code: string,
+    body: unknown,
+    now = new Date(),
+  ): Promise<PhoneReservation> {
+    await this.assertFlag(caller.flags);
+    const change = parse(ReservationModifySchema, body);
+    const phone = this.vault.seal('reservations.guest_phone', caller.phone);
+    const found = await this.phoneRow(caller.businessId, code, phone.index);
+    if (!isModifiableReservation(found.status)) {
+      throw new RestaurantRejectedError(
+        'not_modifiable',
+        `A ${found.status} reservation cannot be changed.`,
+        { status: found.status },
+      );
+    }
+    const facts = await this.phoneBookable(caller.businessId);
+    const inventory = await this.inventory.load(facts);
+    this.assertAccepting(inventory);
+    const plan = planMove(found, change);
+
+    const previous = { id: found.id, startsAt: found.startsAt };
+    const row = await this.store.transaction(async (manager) => {
+      await this.store.lockVenue(caller.businessId, manager);
+      const locked = await this.store.lockReservation(found.id, manager);
+      if (
+        locked === null ||
+        locked.businessId !== caller.businessId ||
+        locked.guestPhoneIndex !== phone.index
+      ) {
+        throw notFound();
+      }
+      return this.moveIn(locked, plan, change, inventory, now, manager);
+    });
+
+    await this.afterMoved(row, previous, facts, PHONE_ACTOR, now);
+    return this.phoneView(row, facts, inventory, false);
+  }
+
+  /**
+   * Cancel a booking on a call — the code and the number, as `modifyByPhone`.
+   * Never gated, like the guest's own cancel: the policy's window decides a
+   * late fee, recorded and never charged (q537). A booking already cancelled
+   * answers `already: true` rather than a refusal, so a repeated turn is heard
+   * as done.
+   */
+  async cancelByPhone(
+    caller: PhoneCaller,
+    code: string,
+    now = new Date(),
+  ): Promise<PhoneReservation> {
+    const phone = this.vault.seal('reservations.guest_phone', caller.phone);
+    const found = await this.phoneRow(caller.businessId, code, phone.index);
+    const facts = await this.capabilities.facts(caller.businessId);
+    if (facts === undefined) throw notFound();
+    const inventory = await this.inventory.load(facts);
+    if (found.status === 'cancelled') return this.phoneView(found, facts, inventory, true);
+
+    const cancelled = await this.store.transaction(async (manager) => {
+      const locked = await this.store.lockReservation(found.id, manager);
+      if (
+        locked === null ||
+        locked.businessId !== caller.businessId ||
+        locked.guestPhoneIndex !== phone.index
+      ) {
+        throw notFound();
+      }
+      return this.cancelIn(locked, now, manager);
+    });
+    await this.afterGuestCancelled(cancelled, PHONE_ACTOR);
+    return this.phoneView(cancelled.row, facts, inventory, false);
+  }
+
   /* ================================================================ private */
+
+  /** A published listing whose owner's plan allows reservations, with a zone. No account to ask about. */
+  private async phoneBookable(businessId: string): Promise<ServiceProviderFacts> {
+    const facts = await this.capabilities.facts(businessId);
+    if (facts === undefined || !facts.published) throw notFound();
+    if (!(await this.capabilities.allows(facts, 'reservations'))) throw notEligible();
+    if (facts.timezone === null) throw noTimezone();
+    return facts;
+  }
+
+  /** The booking a code names at this restaurant, if it was made on this number; else 404. */
+  private async phoneRow(
+    businessId: string,
+    rawCode: string,
+    phoneIndex: string,
+  ): Promise<ReservationRow> {
+    const code = normaliseReservationCode(rawCode);
+    if (code === null) throw notFound();
+    const row = await this.store.findByCode(businessId, code);
+    if (row === null || row.guestPhoneIndex !== phoneIndex) throw notFound();
+    return row;
+  }
+
+  private phoneView(
+    row: ReservationRow,
+    facts: ServiceProviderFacts,
+    inventory: ReservationInventory,
+    already: boolean,
+  ): PhoneReservation {
+    return {
+      row,
+      timezone: inventory.timezone ?? facts.timezone ?? 'UTC',
+      areaName: inventory.areas.find((area) => area.id === row.areaId)?.name ?? null,
+      already,
+    };
+  }
+
+  /**
+   * A booking's move, inside the caller's transaction and under the venue and
+   * row locks: the room asked again for the new slot, the row written, and the
+   * floor's tables let go when the slot or the party changed (P97a).
+   */
+  private async moveIn(
+    locked: ReservationRow,
+    plan: MovePlan,
+    change: ReservationModify,
+    inventory: ReservationInventory,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<ReservationRow> {
+    if (!isModifiableReservation(locked.status)) {
+      throw new RestaurantRejectedError(
+        'not_modifiable',
+        `A ${locked.status} reservation cannot be changed.`,
+        { status: locked.status },
+      );
+    }
+    const placed = await this.place(
+      inventory,
+      plan.startsAt,
+      plan.partySize,
+      { areaId: plan.areaId, guaranteed: plan.guaranteed },
+      now,
+      locked.id,
+      {},
+      manager,
+    );
+    const patch: ReservationPatch = {
+      startsAt: plan.startsAt,
+      endsAt: placed.end,
+      partySize: plan.partySize,
+      areaId: placed.areaId,
+      requestedAreaId: plan.areaId,
+      areaGuaranteed: plan.guaranteed,
+      ...(change.specialRequests === undefined ? {} : { specialRequests: change.specialRequests }),
+    };
+    const moved =
+      locked.startsAt.getTime() !== plan.startsAt.getTime() ||
+      locked.endsAt.getTime() !== placed.end.getTime() ||
+      locked.partySize !== plan.partySize;
+    await this.store.updateReservation(locked.id, patch, manager);
+    // P97a · `RST-2`: tables set aside for the old slot or party may not fit
+    // the new one (or may now overlap another booking's), so the booking
+    // loses them and the host sets it again.
+    if (moved) await this.floor.deleteAssignmentsOf('reservation', locked.id, manager);
+    return Object.assign(locked, patch);
+  }
+
+  /** Everything a move does after its transaction commits: timers, the notice, the event. */
+  private async afterMoved(
+    row: ReservationRow,
+    previous: { readonly id: string; readonly startsAt: Date },
+    facts: ServiceProviderFacts,
+    actor: RestaurantActor,
+    now: Date,
+  ): Promise<void> {
+    if (row.startsAt.getTime() !== previous.startsAt.getTime()) {
+      await this.timers.cancelReminders(previous);
+      await this.timers.scheduleReminders(row, now);
+    }
+    await this.announcer.reservationUpdate(
+      row,
+      facts.name,
+      this.contactOf(row),
+      `Your reservation is now for ${row.partySize} at ${row.startsAt.toISOString()}.`,
+      `modified:${row.updatedAt.getTime()}:${row.startsAt.getTime()}:${row.partySize}`,
+    );
+    await this.announcer.reservationChanged(row, 'modified', actor);
+    await this.partners.changed(row, 'modified');
+  }
+
+  /** The guest's cancel, inside the caller's transaction under the row lock. */
+  private async cancelIn(
+    locked: ReservationRow,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<{ row: ReservationRow; wasConfirmed: boolean }> {
+    if (!canTransitionReservation(locked.status, 'cancelled')) {
+      throw invalidTransition(locked.status, 'cancelled');
+    }
+    const charge =
+      locked.status === 'held'
+        ? { late: false, feeMinor: 0, currency: null }
+        : cancellationCharge(locked.policy, locked.partySize, locked.startsAt, now);
+    const patch: ReservationPatch = {
+      status: 'cancelled',
+      cancelledBy: 'guest',
+      lateCancel: charge.late,
+      feeDueMinor: charge.feeMinor,
+      feeCurrency: charge.currency,
+      closedAt: now,
+    };
+    await this.store.updateReservation(locked.id, patch, manager);
+    return { row: Object.assign(locked, patch), wasConfirmed: locked.confirmedAt !== null };
+  }
+
+  private async afterGuestCancelled(
+    cancelled: { readonly row: ReservationRow; readonly wasConfirmed: boolean },
+    actor: RestaurantActor,
+  ): Promise<void> {
+    if (cancelled.wasConfirmed) {
+      await this.timers.cancelReminders(cancelled.row);
+      await this.partners.changed(cancelled.row, 'cancelled');
+    }
+    await this.announcer.reservationChanged(cancelled.row, 'cancelled', actor);
+  }
 
   private async assertFlag(flags: FlagContext): Promise<void> {
     if (!(await this.capabilities.flagOn(flags))) {
@@ -1094,6 +1413,34 @@ const CHANGE_OF = {
   no_show: 'no_show',
   cancel: 'cancelled',
 } as const satisfies Record<ReservationHostActionName, string>;
+
+/** Where a modification moves a booking to, decided from the row before any lock. */
+interface MovePlan {
+  readonly startsAt: Date;
+  readonly partySize: number;
+  readonly areaId: string | null;
+  readonly guaranteed: boolean;
+}
+
+/**
+ * The booking's new slot, party and area: what the change names, else what it
+ * has. A larger party the policy wants a card for, on a booking that holds
+ * none, is refused — a card cannot be added by modifying.
+ */
+function planMove(found: ReservationRow, change: ReservationModify): MovePlan {
+  const startsAt = change.startsAt === undefined ? found.startsAt : new Date(change.startsAt);
+  const partySize = change.partySize ?? found.partySize;
+  const areaId = change.areaId === undefined ? found.requestedAreaId : change.areaId;
+  const guaranteed = areaId !== null && (change.guaranteeArea ?? found.areaGuaranteed);
+  if (cardRequiredFor(found.policy, partySize) && found.cardMethodId === null) {
+    throw new RestaurantRejectedError(
+      'card_required',
+      'A party this size needs a card held. Book again with a card to add guests.',
+      { field: 'partySize' },
+    );
+  }
+  return { startsAt, partySize, areaId, guaranteed };
+}
 
 const REFUSAL_MESSAGE: Readonly<Record<ReservationRefusal, string>> = {
   party_too_small: 'That party is smaller than this restaurant books.',

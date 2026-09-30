@@ -123,6 +123,7 @@ export * from './guest-manager.js';
 export * from './guest-operations.js';
 export * from './menus.js';
 export * from './receptionist.js';
+export * from './host.js';
 export * from './restaurant-surfaces.js';
 export * from './services-surfaces.js';
 /* P94d · "Gift this" as the web and the phone draw it: the checkout path the

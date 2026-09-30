@@ -57,7 +57,8 @@ export function isActiveWaitlistStatus(status: WaitlistStatus): boolean {
   return (ACTIVE_WAITLIST_STATUSES as readonly WaitlistStatus[]).includes(status);
 }
 
-export const WAITLIST_SOURCES = ['app', 'kiosk', 'host'] as const;
+/** `phone`: P99b's Host mode added the party on a call, on the caller's number. */
+export const WAITLIST_SOURCES = ['app', 'kiosk', 'host', 'phone'] as const;
 export const WaitlistSourceSchema = z.enum(WAITLIST_SOURCES);
 export type WaitlistSource = z.infer<typeof WaitlistSourceSchema>;
 

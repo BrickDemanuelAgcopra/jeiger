@@ -45,11 +45,13 @@ import {
   OrderReferralCreateSchema,
   OrderingCallbackEventSchema,
   OrderingLinkWriteSchema,
+  ledgerSurfaceOfReferral,
   type FlagContext,
   type OrderReferral,
   type OrderingCallbackEvent,
   type OrderingLink,
   type OrderingLinkList,
+  type OrderingMode,
   type PublicOrdering,
 } from '@jeiger/contracts';
 
@@ -198,6 +200,52 @@ export class OrderingService {
   }
 
   /*
+   * ---------------------------------------------------------------- phone
+   */
+
+  /**
+   * P99b · Host mode: the ordering link a caller asked for on a call to the AI
+   * receptionist, as a referral whose surface is `phone` — texted rather than
+   * tapped, and earning exactly as a tap does (the provider must carry the
+   * referral id back). The first link `publicOptions` offers for the mode, so
+   * the phone offers nothing the listing's Order button would not. `null` when
+   * there is none.
+   */
+  async phoneLink(
+    businessId: string,
+    mode: OrderingMode,
+    flags: FlagContext,
+  ): Promise<{ readonly url: string; readonly referralId: string } | null> {
+    const offered = (await this.publicOptions(businessId, flags)).options.find(
+      (option) => option.mode === mode,
+    );
+    if (offered === undefined) return null;
+    const link = await this.store.findLink(businessId, offered.linkId);
+    const provider = link === null ? undefined : await this.registry.get(link.provider);
+    if (link === null || provider === undefined) return null;
+    const referral = await this.store.insertReferral(link, 'phone');
+    return {
+      referralId: referral.id,
+      url: provider.orderUrl({
+        externalRef: link.externalRef,
+        referralId: referral.id,
+        mode: link.mode,
+      }),
+    };
+  }
+
+  /** Whether `phoneLink` would find a link for `mode` — asked without writing a referral. */
+  async offersByPhone(
+    businessId: string,
+    mode: OrderingMode,
+    flags: FlagContext,
+  ): Promise<boolean> {
+    return (await this.publicOptions(businessId, flags)).options.some(
+      (option) => option.mode === mode,
+    );
+  }
+
+  /*
    * ------------------------------------------------------------- callback
    */
 
@@ -284,7 +332,8 @@ export class OrderingService {
       taxAmount: 0,
       currency: event.currency,
       stream: 'commission_ordering',
-      surface: referral.surface,
+      // A texted link (P99b's `phone`) is no `COMMERCE_SURFACES` value.
+      surface: ledgerSurfaceOfReferral(referral.surface),
       region: region ?? null,
       provider: 'internal',
       providerRef: ledgerRef(provider.key, event.providerOrderId),

@@ -492,16 +492,33 @@ export type PublicOrdering = z.infer<typeof PublicOrderingSchema>;
 
 /**
  * Where an Order tap came from — §39's "attribution (originating surface)". A
- * subset of `COMMERCE_SURFACES`: the surfaces a listing's actions render on.
+ * subset of `COMMERCE_SURFACES`: the surfaces a listing's actions render on,
+ * and the only ones the public referral route accepts.
  */
-export const ORDER_REFERRAL_SURFACES = ['business_page', 'search', 'product_page'] as const;
+export const ORDER_TAP_SURFACES = ['business_page', 'search', 'product_page'] as const;
+export const OrderTapSurfaceSchema = z.enum(ORDER_TAP_SURFACES);
+export type OrderTapSurface = z.infer<typeof OrderTapSurfaceSchema>;
+
+/**
+ * Every surface a referral records: the taps, and `phone` — P99b's Host mode
+ * texting a caller the ordering link (feature map §23 "takeout link"). A phone
+ * call is not a `COMMERCE_SURFACES` value (nobody was on a screen), so the
+ * ledger records a phone referral's order as `system`
+ * ({@link ledgerSurfaceOfReferral}); `restaurant_orders.surface` keeps `phone`.
+ */
+export const ORDER_REFERRAL_SURFACES = [...ORDER_TAP_SURFACES, 'phone'] as const;
 export const OrderReferralSurfaceSchema = z.enum(ORDER_REFERRAL_SURFACES);
 export type OrderReferralSurface = z.infer<typeof OrderReferralSurfaceSchema>;
+
+/** The `COMMERCE_SURFACES` value a referral's order is recorded under in the ledger. */
+export function ledgerSurfaceOfReferral(surface: OrderReferralSurface): OrderTapSurface | 'system' {
+  return surface === 'phone' ? 'system' : surface;
+}
 
 export const OrderReferralCreateSchema = z
   .object({
     linkId: IdSchema,
-    surface: OrderReferralSurfaceSchema.default('business_page'),
+    surface: OrderTapSurfaceSchema.default('business_page'),
   })
   .strict();
 export type OrderReferralCreate = z.infer<typeof OrderReferralCreateSchema>;

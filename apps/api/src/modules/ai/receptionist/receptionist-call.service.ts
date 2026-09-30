@@ -40,6 +40,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   mergeLeadAnswers,
+  hostToday,
   parseReceptionistTurn,
   phraseFor,
   receptionistForward,
@@ -329,6 +330,7 @@ export class ReceptionistCallService {
       state.history,
       text,
       available,
+      now,
     );
     let skillResult: ReceptionistSkillResult | null = null;
     if (turn?.action === 'skill' && turn.skill !== undefined) {
@@ -357,6 +359,7 @@ export class ReceptionistCallService {
     history: readonly ReceptionistHistoryEntry[],
     utterance: string,
     skills: readonly ReceptionistSkill[],
+    now: Date,
   ): Promise<ReceptionistTurn | null> {
     if (this.ai === null || facts === undefined) return null;
     try {
@@ -376,6 +379,8 @@ export class ReceptionistCallService {
           businessName: facts.name,
           agentName: settings.agentName,
           language,
+          // P99b: a skill's date is "tomorrow" or a date, so the model needs today.
+          today: facts.timezone === null ? '' : hostToday(facts.timezone, now),
           grounding: grounding === null ? '' : groundingText(grounding),
           faq: selectFaq(settings.faq, utterance, topK)
             .map((entry) => `Q: ${entry.question}\nA: ${entry.answer}`)
