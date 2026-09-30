@@ -252,3 +252,22 @@ NULL`), never an unconditional UPDATE.
   entity must also join **`infra/database/entity-registry.ts`** (`ENTITIES`) — `TypeOrmModule.forFeature`
   alone gives a real DataSource "No metadata for NetworkRow" — and a test helper named `join` shadows
   `node:path`'s `join` in a suite that imports it.
+- **A row that belongs to several parents at once (`modules/event/network`, `group/networks`, TASK-100b).**
+  When something must live in **several** of the subjects every surface already asks about (a network
+  event in several groups), keep the one column those surfaces read (`group_id`) and set it to a **home**
+  parent listed first beside the full list (`network_group_ids`): a surface nobody updated then applies at
+  least one parent's rule and fails toward privacy. Compose the per-parent rule as a **pure contracts
+  function** (`networkEventAudience`, property-tested) and put every question about the row — create,
+  publish, edit, view, host, announce, list, index — in **one service** that `EventAccess` delegates to,
+  so the page, RSVPs, comments, media and calendars follow unedited; mutation-check the one delegation.
+  Re-check "every parent still accepts this" at the act that publishes, not only at create. A guard like
+  `isNetworkEvent` tests column **types**, not `!== null`: hand-built fixtures and old projections carry
+  `undefined`. **A CHECK whose comparison can be NULL passes** — `group_id = ids[1]` with a null home or an
+  empty list — so `COALESCE(…, false)` it, give each CHECK one fact, and build each refused state in the
+  integration suite (that is how both were found). An audience "each person once" across several parents
+  is one `WITH` shared by count, page, `among` and export, paged `SELECT DISTINCT … ORDER BY id` on the
+  keyset, proved at every page size from one with somebody whose rows straddle a page boundary. And for
+  the second time: a test helper named **`join` shadows `node:path`'s `join`** in an integration suite —
+  name it `joinNetwork`. A column added to `events` must also join the **twelve suites that hand-list the
+  event migrations** (grep `CreateEventTables1789002500000`), and a migration that also touched another
+  module's table (`organizer_broadcasts`) had to be split so they could apply it.

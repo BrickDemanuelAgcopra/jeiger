@@ -77,8 +77,8 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue | BIZ-* |
 | **feed** | Masonry ranking, featured weighting, randomization, card actions (like/wishlist/rate/gift/create-event) | HOME-* |
 | **search** | Indexing pipeline, query parsing, filters, ranking weights, suggestions, semantic search, discovery shelves | SRCH-* |
-| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation — P100a: Pro Networks (`networks/`: `networks` + `network_groups`, the network's admins reaching its approved groups through `RbacScopeParentRegistry`; ADR-135) | GRP-*, NET-1 |
-| **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar | EVT-* |
+| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation — P100a: Pro Networks (`networks/`: `networks` + `network_groups`, the network's admins reaching its approved groups through `RbacScopeParentRegistry`; ADR-135) — P100b: the `network` broadcast source, a network's sponsors (`/networks/:id/sponsors`) and the `NETWORK_EVENTS` port (ADR-136) | GRP-*, NET-1 |
+| **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar — P100b: network events (`network/`: `NetworkEventRules`, one answer for create, publish, edit, view, a group's list and the index; ADR-136) | EVT-*, NET-1 |
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
 | **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising | RSVP-* |
@@ -388,7 +388,9 @@ sponsors(id, scope group|network|global, scope_id NULL, name, logo_media_id, url
          status pending|approved|rejected|removed, decision_note, decided_by, decided_at, created_by)
          -- P82 (`group`): one table, three scopes, no FK on scope_id (the `verifications` argument).
          --   Ships pending and shows nobody until approved; an edit to the name, logo or link returns an
-         --   approved row to the queue. `network` is catalogued and unreachable until NET-1.
+         --   approved row to the queue. `network` is written by a network's admins since P100b
+         --   (`/networks/:networkId/sponsors`, `permission.network.manage`); the network page shows
+         --   the approved ones while its founder holds `sponsors` (q917).
 
 business_ai_digests(business_id PK → businesses CASCADE, summary, highlights jsonb, offerings jsonb,
                     prompt_key, prompt_version, model, source_review_count, generated_at)
@@ -505,6 +507,17 @@ permission, so every surface asking "may this person run this group" follows wit
 The network invites; the group's Primary Organizer (`permission.group.transfer`) accepts (q907).
 `MEDIA_OWNER_TYPES` gains `network`; `permission.enterprise.read` joins the matrix; the flag
 `pro_networks` gates `network.create`; `network.admins_max`. ADR-135; PRD §12 q906–q913.*
+
+*P100b · `NET-1`, `EVT-1` added **network events** to `events`: `network_id` and `network_group_ids
+uuid[]` (the groups it runs in, the first also `group_id`, its home group), both or neither
+(`events_network_pair_check`), only on the `network` kind (`events_network_kind_check`), the home
+listed first (`events_network_home_check`, which `COALESCE`s because a NULL comparison passes a
+CHECK); a GIN index answers "this group's events" for every group listed. No foreign key outward. A
+network event is visible by the private-group rule **per participating group**
+(`networkEventAudience`: anybody when one is public, their people when all are private, nobody but
+its editors while the network is not approved); the network's admins create, publish and edit it
+(`permission.event.*` at the network). `organizer_broadcasts_subject_type_check` was re-created with
+`network`. ADR-136; PRD §12 q914–q917.*
 
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
@@ -1025,7 +1038,10 @@ trigger event → template lookup → audience resolution → preference & suppr
   resolved by the module that owns the people, through `BroadcastAudienceRegistry`:
   - `group`: active members;
   - `event`: the attendee list (Going or Maybe), Going, Maybe, or the live waitlist;
-  - either: a custom list of people.
+  - `network` (P100b, q690): every active member of the network's active, approved groups, **once
+    each** — one `SELECT DISTINCT` keyset over (person, group) rows, asked `permission.group.broadcast`
+    at the network;
+  - any: a custom list of people.
 
   A `broadcast` job pages that audience a page at a time and triggers once per page. Two sliding
   windows (`broadcast.subject_limit`, `broadcast.sender_limit`) are counted from `organizer_broadcasts`
