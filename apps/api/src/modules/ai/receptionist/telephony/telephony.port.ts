@@ -82,11 +82,24 @@ export interface RecordingAudio {
   readonly mimeType: string;
 }
 
+/**
+ * The two halves of {@link TelephonyAdapter.isConfigured}, apart (P99d): the
+ * admin console says which one is missing, because they have different
+ * remedies — an account secret versus a public URL the provider can reach.
+ */
+export interface TelephonyReadiness {
+  /** The account credentials are present. Nothing here checks they are valid. */
+  readonly credentials: boolean;
+  /** The public base the provider posts webhooks to is deployed. */
+  readonly webhookBase: boolean;
+}
+
 export interface TelephonyAdapter {
   /** The key `receptionist.telephony_providers` lists and the webhook path carries. */
   readonly name: string;
-  /** Credentials and the public webhook base are deployed. */
+  /** Credentials and the public webhook base are deployed: both halves of {@link readiness}. */
   isConfigured(): boolean;
+  readiness(): TelephonyReadiness;
   /** The absolute URL of one webhook event, which is also what the vendor signs. */
   webhookUrl(event: ReceptionistWebhookEvent): string;
   provisionNumber(request: ProvisionRequest): Promise<ProvisionedNumber>;
@@ -147,6 +160,26 @@ export class TelephonyRegistry {
       .filter(
         (adapter): adapter is TelephonyAdapter => adapter !== undefined && adapter.isConfigured(),
       );
+  }
+
+  /**
+   * Every provider an operator could mean — listed in the config row or
+   * implemented in this build — in the row's order, then the unlisted ones
+   * (P99d's console; a number keeps answering through an unlisted adapter).
+   */
+  async catalogue(): Promise<
+    {
+      readonly key: string;
+      readonly listed: boolean;
+      readonly adapter: TelephonyAdapter | undefined;
+    }[]
+  > {
+    const offered = await this.config.get('receptionist.telephony_providers');
+    const unlisted = [...this.adapters.keys()].filter((name) => !offered.includes(name)).toSorted();
+    return [
+      ...offered.map((key) => ({ key, listed: true, adapter: this.adapters.get(key) })),
+      ...unlisted.map((key) => ({ key, listed: false, adapter: this.adapters.get(key) })),
+    ];
   }
 
   /** The adapter a new number is bought from. */

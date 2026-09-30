@@ -21,6 +21,7 @@
 
 import { Module } from '@nestjs/common';
 
+import { AdminReceptionistController } from './admin-receptionist.controller.js';
 import { ReceptionistAccess } from './receptionist-access.service.js';
 import { ReceptionistAnalyticsSource } from './receptionist-analytics.source.js';
 import { ReceptionistCallLogService } from './receptionist-call-log.service.js';
@@ -35,7 +36,7 @@ import { TelephonyRegistry } from './telephony/telephony.port.js';
 import { TwilioVoiceAdapter } from './telephony/twilio-voice.adapter.js';
 
 @Module({
-  controllers: [ReceptionistController, ReceptionistWebhookController],
+  controllers: [ReceptionistController, ReceptionistWebhookController, AdminReceptionistController],
   providers: [
     ReceptionistStore,
     TelephonyRegistry,

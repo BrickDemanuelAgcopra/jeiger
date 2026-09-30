@@ -101,10 +101,15 @@ export class TwilioVoiceAdapter implements TelephonyAdapter, OnModuleInit {
   }
 
   isConfigured(): boolean {
-    return (
-      this.env.get('TWILIO_ACCOUNT_SID').length > 0 &&
-      this.env.optional('TWILIO_VOICE_WEBHOOK_BASE_URL') !== undefined
-    );
+    const { credentials, webhookBase } = this.readiness();
+    return credentials && webhookBase;
+  }
+
+  readiness(): { credentials: boolean; webhookBase: boolean } {
+    return {
+      credentials: this.env.get('TWILIO_ACCOUNT_SID').length > 0,
+      webhookBase: this.env.optional('TWILIO_VOICE_WEBHOOK_BASE_URL') !== undefined,
+    };
   }
 
   webhookUrl(event: ReceptionistWebhookEvent): string {

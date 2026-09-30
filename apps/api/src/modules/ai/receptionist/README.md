@@ -38,6 +38,7 @@ The machine (`receptionistOpening`, `receptionistForward`, `receptionistStep`) i
 | `receptionist-jobs.module.ts`        | The `receptionist` queue's worker and the retention scheduler (api-worker only)                 |
 | `receptionist.controller.ts`         | `/businesses/:id/receptionist` — settings, catalogue (P99c), number, call log, block, analytics |
 | `receptionist-webhook.controller.ts` | `/webhooks/voice/:provider/:event`                                                              |
+| `admin-receptionist.controller.ts`   | `/admin/ai/receptionist` (P99d) — provider readiness and two counts, no business named          |
 | `receptionist-call.service.ts`       | The call flow, webhook by webhook                                                               |
 | `receptionist-settings.service.ts`   | Settings, the dedicated number                                                                  |
 | `receptionist-call-log.service.ts`   | The log, one call, block/unblock, figures                                                       |

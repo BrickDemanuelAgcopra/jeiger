@@ -219,11 +219,11 @@ test.describe('AI console', () => {
     await expect(page.getByText('Not built yet — TASK-098c.')).toHaveCount(0);
     await expect(page.getByText(/Nothing about an image is scrubbed/u)).toBeVisible();
 
-    // And the one child with no API at all takes the catch-all placeholder,
-    // which names the task in its heading. The `getByRole` is deliberate: the
-    // task id also appears in the body, and a bare `getByText` matches both.
+    // P99d · the one child that took the catch-all placeholder is built:
+    // `receptionist-host.spec.ts` walks it.
     await page.goto('/ai/receptionist-host');
-    await expect(page.getByRole('heading', { name: 'Planned in TASK-099' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Receptionist/Host' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Planned in TASK-099' })).toHaveCount(0);
   });
 
   test('the cost dashboard does not present its two summary rows as accounts', async ({ page }) => {

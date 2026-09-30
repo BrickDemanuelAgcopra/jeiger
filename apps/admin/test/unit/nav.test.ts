@@ -189,10 +189,8 @@ describe('the §40 catalogue', () => {
        */
       // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
       '/dating/bee-experiments': 'TASK-105',
-      // P84d · §23's phone system, the one AI child with no API of any kind.
-      // Its siblings Vision and Safety Models each have half a feature and
-      // render what is real; this one has a priced feature key and nothing else.
-      '/ai/receptionist-host': 'TASK-099',
+      // `/ai/receptionist-host` left this map at P99d: TASK-099a–c built the
+      // phone system, and the node explains its rows and its providers.
       // `/content/talk` left this map at P88f: P88b's `/admin/forum` answers it.
       // `/content/comments` left it at P95: the comment and discussion cases.
       /*

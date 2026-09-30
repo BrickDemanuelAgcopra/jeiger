@@ -167,6 +167,9 @@ describe('the admin surface', () => {
         // as every non-mutating internal permission, holds neither.
         'AdminAiController',
         'AdminPromptsController',
+        // P99d · AI ▸ Receptionist/Host: whether a telephony provider can take a
+        // call here, and two counts. Same `permission.ai.manage`; names no business.
+        'AdminReceptionistController',
         // P89 · §40's Analytics section (`ANA-1`, `HOME-6`, `CS-9`, `MON-5`).
         // Reads only, on `permission.analytics.view` — non-mutating, so the
         // Analytics role and the Read-only Auditor both reach it.

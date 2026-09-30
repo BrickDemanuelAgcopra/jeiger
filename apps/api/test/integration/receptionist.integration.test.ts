@@ -201,6 +201,45 @@ describe('receptionist tables (P99a · AIP-1)', () => {
     ).not.toBeNull();
   });
 
+  it('counts live numbers per provider and businesses switched on, for the admin console (P99d)', async () => {
+    const settings = (businessId: string, enabled: boolean) => ({
+      businessId,
+      enabled,
+      mode: 'always' as const,
+      agentName: 'Gia',
+      voice: 'warm',
+      locale: 'en-US',
+      languages: [],
+      greetings: [],
+      faq: [],
+      leadQuestions: [],
+      transferPhoneEncrypted: null,
+      recording: false,
+      appointmentUrl: null,
+      updatedBy: STAFF,
+    });
+    await store.saveSettings(settings(BUSINESS, true));
+    await store.saveSettings(settings(OTHER, false));
+    const other = await store.insertNumber({
+      businessId: OTHER,
+      number: '+14155550009',
+      provider: 'other',
+      providerRef: 'r9',
+      createdBy: STAFF,
+    });
+    expect(await store.platformCounts()).toEqual({
+      liveNumbers: new Map([
+        ['fake', 1],
+        ['other', 1],
+      ]),
+      switchedOn: 1,
+    });
+
+    // A released number no longer answers, so it is no longer counted.
+    await store.releaseNumber(other?.id ?? '', NOW);
+    expect((await store.platformCounts()).liveNumbers).toEqual(new Map([['fake', 1]]));
+  });
+
   it('opens a call once per provider call id', async () => {
     const first = await call('CA1');
     const again = await store.openCall({

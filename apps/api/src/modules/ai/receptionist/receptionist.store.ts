@@ -324,6 +324,29 @@ export class ReceptionistStore {
     return rows[0] === undefined ? null : numberOf(rows[0]);
   }
 
+  /**
+   * Platform counts for the admin console (P99d): live numbers per provider
+   * and businesses switched on. Counts only — no business is named.
+   */
+  async platformCounts(): Promise<{
+    readonly liveNumbers: ReadonlyMap<string, number>;
+    readonly switchedOn: number;
+  }> {
+    const [numbers, settings] = await Promise.all([
+      this.dataSource.query<{ provider: string; numbers: string }[]>(
+        `SELECT provider, count(*) AS numbers FROM receptionist_numbers
+          WHERE released_at IS NULL GROUP BY provider`,
+      ),
+      this.dataSource.query<{ enabled: string }[]>(
+        'SELECT count(*) AS enabled FROM receptionist_settings WHERE enabled',
+      ),
+    ]);
+    return {
+      liveNumbers: new Map(numbers.map((row) => [row.provider, Number(row.numbers)])),
+      switchedOn: Number(settings[0]?.enabled ?? 0),
+    };
+  }
+
   /** `null` when the business already holds a live number (the unique index refused it). */
   async insertNumber(input: {
     readonly businessId: string;

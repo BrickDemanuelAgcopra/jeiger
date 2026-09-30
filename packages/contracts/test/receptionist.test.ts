@@ -7,11 +7,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AdminReceptionistStatusSchema,
   DEFAULT_RECEPTIONIST_CALL_LIMITS,
   DEFAULT_RECEPTIONIST_PHRASES,
   DEFAULT_RECEPTIONIST_SETTINGS,
   mergeLeadAnswers,
   parseReceptionistTurn,
+  phraseBookTagOf,
   phraseFor,
   ReceptionistCatalogueSchema,
   receptionistCatalogueOf,
@@ -22,6 +24,7 @@ import {
   receptionistSettingsProblem,
   receptionistSpamVerdict,
   receptionistStep,
+  receptionistVoiceIdFor,
   ReceptionistPhrasesSchema,
   ReceptionistRetentionSchema,
   ReceptionistSettingsWriteSchema,
@@ -585,5 +588,57 @@ describe('receptionistCatalogueOf (P99c)', () => {
       recordingDisclosure: 'This call may be recorded and transcribed.',
     });
     expect(catalogue.numbersAvailable).toBe(false);
+  });
+});
+
+describe('what the admin console reads (P99d)', () => {
+  it('names the phrase-book language a call is spoken from: exact, then subtag, then en', () => {
+    const book = { en: {}, es: {}, 'fr-CA': {} };
+    expect(phraseBookTagOf(book, 'es-US')).toBe('es');
+    expect(phraseBookTagOf(book, 'FR-ca')).toBe('fr-CA');
+    expect(phraseBookTagOf(book, 'de-DE')).toBe('en');
+    // The tag it names is the one phraseFor speaks from — never a restatement.
+    for (const locale of ['en-US', 'es-US', 'es-MX', 'de-DE']) {
+      const tag = phraseBookTagOf(DEFAULT_RECEPTIONIST_PHRASES, locale);
+      expect(phraseFor(DEFAULT_RECEPTIONIST_PHRASES, locale, 'goodbye')).toBe(
+        DEFAULT_RECEPTIONIST_PHRASES[tag]?.goodbye,
+      );
+    }
+  });
+
+  it('finds a voice id by exact tag only, per provider', () => {
+    const voice = {
+      key: 'warm',
+      label: 'Warm',
+      voices: { 'en-US': { twilio: 'Polly.Joanna-Neural' }, 'es-US': { other: 'x' } },
+    };
+    expect(receptionistVoiceIdFor(voice, 'EN-us', 'twilio')).toBe('Polly.Joanna-Neural');
+    // A voice is language-specific: es-MX never borrows es-US.
+    expect(receptionistVoiceIdFor(voice, 'es-MX', 'other')).toBeUndefined();
+    // Listed for the language but not for this provider: the provider's default voice.
+    expect(receptionistVoiceIdFor(voice, 'es-US', 'twilio')).toBeUndefined();
+    expect(receptionistVoiceIdFor(undefined, 'en-US', 'twilio')).toBeUndefined();
+  });
+
+  it('is a strict wire schema that carries no business', () => {
+    const status = {
+      providers: [
+        {
+          key: 'twilio',
+          listed: true,
+          implemented: true,
+          credentials: true,
+          webhookBase: false,
+          incomingUrl: null,
+          liveNumbers: 0,
+        },
+      ],
+      preferred: null,
+      switchedOn: 0,
+    };
+    expect(AdminReceptionistStatusSchema.parse(status)).toEqual(status);
+    expect(AdminReceptionistStatusSchema.safeParse({ ...status, businesses: ['b1'] }).success).toBe(
+      false,
+    );
   });
 });

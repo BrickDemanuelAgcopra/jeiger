@@ -395,6 +395,21 @@
       }
     }
   },
+  "/api/v1/admin/ai/receptionist": {
+    "get": {
+      "operationId": "AdminReceptionistController_status_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ai/status": {
     "get": {
       "operationId": "AdminAiController_status_v1",

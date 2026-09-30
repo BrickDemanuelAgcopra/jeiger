@@ -459,13 +459,12 @@ const SECTIONS: readonly SectionSource[] = [
       'Summaries/Insights',
       'Vision',
       /*
-       * §23's phone system. The one AI child with **no** API of any kind —
-       * no route, no prompt key, no config row; `receptionist` is a feature
-       * key §29 prices and nothing reads. Its siblings Vision and Safety
-       * Models each have half a feature and render what is real, which is why
-       * only this one takes the placeholder.
+       * §23's phone system (P99d): the `receptionist.*` rows, the flag and
+       * the grant, and `/admin/ai/receptionist` for what no row can say —
+       * whether a telephony provider can take a call here. It asks the
+       * section's `permission.ai.manage`, like every `/admin/ai` route.
        */
-      { label: 'Receptionist/Host', task: 'TASK-099' },
+      'Receptionist/Host',
       'Profile/Photo Guidance',
       'Safety Models',
       'Models/Prompts',

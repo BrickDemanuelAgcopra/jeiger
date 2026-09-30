@@ -2402,3 +2402,34 @@ export async function questionnaireRow(
     await client.end();
   }
 }
+
+/* ---------------------------------------------- P99d · AI ▸ Receptionist/Host */
+
+/**
+ * The business plans whose matrix grants `receptionist`, and how many
+ * businesses have the receptionist switched on — the two facts the console
+ * states, read from the rows rather than from the screen (P83d).
+ */
+export async function receptionistFacts(): Promise<{
+  readonly grantingPlans: readonly string[];
+  readonly switchedOn: number;
+}> {
+  const client = await connect();
+  try {
+    const plans = await client.query<{ name: string }>(
+      `SELECT p.name FROM plans p JOIN entitlements e ON e.plan_id = p.id
+        WHERE e.feature_key = 'receptionist' AND e.value_json = 'true'::jsonb
+          AND p.audience = 'business'
+        ORDER BY p.name`,
+    );
+    const on = await client.query<{ n: string }>(
+      'SELECT count(*) AS n FROM receptionist_settings WHERE enabled',
+    );
+    return {
+      grantingPlans: plans.rows.map((row) => row.name),
+      switchedOn: Number(on.rows[0]?.n ?? 0),
+    };
+  } finally {
+    await client.end();
+  }
+}

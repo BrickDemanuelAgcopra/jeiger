@@ -293,6 +293,38 @@ export const ReceptionistCatalogueSchema = z.strictObject({
 });
 export type ReceptionistCatalogue = z.infer<typeof ReceptionistCatalogueSchema>;
 
+/**
+ * `GET /admin/ai/receptionist` (P99d · AI ▸ Receptionist/Host): what the
+ * config rows cannot say about this deployment — whether each telephony
+ * adapter is implemented and deployed — and two counts. **No business is
+ * named**: an operator decides the platform's rules, and no admin read of a
+ * business's calls exists (PRD §12 q879's position, q904).
+ */
+export const AdminReceptionistStatusSchema = z.strictObject({
+  providers: z.array(
+    z.strictObject({
+      key: TelephonyProviderKeySchema,
+      /** In `receptionist.telephony_providers`. */
+      listed: z.boolean(),
+      /** An adapter in this build implements it. */
+      implemented: z.boolean(),
+      /** The account credentials are present (never whether they are valid). */
+      credentials: z.boolean(),
+      /** The public webhook base is deployed, so the provider can reach JEIGER. */
+      webhookBase: z.boolean(),
+      /** Where a call to one of its numbers is posted; `null` without a base. */
+      incomingUrl: z.url().nullable(),
+      /** Numbers still answering through it, listed or not. */
+      liveNumbers: z.int().min(0),
+    }),
+  ),
+  /** The adapter a new number would be bought from; `null` when none can sell one. */
+  preferred: TelephonyProviderKeySchema.nullable(),
+  /** Businesses whose receptionist is switched on (their add-on is asked per call). */
+  switchedOn: z.int().min(0),
+});
+export type AdminReceptionistStatus = z.infer<typeof AdminReceptionistStatusSchema>;
+
 /** The fixed sentences the platform speaks (`receptionist.phrases`), per language. */
 export const RECEPTIONIST_PHRASE_KEYS = [
   'greeting',
@@ -437,13 +469,39 @@ export function phraseFromBook<K extends string>(
   key: K,
   variables: Readonly<Record<string, string>> = {},
 ): string {
+  const set = book[phraseBookTagOf(book, locale)] ?? book.en;
+  const template = set?.[key] ?? '';
+  return template.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => variables[name] ?? '');
+}
+
+/**
+ * Which of a phrase book's languages a call in `locale` is spoken from: the
+ * exact tag, then its language subtag, then `en` (P99d — the admin console
+ * shows an operator which offered language falls back to English, and it must
+ * be the resolution {@link phraseFromBook} performs, not a restatement of it).
+ */
+export function phraseBookTagOf(book: Readonly<Record<string, unknown>>, locale: string): string {
   const lower = locale.toLowerCase();
   const exact = Object.keys(book).find((tag) => tag.toLowerCase() === lower);
   const language = lower.split('-')[0];
   const subtag = Object.keys(book).find((tag) => tag.toLowerCase() === language);
-  const set = book[exact ?? subtag ?? 'en'] ?? book.en;
-  const template = set?.[key] ?? '';
-  return template.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => variables[name] ?? '');
+  return exact ?? subtag ?? 'en';
+}
+
+/**
+ * The provider's own voice id for one catalogued voice in one language, or
+ * `undefined` — the provider then speaks in its default voice. Exact tag only
+ * (case-insensitive): a voice is language-specific, so `es-US` never borrows an
+ * `es-MX` voice. Shared by the call (P99a) and the admin console (P99d).
+ */
+export function receptionistVoiceIdFor(
+  voice: ReceptionistVoice | undefined,
+  locale: string,
+  provider: string,
+): string | undefined {
+  if (voice === undefined) return undefined;
+  const tag = Object.keys(voice.voices).find((key) => key.toLowerCase() === locale.toLowerCase());
+  return tag === undefined ? undefined : voice.voices[tag]?.[provider];
 }
 
 /**

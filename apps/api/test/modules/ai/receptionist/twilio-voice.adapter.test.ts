@@ -93,6 +93,17 @@ describe('the Twilio voice adapter (P99a · AIP-1)', () => {
     expect(adapter({ TWILIO_VOICE_WEBHOOK_BASE_URL: undefined }).voice.isConfigured()).toBe(false);
   });
 
+  it('says which half is missing — the credentials or the public webhook base (P99d)', () => {
+    expect(adapter().voice.readiness()).toEqual({ credentials: true, webhookBase: true });
+    expect(adapter({ TWILIO_VOICE_WEBHOOK_BASE_URL: undefined }).voice.readiness()).toEqual({
+      credentials: true,
+      webhookBase: false,
+    });
+    const unsigned = adapter({ TWILIO_ACCOUNT_SID: '' }).voice;
+    expect(unsigned.readiness()).toEqual({ credentials: false, webhookBase: true });
+    expect(unsigned.isConfigured()).toBe(false);
+  });
+
   it('renders speech gathering with the voice and the call id, escaping what the model said', () => {
     const { voice } = adapter();
     const { contentType, body } = voice.render(

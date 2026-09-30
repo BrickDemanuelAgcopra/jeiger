@@ -48,6 +48,7 @@ import {
   receptionistOutcomeOf,
   receptionistSpamVerdict,
   receptionistStep,
+  receptionistVoiceIdFor,
   selectFaq,
   type CallAction,
   type ReceptionistEvent,
@@ -551,13 +552,7 @@ export class ReceptionistCallService {
   ): Promise<(locale: string) => string | undefined> {
     const voices = await this.config.get('receptionist.voices');
     const voice = voices.find((candidate) => candidate.key === settings.voice);
-    return (locale) => {
-      if (voice === undefined) return undefined;
-      const tag = Object.keys(voice.voices).find(
-        (key) => key.toLowerCase() === locale.toLowerCase(),
-      );
-      return tag === undefined ? undefined : voice.voices[tag]?.[provider];
-    };
+    return (locale) => receptionistVoiceIdFor(voice, locale, provider);
   }
 
   private callerNumberOf(row: ReceptionistCallRow): string | null {

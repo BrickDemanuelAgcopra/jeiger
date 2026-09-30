@@ -63,6 +63,16 @@ export class FakeReceptionistStore {
     return this.numbers.find((n) => n.businessId === businessId && n.releasedAt === null) ?? null;
   }
 
+  async platformCounts(): Promise<{ liveNumbers: Map<string, number>; switchedOn: number }> {
+    const liveNumbers = new Map<string, number>();
+    for (const n of this.numbers) {
+      if (n.releasedAt === null)
+        liveNumbers.set(n.provider, (liveNumbers.get(n.provider) ?? 0) + 1);
+    }
+    const switchedOn = [...this.settingsRows.values()].filter((row) => row.enabled).length;
+    return { liveNumbers, switchedOn };
+  }
+
   async liveNumberByE164(number: string): Promise<ReceptionistNumberRow | null> {
     return this.numbers.find((n) => n.number === number && n.releasedAt === null) ?? null;
   }
@@ -309,6 +319,11 @@ export class FakeTelephony implements TelephonyAdapter {
 
   isConfigured(): boolean {
     return this.configured;
+  }
+
+  /** `configured` is the webhook base; the fake's credentials are always present. */
+  readiness(): { credentials: boolean; webhookBase: boolean } {
+    return { credentials: true, webhookBase: this.configured };
   }
 
   webhookUrl(event: ReceptionistWebhookEvent): string {

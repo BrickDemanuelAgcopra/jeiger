@@ -68,6 +68,30 @@ export async function planWithMatrix(id: string): Promise<ReadResult<PlanWithMat
   );
 }
 
+/**
+ * The plans of one audience whose matrix grants a **boolean** capability —
+ * what a console explaining an add-on shows under "who can have it" (P99d:
+ * `receptionist`). One read per plan, in parallel; any failed read fails the
+ * whole answer, because a partial list would read as "only these plans sell
+ * it" when it means "only these plans could be read".
+ */
+export async function plansGranting(
+  key: FeatureKey,
+  audience: FeatureAudience,
+): Promise<ReadResult<Plan[]>> {
+  const plans = await listPlans(audience);
+  if (!plans.ok) return plans;
+  const matrices = await Promise.all(plans.data.map(async (plan) => planWithMatrix(plan.id)));
+  const granting: Plan[] = [];
+  for (const [index, read] of matrices.entries()) {
+    if (!read.ok) return read;
+    const cell = read.data.entitlements.find((entry) => entry.featureKey === key);
+    const plan = plans.data[index];
+    if (cell?.value === true && plan !== undefined) granting.push(plan);
+  }
+  return { ok: true, data: granting };
+}
+
 /* ---------------------------------------------------------------- coupons */
 
 export async function listCoupons(): Promise<ReadResult<Coupon[]>> {

@@ -115,6 +115,34 @@ export const AI_CONSOLES = {
     flags: ['menu_vision'],
     grants: ['menu_vision'],
   },
+  /*
+   * P99d · §23's phone system: feature map §23's Super Admin column
+   * ("telephony provider, voice catalog, RAG/LLM config, retention/security")
+   * is these thirteen rows, the flag and the grant — no other screen claims
+   * any `receptionist.*` row, so the whole family lives here.
+   * `receptionist.host_phrases` is P99b's Host mode: the words are the
+   * receptionist's (a phrase book resolved exactly like `receptionist.phrases`),
+   * while what a restaurant may book is Restaurants ▸ Reservations' rules.
+   */
+  'receptionist-host': {
+    keys: [
+      'receptionist.telephony_providers',
+      'receptionist.languages',
+      'receptionist.voices',
+      'receptionist.turn_prompt_key',
+      'receptionist.summary_prompt_key',
+      'receptionist.turn_timeout_ms',
+      'receptionist.faq_top_k',
+      'receptionist.phrases',
+      'receptionist.host_phrases',
+      'receptionist.call_limits',
+      'receptionist.spam',
+      'receptionist.retention',
+      'receptionist.retention_cron',
+    ],
+    flags: ['ai_receptionist'],
+    grants: ['receptionist'],
+  },
   'profile-photo-guidance': {
     keys: [
       'profile.guidance_prompt_key',
@@ -257,7 +285,8 @@ export const CAPABILITY_BLURB: Readonly<Record<string, string>> = {
   embed: 'Vectors for semantic search. Read by the indexer, not by a person.',
   vision:
     'Prompts sent with photographs. Three callers: photo feedback on a person’s own pictures, the media detectors on every upload, and Menu Vision on a restaurant’s menu.',
-  transcribe: 'Speech to text. Voice search today; the receptionist (TASK-099) later.',
+  transcribe:
+    'Speech to text. Voice search, and a recorded receptionist call before it is summarised.',
   speak: 'Text to speech. Nothing calls it yet.',
 };
 

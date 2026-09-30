@@ -38,11 +38,13 @@ import 'server-only';
  */
 
 import {
+  AdminReceptionistStatusSchema,
   AiCapabilitySchema,
   AiModelPriceSchema,
   AiPromptSchema,
   AiUsageBucketSchema,
   CurrencyCodeSchema,
+  type AdminReceptionistStatus,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -165,4 +167,13 @@ export async function promptHistory(key: string): Promise<ReadResult<readonly Ai
     await readApi<unknown>(`/admin/ai/prompts/${encodeURIComponent(key)}/history`),
     z.array(PromptWithMetaSchema),
   );
+}
+
+/**
+ * P99d · AI ▸ Receptionist/Host: whether each telephony provider can take a
+ * call in this deployment, and two counts. Parsed with the contracts' own
+ * `.strict()` wire schema — it is a contracts type, not a Nest class.
+ */
+export async function receptionistStatus(): Promise<ReadResult<AdminReceptionistStatus>> {
+  return parsed(await readApi<unknown>('/admin/ai/receptionist'), AdminReceptionistStatusSchema);
 }
