@@ -53,6 +53,7 @@ import { RolePermission } from './rbac/entities/role-permission.entity.js';
 import { Role } from './rbac/entities/role.entity.js';
 import { UserRole } from './rbac/entities/user-role.entity.js';
 import { RbacDataRightsContributor } from './rbac/rbac-data-rights.contributor.js';
+import { RbacScopeParentRegistry } from './rbac/rbac-scope-parent.registry.js';
 import { RbacService } from './rbac/rbac.service.js';
 import { RolesGuard } from './rbac/roles.guard.js';
 import { ConfigStagingSeedContributor } from './staging-seed.contributor.js';
@@ -101,6 +102,9 @@ import { RbacStagingSeedContributor } from './rbac/staging-seed.contributor.js';
     ConfigStore,
     AuditService,
     RbacService,
+    // P100a · ADR-135: the subjects above a subject, which the group module
+    // contributes (a network above its groups).
+    RbacScopeParentRegistry,
     RolesGuard,
     RbacDataRightsContributor,
     EligibilityService,
@@ -115,6 +119,6 @@ import { RbacStagingSeedContributor } from './rbac/staging-seed.contributor.js';
     ConfigStagingSeedContributor,
     RbacStagingSeedContributor,
   ],
-  exports: [ConfigStore, AuditService, RbacService],
+  exports: [ConfigStore, AuditService, RbacService, RbacScopeParentRegistry],
 })
 export class ConfigModule {}

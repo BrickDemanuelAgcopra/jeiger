@@ -966,6 +966,20 @@ const internalPermissions = [
     gates: [],
     source: 'Feature map §34; §38 role "Analytics"',
   }),
+  /*
+   * P100a · `NET-1`: the read half of Enterprise & Networks — non-mutating, so
+   * the Read-only Auditor (derived) can see the Pro Networks queue, the P55
+   * split `permission.api.read` made for the API consoles.
+   */
+  permission({
+    key: 'permission.enterprise.read',
+    label: 'View enterprise accounts and Pro Networks',
+    description: 'Pro Networks, their groups and their admins; enterprise hierarchies.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §27 (Super Admin: "Approve/manage"); §40 Enterprise & Networks',
+  }),
   permission({
     key: 'permission.enterprise.manage',
     label: 'Administer enterprise accounts',
@@ -1616,6 +1630,7 @@ const internalRoles = [
     description: 'Multi-location hierarchies, bulk imports, lead routing, data feeds.',
     permissions: [
       'permission.admin.access',
+      'permission.enterprise.read',
       'permission.enterprise.manage',
       'permission.user.read',
       'permission.analytics.view',
@@ -2014,6 +2029,42 @@ export function grantsAllow(
   scopeId?: string,
 ): boolean {
   return grants.some((grant) => grantAllows(grant, permissionKey, scopeId));
+}
+
+/**
+ * Role scopes whose grants reach the subjects **beneath** their own
+ * (P100a · `NET-1`; ADR-135).
+ *
+ * A Network Admin's role carries `permission.group.edit`, `permission.event.create`
+ * and the rest of §10's organizer verbs, and those are asked at a **group**
+ * (`can(userId, 'permission.group.edit', groupId)`). A grant's scope id is the
+ * network's, so the exact match above can never answer yes for a group — which
+ * is what made the role catalogued and inert since P13. Only `network` is listed:
+ * a group role at a group and a business role at a business are already the
+ * subject they are asked about, and a Super Admin's `NULL` scope needs no parent.
+ */
+export const PARENT_ROLE_SCOPES = ['network'] as const satisfies readonly RoleScope[];
+
+/**
+ * The grants that could confer `permissionKey` at a subject beneath their own
+ * scope — the ones worth asking the subject's parents about.
+ *
+ * Pure, so `RbacService.can` asks the parent lookup (a query) only for an
+ * account that holds such a grant at all: every other account pays nothing.
+ * A grant with a `NULL` scope is left out — it already answered through
+ * {@link grantsAllow}.
+ */
+export function grantsReachingChildren(
+  grants: readonly RoleGrant[],
+  permissionKey: PermissionKey,
+): readonly RoleGrant[] {
+  return grants.filter((grant) => {
+    if (grant.scopeId === null) return false;
+    const definition = roleDefinition(grant.role);
+    if (definition === undefined) return false;
+    if (!(PARENT_ROLE_SCOPES as readonly RoleScope[]).includes(definition.scope)) return false;
+    return grantAllows(grant, permissionKey, grant.scopeId);
+  });
 }
 
 /**

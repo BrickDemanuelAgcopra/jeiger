@@ -20,6 +20,7 @@ import {
   encodeRbacEntry,
   rbacCacheKey,
 } from '../../../../src/modules/config/rbac/rbac-cache.js';
+import { RbacScopeParentRegistry } from '../../../../src/modules/config/rbac/rbac-scope-parent.registry.js';
 import { RbacService } from '../../../../src/modules/config/rbac/rbac.service.js';
 import { RoleGrantRejectedError } from '../../../../src/modules/config/rbac/rbac.types.js';
 import {
@@ -36,6 +37,8 @@ interface BuildOptions {
   readonly rows?: FakeGrantRow[];
   readonly roleLookup?: { id: string; key: string } | null;
   readonly save?: (entity: unknown, row: unknown) => Promise<unknown>;
+  /** The subjects above each subject, as the group module would answer (P100a). */
+  readonly parents?: (scopeId: string) => Promise<readonly string[]>;
 }
 
 function build(options: BuildOptions = {}) {
@@ -82,15 +85,39 @@ function build(options: BuildOptions = {}) {
     ),
   };
 
+  const parentRegistry = new RbacScopeParentRegistry();
+  const parentLookups: string[] = [];
+  const parents = options.parents;
+  if (parents !== undefined) {
+    parentRegistry.register({
+      name: 'test',
+      parentsOf: async (scopeId) => {
+        parentLookups.push(scopeId);
+        return parents(scopeId);
+      },
+    });
+  }
+
   const service = new RbacService(
     repository as never,
     roles as never,
     dataSource as never,
     cache,
     audit,
+    parentRegistry,
   );
 
-  return { service, cache, predicates, roles, audits, saved, deleted, dataSource };
+  return {
+    service,
+    cache,
+    predicates,
+    roles,
+    audits,
+    saved,
+    deleted,
+    dataSource,
+    parentLookups,
+  };
 }
 
 describe('rolesOf and grantsOf', () => {
@@ -144,6 +171,82 @@ describe('rolesOf and grantsOf', () => {
     cache.store.set(rbacCacheKey(USER), 'not json');
 
     expect(await service.rolesOf(USER)).toEqual(['super_admin']);
+  });
+});
+
+const NETWORK = 'n1';
+const OTHER_NETWORK = 'n2';
+const GROUP = 'g1';
+const OUTSIDE = 'g9';
+const networkAdmin = (scopeId = NETWORK) =>
+  grantRow({ role: 'network.admin', scope: 'network', scope_id: scopeId });
+const parentsIn = (map: Record<string, readonly string[]>) => async (scopeId: string) =>
+  map[scopeId] ?? [];
+
+describe('can — a network grant reaches its groups (P100a, ADR-135)', () => {
+  it('answers yes at a group the network holds', async () => {
+    const { service } = build({
+      rows: [networkAdmin()],
+      parents: parentsIn({ [GROUP]: [NETWORK] }),
+    });
+    expect(await service.can(USER, 'permission.group.edit', GROUP)).toBe(true);
+    expect(await service.can(USER, 'permission.event.create', GROUP)).toBe(true);
+    // The network itself is the grant's own scope — the exact match.
+    expect(await service.can(USER, 'permission.network.manage', NETWORK)).toBe(true);
+  });
+
+  it('answers no at a group outside the network, or in another network', async () => {
+    const { service } = build({
+      rows: [networkAdmin()],
+      parents: parentsIn({ [GROUP]: [OTHER_NETWORK] }),
+    });
+    expect(await service.can(USER, 'permission.group.edit', GROUP)).toBe(false);
+    expect(await service.can(USER, 'permission.group.edit', OUTSIDE)).toBe(false);
+  });
+
+  it('never reaches a permission the role does not carry', async () => {
+    // `permission.group.roles` and `.transfer` are the Primary Organizer's.
+    const { service, parentLookups } = build({
+      rows: [networkAdmin()],
+      parents: parentsIn({ [GROUP]: [NETWORK] }),
+    });
+    expect(await service.can(USER, 'permission.group.roles', GROUP)).toBe(false);
+    expect(await service.can(USER, 'permission.group.transfer', GROUP)).toBe(false);
+    expect(parentLookups).toEqual([]);
+  });
+
+  it('never expands a group-scoped grant, and asks nothing for an account without a network grant', async () => {
+    const { service, parentLookups } = build({
+      rows: [grantRow({ role: 'group.co_organizer', scope: 'group', scope_id: GROUP })],
+      parents: parentsIn({ [OUTSIDE]: [GROUP] }),
+    });
+    expect(await service.can(USER, 'permission.group.edit', GROUP)).toBe(true);
+    expect(await service.can(USER, 'permission.group.edit', OUTSIDE)).toBe(false);
+    expect(parentLookups).toEqual([]);
+  });
+
+  it('never answers the platform-wide question through a parent', async () => {
+    const { service, parentLookups } = build({
+      rows: [networkAdmin()],
+      parents: parentsIn({ [GROUP]: [NETWORK] }),
+    });
+    expect(await service.can(USER, 'permission.group.edit')).toBe(false);
+    expect(parentLookups).toEqual([]);
+  });
+
+  it('fails closed when the lookup throws', async () => {
+    const { service } = build({
+      rows: [networkAdmin()],
+      parents: async () => {
+        throw new Error('database down');
+      },
+    });
+    expect(await service.can(USER, 'permission.group.edit', GROUP)).toBe(false);
+  });
+
+  it('has no parents when nothing registered', async () => {
+    const { service } = build({ rows: [networkAdmin()] });
+    expect(await service.can(USER, 'permission.group.edit', GROUP)).toBe(false);
   });
 });
 

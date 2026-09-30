@@ -45,6 +45,8 @@ import {
   rolesInScope,
   type PermissionKey,
   type RoleKey,
+  PARENT_ROLE_SCOPES,
+  grantsReachingChildren as reachingChildren,
 } from '../src/rbac.js';
 
 /** Feature map §38 lists the sixteen internal roles in this order. */
@@ -570,3 +572,22 @@ const superAdmin: RoleKey = SUPER_ADMIN_ROLE;
 const groupEdit: PermissionKey = 'permission.group.edit';
 void superAdmin;
 void groupEdit;
+
+describe('grantsReachingChildren (P100a, ADR-135)', () => {
+  it('lists only network grants that carry the permission', () => {
+    const grants = [
+      { role: 'network.admin', scopeId: 'n1' },
+      { role: 'group.co_organizer', scopeId: 'g1' },
+      { role: 'super_admin', scopeId: null },
+      { role: 'no.such.role', scopeId: 'n2' },
+    ];
+    expect(reachingChildren(grants, 'permission.group.edit')).toEqual([
+      { role: 'network.admin', scopeId: 'n1' },
+    ]);
+    expect(reachingChildren(grants, 'permission.group.transfer')).toEqual([]);
+  });
+
+  it('is network-only: every other scope is already the subject it is asked about', () => {
+    expect([...PARENT_ROLE_SCOPES]).toEqual(['network']);
+  });
+});

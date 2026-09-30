@@ -31,6 +31,7 @@ import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/178
 import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
+import { RbacScopeParentRegistry } from '../../src/modules/config/rbac/rbac-scope-parent.registry.js';
 import { RbacService } from '../../src/modules/config/rbac/rbac.service.js';
 import { Role } from '../../src/modules/config/rbac/entities/role.entity.js';
 import { UserRole } from '../../src/modules/config/rbac/entities/user-role.entity.js';
@@ -310,6 +311,7 @@ describe('roles, permissions and eligibility rules', () => {
         dataSource,
         new MemoryCache(),
         new AuditService(dataSource),
+        new RbacScopeParentRegistry(),
       );
 
     it('grants, resolves and revokes, writing an audit row each way', async () => {

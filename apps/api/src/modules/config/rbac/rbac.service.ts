@@ -30,6 +30,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import {
   BUSINESS_MODULES,
   grantsAllow,
+  grantsReachingChildren,
   rbacAllows,
   roleDefinition,
   type FeatureKey,
@@ -44,6 +45,7 @@ import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
 import type { RedisKeyValue } from '../../../infra/redis/redis.types.js';
 import { AuditService } from '../audit.service.js';
 import { Role } from './entities/role.entity.js';
+import { RbacScopeParentRegistry } from './rbac-scope-parent.registry.js';
 import { UserRole } from './entities/user-role.entity.js';
 import {
   RBAC_AUDIT_ACTIONS,
@@ -94,6 +96,7 @@ export class RbacService implements RbacReader {
     @InjectDataSource() private readonly dataSource: DataSource,
     @InjectRedis('cache') private readonly cache: RedisKeyValue,
     private readonly audit: AuditService,
+    private readonly parents: RbacScopeParentRegistry,
   ) {}
 
   /* ------------------------------------------------------------------ reads */
@@ -137,7 +140,29 @@ export class RbacService implements RbacReader {
    * role does not.
    */
   async can(userId: string, permission: PermissionKey, scopeId?: string): Promise<boolean> {
-    return grantsAllow(await this.grantsOf(userId), permission, scopeId);
+    const grants = await this.grantsOf(userId);
+    if (grantsAllow(grants, permission, scopeId)) return true;
+    if (scopeId === undefined) return false;
+
+    /*
+     * P100a · ADR-135: a grant at a network reaches the network's groups. The
+     * parent lookup is a query, so it runs only for an account holding a
+     * network grant that carries this permission — nobody else pays for it.
+     * A lookup that fails answers no, like every other failure here.
+     */
+    const reaching = grantsReachingChildren(grants, permission);
+    if (reaching.length === 0) return false;
+    let parents: readonly string[];
+    try {
+      parents = await this.parents.parentsOf(scopeId);
+    } catch (error) {
+      this.logger.warn(
+        `a scope-parent lookup failed, denying: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
+    return reaching.some((grant) => grant.scopeId !== null && parents.includes(grant.scopeId));
   }
 
   /** PDD §6 step 5. Pure — see `rbacAllows` in `@jeiger/contracts`. */
