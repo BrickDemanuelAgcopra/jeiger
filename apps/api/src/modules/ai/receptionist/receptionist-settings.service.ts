@@ -20,7 +20,9 @@ import {
   DEFAULT_RECEPTIONIST_SETTINGS,
   ReceptionistNumberRequestSchema,
   ReceptionistSettingsWriteSchema,
+  receptionistCatalogueOf,
   receptionistSettingsProblem,
+  type ReceptionistCatalogue,
   type ReceptionistNumber,
   type ReceptionistSettings,
   type ReceptionistSettingsWrite,
@@ -92,6 +94,40 @@ export class ReceptionistSettingsService {
       number: number === null ? null : numberView(number),
       updatedAt: row === null ? null : row.updatedAt.toISOString(),
     };
+  }
+
+  /**
+   * What the settings form may offer (P99c): the catalogues read **as `save`
+   * reads them** (the same two config rows, checked by the same
+   * `receptionistSettingsProblem`), the platform's sentences a caller hears
+   * when the business writes none, and whether a number could be bought —
+   * `TelephonyRegistry.preferred()`, the adapter `provisionNumber` would ask.
+   * Never gated: it describes the form, it buys nothing.
+   */
+  async catalogue(businessId: string): Promise<ReceptionistCatalogue> {
+    const facts = await this.access.facts(businessId);
+    if (facts === undefined) throw new ReceptionistRejectedError('not_found', 'Not found.');
+    const [languages, voices, phrases, { settings }, numbersAvailable] = await Promise.all([
+      this.config.get('receptionist.languages'),
+      this.config.get('receptionist.voices'),
+      this.config.get('receptionist.phrases'),
+      this.effective(businessId),
+      this.telephony.preferred().then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof TelephonyUnavailableError) return false;
+          throw error;
+        },
+      ),
+    ]);
+    return receptionistCatalogueOf({
+      languages,
+      voices,
+      phrases,
+      businessName: facts.name,
+      agentName: settings.agentName,
+      numbersAvailable,
+    });
   }
 
   async save(businessId: string, body: unknown, actorId: string): Promise<ReceptionistSettings> {

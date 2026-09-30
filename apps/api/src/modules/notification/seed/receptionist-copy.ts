@@ -9,9 +9,12 @@
  *   receptionist took a message or qualified a lead.
  *
  * The rule `account-copy.ts` states: **copy ships with the prompt that fires
- * the trigger.** **No deep link yet**: the dashboard's call log is TASK-099c's,
- * and a link to a path nothing serves is q541's silent dead end — so the copy
- * names where to look instead (the `public-api-copy.ts` precedent).
+ * the trigger.** **No deep link**: the call log exists since P99c, but on the
+ * business dashboard's origin, and a deep link is a path the phone and the
+ * consumer web put their own origin in front of — neither serves it, so a link
+ * would be q541's silent dead end (q834, q901). The copy names where to look
+ * instead ("AI Receptionist ▸ Calls", which `apps/business`' unit test holds
+ * to the dashboard's own nav and tab labels).
  */
 
 import type { AccountCopy } from './account-copy.js';

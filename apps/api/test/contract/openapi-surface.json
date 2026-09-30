@@ -9748,6 +9748,23 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/receptionist/catalogue": {
+    "get": {
+      "operationId": "ReceptionistController_catalogue_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/receptionist/disable": {
     "post": {
       "operationId": "ReceptionistController_disable_v1",

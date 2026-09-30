@@ -391,3 +391,58 @@ describe('the voice webhook (P99a · AIP-1)', () => {
     expect(handle).not.toHaveBeenCalled();
   });
 });
+
+describe('the settings form’s catalogue (P99c · AIP-1)', () => {
+  it('offers the configured languages and voices, each voice by the languages it speaks', async () => {
+    const h = setup();
+    const catalogue = await h.settings.catalogue(BUSINESS);
+    expect(catalogue.languages.map((language) => language.locale)).toEqual(['en-US', 'es-US']);
+    expect(catalogue.voices.map((voice) => voice.key)).toEqual(['warm', 'calm']);
+    for (const voice of catalogue.voices) {
+      expect(voice.locales).toEqual(['en-US', 'es-US']);
+      // The provider's own voice ids stay on the server.
+      expect(JSON.stringify(voice)).not.toMatch(/Polly/u);
+    }
+    expect(catalogue.numbersAvailable).toBe(true);
+  });
+
+  it('says what a caller hears when nothing is written, with the saved agent name', async () => {
+    const h = setup();
+    await h.settings.save(BUSINESS, on, HOST);
+    const { spoken } = await h.settings.catalogue(BUSINESS);
+    expect(spoken[0]).toEqual({
+      locale: 'en-US',
+      greeting: 'Thanks for calling Luigi’s. This is Gia. How can I help you?',
+      recordingDisclosure: 'This call may be recorded and transcribed.',
+    });
+    expect(spoken[1]?.locale).toBe('es-US');
+    expect(spoken[1]?.greeting).toContain('Gia');
+  });
+
+  it('every language and voice it offers is one a save accepts (the write’s own resolution)', async () => {
+    const h = setup();
+    const catalogue = await h.settings.catalogue(BUSINESS);
+    for (const voice of catalogue.voices) {
+      for (const locale of voice.locales) {
+        // oxlint-disable-next-line no-await-in-loop -- one save at a time, on one row.
+        await expect(
+          h.settings.save(
+            BUSINESS,
+            { ...on, voice: voice.key, locale, languages: [], greetings: [] },
+            HOST,
+          ),
+        ).resolves.toMatchObject({ settings: { voice: voice.key, locale } });
+      }
+    }
+    await expect(
+      h.settings.save(BUSINESS, { ...on, locale: 'fr-FR', languages: [], greetings: [] }, HOST),
+    ).rejects.toEqual(rejection('invalid'));
+  });
+
+  it('says no number can be bought when no provider is configured, and 404s a stranger', async () => {
+    expect((await setup({ telephony: false }).settings.catalogue(BUSINESS)).numbersAvailable).toBe(
+      false,
+    );
+    await expect(setup().settings.catalogue(OTHER)).rejects.toEqual(rejection('not_found'));
+  });
+});

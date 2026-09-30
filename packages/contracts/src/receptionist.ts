@@ -262,6 +262,37 @@ export const ReceptionistVoiceSchema = z.strictObject({
 });
 export type ReceptionistVoice = z.infer<typeof ReceptionistVoiceSchema>;
 
+/**
+ * `GET /businesses/:id/receptionist/catalogue` (P99c): what the settings form
+ * may offer, resolved **exactly as the write resolves it** — the languages and
+ * voices `receptionistSettingsProblem` checks a save against, never the
+ * provider's own voice ids — plus what a caller hears when the business writes
+ * nothing (the default greeting, the recording disclosure) in each language,
+ * and whether this deployment can sell a number at all.
+ */
+export const ReceptionistCatalogueSchema = z.strictObject({
+  languages: z.array(ReceptionistLanguageSchema),
+  voices: z.array(
+    z.strictObject({
+      key: ReceptionistVoiceKeySchema,
+      label: z.string().trim().min(1).max(60),
+      /** The languages this voice speaks — a voice must speak every one a business picks. */
+      locales: z.array(LocaleSchema),
+    }),
+  ),
+  /** Per offered language: the platform's greeting (with the saved agent name) and the disclosure. */
+  spoken: z.array(
+    z.strictObject({
+      locale: LocaleSchema,
+      greeting: z.string().max(400),
+      recordingDisclosure: z.string().max(300),
+    }),
+  ),
+  /** Whether a configured telephony provider can sell this business a number. */
+  numbersAvailable: z.boolean(),
+});
+export type ReceptionistCatalogue = z.infer<typeof ReceptionistCatalogueSchema>;
+
 /** The fixed sentences the platform speaks (`receptionist.phrases`), per language. */
 export const RECEPTIONIST_PHRASE_KEYS = [
   'greeting',
@@ -413,6 +444,41 @@ export function phraseFromBook<K extends string>(
   const set = book[exact ?? subtag ?? 'en'] ?? book.en;
   const template = set?.[key] ?? '';
   return template.replace(/\{\{(\w+)\}\}/gu, (_match, name: string) => variables[name] ?? '');
+}
+
+/**
+ * The catalogue a settings form is drawn from (P99c): the configured languages
+ * and voices as the write reads them, each voice's languages rather than its
+ * provider ids, and the platform's own sentences in every offered language.
+ */
+export function receptionistCatalogueOf(input: {
+  readonly languages: readonly ReceptionistLanguage[];
+  readonly voices: readonly ReceptionistVoice[];
+  readonly phrases: ReceptionistPhrases;
+  readonly businessName: string;
+  readonly agentName: string;
+  readonly numbersAvailable: boolean;
+}): ReceptionistCatalogue {
+  return {
+    languages: input.languages.map((language) => ({ ...language })),
+    voices: input.voices.map((voice) => ({
+      key: voice.key,
+      label: voice.label,
+      locales: Object.keys(voice.voices),
+    })),
+    spoken: input.languages.map((language) => ({
+      locale: language.locale,
+      greeting: phraseFor(input.phrases, language.locale, 'greeting', {
+        businessName: input.businessName,
+        agentName: input.agentName,
+      }).slice(0, 400),
+      recordingDisclosure: phraseFor(input.phrases, language.locale, 'recordingDisclosure').slice(
+        0,
+        300,
+      ),
+    })),
+    numbersAvailable: input.numbersAvailable,
+  };
 }
 
 /**

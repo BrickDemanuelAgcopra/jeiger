@@ -27,7 +27,7 @@
  * than taking the first row.
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Redis } from 'ioredis';
@@ -2073,6 +2073,152 @@ export async function cleanUpMenus(businessId: string): Promise<void> {
       'DELETE FROM restaurant_menu_items WHERE business_id = $1',
       'DELETE FROM restaurant_menu_sections WHERE business_id = $1',
       'DELETE FROM restaurant_menus WHERE business_id = $1',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- children before parents.
+      await client.query(statement, [businessId]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/* --------------------------------------------- the AI receptionist (P99c · AIP-1) */
+
+/**
+ * The voice webhook this spec rings, and the token it signs with. Both are the
+ * **test's own values**, handed to the `api-core` it runs against as
+ * `TWILIO_VOICE_WEBHOOK_BASE_URL` and `TWILIO_AUTH_TOKEN` (with a made-up
+ * `TWILIO_ACCOUNT_SID`), so no real provider credential is ever read or used:
+ * the signature is checked against a token the test chose, and any REST call
+ * the API made to the provider would fail authentication rather than buy
+ * anything. Unset, the call-log tests skip with the commands.
+ */
+export const VOICE_WEBHOOK_BASE = process.env['RECEPTIONIST_E2E_WEBHOOK_BASE'];
+const VOICE_TOKEN = process.env['RECEPTIONIST_E2E_AUTH_TOKEN'];
+
+export const VOICE_WEBHOOK_REQUIRED =
+  'The receptionist spec rings the voice webhook, so api-core must run with the test’s own ' +
+  'provider values and this shell must know them: start api-core with ' +
+  'TWILIO_ACCOUNT_SID=AC00000000000000000000000000000000 TWILIO_AUTH_TOKEN=<a test token> ' +
+  'TWILIO_VOICE_WEBHOOK_BASE_URL=https://voice.e2e.invalid/api/v1/webhooks/voice/twilio, and ' +
+  'export RECEPTIONIST_E2E_WEBHOOK_BASE and RECEPTIONIST_E2E_AUTH_TOKEN to the same two values.';
+
+export function voiceWebhookConfigured(): boolean {
+  return VOICE_WEBHOOK_BASE !== undefined && VOICE_TOKEN !== undefined;
+}
+
+/**
+ * One provider callback, signed the way Twilio signs one (`X-Twilio-Signature`:
+ * HMAC-SHA1 over the URL it called followed by every parameter name and value
+ * in name order, base64) — the algorithm of the SDK's own
+ * `getExpectedTwilioSignature`, which the API verifies with. Answers the TwiML.
+ */
+export async function ringVoiceWebhook(
+  event: 'incoming' | 'turn' | 'status',
+  params: Readonly<Record<string, string>>,
+  query = '',
+): Promise<{ readonly status: number; readonly twiml: string }> {
+  if (VOICE_WEBHOOK_BASE === undefined || VOICE_TOKEN === undefined) {
+    throw new Error(VOICE_WEBHOOK_REQUIRED);
+  }
+  const signed = `${VOICE_WEBHOOK_BASE}/${event}${query}`;
+  const data = Object.keys(params)
+    .toSorted()
+    .reduce((text, key) => `${text}${key}${params[key] ?? ''}`, signed);
+  const signature = createHmac('sha1', VOICE_TOKEN)
+    .update(Buffer.from(data, 'utf8'))
+    .digest('base64');
+  const response = await fetch(`${API_BASE}/webhooks/voice/twilio/${event}${query}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-Twilio-Signature': signature,
+    },
+    body: new URLSearchParams({ ...params }).toString(),
+  });
+  return { status: response.status, twiml: await response.text() };
+}
+
+/** The `?call=` query the TwiML's `<Gather action>` sends the next turn to. */
+export function nextTurnQuery(twiml: string): string {
+  const action = /<Gather[^>]*\baction="([^"]+)"/u.exec(twiml)?.[1];
+  if (action === undefined) throw new Error(`No <Gather> to answer in: ${twiml}`);
+  const url = new URL(action.replaceAll('&amp;', '&'));
+  return url.search;
+}
+
+/**
+ * A dedicated number already bought for the listing — planted, because buying
+ * one is a purchase at a real provider (the console's purchase is asserted
+ * refused without the add-on, which is refused before any provider is asked).
+ * A random `+1555` number, so two runs never collide on the live-number index.
+ */
+export async function plantReceptionistNumber(businessId: string): Promise<string> {
+  const number = `+1555${String(randomBytes(4).readUInt32BE(0) % 10_000_000).padStart(7, '0')}`;
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO receptionist_numbers (business_id, number, provider, provider_ref)
+       VALUES ($1, $2, 'twilio', $3)`,
+      [businessId, number, `PN${randomBytes(16).toString('hex')}`],
+    );
+  } finally {
+    await client.end();
+  }
+  return number;
+}
+
+/** What the API stored for a listing's calls, read from the rows (the P83d rule). */
+export async function receptionistCallRows(businessId: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly status: string;
+    readonly outcome: string | null;
+    readonly message: string | null;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      outcome: string | null;
+      message: string | null;
+    }>(
+      `SELECT id, status, outcome, message FROM receptionist_calls
+        WHERE business_id = $1 ORDER BY started_at, id`,
+      [businessId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many live numbers a listing holds. */
+export async function receptionistNumberCount(businessId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*) AS count FROM receptionist_numbers
+        WHERE business_id = $1 AND released_at IS NULL`,
+      [businessId],
+    );
+    return Number(rows[0]?.count ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every receptionist row a listing has — no foreign key to `businesses` (the module rule). */
+export async function cleanUpReceptionist(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    for (const statement of [
+      'DELETE FROM receptionist_blocked_callers WHERE business_id = $1',
+      'DELETE FROM receptionist_calls WHERE business_id = $1',
+      'DELETE FROM receptionist_numbers WHERE business_id = $1',
+      'DELETE FROM receptionist_settings WHERE business_id = $1',
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- children before parents.
       await client.query(statement, [businessId]);

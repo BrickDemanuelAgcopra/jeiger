@@ -32,21 +32,21 @@ The machine (`receptionistOpening`, `receptionistForward`, `receptionistStep`) i
 
 ## Files
 
-| File                                 | What                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------- |
-| `receptionist.module.ts`             | The module (api-core and api-worker)                                            |
-| `receptionist-jobs.module.ts`        | The `receptionist` queue's worker and the retention scheduler (api-worker only) |
-| `receptionist.controller.ts`         | `/businesses/:id/receptionist` — settings, number, call log, block, analytics   |
-| `receptionist-webhook.controller.ts` | `/webhooks/voice/:provider/:event`                                              |
-| `receptionist-call.service.ts`       | The call flow, webhook by webhook                                               |
-| `receptionist-settings.service.ts`   | Settings, the dedicated number                                                  |
-| `receptionist-call-log.service.ts`   | The log, one call, block/unblock, figures                                       |
-| `receptionist-records.service.ts`    | Transcription + summary, the retention sweep                                    |
-| `receptionist-access.service.ts`     | The owner's `can('receptionist')`                                               |
-| `receptionist-skill.registry.ts`     | What other modules let a call do (provided by `AiModule`)                       |
-| `telephony/telephony.port.ts`        | `TelephonyAdapter`, `TelephonyRegistry`                                         |
-| `telephony/twilio-voice.adapter.ts`  | Twilio Programmable Voice                                                       |
-| `receptionist.store.ts`              | SQL over the four tables                                                        |
+| File                                 | What                                                                                            |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `receptionist.module.ts`             | The module (api-core and api-worker)                                                            |
+| `receptionist-jobs.module.ts`        | The `receptionist` queue's worker and the retention scheduler (api-worker only)                 |
+| `receptionist.controller.ts`         | `/businesses/:id/receptionist` — settings, catalogue (P99c), number, call log, block, analytics |
+| `receptionist-webhook.controller.ts` | `/webhooks/voice/:provider/:event`                                                              |
+| `receptionist-call.service.ts`       | The call flow, webhook by webhook                                                               |
+| `receptionist-settings.service.ts`   | Settings, the dedicated number                                                                  |
+| `receptionist-call-log.service.ts`   | The log, one call, block/unblock, figures                                                       |
+| `receptionist-records.service.ts`    | Transcription + summary, the retention sweep                                                    |
+| `receptionist-access.service.ts`     | The owner's `can('receptionist')`                                                               |
+| `receptionist-skill.registry.ts`     | What other modules let a call do (provided by `AiModule`)                                       |
+| `telephony/telephony.port.ts`        | `TelephonyAdapter`, `TelephonyRegistry`                                                         |
+| `telephony/twilio-voice.adapter.ts`  | Twilio Programmable Voice                                                                       |
+| `receptionist.store.ts`              | SQL over the four tables                                                                        |
 
 ## Rules this folder keeps
 

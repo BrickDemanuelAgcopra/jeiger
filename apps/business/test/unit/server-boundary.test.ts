@@ -222,6 +222,7 @@ describe("'use server' modules", () => {
          */
         'actions/qa.actions.ts',
         'actions/quotes.actions.ts',
+        'actions/receptionist.actions.ts',
         'actions/reservation.actions.ts',
         'actions/review.actions.ts',
         'actions/session.actions.ts',

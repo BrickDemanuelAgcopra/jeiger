@@ -12,6 +12,9 @@
  * releasing the number, reading the call log and blocking a caller carry
  * nothing more: finishing with a thing is never gated (ADR-089 §2). Buying a
  * number costs money, so it takes an `Idempotency-Key`.
+ *
+ * P99c added `GET catalogue` for the dashboard's settings form: the languages
+ * and voices a save is checked against, resolved as the save resolves them.
  */
 
 import {
@@ -37,6 +40,7 @@ import {
 import type {
   ReceptionistAnalytics,
   ReceptionistCallDetail,
+  ReceptionistCatalogue,
   ReceptionistCallList,
   ReceptionistNumber,
   ReceptionistSettings,
@@ -80,6 +84,18 @@ export class ReceptionistController {
   @ApiOkResponse({ description: '`ReceptionistSettings`; the defaults when nothing was saved.' })
   async get(@Param('businessId', ParseUUIDPipe) businessId: string): Promise<ReceptionistSettings> {
     return answer(() => this.settings.view(businessId));
+  }
+
+  @Get('catalogue')
+  @RequiresPermission(RECEPTIONIST_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'What the settings form may offer: languages, voices, spoken defaults, numbers.',
+  })
+  @ApiOkResponse({ description: '`ReceptionistCatalogue`. Never gated.' })
+  async catalogue(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<ReceptionistCatalogue> {
+    return answer(() => this.settings.catalogue(businessId));
   }
 
   @Put()

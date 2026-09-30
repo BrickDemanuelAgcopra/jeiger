@@ -13,6 +13,8 @@ import {
   mergeLeadAnswers,
   parseReceptionistTurn,
   phraseFor,
+  ReceptionistCatalogueSchema,
+  receptionistCatalogueOf,
   receptionistForward,
   receptionistOpening,
   receptionistOutcomeOf,
@@ -538,5 +540,50 @@ describe('settings and catalogues', () => {
         digit: '1',
       }),
     ).toBe('For English, press 1.');
+  });
+});
+
+describe('receptionistCatalogueOf (P99c)', () => {
+  const catalogue = receptionistCatalogueOf({
+    languages: [
+      { locale: 'en-US', label: 'English' },
+      { locale: 'fr-CA', label: 'Français' },
+    ],
+    voices: [
+      {
+        key: 'warm',
+        label: 'Warm',
+        voices: {
+          'en-US': { twilio: 'Polly.Joanna-Neural' },
+          'fr-CA': { twilio: 'Polly.Gabrielle' },
+        },
+      },
+    ],
+    phrases: DEFAULT_RECEPTIONIST_PHRASES,
+    businessName: 'Luigi’s',
+    agentName: 'Gia',
+    numbersAvailable: false,
+  });
+
+  it('is its own wire schema, naming each voice by its languages and never its provider ids', () => {
+    expect(ReceptionistCatalogueSchema.parse(catalogue)).toEqual(catalogue);
+    expect(catalogue.voices).toEqual([{ key: 'warm', label: 'Warm', locales: ['en-US', 'fr-CA'] }]);
+    expect(JSON.stringify(catalogue)).not.toContain('Polly');
+  });
+
+  it('says what a caller hears in each language, falling back as the call does', () => {
+    expect(catalogue.spoken[0]?.greeting).toBe(
+      'Thanks for calling Luigi’s. This is Gia. How can I help you?',
+    );
+    // No French copy ships: the call falls back to English, so the form says so too.
+    expect(catalogue.spoken[1]).toEqual({
+      locale: 'fr-CA',
+      greeting: phraseFor(DEFAULT_RECEPTIONIST_PHRASES, 'fr-CA', 'greeting', {
+        businessName: 'Luigi’s',
+        agentName: 'Gia',
+      }),
+      recordingDisclosure: 'This call may be recorded and transcribed.',
+    });
+    expect(catalogue.numbersAvailable).toBe(false);
   });
 });

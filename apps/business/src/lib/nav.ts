@@ -49,6 +49,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-093b',
   'TASK-093c',
   'TASK-098b',
+  'TASK-099c',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -318,6 +319,25 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.menus',
     permission: 'permission.menu.manage',
     task: 'TASK-098b',
+  },
+  /*
+   * P99c · `AIP-1` (feature map §23 "Enable & configure"): the AI
+   * receptionist's settings, its dedicated number, the call log and its
+   * figures, over P99a's `/businesses/:id/receptionist` — every one of which
+   * asks `permission.reservation.manage` at the business, the key whose
+   * `gates` carry `receptionist`. Its own node rather than a Reservations tab,
+   * though the permission is the same, because the receptionist answers any
+   * business's phone and not only a restaurant's (lead qualification, project
+   * questions); and "AI Receptionist ▸ Calls" is where the seeded
+   * `business.receptionist_message` copy sends the owner. The sub-pages are
+   * `lib/receptionist.ts`'s `RECEPTIONIST_TABS`.
+   */
+  {
+    label: 'AI Receptionist',
+    segment: 'receptionist',
+    messageKey: 'nav.receptionist',
+    permission: 'permission.reservation.manage',
+    task: 'TASK-099c',
   },
   /*
    * P82b · `PAGE-1`, feature map §25 rows 2 and 3: what a business publishes on
