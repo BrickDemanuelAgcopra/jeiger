@@ -772,6 +772,13 @@ Validation errors are returned as structured field errors so the form can highli
   and the owner's plan on saving settings that switch it on and on buying a number (`Idempotency-Key`);
   switching off, releasing, reading the log and blocking never gated. §34: `receptionist.calls` (by outcome)
   and `receptionist.call_minutes`.
+- **Dashboard (P99c):** `apps/business` ▸ AI Receptionist (Settings, Calls, Analytics) over these routes plus
+  `GET …/receptionist/catalogue` — the languages and voices (each voice by the locales it speaks, never the
+  provider's ids) read from the same config rows `save` checks with, the platform's greeting and recording
+  disclosure per offered language, and `numbersAvailable` (`TelephonyRegistry.preferred()`). The form never
+  edits `enabled` (Save keeps the API's value, "Save and switch on" sets it, switching off is `disable`), edits
+  only the main language's greeting (q902) and maps `details.field` onto its controls; a 403 is worded by its
+  `can()` step (q903). The owner's notice still has no deep link (q834, q901).
 
 ### 8.12 Host mode — the restaurant's skills on a call (`AIP-1`, `RST-1`–`RST-3`; P99b, ADR-134)
 - **Seven skills**, registered by `modules/restaurant/host/host-skills.ts` (`HostSkills.onModuleInit`) with

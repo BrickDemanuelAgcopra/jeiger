@@ -571,3 +571,21 @@ Loaded only when Claude works with files matching the paths above.
   as offered to nobody, then restores it through the same editor. In a Playwright spec that follows the
   hand-off, answer the provider's origin with `page.route` so nothing leaves the machine; in Detox, turn
   synchronization off around the tap and prove the hand-off from `dumpsys activity`.
+- **A console over a switch with two gates, and an e2e that rings a signed webhook (`apps/business` AI
+  Receptionist, TASK-099c).** When turning a thing on and turning it off are **different routes with different
+  gates** (`PUT` carries `@Requires`, `POST …/disable` carries nothing), the form **never edits the switch**:
+  its Save keeps the value the action **re-reads from the API**, a second submit button ("Save and switch on",
+  sent as the submitter) sets it, and "off" is its own form over the ungated route — so a lapsed add-on can
+  still stop the calls, and a hand-edited `enabled` field decides nothing (unit-tested). A stored field **the
+  owner's machine never reads** (a greeting in a non-main language) is not drawn; the action carries it back
+  unchanged and drops only what the write would refuse (P90e), and the gap is a question. `@Requires`
+  answers every step with one generic sentence, so the action words a 403 **by `details.reason`** through a
+  pure function (`receptionistRefusalOf`), never by a plan name. A form's options come from a **narrow read
+  resolving the catalogue as the write does** (`GET …/catalogue`: voices by the locales they speak, never
+  provider ids; `numbersAvailable` from the registry the purchase asks — say why instead of drawing a
+  button that always 503s). The first real data for a log is best made by **the real inbound path**: the
+  spec signs provider callbacks with HMAC over a token **the test chose**, given to a dedicated `api-core`
+  as the provider env beside a made-up account id and an `.invalid` webhook base — no real credential is
+  read, a REST call would fail auth rather than buy, and the rows are sealed and blind-indexed by the API
+  itself (a fixture must never compute a seal). Plant only what is a purchase (the number). Mutation-check
+  the acceptance's **never gated** half by routing it through the gated route.
