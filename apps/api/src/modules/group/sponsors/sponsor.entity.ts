@@ -19,8 +19,8 @@
  * `approved → pending` on an edit is what stops an approved row from quietly
  * becoming a different sponsor.
  *
- * **`network` is catalogued and unreachable.** `NET-1` is P2 and the API has no
- * network concept, so nothing creates one until TASK-101. Catalogued rather
+ * **`network` is catalogued and unreachable.** Networks exist since TASK-100a
+ * (ADR-135); a network's sponsors are TASK-100b's route. Catalogued rather
  * than omitted because the alternative is widening a CHECK on a long-lived
  * database later (P75).
  *

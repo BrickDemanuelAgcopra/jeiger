@@ -250,6 +250,9 @@ describe('the admin surface', () => {
         // P80 · `SVC-1`: §40's Services Marketplace — questionnaires, projects,
         // leads and quotes, appointments, and the explained matching rules.
         'AdminServicesController',
+        // P100a · `NET-1`: §27's "Approve/manage" for Pro Networks —
+        // `permission.enterprise.read` to see the queue, `.manage` to decide.
+        'AdminNetworksController',
       ]),
     );
   });

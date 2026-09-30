@@ -269,7 +269,8 @@
     "conversation",
     "verification",
     "service_project",
-    "cms"
+    "cms",
+    "network"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
   "NOTIFICATION_CATEGORIES": [
@@ -524,5 +525,7 @@
     "spam",
     "refused",
     "abandoned"
-  ]
+  ],
+  "NETWORK_STATUSES": ["pending", "approved", "rejected", "suspended", "closed"],
+  "NETWORK_GROUP_STATUSES": ["invited", "active", "declined", "removed", "left"]
 }

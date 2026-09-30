@@ -4378,6 +4378,60 @@
       }
     }
   },
+  "/api/v1/admin/networks": {
+    "get": {
+      "operationId": "AdminNetworksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/networks/{networkId}": {
+    "get": {
+      "operationId": "AdminNetworksController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/networks/{networkId}/decision": {
+    "post": {
+      "operationId": "AdminNetworksController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:NetworkDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/notifications/templates": {
     "get": {
       "operationId": "AdminNotificationTemplatesController_list_v1",
@@ -14689,6 +14743,76 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/network-invitations": {
+    "get": {
+      "operationId": "GroupNetworkController_invitations_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/network-invitations/{invitationId}/accept": {
+    "post": {
+      "operationId": "GroupNetworkController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:invitationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/network-invitations/{invitationId}/decline": {
+    "post": {
+      "operationId": "GroupNetworkController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:invitationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/network/leave": {
+    "post": {
+      "operationId": "GroupNetworkController_leave_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/organizers": {
     "get": {
       "operationId": "GroupOrganizersController_list_v1",
@@ -16600,6 +16724,20 @@
       }
     }
   },
+  "/api/v1/me/networks": {
+    "get": {
+      "operationId": "MeNetworksController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/notification-preferences": {
     "get": {
       "operationId": "MeNotificationPreferencesController_list_v1",
@@ -17793,6 +17931,188 @@
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks": {
+    "post": {
+      "operationId": "NetworksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateNetworkDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{idOrSlug}": {
+    "get": {
+      "operationId": "NetworksController_read_v1",
+      "security": [],
+      "parameters": [
+        "path:idOrSlug!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}": {
+    "delete": {
+      "operationId": "NetworksController_close_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "NetworksController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:UpdateNetworkDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/admins": {
+    "get": {
+      "operationId": "NetworksController_admins_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "NetworksController_addAdmin_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:AddNetworkAdminDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/admins/{assignmentId}": {
+    "delete": {
+      "operationId": "NetworksController_removeAdmin_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:assignmentId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/groups": {
+    "get": {
+      "operationId": "NetworksController_groups_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "NetworksController_invite_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:InviteNetworkGroupDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/groups/{groupId}": {
+    "delete": {
+      "operationId": "NetworksController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/organizers": {
+    "get": {
+      "operationId": "NetworksController_organizers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },

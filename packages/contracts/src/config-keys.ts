@@ -2661,8 +2661,9 @@ const mediaKeys = [
       message: 'Verification selfies are never public.',
     }),
     // P90 added `cms`: a published page is public, and its images with it.
-    // `CmsMediaOwner` appends it to a seeded row nobody has edited.
-    default: ['business', 'product', 'group', 'event', 'review', 'cms'],
+    // `CmsMediaOwner` appends it to a seeded row nobody has edited. P100a added
+    // `network` the same way: a network's logo and header are its public page.
+    default: ['business', 'product', 'group', 'event', 'review', 'cms', 'network'],
     scope: 'global',
     source:
       'Feature map §17 ("CDN/storage") read against §7, §9 and §16 — a business, product, group, event and review gallery is a public page; §2 puts profile media behind the viewer; §35 (P90) — CMS images are the public site',
@@ -8006,6 +8007,36 @@ const analyticsKeys = [
  * deployment sends no caller's words to any vendor until an operator writes
  * them; every number below is a working default (PRD §12 q890–q895).
  */
+/*
+ * ---------------------------------------------------------------------------
+ * Pro Networks (P100a · `NET-1`; feature map §27 row 2; ADR-135)
+ *
+ * A network's profile reuses the group's rules — `group.slug_rules`,
+ * `group.name_max_length`, `group.description_max_length`,
+ * `group.max_social_links`, `group.allowed_domains` and, for the website,
+ * `sponsor.url_policy` — because a network page is a group page's sibling and a
+ * second copy of each rule is a second answer that drifts. The one number
+ * §27's Super Admin column ("limits") adds is how many administrators one
+ * network may have; "unlimited groups" is the row's own words, so there is no
+ * group cap.
+ * ---------------------------------------------------------------------------
+ */
+const networkKeys = [
+  define({
+    key: 'network.admins_max',
+    schema: z.int().min(1).max(500),
+    /*
+     * Twenty-five. No document gives a figure (PRD §12 q909): a network with
+     * more administrators than this is one an operator raises by hand, and the
+     * cap exists so a compromised admin account cannot mint a thousand more.
+     */
+    default: 25,
+    scope: 'brand',
+    source: 'Feature map §27 row 2 (Super Admin: "limits") — ADR-135 working default, PRD §12 q909',
+    description: 'How many Network Admins one Pro Network may have.',
+  }),
+] as const;
+
 const receptionistKeys = [
   define({
     key: 'receptionist.telephony_providers',
@@ -8203,6 +8234,7 @@ export const CONFIG_KEYS = [
   ...businessKeys,
   ...productKeys,
   ...groupKeys,
+  ...networkKeys,
   ...communityKeys,
   ...feedKeys,
   ...adsKeys,

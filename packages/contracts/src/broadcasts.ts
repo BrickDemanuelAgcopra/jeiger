@@ -16,7 +16,7 @@
  * | RSVP yes/maybe      | `event` / `going`, `event` / `maybe` — one status each |
  * | waitlist            | `event` / `waitlist` — the live queue, `waiting` or `offered` |
  * | custom segments     | `custom` — people the organizer picked, each of whom must be in the subject's population |
- * | network broadcast   | **not catalogued**: there are no networks until `NET-1` (TASK-100), which registers the subject (PRD §12 q690) |
+ * | network broadcast   | **not catalogued yet**: networks exist since TASK-100a (ADR-135); TASK-100b registers the subject (PRD §12 q690) |
  * | Mailchimp-style export | the audience as CSV — **without addresses** (q692) |
  * | throttling          | {@link broadcastThrottleDecision} over `broadcast.subject_limit` and `broadcast.sender_limit` |
  *
@@ -32,7 +32,7 @@ import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /* ------------------------------------------------------------ vocabulary */
 
-/** What a broadcast is addressed about. `network` arrives with TASK-100 (q690). */
+/** What a broadcast is addressed about. `network` arrives with TASK-100b (q690). */
 export const BROADCAST_SUBJECT_TYPES = ['group', 'event'] as const;
 export const BroadcastSubjectTypeSchema = z.enum(BROADCAST_SUBJECT_TYPES);
 export type BroadcastSubjectType = z.infer<typeof BroadcastSubjectTypeSchema>;

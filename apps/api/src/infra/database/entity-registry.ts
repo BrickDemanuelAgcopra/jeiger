@@ -26,6 +26,7 @@ import {
 import { BusinessDigestRow } from '../../modules/business/digest/business-digest.entity.js';
 import { BusinessPostRow } from '../../modules/business/posts/business-post.entity.js';
 import { SponsorRow } from '../../modules/group/sponsors/sponsor.entity.js';
+import { NetworkGroupRow, NetworkRow } from '../../modules/group/networks/network.entity.js';
 import {
   HolidayTemplateDateRow,
   HolidayTemplateRow,
@@ -340,6 +341,9 @@ export const ENTITIES = [
   PortfolioAlbumRow,
   PortfolioItemRow,
   SponsorRow,
+  // P100a · `NET-1`: Pro Networks and the groups in them.
+  NetworkRow,
+  NetworkGroupRow,
   EventDraftRow,
   EventRow,
   EventThemeRow,

@@ -84,6 +84,12 @@ export const MEDIA_OWNER_TYPES = [
    * on the CDN before the document that uses it is published.
    */
   'cms',
+  /*
+   * P100a · `NET-1`. Feature map §27 row 2: a Pro Network has a logo and a
+   * header, and a logo has to be one of the owner's own photos (the P82 rule).
+   * Claimed by `NetworkMediaOwnerContributor` (`permission.network.manage`).
+   */
+  'network',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

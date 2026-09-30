@@ -150,6 +150,22 @@ import { GroupStatisticsService } from './insights/group-statistics.service.js';
 import { OrganizerReputationService } from './insights/organizer-reputation.service.js';
 import { GroupSignalRegistry } from './signals/group-signal.registry.js';
 import { GroupAnalyticsSource } from './analytics/group-analytics.source.js';
+// P100a · `NET-1` — Pro Networks (feature map §27 row 2; ADR-135).
+import { AdminNetworksController } from './networks/admin-networks.controller.js';
+import {
+  NetworkDataRightsContributor,
+  NetworkMediaOwnerContributor,
+  NetworkScopeParents,
+} from './networks/network-contributors.js';
+import { NetworkGroupRow, NetworkRow } from './networks/network.entity.js';
+import { NetworkGroupsService } from './networks/network-groups.service.js';
+import { NetworkService } from './networks/network.service.js';
+import { NetworkStore } from './networks/network.store.js';
+import {
+  GroupNetworkController,
+  MeNetworksController,
+  NetworksController,
+} from './networks/networks.controller.js';
 
 @Global()
 @Module({
@@ -169,6 +185,9 @@ import { GroupAnalyticsSource } from './analytics/group-analytics.source.js';
       OrganizerReputationRow,
       // P82 · `PAGE-1`.
       SponsorRow,
+      // P100a · `NET-1`.
+      NetworkRow,
+      NetworkGroupRow,
     ]),
   ],
   controllers: [
@@ -200,11 +219,28 @@ import { GroupAnalyticsSource } from './analytics/group-analytics.source.js';
     GroupStatisticsController,
     OrganizerRecognitionController,
     AdminOrganizerReputationController,
+    /*
+     * P100a · `NET-1`. `networks/…` and `me/networks` are paths nothing else
+     * declares; `groups/:groupId/network-invitations…` and
+     * `groups/:groupId/network/leave` are strictly longer than every group
+     * route that could match their prefix.
+     */
+    NetworksController,
+    MeNetworksController,
+    GroupNetworkController,
+    AdminNetworksController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
     GroupAnalyticsSource,
     GroupStore,
+    // P100a · `NET-1`: Pro Networks, and their three registrations (injected by nothing).
+    NetworkStore,
+    NetworkService,
+    NetworkGroupsService,
+    NetworkScopeParents,
+    NetworkMediaOwnerContributor,
+    NetworkDataRightsContributor,
     // P82 · `PAGE-1`.
     GroupBrandingService,
     GroupUpgradesService,

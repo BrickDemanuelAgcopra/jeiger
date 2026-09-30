@@ -26,8 +26,8 @@
  *
  * A provider of the `@Global()` `NotificationModule` with no dependencies of its
  * own, so every composition root that instantiates a contributor (api-core,
- * api-worker, the indexer) resolves it. `network` registers here when `NET-1`
- * builds networks (TASK-100, PRD §12 q690).
+ * api-worker, the indexer) resolves it. `network` registers here in TASK-100b
+ * (networks themselves are TASK-100a's; PRD §12 q690).
  */
 
 import { Injectable } from '@nestjs/common';

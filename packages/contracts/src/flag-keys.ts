@@ -596,6 +596,23 @@ const sectionGatedKeys = [
     gates: ['sponsors'],
   }),
   /*
+   * P100a · `NET-1`. Feature map §27 row 2 — Pro Networks are P2 and nothing
+   * about them existed before this task, so the switch that lets anyone found
+   * one ships off. It gates the founding act only: a network an administrator
+   * already approved keeps working for its admins and groups with the flag off,
+   * the `event_templates` arrangement (turning a flag off must not strand what
+   * people built).
+   */
+  define({
+    key: 'pro_networks',
+    description:
+      'Founding a Pro Network (P100a): one profile over several groups, with Network Admins ' +
+      'who can run every group in it. Off: nobody can found one; existing networks keep working.',
+    source:
+      'PRD NET-1; feature map §27 row 2; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['network.create'],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

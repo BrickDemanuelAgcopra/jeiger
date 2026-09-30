@@ -62,6 +62,8 @@ describe('the closed sets', () => {
       'conversation',
       'event',
       'group',
+      // P100a: a Pro Network's logo and header (§27) — public, like a group's.
+      'network',
       'product',
       'profile',
       'review',
