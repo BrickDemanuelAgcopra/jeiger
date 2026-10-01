@@ -53,6 +53,16 @@ const eventShape = {
   type: EventTypeSchema,
   status: EventStatusSchema,
   groupId: IdSchema.nullable(),
+  /**
+   * `NET-1` (P100b): a network event's Pro Network, `groupId` then being its
+   * home group. The API has sent both since P100b; they were missing here, so
+   * this strict schema refused **every** event read and create on the web and
+   * the phone until TASK-100j found it. Defaulted so a view from the release
+   * before still parses.
+   */
+  networkId: IdSchema.nullable().default(null),
+  /** P100b: the groups a network event runs in, the home group first. */
+  networkGroupIds: z.array(IdSchema).nullable().default(null),
   organizerUserId: IdSchema.nullable(),
   title: z.string().nullable(),
   description: z.string().nullable(),
