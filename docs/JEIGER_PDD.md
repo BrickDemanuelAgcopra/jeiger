@@ -77,7 +77,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue | BIZ-* |
 | **feed** | Masonry ranking, featured weighting, randomization, card actions (like/wishlist/rate/gift/create-event) | HOME-* |
 | **search** | Indexing pipeline, query parsing, filters, ranking weights, suggestions, semantic search, discovery shelves | SRCH-* |
-| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation — P100a: Pro Networks (`networks/`: `networks` + `network_groups`, the network's admins reaching its approved groups through `RbacScopeParentRegistry`; ADR-135) — P100b: the `network` broadcast source, a network's sponsors (`/networks/:id/sponsors`) and the `NETWORK_EVENTS` port (ADR-136) | GRP-*, NET-1 |
+| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation — P100a: Pro Networks (`networks/`: `networks` + `network_groups`, the network's admins reaching its approved groups through `RbacScopeParentRegistry`; ADR-135) — P100b: the `network` broadcast source, a network's sponsors (`/networks/:id/sponsors`) and the `NETWORK_EVENTS` port (ADR-136) — P100c: a network's members, groups, joins and departures in its analytics source, and the `NETWORK_ANALYTICS` port (which network each group was in on a day) the event and RSVP sources tag their rows with (ADR-137) | GRP-*, NET-1 |
 | **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar — P100b: network events (`network/`: `NetworkEventRules`, one answer for create, publish, edit, view, a group's list and the index; ADR-136) | EVT-*, NET-1 |
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
@@ -97,7 +97,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **cms** | Homepage/masonry rules, landing pages, legal, navigation, localization | CMS-* |
 | **flags** | Feature flags, targeting, % rollout, experiments/cohorts | FLAG-* |
 | **config** | Central settings, config tables, RBAC (business/organizer/internal), admin audit log — P91c: the integration provider registry (`integrations/`: `integration_providers` enable/priority/rate limit/sealed credential, `integration_errors`, the failover order the email, geocoder, AI and CAPTCHA registries read; ADR-120) | CFG-*, INT-1 |
-| **analytics** | Event ingestion, aggregation jobs, dashboards for all audiences — P89: `POST /analytics/events`, the hourly/nightly rollups into `analytics_facts`, `AnalyticsSourceRegistry` (each owning module answers for its own daily figures), DAU/WAU/MAU as HyperLogLogs, and the business, organizer and §40 read models (ADR-115) | ANA-* |
+| **analytics** | Event ingestion, aggregation jobs, dashboards for all audiences — P89: `POST /analytics/events`, the hourly/nightly rollups into `analytics_facts`, `AnalyticsSourceRegistry` (each owning module answers for its own daily figures), DAU/WAU/MAU as HyperLogLogs, and the business, organizer and §40 read models (ADR-115) — P100c: the `network` subject and dashboard, `GET /networks/:networkId/analytics` (+ `/export`) (ADR-137) | ANA-* |
 
 ## 5. Data Model
 

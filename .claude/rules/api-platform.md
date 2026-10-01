@@ -222,6 +222,21 @@ Loaded only when Claude works with files matching the paths above.
   with a store that pauses between read and write — the plain `Promise.all` version passed with the lock
   removed. A module another root needs only part of is **split along the deployables** (`CmsDataModule` in both,
   `CmsModule` importing `FeedModule` in `api-core` alone).
+- **A subject that spans another subject's rows, in a fact table (`modules/analytics`, `group/networks`,
+  TASK-100c).** When a parent (a Pro Network) needs figures whose rows belong to three owners keyed by the
+  child (`group_id` on events, RSVPs, members), **do not sum the children's facts at read time** — a person in
+  three children is counted three times, and today's membership rewrites history. Add the parent as a **subject**
+  (re-create the subject CHECK, the P75 rule) and let each owner tag its own rows: the module that owns the
+  membership exports one per-day port (`NETWORK_ANALYTICS.networksOfGroupsDuring(from, until)`, from the
+  membership's own `joined_at`/`ended_at`), each source asks it **once per day** and adds the parent to the row's
+  `subjects`, and `analyticsFactsOf` fans it out, so the platform total is unchanged by construction. A figure
+  about **people** across children is counted by the membership's owner over `(parent, person)` sets: the level is
+  the end-of-day set, and joined/left are the **difference between the start and end sets** (`FULL JOIN`), so
+  nothing double-counts and a same-day join-and-leave is neither. Prove it in the all-migrations suite with a
+  person in two children, a child leaving and one joining mid-day, a parent-level row, a child in no parent and a
+  second parent. **A mutation that makes the SQL invalid proves nothing**: dropping the clause that binds `$1` made
+  PostgreSQL refuse the query ("could not determine data type"), which fails the test for the wrong reason — mutate
+  the meaning (`AND false`), keep every parameter bound.
 - **A catalogued default must be a fixed point of its own schema (`packages/contracts` config, TASK-099d).**
   `insertConfigDefaults` seeds the default **raw**, and `ConfigStore.get` parses the stored row with the key's
   schema, so a schema that **transforms** (a `.trim()`, a coercion) makes a seeded database answer something
