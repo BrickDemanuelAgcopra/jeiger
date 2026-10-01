@@ -325,3 +325,25 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   other's) and two fits are **no answer** — "I couldn't find it" beats the wrong dish in an allergy question.
   A mutation check found a **vacuous assertion**: "the model is never asked" passed with the guard removed
   because the fake engine was disabled; switch the thing on so the claim depends on the code.
+- **A parent over listings that reuses the ladder, and a bulk file that writes through the services
+  (`modules/business/organizations`, TASK-101a).** When a hierarchy must give people power over many children
+  (a brand over its locations), do not invent a second set of roles or copy grants onto each child: add the
+  child's role scope to `PARENT_ROLE_SCOPES` and register a **scope-parent contributor** that names the parents
+  only while the link is live (`active` location, `active` organization). §38's ladder, its module narrowing and
+  every route asking a verb at a listing then follow with no edit, and a suspension or a removal ends the reach
+  on the next request with no grant touched — the reach test was mutation-checked by reverting the scope list
+  (6 of 9 red). A grant may name a **sub-group** (a location group) the same way, because the contributor returns
+  its id too; deleting the sub-group revokes the grants made at it, so no row outlives its scope. Joining hands
+  the parent's team the child's verbs, so the **child's own team must consent** (`team.manage` asked at the
+  child in the service, the route asking it at the parent). A **bulk update is two acts**: a dry run that writes
+  nothing (a pure contracts parser over a **closed column catalogue** — an unknown header refuses the file, a
+  misspelt column must not "succeed" by changing nothing — then the server's half: the location is the parent's,
+  the importer may edit **that** child through `RbacService.can`, and the plan cells the single routes'
+  `@Requires` ask), and an apply under the import's row lock that **re-checks each row and writes through the
+  child's own services** section by section, recording a refused section in the service's words. Mutation
+  checks found what a reader would miss: the apply's "still a location?" re-check was redundant with the
+  permission check for a parent-only importer, so the test needed an importer who also holds the child
+  outright. A refusal message is never an internal error's text — map known rejections, log the rest.
+  A URL column for media is a server-side fetch of whatever a spreadsheet names: leave photos to the upload
+  pipeline and say so (q960). A CSV parser is twenty lines in contracts, property-tested as `toCsv`'s inverse,
+  rather than a dependency.

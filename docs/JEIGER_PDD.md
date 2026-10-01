@@ -74,7 +74,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **profile** | Unified profile, dating extension, field catalog, media library, privacy, completion %, badges; `SENSITIVE_FIELD_REGIONS` (P100d: where the four sensitive fields may be collected) | PROF-* |
 | **taxonomy** | Categories, topics, attributes, eligibility rules, catalogs (prompts, interests, Opening Moves) | TAX-* |
 | **geo** | Geo hierarchy, PostGIS polygons, geocoding proxy, radius, timezone/currency, Travel Mode | GEO-* |
-| **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue | BIZ-* |
+| **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue — P101a: enterprise organizations (`organizations/`: a brand account over several listings, locations with store codes, location groups, §38's ladder granted at either reaching the locations through `RbacScopeParentRegistry`, and the import engine — a CSV dry run, then an apply through the listing services; `/admin/organizations` suspends and reinstates; ADR-141) | BIZ-*, ADS-3 |
 | **feed** | Masonry ranking, featured weighting, randomization, card actions (like/wishlist/rate/gift/create-event) | HOME-* |
 | **search** | Indexing pipeline, query parsing, filters, ranking weights, suggestions, semantic search, discovery shelves | SRCH-* |
 | **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation — P100a: Pro Networks (`networks/`: `networks` + `network_groups`, the network's admins reaching its approved groups through `RbacScopeParentRegistry`; ADR-135) — P100b: the `network` broadcast source, a network's sponsors (`/networks/:id/sponsors`) and the `NETWORK_EVENTS` port (ADR-136) — P100c: a network's members, groups, joins and departures in its analytics source, and the `NETWORK_ANALYTICS` port (which network each group was in on a day) the event and RSVP sources tag their rows with (ADR-137) — P100h: the `NETWORK_API_OWNERS` port (a network's state, name and founder) the public API asks for a network-owned application (ADR-138) — P100f: `GET /groups/:groupId/network` (the network a group is in now, for its Primary Organizer's "leave" control; the dashboard's `/n/:networkId` console is drawn from `GET /me/networks`) — P100i: no new route; the console's broadcasts, sponsors, analytics and developer sections call P100b/c/h's, each under the key its route asks at the network — P100g: `GET /admin/networks/:id/groups` and `…/admins` (`permission.enterprise.read`), the §40 Pro Networks page's reads of a network's every invitation and its Network Admins (ids, never addresses; PRD §12 q952) | GRP-*, NET-1 |
@@ -530,6 +530,20 @@ network event is visible by the private-group rule **per participating group**
 its editors while the network is not approved); the network's admins create, publish and edit it
 (`permission.event.*` at the network). `organizer_broadcasts_subject_type_check` was re-created with
 `network`. ADR-136; PRD §12 q914–q917.*
+
+*P101a · `ADS-3` (feature map §27 row 1) added enterprise organizations to the `business` module.
+`business_organizations(id, name, description, status active|suspended|closed, owner_user_id,
+created_by, decided_by, decided_at, decision_note)`; `organization_locations(id, organization_id →
+business_organizations, business_id, store_code, status active|removed|left, added_by, joined_at,
+ended_at)` with two partial unique indexes — one active row per listing (q957) and one active
+`lower(store_code)` per organization; `organization_location_groups(id, organization_id, name)` and
+`organization_location_group_members(group_id → … ON DELETE CASCADE, business_id)`;
+`organization_imports(id, organization_id, status validated|applied|discarded, rows_json,
+problems_json, results_json, created_by, applied_by, applied_at)`, applied exactly when it carries
+results and an instant. **`PARENT_ROLE_SCOPES` gains `business`**: §38's ladder granted at an
+organization reaches its active locations, at a location group that group's, while the organization
+is active (`OrganizationScopeParents`). Flag `enterprise_organizations` gates `enterprise.organizations`
+and `enterprise.bulk`; `enterprise.import_max_rows`. ADR-141; PRD §12 q955–q963.*
 
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
@@ -1727,3 +1741,4 @@ Slack, `ticket` to Slack only.
 | `receptionist.retention` | recordings 30 d, words 90 d | When a recording is deleted at the provider and a call's words and number are erased — P99a (q895) |
 | `receptionist.retention_cron` | `20 3 * * *` | When the retention sweep runs (UTC) — P99a |
 | `network.admins_max` | 25 | How many Network Admins one Pro Network may have; the last cannot be removed — P100a (q909) |
+| `enterprise.import_max_rows` | 500 | How many rows one organization bulk-update file may hold; applied in the request — P101a (q958) |
