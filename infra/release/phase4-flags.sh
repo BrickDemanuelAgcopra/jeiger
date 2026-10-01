@@ -83,7 +83,7 @@ readonly EARLIER=(
   id_verification photo_verification_required chat_gifs voice_notes
   question_game review_before_send snooze_mode bee_pilot calls fundraising
   instant_match profile_recommendations ai_receptionist pro_networks
-  registration_form_builder broadcast_segments
+  registration_form_builder broadcast_segments enterprise_organizations
 )
 
 ENVIRONMENT=''

@@ -256,6 +256,9 @@ describe('the admin surface', () => {
         // P100g · `NET-1`: §40 Enterprise & Networks ▸ Segments — every saved
         // segment, read-only, at `permission.enterprise.read`.
         'AdminSegmentsController',
+        // P101a · `ADS-3`: §27 row 1's "Parent-child hierarchy" — suspend and
+        // reinstate an organization; `permission.enterprise.read` to see them.
+        'AdminOrganizationsController',
       ]),
     );
   });

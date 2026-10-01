@@ -587,7 +587,23 @@ describe('grantsReachingChildren (P100a, ADR-135)', () => {
     expect(reachingChildren(grants, 'permission.group.transfer')).toEqual([]);
   });
 
-  it('is network-only: every other scope is already the subject it is asked about', () => {
-    expect([...PARENT_ROLE_SCOPES]).toEqual(['network']);
+  it('is network and business only: a group role is already the subject it is asked about', () => {
+    expect([...PARENT_ROLE_SCOPES]).toEqual(['network', 'business']);
+  });
+
+  it('lists business grants, module narrowing applied (P101a, ADR-141)', () => {
+    const grants = [
+      { role: 'business.manager', scopeId: 'org1' },
+      { role: 'business.analyst', scopeId: 'group1' },
+      { role: 'business.administrator', scopeId: 'org2', modules: ['menu'] as const },
+    ];
+    expect(reachingChildren(grants, 'permission.business.edit')).toEqual([
+      { role: 'business.manager', scopeId: 'org1' },
+    ]);
+    expect(reachingChildren(grants, 'permission.menu.manage')).toEqual([
+      { role: 'business.manager', scopeId: 'org1' },
+      { role: 'business.administrator', scopeId: 'org2', modules: ['menu'] },
+    ]);
+    expect(reachingChildren(grants, 'permission.billing.manage')).toEqual([]);
   });
 });

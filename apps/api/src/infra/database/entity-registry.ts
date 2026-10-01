@@ -28,6 +28,13 @@ import { BusinessPostRow } from '../../modules/business/posts/business-post.enti
 import { SponsorRow } from '../../modules/group/sponsors/sponsor.entity.js';
 import { NetworkGroupRow, NetworkRow } from '../../modules/group/networks/network.entity.js';
 import {
+  OrganizationImportRecordRow,
+  OrganizationLocationGroupMemberRow,
+  OrganizationLocationGroupRow,
+  OrganizationLocationRow,
+  OrganizationRow,
+} from '../../modules/business/organizations/organization.entity.js';
+import {
   HolidayTemplateDateRow,
   HolidayTemplateRow,
 } from '../../modules/business/entities/holiday-template.entity.js';
@@ -344,6 +351,12 @@ export const ENTITIES = [
   // P100a · `NET-1`: Pro Networks and the groups in them.
   NetworkRow,
   NetworkGroupRow,
+  // P101a · `ADS-3`.
+  OrganizationRow,
+  OrganizationLocationRow,
+  OrganizationLocationGroupRow,
+  OrganizationLocationGroupMemberRow,
+  OrganizationImportRecordRow,
   EventDraftRow,
   EventRow,
   EventThemeRow,

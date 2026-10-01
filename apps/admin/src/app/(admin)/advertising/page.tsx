@@ -1,7 +1,7 @@
 /**
  * Advertising (feature map §26, §40 ▸ Advertising; P95 · TASK-095), over P79's
  * `/admin/ads`. Enterprise Ads, Audiences and Attribution are `ADS-3`'s,
- * TASK-101.
+ * TASK-101f (TASK-101 was split; 101c–d build their API).
  */
 
 import type { Metadata } from 'next';

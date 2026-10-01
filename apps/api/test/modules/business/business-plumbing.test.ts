@@ -271,7 +271,10 @@ function team(error?: unknown) {
       if (error !== undefined) throw error;
     },
   };
-  return { calls, controller: new BusinessTeamController(rbac as never) };
+  const businesses = {
+    findById: async (id: string) => (id === BUSINESS ? { id } : undefined),
+  };
+  return { calls, controller: new BusinessTeamController(rbac as never, businesses as never) };
 }
 
 describe('BusinessTeamController', () => {
@@ -289,6 +292,24 @@ describe('BusinessTeamController', () => {
     expect(calls[0]?.[0]).toMatchObject({ role: 'business.manager', scopeId: BUSINESS });
     await controller.remove(principal, { businessId: BUSINESS, assignmentId: 'a' } as never);
     expect(calls[1]).toEqual(['a', OWNER, BUSINESS]);
+  });
+
+  it('is a 404 at an id that is not a listing — an organization’s team is its own route (P101a)', async () => {
+    const { controller, calls } = team();
+    const organization = '0a0a0a0a-5555-4000-8000-000000000001';
+    await expect(controller.list({ businessId: organization })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
+      controller.invite(principal, { businessId: organization }, {
+        userId: OWNER,
+        role: 'business.owner',
+      } as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      controller.remove(principal, { businessId: organization, assignmentId: 'a' } as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(calls).toEqual([]);
   });
 
   it('refuses a role that is not a business role before asking', async () => {

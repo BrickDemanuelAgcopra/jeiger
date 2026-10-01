@@ -8118,6 +8118,29 @@ const networkKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Enterprise organizations — P101a · `ADS-3` (feature map §27 row 1)
+ * ---------------------------------------------------------------------------
+ */
+const enterpriseKeys = [
+  define({
+    key: 'enterprise.import_max_rows',
+    schema: z.int().min(1).max(2_000),
+    /*
+     * Five hundred. No document gives a figure (PRD §12 q958): an apply writes
+     * one listing at a time inside the request, so the cap is what keeps a bulk
+     * update inside a request's lifetime. A chain larger than this splits its
+     * file; an operator may raise it to the schema's 2,000.
+     */
+    default: 500,
+    scope: 'brand',
+    source:
+      'Feature map §27 row 1 (Super Admin: "import engine") — ADR-141 working default, PRD §12 q958',
+    description: 'How many rows one organization bulk-update file may hold.',
+  }),
+] as const;
+
 const receptionistKeys = [
   define({
     key: 'receptionist.telephony_providers',
@@ -8316,6 +8339,7 @@ export const CONFIG_KEYS = [
   ...productKeys,
   ...groupKeys,
   ...networkKeys,
+  ...enterpriseKeys,
   ...communityKeys,
   ...feedKeys,
   ...adsKeys,

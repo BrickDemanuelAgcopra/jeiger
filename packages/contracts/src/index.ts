@@ -57,6 +57,7 @@ export * from './venue-booking.js';
 export * from './group.js';
 // P100a · `NET-1`: Pro Networks.
 export * from './networks.js';
+export * from './organizations.js';
 export * from './product.js';
 export * from './feed.js';
 export * from './search.js';

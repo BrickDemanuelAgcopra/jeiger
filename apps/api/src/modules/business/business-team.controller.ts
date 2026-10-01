@@ -53,6 +53,7 @@ import {
 import { roleDefinition, type RoleAssignment } from '@jeiger/contracts';
 
 import { RbacService } from '../config/rbac/rbac.service.js';
+import { BusinessStore } from './business.store.js';
 import { RequiresPermission } from '../config/rbac/roles.guard.js';
 import { RoleGrantRejectedError } from '../config/rbac/rbac.types.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
@@ -68,13 +69,30 @@ import {
 @ApiBearerAuth()
 @Controller({ path: 'businesses/:businessId/team', version: '1' })
 export class BusinessTeamController {
-  constructor(private readonly rbac: RbacService) {}
+  constructor(
+    private readonly rbac: RbacService,
+    private readonly businesses: BusinessStore,
+  ) {}
+
+  /**
+   * P101a · ADR-141: a business role may now be granted at an enterprise
+   * organization or a location group, and `team.manage` there answers through
+   * the exact match on that id. This route is a **listing's** team, so an id
+   * that is not a listing is a 404 — an organization's grants go through
+   * `/organizations/:id/team`, which keeps its last Owner and its groups.
+   */
+  private async assertListing(businessId: string): Promise<void> {
+    if ((await this.businesses.findById(businessId)) === undefined) {
+      throw new NotFoundException('No such business.');
+    }
+  }
 
   @Get()
   @RequiresPermission('permission.team.manage', { scopeParam: 'businessId' })
   @ApiOperation({ summary: 'Everyone with a role on this business.' })
   @ApiOkResponse({ type: [BusinessTeamMemberResponse] })
   async list(@Param() params: BusinessTeamParamDto): Promise<RoleAssignment[]> {
+    await this.assertListing(params.businessId);
     return this.rbac.assignmentsAt(params.businessId);
   }
 
@@ -99,6 +117,7 @@ export class BusinessTeamController {
     if (roleDefinition(body.role)?.scope !== 'business') {
       throw new BadRequestException('A business team member must hold a business role.');
     }
+    await this.assertListing(params.businessId);
 
     try {
       return await this.rbac.grant(
@@ -131,6 +150,7 @@ export class BusinessTeamController {
     @CurrentUser() principal: Principal,
     @Param() params: BusinessTeamMemberParamDto,
   ): Promise<void> {
+    await this.assertListing(params.businessId);
     try {
       await this.rbac.revoke(params.assignmentId, principal.id, params.businessId);
     } catch (error) {

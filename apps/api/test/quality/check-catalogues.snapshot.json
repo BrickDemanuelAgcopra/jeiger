@@ -536,5 +536,8 @@
     "abandoned"
   ],
   "NETWORK_STATUSES": ["pending", "approved", "rejected", "suspended", "closed"],
-  "NETWORK_GROUP_STATUSES": ["invited", "active", "declined", "removed", "left"]
+  "NETWORK_GROUP_STATUSES": ["invited", "active", "declined", "removed", "left"],
+  "ORGANIZATION_STATUSES": ["active", "suspended", "closed"],
+  "ORGANIZATION_LOCATION_STATUSES": ["active", "removed", "left"],
+  "ORGANIZATION_IMPORT_STATUSES": ["validated", "applied", "discarded"]
 }

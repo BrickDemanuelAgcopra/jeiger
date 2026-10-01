@@ -551,18 +551,19 @@ const SECTIONS: readonly SectionSource[] = [
       { label: 'Boosts/Spotlights', task: 'TASK-087' },
       /*
        * §26's enterprise row — network integrations, audience rules, offline
-       * attribution and tracking numbers — is `ADS-3`, TASK-101's. Revenue
+       * attribution and tracking numbers — is `ADS-3`, TASK-101f's console (101c–d the API). Revenue
        * attribution (which stream, region and plan earned a charge) is a
        * different thing and is built: Monetization ▸ Revenue Streams.
        */
-      { label: 'Enterprise Ads', task: 'TASK-101' },
-      { label: 'Audiences', task: 'TASK-101' },
-      { label: 'Attribution', task: 'TASK-101' },
+      { label: 'Enterprise Ads', task: 'TASK-101f' },
+      { label: 'Audiences', task: 'TASK-101f' },
+      { label: 'Attribution', task: 'TASK-101f' },
     ],
   },
   {
     label: 'Enterprise & Networks',
-    task: 'TASK-101',
+    // TASK-101 was split (a–f); its API is 101a–d and these consoles 101f's.
+    task: 'TASK-101f',
     permission: 'permission.enterprise.manage',
     children: [
       'Brands/Organizations',

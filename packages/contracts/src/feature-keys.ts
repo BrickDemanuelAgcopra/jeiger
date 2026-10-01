@@ -101,6 +101,9 @@ export const FEATURE_KEYS = [
   'ads.campaigns',
   'ai.assistant',
   'menu_vision',
+  // P101a · `ADS-3`: §27 row 1, sold by the Enterprise plan (`PLAN-1`).
+  'enterprise.organizations',
+  'enterprise.bulk',
 ] as const;
 
 export const FeatureKeySchema = z.enum(FEATURE_KEYS);
@@ -280,6 +283,14 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'ads.campaigns': { kind: 'boolean', audience: ['business'] },
   'ai.assistant': { kind: 'boolean', audience: ['business', 'organizer'] },
   menu_vision: { kind: 'boolean', audience: ['business'] },
+  /*
+   * P101a · `ADS-3`: founding an organization (a brand account over several
+   * listings) and running a bulk update across its locations — feature map §27
+   * row 1, the Enterprise plan's "multi-location brands, bulk tools". Both are
+   * `business`: the founder is a listing owner (ADR-141).
+   */
+  'enterprise.organizations': { kind: 'boolean', audience: ['business'] },
+  'enterprise.bulk': { kind: 'boolean', audience: ['business'] },
 };
 
 /** Narrow an arbitrary string to a `FeatureKey` without throwing. */

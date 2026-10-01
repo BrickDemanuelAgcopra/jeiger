@@ -627,6 +627,24 @@ const sectionGatedKeys = [
     gates: ['network.create'],
   }),
   /*
+   * P101a · `ADS-3`. Founding an organization over several listings and running
+   * a bulk update across its locations (feature map §27 row 1). One flag for
+   * both: they are one system an operator turns on in a market, and the import
+   * engine is meaningless without an organization to import into. Off:
+   * nobody founds one or starts an import; existing organizations, their
+   * locations and their team keep working (the `pro_networks` posture).
+   */
+  define({
+    key: 'enterprise_organizations',
+    description:
+      'Enterprise organizations (P101a): a brand account over several listings, location ' +
+      'groups, a team that reaches every location, and bulk updates. Off: nobody can found ' +
+      'one or start an import; existing organizations keep working.',
+    source:
+      'PRD ADS-3; feature map §27 row 1; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['enterprise.organizations', 'enterprise.bulk'],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

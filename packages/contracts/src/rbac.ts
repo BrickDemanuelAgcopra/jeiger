@@ -2039,11 +2039,19 @@ export function grantsAllow(
  * and the rest of §10's organizer verbs, and those are asked at a **group**
  * (`can(userId, 'permission.group.edit', groupId)`). A grant's scope id is the
  * network's, so the exact match above can never answer yes for a group — which
- * is what made the role catalogued and inert since P13. Only `network` is listed:
- * a group role at a group and a business role at a business are already the
- * subject they are asked about, and a Super Admin's `NULL` scope needs no parent.
+ * is what made the role catalogued and inert since P13. A group role at a group
+ * is already the subject it is asked about, and a Super Admin's `NULL` scope
+ * needs no parent.
+ *
+ * P101a · `ADS-3` (ADR-141) adds `business`: §38's business ladder granted at
+ * an **enterprise organization** (or one of its location groups) is asked at
+ * each of its locations. A business role at a business still answers through
+ * the exact match; at an organization id it answers only through a parent the
+ * `business` module's contributor names, so the ladder, its module narrowing
+ * and every route asking `permission.business.edit` at a listing serve
+ * "user/location permissions" without a second set of roles.
  */
-export const PARENT_ROLE_SCOPES = ['network'] as const satisfies readonly RoleScope[];
+export const PARENT_ROLE_SCOPES = ['network', 'business'] as const satisfies readonly RoleScope[];
 
 /**
  * The grants that could confer `permissionKey` at a subject beneath their own

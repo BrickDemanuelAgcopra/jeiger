@@ -146,9 +146,13 @@ describe('granting and revoking', () => {
 });
 
 describe('the business team console', () => {
+  // P101a: the team routes answer only for a real listing (an organization's
+  // team is its own route), so every case here names one.
+  const listings = { findById: vi.fn(async () => ({ id: BUSINESS })) } as never;
+
   it('grants at the business named in the path, never one from the body', async () => {
     const rbac = rbacWith();
-    const controller = new BusinessTeamController(rbac);
+    const controller = new BusinessTeamController(rbac, listings);
 
     await controller.invite(PRINCIPAL, { businessId: BUSINESS }, {
       userId: 'u1',
@@ -166,7 +170,7 @@ describe('the business team console', () => {
     // "That is not a business role" is a different mistake from "that role
     // needs a subject", and saying so is the difference between a usable
     // console and a puzzle.
-    const controller = new BusinessTeamController(rbacWith());
+    const controller = new BusinessTeamController(rbacWith(), listings);
 
     await expect(
       controller.invite(PRINCIPAL, { businessId: BUSINESS }, {
@@ -180,7 +184,7 @@ describe('the business team console', () => {
     // Without it, one business's manager could remove another's team member by
     // guessing a uuid.
     const rbac = rbacWith();
-    const controller = new BusinessTeamController(rbac);
+    const controller = new BusinessTeamController(rbac, listings);
 
     await controller.remove(PRINCIPAL, { businessId: BUSINESS, assignmentId: 'x' });
     expect(rbac.revoke).toHaveBeenCalledWith('x', PRINCIPAL.id, BUSINESS);
@@ -188,7 +192,7 @@ describe('the business team console', () => {
 
   it('lists only the grants on this business', async () => {
     const rbac = rbacWith();
-    const controller = new BusinessTeamController(rbac);
+    const controller = new BusinessTeamController(rbac, listings);
 
     await controller.list({ businessId: BUSINESS });
     expect(rbac.assignmentsAt).toHaveBeenCalledWith(BUSINESS);

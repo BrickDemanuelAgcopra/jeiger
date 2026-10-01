@@ -184,6 +184,26 @@ import { VenueService } from './venue/venue.service.js';
 import { VerificationService } from './verification/verification.service.js';
 import { BusinessStagingSeedContributor } from './staging-seed.contributor.js';
 import { BusinessAnalyticsSource } from './analytics/business-analytics.source.js';
+// P101a · `ADS-3` — enterprise organizations and the import engine.
+import { AdminOrganizationsController } from './organizations/admin-organizations.controller.js';
+import {
+  OrganizationDataRightsContributor,
+  OrganizationScopeParents,
+} from './organizations/organization-contributors.js';
+import {
+  OrganizationImportRecordRow,
+  OrganizationLocationGroupMemberRow,
+  OrganizationLocationGroupRow,
+  OrganizationLocationRow,
+  OrganizationRow,
+} from './organizations/organization.entity.js';
+import { OrganizationImportService } from './organizations/organization-import.service.js';
+import { OrganizationService } from './organizations/organization.service.js';
+import { OrganizationStore } from './organizations/organization.store.js';
+import {
+  MyOrganizationsController,
+  OrganizationsController,
+} from './organizations/organizations.controller.js';
 
 /** The one queue this module drains, and only in `api-worker`. */
 const PRODUCT_QUEUES = ['product-stats'] as const;
@@ -229,6 +249,12 @@ export class BusinessModule {
           PortfolioItemRow,
           // P84b · `AI-1`, `BIZ-6`.
           BusinessDigestRow,
+          // P101a · `ADS-3`.
+          OrganizationRow,
+          OrganizationLocationRow,
+          OrganizationLocationGroupRow,
+          OrganizationLocationGroupMemberRow,
+          OrganizationImportRecordRow,
         ]),
         // See the header: this is what registers BullModule's explorer, and the
         // explorer is what turns a `@Processor()` provider into a running worker.
@@ -271,6 +297,15 @@ export class BusinessModule {
         // P82 · `PAGE-1`: the post review queue. The sponsor queue is
         // `modules/group`'s, because `sponsors` is that module's table.
         AdminBusinessPostsController,
+        /*
+         * P101a · `ADS-3`. `/organizations` and `/admin/organizations` are paths
+         * nothing else here declares; `MyOrganizationsController` adds the literal
+         * `businesses/:businessId/organization`, which no listing route shadows
+         * (`test/route-shadowing.e2e.test.ts`).
+         */
+        OrganizationsController,
+        MyOrganizationsController,
+        AdminOrganizationsController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -415,6 +450,17 @@ export class BusinessModule {
         // Registered as a provider so `class-validator`'s container can resolve it,
         // as in `ConfigModule` and `FlagsModule`.
         IsTeamRoleKeyConstraint,
+        /*
+         * P101a · `ADS-3`. `OrganizationScopeParents` is what lets a business-ladder
+         * grant at an organization or a location group reach its locations
+         * (ADR-141); the data-rights contributor must be built in `api-worker` too,
+         * which this module is.
+         */
+        OrganizationStore,
+        OrganizationService,
+        OrganizationImportService,
+        OrganizationScopeParents,
+        OrganizationDataRightsContributor,
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
