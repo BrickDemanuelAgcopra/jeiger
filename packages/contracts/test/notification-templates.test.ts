@@ -171,6 +171,8 @@ describe('placeholder and transactional flags', () => {
       // P99a · `AIP-1`: the receptionist's texted link and its message notice.
       'business.receptionist_link',
       'business.receptionist_message',
+      // P101b · `ADS-3`: a lead an organization's routing rules sent to somebody.
+      'business.lead_routed',
       'business.waitlist_update',
       // P85d's guest experience survey fires from `modules/restaurant`.
       'business.guest_survey',

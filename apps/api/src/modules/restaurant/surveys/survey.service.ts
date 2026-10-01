@@ -465,8 +465,22 @@ export class SurveyService {
     return now.getTime() > row.expiresAt.getTime();
   }
 
+  /**
+   * P101b: whether surveys run for this venue's market — the dashboard's own
+   * gate, answered rather than thrown, for the multi-location figures.
+   */
+  async availableFor(businessId: string): Promise<boolean> {
+    try {
+      await this.requireSurveys(businessId);
+      return true;
+    } catch (error) {
+      if (error instanceof RestaurantRejectedError) return false;
+      throw error;
+    }
+  }
+
   /** The template for this venue's market, or the catalogued default. */
-  private async templateFor(country: string | null): Promise<GuestSurveyTemplate> {
+  async templateFor(country: string | null): Promise<GuestSurveyTemplate> {
     const value = await this.config.get(
       'survey.template',
       country === null ? undefined : { region: country },
@@ -500,7 +514,7 @@ export class SurveyService {
 }
 
 /** The arithmetic's view of one answered survey. */
-function factsOf(row: GuestSurveyRow): SurveyResponseFacts {
+export function factsOf(row: GuestSurveyRow): SurveyResponseFacts {
   return {
     ratings: row.ratings,
     nps: row.nps,

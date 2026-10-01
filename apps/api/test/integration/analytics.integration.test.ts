@@ -65,6 +65,9 @@ import { ServicesAnalyticsSource } from '../../src/modules/services/analytics/se
 import { SocialAnalyticsSource } from '../../src/modules/social/analytics/social-analytics.source.js';
 import { TrustAnalyticsSource } from '../../src/modules/trust/analytics/trust-analytics.source.js';
 import { FakeConfigStore } from '../modules/entitlement/support/fakes.js';
+import { AnalyticsParentSubjects } from '../../src/modules/analytics/sources/parent-subjects.service.js';
+import { OrganizationLocationsProvider } from '../../src/modules/business/organizations/organization-locations.provider.js';
+import { OrganizationStore } from '../../src/modules/business/organizations/organization.store.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -172,12 +175,17 @@ describe('analytics against PostgreSQL and Cassandra', () => {
       source.onModuleInit();
     }
     const activeUsers = { countsFor: async () => ({ dau: 4, wau: 9, mau: 20 }) };
+    // P101b: the real membership query, so an organization's facts are proved here.
+    const parents = new AnalyticsParentSubjects(
+      new OrganizationLocationsProvider(new OrganizationStore(dataSource), {} as never),
+    );
     nightly = new NightlyRollupService(
       store,
-      new StreamRollupService(cassandraService(), store),
+      new StreamRollupService(cassandraService(), store, parents),
       activeUsers as unknown as ActiveUsersService,
       registry,
       configStore,
+      parents,
     );
     read = new AnalyticsReadService(store, configStore);
   }, 300_000);
@@ -269,6 +277,16 @@ describe('analytics against PostgreSQL and Cassandra', () => {
       [BIZ, at(8)],
     );
 
+    // P101b: the listing is a location of an organization all that day.
+    const [brand] = await dataSource.query<{ id: string }[]>(
+      `INSERT INTO business_organizations (name) VALUES ('Brand') RETURNING id`,
+    );
+    await dataSource.query(
+      `INSERT INTO organization_locations (organization_id, business_id, joined_at)
+       VALUES ($1, $2, '2026-01-01T00:00:00Z')`,
+      [brand?.id, BIZ],
+    );
+
     const first = await nightly.runDay(DAY_START, NOW);
     expect(first.failed).toEqual([]);
     const facts = await dataSource.query<{ n: string }[]>(
@@ -296,6 +314,20 @@ describe('analytics against PostgreSQL and Cassandra', () => {
     const hours = business.hourOfDay.find((entry) => entry.metric === 'business.page_view')?.hours;
     expect([hours?.[9], hours?.[18]]).toEqual([3, 1]);
     expect(business.coverage.every((entry) => entry.missing.length === 0)).toBe(true);
+
+    // P101b: the organization's dashboard is its location's figures, hour by hour too.
+    const organization = AnalyticsDashboardResponseSchema.parse(
+      await read.dashboard('organization', brand?.id ?? '', RANGE, NOW),
+    );
+    expect(organization.subject).toEqual({ type: 'organization', id: brand?.id });
+    expect(metric(organization, 'business.page_view')).toBe(4);
+    expect(
+      organization.breakdowns.find((entry) => entry.metric === 'business.page_view')?.rows,
+    ).toEqual(business.breakdowns.find((entry) => entry.metric === 'business.page_view')?.rows);
+    const brandHours = organization.hourOfDay.find(
+      (entry) => entry.metric === 'business.page_view',
+    )?.hours;
+    expect([brandHours?.[9], brandHours?.[18]]).toEqual([3, 1]);
 
     // §40's dashboards over the same day.
     const platform = await read.dashboard('platform', null, RANGE, NOW);

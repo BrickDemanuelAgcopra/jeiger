@@ -26,7 +26,8 @@ describe('FEATURE_KEYS', () => {
     // drivers … early access", the entitlement half of its early-access flags).
     // P97a · `RST-2` added `guest_manager` (PRD PLAN-1's "Guest Manager" plan;
     // feature map §22 "Entitlement (Guest Manager plan)"; PRD §12 q867).
-    expect(FEATURE_KEYS).toHaveLength(64);
+    // P101b · `ADS-3` added `enterprise.routing` and `enterprise.feeds` (§27 row 1).
+    expect(FEATURE_KEYS).toHaveLength(66);
     expect(FEATURE_KEY_META.guest_manager).toEqual({ kind: 'boolean', audience: ['business'] });
     expect(FEATURE_KEY_META.early_access).toEqual({
       kind: 'boolean',

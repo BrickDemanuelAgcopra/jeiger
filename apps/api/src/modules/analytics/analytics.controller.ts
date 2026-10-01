@@ -10,6 +10,8 @@
  * | `GET /groups/:groupId/analytics/export` | the same, **and** `@Requires('analytics.pro')` |
  * | `GET /networks/:networkId/analytics` | `permission.group.analytics` **at the network** (P100c) |
  * | `GET /networks/:networkId/analytics/export` | the same, **and** `@Requires('analytics.pro')` |
+ * | `GET /organizations/:organizationId/analytics` | `permission.business.analytics` **at the organization** (P101b) |
+ * | `GET /organizations/:organizationId/analytics/export` | the same, **and** `@Requires('analytics.pro')` |
  *
  * **What `analytics.pro` sells.** Feature map §29's matrix lists "analytics" and
  * nothing says what the unpaid tier is. The dashboard a business or organizer
@@ -63,6 +65,7 @@ import {
   BusinessAnalyticsParamDto,
   GroupAnalyticsParamDto,
   NetworkAnalyticsParamDto,
+  OrganizationAnalyticsParamDto,
 } from './analytics.dto.js';
 import { translateAnalyticsError } from './analytics.errors.js';
 import { AnalyticsIngestService } from './ingest/analytics-ingest.service.js';
@@ -245,6 +248,55 @@ export class NetworkAnalyticsController {
       csvFile(
         `network-analytics-${params.networkId}.csv`,
         this.read.csv('network', params.networkId, rangeOf(query)),
+      ),
+    );
+  }
+}
+
+/**
+ * §27 row 1's "multi-location analytics" (P101b · `ADS-3`; ADR-142 §3): the
+ * business dashboard for an enterprise organization. A grant at a location
+ * group does not open it — the figures are every location's.
+ */
+@ApiTags('analytics')
+@ApiBearerAuth()
+@Controller({ path: 'organizations/:organizationId/analytics', version: '1' })
+export class OrganizationAnalyticsController {
+  constructor(private readonly read: AnalyticsReadService) {}
+
+  @Get()
+  @RequiresPermission('permission.business.analytics', { scopeParam: 'organizationId' })
+  @ApiOperation({
+    summary: 'This organization’s analytics over time, every location summed (§27 row 1).',
+    description:
+      'Each day counts the listings that were its locations that day, so a location that ' +
+      'left still counts for the days it was one. UTC days; `null` is "not measured yet".',
+  })
+  @ApiOkResponse({ description: '`AnalyticsDashboardResponse`.' })
+  async dashboard(
+    @Param() params: OrganizationAnalyticsParamDto,
+    @Query() query: AnalyticsRangeQueryDto,
+  ): Promise<AnalyticsDashboardResponse> {
+    return translateAnalyticsError(async () =>
+      this.read.dashboard('organization', params.organizationId, rangeOf(query)),
+    );
+  }
+
+  @Get('export')
+  @RequiresPermission('permission.business.analytics', { scopeParam: 'organizationId' })
+  @Requires('analytics.pro')
+  @Header('Cache-Control', 'no-store, private')
+  @ApiProduces('text/csv')
+  @ApiOperation({ summary: 'The same figures as a CSV.' })
+  @ApiOkResponse({ description: 'A `text/csv` attachment.' })
+  async export(
+    @Param() params: OrganizationAnalyticsParamDto,
+    @Query() query: AnalyticsRangeQueryDto,
+  ): Promise<StreamableFile> {
+    return translateAnalyticsError(async () =>
+      csvFile(
+        `organization-analytics-${params.organizationId}.csv`,
+        this.read.csv('organization', params.organizationId, rangeOf(query)),
       ),
     );
   }

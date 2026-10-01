@@ -58,6 +58,10 @@ import {
   type WebhookTransport,
 } from './webhook-transport.js';
 import { WebhookStore, type WebhookAttemptOutcome } from './webhook.store.js';
+import {
+  ORGANIZATION_LOCATIONS,
+  type OrganizationLocationsPort,
+} from '../../business/organizations/organization-locations.port.js';
 
 export type WebhookAttemptResult =
   | { readonly outcome: 'stale' }
@@ -83,19 +87,25 @@ export class WebhookDeliveryService {
     private readonly env: EnvService,
     @Inject(CREDENTIAL_VAULT) private readonly vault: CredentialVault,
     @Inject(WEBHOOK_TRANSPORT) private readonly transport: WebhookTransport,
+    @Inject(ORGANIZATION_LOCATIONS) private readonly organizations: OrganizationLocationsPort,
   ) {}
 
   /**
    * Create a delivery for every active endpoint that hears this event, and
    * enqueue its first attempt. Answers how many were created. Throws on a
    * database failure, so the bus redelivers — the UNIQUE key makes that safe.
+   *
+   * P101b: an organization's feed hears the event when the listing is its
+   * **active** location as the event is fanned out — so a location that left
+   * is never fed, and one that joined is fed from then on, never backfilled.
    */
   async fanOut(envelope: DomainEventEnvelope, now = new Date()): Promise<number> {
     const event = webhookEventOf(envelope);
     if (event === null) return 0;
     if (!(await this.flagOn())) return 0;
 
-    const endpoints = await this.store.subscribers(event.topic, event.businessId);
+    const organizationId = await this.organizations.activeOrganizationOf(event.businessId);
+    const endpoints = await this.store.subscribers(event.topic, event.businessId, organizationId);
     let created = 0;
     for (const endpoint of endpoints) {
       const id = randomUUID();

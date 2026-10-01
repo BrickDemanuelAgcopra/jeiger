@@ -12,7 +12,9 @@
  *    HyperLogLogs (`ActiveUsersService`).
  * 3. **Every owning module** — each catalogued contributor source asked for the
  *    day through `AnalyticsSourceRegistry`, its answer validated against the
- *    catalogue and written in place of what it wrote before.
+ *    catalogue and written in place of what it wrote before — with the
+ *    organizations' facts derived from the businesses' (P101b,
+ *    `AnalyticsParentSubjects`).
  *
  * Each step's failure is recorded on `analytics_rollup_runs` and the pass goes
  * on — one module's outage is that module's stale day, not everybody's. A
@@ -32,6 +34,7 @@ import {
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { ActiveUsersService } from '../active-users.service.js';
+import { AnalyticsParentSubjects } from '../sources/parent-subjects.service.js';
 import { AnalyticsFactStore } from '../facts/analytics-fact.store.js';
 import {
   AnalyticsSourceRegistry,
@@ -68,6 +71,7 @@ export class NightlyRollupService {
     private readonly activeUsers: ActiveUsersService,
     private readonly registry: AnalyticsSourceRegistry,
     private readonly config: ConfigStore,
+    private readonly parents: AnalyticsParentSubjects,
   ) {}
 
   /** Recompute the last `analytics.recompute_days` days, ending yesterday. */
@@ -135,7 +139,8 @@ export class NightlyRollupService {
             [...new Set(rejected)].slice(0, 5).join('; '),
         );
       }
-      await this.store.replace(bucket, valid, now);
+      const dayEnd = new Date(dayStart.getTime() + DAY_MS);
+      await this.store.replace(bucket, await this.parents.expand(valid, dayStart, dayEnd), now);
       return true;
     } catch (error) {
       this.logger.error(`${source} for ${utcDayOf(dayStart)}: ${messageOf(error)}`);

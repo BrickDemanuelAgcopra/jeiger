@@ -4053,6 +4053,7 @@
       ],
       "parameters": [
         "query:businessId?:string",
+        "query:organizationId?:string",
         "query:ownerType?:string"
       ],
       "requestBody": null,
@@ -4606,6 +4607,42 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/organizations/{organizationId}/lead-routes": {
+    "get": {
+      "operationId": "AdminOrganizationsController_leadRoutes_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string",
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/organizations/{organizationId}/lead-routing": {
+    "get": {
+      "operationId": "AdminOrganizationsController_leadRouting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -18939,6 +18976,208 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/analytics": {
+    "get": {
+      "operationId": "OrganizationAnalyticsController_dashboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/analytics/export": {
+    "get": {
+      "operationId": "OrganizationAnalyticsController_export_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhook-topics": {
+    "get": {
+      "operationId": "OrganizationWebhooksController_topics_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookTopicResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhooks": {
+    "get": {
+      "operationId": "OrganizationWebhooksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookEndpointResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "OrganizationWebhooksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:CreateWebhookEndpointDto!",
+      "responses": {
+        "201": "application/json:WebhookEndpointWithSecretResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhooks/{endpointId}": {
+    "delete": {
+      "operationId": "OrganizationWebhooksController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "OrganizationWebhooksController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:UpdateWebhookEndpointDto!",
+      "responses": {
+        "200": "application/json:WebhookEndpointResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhooks/{endpointId}/deliveries": {
+    "get": {
+      "operationId": "OrganizationWebhooksController_deliveries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string",
+        "path:organizationId!:string",
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhooks/{endpointId}/deliveries/{deliveryId}": {
+    "get": {
+      "operationId": "OrganizationWebhooksController_delivery_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:deliveryId!:string",
+        "path:endpointId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhooks/{endpointId}/deliveries/{deliveryId}/redeliver": {
+    "post": {
+      "operationId": "OrganizationWebhooksController_redeliver_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:deliveryId!:string",
+        "path:endpointId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookDeliveryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/developer/webhooks/{endpointId}/rotate-secret": {
+    "post": {
+      "operationId": "OrganizationWebhooksController_rotate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:endpointId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:WebhookEndpointWithSecretResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/imports": {
     "get": {
       "operationId": "OrganizationsController_listImports_v1",
@@ -19019,6 +19258,58 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/lead-routes": {
+    "get": {
+      "operationId": "OrganizationLeadRoutingController_routes_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string",
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/lead-routing": {
+    "get": {
+      "operationId": "OrganizationLeadRoutingController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "OrganizationLeadRoutingController_save_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:LeadRoutingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -19172,6 +19463,23 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/surveys/summary": {
+    "get": {
+      "operationId": "OrganizationSurveysController_summary_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

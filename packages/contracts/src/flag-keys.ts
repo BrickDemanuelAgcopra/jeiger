@@ -645,6 +645,33 @@ const sectionGatedKeys = [
     gates: ['enterprise.organizations', 'enterprise.bulk'],
   }),
   /*
+   * P101b · `ADS-3`. Two more flags rather than a wider one, because they fail
+   * differently: a routing mistake sends leads to the wrong person, a feed
+   * sends a listing's events to somebody else's server. Off: nobody saves a
+   * rule set or registers a feed, **and nothing is routed** — a lead then
+   * reaches the listing's inbox team as it always did; a registered feed keeps
+   * being delivered (the `outbound_webhooks` posture: off stops new
+   * registrations and strands nothing).
+   */
+  define({
+    key: 'enterprise_lead_routing',
+    description:
+      'Enterprise lead routing (P101b): an organization’s rules deciding who handles each ' +
+      'lead at its locations. Off: no rule set is saved and no lead is routed.',
+    source:
+      'PRD ADS-3; feature map §27 row 1; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['enterprise.routing'],
+  }),
+  define({
+    key: 'enterprise_data_feeds',
+    description:
+      'Enterprise data feeds (P101b): signed webhooks an organization registers for every ' +
+      'location. Off: no feed is registered; existing feeds keep being delivered.',
+    source:
+      'PRD ADS-3; feature map §27 row 1; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['enterprise.feeds'],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

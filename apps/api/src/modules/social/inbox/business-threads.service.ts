@@ -86,6 +86,7 @@ export class BusinessThreadsService implements BusinessThreadsPort {
       kind: BUSINESS_CONVERSATION_KIND,
       businessId: input.businessId,
       status: 'new',
+      subjectType: input.subjectType,
     });
 
     await this.postSystemLine(conversationId, input.body);

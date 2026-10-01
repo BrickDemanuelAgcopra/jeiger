@@ -62,6 +62,7 @@ import { BROADCAST_COPY } from './broadcast-copy.js';
 import { MARKETING_COPY } from './marketing-copy.js';
 import { PUBLIC_API_COPY } from './public-api-copy.js';
 import { RECEPTIONIST_COPY } from './receptionist-copy.js';
+import { ORGANIZATION_COPY } from './organization-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -121,6 +122,8 @@ const SEEDED_COPY = {
   ...PUBLIC_API_COPY,
   // P99a · `AIP-1`: the receptionist's texted link and its message notice.
   ...RECEPTIONIST_COPY,
+  // P101b · `ADS-3`: a lead an organization's routing rules sent to somebody.
+  ...ORGANIZATION_COPY,
 };
 
 /**

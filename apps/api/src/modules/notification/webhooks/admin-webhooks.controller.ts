@@ -84,7 +84,11 @@ export class AdminWebhooksController {
   @ApiOperation({ summary: 'Every webhook endpoint, optionally one owner type or business.' })
   @ApiOkResponse({ type: [WebhookEndpointResponse] })
   async list(@Query() query: AdminWebhookEndpointsQueryDto): Promise<WebhookEndpoint[]> {
-    return this.endpoints.listAll({ ownerType: query.ownerType, businessId: query.businessId });
+    return this.endpoints.listAll({
+      ownerType: query.ownerType,
+      businessId: query.businessId,
+      organizationId: query.organizationId,
+    });
   }
 
   @Post('webhooks')

@@ -11505,3 +11505,114 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - `apps/api/test/modules/business/{organization-import.test.ts, organization-reach.test.ts, organization.service.test.ts, support/organization-fakes.ts} (new), business-plumbing.test.ts`; `apps/api/test/modules/config/rbac/admin-roles.controller.test.ts`; `apps/api/test/integration/organizations.integration.test.ts` (new); `apps/api/test/{admin-routes.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`
     - `apps/admin/src/{lib/nav.ts, app/(admin)/advertising/page.tsx}`; `apps/admin/test/unit/nav.test.ts`; `infra/release/phase4-flags.sh`
     - `docs/{JEIGER_PRD.md (q955–q963), JEIGER_PDD.md (§4, §5.2, §21), jeiger-feature-map.md (§27 row 1), adr/ADR-141 (new), adr/README.md}`; `.claude/rules/api-business-content-search.md`; both task files
+- [x] TASK-101b · 2026-10-01 · PRD ADS-3 (enterprise multi-location: lead routing, API feeds, multi-location analytics & surveys), ANA-1 (the `organization` subject), INT-1 (an organization's signed data feeds) · **PRD §12 q964–q971 (new)** · ADR-142 · PDD §4 (`business`, `notification`, `analytics` rows), §5.2, §21 · feature map §27 row 1 (Central dashboard and Super Admin columns).
+  - **What it is:**
+    - **Lead routing (`apps/api/src/modules/business/organizations/routing/`):**
+      - **Routes and gates.** `GET`/`PUT /organizations/:id/lead-routing`. `PUT` asks `@Requires('enterprise.routing')` (flag `enterprise_lead_routing`, seeded off) and `permission.team.manage` at the organization. `GET …/lead-routes` is the log.
+      - **The rule set.** Ordered rules plus a required fallback, over a closed vocabulary in contracts (`organization-routing.ts`):
+        - conditions: `location`, `location_group`, `category`, `distance`. There is no postcode condition, because no lead stores a postcode (q965);
+        - actions: `member`, `round_robin`, `location_team`. No action moves a lead to another listing (q964);
+        - `enterprise.routing_max_rules` is 50 (q966).
+        - Saving refuses, by path, any location, group or person that is not the organization's. A person must hold `permission.inbox.manage` at the organization or one of its groups (q967). The save is audited.
+      - **What is routed.** `LeadRoutingListener` (in `api-worker` only) hears three events:
+        - `service_lead.updated` with `delivered`;
+        - the new `receptionist.message_taken`;
+        - `conversation.updated` for a customer's new thread. It now carries `subjectType`, so a system thread is not a second lead.
+      - **When a lead is skipped.** `LeadRoutingService.route` routes nothing unless all of these hold:
+        - the listing is an active location of an active organization;
+        - the organization has a rule set;
+        - `can('enterprise.routing')` passes on the founder's plan (q971).
+      - **Facts.** The lead's category and the customer's rounded point come from `modules/services` through `LeadRoutingFactsRegistry`.
+      - **Eligibility.** The engine asks each named person's `permission.inbox.manage` **at the listing**, before the lock.
+      - **The decision.** Pure `routeLead`. The route row is inserted `ON CONFLICT (source, source_id) DO NOTHING`. A round-robin moves only on an insert. The person picked hears `business.lead_routed` (copy shipped, no deep link).
+    - **Data feeds:**
+      - `webhook_endpoints` gains the `organization` owner and `organization_id`.
+      - `/organizations/:id/developer/webhooks` covers topics, list, create (`@Requires('enterprise.feeds')`, flag `enterprise_data_feeds`), edit, rotate, delete, deliveries and redeliver, all under `permission.developer.manage` at the organization.
+      - At fan-out, `WebhookDeliveryService` asks `ORGANIZATION_LOCATIONS.activeOrganizationOf`. A location that left, or a suspended organization, is never fed.
+      - Owners are matched on their own column, and lock keys name the type.
+      - Payloads are ids only. An organization API key is q968.
+      - The console filter is `/admin/integrations/webhooks?ownerType=organization&organizationId=`.
+    - **Multi-location analytics:**
+      - `ANALYTICS_SUBJECT_TYPES` gains `organization`, and every business metric lists it.
+      - `AnalyticsParentSubjects` derives organization facts from the business facts before **every** bucket write (`withParentSubjectFacts`). This covers the nightly sources and the hourly stream; the day is not expanded twice. Membership is that bucket's (`organizationsOfBusinessesDuring`) (q970).
+      - `GET /organizations/:id/analytics` (+ `/export` behind `analytics.pro`) is behind `permission.business.analytics` at the organization.
+      - The `organization` dashboard is kept out of `ADMIN_ANALYTICS_DASHBOARDS`.
+    - **Multi-location surveys:**
+      - `GET /organizations/:id/surveys/summary` is behind `permission.reservation.manage` at the organization.
+      - It returns each active location's P85d figures, and all of them together under `organizationSurveyTemplate`.
+      - A location with surveys off is `available: false`.
+      - There is no cross-location paragraph (q969).
+    - **The port.** `ORGANIZATION_LOCATIONS` (business, exported) answers three questions: the active organization of a listing, an organization's active locations, and the memberships during a span.
+    - **Admin reads.** `GET /admin/organizations/:id/lead-routing` and `…/lead-routes` (`permission.enterprise.read`).
+    - **Data rights.** Erasure nulls the assignee on route rows and `updated_by` on rule sets. The export lists the leads routed to the account.
+  - **Defects caught while building it:**
+    - The new `organization` dashboard first fell into `ADMIN_ANALYTICS_DASHBOARDS`, which would have let `/admin/analytics/organization` read it with no subject. `apps/admin`'s console test caught it. It is now excluded, with a contracts test.
+    - A rule field named `then` made rules thenable (lint `no-thenable`). It was renamed `action`.
+  - **Session start:** `pnpm lint`, `pnpm typecheck` and `pnpm format:check` were green before any edit. `pnpm outdated` showed only the recorded holds; nothing was taken.
+  - **Verification:**
+    - **Acceptance — routing rules** (`apps/api/test/modules/business/lead-routing.test.ts`) **19/19**. It uses the real service, the real `RbacService` and scope-parent registry, and in-memory stores.
+      - Each rule and the fallback against fixtures: round-robin turns, a distance rule, `location_team`, and a fallback for a thread with no category or point.
+      - A matched rule naming somebody who cannot work that listing passes the lead on.
+      - A redelivered lead is routed once, including a delivery that raced past the early check.
+      - A location that left, a listing in no organization, a suspended organization and a lapsed plan are never routed.
+      - A failing facts contributor still ends at the fallback.
+      - Facts that name another listing are ignored.
+      - Which envelopes are leads.
+      - **Mutation-checked:**
+        - moving the cursor write before the duplicate check first **survived**, because the early read hid the race. A test that forces the race window now catches it;
+        - accepting everybody as eligible also first survived, because the fixture changed the rule's match. A matched-rule-ineligible-person test now catches it;
+        - skipping the plan check turned 2 red.
+    - **Contracts:**
+      - `organization-routing.test.ts` 18/18: each condition, rules and the fallback, and properties (one decision naming somebody eligible, no earlier rule could have decided, a round-robin gives everyone a turn), plus validation paths and schema refusals.
+      - `analytics.test.ts` 34/34: every business metric lists `organization` and is a flow; an organization's figure equals the sum of its locations', as a property; the dashboard is not a §40 one.
+      - `guest-surveys.test.ts`.
+      - The `flag-keys`, `feature-keys` and `notification-templates` catalogues updated.
+      - Full contracts suite: 143 files, 3,026 tests.
+    - **Feed signing** (`webhooks.test.ts`):
+      - an organization's feed hears its active location's event once, signed with the feed's secret, and nothing after the location leaves;
+      - an organization and a business sharing an id own nothing of each other.
+    - **Integration (Testcontainers Postgres, every migration applied):**
+      - `organizations.integration.test.ts` 15/15: route UNIQUE, the source CHECK, rule-set replace and cursors, keyset log, erasure, active-organization reach, and membership during a span with mid-day moves. **Mutation-checked:** dropping the span's `ended_at` bound turned it red.
+      - `webhooks.integration.test.ts`: the `organization_id` CHECK; a feed delivered and verified; suspension, then reinstatement, then leaving.
+      - `analytics.integration.test.ts`: the **organization in the all-migrations suite** — its dashboard equals its location's page views, slices and hour-of-day.
+      - Final run: organizations + webhooks + analytics + restaurant 4 files, 71/71; then analytics + organizations 21/21 after the last contracts change.
+    - **Sweeps** (`admin-routes`, `requires-sweep`, `route-shadowing`, `test/contract` with the OpenAPI digest regenerated (+308 lines, additions only), `composition-roots`, `test/quality` with three CHECK catalogues snapshotted): 10 files, 320/320.
+    - **Unit runs:**
+      - Serial `turbo run test --concurrency=1 --continue`: 11 of 13 tasks green. config 68, contracts 3,026, ui-native 326, ui 302, game 49, business 570, web 883, mobile 551.
+      - That run's two failures were fixed: the seed-copy invariant needed `ORGANIZATION_COPY`, and the admin console found the dashboard defect above.
+      - Re-run: **`pnpm --filter @jeiger/api test` 645/645 files, 11,490 passed + 1 skipped**; **`@jeiger/admin` 39/39 files, 679/679**.
+    - **Gates:** `pnpm lint` (10/10), `pnpm typecheck` (13/13) and `pnpm format:check` all exit 0, final, after every change.
+    - **Local state:** the migration was applied from scratch by the integration suites. It was **not** applied to the local dev database; neither was P101a's. Apply both with `pnpm --filter api build`, then `db:migrate` as `jeiger_api`, then `db:seed` for the two flags and the config key.
+  - **Not done / noted:**
+    - Enterprise ads: TASK-101c.
+    - Offline attribution: TASK-101d.
+    - The screens for routing, feeds, organization analytics and surveys: TASK-101e.
+    - The consoles: TASK-101f.
+    - Questions q964–q971.
+    - A rule set naming an erased account keeps the id; routing skips it as ineligible.
+  - **Files:**
+    - Contracts:
+      - `packages/contracts/src/{organization-routing.ts (new), analytics.ts, guest-surveys.ts, outbound-webhooks.ts, domain-events.ts, notification-templates.ts, feature-keys.ts, flag-keys.ts, config-keys.ts, index.ts}`;
+      - `packages/contracts/test/{organization-routing.test.ts (new), analytics.test.ts, guest-surveys.test.ts, feature-keys.test.ts, flag-keys.test.ts, notification-templates.test.ts}`.
+    - API source:
+      - `apps/api/src/migrations/1789010000000-EnterpriseRoutingAndFeeds.ts` (new);
+      - `apps/api/src/modules/business/organizations/{routing/ (new: lead-routing.{service,store,controller,listener,dto}.ts, lead-routing-facts.registry.ts), organization-locations.{port,provider}.ts (new), organization.store.ts, organization-contributors.ts, organization.constants.ts, admin-organizations.controller.ts}`;
+      - `apps/api/src/modules/business/business.module.ts`;
+      - `apps/api/src/modules/notification/webhooks/{organization-webhooks.controller.ts (new), webhook.store.ts, webhook-endpoint.service.ts, webhook-delivery.service.ts, webhook.dto.ts, admin-webhooks.controller.ts, outbound-webhooks.module.ts}`;
+      - `apps/api/src/modules/notification/seed/{organization-copy.ts (new), notification-template-defaults.ts}`;
+      - `apps/api/src/modules/analytics/{sources/parent-subjects.service.ts (new), rollup/nightly-rollup.service.ts, rollup/stream-rollup.service.ts, analytics.controller.ts, analytics.dto.ts, analytics.module.ts}`;
+      - `apps/api/src/modules/restaurant/{surveys/organization-surveys.service.ts (new), surveys/survey.controller.ts, surveys/survey.service.ts, restaurant.module.ts}`;
+      - `apps/api/src/modules/services/{leads/lead-routing-facts.contributor.ts (new), services.store.ts, services.module.ts}`;
+      - `apps/api/src/modules/ai/receptionist/receptionist-call.service.ts`;
+      - `apps/api/src/modules/social/{social.events.ts, inbox/business-threads.service.ts}`.
+    - API tests:
+      - `apps/api/test/modules/business/{lead-routing.test.ts (new), support/organization-fakes.ts}`;
+      - `apps/api/test/modules/notification/{webhooks.test.ts, webhook.store.test.ts, seed-and-dto.test.ts}`;
+      - `apps/api/test/modules/analytics/rollups.test.ts`;
+      - `apps/api/test/modules/ai/receptionist/{receptionist-call-flow.test.ts, support/receptionist-harness.ts}`;
+      - `apps/api/test/integration/{organizations,webhooks,analytics}.integration.test.ts`;
+      - `apps/api/test/{contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Release: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md (q964–q971), JEIGER_PDD.md, jeiger-feature-map.md (§27 row 1), adr/ADR-142 (new), adr/README.md}`.
+    - Rules: `.claude/rules/api-business-content-search.md`.
+    - Both task files.

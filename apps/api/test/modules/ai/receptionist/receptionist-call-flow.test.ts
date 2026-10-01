@@ -92,6 +92,14 @@ describe('a call to the AI receptionist (P99a · AIP-1)', () => {
     expect(told).toHaveLength(1);
     expect(told[0]?.recipients).toEqual([{ userId: OWNER }]);
     expect(told[0]?.variables).toMatchObject({ callerName: 'Sam', outcome: 'left a message' });
+    // P101b: announced once, ids only — what an organization's lead routing hears.
+    expect(h.published).toEqual([
+      {
+        name: 'receptionist.message_taken',
+        subject: { type: 'receptionist_call', id: greeting.callId },
+        payload: { callId: greeting.callId, businessId: BUSINESS, outcome: 'message' },
+      },
+    ]);
 
     const detail = await h.log.detail(BUSINESS, greeting.callId as string);
     expect(detail).toMatchObject({

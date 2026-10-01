@@ -1,11 +1,13 @@
 /**
  * Webhook endpoints: register, edit, rotate, delete, and read what was sent
  * (P91c · `INT-1`; feature map §36 row 1 "webhooks (retries, logs)";
- * ADR-120). Two owners share one implementation — a **business** through
- * `/businesses/:businessId/developer/webhooks` (`permission.developer.manage`)
- * and the **platform** through `/admin/integrations/webhooks`
- * (`permission.api.manage`, audited) — and an operator may act on any
- * business's endpoint from the console.
+ * ADR-120). Three owners share one implementation — a **business** through
+ * `/businesses/:businessId/developer/webhooks` (`permission.developer.manage`),
+ * an **organization** through `/organizations/:organizationId/developer/webhooks`
+ * (P101b's data feeds, ADR-142 §2: the same permission at the organization,
+ * every topic about its active locations) and the **platform** through
+ * `/admin/integrations/webhooks` (`permission.api.manage`, audited) — and an
+ * operator may act on any owner's endpoint from the console.
  *
  * - **The secret is shown once**, on create and on rotate; only a sealed copy
  *   and its first characters are kept. Rotation replaces it at once — a
@@ -33,6 +35,7 @@ import {
   type WebhookEndpoint,
   type WebhookEndpointStatus,
   type WebhookEndpointWithSecret,
+  type WebhookOwnerType,
   type WebhookTopic,
   WEBHOOK_SECRET_PREFIX,
 } from '@jeiger/contracts';
@@ -67,13 +70,26 @@ import {
   type WebhookAttemptRow,
   type WebhookDeliveryRow,
   type WebhookEndpointRow,
+  type WebhookOwnerKey,
 } from './webhook.store.js';
 
 /** Whose endpoints a call is about. `any` is the console acting on whichever owner. */
 export type WebhookOwner =
   | { readonly type: 'platform' }
   | { readonly type: 'business'; readonly businessId: string }
+  | { readonly type: 'organization'; readonly organizationId: string }
   | { readonly type: 'any' };
+
+function ownerKeyOf(owner: Exclude<WebhookOwner, { type: 'any' }>): WebhookOwnerKey {
+  switch (owner.type) {
+    case 'platform':
+      return { ownerType: 'platform' };
+    case 'business':
+      return { ownerType: 'business', businessId: owner.businessId };
+    case 'organization':
+      return { ownerType: 'organization', organizationId: owner.organizationId };
+  }
+}
 
 /** Who is acting, and whether the act is an administrator's (and so audited). */
 export interface WebhookActor {
@@ -106,6 +122,7 @@ export function toWebhookEndpoint(row: WebhookEndpointRow): WebhookEndpoint {
     id: row.id,
     ownerType: row.ownerType,
     businessId: row.businessId,
+    organizationId: row.organizationId,
     url: row.url,
     description: row.description,
     topics: row.topics,
@@ -149,6 +166,7 @@ function auditable(row: WebhookEndpointRow): Record<string, unknown> {
   return {
     ownerType: row.ownerType,
     businessId: row.businessId,
+    organizationId: row.organizationId,
     url: row.url,
     description: row.description,
     topics: row.topics,
@@ -173,18 +191,15 @@ export class WebhookEndpointService {
   ) {}
 
   async list(owner: Exclude<WebhookOwner, { type: 'any' }>): Promise<WebhookEndpoint[]> {
-    const rows = await this.store.endpointsOf(
-      owner.type === 'platform'
-        ? { ownerType: 'platform' }
-        : { ownerType: 'business', businessId: owner.businessId },
-    );
+    const rows = await this.store.endpointsOf(ownerKeyOf(owner));
     return rows.map(toWebhookEndpoint);
   }
 
   /** The console's list across owners. */
   async listAll(filter: {
-    readonly ownerType?: 'business' | 'platform' | undefined;
+    readonly ownerType?: WebhookOwnerType | undefined;
     readonly businessId?: string | undefined;
+    readonly organizationId?: string | undefined;
   }): Promise<WebhookEndpoint[]> {
     return (await this.store.allEndpoints(filter)).map(toWebhookEndpoint);
   }
@@ -202,7 +217,7 @@ export class WebhookEndpointService {
     const description = this.checkDescription(input.description);
     const max = await this.config.get('webhooks.max_endpoints_per_owner');
     const minted = mintPrefixedSecret(WEBHOOK_SECRET_PREFIX);
-    const ownerKey = owner.type === 'platform' ? 'platform' : owner.businessId;
+    const ownerKey = ownerKeyOf(owner);
 
     const row = await this.store.transaction(async (manager) => {
       await this.store.lockOwner(ownerKey, manager);
@@ -216,6 +231,7 @@ export class WebhookEndpointService {
         {
           ownerType: owner.type,
           businessId: owner.type === 'business' ? owner.businessId : null,
+          organizationId: owner.type === 'organization' ? owner.organizationId : null,
           url,
           description,
           topics,
@@ -395,7 +411,12 @@ export class WebhookEndpointService {
       row !== null &&
       (owner.type === 'any' ||
         (owner.type === 'platform' && row.ownerType === 'platform') ||
-        (owner.type === 'business' && row.businessId === owner.businessId));
+        (owner.type === 'business' &&
+          row.ownerType === 'business' &&
+          row.businessId === owner.businessId) ||
+        (owner.type === 'organization' &&
+          row.ownerType === 'organization' &&
+          row.organizationId === owner.organizationId));
     if (!mine) throw new WebhookRejectedError('not_found', 'No such webhook endpoint.');
     return row;
   }

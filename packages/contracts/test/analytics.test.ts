@@ -35,6 +35,7 @@ import {
   trailingDays,
   type AnalyticsEventRow,
   type AnalyticsMetricSeries,
+  withParentSubjectFacts,
 } from '../src/index.js';
 
 const BIZ = '00000000-0000-4000-8000-000000000001';
@@ -480,5 +481,95 @@ describe('dates', () => {
     expect(hours[18]).toBe(5);
     expect(hours[0]).toBe(1);
     expect(hours.reduce((sum, value) => sum + value, 0)).toBe(6);
+  });
+});
+
+/* --------------------------------------------- P101b · organization roll-ups */
+
+describe('withParentSubjectFacts (P101b · organization roll-ups)', () => {
+  const LOCATION_A = '0b0b0b0b-0000-4000-8000-00000000000a';
+  const LOCATION_B = '0b0b0b0b-0000-4000-8000-00000000000b';
+  const LONE = '0b0b0b0b-0000-4000-8000-00000000000c';
+  const BRAND = '0f0f0f0f-0000-4000-8000-000000000001';
+  const parents = new Map([
+    [LOCATION_A, BRAND],
+    [LOCATION_B, BRAND],
+  ]);
+
+  it('lists the organization on every business metric, and every one is a flow', () => {
+    const business = ANALYTICS_METRICS.filter((metric) => metric.subjects.includes('business'));
+    expect(business.length).toBeGreaterThan(20);
+    for (const metric of business) {
+      expect(metric.subjects, metric.key).toContain('organization');
+      expect(metric.aggregate, metric.key).toBe('sum');
+    }
+  });
+
+  it('sums each location’s facts into its organization, per slice; a lone listing adds nothing', () => {
+    const facts = [
+      ...analyticsFactsOf('services.leads', [
+        { subjects: { business: LOCATION_A }, value: 2 },
+        { subjects: { business: LOCATION_B }, value: 3 },
+        { subjects: { business: LONE }, value: 7 },
+      ]),
+      ...analyticsFactsOf('ads.spend', [
+        { subjects: { business: LOCATION_A }, currency: 'GBP', value: 100 },
+        { subjects: { business: LOCATION_B }, currency: 'EUR', value: 50 },
+      ]),
+    ];
+    const out = withParentSubjectFacts(facts, parents);
+    const brand = out.filter((fact) => fact.subjectType === 'organization');
+    expect(out.slice(0, facts.length)).toEqual(facts);
+    expect(
+      brand
+        .filter((fact) => fact.dimKey === '')
+        .map((fact) => [fact.metric, fact.currency, fact.value])
+        .toSorted(),
+    ).toEqual(
+      [
+        ['ads.spend', 'EUR', 50],
+        ['ads.spend', 'GBP', 100],
+        ['services.leads', '', 5],
+      ].toSorted(),
+    );
+    expect(brand.every((fact) => fact.subjectId === BRAND)).toBe(true);
+  });
+
+  it('draws the business dashboard for an organization, never as a §40 dashboard', () => {
+    expect(ANALYTICS_DASHBOARDS.organization.metrics).toEqual(
+      ANALYTICS_DASHBOARDS.business.metrics,
+    );
+    expect(ANALYTICS_DASHBOARDS.organization.subjectType).toBe('organization');
+    expect(ADMIN_ANALYTICS_DASHBOARDS).not.toContain('organization');
+  });
+
+  it('copies nothing for a metric that does not list the organization', () => {
+    const facts = analyticsFactsOf('events.created', [
+      { subjects: { group: LOCATION_A }, dims: { type: 'meetup' }, value: 4 },
+    ]);
+    expect(withParentSubjectFacts(facts, new Map([[LOCATION_A, BRAND]]))).toEqual(facts);
+  });
+
+  it('an organization’s figure is the sum of its locations’, for any facts (property)', () => {
+    const location = fc.constantFrom(LOCATION_A, LOCATION_B, LONE);
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ business: location, value: fc.integer({ min: 1, max: 1_000 }) })),
+        (rows) => {
+          const facts = analyticsFactsOf(
+            'restaurant.reservations',
+            rows.map((row) => ({ subjects: { business: row.business }, value: row.value })),
+          );
+          const out = withParentSubjectFacts(facts, parents);
+          const brand = out
+            .filter((fact) => fact.subjectType === 'organization' && fact.dimKey === '')
+            .reduce((sum, fact) => sum + fact.value, 0);
+          const locations = rows
+            .filter((row) => row.business !== LONE)
+            .reduce((sum, row) => sum + row.value, 0);
+          expect(brand).toBe(locations);
+        },
+      ),
+    );
   });
 });

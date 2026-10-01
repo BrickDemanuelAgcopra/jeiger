@@ -646,6 +646,21 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P101b · `ADS-3`. An organization's lead-routing rules picked this account
+   * to handle a lead at one of its locations (ADR-142). Ids and a source word
+   * only: the lead's contents stay on the listing's own screens.
+   */
+  define({
+    key: 'business.lead_routed',
+    category: 'business',
+    description: "An organization's routing rules picked this account to handle a new lead.",
+    source: 'Feature map §27 row 1 ("lead routing"); PRD ADS-3',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['organizationName', 'businessName', 'businessId', 'source', 'ruleName'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'business.waitlist_update',
     category: 'business',

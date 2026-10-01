@@ -8139,6 +8139,20 @@ const enterpriseKeys = [
       'Feature map §27 row 1 (Super Admin: "import engine") — ADR-141 working default, PRD §12 q958',
     description: 'How many rows one organization bulk-update file may hold.',
   }),
+  define({
+    key: 'enterprise.routing_max_rules',
+    schema: z.int().min(1).max(200),
+    /*
+     * Fifty (PRD §12 q966): no document gives a figure. Every lead walks the
+     * list in order, so the cap bounds the per-lead work and the editor; a
+     * chain needing more writes groups instead of a rule per store.
+     */
+    default: 50,
+    scope: 'brand',
+    source:
+      'Feature map §27 row 1 (Super Admin: "routing engine") — ADR-142 working default, PRD §12 q966',
+    description: 'How many lead-routing rules one organization may keep (the fallback aside).',
+  }),
 ] as const;
 
 const receptionistKeys = [

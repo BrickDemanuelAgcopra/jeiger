@@ -446,6 +446,38 @@ export class ServicesStore {
   /* ------------------------------------------------------------------- leads */
 
   /**
+   * P101b: what an organization's lead routing may ask about one lead — the
+   * listing, the project's category path and its (already rounded) point.
+   * Never the title, the description or the customer.
+   */
+  async leadRoutingFacts(leadId: string): Promise<{
+    businessId: string;
+    categoryPath: string[];
+    latitude: number;
+    longitude: number;
+  } | null> {
+    const rows = await this.dataSource.query<
+      { business_id: string; category_path: string[]; latitude: number; longitude: number }[]
+    >(
+      `SELECT l.business_id, p.category_path,
+              ST_Y(p.geom) AS latitude, ST_X(p.geom) AS longitude
+         FROM service_leads l
+         JOIN service_projects p ON p.id = l.project_id
+        WHERE l.id = $1`,
+      [leadId],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : {
+          businessId: row.business_id,
+          categoryPath: row.category_path,
+          latitude: Number(row.latitude),
+          longitude: Number(row.longitude),
+        };
+  }
+
+  /**
    * Deliver one lead. `null` when the business already holds one on this project
    * — the unique key, so a resend or a racing claim cannot deliver twice.
    */

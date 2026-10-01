@@ -36,6 +36,8 @@ import { WebhookDeliveryService } from '../../src/modules/notification/webhooks/
 import { WebhookEndpointService } from '../../src/modules/notification/webhooks/webhook-endpoint.service.js';
 import { NodeWebhookTransport } from '../../src/modules/notification/webhooks/webhook-transport.js';
 import { WebhookStore } from '../../src/modules/notification/webhooks/webhook.store.js';
+import { OrganizationLocationsProvider } from '../../src/modules/business/organizations/organization-locations.provider.js';
+import { OrganizationStore } from '../../src/modules/business/organizations/organization.store.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -121,7 +123,7 @@ const envOf = (allowPrivate: boolean) =>
       key === 'WEBHOOKS_ALLOW_PRIVATE_TARGETS' ? allowPrivate : undefined,
   }) as never;
 
-function reservationEvent(): DomainEventEnvelope {
+function reservationEvent(businessId = BUSINESS): DomainEventEnvelope {
   return {
     id: randomUUID(),
     version: 1,
@@ -131,7 +133,7 @@ function reservationEvent(): DomainEventEnvelope {
     name: 'reservation.updated',
     payload: {
       reservationId: randomUUID(),
-      businessId: BUSINESS,
+      businessId,
       userId: ACTOR,
       status: 'confirmed',
       change: 'confirmed',
@@ -169,6 +171,8 @@ describe('outbound webhooks and the provider registry against PostgreSQL', () =>
         envOf(allowPrivate),
         vault as never,
         transport,
+        // P101b: the real location query, so a feed's reach is proved against the schema.
+        new OrganizationLocationsProvider(new OrganizationStore(dataSource), {} as never),
       ),
     };
   };
@@ -290,6 +294,77 @@ describe('outbound webhooks and the provider registry against PostgreSQL', () =>
         [deliveryId],
       ),
     ).rejects.toThrow(/append-only/u);
+  });
+
+  /*
+   * P101b · ADR-142 §2: an organization's data feed hears a listing's events
+   * only while the listing is an active location of an active organization —
+   * the query `WebhookDeliveryService.fanOut` asks before matching feeds.
+   */
+  it('feeds an organization its active locations only, signed with the feed’s secret', async () => {
+    const insertOwner = (organizationId: string | null) =>
+      dataSource.query(
+        `INSERT INTO webhook_endpoints
+           (owner_type, organization_id, url, topics, secret_encrypted, secret_hint)
+         VALUES ('organization', $1, 'https://hooks.example.com/', '{gift.redeemed}', '\\x00', 'whsec_ab')`,
+        [organizationId],
+      );
+    await expect(insertOwner(null)).rejects.toThrow(/webhook_endpoints_organization_check/u);
+
+    const location = randomUUID();
+    const [organization] = (await dataSource.query(
+      `INSERT INTO business_organizations (name) VALUES ('Feed brand') RETURNING id`,
+    )) as { id: string }[];
+    const organizationId = organization?.id ?? '';
+    await dataSource.query(
+      `INSERT INTO organization_locations (organization_id, business_id) VALUES ($1, $2)`,
+      [organizationId, location],
+    );
+
+    const { endpoints, deliveries } = services(true);
+    const feed = await endpoints.create(
+      { type: 'organization', organizationId },
+      { url, topics: ['reservation.updated'] },
+      { userId: ACTOR, admin: false },
+    );
+    expect(feed.endpoint).toMatchObject({ ownerType: 'organization', organizationId });
+
+    const now = new Date();
+    const event = reservationEvent(location);
+    expect(await deliveries.fanOut(event, now)).toBe(1);
+    const [row] = (await dataSource.query(`SELECT id FROM webhook_deliveries WHERE event_id = $1`, [
+      event.id,
+    ])) as { id: string }[];
+    receiver.answers = [200];
+    const before = receiver.received.length;
+    expect(await deliveries.attempt(row?.id ?? '', now, now)).toMatchObject({
+      outcome: 'delivered',
+    });
+    const request = receiver.received[before];
+    expect(
+      verifyWebhookSignature(
+        feed.secret,
+        request?.body ?? '',
+        request?.headers[WEBHOOK_SIGNATURE_HEADER] as string,
+        new Date(),
+      ),
+    ).toBe(true);
+
+    // Suspended: nothing reaches the feed. Reinstated, then the location leaves: nothing again.
+    await dataSource.query(
+      `UPDATE business_organizations SET status = 'suspended', decided_at = now() WHERE id = $1`,
+      [organizationId],
+    );
+    expect(await deliveries.fanOut(reservationEvent(location), now)).toBe(0);
+    await dataSource.query(`UPDATE business_organizations SET status = 'active' WHERE id = $1`, [
+      organizationId,
+    ]);
+    expect(await deliveries.fanOut(reservationEvent(location), now)).toBe(1);
+    await dataSource.query(
+      `UPDATE organization_locations SET status = 'left', ended_at = now() WHERE business_id = $1`,
+      [location],
+    );
+    expect(await deliveries.fanOut(reservationEvent(location), now)).toBe(0);
   });
 
   it('refuses a private receiver without the development override, sending nothing', async () => {

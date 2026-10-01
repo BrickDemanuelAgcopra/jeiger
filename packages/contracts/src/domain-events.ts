@@ -257,7 +257,9 @@ export const DOMAIN_EVENT_NAMES = [
    * a new message — opened, renamed, a participant added or gone, a business
    * thread's status moved — for the reason `collection.updated` is one name:
    * the consumers all react the same way and `payload.change` says which part
-   * moved.
+   * moved. P101b adds `subjectType` — `null` for a thread a person opened, the
+   * subject's type for one the platform opened about a lead or a booking — so
+   * a consumer can tell a customer's new conversation from a system thread.
    */
   'social.blocked',
   'message.sent',
@@ -431,6 +433,14 @@ export const DOMAIN_EVENT_NAMES = [
    * `{ partyId, businessId, userId, status, change, source, partySize }`.
    */
   'waitlist.updated',
+  /*
+   * P101b · `AIP-1`, `ADS-3`. The AI receptionist took a message or qualified
+   * a lead on a call (`outcome`: `message | lead`) — the act its owner notice
+   * tells the business about, and what an organization's lead routing hears.
+   * Subject `receptionist_call`; payload `{ callId, businessId, outcome }` —
+   * never the caller, the number or the message.
+   */
+  'receptionist.message_taken',
   /*
    * P86a · `RSVP-2`. An event waitlist entry changed (`change`: `joined |
    * offered | claimed | expired | cancelled | removed | reordered`). Subject

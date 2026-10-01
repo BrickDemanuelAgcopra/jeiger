@@ -135,6 +135,18 @@ export class FakeOrganizationStore {
     }
     return [...new Set(parents)];
   }
+  /** P101b: the active organization a listing is an active location of. */
+  async activeOrganizationOfBusiness(businessId: string): Promise<string | null> {
+    const location = this.locations.find(
+      (l) =>
+        l.businessId === businessId &&
+        l.status === 'active' &&
+        REACHING_ORGANIZATION_STATUSES.includes(
+          this.organizations.get(l.organizationId)?.status ?? 'closed',
+        ),
+    );
+    return location?.organizationId ?? null;
+  }
   async organizationsOfScopes(
     scopeIds: readonly string[],
   ): Promise<{ organizationId: string; groupId: string | null }[]> {

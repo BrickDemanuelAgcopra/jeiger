@@ -31,6 +31,7 @@ import {
   BusinessAnalyticsController,
   GroupAnalyticsController,
   NetworkAnalyticsController,
+  OrganizationAnalyticsController,
 } from './analytics.controller.js';
 import { AnalyticsEventsService } from './analytics-events.service.js';
 import { DatingFunnelRecorder } from './dating-funnel.recorder.js';
@@ -39,6 +40,7 @@ import { AnalyticsFactStore } from './facts/analytics-fact.store.js';
 import { AnalyticsIngestService } from './ingest/analytics-ingest.service.js';
 import { AnalyticsReadService } from './read/analytics-read.service.js';
 import { NightlyRollupService } from './rollup/nightly-rollup.service.js';
+import { AnalyticsParentSubjects } from './sources/parent-subjects.service.js';
 import { StreamRollupService } from './rollup/stream-rollup.service.js';
 import { AnalyticsSourceRegistry } from './sources/analytics-source.registry.js';
 
@@ -63,6 +65,7 @@ import { AnalyticsSourceRegistry } from './sources/analytics-source.registry.js'
     BusinessAnalyticsController,
     GroupAnalyticsController,
     NetworkAnalyticsController,
+    OrganizationAnalyticsController,
     AdminAnalyticsController,
   ],
   providers: [
@@ -72,6 +75,8 @@ import { AnalyticsSourceRegistry } from './sources/analytics-source.registry.js'
     ActiveUsersService,
     AnalyticsSourceRegistry,
     AnalyticsFactStore,
+    // P101b: the organization facts derived from the businesses' before each write.
+    AnalyticsParentSubjects,
     StreamRollupService,
     NightlyRollupService,
     AnalyticsReadService,

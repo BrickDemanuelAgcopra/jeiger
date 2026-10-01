@@ -163,6 +163,39 @@ export class OrganizationStore {
   }
 
   /**
+   * P101b: the active organization this listing is an active location of now
+   * — the condition `reachingParentsOf` uses, without the groups.
+   */
+  async activeOrganizationOfBusiness(businessId: string): Promise<string | null> {
+    const rows = await this.dataSource.query<{ id: string }[]>(
+      `SELECT l.organization_id AS id
+         FROM organization_locations l
+         JOIN business_organizations o ON o.id = l.organization_id
+        WHERE l.business_id = $1 AND l.status = 'active' AND o.status = ANY($2::text[])
+        LIMIT 1`,
+      [businessId, [...REACHING_ORGANIZATION_STATUSES]],
+    );
+    return rows[0]?.id ?? null;
+  }
+
+  /**
+   * P101b: businessId → organizationId for every location row overlapping
+   * `[from, until)` — it began before the span ended and had not ended before
+   * it began; the latest when a listing moved inside the span. The
+   * `networksOfGroupsDuring` rule.
+   */
+  async organizationsOfBusinessesDuring(from: Date, until: Date): Promise<Map<string, string>> {
+    const rows = await this.dataSource.query<{ business_id: string; organization_id: string }[]>(
+      `SELECT DISTINCT ON (business_id) business_id, organization_id
+         FROM organization_locations
+        WHERE joined_at < $2 AND (ended_at IS NULL OR ended_at > $1)
+        ORDER BY business_id, joined_at DESC`,
+      [from, until],
+    );
+    return new Map(rows.map((row) => [row.business_id, row.organization_id]));
+  }
+
+  /**
    * The organizations behind a set of grant scopes: an id that is an
    * organization, or a location group of one. For `GET /me/organizations`.
    */

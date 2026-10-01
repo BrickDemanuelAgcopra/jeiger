@@ -41,6 +41,7 @@ import type {
   WebhookDeliveryRow,
   WebhookEndpointPatch,
   WebhookEndpointRow,
+  WebhookOwnerKey,
 } from '../../../src/modules/notification/webhooks/webhook.store.js';
 import { webhookDeliverKey } from '../../../src/modules/notification/webhooks/webhook.constants.js';
 import { FakeQueues } from './support/fakes.js';
@@ -51,6 +52,9 @@ const OTHER_BUSINESS = '0b0b0b0b-0000-4000-8000-000000000002';
 const OWNER = '0c0c0c0c-0000-4000-8000-000000000003';
 const EVENT = '0e0e0e0e-0000-4000-8000-000000000004';
 const RESERVATION = '0d0d0d0d-0000-4000-8000-000000000005';
+const ORGANIZATION = '0f0f0f0f-0000-4000-8000-000000000006';
+const OTHER_ORGANIZATION = '0f0f0f0f-0000-4000-8000-000000000007';
+const LATER_EVENT = '0e0e0e0e-0000-4000-8000-000000000008';
 const PUBLIC_ADDRESS: ResolvedAddress = { address: '93.184.216.34', family: 4 };
 const SCHEDULE = [60, 300] as const;
 
@@ -112,19 +116,17 @@ class FakeStore {
     return work(undefined as never);
   }
   async lockOwner(): Promise<void> {}
-  async countOf(ownerKey: string): Promise<number> {
-    return [...this.endpoints.values()].filter((row) =>
-      ownerKey === 'platform' ? row.ownerType === 'platform' : row.businessId === ownerKey,
-    ).length;
+  private owns(owner: WebhookOwnerKey, row: WebhookEndpointRow): boolean {
+    if (owner.ownerType !== row.ownerType) return false;
+    if (owner.ownerType === 'business') return row.businessId === owner.businessId;
+    if (owner.ownerType === 'organization') return row.organizationId === owner.organizationId;
+    return true;
   }
-  async endpointsOf(
-    owner: { ownerType: 'platform' } | { ownerType: 'business'; businessId: string },
-  ): Promise<WebhookEndpointRow[]> {
-    return [...this.endpoints.values()].filter((row) =>
-      owner.ownerType === 'platform'
-        ? row.ownerType === 'platform'
-        : row.businessId === owner.businessId,
-    );
+  async countOf(owner: WebhookOwnerKey): Promise<number> {
+    return [...this.endpoints.values()].filter((row) => this.owns(owner, row)).length;
+  }
+  async endpointsOf(owner: WebhookOwnerKey): Promise<WebhookEndpointRow[]> {
+    return [...this.endpoints.values()].filter((row) => this.owns(owner, row));
   }
   async allEndpoints(): Promise<WebhookEndpointRow[]> {
     return [...this.endpoints.values()];
@@ -137,6 +139,7 @@ class FakeStore {
       id: this.id(),
       ownerType: input.ownerType,
       businessId: input.businessId,
+      organizationId: input.organizationId,
       url: input.url,
       description: input.description,
       topics: [...input.topics],
@@ -178,12 +181,20 @@ class FakeStore {
     for (const [key, row] of this.deliveries)
       if (row.endpointId === id) this.deliveries.delete(key);
   }
-  async subscribers(topic: WebhookTopic, businessId: string): Promise<WebhookEndpointRow[]> {
+  async subscribers(
+    topic: WebhookTopic,
+    businessId: string,
+    organizationId: string | null,
+  ): Promise<WebhookEndpointRow[]> {
     return [...this.endpoints.values()].filter(
       (row) =>
         row.status === 'active' &&
         row.topics.includes(topic) &&
-        (row.ownerType === 'platform' || row.businessId === businessId),
+        (row.ownerType === 'platform' ||
+          (row.ownerType === 'business' && row.businessId === businessId) ||
+          (row.ownerType === 'organization' &&
+            organizationId !== null &&
+            row.organizationId === organizationId)),
     );
   }
   async markEndpointOutcome(): Promise<void> {}
@@ -356,7 +367,22 @@ function reservationEvent(id = EVENT, businessId = BUSINESS): DomainEventEnvelop
   };
 }
 
+/** P101b: which organization each listing is an active location of now. */
+class FakeOrganizations {
+  readonly locations = new Map<string, string>();
+  async activeOrganizationOf(businessId: string): Promise<string | null> {
+    return this.locations.get(businessId) ?? null;
+  }
+  async activeLocationsOf(): Promise<never[]> {
+    return [];
+  }
+  async organizationsOfBusinessesDuring(): Promise<Map<string, string>> {
+    return new Map();
+  }
+}
+
 interface Harness {
+  organizations: FakeOrganizations;
   store: FakeStore;
   transport: FakeTransport;
   queues: FakeQueues;
@@ -375,7 +401,9 @@ function harness(options: { allowPrivate?: boolean; production?: boolean } = {})
   const vault = new FakeVault();
   const config = new FakeConfig();
   const environment = env(options.allowPrivate ?? false, options.production ?? false);
+  const organizations = new FakeOrganizations();
   return {
+    organizations,
     store,
     transport,
     queues,
@@ -399,6 +427,7 @@ function harness(options: { allowPrivate?: boolean; production?: boolean } = {})
       environment,
       vault as never,
       transport,
+      organizations,
     ),
   };
 }
@@ -677,6 +706,71 @@ describe('WebhookDeliveryService.fanOut', () => {
     expect(h.queues.added.map((job) => job.options.idempotencyKey).toSorted()).toEqual(
       rows.map((row) => webhookDeliverKey(row.id, NOW)).toSorted(),
     );
+  });
+
+  /*
+   * P101b · ADR-142 §2 — an organization's data feed: every topic about a
+   * listing that is its active location as the event is fanned out, signed
+   * with the feed's own secret, and nothing once the listing has left.
+   */
+  it('feeds an organization every location’s events while each is a location, signed', async () => {
+    h.organizations.locations.set(BUSINESS, ORGANIZATION);
+    const feed = await h.endpoints.create(
+      { type: 'organization', organizationId: ORGANIZATION },
+      { url: 'https://crm.example.com/jeiger', topics: ['reservation.updated'] },
+      PERSON,
+    );
+    expect(feed.endpoint).toMatchObject({
+      ownerType: 'organization',
+      organizationId: ORGANIZATION,
+      businessId: null,
+    });
+    // Another organization's feed, and a listing of nobody's: neither hears this one.
+    await h.endpoints.create(
+      { type: 'organization', organizationId: OTHER_ORGANIZATION },
+      { url: 'https://other-crm.example.com/', topics: ['reservation.updated'] },
+      PERSON,
+    );
+
+    expect(await h.deliveries.fanOut(reservationEvent(), NOW)).toBe(1);
+    expect(await h.deliveries.fanOut(reservationEvent(), NOW)).toBe(0); // routed once
+    const [row] = [...h.store.deliveries.values()];
+    expect(row?.endpointId).toBe(feed.endpoint.id);
+    expect(row?.payload.businessId).toBe(BUSINESS);
+
+    h.transport.answers = [200];
+    await h.deliveries.attempt(row?.id ?? '', NOW, NOW);
+    const [post] = h.transport.posts;
+    expect(
+      verifyWebhookSignature(
+        feed.secret,
+        post?.body ?? '',
+        post?.headers[WEBHOOK_SIGNATURE_HEADER],
+        new Date(),
+      ),
+    ).toBe(true);
+
+    // The location leaves: its next event reaches no feed.
+    h.organizations.locations.delete(BUSINESS);
+    expect(await h.deliveries.fanOut(reservationEvent(LATER_EVENT), NOW)).toBe(0);
+  });
+
+  it('keeps an organization’s feeds apart from a business sharing its id', async () => {
+    // A listing and an organization whose uuids coincide own nothing of each other.
+    await h.endpoints.create(
+      { type: 'organization', organizationId: BUSINESS },
+      { url: 'https://crm.example.com/jeiger', topics: ['reservation.updated'] },
+      PERSON,
+    );
+    expect(await h.endpoints.list({ type: 'business', businessId: BUSINESS })).toEqual([]);
+    expect(await h.deliveries.fanOut(reservationEvent(), NOW)).toBe(0);
+    await expect(
+      h.endpoints.remove(
+        { type: 'business', businessId: BUSINESS },
+        [...h.store.endpoints.keys()][0] ?? '',
+        PERSON,
+      ),
+    ).rejects.toMatchObject({ reason: 'not_found' });
   });
 
   it('sends nothing new while the flag is off, and ignores non-topics', async () => {

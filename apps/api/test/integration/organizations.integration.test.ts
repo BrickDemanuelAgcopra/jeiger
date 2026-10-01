@@ -21,6 +21,7 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import type { RedisKeyValue } from '../../src/infra/redis/redis.types.js';
 import { OrganizationScopeParents } from '../../src/modules/business/organizations/organization-contributors.js';
 import { OrganizationStore } from '../../src/modules/business/organizations/organization.store.js';
+import { LeadRoutingStore } from '../../src/modules/business/organizations/routing/lead-routing.store.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { Role } from '../../src/modules/config/rbac/entities/role.entity.js';
 import { UserRole } from '../../src/modules/config/rbac/entities/user-role.entity.js';
@@ -38,6 +39,8 @@ const FOUNDER = '99999999-5555-4000-8000-000000000001';
 const REGIONAL = '99999999-5555-4000-8000-000000000002';
 const SHOP_A = '99999999-5555-4000-8000-0000000000a1';
 const SHOP_B = '99999999-5555-4000-8000-0000000000a2';
+const LONE_BEFORE = '99999999-5555-4000-8000-0000000000a8';
+const LONE_AFTER = '99999999-5555-4000-8000-0000000000a9';
 
 class MemoryCache implements RedisKeyValue {
   readonly store = new Map<string, string>();
@@ -322,5 +325,147 @@ describe('reach through the real RbacService', () => {
     ]);
     expect(await service.can(REGIONAL, 'permission.business.edit', SHOP_A)).toBe(false);
     expect(await service.can(FOUNDER, 'permission.business.edit', SHOP_B)).toBe(false);
+  });
+});
+
+/* ------------------------------------------------- P101b · routing and membership */
+
+describe('P101b — lead routing and membership SQL', () => {
+  const routing = () => new LeadRoutingStore(dataSource);
+  const LEAD = '99999999-5555-4000-8000-0000000000e1';
+  const ASSIGNEE = '99999999-5555-4000-8000-0000000000e2';
+  const route = (organizationId: string, sourceId: string, routedAt: Date) =>
+    dataSource.transaction(async (manager) =>
+      routing().insertRoute(
+        {
+          organizationId,
+          source: 'service_lead',
+          sourceId,
+          businessId: SHOP_A,
+          ruleIndex: 0,
+          ruleName: 'North',
+          assigneeUserId: ASSIGNEE,
+          routedAt,
+        },
+        manager,
+      ),
+    );
+
+  it('routes a lead once: the UNIQUE key turns the second insert into nothing', async () => {
+    const id = await organization();
+    expect(await route(id, LEAD, new Date())).not.toBeNull();
+    expect(await route(id, LEAD, new Date())).toBeNull();
+    const [count] = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM organization_lead_routes WHERE source_id = $1`,
+      [LEAD],
+    )) as { n: number }[];
+    expect(count?.n).toBe(1);
+    expect(await routing().routeOf('service_lead', LEAD)).toMatchObject({
+      assigneeUserId: ASSIGNEE,
+    });
+    await expect(
+      dataSource.query(
+        `INSERT INTO organization_lead_routes (organization_id, source, source_id, business_id)
+         VALUES ($1, 'carrier_pigeon', $2, $3)`,
+        [id, randomUUID(), SHOP_A],
+      ),
+    ).rejects.toSatisfy((error) => violation(error) === 'organization_lead_routes_source_check');
+  });
+
+  it('replaces a rule set whole, resetting the round-robins, and keeps its positions', async () => {
+    const id = await organization();
+    const save = (name: string) =>
+      dataSource.transaction(async (manager) =>
+        routing().saveRouting(
+          id,
+          [{ name, when: [{ kind: 'distance', maxKm: 5 }], action: { kind: 'location_team' } }],
+          { kind: 'location_team' },
+          FOUNDER,
+          manager,
+        ),
+      );
+    await save('first');
+    await dataSource.transaction(async (manager) => routing().setCursors(id, { '0': 2 }, manager));
+    expect((await routing().routingOf(id))?.cursors).toEqual({ '0': 2 });
+    await save('second');
+    const row = await routing().routingOf(id);
+    expect(row).toMatchObject({
+      rules: [expect.objectContaining({ name: 'second' })],
+      cursors: {},
+    });
+  });
+
+  it('pages the log newest first by keyset, and erasure keeps the rows without the person', async () => {
+    const id = await organization();
+    const base = Date.parse('2026-10-01T09:00:00.000Z');
+    for (let n = 0; n < 3; n += 1) await route(id, randomUUID(), new Date(base + n * 60_000));
+    const first = await routing().routesOf(id, null, 2);
+    expect(first.map((row) => row.routedAt.getTime())).toEqual([base + 120_000, base + 60_000]);
+    const last = first.at(-1);
+    const rest = await routing().routesOf(
+      id,
+      last === undefined ? null : { at: last.routedAt, id: last.id },
+      2,
+    );
+    expect(rest.map((row) => row.routedAt.getTime())).toEqual([base]);
+
+    expect(await routing().routesAssignedTo(ASSIGNEE)).toHaveLength(3);
+    expect(
+      await dataSource.transaction(async (manager) => routing().forget(ASSIGNEE, manager)),
+    ).toBe(3);
+    expect(await routing().routesAssignedTo(ASSIGNEE)).toEqual([]);
+    expect(await routing().routesOf(id, null, 10)).toHaveLength(3);
+  });
+
+  it('names a listing’s organization while it is an active location of an active one', async () => {
+    const id = await organization();
+    const location = await locate(id, SHOP_A);
+    expect(await store.activeOrganizationOfBusiness(SHOP_A)).toBe(id);
+    expect(await store.activeOrganizationOfBusiness(SHOP_B)).toBeNull();
+    await dataSource.query(
+      `UPDATE business_organizations SET status = 'suspended', decided_at = now() WHERE id = $1`,
+      [id],
+    );
+    expect(await store.activeOrganizationOfBusiness(SHOP_A)).toBeNull();
+    await dataSource.query(`UPDATE business_organizations SET status = 'active' WHERE id = $1`, [
+      id,
+    ]);
+    await dataSource.transaction(async (manager) =>
+      store.endLocation(location.id, 'left', manager),
+    );
+    expect(await store.activeOrganizationOfBusiness(SHOP_A)).toBeNull();
+  });
+
+  it('answers each listing’s organization for a span from the membership’s own instants', async () => {
+    const first = await organization();
+    const second = await organization();
+    const day = {
+      from: new Date('2026-10-02T00:00:00.000Z'),
+      until: new Date('2026-10-03T00:00:00.000Z'),
+    };
+    // Shop A: in `first` all day. Shop B: moved from `first` to `second` mid-day.
+    // A third listing left before the day began; a fourth joined after it ended.
+    const rows: [string, string, Date, Date | null, string][] = [
+      [first, SHOP_A, new Date('2026-10-01T00:00:00Z'), null, 'active'],
+      [first, SHOP_B, new Date('2026-10-01T00:00:00Z'), new Date('2026-10-02T12:00:00Z'), 'left'],
+      [second, SHOP_B, new Date('2026-10-02T12:00:00Z'), null, 'active'],
+      [
+        first,
+        LONE_BEFORE,
+        new Date('2026-09-01T00:00:00Z'),
+        new Date('2026-10-01T23:00:00Z'),
+        'removed',
+      ],
+      [first, LONE_AFTER, new Date('2026-10-03T08:00:00Z'), null, 'active'],
+    ];
+    for (const [organizationId, businessId, joinedAt, endedAt, status] of rows) {
+      await dataSource.query(
+        `INSERT INTO organization_locations (organization_id, business_id, status, joined_at, ended_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [organizationId, businessId, status, joinedAt, endedAt],
+      );
+    }
+    const answer = await store.organizationsOfBusinessesDuring(day.from, day.until);
+    expect(Object.fromEntries(answer)).toEqual({ [SHOP_A]: first, [SHOP_B]: second });
   });
 });

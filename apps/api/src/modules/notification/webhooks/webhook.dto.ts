@@ -119,6 +119,12 @@ export class AdminWebhookEndpointsQueryDto {
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsUUID()
   businessId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsUUID()
+  organizationId?: string;
 }
 
 /* ------------------------------------------------------------- responses */
@@ -127,6 +133,7 @@ export class WebhookEndpointResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ enum: WEBHOOK_OWNER_TYPES }) ownerType!: string;
   @ApiProperty({ type: String, nullable: true, format: 'uuid' }) businessId!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' }) organizationId!: string | null;
   @ApiProperty() url!: string;
   @ApiProperty({ type: String, nullable: true }) description!: string | null;
   @ApiProperty({ enum: WEBHOOK_TOPICS, isArray: true }) topics!: string[];
@@ -195,4 +202,14 @@ export class WebhookTopicResponse {
   @ApiProperty({ enum: WEBHOOK_TOPICS }) topic!: string;
   @ApiProperty() description!: string;
   @ApiProperty({ type: [String] }) fields!: string[];
+}
+
+/* ------------------------------------------------- P101b · organization feeds */
+
+export class OrganizationWebhookEndpointParamDto extends WebhookEndpointParamDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() organizationId!: string;
+}
+
+export class OrganizationWebhookDeliveryParamDto extends WebhookDeliveryParamDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() organizationId!: string;
 }

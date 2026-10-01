@@ -44,7 +44,14 @@
     "ai",
     "dating"
   ],
-  "ANALYTICS_SUBJECT_TYPES": ["platform", "business", "group", "product", "network"],
+  "ANALYTICS_SUBJECT_TYPES": [
+    "platform",
+    "business",
+    "group",
+    "product",
+    "network",
+    "organization"
+  ],
   "API_APPLICATION_STATUSES": ["active", "suspended"],
   "API_CREDENTIAL_STATUSES": ["active", "revoked"],
   "API_PLAN_STATUSES": ["draft", "active", "retired"],
@@ -496,7 +503,7 @@
   ],
   "WEBHOOK_DELIVERY_STATUSES": ["pending", "delivered", "failed"],
   "WEBHOOK_ENDPOINT_STATUSES": ["active", "disabled"],
-  "WEBHOOK_OWNER_TYPES": ["business", "platform"],
+  "WEBHOOK_OWNER_TYPES": ["business", "platform", "organization"],
   "WEBHOOK_TOPICS": [
     "business.updated",
     "review.created",
@@ -539,5 +546,6 @@
   "NETWORK_GROUP_STATUSES": ["invited", "active", "declined", "removed", "left"],
   "ORGANIZATION_STATUSES": ["active", "suspended", "closed"],
   "ORGANIZATION_LOCATION_STATUSES": ["active", "removed", "left"],
-  "ORGANIZATION_IMPORT_STATUSES": ["validated", "applied", "discarded"]
+  "ORGANIZATION_IMPORT_STATUSES": ["validated", "applied", "discarded"],
+  "LEAD_ROUTING_SOURCES": ["service_lead", "receptionist_message", "inbox_thread"]
 }

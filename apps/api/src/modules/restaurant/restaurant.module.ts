@@ -81,7 +81,12 @@ import { ReservationService } from './reservations/reservation.service.js';
 import { SurveyAnalyser } from './surveys/survey-analyser.service.js';
 import { SurveyStore } from './surveys/survey.store.js';
 import { SurveyService } from './surveys/survey.service.js';
-import { BusinessSurveysController, SurveyController } from './surveys/survey.controller.js';
+import {
+  BusinessSurveysController,
+  OrganizationSurveysController,
+  SurveyController,
+} from './surveys/survey.controller.js';
+import { OrganizationSurveysService } from './surveys/organization-surveys.service.js';
 import { WaitEstimator } from './waitlist/wait-estimator.service.js';
 import { WaitlistService } from './waitlist/waitlist.service.js';
 
@@ -149,6 +154,8 @@ import { OrderingStore } from './ordering/ordering.store.js';
     // P85d · `REV-3`: the guest's texted link, and the venue's dashboard.
     SurveyController,
     BusinessSurveysController,
+    // P101b · `ADS-3`: an organization's survey figures across its locations.
+    OrganizationSurveysController,
     AdminRestaurantController,
     // P97a · `RST-2`: the Guest Manager's floor.
     GuestManagerController,
@@ -182,6 +189,7 @@ import { OrderingStore } from './ordering/ordering.store.js';
     SurveyStore,
     SurveyAnalyser,
     SurveyService,
+    OrganizationSurveysService,
     // P97a · `RST-2`: floor plans, tables, sections, seatings, assignments.
     GuestManagerStore,
     TableCommitments,

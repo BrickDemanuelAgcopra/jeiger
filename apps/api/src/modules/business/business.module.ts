@@ -204,6 +204,14 @@ import {
   MyOrganizationsController,
   OrganizationsController,
 } from './organizations/organizations.controller.js';
+// P101b · `ADS-3` — lead routing and the port feeds, surveys and analytics read.
+import { ORGANIZATION_LOCATIONS } from './organizations/organization-locations.port.js';
+import { OrganizationLocationsProvider } from './organizations/organization-locations.provider.js';
+import { OrganizationLeadRoutingController } from './organizations/routing/lead-routing.controller.js';
+import { LeadRoutingFactsRegistry } from './organizations/routing/lead-routing-facts.registry.js';
+import { LeadRoutingListener } from './organizations/routing/lead-routing.listener.js';
+import { LeadRoutingService } from './organizations/routing/lead-routing.service.js';
+import { LeadRoutingStore } from './organizations/routing/lead-routing.store.js';
 
 /** The one queue this module drains, and only in `api-worker`. */
 const PRODUCT_QUEUES = ['product-stats'] as const;
@@ -306,6 +314,8 @@ export class BusinessModule {
         OrganizationsController,
         MyOrganizationsController,
         AdminOrganizationsController,
+        // P101b: `/organizations/:id/lead-routing` and `…/lead-routes`, literals no route shadows.
+        OrganizationLeadRoutingController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -461,7 +471,24 @@ export class BusinessModule {
         OrganizationImportService,
         OrganizationScopeParents,
         OrganizationDataRightsContributor,
-        ...(options.processors ? PROCESSORS : []),
+        /*
+         * P101b · `ADS-3` (ADR-142). The routing engine and its listener; the
+         * facts registry is dependency-free so `modules/services` registers
+         * into it from any root; `ORGANIZATION_LOCATIONS` is what feeds,
+         * surveys and the analytics roll-up may know about organizations.
+         */
+        LeadRoutingStore,
+        LeadRoutingService,
+        LeadRoutingFactsRegistry,
+        OrganizationLocationsProvider,
+        { provide: ORGANIZATION_LOCATIONS, useExisting: OrganizationLocationsProvider },
+        /*
+         * The listener only where the facts are: `api-worker` builds
+         * `ServicesModule`, whose contributor answers a quote request's category
+         * and point. A consumer group is shared by class across processes, so a
+         * copy in the indexer would route some leads without them.
+         */
+        ...(options.processors ? [...PROCESSORS, LeadRoutingListener] : []),
       ],
       exports: [
         BusinessService,
@@ -486,6 +513,9 @@ export class BusinessModule {
          */
         BusinessPostService,
         BusinessPostPromotionService,
+        // P101b · `ADS-3`.
+        ORGANIZATION_LOCATIONS,
+        LeadRoutingFactsRegistry,
       ],
     };
   }

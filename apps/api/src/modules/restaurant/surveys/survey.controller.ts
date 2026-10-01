@@ -38,6 +38,7 @@ import type {
   BusinessSurveyDashboard,
   BusinessSurveyResponse,
   GuestSurveyView,
+  OrganizationSurveyDashboard,
 } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
@@ -47,6 +48,7 @@ import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { answer } from '../restaurant.errors.js';
 import { RESERVATION_PERMISSION } from '../restaurant-capabilities.service.js';
 import { SurveyAnswerBodyDto, StatusTokenQueryDto, SurveyListQueryDto } from '../restaurant.dto.js';
+import { OrganizationSurveysService } from './organization-surveys.service.js';
 import { SurveyService } from './survey.service.js';
 
 const SCOPE = { scopeParam: 'businessId' } as const;
@@ -121,5 +123,32 @@ export class BusinessSurveysController {
         query.answered === true,
       ),
     );
+  }
+}
+
+/**
+ * P101b · `ADS-3`: §27 row 1's multi-location survey figures. The venue
+ * dashboard's permission, asked **at the organization**, so a grant at one
+ * location group does not open every location's figures.
+ */
+@ApiTags('business-surveys')
+@ApiBearerAuth()
+@Controller({ path: 'organizations/:organizationId/surveys', version: '1' })
+export class OrganizationSurveysController {
+  constructor(private readonly surveys: OrganizationSurveysService) {}
+
+  @Get('summary')
+  @RequiresPermission(RESERVATION_PERMISSION, { scopeParam: 'organizationId' })
+  @ApiOperation({
+    summary: 'Survey figures for every active location, and all of them together.',
+    description:
+      'Recomputed from the answers inside `survey.summary_window_days`. A location whose ' +
+      'market has surveys switched off is `available: false` and not counted.',
+  })
+  @ApiOkResponse({ description: 'The figures.' })
+  async summary(
+    @Param('organizationId', ParseUUIDPipe) organizationId: string,
+  ): Promise<OrganizationSurveyDashboard> {
+    return answer(() => this.surveys.dashboardFor(organizationId));
   }
 }

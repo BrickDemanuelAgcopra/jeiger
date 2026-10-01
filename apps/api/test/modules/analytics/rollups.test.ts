@@ -42,6 +42,15 @@ import {
 import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
 import { FakeConfigStore } from '../entitlement/support/fakes.js';
 import { FakeFactStore } from './support/fake-fact-store.js';
+import { AnalyticsParentSubjects } from '../../../src/modules/analytics/sources/parent-subjects.service.js';
+
+/** P101b: which organization each listing was a location of — none unless a test says so. */
+const parentsOf = (map: Record<string, string> = {}) =>
+  new AnalyticsParentSubjects({
+    activeOrganizationOf: async () => null,
+    activeLocationsOf: async () => [],
+    organizationsOfBusinessesDuring: async () => new Map(Object.entries(map)),
+  });
 
 const BIZ = '00000000-0000-4000-8000-0000000000b1';
 const DAY = new Date('2026-09-20T00:00:00.000Z');
@@ -90,7 +99,7 @@ describe('StreamRollupService', () => {
     const events = [view(9), view(9), view(9), view(9, 'feed'), view(9, 'ad')];
     const { cassandra, reads } = fakeCassandra(events);
     const store = new FakeFactStore();
-    const service = new StreamRollupService(cassandra, store.asStore());
+    const service = new StreamRollupService(cassandra, store.asStore(), parentsOf());
 
     await service.rollHour(new Date('2026-09-20T09:00:00.000Z'), NOW);
 
@@ -109,7 +118,7 @@ describe('StreamRollupService', () => {
   it('replaces an hour rather than adding to it', async () => {
     const { cassandra } = fakeCassandra([view(9), view(9)]);
     const store = new FakeFactStore();
-    const service = new StreamRollupService(cassandra, store.asStore());
+    const service = new StreamRollupService(cassandra, store.asStore(), parentsOf());
     const hour = new Date('2026-09-20T09:00:00.000Z');
     await service.rollHour(hour, NOW);
     await service.rollHour(hour, NOW);
@@ -123,7 +132,7 @@ describe('StreamRollupService', () => {
   it('writes a day as the sum of its twenty-four hours', async () => {
     const { cassandra } = fakeCassandra([view(0), view(9), view(9), view(23, 'feed')]);
     const store = new FakeFactStore();
-    await new StreamRollupService(cassandra, store.asStore()).rollDay(DAY, NOW);
+    await new StreamRollupService(cassandra, store.asStore(), parentsOf()).rollDay(DAY, NOW);
 
     const day = (subjectId: string | null, dimValue = '') =>
       store.rows.find(
@@ -145,7 +154,7 @@ describe('StreamRollupService', () => {
   it('records a failed hour and a failed day, and writes no day from missing hours', async () => {
     const { cassandra } = fakeCassandra([], true);
     const store = new FakeFactStore();
-    const service = new StreamRollupService(cassandra, store.asStore());
+    const service = new StreamRollupService(cassandra, store.asStore(), parentsOf());
 
     await expect(service.rollDay(DAY, NOW)).rejects.toBeInstanceOf(StreamRollupError);
     expect(store.run({ grain: 'hour', bucketStart: DAY, source: 'events' })?.error).toContain(
@@ -220,7 +229,13 @@ describe('AnalyticsSourceRegistry', () => {
   });
 });
 
-function nightly(options: { store?: FakeFactStore; registry?: AnalyticsSourceRegistry } = {}) {
+function nightly(
+  options: {
+    store?: FakeFactStore;
+    registry?: AnalyticsSourceRegistry;
+    organizations?: Record<string, string>;
+  } = {},
+) {
   const store = options.store ?? new FakeFactStore();
   const registry = options.registry ?? new AnalyticsSourceRegistry();
   const stream = { rollDay: vi.fn(async () => 0) };
@@ -232,6 +247,7 @@ function nightly(options: { store?: FakeFactStore; registry?: AnalyticsSourceReg
     activeUsers as unknown as ActiveUsersService,
     registry,
     config as unknown as ConfigStore,
+    parentsOf(options.organizations),
   );
   return { service, store, registry, stream, activeUsers, config };
 }

@@ -17,6 +17,8 @@ export const ORGANIZATION_AUDIT_ACTIONS = {
   importCreate: 'organization.import.create',
   importApply: 'organization.import.apply',
   importDiscard: 'organization.import.discard',
+  // P101b · ADR-142.
+  routingSave: 'organization.lead_routing.save',
 } as const;
 
 export const ORGANIZATION_ENTITY_TYPES = {

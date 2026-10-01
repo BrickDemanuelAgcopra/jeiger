@@ -8,7 +8,12 @@
 
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { AdminOrganizationList, AdminOrganizationListItem } from '@jeiger/contracts';
+import type {
+  AdminOrganizationList,
+  AdminOrganizationListItem,
+  LeadRouteList,
+  LeadRouting,
+} from '@jeiger/contracts';
 
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
@@ -20,6 +25,8 @@ import {
 } from './organization.dto.js';
 import { translateOrganizationError } from './organization.errors.js';
 import { OrganizationService } from './organization.service.js';
+import { LeadRoutesQueryDto } from './routing/lead-routing.dto.js';
+import { LeadRoutingService } from './routing/lead-routing.service.js';
 
 const READ = 'permission.enterprise.read';
 const MANAGE = 'permission.enterprise.manage';
@@ -30,7 +37,10 @@ const DEFAULT_LIMIT = 25;
 @AdminOnly()
 @Controller({ path: 'admin/organizations', version: '1' })
 export class AdminOrganizationsController {
-  constructor(private readonly organizations: OrganizationService) {}
+  constructor(
+    private readonly organizations: OrganizationService,
+    private readonly routing: LeadRoutingService,
+  ) {}
 
   @Get()
   @RequiresPermission(READ)
@@ -49,6 +59,28 @@ export class AdminOrganizationsController {
   async read(@Param() params: OrganizationParamDto): Promise<AdminOrganizationListItem> {
     return translateOrganizationError(async () =>
       this.organizations.adminRead(params.organizationId),
+    );
+  }
+
+  /** P101b: §27's "routing engine", read-only — the owners write the rules. */
+  @Get(':organizationId/lead-routing')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'An organization’s lead-routing rules, as its owners saved them.' })
+  @ApiOkResponse({ description: 'The rules and the fallback.' })
+  async leadRouting(@Param() params: OrganizationParamDto): Promise<LeadRouting> {
+    return translateOrganizationError(async () => this.routing.read(params.organizationId));
+  }
+
+  @Get(':organizationId/lead-routes')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'The leads routed at its locations, newest first.' })
+  @ApiOkResponse({ description: 'A keyset page.' })
+  async leadRoutes(
+    @Param() params: OrganizationParamDto,
+    @Query() query: LeadRoutesQueryDto,
+  ): Promise<LeadRouteList> {
+    return translateOrganizationError(async () =>
+      this.routing.routes(params.organizationId, query.cursor, query.limit ?? 50),
     );
   }
 

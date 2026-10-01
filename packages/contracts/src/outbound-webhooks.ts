@@ -42,7 +42,12 @@ export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
 /** A signing secret's prefix: `whsec_` + 43 base64url characters. */
 export const WEBHOOK_SECRET_PREFIX = 'whsec_';
 
-export const WEBHOOK_OWNER_TYPES = ['business', 'platform'] as const;
+/**
+ * Whose endpoint it is. `organization` (P101b · `ADS-3`, §27 row 1 "data
+ * feeds"; ADR-142 §2) hears every topic about a listing that is its **active**
+ * location when the event happens — so a location that left is never fed.
+ */
+export const WEBHOOK_OWNER_TYPES = ['business', 'platform', 'organization'] as const;
 export type WebhookOwnerType = (typeof WEBHOOK_OWNER_TYPES)[number];
 
 export const WEBHOOK_ENDPOINT_STATUSES = ['active', 'disabled'] as const;
@@ -254,6 +259,8 @@ export const WebhookEndpointSchema = z.strictObject({
   id: IdSchema,
   ownerType: z.enum(WEBHOOK_OWNER_TYPES),
   businessId: IdSchema.nullable(),
+  /** P101b: an organization's feed; absent from an API that predates it. */
+  organizationId: IdSchema.nullable().optional(),
   url: z.string(),
   description: z.string().nullable(),
   topics: z.array(WebhookTopicSchema),

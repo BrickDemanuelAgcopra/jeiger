@@ -130,3 +130,9 @@ export class NetworkAnalyticsParamDto {
   @IsUUID()
   networkId!: string;
 }
+
+export class OrganizationAnalyticsParamDto {
+  @ApiProperty()
+  @IsUUID()
+  organizationId!: string;
+}

@@ -347,3 +347,23 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   A URL column for media is a server-side fetch of whatever a spreadsheet names: leave photos to the upload
   pipeline and say so (q960). A CSV parser is twenty lines in contracts, property-tested as `toCsv`'s inverse,
   rather than a dependency.
+- **An engine that decides for a parent with nobody signed in, a feed through an existing pipe, and a parent
+  subject derived in one place (`modules/business/organizations/routing`, TASK-101b).** When a rule set must
+  act on another module's events (leads from services, the receptionist, the inbox), make the decision a
+  **pure contracts function** over facts the server establishes, with a **required fallback** and an end
+  state that is the platform's old behaviour (`location_team`), so "every lead gets one decision" is a
+  property test rather than a hope; a dimension the event cannot answer **does not match**. Facts another
+  module owns arrive through a **registry it registers into** (the owner already depends on you, so you
+  cannot import it), and the listener runs **only in the root that builds those owners** — a consumer group
+  is shared by class across processes, so a copy in the indexer would decide without the facts. Ask the
+  plan of the **founder** (nobody is signed in), ask each named person's permission **at the child, before
+  the lock**, and let a UNIQUE key on the source be "once"; anything stateful (a round-robin cursor) moves
+  **only when the insert happened** — a mutation check found the early "already routed?" read hid that, so
+  the test must force the race window (make the early read miss). A test that changes the rule's match is
+  not a test of eligibility: name a person whose grant does not reach a listing the rule matches. A
+  **second owner of an existing pipe** (organization-owned webhooks) is a column, a CHECK pairing it with the
+  type, an owner key matched on its own column and a lock key naming the type; reach is resolved **at the
+  act** through a port (`activeOrganizationOf` at fan-out), never copied onto rows. A parent subject whose
+  children's metrics are all **flows at one child** (a listing is in one organization at a time) is derived
+  from the children's facts **before every bucket write** in one service, with the membership of that
+  bucket; ADR-137's per-source tagging is for parents over **people**, where a sum double counts.

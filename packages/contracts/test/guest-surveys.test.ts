@@ -34,6 +34,7 @@ import {
   type GuestSurveyTemplate,
   type SurveyAspect,
   type SurveyResponseFacts,
+  organizationSurveyTemplate,
 } from '../src/index.js';
 
 const ratingArb = fc.integer({ min: SURVEY_RATING_MIN, max: SURVEY_RATING_MAX });
@@ -399,5 +400,34 @@ describe('surveyAnswerPath', () => {
     expect(surveyAnswerPath()).toBe('/survey');
     expect(surveyAnswerPath('ab-cd_ef')).toBe('/survey?t=ab-cd_ef');
     expect(surveyAnswerPath('a/b')).toBe('/survey?t=a%2Fb');
+  });
+});
+
+const locationAnswer = (food: number, nps: number) => ({
+  ratings: { food },
+  nps,
+  answers: [],
+  sentiment: null,
+  hasComment: false,
+});
+
+describe('organizationSurveyTemplate (P101b · multi-location figures)', () => {
+  it('counts every aspect any market asks, in catalogue order, the NPS if any asks, no custom questions', () => {
+    const question = { id: 'q1', kind: 'rating', prompt: 'Parking?' } as const;
+    expect(
+      organizationSurveyTemplate([
+        { aspects: ['staff', 'food'], askNps: false, questions: [question] as never },
+        { aspects: ['service'], askNps: true, questions: [] },
+      ]),
+    ).toEqual({ aspects: ['food', 'service', 'staff'], askNps: true, questions: [] });
+    expect(organizationSurveyTemplate([])).toEqual({ aspects: [], askNps: false, questions: [] });
+  });
+
+  it('summarises every location’s answers as one set under it', () => {
+    const template = organizationSurveyTemplate([DEFAULT_GUEST_SURVEY_TEMPLATE]);
+    const figures = summariseSurveys(template, [locationAnswer(5, 10), locationAnswer(3, 6)]);
+    expect(figures.responses).toBe(2);
+    expect(figures.nps).toMatchObject({ promoters: 1, detractors: 1, score: 0 });
+    expect(figures.aspects.find((stat) => stat.aspect === 'food')?.average).toBe(4);
   });
 });

@@ -46,7 +46,10 @@ import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js
 /**
  * What a fact is about. `platform` facts carry no subject id. `network` is a
  * Pro Network (P100c · `NET-1`): its own figures, and the events and RSVPs of
- * the groups in it.
+ * the groups in it. `organization` is an enterprise organization (P101b ·
+ * `ADS-3`, q713's multi-location roll-ups): every business figure of the
+ * listings that were its locations that day, derived from their facts by
+ * {@link withParentSubjectFacts} — never written by a source.
  */
 export const ANALYTICS_SUBJECT_TYPES = [
   'platform',
@@ -54,6 +57,7 @@ export const ANALYTICS_SUBJECT_TYPES = [
   'group',
   'product',
   'network',
+  'organization',
 ] as const;
 export type AnalyticsSubjectType = (typeof ANALYTICS_SUBJECT_TYPES)[number];
 
@@ -211,7 +215,13 @@ function metric(input: MetricInput): AnalyticsMetricDefinition {
 }
 
 const PLATFORM = ['platform'] as const;
-const PLATFORM_BUSINESS = ['platform', 'business'] as const;
+/**
+ * A business figure also counts for the organization the listing was a
+ * location of that day (P101b). Every one is a flow summed over acts — none
+ * counts distinct people — so the organization's figure is exactly the sum of
+ * its locations' ({@link withParentSubjectFacts}).
+ */
+const PLATFORM_BUSINESS = ['platform', 'business', 'organization'] as const;
 const PLATFORM_GROUP = ['platform', 'group'] as const;
 /** A group's events and RSVPs also count for the Pro Network it is in (P100c). */
 const PLATFORM_GROUP_NETWORK = ['platform', 'group', 'network'] as const;
@@ -344,7 +354,7 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
       key,
       label,
       source: 'business',
-      subjects: ['platform', 'business', 'product'],
+      subjects: ['platform', 'business', 'organization', 'product'],
       dimensions: ['category'],
     }),
   ),
@@ -599,7 +609,7 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
     key: 'reviews.created',
     label: 'Reviews',
     source: 'content',
-    subjects: ['platform', 'business', 'group'],
+    subjects: ['platform', 'business', 'organization', 'group'],
     dimensions: ['type'],
   }),
 
@@ -1000,6 +1010,18 @@ export const ANALYTICS_DASHBOARDS = {
     breakdowns: BUSINESS_BREAKDOWNS,
     hourOfDay: BUSINESS_HOURS,
   },
+  /**
+   * §27 row 1's "multi-location analytics" (P101b): the business dashboard for
+   * an enterprise organization — every location's figures summed, each day
+   * counting the listings that were its locations that day.
+   */
+  organization: {
+    subjectType: 'organization',
+    metrics: BUSINESS_METRICS,
+    ratios: BUSINESS_RATIOS,
+    breakdowns: BUSINESS_BREAKDOWNS,
+    hourOfDay: BUSINESS_HOURS,
+  },
   organizer: {
     subjectType: 'group',
     metrics: ORGANIZER_METRICS,
@@ -1188,9 +1210,10 @@ export const ANALYTICS_DASHBOARD_NAMES = Object.keys(ANALYTICS_DASHBOARDS) as [
   AnalyticsDashboardName,
   ...AnalyticsDashboardName[],
 ];
-/** §40's dashboards: everything but the three a subject reads about itself. */
+/** §40's dashboards: everything but the four a subject reads about itself. */
 export const ADMIN_ANALYTICS_DASHBOARDS = ANALYTICS_DASHBOARD_NAMES.filter(
-  (name) => name !== 'business' && name !== 'organizer' && name !== 'network',
+  (name) =>
+    name !== 'business' && name !== 'organizer' && name !== 'network' && name !== 'organization',
 );
 export const AnalyticsDashboardNameSchema = z.enum(ANALYTICS_DASHBOARD_NAMES);
 
@@ -1342,6 +1365,35 @@ export function sumFacts(facts: readonly AnalyticsFactDraft[]): AnalyticsFactDra
     sums.set(key, { ...fact, value: (existing?.value ?? 0) + fact.value });
   }
   return [...sums.values()];
+}
+
+/**
+ * Derived subjects: a child subject's facts copied to the parent it belonged
+ * to in the fact's bucket, then summed (P101b · `ADS-3`; ADR-142 §3).
+ *
+ * Today one pair: a `business` fact to the `organization` the listing was a
+ * location of. Only a metric that **lists the parent among its subjects** is
+ * copied, and every such metric is a flow over acts, so the parent's figure
+ * is the sum of its children's by construction — what ADR-137 refused for a
+ * network (people in two groups) does not arise: an act happens at one
+ * listing, and a listing is a location of one organization at a time (q957).
+ * A child with no parent that bucket adds nothing. The input facts are
+ * returned unchanged, followed by the derived ones.
+ */
+export function withParentSubjectFacts(
+  facts: readonly AnalyticsFactDraft[],
+  organizationOf: ReadonlyMap<string, string>,
+): AnalyticsFactDraft[] {
+  if (organizationOf.size === 0) return [...facts];
+  const derived: AnalyticsFactDraft[] = [];
+  for (const fact of facts) {
+    if (fact.subjectType !== 'business' || fact.subjectId === null) continue;
+    const parent = organizationOf.get(fact.subjectId);
+    if (parent === undefined) continue;
+    if (METRICS_BY_KEY.get(fact.metric)?.subjects.includes('organization') !== true) continue;
+    derived.push({ ...fact, subjectType: 'organization', subjectId: parent });
+  }
+  return [...facts, ...sumFacts(derived)];
 }
 
 /**

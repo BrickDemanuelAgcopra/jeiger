@@ -74,6 +74,7 @@ import {
 import type { ServiceProviderFacts } from '../../business/service-providers/service-providers.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
+import { EventBusPublisher } from '../../../infra/event-bus/event-bus.publisher.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import { AI_ENGINE, type AiEnginePort } from '../ai.port.js';
@@ -106,6 +107,7 @@ export class ReceptionistCallService {
     private readonly config: ConfigStore,
     private readonly notifications: NotificationsService,
     private readonly queues: QueueService,
+    private readonly events: EventBusPublisher,
     @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
     @Inject(BUSINESS_QA) private readonly businesses: BusinessQaPort,
     @Inject(BUSINESS_OPEN_STATE) private readonly openState: BusinessOpenStatePort,
@@ -470,7 +472,10 @@ export class ReceptionistCallService {
     });
     if (row === null) return;
 
-    if (row.message !== null || row.lead.length > 0) await this.tellBusiness(row);
+    if (row.message !== null || row.lead.length > 0) {
+      await this.tellBusiness(row);
+      await this.announceMessage(row);
+    }
 
     // A recorded call is summarised when its recording is ready; an unrecorded
     // one the AI worked is summarised from its turns now.
@@ -515,6 +520,31 @@ export class ReceptionistCallService {
     } catch (error) {
       this.logger.error(
         `call ${row.id}: could not tell the business: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
+  /**
+   * P101b: `receptionist.message_taken`, once per call (`endCall` answers a
+   * row only to the callback that ended it) — what an organization's lead
+   * routing hears. Ids only. Never fails the webhook.
+   */
+  private async announceMessage(row: ReceptionistCallRow): Promise<void> {
+    try {
+      await this.events.publish({
+        name: 'receptionist.message_taken',
+        actor: { type: 'system' },
+        subject: { type: 'receptionist_call', id: row.id },
+        payload: {
+          callId: row.id,
+          businessId: row.businessId,
+          outcome: row.message === null ? 'lead' : 'message',
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `call ${row.id}: could not announce the message: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }

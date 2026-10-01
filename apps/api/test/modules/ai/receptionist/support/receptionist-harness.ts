@@ -183,6 +183,13 @@ export function receptionistHarness(options: ReceptionistHarnessOptions = {}) {
       },
     ),
   };
+  const published: { name: string; subject: unknown; payload: unknown }[] = [];
+  const events = {
+    publish: vi.fn(async (input: { name: string; subject: unknown; payload: unknown }) => {
+      published.push({ name: input.name, subject: input.subject, payload: input.payload });
+      return { id: 'event', streamId: '0-1' };
+    }),
+  };
   const qa = {
     grounding: vi.fn(async () => ({
       name: 'Luigi’s',
@@ -206,6 +213,7 @@ export function receptionistHarness(options: ReceptionistHarnessOptions = {}) {
     config as never,
     notifications as never,
     queues as never,
+    events as never,
     vault,
     qa as never,
     openState,
@@ -271,6 +279,7 @@ export function receptionistHarness(options: ReceptionistHarnessOptions = {}) {
     skills,
     triggers,
     added,
+    published,
     access,
     openState,
     ring,

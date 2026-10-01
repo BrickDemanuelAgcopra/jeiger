@@ -19,6 +19,8 @@ export interface WebhookEndpointRow {
   readonly id: string;
   readonly ownerType: WebhookOwnerType;
   readonly businessId: string | null;
+  /** P101b: an organization's feed. */
+  readonly organizationId: string | null;
   readonly url: string;
   readonly description: string | null;
   readonly topics: WebhookTopic[];
@@ -62,6 +64,7 @@ export interface WebhookAttemptRow {
 export interface NewWebhookEndpoint {
   readonly ownerType: WebhookOwnerType;
   readonly businessId: string | null;
+  readonly organizationId: string | null;
   readonly url: string;
   readonly description: string | null;
   readonly topics: readonly WebhookTopic[];
@@ -92,6 +95,42 @@ export interface WebhookAttemptOutcome {
 
 type Raw = Record<string, unknown>;
 
+/**
+ * Whose endpoints a query is about. Each owner is matched on **its own
+ * column** (P100h's rule), so a business and an organization whose uuids
+ * happened to be equal still own nothing of each other.
+ */
+export type WebhookOwnerKey =
+  | { readonly ownerType: 'platform' }
+  | { readonly ownerType: 'business'; readonly businessId: string }
+  | { readonly ownerType: 'organization'; readonly organizationId: string };
+
+function ownerWhere(owner: WebhookOwnerKey): { sql: string; params: unknown[] } {
+  switch (owner.ownerType) {
+    case 'platform':
+      return { sql: `owner_type = 'platform'`, params: [] };
+    case 'business':
+      return { sql: `owner_type = 'business' AND business_id = $1`, params: [owner.businessId] };
+    case 'organization':
+      return {
+        sql: `owner_type = 'organization' AND organization_id = $1`,
+        params: [owner.organizationId],
+      };
+  }
+}
+
+/** The advisory-lock key: the type always named for anything but a business (P91c's key). */
+export function webhookOwnerLockKey(owner: WebhookOwnerKey): string {
+  switch (owner.ownerType) {
+    case 'platform':
+      return 'platform';
+    case 'business':
+      return owner.businessId;
+    case 'organization':
+      return `organization:${owner.organizationId}`;
+  }
+}
+
 const textOrNull = (value: unknown): string | null => (value === null ? null : String(value));
 const numOrNull = (value: unknown): number | null => (value === null ? null : Number(value));
 const date = (value: unknown): Date => (value instanceof Date ? value : new Date(String(value)));
@@ -102,6 +141,7 @@ function toEndpoint(row: Raw): WebhookEndpointRow {
     id: String(row['id']),
     ownerType: String(row['owner_type']) as WebhookOwnerType,
     businessId: textOrNull(row['business_id']),
+    organizationId: textOrNull(row['organization_id'] ?? null),
     url: String(row['url']),
     description: textOrNull(row['description']),
     topics: (Array.isArray(row['topics']) ? row['topics'].map(String) : []) as WebhookTopic[],
@@ -146,16 +186,11 @@ export class WebhookStore {
 
   /* ------------------------------------------------------------ endpoints */
 
-  async endpointsOf(
-    owner:
-      | { readonly ownerType: 'platform' }
-      | { readonly ownerType: 'business'; readonly businessId: string },
-  ): Promise<WebhookEndpointRow[]> {
+  async endpointsOf(owner: WebhookOwnerKey): Promise<WebhookEndpointRow[]> {
+    const where = ownerWhere(owner);
     const rows = (await this.dataSource.manager.query(
-      owner.ownerType === 'platform'
-        ? `SELECT * FROM webhook_endpoints WHERE owner_type = 'platform' ORDER BY created_at, id`
-        : `SELECT * FROM webhook_endpoints WHERE business_id = $1 ORDER BY created_at, id`,
-      owner.ownerType === 'platform' ? [] : [owner.businessId],
+      `SELECT * FROM webhook_endpoints WHERE ${where.sql} ORDER BY created_at, id`,
+      where.params,
     )) as Raw[];
     return rows.map(toEndpoint);
   }
@@ -164,6 +199,7 @@ export class WebhookStore {
   async allEndpoints(filter: {
     readonly ownerType?: WebhookOwnerType | undefined;
     readonly businessId?: string | undefined;
+    readonly organizationId?: string | undefined;
   }): Promise<WebhookEndpointRow[]> {
     const where: string[] = [];
     const params: unknown[] = [];
@@ -174,6 +210,10 @@ export class WebhookStore {
     if (filter.businessId !== undefined) {
       params.push(filter.businessId);
       where.push(`business_id = $${String(params.length)}`);
+    }
+    if (filter.organizationId !== undefined) {
+      params.push(filter.organizationId);
+      where.push(`organization_id = $${String(params.length)}`);
     }
     const rows = (await this.dataSource.manager.query(
       `SELECT * FROM webhook_endpoints ${where.length === 0 ? '' : `WHERE ${where.join(' AND ')}`}
@@ -197,18 +237,18 @@ export class WebhookStore {
   }
 
   /** How many endpoints an owner has — counted under its advisory lock. */
-  async countOf(ownerKey: string, manager: EntityManager): Promise<number> {
+  async countOf(owner: WebhookOwnerKey, manager: EntityManager): Promise<number> {
+    const where = ownerWhere(owner);
     const rows = (await manager.query(
-      `SELECT count(*)::int AS n FROM webhook_endpoints
-        WHERE ($1 = 'platform' AND owner_type = 'platform') OR business_id::text = $1`,
-      [ownerKey],
+      `SELECT count(*)::int AS n FROM webhook_endpoints WHERE ${where.sql}`,
+      where.params,
     )) as Raw[];
     return Number(rows[0]?.['n'] ?? 0);
   }
 
-  async lockOwner(ownerKey: string, manager: EntityManager): Promise<void> {
+  async lockOwner(owner: WebhookOwnerKey, manager: EntityManager): Promise<void> {
     await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
-      `webhooks:${ownerKey}`,
+      `webhooks:${webhookOwnerLockKey(owner)}`,
     ]);
   }
 
@@ -218,9 +258,9 @@ export class WebhookStore {
   ): Promise<WebhookEndpointRow> {
     const rows = (await manager.query(
       `INSERT INTO webhook_endpoints
-         (owner_type, business_id, url, description, topics, secret_encrypted, secret_hint,
-          created_by, updated_by)
-       VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8, $8)
+         (owner_type, business_id, organization_id, url, description, topics, secret_encrypted,
+          secret_hint, created_by, updated_by)
+       VALUES ($1, $2, $9, $3, $4, $5::text[], $6, $7, $8, $8)
        RETURNING *`,
       [
         input.ownerType,
@@ -231,6 +271,7 @@ export class WebhookStore {
         input.secretEncrypted,
         input.secretHint,
         input.actorId,
+        input.organizationId,
       ],
     )) as Raw[];
     return toEndpoint(rows[0] as Raw);
@@ -284,14 +325,25 @@ export class WebhookStore {
     await manager.query(`DELETE FROM webhook_endpoints WHERE id = $1`, [id]);
   }
 
-  /** The active endpoints a topic about a business reaches: the business's own and the platform's. */
-  async subscribers(topic: WebhookTopic, businessId: string): Promise<WebhookEndpointRow[]> {
+  /**
+   * The active endpoints a topic about a business reaches: the business's
+   * own, the platform's, and — P101b — the feeds of the organization the
+   * listing is an active location of now (`organizationId`, resolved by the
+   * caller; `null` for none).
+   */
+  async subscribers(
+    topic: WebhookTopic,
+    businessId: string,
+    organizationId: string | null,
+  ): Promise<WebhookEndpointRow[]> {
     const rows = (await this.dataSource.manager.query(
       `SELECT * FROM webhook_endpoints
         WHERE status = 'active' AND topics @> ARRAY[$1]::text[]
-          AND (owner_type = 'platform' OR business_id = $2)
+          AND (owner_type = 'platform'
+            OR (owner_type = 'business' AND business_id = $2)
+            OR (owner_type = 'organization' AND organization_id = $3::uuid))
         ORDER BY id`,
-      [topic, businessId],
+      [topic, businessId, organizationId],
     )) as Raw[];
     return rows.map(toEndpoint);
   }

@@ -47,6 +47,7 @@ import { ServicesStore } from './services.store.js';
 import { ServiceSettingsService } from './settings/service-settings.service.js';
 import { ServiceSuggestionService } from './suggest/service-suggestion.service.js';
 import { ServiceTargetsService } from './targets/service-targets.service.js';
+import { ServiceLeadRoutingFacts } from './leads/lead-routing-facts.contributor.js';
 import { ServicesAnalyticsSource } from './analytics/services-analytics.source.js';
 import { BUSINESS_LEADS } from './public-api/business-leads.port.js';
 import { BusinessLeadsSource } from './public-api/business-leads.source.js';
@@ -63,6 +64,8 @@ import { BusinessLeadsSource } from './public-api/business-leads.source.js';
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
     ServicesAnalyticsSource,
+    // P101b · `ADS-3`: what an organization's lead routing may ask about a lead.
+    ServiceLeadRoutingFacts,
     ServicesStore,
     ServicesAnnouncer,
     ServiceTargetsService,

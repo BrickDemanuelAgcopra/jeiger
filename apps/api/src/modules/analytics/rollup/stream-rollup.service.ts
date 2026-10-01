@@ -27,6 +27,7 @@ import {
 } from '@jeiger/contracts';
 
 import { CassandraService } from '../../../infra/cassandra/cassandra.service.js';
+import { AnalyticsParentSubjects } from '../sources/parent-subjects.service.js';
 import { AnalyticsFactStore } from '../facts/analytics-fact.store.js';
 
 const PAGE_SIZE = 5_000;
@@ -52,6 +53,7 @@ export class StreamRollupService {
   constructor(
     private readonly cassandra: CassandraService,
     private readonly store: AnalyticsFactStore,
+    private readonly parents: AnalyticsParentSubjects,
   ) {}
 
   /** Roll one UTC hour. Records a failed run and rethrows when Cassandra cannot answer. */
@@ -59,7 +61,13 @@ export class StreamRollupService {
     const bucket = { grain: 'hour', bucketStart: hourStart, source: 'events' } as const;
     let facts: AnalyticsFactDraft[];
     try {
-      facts = rollupEventRows(await this.rowsOfHour(hourStart));
+      // P101b: a listing's page views also count for its organization that hour.
+      // The day below sums these hours, so it is never expanded a second time.
+      facts = await this.parents.expand(
+        rollupEventRows(await this.rowsOfHour(hourStart)),
+        hourStart,
+        new Date(hourStart.getTime() + HOUR_MS),
+      );
     } catch (error) {
       await this.store.recordFailure(bucket, messageOf(error), now);
       throw new StreamRollupError(hourStart, error);

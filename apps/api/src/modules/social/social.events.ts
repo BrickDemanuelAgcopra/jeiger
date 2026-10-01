@@ -114,6 +114,8 @@ export class SocialEvents {
     kind: ConversationKind;
     businessId: string | null;
     status: BusinessThreadStatus | null;
+    /** P101b: the subject a system thread is about; omitted (= `null`) for a person's own. */
+    subjectType?: string | null;
   }): Promise<void> {
     await this.publish('conversation.updated', {
       name: 'conversation.updated' as const,
@@ -125,6 +127,7 @@ export class SocialEvents {
         kind: input.kind,
         businessId: input.businessId,
         status: input.status,
+        subjectType: input.subjectType ?? null,
       },
     });
   }

@@ -653,6 +653,61 @@ export const BusinessSurveyDashboardSchema = z
   .strict();
 export type BusinessSurveyDashboard = z.infer<typeof BusinessSurveyDashboardSchema>;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Multi-location figures — P101b · `ADS-3` (§27 row 1 "multi-location
+ * analytics & surveys"; ADR-142 §4)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The template an organization's all-locations figures are counted under:
+ * every aspect any location's market asks, in the catalogue's order, the NPS
+ * if any asks it, and **no custom questions** — those are per market (a
+ * region-scoped `survey.template`) and two markets' "question 1" need not be
+ * one question. Each location's own figures keep its own questions.
+ */
+export function organizationSurveyTemplate(
+  templates: readonly GuestSurveyTemplate[],
+): GuestSurveyTemplate {
+  const asked = new Set(templates.flatMap((template) => template.aspects));
+  return {
+    aspects: SURVEY_ASPECTS.filter((aspect) => asked.has(aspect)),
+    askNps: templates.some((template) => template.askNps),
+    questions: [],
+  };
+}
+
+const SurveyFiguresWireSchema = BusinessSurveyDashboardSchema.shape.figures;
+
+export const OrganizationSurveyLocationSchema = z
+  .object({
+    businessId: IdSchema,
+    businessName: z.string().nullable(),
+    storeCode: z.string().nullable(),
+    /** `false` where surveys are switched off for the location's market; no figures then. */
+    available: z.boolean(),
+    sent: z.int().min(0),
+    figures: SurveyFiguresWireSchema.nullable(),
+  })
+  .strict();
+export type OrganizationSurveyLocation = z.infer<typeof OrganizationSurveyLocationSchema>;
+
+/** `GET /organizations/:organizationId/surveys/summary`. */
+export const OrganizationSurveyDashboardSchema = z
+  .object({
+    windowDays: z.int().min(1),
+    /** Sent at the available locations inside the window. */
+    sent: z.int().min(0),
+    /** Every available location's answers, counted under {@link organizationSurveyTemplate}. */
+    figures: SurveyFiguresWireSchema,
+    template: GuestSurveyTemplateSchema,
+    /** Each active location, oldest first. */
+    locations: z.array(OrganizationSurveyLocationSchema),
+  })
+  .strict();
+export type OrganizationSurveyDashboard = z.infer<typeof OrganizationSurveyDashboardSchema>;
+
 /**
  * The figures in the shape the wire schema parses.
  *

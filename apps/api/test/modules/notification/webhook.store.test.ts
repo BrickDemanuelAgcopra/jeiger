@@ -120,14 +120,18 @@ describe('WebhookStore — endpoints', () => {
 
   it('counts an owner’s endpoints, reading an empty answer as zero', async () => {
     const h = harness([[{ n: 3 }], []]);
-    expect(await h.store.countOf('platform', h.manager)).toBe(3);
-    expect(await h.store.countOf('b-1', h.manager)).toBe(0);
+    expect(await h.store.countOf({ ownerType: 'platform' }, h.manager)).toBe(3);
+    expect(await h.store.countOf({ ownerType: 'business', businessId: 'b-1' }, h.manager)).toBe(0);
+    expect(h.calls[1]?.sql).toContain(`owner_type = 'business' AND business_id = $1`);
   });
 
   it('locks the owner by a namespaced key', async () => {
     const h = harness();
-    await h.store.lockOwner('b-1', h.manager);
+    await h.store.lockOwner({ ownerType: 'business', businessId: 'b-1' }, h.manager);
     expect(h.calls[0]?.params).toEqual(['webhooks:b-1']);
+    // P101b: an organization's key names its type, so it never shares a business's lock.
+    await h.store.lockOwner({ ownerType: 'organization', organizationId: 'b-1' }, h.manager);
+    expect(h.calls[1]?.params).toEqual(['webhooks:organization:b-1']);
   });
 
   it('inserts, updates, rotates and deletes', async () => {
@@ -137,6 +141,7 @@ describe('WebhookStore — endpoints', () => {
       {
         ownerType: 'business',
         businessId: 'b-1',
+        organizationId: null,
         url: 'https://hooks.example.com/',
         description: null,
         topics: ['gift.redeemed'],
@@ -155,6 +160,7 @@ describe('WebhookStore — endpoints', () => {
       sealed,
       'whsec_abcd',
       'u-1',
+      null, // P101b: organization_id, $9
     ]);
 
     await h.store.updateEndpoint('ep-1', {}, null, h.manager);
@@ -184,8 +190,8 @@ describe('WebhookStore — endpoints', () => {
 
   it('finds subscribers and records an endpoint’s last outcome in the right column', async () => {
     const h = harness([[ENDPOINT]]);
-    expect(await h.store.subscribers('gift.redeemed', 'b-1')).toHaveLength(1);
-    expect(h.calls[0]?.params).toEqual(['gift.redeemed', 'b-1']);
+    expect(await h.store.subscribers('gift.redeemed', 'b-1', 'o-1')).toHaveLength(1);
+    expect(h.calls[0]?.params).toEqual(['gift.redeemed', 'b-1', 'o-1']);
     const at = new Date();
     await h.store.markEndpointOutcome('ep-1', true, at);
     await h.store.markEndpointOutcome('ep-1', false, at);
