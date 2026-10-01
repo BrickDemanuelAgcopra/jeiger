@@ -29,6 +29,15 @@ function processor(
       return overrides.retentionDays;
     }),
   };
+  const answers = {
+    sweep: vi.fn(async () => ({
+      job: 'answer-retention',
+      acted: true,
+      events: 1,
+      rows: 3,
+      more: false,
+    })),
+  };
   const worker = new RsvpQueueProcessor(
     queues as never,
     waitlist as never,
@@ -37,8 +46,10 @@ function processor(
     // P86b's two ticket collaborators; this file exercises neither job name.
     { settle: async () => false, sweepHolds: async () => 0 } as never,
     { payoutDue: async () => false, sweep: async () => 0 } as never,
+    // P100d's answer retention, exercised in `registration-forms.test.ts`.
+    answers as never,
   );
-  return { worker, queues, waitlist, store, config };
+  return { worker, queues, waitlist, store, config, answers };
 }
 
 describe('the rsvp queue', () => {
@@ -62,6 +73,17 @@ describe('the rsvp queue', () => {
       }),
     ).resolves.toMatchObject({ acted: false });
     expect(waitlist.settleClaim).toHaveBeenCalledWith(job);
+  });
+
+  it('hands an answer-retention run to AnswerRetention (P100d)', async () => {
+    const { worker, answers } = processor();
+    await expect(
+      (worker as unknown as { handle: (j: unknown) => Promise<unknown> }).handle({
+        name: 'answer-retention',
+        data: {},
+      }),
+    ).resolves.toEqual({ job: 'answer-retention', acted: true, rows: 3, more: false });
+    expect(answers.sweep).toHaveBeenCalledTimes(1);
   });
 
   it('deletes nothing while nobody has set a retention period', async () => {

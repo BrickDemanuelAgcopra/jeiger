@@ -18,7 +18,7 @@ import {
 
 const question = (overrides: Partial<RsvpQuestion> = {}): RsvpQuestion => ({
   id: 'diet',
-  type: 'short_text',
+  type: 'text',
   label: 'Anything we should know?',
   required: false,
   ...overrides,
@@ -58,18 +58,29 @@ describe('questions and forms (q263)', () => {
   it('treats two questions, a typed field or a required answer as a form', () => {
     expect(isRegistrationForm([question(), question({ id: 'size' })])).toBe(true);
     expect(isRegistrationForm([question({ required: true })])).toBe(true);
-    expect(isRegistrationForm([question({ type: 'yes_no' })])).toBe(true);
+    expect(isRegistrationForm([RsvpQuestionSchema.parse({ ...question(), type: 'yes_no' })])).toBe(
+      true,
+    );
   });
 
-  it('requires options on a single-select and refuses them elsewhere', () => {
+  it('requires options on a choice question and refuses them elsewhere', () => {
     expect(
-      RsvpQuestionSchema.safeParse(question({ type: 'single_select', options: ['S'] })).success,
+      RsvpQuestionSchema.safeParse(question({ type: 'dropdown', options: ['S'] })).success,
     ).toBe(false);
     expect(
-      RsvpQuestionSchema.safeParse(question({ type: 'single_select', options: ['S', 'M'] }))
-        .success,
+      RsvpQuestionSchema.safeParse(question({ type: 'dropdown', options: ['S', 'M'] })).success,
     ).toBe(true);
     expect(RsvpQuestionSchema.safeParse(question({ options: ['S', 'M'] })).success).toBe(false);
+  });
+
+  it('still reads a P48 question as the new shape (P100d)', () => {
+    expect(
+      RsvpQuestionSchema.parse({ ...question(), type: 'single_select', options: ['S', 'M'] }),
+    ).toMatchObject({ type: 'dropdown', options: ['S', 'M'] });
+    expect(
+      RsvpQuestionSchema.safeParse({ ...question(), type: 'single_select', options: ['S'] })
+        .success,
+    ).toBe(false);
   });
 });
 

@@ -692,6 +692,51 @@ export class RsvpStore {
   }
 
   /*
+   * P100d · registration answer retention (`AnswerRetention`, ADR-139).
+   */
+
+  /**
+   * Events whose RSVPs closed before the cut-off and that still hold answers,
+   * keyset-paged on `(closes_at, event_id)`. A candidate, not a verdict: the
+   * sweep asks the event module whether it has **ended**.
+   */
+  async answerRetentionCandidates(
+    before: Date,
+    after: { readonly closesAt: Date; readonly eventId: string } | undefined,
+    limit: number,
+  ): Promise<{ eventId: string; closesAt: Date }[]> {
+    const rows = await this.dataSource.query<{ event_id: string; closes_at: Date }[]>(
+      `SELECT s.event_id, s.closes_at
+         FROM event_rsvp_settings s
+        WHERE s.closes_at < $1
+          AND ($2::timestamptz IS NULL OR (s.closes_at, s.event_id) > ($2::timestamptz, $3::uuid))
+          AND EXISTS (
+                SELECT 1 FROM rsvps r
+                 WHERE r.event_id = s.event_id AND r.answers_json <> '[]'::jsonb
+              )
+        ORDER BY s.closes_at, s.event_id
+        LIMIT $4`,
+      [before, after?.closesAt ?? null, after?.eventId ?? null, limit],
+    );
+    return rows.map((row) => ({ eventId: row.event_id, closesAt: new Date(row.closes_at) }));
+  }
+
+  /** Clear every answer on one event's RSVPs; the count of rows that held any. */
+  async clearAnswers(eventId: string): Promise<number> {
+    // Inside a CTE, ending in a SELECT — the P50 `[rows, affected]` trap again.
+    const rows = await this.dataSource.query<{ cleared: number }[]>(
+      `WITH cleared AS (
+         UPDATE rsvps SET answers_json = '[]'::jsonb
+          WHERE event_id = $1 AND answers_json <> '[]'::jsonb
+          RETURNING 1
+       )
+       SELECT count(*)::int AS cleared FROM cleared`,
+      [eventId],
+    );
+    return rows[0]?.cleared ?? 0;
+  }
+
+  /*
    * ------------------------------------------------------------------ erasure
    */
 

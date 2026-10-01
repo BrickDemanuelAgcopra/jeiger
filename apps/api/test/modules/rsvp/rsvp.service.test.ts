@@ -359,15 +359,21 @@ describe('status moves and management', () => {
 
 describe('answers', () => {
   const questions = [
-    { id: 'diet', type: 'short_text' as const, label: 'Dietary needs?', required: true },
+    { id: 'diet', type: 'text' as const, label: 'Dietary needs?', required: true },
     {
       id: 'size',
-      type: 'single_select' as const,
+      type: 'dropdown' as const,
       label: 'Shirt',
       required: false,
       options: ['S', 'M'],
     },
-    { id: 'photo', type: 'yes_no' as const, label: 'Photos ok?', required: false },
+    {
+      id: 'photo',
+      type: 'radio' as const,
+      label: 'Photos ok?',
+      required: false,
+      options: ['yes', 'no'],
+    },
   ];
 
   it('requires required answers and checks choices', async () => {

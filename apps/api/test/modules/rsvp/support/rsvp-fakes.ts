@@ -14,12 +14,14 @@ import {
   CONFIG_KEYS,
   COUNTED_RSVP_STATUSES,
   LISTED_RSVP_STATUSES,
+  SENSITIVE_PROFILE_FIELD_KEYS,
   type AttendanceStatus,
   type Decision,
   type EventWaitlistStatus,
   type FeatureKey,
   type FlagKey,
   type RsvpStatus,
+  type SensitiveProfileFieldKey,
 } from '@jeiger/contracts';
 
 import { AttendeeInsightsService } from '../../../../src/modules/rsvp/attendees/attendee-insights.service.js';
@@ -32,6 +34,8 @@ import type {
 } from '../../../../src/modules/rsvp/entities/rsvp.entity.js';
 import { RsvpNotifier } from '../../../../src/modules/rsvp/notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../../../../src/modules/rsvp/reminders/rsvp-reminders.service.js';
+import { AnswersExportService } from '../../../../src/modules/rsvp/forms/answers-export.service.js';
+import { RegistrationFormPolicy } from '../../../../src/modules/rsvp/forms/registration-form-policy.service.js';
 import { RsvpService } from '../../../../src/modules/rsvp/responding/rsvp.service.js';
 import { RsvpEvents } from '../../../../src/modules/rsvp/rsvp.events.js';
 import type {
@@ -487,6 +491,20 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
   const dataSource = {
     transaction: async <T>(run: (manager: unknown) => Promise<T>): Promise<T> => run({}),
   };
+  /*
+   * P100d. The profile catalogue's answer to "which sensitive fields may be
+   * collected here": all four everywhere, unless a test takes one away for a
+   * country (`regionHides.set('DE', ['religion'])`) or makes the lookup throw.
+   */
+  const regionHides = new Map<string, SensitiveProfileFieldKey[]>();
+  const regions = {
+    offeredIn: vi.fn(async (country: string | undefined) => {
+      if (country === 'XX') throw new Error('profile catalogue unavailable');
+      const hidden = new Set(regionHides.get(country ?? '') ?? []);
+      return new Set(SENSITIVE_PROFILE_FIELD_KEYS.filter((key) => !hidden.has(key)));
+    }),
+  };
+  const forms = new RegistrationFormPolicy(configStore as never, flags as never, regions);
 
   const notifier = new RsvpNotifier(notifications as never);
   const reminders = new RsvpReminders(
@@ -513,6 +531,7 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     resolver as never,
     audit as never,
     promotion,
+    forms,
   );
   const rsvps = new RsvpService(
     dataSource as never,
@@ -525,6 +544,7 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     reminders,
     rsvpEvents,
     promotion,
+    forms,
   );
   const waitlist = new EventWaitlistService(
     dataSource as never,
@@ -561,6 +581,15 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     lists,
     profileAttributes,
     configStore as never,
+  );
+
+  // P100d · the one export that carries answers.
+  const answersExport = new AnswersExportService(
+    store as never,
+    events,
+    profileNames,
+    configStore as never,
+    audit as never,
   );
 
   /** Open RSVPs on the event with these limits, as its organizer. */
@@ -621,6 +650,11 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     promotion,
     waitlist,
     attendance,
+    // P100d.
+    forms,
+    regions,
+    regionHides,
+    answersExport,
   };
 }
 

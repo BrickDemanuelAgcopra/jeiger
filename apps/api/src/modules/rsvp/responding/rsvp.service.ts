@@ -13,8 +13,10 @@
  *    deadline. Cancelling ignores the deadline (q261); an organizer ignores the
  *    window entirely (q262).
  * 5. **The body**: guests within both the event's `max_guests` and
- *    `rsvp.max_guests_per_rsvp`; every required question answered, every answer
- *    within `rsvp.answer_max_length` and, for a choice, one of its options.
+ *    `rsvp.max_guests_per_rsvp`; the answers fit the registration form
+ *    (`checkRegistrationAnswers`, P100d) — every asked required question
+ *    answered, every value of its field's kind and within
+ *    `rsvp.answer_max_length`, nothing answered that was not asked.
  * 6. **The status move** (`canTransitionRsvp`): an attendee cannot undo a removal.
  * 7. **Capacity**, last and under the event's advisory lock: the going headcount
  *    without this person's own row, plus `1 + guests`, must fit. Maybe takes no
@@ -48,6 +50,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   canTransitionRsvp,
+  checkRegistrationAnswers,
   eventTypeTakesRsvps,
   type RsvpAnswer,
   type RsvpStatus,
@@ -72,6 +75,7 @@ import { RsvpNotifier } from '../notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../reminders/rsvp-reminders.service.js';
 import { RsvpRejectedError, rsvpNotFound } from '../rsvp-errors.js';
 import { RsvpEvents } from '../rsvp.events.js';
+import { RegistrationFormPolicy } from '../forms/registration-form-policy.service.js';
 import { RsvpStore } from '../rsvp.store.js';
 import { configContextOf, type RsvpActor } from '../rsvp.types.js';
 import { RSVP_AUDIT_ACTIONS } from '../settings/rsvp-settings.service.js';
@@ -102,6 +106,7 @@ export class RsvpService {
     private readonly reminders: RsvpReminders,
     private readonly rsvpEvents: RsvpEvents,
     private readonly promotion: WaitlistPromotion,
+    private readonly forms: RegistrationFormPolicy,
   ) {}
 
   /*
@@ -449,63 +454,30 @@ export class RsvpService {
     }
   }
 
+  /**
+   * Step 5's answers, against the form builder's rules (P100d): the pure
+   * `checkRegistrationAnswers` with this respondent's limits and restricted
+   * questions. A required question left empty keeps P48's `answer_required`;
+   * anything else is `invalid` on `answers`. Both name the question.
+   */
   private async checkAnswers(
     actor: RsvpActor,
     settings: RsvpSettingsRow,
     answers: readonly RsvpAnswer[],
   ): Promise<RsvpAnswer[]> {
-    const maxLength = await this.config.get('rsvp.answer_max_length', configContextOf(actor));
-    const questions = new Map(settings.questions.map((question) => [question.id, question]));
-    const given = new Map<string, string>();
-
-    for (const answer of answers) {
-      const question = questions.get(answer.questionId);
-      if (question === undefined) {
-        throw new RsvpRejectedError('invalid', 'That is not one of this event’s questions.', {
-          field: 'answers',
-          questionId: answer.questionId,
-        });
-      }
-      if (given.has(answer.questionId)) {
-        throw new RsvpRejectedError('invalid', 'A question was answered twice.', {
-          field: 'answers',
-          questionId: answer.questionId,
-        });
-      }
-      const value = answer.value.trim();
-      if (value.length > maxLength) {
-        throw new RsvpRejectedError(
-          'invalid',
-          `An answer may be at most ${maxLength} characters.`,
-          {
-            field: 'answers',
-            questionId: answer.questionId,
-            limit: maxLength,
-          },
-        );
-      }
-      if (
-        value.length > 0 &&
-        ((question.type === 'single_select' && !(question.options ?? []).includes(value)) ||
-          (question.type === 'yes_no' && value !== 'yes' && value !== 'no'))
-      ) {
-        throw new RsvpRejectedError('invalid', 'That is not one of the question’s choices.', {
-          field: 'answers',
-          questionId: answer.questionId,
-        });
-      }
-      if (value.length > 0) given.set(answer.questionId, value);
+    const rules = await this.forms.answerRules(actor, settings.questions);
+    const result = checkRegistrationAnswers(settings.questions, answers, rules);
+    if (result.ok) return result.answers;
+    const { fieldId, code, message } = result.problem;
+    if (code === 'required') {
+      throw new RsvpRejectedError('answer_required', message, { questionId: fieldId });
     }
-
-    const missing = settings.questions.find(
-      (question) => question.required && !given.has(question.id),
-    );
-    if (missing !== undefined) {
-      throw new RsvpRejectedError('answer_required', 'Please answer every required question.', {
-        questionId: missing.id,
-      });
-    }
-    return [...given].map(([questionId, value]) => ({ questionId, value }));
+    throw new RsvpRejectedError('invalid', message, {
+      field: 'answers',
+      questionId: fieldId,
+      problem: code,
+      ...(code === 'too_long' ? { limit: rules.answerMaxLength } : {}),
+    });
   }
 
   /**

@@ -37,6 +37,7 @@
  * | `PEOPLE_DISCOVERY` | out | feature map §19's nearby discovery, a `profiles ⋈ locations` query |
  * | `PLACE_RESIDENTS` | out | P90d · which of these accounts live in a country or city — a filter, never a list |
  * | `PROFILE_NAMES` | out | display names, batched — P42's join-request notification has to name who asked |
+ * | `SENSITIVE_FIELD_REGIONS` | out | P100d · which sensitive fields the catalogue offers in a country — a registration form follows the same rule |
  *
  * **P17 claimed the `profile` media owner and P18 takes it back**, which is the
  * pattern working rather than a correction: `modules/content` could answer "the
@@ -89,6 +90,8 @@ import { PLACE_RESIDENTS } from './discovery/place-residents.port.js';
 import { PlaceResidentsService } from './discovery/place-residents.service.js';
 import { PROFILE_NAMES } from './directory/profile-names.port.js';
 import { PROFILE_ATTRIBUTES } from './directory/profile-attributes.port.js';
+import { SENSITIVE_FIELD_REGIONS } from './directory/sensitive-field-regions.port.js';
+import { SensitiveFieldRegionsService } from './directory/sensitive-field-regions.service.js';
 import { ProfileAttributesService } from './directory/profile-attributes.service.js';
 import { DATING_PROFILES } from './directory/dating-profiles.port.js';
 import { DatingProfilesService } from './directory/dating-profiles.service.js';
@@ -223,6 +226,9 @@ import { TravelService } from './travel/travel.service.js';
     // P48. Public age, gender and interests for RSVP insights.
     ProfileAttributesService,
     { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
+    // P100d. A registration form's sensitive questions follow the catalogue's region rules.
+    SensitiveFieldRegionsService,
+    { provide: SENSITIVE_FIELD_REGIONS, useExisting: SensitiveFieldRegionsService },
     /*
      * P65 · `DATE-2`. What the dating engine may know about a person: Date
      * Mode, home location, public answers to filterable fields (plus the two
@@ -271,6 +277,7 @@ import { TravelService } from './travel/travel.service.js';
     EARNED_BADGES,
     VERIFICATION_BADGES,
     PROFILE_ATTRIBUTES,
+    SENSITIVE_FIELD_REGIONS,
     DATING_PROFILES,
     LEADERBOARD_PROFILES,
     LeaderboardVisibilityRegistry,

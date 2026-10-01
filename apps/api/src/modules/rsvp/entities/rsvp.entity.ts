@@ -33,6 +33,8 @@ import type {
   RsvpStatus,
 } from '@jeiger/contracts';
 
+import { answersColumn, questionsColumn } from '../forms/form-columns.js';
+
 @Entity({ name: 'event_rsvp_settings' })
 export class RsvpSettingsRow {
   @PrimaryColumn({ name: 'event_id', type: 'uuid' })
@@ -52,7 +54,8 @@ export class RsvpSettingsRow {
   @Column({ name: 'max_guests', type: 'int' })
   maxGuests!: number;
 
-  @Column({ name: 'questions_json', type: 'jsonb' })
+  /** P100d: read as the form builder's fields, P48's types upgraded (`form-columns.ts`). */
+  @Column({ name: 'questions_json', type: 'jsonb', transformer: questionsColumn })
   questions!: RsvpQuestion[];
 
   /**
@@ -99,7 +102,8 @@ export class RsvpRow {
   @Column({ type: 'int', default: 0 })
   guests!: number;
 
-  @Column({ name: 'answers_json', type: 'jsonb' })
+  /** P100d: a string, a tick or a list per answer; cleared by `rsvp.answer_retention_days`. */
+  @Column({ name: 'answers_json', type: 'jsonb', transformer: answersColumn })
   answers!: RsvpAnswer[];
 
   /** When the status last changed. */

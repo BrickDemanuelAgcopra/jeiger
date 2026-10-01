@@ -213,6 +213,13 @@ import {
   LanguageTagSchema,
   TimezoneSchema,
 } from './geo.js';
+import {
+  AnswersExportPolicySchema,
+  DEFAULT_SENSITIVE_FIELD_RULES,
+  FORM_FIELD_TYPES,
+  FormFieldTypeSchema,
+  SensitiveFieldRulesSchema,
+} from './registration-form.js';
 
 /**
  * The finest scope a key is *meant* to be overridden at.
@@ -932,6 +939,70 @@ const rsvpKeys = [
     scope: 'global',
     source: 'Feature map §38 ("cron jobs") — ADR-103 working default',
     description: 'When the sweep that applies check-in history retention runs (UTC).',
+  }),
+
+  /*
+   * P100d · `NET-1`'s registration form builder. Feature map §27 row 3's Super
+   * Admin column, row by row: "Field types" (`rsvp.form_field_types`), "max
+   * questions" (`rsvp.max_questions`, P48's), "sensitive-field restrictions"
+   * (`rsvp.form_sensitive_fields`), "retention" (`rsvp.answer_retention_days`
+   * and its sweep) and "export/consent permissions" (`rsvp.answers_export`).
+   * ADR-139; PRD §12 q925–q929.
+   */
+  define({
+    key: 'rsvp.form_field_types',
+    schema: z
+      .array(FormFieldTypeSchema)
+      .max(FORM_FIELD_TYPES.length)
+      .refine((types) => new Set(types).size === types.length, 'A type is listed twice.'),
+    // Every type: §27 names them all, and switching one off is the console's act.
+    default: [...FORM_FIELD_TYPES],
+    scope: 'region',
+    source: 'Feature map §27 row 3 ("Field types") — every type on',
+    description:
+      'The question types an organizer may add to a registration form. Existing questions of a type switched off still read; new ones are refused.',
+  }),
+  define({
+    key: 'rsvp.form_sensitive_fields',
+    schema: SensitiveFieldRulesSchema,
+    default: [...DEFAULT_SENSITIVE_FIELD_RULES],
+    scope: 'region',
+    source:
+      'Feature map §27 row 3 ("sensitive-field restrictions") — the profile’s four sensitive fields and health, working default (q925)',
+    description:
+      'Sensitive categories a form may or may not ask about, and the words that make a question one. A matching question must declare its category, is never required, and leaves its answers off an export unless rsvp.answers_export allows.',
+  }),
+  define({
+    key: 'rsvp.answers_export',
+    schema: AnswersExportPolicySchema,
+    // The editor alone: a host runs the door and sees the list, not a file of it.
+    default: { roles: ['editor'], includeSensitive: false },
+    scope: 'region',
+    source: 'Feature map §27 row 3 ("export/consent permissions") — working default (q927)',
+    description:
+      'Which of an event’s roles may download its registration answers, and whether sensitive questions’ answers go on the file. No other export carries answers.',
+  }),
+  define({
+    key: 'rsvp.answer_retention_days',
+    schema: z.int().min(1).max(3_650),
+    /*
+     * **No default** — `rsvp.attendance_retention_days`' posture: §27 says
+     * "retention" and names no period, and a guessed number deletes what
+     * people told an organizer on a date nobody chose (q928).
+     */
+    scope: 'global',
+    source: 'Feature map §27 row 3 ("retention") — no default; unset keeps every answer',
+    description:
+      'Days after an event’s RSVPs close that its registration answers are kept. Unset keeps them; the sweep clears nothing.',
+  }),
+  define({
+    key: 'rsvp.answer_retention_cron',
+    schema: CronPatternSchema,
+    // 04:45 UTC, after `rsvp.attendance_retention_cron`'s 04:30 run.
+    default: '45 4 * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs") — ADR-139 working default',
+    description: 'When the sweep that applies registration answer retention runs (UTC).',
   }),
 
   /*

@@ -164,6 +164,20 @@ const featureMapExampleKeys = [
     source: 'PRD EVT-1; feature map §11 ("network/multi-group"), §27',
     gates: ['event.create.network'],
   }),
+  /*
+   * P100d · `NET-1`: the registration form builder. Off, a form is held to
+   * what P48's four question types could say — the gate on everything new
+   * (types, conditions, sensitive declarations) without taking away a form an
+   * organizer already has. `registration.forms` stays the plan's half.
+   */
+  define({
+    key: 'registration_form_builder',
+    description:
+      'The registration form builder: every §27 question type, conditional questions, consent and sensitive-field declarations.',
+    source:
+      'PRD NET-1; feature map §27 row 3; CLAUDE.md (Kubernetes: new capabilities behind flags)',
+    gates: [],
+  }),
   define({
     key: 'event_templates',
     description: 'Events created from a template.',

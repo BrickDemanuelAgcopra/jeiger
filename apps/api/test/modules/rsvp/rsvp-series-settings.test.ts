@@ -39,7 +39,7 @@ function build(
       opensAt: new Date(SOURCE_START.getTime() - 5 * 86_400_000),
       closesAt: new Date(SOURCE_START.getTime() - 3_600_000),
       maxGuests: 2,
-      questions: [{ id: 'diet', type: 'short_text', label: 'Diet?', required: false }],
+      questions: [{ id: 'diet', type: 'text', label: 'Diet?', required: false }],
       updatedBy: 'organizer',
     });
   }
@@ -77,7 +77,7 @@ describe('RsvpSeriesSettingsListener (q281)', () => {
       opensAt: new Date(SOURCE_START.getTime() - 5 * 86_400_000 + WEEK),
       closesAt: new Date(SOURCE_START.getTime() - 3_600_000 + WEEK),
       maxGuests: 2,
-      questions: [{ id: 'diet', type: 'short_text', label: 'Diet?', required: false }],
+      questions: [{ id: 'diet', type: 'text', label: 'Diet?', required: false }],
       updatedBy: null,
     });
   });

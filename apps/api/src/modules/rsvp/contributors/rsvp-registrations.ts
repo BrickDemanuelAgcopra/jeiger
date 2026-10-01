@@ -28,6 +28,7 @@
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import type { FormAnswerValue } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
@@ -45,7 +46,8 @@ export interface RsvpExport {
   readonly eventId: string;
   readonly status: string;
   readonly guests: number;
-  readonly answers: readonly { readonly questionId: string; readonly value: string }[];
+  /** P100d: a string, a tick, or a multi-select's list (`FormAnswerValue`). */
+  readonly answers: readonly { readonly questionId: string; readonly value: FormAnswerValue }[];
   readonly respondedAt: string;
 }
 

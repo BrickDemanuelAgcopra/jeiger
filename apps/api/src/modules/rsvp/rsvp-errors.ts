@@ -67,6 +67,11 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'capability': {
         throw new ForbiddenException({ message: error.message, ...error.details });
       }
+      // P100d: an editor or host the export policy does not name. Their role is
+      // no secret to them, so a 403 rather than a 404.
+      case 'export_not_permitted': {
+        throw new ForbiddenException(body);
+      }
       case 'rsvp_not_open':
       case 'rsvp_not_yet_open':
       case 'rsvp_closed':

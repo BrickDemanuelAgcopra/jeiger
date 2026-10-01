@@ -16,6 +16,10 @@
  *    guests only on a Yes or Maybe, a known status, a window that runs forwards,
  *    a capacity of at least one (`23514`).
  * 4. The migration goes back down, and the four templates it fills are enabled.
+ * 5. **P100d** — a row P48 wrote reads as the form builder's shape through the
+ *    real entity and is not rewritten; an old `yes_no` answer is still
+ *    accepted; and answer retention's SQL (candidates by deadline, keyset
+ *    pages, one CTE-counted clear) against the real tables.
  */
 
 import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
@@ -35,6 +39,9 @@ import { RsvpEvents } from '../../src/modules/rsvp/rsvp.events.js';
 import { WaitlistPromotion } from '../../src/modules/rsvp/waitlist/waitlist-promotion.service.js';
 import { WaitlistTimers } from '../../src/modules/rsvp/waitlist/waitlist-timers.service.js';
 import { RsvpStore } from '../../src/modules/rsvp/rsvp.store.js';
+import { AnswerRetention } from '../../src/modules/rsvp/forms/answer-retention.service.js';
+import { RegistrationFormPolicy } from '../../src/modules/rsvp/forms/registration-form-policy.service.js';
+import { SENSITIVE_PROFILE_FIELD_KEYS } from '@jeiger/contracts';
 import {
   actor,
   CONFIG_DEFAULTS,
@@ -194,6 +201,10 @@ describe('rsvps', () => {
         notifier,
         new RsvpEvents({ publish: vi.fn(async () => ({})) } as never),
       ),
+      // P100d: every sensitive field offered, the builder on.
+      new RegistrationFormPolicy(config as never, { isOn: vi.fn(async () => true) } as never, {
+        offeredIn: async () => new Set(SENSITIVE_PROFILE_FIELD_KEYS),
+      }),
     );
   }
 
@@ -532,6 +543,231 @@ describe('rsvps', () => {
         `SELECT count(*)::int AS total FROM event_check_ins`,
       );
       expect(left?.total).toBe(1);
+    });
+  });
+
+  /*
+   * P100d · `NET-1`: what the form builder needs a real database to prove.
+   */
+  describe('registration forms (P100d)', () => {
+    const LEGACY_QUESTIONS = [
+      { id: 'diet', type: 'short_text', label: 'Diet?', required: false },
+      { id: 'size', type: 'single_select', label: 'Shirt', required: true, options: ['S', 'M'] },
+      { id: 'photo', type: 'yes_no', label: 'Photos ok?', required: false },
+    ];
+
+    async function legacySettings(eventId: string, closesAt: Date): Promise<void> {
+      // Raw SQL: the JSON exactly as P48's release wrote it, not through the entity.
+      await dataSource.query(
+        `INSERT INTO event_rsvp_settings (event_id, capacity, opens_at, closes_at, max_guests, questions_json)
+         VALUES ($1, 10, $2, $3, 1, $4::jsonb)`,
+        [
+          eventId,
+          new Date(closesAt.getTime() - 30 * DAY),
+          closesAt,
+          JSON.stringify(LEGACY_QUESTIONS),
+        ],
+      );
+    }
+
+    async function answered(userId: string, eventId: string, answers: unknown[]): Promise<void> {
+      await dataSource.query(
+        `INSERT INTO rsvps (event_id, group_id, user_id, status, guests, answers_json, responded_at)
+         VALUES ($1, $2, $3, 'going', 0, $4::jsonb, $5)`,
+        [eventId, GROUP, userId, JSON.stringify(answers), NOW],
+      );
+    }
+
+    it('reads a P48 row as the new shape and leaves the stored JSON as it was', async () => {
+      await legacySettings(EVENT, STARTS);
+      await answered(ANA, EVENT, [
+        { questionId: 'size', value: 'M' },
+        { questionId: 'photo', value: 'no' },
+      ]);
+
+      const settings = await store.settingsFor(EVENT);
+      expect(
+        settings?.questions.map((question) => [question.id, question.type, question.options]),
+      ).toEqual([
+        ['diet', 'text', undefined],
+        ['size', 'dropdown', ['S', 'M']],
+        ['photo', 'radio', ['yes', 'no']],
+      ]);
+      expect((await store.find(EVENT, ANA))?.answers).toEqual([
+        { questionId: 'size', value: 'M' },
+        { questionId: 'photo', value: 'no' },
+      ]);
+      // A rollback to the release before still reads its own four types.
+      const [raw] = await dataSource.query<{ types: string[] }[]>(
+        `SELECT array(SELECT q->>'type' FROM jsonb_array_elements(questions_json) q) AS types
+           FROM event_rsvp_settings WHERE event_id = $1`,
+        [EVENT],
+      );
+      expect(raw?.types).toEqual(['short_text', 'single_select', 'yes_no']);
+    });
+
+    it('writes a form P48 could have asked in P48’s names, so a rollback can still read it', async () => {
+      await dataSource.transaction((manager) =>
+        store.saveSettings(
+          {
+            eventId: EVENT,
+            capacity: 10,
+            opensAt: new Date(NOW.getTime() - DAY),
+            closesAt: STARTS,
+            maxGuests: 0,
+            questions: [
+              { id: 'a', type: 'text', label: 'A', required: false },
+              { id: 'b', type: 'dropdown', label: 'B', required: true, options: ['x', 'y'] },
+              { id: 'c', type: 'radio', label: 'C', required: false, options: ['yes', 'no'] },
+              { id: 'd', type: 'email', label: 'D', required: false },
+            ],
+            waitlistEnabled: false,
+            updatedBy: ORGANIZER,
+          },
+          manager,
+        ),
+      );
+      const [raw] = await dataSource.query<{ types: string[] }[]>(
+        `SELECT array(SELECT q->>'type' FROM jsonb_array_elements(questions_json) q) AS types
+           FROM event_rsvp_settings WHERE event_id = $1`,
+        [EVENT],
+      );
+      expect(raw?.types).toEqual(['short_text', 'single_select', 'yes_no', 'email']);
+      expect((await store.settingsFor(EVENT))?.questions.map((question) => question.type)).toEqual([
+        'text',
+        'dropdown',
+        'radio',
+        'email',
+      ]);
+    });
+
+    it('takes a new RSVP against a P48 form, yes/no answer and all', async () => {
+      await legacySettings(EVENT, STARTS);
+      const view = await service(store).respond(
+        actor(BEN),
+        EVENT,
+        {
+          response: 'going',
+          guests: 0,
+          answers: [
+            { questionId: 'photo', value: 'yes' },
+            { questionId: 'size', value: 'S' },
+          ],
+        },
+        NOW,
+      );
+      expect(view.answers).toEqual([
+        { questionId: 'size', value: 'S' },
+        { questionId: 'photo', value: 'yes' },
+      ]);
+      await expect(
+        service(store).respond(
+          actor(CAT),
+          EVENT,
+          { response: 'going', guests: 0, answers: [] },
+          NOW,
+        ),
+      ).rejects.toMatchObject({ reason: 'answer_required', details: { questionId: 'size' } });
+    });
+
+    it('stores a tick and a list as JSON values, not as text', async () => {
+      await openRsvps(10);
+      await dataSource.query(
+        `UPDATE event_rsvp_settings SET questions_json = $2::jsonb WHERE event_id = $1`,
+        [
+          EVENT,
+          JSON.stringify([
+            { id: 'terms', type: 'consent', label: 'I agree', required: true },
+            {
+              id: 'topics',
+              type: 'multi_select',
+              label: 'Topics',
+              required: false,
+              options: ['a', 'b'],
+            },
+          ]),
+        ],
+      );
+      await service(store).respond(
+        actor(ANA),
+        EVENT,
+        {
+          response: 'going',
+          guests: 0,
+          answers: [
+            { questionId: 'terms', value: true },
+            { questionId: 'topics', value: ['b'] },
+          ],
+        },
+        NOW,
+      );
+      const [row] = await dataSource.query<{ kinds: string[] }[]>(
+        `SELECT array(SELECT jsonb_typeof(a->'value') FROM jsonb_array_elements(answers_json) a) AS kinds
+           FROM rsvps WHERE user_id = $1`,
+        [ANA],
+      );
+      expect(row?.kinds).toEqual(['boolean', 'array']);
+    });
+
+    it('finds candidates by deadline, pages them, and clears one event in one statement', async () => {
+      const cutoff = new Date(NOW.getTime() - 30 * DAY);
+      const old = new Date(cutoff.getTime() - 10 * DAY);
+      await legacySettings(EVENT, old);
+      await legacySettings(OTHER_EVENT, old);
+      // Closed after the cut-off: not a candidate whatever its answers.
+      await legacySettings(STANDALONE, new Date(cutoff.getTime() + DAY));
+      await answered(ANA, EVENT, [{ questionId: 'diet', value: 'vegan' }]);
+      await answered(BEN, EVENT, [{ questionId: 'diet', value: 'none' }]);
+      await answered(CAT, EVENT, []);
+      await answered(ANA, OTHER_EVENT, [{ questionId: 'diet', value: 'halal' }]);
+      await answered(ANA, STANDALONE, [{ questionId: 'diet', value: 'kept' }]);
+
+      const all = await store.answerRetentionCandidates(cutoff, undefined, 10);
+      expect(all.map((candidate) => candidate.eventId)).toEqual([EVENT, OTHER_EVENT].toSorted());
+      const [first] = await store.answerRetentionCandidates(cutoff, undefined, 1);
+      const rest = await store.answerRetentionCandidates(cutoff, first, 10);
+      expect(rest.map((candidate) => candidate.eventId)).toEqual(
+        all.slice(1).map((candidate) => candidate.eventId),
+      );
+
+      expect(await store.clearAnswers(EVENT)).toBe(2);
+      expect(await store.clearAnswers(EVENT)).toBe(0);
+      const left = await dataSource.query<{ event_id: string }[]>(
+        `SELECT event_id FROM rsvps WHERE jsonb_array_length(answers_json) > 0`,
+      );
+      expect(left.map((row) => row.event_id).toSorted()).toEqual(
+        [OTHER_EVENT, STANDALONE].toSorted(),
+      );
+      // An event with nothing left to clear is no longer a candidate.
+      expect(
+        (await store.answerRetentionCandidates(cutoff, undefined, 10)).map((c) => c.eventId),
+      ).toEqual([OTHER_EVENT]);
+    });
+
+    it('runs the real sweep: an ended event cleared, an upcoming one kept, the RSVPs untouched', async () => {
+      const old = new Date(NOW.getTime() - 60 * DAY);
+      await legacySettings(EVENT, old);
+      await legacySettings(OTHER_EVENT, old);
+      await answered(ANA, EVENT, [{ questionId: 'diet', value: 'vegan' }]);
+      await answered(ANA, OTHER_EVENT, [{ questionId: 'diet', value: 'halal' }]);
+      const events = new FakeEventRsvps();
+      events.events.set(EVENT, facts({ eventId: EVENT, startsAt: new Date(old.getTime() + DAY) }));
+      events.events.set(OTHER_EVENT, facts({ eventId: OTHER_EVENT, startsAt: STARTS }));
+      const retention = new AnswerRetention(
+        store,
+        { get: vi.fn(async () => 30) } as never,
+        events,
+        { add: vi.fn() } as never,
+      );
+
+      await expect(retention.sweep(NOW)).resolves.toMatchObject({
+        events: 1,
+        rows: 1,
+        more: false,
+      });
+      expect((await store.find(EVENT, ANA))?.answers).toEqual([]);
+      expect((await store.find(EVENT, ANA))?.status).toBe('going');
+      expect((await store.find(OTHER_EVENT, ANA))?.answers).toHaveLength(1);
     });
   });
 

@@ -25,6 +25,15 @@ import { EVENT_WAITLIST_ERROR_CODES } from './event-waitlist.js';
 import { TICKET_ERROR_CODES } from './tickets.js';
 import { CREATABLE_EVENT_TYPES, type EventType } from './event.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+import {
+  FORM_FIELD_TYPES,
+  FormAnswerSchema,
+  FormFieldSchema,
+  FormFieldTypeSchema,
+  type FormAnswer,
+  type FormField,
+  type FormFieldType,
+} from './registration-form.js';
 
 /* ------------------------------------------------------------------ statuses */
 
@@ -97,55 +106,17 @@ export function eventTypeTakesRsvps(type: EventType): boolean {
 
 /* ---------------------------------------------------------------- questions */
 
-export const RSVP_QUESTION_TYPES = ['short_text', 'long_text', 'single_select', 'yes_no'] as const;
-export const RsvpQuestionTypeSchema = z.enum(RSVP_QUESTION_TYPES);
-export type RsvpQuestionType = z.infer<typeof RsvpQuestionTypeSchema>;
-
 /**
- * One question. Its length ceilings are `rsvp.question_max_length` and
- * `rsvp.max_questions`, checked by the API against the resolved config; the
- * bounds here only stop an absurd body before it reaches a service.
+ * The questions are P100d's registration form fields (`registration-form.ts`,
+ * ADR-139), which replaced P48's four types: `RSVP_QUESTION_TYPES` is now that
+ * file's list, and a P48 row or body is upgraded on the way in.
  */
-export const RsvpQuestionSchema = z
-  .object({
-    id: z
-      .string()
-      .regex(/^[a-z0-9_]{1,40}$/u, 'A question id is 1–40 lowercase letters, digits or _.'),
-    type: RsvpQuestionTypeSchema,
-    label: z.string().trim().min(1).max(2_000),
-    required: z.boolean().default(false),
-    /** `single_select` only, and required there. */
-    options: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
-  })
-  .strict()
-  .refine(
-    (value) =>
-      value.type === 'single_select'
-        ? (value.options?.length ?? 0) >= 2
-        : value.options === undefined,
-    {
-      message: 'A single-select question needs at least two options; other types take none.',
-      path: ['options'],
-    },
-  );
-export type RsvpQuestion = z.infer<typeof RsvpQuestionSchema>;
+export const RSVP_QUESTION_TYPES = FORM_FIELD_TYPES;
+export const RsvpQuestionTypeSchema = FormFieldTypeSchema;
+export type RsvpQuestionType = FormFieldType;
 
-/**
- * Whether a set of questions is a *registration form* rather than the basic
- * "RSVP question" (q263).
- *
- * Feature map §14 lists "RSVP question" and "registration form" side by side and
- * §29 sells "registration forms" as an organizer entitlement. The line drawn:
- * **one optional free-text question** is the RSVP question everybody gets; more
- * than one, a typed field, or a required answer is a form, and needs
- * `registration.forms`. P100's builder replaces this with the full field set.
- */
-export function isRegistrationForm(questions: readonly RsvpQuestion[]): boolean {
-  if (questions.length === 0) return false;
-  if (questions.length > 1) return true;
-  const [only] = questions;
-  return only !== undefined && (only.type !== 'short_text' || only.required);
-}
+export const RsvpQuestionSchema = FormFieldSchema;
+export type RsvpQuestion = FormField;
 
 /* ----------------------------------------------------------------- settings */
 
@@ -196,6 +167,13 @@ export const RsvpSettingsViewSchema = z
     maxGuests: z.int(),
     questions: z.array(RsvpQuestionSchema),
     /**
+     * P100d: the questions **this viewer** will not be asked — a sensitive
+     * category their region refuses (ADR-139). A form leaves them out; an
+     * answer to one is refused. Defaulted so a view from the release before
+     * still parses.
+     */
+    restrictedQuestionIds: z.array(z.string()).default([]),
+    /**
      * People counted against capacity now: every Yes and its guests, **plus the
      * places held by live waitlist offers** (P86a). A held place is spent as far
      * as anybody else is concerned — that is what stops two people claiming one
@@ -215,13 +193,9 @@ export type RsvpSettingsView = z.infer<typeof RsvpSettingsViewSchema>;
 
 /* ------------------------------------------------------------------ answers */
 
-export const RsvpAnswerSchema = z
-  .object({
-    questionId: z.string().min(1).max(40),
-    value: z.string().max(20_000),
-  })
-  .strict();
-export type RsvpAnswer = z.infer<typeof RsvpAnswerSchema>;
+/** An answer is a form answer: a string, a tick, or a multi-select's list. */
+export const RsvpAnswerSchema = FormAnswerSchema;
+export type RsvpAnswer = FormAnswer;
 
 /** An attendee's own RSVP. */
 export const RsvpWriteSchema = z
@@ -374,6 +348,8 @@ export const RSVP_ERROR_CODES = [
   'too_many_guests',
   'answer_required',
   'illegal_transition',
+  /** P100d: an event role `rsvp.answers_export` does not name asked for the answers file. */
+  'export_not_permitted',
   ...EVENT_WAITLIST_ERROR_CODES,
   ...ATTENDANCE_ERROR_CODES,
   ...TICKET_ERROR_CODES,

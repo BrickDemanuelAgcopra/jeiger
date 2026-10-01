@@ -8,6 +8,7 @@
  * | `GET/PUT/DELETE /events/:eventId/rsvp` | none — waived `universal` |
  * | `POST /events/:eventId/rsvp/qr` | none — waived `universal` (P86a, `RSVP-3`) |
  * | `GET /events/:eventId/attendees`, `…/insights` | the viewer's detail: role, then `attendee_list.full` as a peek |
+ * | `GET /events/:eventId/attendees/answers/export` | P100d: the event roles `rsvp.answers_export` names (editor by default) |
  * | `POST/PATCH/DELETE /events/:eventId/attendees…` | none — waived `universal`; editors only (404 otherwise) |
  *
  * ## Why RSVPing and managing the list carry no `@Requires()`
@@ -30,6 +31,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -37,14 +39,17 @@ import {
   Post,
   Put,
   Req,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
 import { RsvpSettingsWriteSchema, RsvpWriteSchema, type Decision } from '@jeiger/contracts';
@@ -75,6 +80,7 @@ import {
   RsvpSettingsResponse,
 } from './dto/rsvp.dto.js';
 import { AttendanceService } from './attendance/attendance.service.js';
+import { AnswersExportService } from './forms/answers-export.service.js';
 import { AttendeeQrResponse } from './dto/waitlist.dto.js';
 import { RsvpService } from './responding/rsvp.service.js';
 import { translateRsvpError } from './rsvp-errors.js';
@@ -128,11 +134,13 @@ export class RsvpSettingsController {
   @ApiOkResponse({ type: RsvpSettingsResponse })
   @ApiNotFoundResponse({ description: 'No such event, not visible, or RSVPs never opened.' })
   async read(
-    @Req() request: RequestWithPrincipal,
+    @Req() request: ActorRequest,
     @Param() params: RsvpEventParamDto,
   ): Promise<RsvpSettingsResponse> {
+    // The viewer's country: a sensitive question their region refuses is not asked of them.
+    const country = buildEntitlementContext(request).country;
     return translateRsvpError(async () =>
-      this.settings.view(request.user?.id ?? null, params.eventId),
+      this.settings.view(request.user?.id ?? null, params.eventId, country),
     );
   }
 
@@ -247,7 +255,42 @@ export class AttendeesController {
     private readonly rsvps: RsvpService,
     private readonly lists: AttendeeListService,
     private readonly insightsService: AttendeeInsightsService,
+    private readonly answers: AnswersExportService,
   ) {}
+
+  /*
+   * P100d · `NET-1`. Declared before `:userId`, though no GET takes that
+   * parameter: the literal stays first if one ever does (P54's rule).
+   */
+  @Get('answers/export')
+  @Header('Cache-Control', 'no-store, private')
+  @ApiProduces('text/csv')
+  @ApiOperation({
+    summary: 'The registration answers as a CSV — feature map §27 “export/consent permissions”.',
+    description:
+      'One row per Going or Maybe RSVP, one column per question. Only the event roles ' +
+      '`rsvp.answers_export` names may download it (the editor by default); a sensitive ' +
+      'question’s column is left off unless the policy includes it. No other export carries ' +
+      'an answer. Cells are made inert for a spreadsheet; the download is audited.',
+  })
+  @ApiOkResponse({ description: 'A `text/csv` attachment.' })
+  @ApiForbiddenResponse({ description: '`export_not_permitted` — a role the policy leaves out.' })
+  @ApiNotFoundResponse({ description: 'No such event, no role on it, or RSVPs never opened.' })
+  async exportAnswers(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: RsvpEventParamDto,
+  ): Promise<StreamableFile> {
+    const file = await translateRsvpError(async () =>
+      this.answers.export(actorOf(principal, request), params.eventId),
+    );
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      disposition: `attachment; filename="${file.filename}"`,
+      length: bytes.length,
+    });
+  }
 
   @Get()
   @ApiOperation({

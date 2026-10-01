@@ -266,6 +266,9 @@ describe('CONFIG_KEYS', () => {
       // since P22 that this is the one review rule it would not default
       // (PRD §12 q620). Empty, every review stays recommended.
       'review.recommendation_thresholds',
+      // P100d. Feature map §27 row 3 says "retention" for registration answers
+      // and names no period; unset keeps every answer (PRD §12 q928).
+      'rsvp.answer_retention_days',
       // P86a. Feature map §14 row 4 says "retention" and names no period, the
       // `event.comment_retention_days` argument again — and this one deletes
       // the evidence that somebody did or did not turn up. Unset keeps every

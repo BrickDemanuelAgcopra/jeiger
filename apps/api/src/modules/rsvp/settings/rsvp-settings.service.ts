@@ -21,6 +21,13 @@
  * as a peek with the pipeline's own reason on refusal — the `EventCapabilities`
  * arrangement for a capability a route cannot gate on.
  *
+ * **P100d:** the questions are the form builder's fields, held to
+ * `validateRegistrationForm` with the rules `RegistrationFormPolicy` resolves for
+ * the organizer — count, label length, enabled types, backward conditions, the
+ * sensitive list and its regions, and the `registration_form_builder` flag. The
+ * first problem is the refusal (`invalid`, `field: 'questions'`, the
+ * `questionId` and `problem` code), and every problem rides in `problems`.
+ *
  * ## Capacity cannot drop below the people already coming
  *
  * Checked under the event's advisory lock, so a Yes landing at the same moment
@@ -41,6 +48,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import {
   eventTypeTakesRsvps,
   isRegistrationForm,
+  validateRegistrationForm,
   type Decision,
   type RsvpSettingsView,
   type RsvpSettingsWrite,
@@ -56,6 +64,7 @@ import { RsvpRejectedError, rsvpNotFound } from '../rsvp-errors.js';
 import { RsvpStore } from '../rsvp.store.js';
 import { configContextOf, type RsvpActor } from '../rsvp.types.js';
 import { WaitlistPromotion } from '../waitlist/waitlist-promotion.service.js';
+import { RegistrationFormPolicy } from '../forms/registration-form-policy.service.js';
 
 export const RSVP_AUDIT_ACTIONS = {
   settingsSet: 'rsvp.settings.set',
@@ -74,17 +83,31 @@ export class RsvpSettingsService {
     private readonly resolver: EntitlementResolver,
     private readonly audit: AuditService,
     private readonly promotion: WaitlistPromotion,
+    private readonly forms: RegistrationFormPolicy,
   ) {}
 
-  /** The settings, for anybody who may see the event. A 404 when RSVPs were never opened. */
-  async view(viewerId: string | null, eventId: string): Promise<RsvpSettingsView> {
+  /**
+   * The settings, for anybody who may see the event. A 404 when RSVPs were never opened.
+   *
+   * @param country the viewer's, for the questions they will not be asked (P100d).
+   */
+  async view(
+    viewerId: string | null,
+    eventId: string,
+    country?: string,
+  ): Promise<RsvpSettingsView> {
     const facts = await this.events.visibleTo(viewerId, eventId);
     if (facts === undefined) throw rsvpNotFound();
     const row = await this.store.settingsFor(eventId);
     if (row === undefined) {
       throw new RsvpRejectedError('not_found', 'This event has not opened RSVPs.');
     }
-    return toSettingsView(row, await this.store.headcount(eventId), await this.queueSize(eventId));
+    return toSettingsView(
+      row,
+      await this.store.headcount(eventId),
+      await this.queueSize(eventId),
+      await this.forms.restrictedFor(country, row.questions),
+    );
   }
 
   private async queueSize(eventId: string): Promise<number> {
@@ -123,11 +146,10 @@ export class RsvpSettingsService {
     }
 
     const context = configContextOf(actor);
-    const [maxCapacity, guestCeiling, maxQuestions, questionMaxLength] = await Promise.all([
+    const [maxCapacity, guestCeiling, formRules] = await Promise.all([
       this.config.get('rsvp.max_capacity', context),
       this.config.get('rsvp.max_guests_per_rsvp', context),
-      this.config.get('rsvp.max_questions', context),
-      this.config.get('rsvp.question_max_length', context),
+      this.forms.formRules(actor),
     ]);
 
     if (write.capacity === null && limit !== null) {
@@ -150,16 +172,22 @@ export class RsvpSettingsService {
         { limit: guestCeiling },
       );
     }
-    if (write.questions.length > maxQuestions) {
-      throw invalid('questions', `An event may ask at most ${maxQuestions} questions.`, {
-        limit: maxQuestions,
-      });
-    }
-    const tooLong = write.questions.find((question) => question.label.length > questionMaxLength);
-    if (tooLong !== undefined) {
-      throw invalid('questions', `A question may be at most ${questionMaxLength} characters.`, {
-        questionId: tooLong.id,
-        limit: questionMaxLength,
+    // Read before the rules: a question saved unchanged is not re-judged (ADR-139 §2).
+    const existing = await this.store.settingsFor(eventId);
+    const problems = validateRegistrationForm(write.questions, formRules, existing?.questions);
+    const [first] = problems;
+    if (first !== undefined) {
+      const bound =
+        first.code === 'too_many_fields'
+          ? formRules.maxFields
+          : first.code === 'label_too_long'
+            ? formRules.labelMaxLength
+            : undefined;
+      throw invalid('questions', first.message, {
+        ...(first.fieldId === null ? {} : { questionId: first.fieldId }),
+        problem: first.code,
+        ...(bound === undefined ? {} : { limit: bound }),
+        problems,
       });
     }
     if (isRegistrationForm(write.questions)) {
@@ -169,7 +197,6 @@ export class RsvpSettingsService {
       if (!decision.allowed) throw capability('registration.forms', decision);
     }
 
-    const existing = await this.store.settingsFor(eventId);
     const opensAt =
       write.opensAt === undefined ? (existing?.opensAt ?? now) : new Date(write.opensAt);
     const closesAt =
@@ -233,6 +260,7 @@ export class RsvpSettingsService {
       saved.row,
       await this.store.headcount(eventId),
       await this.queueSize(eventId),
+      await this.forms.restrictedFor(actor.entitlement.country, saved.row.questions),
     );
   }
 }
@@ -241,6 +269,7 @@ export function toSettingsView(
   row: RsvpSettingsRow,
   headcount: number,
   waitlistCount = 0,
+  restricted: ReadonlySet<string> = new Set(),
 ): RsvpSettingsView {
   return {
     eventId: row.eventId,
@@ -249,6 +278,9 @@ export function toSettingsView(
     closesAt: row.closesAt.toISOString(),
     maxGuests: row.maxGuests,
     questions: row.questions,
+    restrictedQuestionIds: row.questions
+      .filter((question) => restricted.has(question.id))
+      .map((question) => question.id),
     headcount,
     placesLeft: row.capacity === null ? null : Math.max(0, row.capacity - headcount),
     waitlistEnabled: row.waitlistEnabled,

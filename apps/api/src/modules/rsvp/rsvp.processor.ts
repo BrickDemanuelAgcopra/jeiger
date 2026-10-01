@@ -6,6 +6,7 @@
  * |---|---|
  * | `waitlist-claim-expiry` | one offer's window has fallen due: settle it and offer the place on |
  * | `attendance-retention` | delete check-in history older than `rsvp.attendance_retention_days` |
+ * | `answer-retention` | clear registration answers `rsvp.answer_retention_days` after the event ends (P100d) |
  * | `ticket-order-settle` | ask the ledger what happened to one order's charge (P86b) |
  * | `ticket-payout` | pay one event's organizer, once the event is over (P86b) |
  * | `ticket-sweep` | lapsed checkout holds, and payouts nothing picked up (P86b) |
@@ -29,6 +30,7 @@ import { UnrecoverableError, type Job } from 'bullmq';
 import { JeigerWorkerHost } from '../../infra/queue/base.processor.js';
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { ANSWER_RETENTION_JOB, AnswerRetention } from './forms/answer-retention.service.js';
 import {
   ATTENDANCE_RETENTION_JOB,
   RSVP_QUEUE,
@@ -73,6 +75,7 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     private readonly config: ConfigStore,
     private readonly orders: TicketOrderService,
     private readonly payouts: TicketPayoutService,
+    private readonly answers: AnswerRetention,
   ) {
     super(queues);
   }
@@ -96,6 +99,10 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     }
     if (job.name === TICKET_SWEEP_JOB) {
       return this.sweepTickets(new Date());
+    }
+    if (job.name === ANSWER_RETENTION_JOB) {
+      const result = await this.answers.sweep(new Date());
+      return { job: job.name, acted: result.acted, rows: result.rows, more: result.more };
     }
     throw new UnrecoverableError(`the rsvp queue has no handler for job "${job.name}"`);
   }

@@ -99,8 +99,10 @@ import { TicketStore } from './tickets/ticket.store.js';
 import { TICKET_ENTITIES } from './tickets/ticket.entity.js';
 import { RsvpAnalyticsSource } from './analytics/rsvp-analytics.source.js';
 
-/** The `rsvp` queue's one schedule, registered the `EventJobsScheduler` way. */
+/** The `rsvp` queue's two schedules, registered the `EventJobsScheduler` way. */
 export const ATTENDANCE_RETENTION_SCHEDULER_ID = 'rsvp-attendance-retention:v1';
+/** P100d · registration answer retention (`AnswerRetention`). */
+export const ANSWER_RETENTION_SCHEDULER_ID = 'rsvp-answer-retention:v1';
 
 /**
  * Registers the retention sweep at boot: an upsert under a stable id is one
@@ -117,24 +119,44 @@ export class RsvpJobsScheduler implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    await this.schedule(
+      ATTENDANCE_RETENTION_SCHEDULER_ID,
+      'rsvp.attendance_retention_cron',
+      ATTENDANCE_RETENTION_JOB,
+      'check-in retention',
+    );
+    await this.schedule(
+      ANSWER_RETENTION_SCHEDULER_ID,
+      'rsvp.answer_retention_cron',
+      ANSWER_RETENTION_JOB,
+      'answer retention',
+    );
+  }
+
+  private async schedule(
+    schedulerId: string,
+    cronKey: 'rsvp.attendance_retention_cron' | 'rsvp.answer_retention_cron',
+    jobName: string,
+    what: string,
+  ): Promise<void> {
     try {
-      const cron = await this.config.get('rsvp.attendance_retention_cron');
+      const cron = await this.config.get(cronKey);
       await this.queues
         .queueFor(RSVP_QUEUE)
-        .upsertJobScheduler(
-          ATTENDANCE_RETENTION_SCHEDULER_ID,
-          { pattern: cron, tz: 'UTC' },
-          { name: ATTENDANCE_RETENTION_JOB },
-        );
-      this.logger.log(`check-in retention scheduled "${cron}" (UTC)`);
+        .upsertJobScheduler(schedulerId, { pattern: cron, tz: 'UTC' }, { name: jobName });
+      this.logger.log(`${what} scheduled "${cron}" (UTC)`);
     } catch (error) {
       this.logger.error(
-        'could not register the check-in retention schedule; it will be retried on the next boot: ' +
+        `could not register the ${what} schedule; it will be retried on the next boot: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }
   }
 }
+
+import { AnswerRetention, ANSWER_RETENTION_JOB } from './forms/answer-retention.service.js';
+import { AnswersExportService } from './forms/answers-export.service.js';
+import { RegistrationFormPolicy } from './forms/registration-form-policy.service.js';
 import { RsvpEvents } from './rsvp.events.js';
 import { RsvpStore } from './rsvp.store.js';
 import { RsvpSeriesSettingsListener } from './settings/series-settings.listener.js';
@@ -231,8 +253,11 @@ export class RsvpModule {
         TicketDataRightsContributor,
         // P88a · `NOT-1`: the `event` audience of organizer broadcasts.
         EventBroadcastAudience,
+        // P100d · `NET-1`: the registration form builder's rules and the answers export.
+        RegistrationFormPolicy,
+        AnswersExportService,
         ...(options.processors
-          ? [RsvpReminderProcessor, RsvpQueueProcessor, RsvpJobsScheduler]
+          ? [RsvpReminderProcessor, RsvpQueueProcessor, RsvpJobsScheduler, AnswerRetention]
           : []),
       ],
     };

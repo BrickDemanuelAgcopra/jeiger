@@ -79,7 +79,7 @@ describe('opening RSVPs (attendees.max, registration.forms)', () => {
   });
 
   it('gives everyone one optional free-text question and gates a form', async () => {
-    const one = [{ id: 'note', type: 'short_text' as const, label: 'Anything?', required: false }];
+    const one = [{ id: 'note', type: 'text' as const, label: 'Anything?', required: false }];
     await expect(h.open({ questions: one })).resolves.toMatchObject({ questions: one });
     expect(h.resolver.can).not.toHaveBeenCalledWith(
       expect.anything(),
@@ -102,12 +102,12 @@ describe('opening RSVPs (attendees.max, registration.forms)', () => {
   it('applies the question count and length rules', async () => {
     h.config['rsvp.max_questions'] = 1;
     const two = [
-      { id: 'a', type: 'short_text' as const, label: 'A', required: false },
-      { id: 'b', type: 'short_text' as const, label: 'B', required: false },
+      { id: 'a', type: 'text' as const, label: 'A', required: false },
+      { id: 'b', type: 'text' as const, label: 'B', required: false },
     ];
     expect((await refusal(() => h.open({ questions: two }))).details).toMatchObject({ limit: 1 });
     h.config['rsvp.question_max_length'] = 20;
-    const long = [{ id: 'a', type: 'short_text' as const, label: 'x'.repeat(21), required: false }];
+    const long = [{ id: 'a', type: 'text' as const, label: 'x'.repeat(21), required: false }];
     expect((await refusal(() => h.open({ questions: long }))).details).toMatchObject({
       questionId: 'a',
     });
@@ -500,7 +500,10 @@ describe('controllers', () => {
       } as never),
     ).rejects.toBeInstanceOf(BadRequestException);
     await controller.read({} as never, { eventId: EVENT });
-    expect(settings.view).toHaveBeenCalledWith(null, EVENT);
+    expect(settings.view).toHaveBeenCalledWith(null, EVENT, undefined);
+    // P100d: the viewer's country, for the questions their region does not ask.
+    await controller.read({ geo: { country: 'DE' } } as never, { eventId: EVENT });
+    expect(settings.view).toHaveBeenLastCalledWith(null, EVENT, 'DE');
   });
 
   it('routes the attendee and organizer calls to the services', async () => {
@@ -516,7 +519,12 @@ describe('controllers', () => {
     const insights = { insights: vi.fn(async () => ({})) };
     const attendanceService = { mintQr: vi.fn(async () => ({})) };
     const mine = new RsvpController(rsvps as never, attendanceService as never);
-    const attendees = new AttendeesController(rsvps as never, lists as never, insights as never);
+    const attendees = new AttendeesController(
+      rsvps as never,
+      lists as never,
+      insights as never,
+      {} as never,
+    );
     const params = { eventId: EVENT };
 
     await mine.mine(principal, params);

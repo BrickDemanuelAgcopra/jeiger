@@ -15,17 +15,26 @@ import {
   IsIn,
   IsInt,
   IsISO8601,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Max,
   MaxLength,
   Min,
+  Validate,
   ValidateNested,
+  ValidatorConstraint,
+  type ValidationArguments,
+  type ValidatorConstraintInterface,
 } from 'class-validator';
 import {
   ATTENDEE_LIST_DETAILS,
+  FormAnswerValueSchema,
+  LEGACY_RSVP_QUESTION_TYPES,
   RSVP_QUESTION_TYPES,
+  type FormAnswerValue,
+  type LegacyRsvpQuestionType,
   RSVP_RESPONSES,
   RSVP_STATUSES,
   type AttendeeListDetail,
@@ -50,33 +59,92 @@ export class AttendeeParamDto extends RsvpEventParamDto {
 
 /* ------------------------------------------------------------------- bodies */
 
+/** P100d: the form builder's types, plus P48's four — still accepted from an old client and upgraded. */
+const QUESTION_TYPES_IN = [...RSVP_QUESTION_TYPES, ...LEGACY_RSVP_QUESTION_TYPES] as const;
+
+export class RsvpQuestionConditionDto {
+  @ApiProperty({ pattern: '^[a-z0-9_]{1,40}$', description: 'An earlier question.' })
+  @IsString()
+  @MaxLength(40)
+  fieldId!: string;
+
+  @ApiPropertyOptional({
+    maxLength: 200,
+    description: 'Shown only when that question’s answer is (or includes) this option.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  equals?: string;
+}
+
 export class RsvpQuestionDto {
   @ApiProperty({ pattern: '^[a-z0-9_]{1,40}$' })
   @IsString()
   @MaxLength(40)
   id!: string;
 
-  @ApiProperty({ enum: RSVP_QUESTION_TYPES })
-  @IsIn(RSVP_QUESTION_TYPES)
-  type!: RsvpQuestionType;
+  @ApiProperty({
+    enum: QUESTION_TYPES_IN,
+    description: 'P48’s `short_text`, `long_text`, `single_select` and `yes_no` are upgraded.',
+  })
+  @IsIn(QUESTION_TYPES_IN)
+  type!: RsvpQuestionType | LegacyRsvpQuestionType;
 
-  @ApiProperty({ maxLength: 2000 })
+  @ApiProperty({ maxLength: 2000, description: 'The question; for `consent`, the statement.' })
   @IsString()
   @MaxLength(2_000)
   label!: string;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ default: false, description: 'For a tick, it must be ticked.' })
   @IsOptional()
   @IsBoolean()
   required?: boolean;
 
-  @ApiPropertyOptional({ type: [String], description: '`single_select` only.' })
+  @ApiPropertyOptional({ type: [String], description: '`dropdown`, `radio`, `multi_select`.' })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
   @IsString({ each: true })
   @MaxLength(200, { each: true })
   options?: string[];
+
+  @ApiPropertyOptional({ description: '`number` only.' })
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  min?: number;
+
+  @ApiPropertyOptional({ description: '`number` only.' })
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  max?: number;
+
+  @ApiPropertyOptional({ description: '`number` only: whole numbers.' })
+  @IsOptional()
+  @IsBoolean()
+  integer?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 50, description: '`multi_select` only.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  maxSelections?: number;
+
+  @ApiPropertyOptional({ type: RsvpQuestionConditionDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RsvpQuestionConditionDto)
+  showWhen?: RsvpQuestionConditionDto;
+
+  @ApiPropertyOptional({
+    maxLength: 40,
+    description: 'The sensitive category this asks about (`rsvp.form_sensitive_fields`).',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sensitive?: string;
 }
 
 export class RsvpSettingsDto {
@@ -126,9 +194,31 @@ export class RsvpSettingsDto {
   questions?: RsvpQuestionDto[];
 }
 
+/** P100d: a string, a tick, or a multi-select's list — `FormAnswerValueSchema`. */
+@ValidatorConstraint({ name: 'isFormAnswerValue' })
+export class IsFormAnswerValueConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return FormAnswerValueSchema.safeParse(value).success;
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    return `${args.property} must be text, true/false, or a list of options`;
+  }
+}
+
 export class RsvpAnswerDto {
   @ApiProperty() @IsString() @MaxLength(40) questionId!: string;
-  @ApiProperty() @IsString() @MaxLength(20_000) value!: string;
+  @ApiProperty({
+    oneOf: [
+      { type: 'string', maxLength: 20_000 },
+      { type: 'boolean' },
+      { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: 50 },
+    ],
+    description:
+      'Text (numbers and dates too), a tick for `checkbox`/`consent`, or a `multi_select` list.',
+  })
+  @Validate(IsFormAnswerValueConstraint)
+  value!: FormAnswerValue;
 }
 
 export class RsvpDto {
@@ -184,12 +274,24 @@ export class AttendeeGuestsDto {
 
 /* ---------------------------------------------------------------- responses */
 
+export class RsvpQuestionConditionResponse {
+  @ApiProperty() fieldId!: string;
+  @ApiPropertyOptional() equals?: string;
+}
+
 export class RsvpQuestionResponse {
   @ApiProperty() id!: string;
   @ApiProperty({ enum: RSVP_QUESTION_TYPES }) type!: RsvpQuestionType;
   @ApiProperty() label!: string;
   @ApiProperty() required!: boolean;
   @ApiPropertyOptional({ type: [String] }) options?: string[];
+  @ApiPropertyOptional() min?: number;
+  @ApiPropertyOptional() max?: number;
+  @ApiPropertyOptional() integer?: boolean;
+  @ApiPropertyOptional() maxSelections?: number;
+  @ApiPropertyOptional({ type: RsvpQuestionConditionResponse })
+  showWhen?: RsvpQuestionConditionResponse;
+  @ApiPropertyOptional() sensitive?: string;
 }
 
 export class RsvpSettingsResponse {
@@ -199,6 +301,12 @@ export class RsvpSettingsResponse {
   @ApiProperty({ format: 'date-time' }) closesAt!: string;
   @ApiProperty() maxGuests!: number;
   @ApiProperty({ type: [RsvpQuestionResponse] }) questions!: RsvpQuestionResponse[];
+  @ApiProperty({
+    type: [String],
+    description:
+      'P100d: questions this viewer is not asked — a sensitive category their region refuses.',
+  })
+  restrictedQuestionIds!: string[];
   @ApiProperty({
     description:
       'People counted against capacity now: every Yes and its guests, plus the places held by live waitlist offers.',
@@ -212,7 +320,10 @@ export class RsvpSettingsResponse {
 
 export class RsvpAnswerResponse {
   @ApiProperty() questionId!: string;
-  @ApiProperty() value!: string;
+  @ApiProperty({
+    oneOf: [{ type: 'string' }, { type: 'boolean' }, { type: 'array', items: { type: 'string' } }],
+  })
+  value!: FormAnswerValue;
 }
 
 export class RsvpResponseBody {
