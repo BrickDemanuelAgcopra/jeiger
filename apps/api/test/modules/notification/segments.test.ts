@@ -26,7 +26,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { SegmentRule, SegmentRuleKind } from '@jeiger/contracts';
+import { AdminSegmentListSchema, type SegmentRule, type SegmentRuleKind } from '@jeiger/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -175,6 +175,26 @@ class FakeSegmentStore {
   }
   async findById(id: string): Promise<SegmentRecord | undefined> {
     return this.rows.find((row) => row.id === id);
+  }
+  /** `listAll`'s contract: newest first, filtered, a keyset after the cursor, one extra row. */
+  async listAll(filter: {
+    subjectType: string | undefined;
+    subjectId: string | undefined;
+    after: { createdAt: Date; id: string } | null;
+    limit: number;
+  }): Promise<{ rows: SegmentRecord[]; more: boolean }> {
+    const after = filter.after;
+    const sorted = this.rows
+      .filter((row) => filter.subjectType === undefined || row.subjectType === filter.subjectType)
+      .filter((row) => filter.subjectId === undefined || row.subjectId === filter.subjectId)
+      .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+      .filter(
+        (row) =>
+          after === null ||
+          row.createdAt.getTime() < after.createdAt.getTime() ||
+          (row.createdAt.getTime() === after.createdAt.getTime() && row.id < after.id),
+      );
+    return { rows: sorted.slice(0, filter.limit), more: sorted.length > filter.limit };
   }
   async listForSubject(type: string, id: string): Promise<SegmentRecord[]> {
     return this.rows.filter((row) => row.subjectType === type && row.subjectId === id);
@@ -643,6 +663,47 @@ describe('SegmentService — reading, changing, deleting, counting', () => {
     );
     await h.segments.delete(actor(), view.id);
     expect(h.store.rows).toEqual([]);
+  });
+});
+
+describe('SegmentService — the Super Admin’s list (P100g)', () => {
+  it('pages every subject’s segments newest first, without asking the flag or the subject', async () => {
+    const h = harness();
+    const first = await h.segments.create(
+      actor(),
+      { subjectType: 'network', subjectId: NETWORK, name: 'One', rules: NEW_ACTIVE },
+      new Date('2026-09-01T00:00:00.000Z'),
+    );
+    const second = await h.segments.create(
+      actor(),
+      { subjectType: 'network', subjectId: NETWORK, name: 'Two', rules: NEW_ACTIVE },
+      new Date('2026-09-02T00:00:00.000Z'),
+    );
+    h.flags.on = false;
+
+    const page = await h.segments.adminList({ limit: 1 });
+    expect(page.items).toEqual([second]);
+    expect(page.nextCursor).toBe(`2026-09-02T00:00:00.000Z|${second.id}`);
+    expect(AdminSegmentListSchema.safeParse(page).success).toBe(true);
+
+    const rest = await h.segments.adminList({ limit: 1, cursor: page.nextCursor ?? undefined });
+    expect(rest).toEqual({ items: [first], nextCursor: null });
+
+    expect((await h.segments.adminList({ subjectType: 'group', limit: 5 })).items).toEqual([]);
+    expect(
+      (await h.segments.adminList({ subjectId: NETWORK, limit: 5 })).items.map((view) => view.id),
+    ).toEqual([second.id, first.id]);
+  });
+
+  it('refuses a cursor it did not issue', async () => {
+    const h = harness();
+    const cursors = ['nonsense', `not-a-date|${NETWORK}`, '2026-09-01T00:00:00.000Z|x'];
+    const refusals = await Promise.all(
+      cursors.map(async (cursor) =>
+        h.segments.adminList({ cursor, limit: 5 }).catch((caught: unknown) => caught),
+      ),
+    );
+    for (const refused of refusals) expect(refused).toMatchObject({ reason: 'invalid' });
   });
 });
 

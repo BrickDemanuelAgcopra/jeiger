@@ -103,6 +103,10 @@ const PAGES = [
   // has yet to build, which is why it is here rather than beside a sibling.
   ['/content/business-posts', 'the business post queue'],
   ['/enterprise-networks/sponsors', 'the sponsor approval queue'],
+  // P100g · `NET-1`: the network queue (tabs, a table, two explained panels,
+  // the config editor) and the segment console (two tables, a filter nav).
+  ['/enterprise-networks/pro-networks', 'the Pro Network queue'],
+  ['/enterprise-networks/segments', 'the saved segments'],
   // P85e: the survey rules (a definition list, a table, the config editor)
   // and the recognitions list (two tables, one of them keyed on a query).
   ['/restaurants/surveys', 'the guest-survey rules'],

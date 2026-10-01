@@ -253,6 +253,9 @@ describe('the admin surface', () => {
         // P100a · `NET-1`: §27's "Approve/manage" for Pro Networks —
         // `permission.enterprise.read` to see the queue, `.manage` to decide.
         'AdminNetworksController',
+        // P100g · `NET-1`: §40 Enterprise & Networks ▸ Segments — every saved
+        // segment, read-only, at `permission.enterprise.read`.
+        'AdminSegmentsController',
       ]),
     );
   });

@@ -31,7 +31,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { SegmentRule } from '@jeiger/contracts';
+import { AdminSegmentListSchema, type SegmentRule } from '@jeiger/contracts';
 import { DataSource, QueryFailedError, type MigrationInterface } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -463,6 +463,60 @@ describe('saving against the owners', () => {
     expect(elsewhere.name).toBe('Regulars');
     await segments.delete(actor, first.id);
     await segments.delete(actor, elsewhere.id);
+  });
+});
+
+/** A day of September 2026, for rows whose order is their creation. */
+function septemberDay(day: number): Date {
+  return new Date(Date.UTC(2026, 8, day));
+}
+
+describe('the Super Admin’s list (P100g)', () => {
+  it('pages every subject newest first, ties broken by id, filtered by type and subject', async () => {
+    const rule: SegmentRule[] = [{ kind: 'attended', withinDays: 30 }];
+    const made = [
+      await segments.create(
+        actor,
+        { subjectType: 'network', subjectId: N, name: 'L1', rules: rule },
+        septemberDay(1),
+      ),
+      await segments.create(
+        actor,
+        { subjectType: 'group', subjectId: A, name: 'L2', rules: rule },
+        septemberDay(2),
+      ),
+      await segments.create(
+        actor,
+        { subjectType: 'network', subjectId: N, name: 'L3', rules: rule },
+        septemberDay(2),
+      ),
+    ];
+    try {
+      // Two on the same instant: the later id first, as `(created_at, id) DESC` orders them.
+      const sameDay = made.slice(1).toSorted((a, b) => b.id.localeCompare(a.id));
+      const expected = [...sameDay, made[0]].map((view) => view?.id);
+
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const page = await segments.adminList({ cursor, limit: 1 });
+        expect(AdminSegmentListSchema.safeParse(page).success).toBe(true);
+        seen.push(...page.items.map((view) => view.id));
+        if (page.nextCursor === null) break;
+        cursor = page.nextCursor;
+      }
+      expect(seen.filter((id) => expected.includes(id))).toEqual(expected);
+
+      const networkOnly = await segments.adminList({ subjectType: 'network', limit: 100 });
+      expect(networkOnly.items.every((view) => view.subjectType === 'network')).toBe(true);
+      expect(networkOnly.items.map((view) => view.name)).toEqual(
+        expect.arrayContaining(['L1', 'L3']),
+      );
+      const groupA = await segments.adminList({ subjectId: A, limit: 100 });
+      expect(groupA.items.map((view) => view.name)).toEqual(['L2']);
+    } finally {
+      for (const view of made) await segments.delete(actor, view.id);
+    }
   });
 });
 

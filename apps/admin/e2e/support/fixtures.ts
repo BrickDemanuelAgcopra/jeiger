@@ -2433,3 +2433,134 @@ export async function receptionistFacts(): Promise<{
     await client.end();
   }
 }
+
+/* ------------------------------------------------ P100g · Pro Networks, segments */
+
+/**
+ * A Pro Network in a known state, by SQL — the P55 posture: the console's
+ * subject is the **administrator's** side, and founding one through the API
+ * needs the `pro_networks` flag and a `network.create` plan cell this spec is
+ * not about. Its groups are given as rows in the states named, its admins as
+ * `network.admin` grants at the network, and one saved segment is planted
+ * when asked for.
+ */
+export async function seedNetwork(options: {
+  readonly prefix: string;
+  readonly ownerId: string;
+  readonly groups: readonly { readonly id: string; readonly status: 'invited' | 'active' }[];
+  readonly adminIds: readonly string[];
+  readonly segmentName?: string;
+}): Promise<{ id: string; name: string; slug: string; segmentId: string | undefined }> {
+  const slug = `${options.prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO networks (slug, name, description, status, owner_user_id, created_by)
+       VALUES ($1, $1, 'Seeded by the P100g browser suite.', 'pending', $2, $2)
+       RETURNING id`,
+      [slug, options.ownerId],
+    );
+    const id = inserted.rows[0]?.id ?? '';
+    if (id.length === 0) throw new Error(`Could not seed network ${slug}`);
+
+    for (const group of options.groups) {
+      // oxlint-disable-next-line no-await-in-loop -- one client, one query at a time.
+      await client.query(
+        `INSERT INTO network_groups (network_id, group_id, status, invited_by, joined_at)
+         VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'active' THEN now() END)`,
+        [id, group.id, group.status, options.ownerId],
+      );
+    }
+    for (const userId of options.adminIds) {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await client.query(
+        `INSERT INTO user_roles (user_id, role_id, scope_id)
+         SELECT $1, id, $2 FROM roles WHERE key = 'network.admin'`,
+        [userId, id],
+      );
+    }
+
+    let segmentId: string | undefined;
+    if (options.segmentName !== undefined) {
+      const segment = await client.query<{ id: string }>(
+        `INSERT INTO broadcast_segments (subject_type, subject_id, name, rules_json, created_by, updated_by)
+         VALUES ('network', $1, $2, $3::jsonb, $4, $4)
+         RETURNING id`,
+        [
+          id,
+          options.segmentName,
+          JSON.stringify([
+            { kind: 'joined_within', days: 30 },
+            { kind: 'attended', withinDays: 90 },
+          ]),
+          options.ownerId,
+        ],
+      );
+      segmentId = segment.rows[0]?.id;
+    }
+    return { id, name: slug, slug, segmentId };
+  } finally {
+    await client.end();
+  }
+}
+
+/** One network's decision columns, read straight from the row the console wrote. */
+export async function networkRow(networkId: string): Promise<
+  | {
+      readonly status: string;
+      readonly decisionNote: string | null;
+      readonly decidedBy: string | null;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      status: string;
+      decision_note: string | null;
+      decided_by: string | null;
+    }>(`SELECT status, decision_note, decided_by FROM networks WHERE id = $1`, [networkId]);
+    const row = found.rows[0];
+    return row === undefined
+      ? undefined
+      : { status: row.status, decisionNote: row.decision_note, decidedBy: row.decided_by };
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many audited decisions a network has, in `admin_audit`. */
+export async function networkDecisionAudits(networkId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM admin_audit WHERE entity_id = $1 AND action = 'network.decide'`,
+      [networkId],
+    );
+    return Number(found.rows[0]?.n ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Everything {@link seedNetwork} wrote under a prefix. The audit rows stay: they are append-only. */
+export async function cleanUpNetworks(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const networks = await client.query<{ id: string }>(
+      `SELECT id FROM networks WHERE slug LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = networks.rows.map((row) => row.id);
+    if (ids.length > 0) {
+      await client.query(`DELETE FROM broadcast_segments WHERE subject_id = ANY($1::uuid[])`, [
+        ids,
+      ]);
+      await client.query(`DELETE FROM network_groups WHERE network_id = ANY($1::uuid[])`, [ids]);
+      await client.query(`DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])`, [ids]);
+      await client.query(`DELETE FROM networks WHERE id = ANY($1::uuid[])`, [ids]);
+    }
+  } finally {
+    await client.end();
+  }
+}

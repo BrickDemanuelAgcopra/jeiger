@@ -237,6 +237,8 @@ describe("'use server' modules", () => {
          * row (permission.finance.manage).
          */
         'actions/monetization.actions.ts',
+        // P100g · a Pro Network's decision (permission.enterprise.manage).
+        'actions/networks.actions.ts',
         'actions/notifications.actions.ts',
         /*
          * P88f · the one Events console that writes: an official event is the

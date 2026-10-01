@@ -40,6 +40,7 @@ import {
   permissionsForRoles,
   roleDefinition,
   type AdminNetwork,
+  type AdminNetworkAdminList,
   type AdminNetworkList,
   type GroupSocialLink,
   type MyNetworks,
@@ -277,6 +278,18 @@ export class NetworkService {
     const row = await this.store.findById(networkId);
     if (row === undefined) throw notFound();
     return this.adminView(row);
+  }
+
+  /** The Network Admins for the console (P100g): ids and the grant, never an address. */
+  async adminAdmins(networkId: string): Promise<AdminNetworkAdminList> {
+    return {
+      items: (await this.admins(networkId)).map((assignment) => ({
+        assignmentId: assignment.id,
+        userId: assignment.userId,
+        grantedBy: assignment.grantedBy,
+        grantedAt: assignment.grantedAt,
+      })),
+    };
   }
 
   /** §27 "Approve/manage": approve, reject, suspend or reinstate, audited in the transaction. */

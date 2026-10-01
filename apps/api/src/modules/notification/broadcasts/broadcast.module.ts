@@ -24,6 +24,7 @@ import { BroadcastDataRightsContributor } from './broadcast-data-rights.contribu
 import { BroadcastService } from './broadcast.service.js';
 import { BroadcastStore } from './broadcast.store.js';
 import { BroadcastsController, MyBroadcastsController } from './broadcasts.controller.js';
+import { AdminSegmentsController } from './segments/admin-segments.controller.js';
 import { SegmentService } from './segments/segment.service.js';
 import { SegmentStore } from './segments/segment.store.js';
 import { SegmentsController } from './segments/segments.controller.js';
@@ -33,7 +34,12 @@ import { SegmentsController } from './segments/segments.controller.js';
   // P100e: saved segments, the audience of a campaign (ADR-140). Their rule
   // resolvers are registered by the modules that own the rows, into
   // `SegmentRuleRegistry` (`NotificationModule`).
-  controllers: [BroadcastsController, MyBroadcastsController, SegmentsController],
+  controllers: [
+    BroadcastsController,
+    MyBroadcastsController,
+    SegmentsController,
+    AdminSegmentsController,
+  ],
   providers: [
     BroadcastStore,
     BroadcastService,

@@ -150,6 +150,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * so building the section did not build a placeholder that claims otherwise.
    */
   'TASK-095',
+  /*
+   * P100g · Enterprise & Networks ▸ Pro Networks and ▸ Segments, over
+   * TASK-100a's `/admin/networks` and the two reads and `/admin/broadcast-
+   * segments` P100g added. Named with its letter for 091d's reason: the
+   * nodes name `TASK-100g` because TASK-100 was split before they were built.
+   */
+  'TASK-100g',
 ];
 
 /** This task, for the sections it introduces. */
@@ -561,7 +568,13 @@ const SECTIONS: readonly SectionSource[] = [
       'Brands/Organizations',
       'Locations',
       'Bulk',
-      'Pro Networks',
+      /*
+       * P100g · `NET-1`. The approval queue and a network's page (its groups
+       * and admins through two narrow admin reads), the entitlement switches
+       * and `network.admins_max`. `permission.enterprise.read` is what every
+       * route it calls asks — the section's `.manage` is only the decision.
+       */
+      { label: 'Pro Networks', task: 'TASK-100g', permission: 'permission.enterprise.read' },
       /*
        * P82b · `PAGE-1`. §40 files Sponsors here and the rest of the section is
        * `NET-1`'s (TASK-101), so one built child sits under a planned section —
@@ -575,7 +588,9 @@ const SECTIONS: readonly SectionSource[] = [
        * who can work this queue that they cannot (the P55 rule).
        */
       { label: 'Sponsors', task: 'TASK-082', permission: 'permission.community.read' },
-      'Segments',
+      // P100g · `NET-1`: the rule vocabulary, the flags and cap, and every
+      // saved segment through `/admin/broadcast-segments` (`.read`).
+      { label: 'Segments', task: 'TASK-100g', permission: 'permission.enterprise.read' },
     ],
   },
   {

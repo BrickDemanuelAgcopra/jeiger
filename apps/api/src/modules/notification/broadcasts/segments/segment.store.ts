@@ -108,6 +108,37 @@ export class SegmentStore {
   }
 
   /**
+   * Every segment, newest first, optionally one subject type or one subject —
+   * the Super Admin's list (P100g). A keyset page over `(created_at, id)`; one
+   * more row than asked says whether there is another page. The cursor is a
+   * JavaScript instant (milliseconds), which is exact because {@link insert}
+   * writes `created_at` from one rather than from `now()`.
+   */
+  async listAll(filter: {
+    readonly subjectType: SegmentSubjectType | undefined;
+    readonly subjectId: string | undefined;
+    readonly after: { readonly createdAt: Date; readonly id: string } | null;
+    readonly limit: number;
+  }): Promise<{ readonly rows: SegmentRecord[]; readonly more: boolean }> {
+    const rows = (await this.dataSource.query(
+      `SELECT ${COLUMNS} FROM broadcast_segments
+        WHERE ($1::text IS NULL OR subject_type = $1)
+          AND ($2::uuid IS NULL OR subject_id = $2)
+          AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
+        ORDER BY created_at DESC, id DESC
+        LIMIT $5`,
+      [
+        filter.subjectType ?? null,
+        filter.subjectId ?? null,
+        filter.after?.createdAt.toISOString() ?? null,
+        filter.after?.id ?? null,
+        filter.limit + 1,
+      ],
+    )) as SegmentSqlRow[];
+    return { rows: rows.slice(0, filter.limit).map(toRecord), more: rows.length > filter.limit };
+  }
+
+  /**
    * Serialise creations for one subject, so the per-subject cap is counted
    * and kept under one lock (the broadcast throttle's arrangement).
    */

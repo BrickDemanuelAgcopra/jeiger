@@ -34,6 +34,8 @@ function services() {
     mine: vi.fn(async () => ({ items: [] })),
     adminList: vi.fn(async () => ({ items: [], nextCursor: null })),
     adminRead: vi.fn(async () => 'admin-read'),
+    adminAdmins: vi.fn(async () => ({ items: [] })),
+    require: vi.fn(async () => ({ id: NETWORK })),
     decide: vi.fn(async () => 'decided'),
   };
   const memberships = {
@@ -110,7 +112,7 @@ describe('the group side, me and the admin console', () => {
 
   it('lists with the default page, reads and decides', async () => {
     const { networks } = services();
-    const controller = new AdminNetworksController(networks as never);
+    const controller = new AdminNetworksController(networks as never, {} as never);
     await controller.list({});
     expect(networks.adminList).toHaveBeenCalledWith(undefined, undefined, 25);
     await controller.list({ status: 'pending', cursor: 'c', limit: 5 });
@@ -120,5 +122,25 @@ describe('the group side, me and the admin console', () => {
       'decided',
     );
     expect(networks.decide).toHaveBeenCalledWith(NETWORK, 'approve', undefined, ME.id);
+  });
+
+  it('reads a network’s groups only once the network exists, and its admins (P100g)', async () => {
+    const { networks, memberships } = services();
+    const controller = new AdminNetworksController(networks as never, memberships as never);
+    expect(await controller.groups({ networkId: NETWORK })).toEqual({ items: [] });
+    expect(networks.require).toHaveBeenCalledWith(NETWORK);
+    expect(memberships.forNetwork).toHaveBeenCalledWith(NETWORK);
+
+    networks.require.mockRejectedValueOnce(
+      new NetworkRejectedError('not_found', 'No such network.'),
+    );
+    memberships.forNetwork.mockClear();
+    await expect(controller.groups({ networkId: NETWORK })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(memberships.forNetwork).not.toHaveBeenCalled();
+
+    expect(await controller.admins({ networkId: NETWORK })).toEqual({ items: [] });
+    expect(networks.adminAdmins).toHaveBeenCalledWith(NETWORK);
   });
 });

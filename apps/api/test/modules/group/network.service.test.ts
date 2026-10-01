@@ -6,7 +6,7 @@
  * `network-visibility.test.ts`.
  */
 
-import type { RoleAssignment } from '@jeiger/contracts';
+import { AdminNetworkAdminListSchema, type RoleAssignment } from '@jeiger/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { RoleGrantRejectedError } from '../../../src/modules/config/rbac/rbac.types.js';
@@ -27,6 +27,8 @@ const STAFF = 'aaaaaaaa-2222-4000-8000-000000000002';
 const STRANGER = 'aaaaaaaa-2222-4000-8000-000000000003';
 const GROUP = 'bbbbbbbb-2222-4000-8000-000000000001';
 const LOGO = 'cccccccc-2222-4000-8000-000000000001';
+const GRANT_1 = 'dddddddd-2222-4000-8000-000000000001';
+const GRANT_2 = 'dddddddd-2222-4000-8000-000000000002';
 
 function assignment(id: string, userId: string): RoleAssignment {
   return {
@@ -326,6 +328,26 @@ describe('Network Admins', () => {
     await expect(service.removeAdmin(NETWORK, 'a-9', FOUNDER)).rejects.toMatchObject({
       reason: 'not_found',
     });
+  });
+
+  it('answers the console its admins as ids and grants, never more, and 404s a stranger network (P100g)', async () => {
+    const { service, store } = build({
+      admins: [assignment(GRANT_1, FOUNDER), { ...assignment(GRANT_2, STAFF), grantedBy: FOUNDER }],
+    });
+    store.seedNetwork();
+    const at = '2026-09-01T00:00:00.000Z';
+    expect(await service.adminAdmins(NETWORK)).toEqual({
+      items: [
+        { assignmentId: GRANT_1, userId: FOUNDER, grantedBy: null, grantedAt: at },
+        { assignmentId: GRANT_2, userId: STAFF, grantedBy: FOUNDER, grantedAt: at },
+      ],
+    });
+    expect(AdminNetworkAdminListSchema.safeParse(await service.adminAdmins(NETWORK)).success).toBe(
+      true,
+    );
+    await expect(service.adminAdmins('eeeeeeee-4444-4000-8000-00000000ffff')).rejects.toMatchObject(
+      { reason: 'not_found' },
+    );
   });
 
   it('derives the local organizers from each active group’s organizer grants (q908)', async () => {

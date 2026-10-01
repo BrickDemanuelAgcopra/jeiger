@@ -30,6 +30,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   segmentRulesProblems,
+  type AdminSegmentList,
   type ConfigContext,
   type FlagContext,
   type SegmentCount,
@@ -47,6 +48,7 @@ import {
   type BroadcastAudienceSource,
 } from '../broadcast-audience.registry.js';
 import {
+  BroadcastRejectedError,
   broadcastNotFound,
   broadcastNotPermitted,
   invalidSegment,
@@ -92,6 +94,19 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** `<created_at>|<id>`, as {@link SegmentService.adminList} issues it; anything else is 400. */
+function decodeCursor(cursor: string | undefined): { createdAt: Date; id: string } | null {
+  if (cursor === undefined) return null;
+  const [instant, id] = cursor.split('|');
+  const createdAt = new Date(instant ?? '');
+  if (id === undefined || !UUID.test(id) || Number.isNaN(createdAt.getTime())) {
+    throw new BroadcastRejectedError('invalid', 'That cursor is not one this list issued.');
+  }
+  return { createdAt, id };
+}
+
 function viewOf(row: SegmentRecord): SegmentView {
   return {
     id: row.id,
@@ -127,6 +142,31 @@ export class SegmentService {
     await this.authorised(actor, subjectType, subjectId);
     const rows = await this.store.listForSubject(subjectType, subjectId);
     return { items: rows.map(viewOf) };
+  }
+
+  /**
+   * Every saved segment for the Super Admin (P100g · §40 Enterprise & Networks
+   * ▸ Segments). Authorised by the admin route's permission, not by any
+   * subject; not behind the flag, the subject's own list's posture.
+   */
+  async adminList(query: {
+    readonly subjectType?: SegmentSubjectType | undefined;
+    readonly subjectId?: string | undefined;
+    readonly cursor?: string | undefined;
+    readonly limit: number;
+  }): Promise<AdminSegmentList> {
+    const page = await this.store.listAll({
+      subjectType: query.subjectType,
+      subjectId: query.subjectId,
+      after: decodeCursor(query.cursor),
+      limit: query.limit,
+    });
+    const last = page.rows.at(-1);
+    return {
+      items: page.rows.map(viewOf),
+      nextCursor:
+        page.more && last !== undefined ? `${last.createdAt.toISOString()}|${last.id}` : null,
+    };
   }
 
   /** One segment, for anybody who may address its subject now. */

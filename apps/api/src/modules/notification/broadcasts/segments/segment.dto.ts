@@ -16,16 +16,20 @@ import {
   SEGMENT_SUBJECT_TYPES,
   type SegmentSubjectType,
 } from '@jeiger/contracts';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 const RULES_DESCRIPTION =
@@ -98,4 +102,31 @@ export class SegmentListResponse {
 export class SegmentCountResponse {
   @ApiProperty({ description: 'Members the rules match now.' }) count!: number;
   @ApiProperty({ description: 'Members the rules were asked about.' }) population!: number;
+}
+
+/** `GET /admin/broadcast-segments` (P100g): optional subject filters and a keyset page. */
+export class AdminSegmentListQueryDto {
+  @ApiPropertyOptional({ enum: SEGMENT_SUBJECT_TYPES })
+  @IsOptional()
+  @IsIn(SEGMENT_SUBJECT_TYPES)
+  subjectType?: SegmentSubjectType;
+
+  @ApiPropertyOptional({ description: 'One group or network.' })
+  @IsOptional()
+  @IsUUID('4')
+  subjectId?: string;
+
+  @ApiPropertyOptional({ description: 'The `nextCursor` of the previous page.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  cursor?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

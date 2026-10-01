@@ -1109,6 +1109,26 @@
       }
     }
   },
+  "/api/v1/admin/broadcast-segments": {
+    "get": {
+      "operationId": "AdminSegmentsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:subjectId?:string",
+        "query:subjectType?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/business-posts": {
     "get": {
       "operationId": "AdminBusinessPostsController_queue_v1",
@@ -4416,6 +4436,23 @@
       }
     }
   },
+  "/api/v1/admin/networks/{networkId}/admins": {
+    "get": {
+      "operationId": "AdminNetworksController_admins_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/networks/{networkId}/decision": {
     "post": {
       "operationId": "AdminNetworksController_decide_v1",
@@ -4429,6 +4466,23 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/networks/{networkId}/groups": {
+    "get": {
+      "operationId": "AdminNetworksController_groups_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

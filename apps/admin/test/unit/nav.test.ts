@@ -253,6 +253,9 @@ describe('the §40 catalogue', () => {
     expect(Object.fromEntries(builtOrphans)).toEqual({
       // P82b · sponsors, ahead of Enterprise & Networks (TASK-101).
       '/enterprise-networks/sponsors': 'TASK-082',
+      // P100g · `NET-1`'s two consoles, ahead of the rest of the section (TASK-101).
+      '/enterprise-networks/pro-networks': 'TASK-100g',
+      '/enterprise-networks/segments': 'TASK-100g',
       /*
        * P95 left this map with one entry. Money's five (P76, P77), Restaurants ▸
        * Surveys (P85e) and Advertising ▸ Boosts/Spotlights (P87e) each shipped

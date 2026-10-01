@@ -207,3 +207,14 @@ export type SegmentView = z.infer<typeof SegmentViewSchema>;
 
 export const SegmentListSchema = z.strictObject({ items: z.array(SegmentViewSchema) });
 export type SegmentList = z.infer<typeof SegmentListSchema>;
+
+/**
+ * `GET /admin/broadcast-segments` (P100g) — every saved segment, newest first,
+ * a keyset page. The rules are the vocabulary's and name no person; the
+ * console reads which subject each belongs to, never who is in it.
+ */
+export const AdminSegmentListSchema = z.strictObject({
+  items: z.array(SegmentViewSchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminSegmentList = z.infer<typeof AdminSegmentListSchema>;

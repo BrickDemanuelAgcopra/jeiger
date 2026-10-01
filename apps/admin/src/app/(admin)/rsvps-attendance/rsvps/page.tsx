@@ -19,6 +19,16 @@
  * wants; "who answered for this event" is. The filter takes an event id because
  * that is what an operator arrives with — from a case, from an organizer's
  * message, or from the Events console.
+ *
+ * ## The registration form builder's Super Admin column (P100g)
+ *
+ * Feature map §27 row 3 gives the Super Admin "field types, max questions,
+ * sensitive-field restrictions, retention, export/consent permissions" over
+ * the form builder (P100d, ADR-139). §40 gives it no node of its own, so it
+ * goes on the page that already holds the answers those rules govern: the
+ * `registration_form_builder` flag and the `registration.forms` cell
+ * explained, and the `rsvp.*` rows the builder reads edited through the one
+ * config editor. The list stays read-only; only the rows are edited.
  */
 
 import type { Metadata } from 'next';
@@ -26,9 +36,19 @@ import Link from 'next/link';
 import { Badge, Button, Input, Select } from '@jeiger/ui';
 import { RSVP_STATUSES, type RsvpStatus } from '@jeiger/contracts';
 
+import { SettingsScreen } from '@/components/config/settings-screen';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable, Dash, pageSummary } from '@/components/table';
+import {
+  FORM_BUILDER_FEATURES,
+  FORM_BUILDER_FLAGS,
+  FORM_BUILDER_KEYS,
+} from '@/lib/network-consoles';
+import { can } from '@/lib/operator';
 import { listRsvps } from '@/lib/server/community';
+import { listConfig } from '@/lib/server/config';
+import { listFlags } from '@/lib/server/flags';
+import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'RSVPs' };
 
@@ -47,10 +67,16 @@ export default async function RsvpsPage({
   const eventId = one(params['eventId']);
   const status = RSVP_STATUSES.find((value) => value === one(params['status']));
 
-  const rsvps = await listRsvps({
-    ...(eventId === undefined ? {} : { eventId }),
-    ...(status === undefined ? {} : { status: [status as RsvpStatus] }),
-  });
+  const [rsvps, session, settings, flags] = await Promise.all([
+    listRsvps({
+      ...(eventId === undefined ? {} : { eventId }),
+      ...(status === undefined ? {} : { status: [status as RsvpStatus] }),
+    }),
+    currentSession(),
+    listConfig(),
+    listFlags(),
+  ]);
+  const canEdit = session !== undefined && can(session, 'permission.config.edit');
 
   return (
     <>
@@ -147,6 +173,57 @@ export default async function RsvpsPage({
           capacity and not as people answer.
         </p>
       </Panel>
+
+      <Panel
+        title="Registration forms"
+        description="What an organizer’s form may ask (§27 row 3). Each rule is read when a form is saved or answered; changing one never rewrites a form already saved."
+      >
+        <ul className="space-y-2 text-sm text-foreground-muted">
+          {FORM_BUILDER_FLAGS.map((entry) => {
+            const flag = flags.ok ? flags.data.find((row) => row.key === entry.key) : undefined;
+            return (
+              <li key={entry.key}>
+                Flag <span className="font-mono">{entry.key}</span> is{' '}
+                <strong>
+                  {!flags.ok
+                    ? 'unreadable here'
+                    : flag === undefined
+                      ? 'not catalogued in this database'
+                      : flag.state}
+                </strong>
+                . {entry.decides}
+              </li>
+            );
+          })}
+          {FORM_BUILDER_FEATURES.map((entry) => (
+            <li key={entry.key}>
+              Plan cell <span className="font-mono">{entry.key}</span>. {entry.decides}
+            </li>
+          ))}
+          <li>
+            <strong>Sensitive questions</strong> — a question whose label uses a word in{' '}
+            <span className="font-mono">rsvp.form_sensitive_fields</span> must declare its category,
+            is never required, is not asked where the category is refused for the respondent&rsquo;s
+            region, and stays off the answers file unless{' '}
+            <span className="font-mono">rsvp.answers_export</span> says otherwise.
+          </li>
+          <li>
+            <strong>Retention</strong> —{' '}
+            <span className="font-mono">rsvp.answer_retention_days</span> ships unset, which keeps
+            every answer: no document names a period, and a guessed one would delete what people
+            told an organizer on a date nobody chose. Set, the daily sweep at{' '}
+            <span className="font-mono">rsvp.answer_retention_cron</span> clears an event&rsquo;s
+            answers once it ended that many days ago, and keeps the RSVPs and the form.
+          </li>
+        </ul>
+      </Panel>
+
+      <SettingsScreen
+        settings={settings}
+        canEdit={canEdit}
+        keys={[...FORM_BUILDER_KEYS]}
+        emptyMessage="No registration form settings are catalogued, which means the config seed has not been run against this database."
+      />
     </>
   );
 }

@@ -187,6 +187,26 @@ export const AdminNetworkListSchema = z
   .strict();
 export type AdminNetworkList = z.infer<typeof AdminNetworkListSchema>;
 
+/**
+ * `GET /admin/networks/:id/admins` (P100g) — the Network Admins as an
+ * operator sees them: who, who granted it and when. Ids only, never an
+ * address (the P85e rule for a list about people); the console links each id
+ * to the account's own page.
+ */
+export const AdminNetworkAdminSchema = z
+  .object({
+    assignmentId: IdSchema,
+    userId: IdSchema,
+    grantedBy: IdSchema.nullable(),
+    grantedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdminNetworkAdmin = z.infer<typeof AdminNetworkAdminSchema>;
+export const AdminNetworkAdminListSchema = z
+  .object({ items: z.array(AdminNetworkAdminSchema) })
+  .strict();
+export type AdminNetworkAdminList = z.infer<typeof AdminNetworkAdminListSchema>;
+
 /** `GET /me/networks` — the networks the caller administers, the `MyGroupSchema` twin. */
 export const MyNetworkSchema = z
   .object({
