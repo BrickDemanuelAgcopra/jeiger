@@ -100,7 +100,9 @@ count), `GET/PATCH/DELETE /:id`, `GET /:id/count`. Its own path because `Broadca
 - The migration adds two nullable columns and widens a CHECK; the release before it never writes `segment` and
   never reads the new columns, so a rollback is safe. Rows with `audience_kind = 'segment'` read by that release
   would show an audience its type does not name — only once the flag has been switched on.
-- Screens are TASK-100k (the dashboard's builder and campaigns; split from TASK-100f) and TASK-100g (the console's ▸ Segments).
+- Screens: TASK-100k built the dashboard's builder and campaigns (`apps/business` Segments sections and the composers'
+  saved-segment audience, q948–q950); TASK-100g is the Super Admin console's ▸ Segments. The builder's live count is
+  asked 600 ms after the boxes stop changing, so the cost above is paid once per pause, not per keystroke.
 
 ## References
 

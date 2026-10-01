@@ -657,3 +657,16 @@ Loaded only when Claude works with files matching the paths above.
   refuses rather than drops it); a refusal is read by **one contracts reader** (`answerRefusalOf`) into the
   row's path with its problem **code**, and each surface words the code itself. The phone mirrors it with the
   screen holding the draft. A Radix checkbox measures itself: jsdom tests need a `ResizeObserver` stub.
+- **A builder whose count is the server's, over a positional rule list (`apps/business` Segments, TASK-100k).**
+  A **live count** the API computes is a Server Action called from an effect with `new FormData(formRef.current)`
+  — the form already carries the CSRF field and the subject's id field, so the count passes the same guard as
+  the save — asked only once the draft **parses by the contracts' schema** (a fingerprint of the built rules is
+  the effect's one dependency), ~600 ms after the boxes stop, with a ticket so an answer to an older draft is
+  dropped; announce it in an `<output aria-live="polite">`. When the wire names rules **by position**
+  (`rules.1.groupIds`) and the form draws them **by kind**, build the list in the contracts' kind order and map
+  each refusal back (`fieldErrorsByKind`) so it lands beside its fieldset. A saved value the choice list no
+  longer offers (a retired interest, an event past the list) is **drawn ticked and kept** on a resave, never
+  silently dropped. A section whose reads are not behind the flag (list, read, delete) draws them with it off and
+  replaces only the builder with a sentence; a write that names an existing row **reads it first and refuses one
+  that is not the form's subject's**, because the API authorises at the row's own subject and the redirect would
+  be the wrong console. A composer audience that needs a second flag gets its own refusal wording.

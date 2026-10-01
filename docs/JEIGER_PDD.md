@@ -1058,7 +1058,10 @@ trigger event → template lookup → audience resolution → preference & suppr
     conjunction of rules (`group`, `joined_within`, `attended`, `rsvp_status`, `topics`), each answered by
     the module owning its rows through `SegmentRuleRegistry` (group, rsvp, profile) as a filter over a
     page of candidates. The rules are frozen on the broadcast at send (`segment_rules`) and asked of each
-    page as it runs; the `broadcast_segments` flag gates saving and sending to one.
+    page as it runs; the `broadcast_segments` flag gates saving and sending to one. P100k: the organizer
+    console's Segments section (group and network) builds them with the API's live count, and each
+    console's composer offers "A saved segment"; the web event composer does not (an event is not a
+    segment subject, PRD §12 q948).
 
   A `broadcast` job pages that audience a page at a time and triggers once per page. Two sliding
   windows (`broadcast.subject_limit`, `broadcast.sender_limit`) are counted from `organizer_broadcasts`
