@@ -8,7 +8,8 @@
  * their group alone. The audience is every active member of the network's
  * active, approved groups, **each person once** (q690), counted by the API's
  * preview; there is no picked segment, because the console has no network-wide
- * directory to pick from (q939). Saved segments are TASK-100k's.
+ * directory to pick from (q939). A targeted network send is a **saved
+ * segment** (P100k), offered with `broadcast_segments` on for the viewer.
  *
  * Only an **approved** network can be addressed: the API answers a pending,
  * suspended or closed one as no such subject. So for any other status the
@@ -27,6 +28,9 @@ import { BroadcastComposer } from '@/components/groups/broadcast-composer';
 import { gateNetwork } from '@/components/networks/network-gate';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { BROADCAST_SENT_PARAM, membersExportHref } from '@/lib/broadcast-form';
+import { segmentsPath } from '@/lib/segment-form';
+import { myFlagsOf } from '@/lib/server/flags';
+import { composerSegments } from '@/lib/server/segments';
 import { broadcastRules, broadcastsOf, membersAudienceCount } from '@/lib/server/broadcasts';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -64,7 +68,14 @@ export default async function NetworkBroadcastsPage({
     broadcastsOf(subject),
   ]);
   const open = rules.ok && rules.data.open;
-  const memberCount = open ? await membersAudienceCount(subject) : null;
+  const [memberCount, segments] = open
+    ? await Promise.all([
+        membersAudienceCount(subject),
+        myFlagsOf(['broadcast_segments']).then(async (flags) =>
+          flags.broadcast_segments ? composerSegments(subject) : undefined,
+        ),
+      ])
+    : [null, undefined];
 
   const sentRaw = query[BROADCAST_SENT_PARAM];
   const sent =
@@ -92,6 +103,8 @@ export default async function NetworkBroadcastsPage({
             csrfField={<CsrfField />}
             rules={rules.data}
             memberCount={memberCount}
+            segments={segments}
+            segmentsHref={segmentsPath(subject)}
           />
         ) : (
           <p className="text-sm text-foreground-muted" data-testid="broadcasts-off">

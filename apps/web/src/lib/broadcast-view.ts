@@ -31,7 +31,9 @@ export function receivedBroadcastHref(broadcastId: string): string {
 /**
  * The audiences with a count — every one a subject answers except `custom`
  * (a hand-picked list) and `segment` (a saved segment, counted by its own
- * route and drawn by TASK-100k's screens, P100e).
+ * route). An event answers no `segment` (q930), so this app's only composer
+ * never offers one; the organizer console's group and network composers do
+ * (P100k, PRD §12 q948).
  */
 export function ruleAudiencesOf(
   subjectType: BroadcastSubjectType,

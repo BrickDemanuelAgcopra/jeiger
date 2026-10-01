@@ -12,6 +12,7 @@
  * |---|---|
  * | profile, groups, admins, organizers, manage | `permission.network.manage` (`NetworksController`) |
  * | broadcasts | `permission.group.broadcast` (`NetworkBroadcastAudience.mayBroadcast`, P100b) |
+ * | segments | `permission.group.broadcast` (the same `mayBroadcast`, asked by `/broadcast-segments`, P100e) |
  * | sponsors | `permission.network.manage` (`NetworkSponsorsController`, P100b) |
  * | analytics | `permission.group.analytics` (`NetworkAnalyticsController`, P100c) |
  * | developer | `permission.network.manage` (`NetworkDeveloper*Controller`, P100h) |
@@ -46,6 +47,7 @@ export const NETWORK_NAV: readonly NetworkNavNode[] = [
   { segment: 'admins', messageKey: 'networks.nav.admins', anyOf: MANAGE },
   { segment: 'organizers', messageKey: 'networks.nav.organizers', anyOf: MANAGE },
   { segment: 'broadcasts', messageKey: 'networks.nav.broadcasts', anyOf: BROADCAST },
+  { segment: 'segments', messageKey: 'networks.nav.segments', anyOf: BROADCAST },
   { segment: 'sponsors', messageKey: 'networks.nav.sponsors', anyOf: MANAGE },
   { segment: 'analytics', messageKey: 'networks.nav.analytics', anyOf: ANALYTICS },
   { segment: 'developer', messageKey: 'networks.nav.developer', anyOf: MANAGE },

@@ -13,8 +13,11 @@
  * each person picked, the lengths and the two throttle windows.
  *
  * The subject type is not a form field: each action is one subject's. A
- * network answers `members` alone here — the console has no network-wide
- * directory to pick people from (PRD §12 q939). Refusals keep the 429's wait
+ * network answers `members` and a saved `segment` here — the console has no
+ * network-wide directory to pick people from (PRD §12 q939); a group answers
+ * all three. A `segment` is P100e's saved rule (TASK-100k): the API counts it
+ * at send and freezes its rules, and asks `broadcast_segments` as well as
+ * `organizer_broadcasts`. Refusals keep the 429's wait
  * and the 422's per-field errors (from
  * `details.fieldErrors`), and success `redirect()`s to the page with the new
  * campaign marked — revalidating first, because the destination differs from
@@ -48,8 +51,9 @@ const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_.:-]{8,255}$/u);
 
 const SendFormSchema = z
   .object({
-    audience: z.enum(['members', 'custom']),
+    audience: z.enum(['members', 'custom', 'segment']),
     userIds: z.array(z.uuid()).max(BROADCAST_CUSTOM_MAX),
+    segmentId: z.union([z.uuid(), z.literal('')]),
     title: z.string().trim().min(1, 'Give the broadcast a title.').max(BROADCAST_TITLE_HARD_MAX),
     body: z.string().trim().min(1, 'Write the message.').max(BROADCAST_BODY_HARD_MAX),
   })
@@ -61,7 +65,16 @@ const SendFormSchema = z
         message: 'Pick at least one member.',
       });
     }
+    if (value.audience === 'segment' && value.segmentId === '') {
+      context.addIssue({
+        code: 'custom',
+        path: ['audience', 'segmentId'],
+        message: 'Pick a saved segment.',
+      });
+    }
   });
+
+type SendAudience = z.infer<typeof SendFormSchema>['audience'];
 
 function text(form: FormData, name: string): string {
   const value = form.get(name);
@@ -91,7 +104,7 @@ async function send(
   subject: ConsoleBroadcastSubject,
   token: string,
   form: FormData,
-  audiences: readonly ('members' | 'custom')[],
+  audiences: readonly SendAudience[],
 ): Promise<ActionResult<never>> {
   const key = IdempotencyKeySchema.safeParse(text(form, BROADCAST_FIELDS.idempotencyKey));
   if (!key.success) {
@@ -103,11 +116,12 @@ async function send(
     userIds: form
       .getAll(BROADCAST_FIELDS.userIds)
       .filter((value): value is string => typeof value === 'string'),
+    segmentId: text(form, BROADCAST_FIELDS.segmentId),
     title: text(form, BROADCAST_FIELDS.title),
     body: text(form, BROADCAST_FIELDS.body),
   });
   if (!parsed.success) return fromZod(parsed.error, 'Check the broadcast before sending it.');
-  const { audience, userIds, title, body } = parsed.data;
+  const { audience, userIds, segmentId, title, body } = parsed.data;
   if (!audiences.includes(audience)) {
     return failure('Check the broadcast before sending it.', {
       fieldErrors: [
@@ -125,7 +139,12 @@ async function send(
         body: {
           subjectType: subject.type,
           subjectId: subject.id,
-          audience: audience === 'custom' ? { kind: 'custom', userIds } : { kind: 'members' },
+          audience:
+            audience === 'custom'
+              ? { kind: 'custom', userIds }
+              : audience === 'segment'
+                ? { kind: 'segment', segmentId }
+                : { kind: 'members' },
           title,
           body,
         },
@@ -151,10 +170,14 @@ export async function sendGroupBroadcastAction(
   const groupId = text(form, BROADCAST_FIELDS.groupId);
   const allowed = await authoriseGroup(form, groupId, 'permission.group.broadcast');
   if (!allowed.ok) return allowed;
-  return send({ type: 'group', id: groupId }, allowed.token, form, ['members', 'custom']);
+  return send({ type: 'group', id: groupId }, allowed.token, form, [
+    'members',
+    'custom',
+    'segment',
+  ]);
 }
 
-/** A network's: every active member of its approved groups, each once (P100b, q690). */
+/** A network's: every active member of its approved groups, each once (P100b, q690), or a saved segment of them. */
 export async function sendNetworkBroadcastAction(
   _previous: ActionResult<never> | undefined,
   form: FormData,
@@ -162,5 +185,5 @@ export async function sendNetworkBroadcastAction(
   const networkId = text(form, BROADCAST_FIELDS.networkId);
   const allowed = await authoriseNetwork(form, networkId, 'permission.group.broadcast');
   if (!allowed.ok) return allowed;
-  return send({ type: 'network', id: networkId }, allowed.token, form, ['members']);
+  return send({ type: 'network', id: networkId }, allowed.token, form, ['members', 'segment']);
 }

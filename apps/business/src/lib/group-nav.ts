@@ -56,6 +56,12 @@ export const GROUP_NAV: readonly GroupNavNode[] = [
     messageKey: 'groups.nav.broadcasts',
     anyOf: ['permission.group.broadcast'],
   },
+  /** Saved segments (P100k): the same key, because the API asks `mayBroadcast` for both. */
+  {
+    segment: 'segments',
+    messageKey: 'groups.nav.segments',
+    anyOf: ['permission.group.broadcast'],
+  },
   {
     segment: 'statistics',
     messageKey: 'groups.nav.statistics',

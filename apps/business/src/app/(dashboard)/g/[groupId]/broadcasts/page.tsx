@@ -6,7 +6,8 @@
  * `GroupBroadcastAudience.mayBroadcast` asks — held by the Primary, Co- and
  * Assistant Organizer and a Network Admin in the shipped catalogue, which
  * `group-nav.test.ts` derives rather than lists (q693). A group answers one
- * rule audience, every **active** member, and a picked segment of them.
+ * rule audience, every **active** member, a picked segment of them, and — with
+ * `broadcast_segments` on for the viewer — a saved segment (P100k).
  *
  * `organizer_broadcasts` ships off. With it off here (`rules.open`) the
  * composer and the download are replaced by a sentence and the history stays:
@@ -23,6 +24,9 @@ import { BroadcastComposer } from '@/components/groups/broadcast-composer';
 import { gateGroup } from '@/components/groups/group-gate';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { BROADCAST_SENT_PARAM, membersExportHref } from '@/lib/broadcast-form';
+import { segmentsPath } from '@/lib/segment-form';
+import { myFlagsOf } from '@/lib/server/flags';
+import { composerSegments } from '@/lib/server/segments';
 import {
   broadcastRules,
   broadcastsOf,
@@ -54,9 +58,15 @@ export default async function GroupBroadcastsPage({
     broadcastsOf(subject),
   ]);
   const open = rules.ok && rules.data.open;
-  const [memberCount, members] = open
-    ? await Promise.all([membersAudienceCount(subject), pickableMembers(groupId)])
-    : [null, null];
+  const [memberCount, members, segments] = open
+    ? await Promise.all([
+        membersAudienceCount(subject),
+        pickableMembers(groupId),
+        myFlagsOf(['broadcast_segments']).then(async (flags) =>
+          flags.broadcast_segments ? composerSegments(subject) : undefined,
+        ),
+      ])
+    : [null, null, undefined];
 
   const sentRaw = query[BROADCAST_SENT_PARAM];
   const sent =
@@ -92,6 +102,8 @@ export default async function GroupBroadcastsPage({
                 })) ?? null,
               directoryTotal: members?.total ?? 0,
             }}
+            segments={segments}
+            segmentsHref={segmentsPath(subject)}
           />
         ) : (
           <p className="text-sm text-foreground-muted" data-testid="broadcasts-off">

@@ -119,8 +119,14 @@ describe('the navigation', () => {
   it('draws a group role held at the network’s id no section the network’s own key opens', () => {
     // `/me/networks` lists network roles alone, so this shape never reaches the
     // console; it pins that only the group verbs the API asks at a network
-    // (broadcast, analytics, P100i) would ever be drawn by a group role.
-    expect(sectionsFor('group.primary_organizer')).toEqual(['', 'broadcasts', 'analytics']);
+    // (broadcast and its segments, analytics; P100i, P100k) would ever be drawn
+    // by a group role.
+    expect(sectionsFor('group.primary_organizer')).toEqual([
+      '',
+      'broadcasts',
+      'segments',
+      'analytics',
+    ]);
     expect(
       nav.NETWORK_NAV.filter((node) => node.anyOf.includes('permission.network.manage')).map(
         (node) => node.segment,

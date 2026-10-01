@@ -25,6 +25,8 @@ export const BROADCAST_FIELDS = {
   networkId: 'networkId',
   audience: 'audience',
   userIds: 'userIds',
+  /** The saved segment a `segment` audience names — `SEGMENT_FIELDS.segmentId`'s name too. */
+  segmentId: 'segmentId',
   title: 'title',
   body: 'body',
   idempotencyKey: 'idempotencyKey',

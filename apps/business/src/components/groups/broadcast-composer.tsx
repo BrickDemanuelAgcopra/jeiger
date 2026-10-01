@@ -11,7 +11,11 @@
  * because there is no network-wide directory to pick from (PRD §12 q939), and
  * the copy is the subject's own namespace (`broadcastMessages`). The member count is the API's
  * preview when the page rendered; a picked segment's count is the number
- * ticked, from the member directory. The lengths are `GET /broadcasts/rules`,
+ * ticked, from the member directory. A **saved segment** (P100e's rule,
+ * TASK-100k) is offered to both subjects when `broadcast_segments` is on for
+ * the viewer: the picked segment's count is the API's
+ * (`GET /broadcast-segments/:id/count`) once it is picked, and the send
+ * freezes its rules (ADR-140 §3). The lengths are `GET /broadcasts/rules`,
  * never the contracts' wire ceilings (P83d). An audience of nobody is not
  * offered a Send button that would 422.
  *
@@ -20,26 +24,38 @@
  * audience or the copy changes (P56).
  */
 
-import { useActionState, useId, useRef, useState } from 'react';
+import { useActionState, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import { broadcastWait, broadcastWaitUnits, type BroadcastRules } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { sendGroupBroadcastAction, sendNetworkBroadcastAction } from '@/actions/broadcast.actions';
+import { countSavedSegmentAction } from '@/actions/segment.actions';
 import {
   BROADCAST_FIELDS,
   SUBJECT_ID_FIELD,
   broadcastMessages,
   type ConsoleBroadcastSubject,
 } from '@/lib/broadcast-form';
+import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 
 export interface PickableMember {
   readonly userId: string;
   readonly displayName: string | null;
 }
 
-type Audience = 'members' | 'custom';
+type Audience = 'members' | 'custom' | 'segment';
+
+/** A saved segment the composer may address. */
+export interface PickableSegment {
+  readonly id: string;
+  readonly name: string;
+}
+
+type SegmentCountState =
+  | { readonly status: 'idle' | 'counting' | 'failed' }
+  | { readonly status: 'counted'; readonly count: number };
 
 function errorFor(result: ActionResult<never> | undefined, path: string): string | undefined {
   if (result === undefined || result.ok) return undefined;
@@ -61,6 +77,8 @@ export function BroadcastComposer({
   rules,
   memberCount,
   custom,
+  segments,
+  segmentsHref,
 }: {
   readonly subject: ConsoleBroadcastSubject;
   readonly csrfField: React.ReactNode;
@@ -69,10 +87,18 @@ export function BroadcastComposer({
   readonly memberCount: number | null;
   /** People to pick from, where the subject answers a custom segment; absent where it does not. */
   readonly custom?: CustomAudience | undefined;
+  /** The subject's saved segments, when `broadcast_segments` is on here; absent when it is off. */
+  readonly segments?: readonly PickableSegment[] | undefined;
+  /** Where segments are saved, for the "none yet" sentence. */
+  readonly segmentsHref?: string | undefined;
 }): React.JSX.Element {
   const t = useTranslations(broadcastMessages(subject.type));
   const [audience, setAudience] = useState<Audience>('members');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [segmentId, setSegmentId] = useState('');
+  const [segmentCount, setSegmentCount] = useState<SegmentCountState>({ status: 'idle' });
+  const formRef = useRef<HTMLFormElement>(null);
+  const counted = useRef(0);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const key = useRef<{ readonly fingerprint: string; readonly value: string } | null>(null);
@@ -82,6 +108,7 @@ export function BroadcastComposer({
       const fingerprint = JSON.stringify([
         audience,
         [...picked].toSorted(),
+        segmentId,
         title.trim(),
         body.trim(),
       ]);
@@ -94,15 +121,43 @@ export function BroadcastComposer({
     IDLE,
   );
 
-  const count = audience === 'custom' ? picked.size : memberCount;
-  const empty = count === 0;
+  useEffect(() => {
+    if (audience !== 'segment' || segmentId === '') return;
+    const form = formRef.current;
+    if (form === null) return;
+    const ticket = ++counted.current;
+    setSegmentCount({ status: 'counting' });
+    void (async () => {
+      let next: SegmentCountState;
+      try {
+        const answer = await countSavedSegmentAction(new FormData(form));
+        next = answer.ok ? { status: 'counted', count: answer.data.count } : { status: 'failed' };
+      } catch {
+        next = { status: 'failed' };
+      }
+      if (ticket === counted.current) setSegmentCount(next);
+    })();
+  }, [audience, segmentId]);
+
+  const count =
+    audience === 'custom'
+      ? picked.size
+      : audience === 'segment'
+        ? segmentCount.status === 'counted'
+          ? segmentCount.count
+          : null
+        : memberCount;
+  const empty = count === 0 || (audience === 'segment' && segmentId === '');
   const bodyId = useId();
   const bodyError = errorFor(result, 'body');
   const pickError = errorFor(result, 'audience.userIds');
+  const segmentError = errorFor(result, 'audience.segmentId');
+  const segmentSelectId = useId();
 
   return (
     <form
-      action={action}
+      ref={formRef}
+      onSubmit={submitWithoutReset(action)}
       className="flex flex-col gap-5"
       data-testid={`${subject.type}-broadcast-composer`}
     >
@@ -141,7 +196,69 @@ export function BroadcastComposer({
             </span>
           </label>
         )}
+        {segments === undefined ? null : (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={BROADCAST_FIELDS.audience}
+              value="segment"
+              checked={audience === 'segment'}
+              onChange={() => setAudience('segment')}
+              data-testid="broadcast-audience-segment"
+            />
+            <span>{t('savedSegment')}</span>
+            {audience === 'segment' && segmentId !== '' ? (
+              <span className="text-foreground-muted" data-testid="broadcast-count-segment">
+                {segmentCount.status === 'counted'
+                  ? t('people', { n: segmentCount.count })
+                  : segmentCount.status === 'failed'
+                    ? t('countUnknown')
+                    : t('counting')}
+              </span>
+            ) : null}
+          </label>
+        )}
       </fieldset>
+
+      {audience === 'segment' && segments !== undefined ? (
+        segments.length === 0 ? (
+          <p className="text-sm text-foreground-muted" data-testid="broadcast-no-segments">
+            {t('noSegments')}{' '}
+            {segmentsHref === undefined ? null : (
+              <a href={segmentsHref} className="underline">
+                {t('toSegments')}
+              </a>
+            )}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={segmentSelectId} className="text-sm font-medium">
+              {t('segmentLabel')}
+            </label>
+            <select
+              id={segmentSelectId}
+              name={BROADCAST_FIELDS.segmentId}
+              value={segmentId}
+              onChange={(event) => setSegmentId(event.target.value)}
+              aria-invalid={segmentError === undefined ? undefined : true}
+              className="max-w-md rounded-md border border-border bg-surface px-3 py-2 text-sm"
+              data-testid="broadcast-segment"
+            >
+              <option value="">{t('chooseSegment')}</option>
+              {segments.map((segment) => (
+                <option key={segment.id} value={segment.id}>
+                  {segment.name}
+                </option>
+              ))}
+            </select>
+            {segmentError === undefined ? null : (
+              <p role="alert" className="text-sm text-danger">
+                {segmentError}
+              </p>
+            )}
+          </div>
+        )
+      ) : null}
 
       {audience === 'custom' && custom !== undefined ? (
         custom.members === null ? (
@@ -234,7 +351,11 @@ export function BroadcastComposer({
       </p>
       <p className="text-xs text-foreground-muted">{t('delivery')}</p>
 
-      <Refusal result={result} namespace={broadcastMessages(subject.type)} />
+      <Refusal
+        result={result}
+        namespace={broadcastMessages(subject.type)}
+        toSegment={audience === 'segment'}
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={pending} disabled={empty} data-testid="broadcast-send">
@@ -242,7 +363,13 @@ export function BroadcastComposer({
         </Button>
         {empty ? (
           <span className="text-sm text-foreground-muted" data-testid="broadcast-empty">
-            {audience === 'custom' ? t('pickSomebody') : t('emptyAudience')}
+            {audience === 'custom'
+              ? t('pickSomebody')
+              : audience === 'segment'
+                ? segmentId === ''
+                  ? t('pickSegment')
+                  : t('emptySegment')
+                : t('emptyAudience')}
           </span>
         ) : null}
       </div>
@@ -254,9 +381,12 @@ export function BroadcastComposer({
 function Refusal({
   result,
   namespace,
+  toSegment,
 }: {
   readonly result: ActionResult<never> | undefined;
   readonly namespace: string;
+  /** A send to a saved segment is refused by `broadcast_segments` too. */
+  readonly toSegment: boolean;
 }): React.JSX.Element | null {
   const t = useTranslations(namespace);
   if (result === undefined || result.ok) return null;
@@ -278,7 +408,7 @@ function Refusal({
       wait: t(`wait.${broadcastWaitUnits(wait)}`, { hours: wait.hours, minutes: wait.minutes }),
     });
   } else if (result.code === 'flag') {
-    message = t('switchedOff');
+    message = t(toSegment ? 'segmentsSwitchedOff' : 'switchedOff');
   } else if (result.code === 'empty_audience') {
     message = t('emptyAudience');
   }

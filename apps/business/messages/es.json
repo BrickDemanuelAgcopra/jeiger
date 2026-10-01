@@ -440,7 +440,8 @@
       "branding": "Imagen",
       "manage": "Gestionar",
       "sponsors": "Patrocinadores",
-      "broadcasts": "Avisos"
+      "broadcasts": "Avisos",
+      "segments": "Segmentos"
     },
     "statusExplained": {
       "pending": "Un revisor está comprobando este grupo. Solo lo ven sus organizadores hasta que se apruebe, y aún nadie puede unirse.",
@@ -759,7 +760,16 @@
         "hours": "{hours, plural, one {# hora} other {# horas}}",
         "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
         "now": "un momento"
-      }
+      },
+      "savedSegment": "Un segmento guardado",
+      "counting": "contando…",
+      "noSegments": "El grupo todavía no tiene segmentos guardados.",
+      "toSegments": "Guarda uno en Segmentos.",
+      "segmentLabel": "Qué segmento",
+      "chooseSegment": "Elige un segmento",
+      "pickSegment": "Elige un segmento guardado.",
+      "emptySegment": "Nadie del grupo coincide ahora con este segmento, así que no hay a quién enviarlo.",
+      "segmentsSwitchedOff": "Las difusiones o los segmentos guardados se desactivaron aquí hace un momento, así que no se envió nada."
     },
     "network": {
       "title": "Red Pro",
@@ -3154,7 +3164,8 @@
       "sponsors": "Patrocinadores",
       "analytics": "Analítica",
       "developer": "Desarrolladores",
-      "manage": "Gestionar"
+      "manage": "Gestionar",
+      "segments": "Segmentos"
     },
     "status": {
       "pending": "Pendiente de aprobación",
@@ -3335,7 +3346,16 @@
         "hours": "{hours, plural, one {# hora} other {# horas}}",
         "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
         "now": "un momento"
-      }
+      },
+      "savedSegment": "Un segmento guardado",
+      "counting": "contando…",
+      "noSegments": "La red todavía no tiene segmentos guardados.",
+      "toSegments": "Guarda uno en Segmentos.",
+      "segmentLabel": "Qué segmento",
+      "chooseSegment": "Elige un segmento",
+      "pickSegment": "Elige un segmento guardado.",
+      "emptySegment": "Nadie de la red coincide ahora con este segmento, así que no hay a quién enviarlo.",
+      "segmentsSwitchedOff": "Las difusiones o los segmentos guardados se desactivaron aquí hace un momento, así que no se envió nada."
     },
     "sponsors": {
       "title": "Patrocinadores",
@@ -3376,6 +3396,111 @@
       "editing": "Editando un patrocinador",
       "unavailable": "No se pueden añadir patrocinadores aquí en este momento. Los de abajo aún pueden reordenarse o quitarse.",
       "notShown": "El plan de quien fundó la red no incluye patrocinadores en este momento, así que los aprobados no se muestran en la página de la red. Se conservan y volverán a aparecer si los patrocinadores vuelven."
+    }
+  },
+  "segments": {
+    "title": "Segmentos",
+    "subtitle": "Guarda a quién va dirigida una campaña como reglas sobre {subject, select, network {los miembros de la red} other {los miembros del grupo}}. Un segmento se vuelve a contar cada vez que se usa, así que sigue a las personas que cumplen las reglas en ese momento.",
+    "done": {
+      "saved": "El segmento se guardó.",
+      "deleted": "El segmento se eliminó."
+    },
+    "saved": "Segmentos guardados",
+    "campaignHint": "Envía una campaña a un segmento desde Difusiones: elige \"Un segmento guardado\" como destinatarios.",
+    "empty": "Todavía no hay segmentos guardados aquí.",
+    "caption": "Segmentos guardados, por nombre",
+    "name": "Nombre",
+    "rules": {
+      "group": {
+        "label": "Miembros de algunos grupos de la red",
+        "pick": "Cualquiera de estos grupos",
+        "unread": "No se pudieron leer ahora los grupos de la red.",
+        "none": "La red todavía no tiene grupos activos.",
+        "missing": "Un grupo que ya no está en la red"
+      },
+      "joined_within": {
+        "label": "Se unieron hace poco",
+        "days": "Se unieron en los últimos … días"
+      },
+      "attended": {
+        "label": "Registraron asistencia a un evento hace poco",
+        "days": "Registraron asistencia en los últimos … días"
+      },
+      "rsvp_status": {
+        "label": "Respondieron a un evento",
+        "unread": "No se pudieron leer ahora los eventos.",
+        "event": "Evento",
+        "noEvents": "No hay eventos para elegir",
+        "chooseEvent": "Elige un evento",
+        "unlisted": "Un evento que ya no aparece aquí",
+        "untitled": "Un evento sin título",
+        "answers": "Con cualquiera de estas respuestas",
+        "status": {
+          "going": "Asistirá",
+          "maybe": "Quizás",
+          "not_going": "No asistirá",
+          "waitlist": "En la lista de espera"
+        }
+      },
+      "topics": {
+        "label": "Interesados en",
+        "pick": "Cualquiera de estos intereses",
+        "publicOnly": "Solo cuentan los intereses que un miembro muestra públicamente en su perfil, así que puede contar menos personas de las que los comparten.",
+        "unread": "No se pudieron leer ahora los intereses.",
+        "none": "Todavía no hay intereses en el catálogo.",
+        "missing": "Un interés que ya no está en el catálogo"
+      }
+    },
+    "updated": "Último cambio",
+    "toBroadcasts": "Ir a Difusiones",
+    "new": "Nuevo segmento",
+    "off": "Los segmentos guardados no están disponibles aquí por ahora. Los ya guardados aparecen arriba y todavía se pueden eliminar.",
+    "offChange": "Los segmentos guardados no están disponibles aquí por ahora, así que este no se puede cambiar ni contar. Todavía se puede eliminar.",
+    "back": "Volver a los segmentos",
+    "segmentSubtitle": "Un segmento guardado. Las campañas ya enviadas a él conservan las reglas que tenía entonces.",
+    "countNow": "Coincide con {count, plural, one {# miembro} other {# miembros}} de {population} ahora.",
+    "countUnavailable": "No se pudo contar ahora con cuántos miembros coincide.",
+    "change": "Cambiar el nombre o las reglas",
+    "notApproved": "Los segmentos se guardan sobre los miembros de una red aprobada. Cuando la red esté aprobada, sus administradores podrán guardarlos aquí.",
+    "delete": {
+      "title": "Eliminar el segmento",
+      "label": "Eliminar este segmento",
+      "hint": "Eliminarlo no cambia ninguna campaña ya enviada a él.",
+      "confirm": "Sí, eliminar este segmento",
+      "delete": "Eliminar segmento"
+    },
+    "builder": {
+      "newLabel": "Guardar un segmento nuevo",
+      "editLabel": "Cambiar este segmento",
+      "name": "Nombre",
+      "nameHint": "Solo lo ven los organizadores, al elegir a quién va una campaña.",
+      "rulesLegend": "Miembros que cumplen todas las reglas marcadas",
+      "rulesHint": "Marca una regla o varias. Un miembro está en el segmento solo si cumple todas las reglas marcadas; dentro de una regla, basta con cualquiera de las opciones.",
+      "countWaiting": "Marca una regla y complétala para ver con cuántos miembros coincide.",
+      "counting": "Contando…",
+      "countOf": "Coincide con {count, plural, one {# miembro} other {# miembros}} de {population} ahora.",
+      "countFailed": "No se pudo contar el segmento ahora. Igualmente puedes guardarlo.",
+      "save": "Guardar segmento",
+      "saveChanges": "Guardar cambios",
+      "checkFields": "Revisa las reglas señaladas y vuelve a guardar.",
+      "switchedOff": "Los segmentos guardados se desactivaron aquí hace un momento, así que no se guardó nada.",
+      "full": "Ya tiene tantos segmentos guardados como se permite. Elimina uno para guardar otro."
+    },
+    "summary": {
+      "group": "Activos en {groups}",
+      "otherGroups": "{n, plural, one {# grupo que ya no aparece} other {# grupos que ya no aparecen}}",
+      "joined_within": "Se unieron en {days, plural, one {el último día} other {los últimos # días}}",
+      "attended": "Registraron asistencia a un evento en {days, plural, one {el último día} other {los últimos # días}}",
+      "rsvp_status": "{answers} en {event}",
+      "anEvent": "un evento que ya no aparece",
+      "status": {
+        "going": "Asistirá",
+        "maybe": "Quizás",
+        "not_going": "No asistirá",
+        "waitlist": "En la lista de espera"
+      },
+      "topics": "Muestran interés en {interests}",
+      "otherInterests": "{n, plural, one {# interés que ya no está en el catálogo} other {# intereses que ya no están en el catálogo}}"
     }
   }
 }

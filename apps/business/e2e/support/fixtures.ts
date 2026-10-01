@@ -2461,3 +2461,52 @@ export async function networkApiRows(networkId: string): Promise<
     await client.end();
   }
 }
+
+/* ---------------------------------------------------- P100k · saved segments */
+
+/** A subject's saved segments as stored, oldest first. */
+export async function segmentRowsFor(
+  subjectId: string,
+): Promise<readonly { readonly id: string; readonly name: string; readonly rules: unknown }[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; name: string; rules_json: unknown }>(
+      `SELECT id, name, rules_json FROM broadcast_segments
+        WHERE subject_id = $1 ORDER BY created_at`,
+      [subjectId],
+    );
+    return found.rows.map((row) => ({ id: row.id, name: row.name, rules: row.rules_json }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** A subject's campaigns to a segment as stored: the segment named and the rules frozen at send. */
+export async function segmentCampaignRows(
+  subjectId: string,
+): Promise<readonly { readonly segmentId: string | null; readonly rules: unknown }[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ segment_id: string | null; segment_rules: unknown }>(
+      `SELECT segment_id, segment_rules FROM organizer_broadcasts
+        WHERE subject_id = $1 AND audience_kind = 'segment' ORDER BY created_at`,
+      [subjectId],
+    );
+    return found.rows.map((row) => ({ segmentId: row.segment_id, rules: row.segment_rules }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's segments, after its broadcasts (their `segment_id` would be set null anyway). */
+export async function cleanUpSegments(subjectIds: readonly string[]): Promise<void> {
+  if (subjectIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM broadcast_segments WHERE subject_id = ANY($1::uuid[])`, [
+      [...subjectIds],
+    ]);
+  } finally {
+    await client.end();
+  }
+}

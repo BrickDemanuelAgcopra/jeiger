@@ -440,7 +440,8 @@
       "branding": "Branding",
       "manage": "Manage",
       "sponsors": "Sponsors",
-      "broadcasts": "Broadcasts"
+      "broadcasts": "Broadcasts",
+      "segments": "Segments"
     },
     "statusExplained": {
       "pending": "A reviewer is checking this group. Only its organizers can see it until it is approved, and nobody can join yet.",
@@ -759,7 +760,16 @@
         "hours": "{hours, plural, one {# hour} other {# hours}}",
         "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
         "now": "a moment"
-      }
+      },
+      "savedSegment": "A saved segment",
+      "counting": "counting…",
+      "noSegments": "The group has no saved segments yet.",
+      "toSegments": "Save one in Segments.",
+      "segmentLabel": "Which segment",
+      "chooseSegment": "Choose a segment",
+      "pickSegment": "Choose a saved segment.",
+      "emptySegment": "Nobody in the group matches this segment now, so there is nobody to send it to.",
+      "segmentsSwitchedOff": "Broadcasts or saved segments were switched off here a moment ago, so nothing was sent."
     },
     "network": {
       "title": "Pro Network",
@@ -3154,7 +3164,8 @@
       "sponsors": "Sponsors",
       "analytics": "Analytics",
       "developer": "Developer",
-      "manage": "Manage"
+      "manage": "Manage",
+      "segments": "Segments"
     },
     "status": {
       "pending": "Pending approval",
@@ -3335,7 +3346,16 @@
         "hours": "{hours, plural, one {# hour} other {# hours}}",
         "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
         "now": "a moment"
-      }
+      },
+      "savedSegment": "A saved segment",
+      "counting": "counting…",
+      "noSegments": "The network has no saved segments yet.",
+      "toSegments": "Save one in Segments.",
+      "segmentLabel": "Which segment",
+      "chooseSegment": "Choose a segment",
+      "pickSegment": "Choose a saved segment.",
+      "emptySegment": "Nobody in the network matches this segment now, so there is nobody to send it to.",
+      "segmentsSwitchedOff": "Broadcasts or saved segments were switched off here a moment ago, so nothing was sent."
     },
     "sponsors": {
       "title": "Sponsors",
@@ -3376,6 +3396,111 @@
       "editing": "Editing a sponsor",
       "unavailable": "Sponsors cannot be added here at the moment. The ones listed below can still be reordered or removed.",
       "notShown": "The network founder's plan does not include sponsors at the moment, so approved sponsors are not shown on the network's page. They are kept and appear again if sponsors come back."
+    }
+  },
+  "segments": {
+    "title": "Segments",
+    "subtitle": "Save who a campaign is for as rules over {subject, select, network {the network's members} other {the group's members}}. A segment is counted again whenever it is used, so it follows the people who match it now.",
+    "done": {
+      "saved": "The segment is saved.",
+      "deleted": "The segment is deleted."
+    },
+    "saved": "Saved segments",
+    "campaignHint": "Send a campaign to a segment from Broadcasts: pick \"A saved segment\" as who hears it.",
+    "empty": "No segments are saved here yet.",
+    "caption": "Saved segments, by name",
+    "name": "Name",
+    "rules": {
+      "group": {
+        "label": "Members of some of the network's groups",
+        "pick": "Any of these groups",
+        "unread": "The network's groups could not be read right now.",
+        "none": "The network has no active groups yet.",
+        "missing": "A group no longer in the network"
+      },
+      "joined_within": {
+        "label": "Joined recently",
+        "days": "Joined in the last … days"
+      },
+      "attended": {
+        "label": "Checked in at an event recently",
+        "days": "Checked in within the last … days"
+      },
+      "rsvp_status": {
+        "label": "Answered one event",
+        "unread": "The events could not be read right now.",
+        "event": "Event",
+        "noEvents": "No events to choose from",
+        "chooseEvent": "Choose an event",
+        "unlisted": "An event no longer listed here",
+        "untitled": "An untitled event",
+        "answers": "With any of these answers",
+        "status": {
+          "going": "Going",
+          "maybe": "Maybe",
+          "not_going": "Not going",
+          "waitlist": "On the waitlist"
+        }
+      },
+      "topics": {
+        "label": "Interested in",
+        "pick": "Any of these interests",
+        "publicOnly": "Only interests a member shows publicly on their profile count, so this can count fewer people than share them.",
+        "unread": "The interests could not be read right now.",
+        "none": "No interests are catalogued yet.",
+        "missing": "An interest no longer catalogued"
+      }
+    },
+    "updated": "Last changed",
+    "toBroadcasts": "Go to Broadcasts",
+    "new": "New segment",
+    "off": "Saved segments are not available here at the moment. The segments already saved are listed above, and can still be deleted.",
+    "offChange": "Saved segments are not available here at the moment, so this one cannot be changed or counted. It can still be deleted.",
+    "back": "Back to the segments",
+    "segmentSubtitle": "A saved segment. Campaigns already sent to it keep the rules it had then.",
+    "countNow": "Matches {count, plural, one {# member} other {# members}} of {population} now.",
+    "countUnavailable": "How many members it matches could not be counted right now.",
+    "change": "Rename or change the rules",
+    "notApproved": "Segments are saved over an approved network's members. Once the network is approved, its admins can save them here.",
+    "delete": {
+      "title": "Delete the segment",
+      "label": "Delete this segment",
+      "hint": "Deleting it does not change any campaign already sent to it.",
+      "confirm": "Yes, delete this segment",
+      "delete": "Delete segment"
+    },
+    "builder": {
+      "newLabel": "Save a new segment",
+      "editLabel": "Change this segment",
+      "name": "Name",
+      "nameHint": "Only organizers see it, when they pick who a campaign is for.",
+      "rulesLegend": "Members who match every rule you tick",
+      "rulesHint": "Tick one rule or several. A member is in the segment only if every ticked rule is true of them; inside a rule, any of the choices will do.",
+      "countWaiting": "Tick a rule and fill it in to see how many members it matches.",
+      "counting": "Counting…",
+      "countOf": "Matches {count, plural, one {# member} other {# members}} of {population} now.",
+      "countFailed": "The segment could not be counted right now. You can still save it.",
+      "save": "Save segment",
+      "saveChanges": "Save changes",
+      "checkFields": "Check the highlighted rules, then save again.",
+      "switchedOff": "Saved segments were switched off here a moment ago, so nothing was saved.",
+      "full": "This already holds as many saved segments as it may. Delete one to save another."
+    },
+    "summary": {
+      "group": "Active in {groups}",
+      "otherGroups": "{n, plural, one {# group no longer listed} other {# groups no longer listed}}",
+      "joined_within": "Joined in the last {days, plural, one {# day} other {# days}}",
+      "attended": "Checked in at an event in the last {days, plural, one {# day} other {# days}}",
+      "rsvp_status": "{answers} for {event}",
+      "anEvent": "an event no longer listed",
+      "status": {
+        "going": "Going",
+        "maybe": "Maybe",
+        "not_going": "Not going",
+        "waitlist": "On the waitlist"
+      },
+      "topics": "Shows an interest in {interests}",
+      "otherInterests": "{n, plural, one {# interest no longer catalogued} other {# interests no longer catalogued}}"
     }
   }
 }
