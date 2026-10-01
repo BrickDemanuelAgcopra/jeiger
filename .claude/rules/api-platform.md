@@ -203,6 +203,18 @@ Loaded only when Claude works with files matching the paths above.
   found: `class-transformer` gives a DTO an **own `undefined` property** for every optional field, which a
   `.strict()` zod parse refuses — hand zod a plain object built from the fields that were sent (`audienceOf`); and
   `CODE_BY_STATUS` had no 422, so every rule refusal in twelve modules said `internal_error` (q695).
+- **A saved rule over people several modules own (`modules/notification/broadcasts/segments`, TASK-100e).**
+  When a definition combines facts from several owners (memberships, check-ins, interests), the vocabulary is a
+  closed discriminated union in contracts and each owner registers a **resolver for its kinds** into a
+  dependency-free registry (`SegmentRuleRegistry`, warn-and-replace on a duplicate): `validate` returns field
+  problems only the owner can judge, bound to the rule's position (`rules.1.groupIds`), and `filter` is **handed
+  candidates and narrows them** — the population is always the subject's own paged members, so no rule can
+  enumerate anybody and a network's distinct audience stays distinct. A conjunction asks each rule only about the
+  previous rule's survivors. A send **freezes the rules on the row** and each fan-out page re-asks them against
+  live data, so an edit changes the next campaign and a departure is still respected. A resolver that feeds a
+  send must **throw** on a failed read — do not reuse an advisory port that answers empty on error
+  (`PROFILE_ATTRIBUTES`), or a page is silently sent to fewer people. A new controller beside one that owns
+  `/:id` takes **its own path** (`/broadcast-segments`), not a literal under the other's.
 - **Editorial documents, a rule about viewers, and telling every pod (`modules/cms`, TASK-090a).** Things an
   editor writes that share one life (draft → publish → live) are **one table with a `type` and a `key`** and a
   `.strict()` body schema per type in contracts (`CMS_BODY_SCHEMAS`), with **append-only revisions by trigger**

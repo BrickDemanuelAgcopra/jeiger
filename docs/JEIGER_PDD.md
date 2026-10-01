@@ -92,7 +92,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing — P91a: the public API (`public-api/`: `api_plans` tiers, applications, keys and OAuth client-credentials, `ApiKeyGuard`, per-tier Redis rate limit, Redis metering → `api_usage_daily` → hourly `api_usage_monthly` priced through `fee_schedule` `api_overage`; ADR-118. P91b: `api_invoices` per closed application-month charged through commerce's `API_BILLING` to the business's billing member, a separate `billing_status` that makes the gateway answer 402, burst/scrape detectors over `api_usage_signals_daily` filing through `TRUST_DETECTIONS`, usage alerts; ADR-119. P100h: an application's owner is a business **or a Pro Network** — `network_id` beside `business_id` on applications, billing accounts, invoices and detections (exactly one set); a network's `api.access` is its founder's organizer plan, its routes `/networks/:networkId/developer/*` under `permission.network.manage`, its keys never `leads:read`, its findings recorded but not filed; ADR-138) | MON-*, INT-1, NET-1 |
 | **ads** | Campaigns, placements, boosts, targeting, pacing, attribution | ADS-* |
 | **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
-| **notification** | Template pipeline, channel adapters, preferences, throttling, retries — P91c: outbound webhooks (`webhooks/`: endpoints per business or platform, one delivery per endpoint and domain event, signed attempts from `api-worker` on the `webhooks` queue with a retry schedule and an append-only attempt log; ADR-120) | NOT-*, INT-1 |
+| **notification** | Template pipeline, channel adapters, preferences, throttling, retries — P91c: outbound webhooks (`webhooks/`: endpoints per business or platform, one delivery per endpoint and domain event, signed attempts from `api-worker` on the `webhooks` queue with a retry schedule and an append-only attempt log; ADR-120) — P100e: saved segments (`broadcasts/segments/`: `broadcast_segments`, a closed rule vocabulary resolved through `SegmentRuleRegistry` by the modules that own the rows; a campaign is a broadcast to one; ADR-140) | NOT-*, INT-1, NET-1 |
 | **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost — P99a: the AI Receptionist / Host (`receptionist/`: its own Nest module reaching the engine through `AI_ENGINE` only — settings and a dedicated number per business, the call-flow machine, `TelephonyRegistry` with a Twilio adapter, the voice webhooks, `ReceptionistSkillRegistry` for what other modules let a call do, a `receptionist` queue for summaries and retention; §8.11, ADR-133) | AI-*, AIP-1 |
 | **cms** | Homepage/masonry rules, landing pages, legal, navigation, localization | CMS-* |
 | **flags** | Feature flags, targeting, % rollout, experiments/cohorts | FLAG-* |
@@ -1053,7 +1053,12 @@ trigger event → template lookup → audience resolution → preference & suppr
   - `network` (P100b, q690): every active member of the network's active, approved groups, **once
     each** — one `SELECT DISTINCT` keyset over (person, group) rows, asked `permission.group.broadcast`
     at the network;
-  - any: a custom list of people.
+  - any: a custom list of people;
+  - `group`, `network` (P100e, ADR-140): a **saved segment** — the subject's members narrowed by a
+    conjunction of rules (`group`, `joined_within`, `attended`, `rsvp_status`, `topics`), each answered by
+    the module owning its rows through `SegmentRuleRegistry` (group, rsvp, profile) as a filter over a
+    page of candidates. The rules are frozen on the broadcast at send (`segment_rules`) and asked of each
+    page as it runs; the `broadcast_segments` flag gates saving and sending to one.
 
   A `broadcast` job pages that audience a page at a time and triggers once per page. Two sliding
   windows (`broadcast.subject_limit`, `broadcast.sender_limit`) are counted from `organizer_broadcasts`
@@ -1610,6 +1615,7 @@ Slack, `ticket` to Slack only.
 | `broadcast.sender_limit` (region) | `{ max: 10, windowHours: 24 }` | How many broadcasts one account may send in any sliding window, across every subject — P88a (q691, working default) |
 | `broadcast.page_size` | 200 | Recipients one broadcast trigger addresses as the fan-out pages the audience — P88a |
 | `broadcast.title_max_length` / `broadcast.body_max_length` | 120 / 5000 | The broadcast's copy; the title is the email subject and the push title — P88a |
+| `broadcast.segments_max_per_subject` | 50 | How many saved segments one group or one Pro Network may keep; counted under an advisory lock per subject — P100e, ADR-140 (PRD §12 q933, working default) |
 | `forum.limits` (region) | `{ threadsPerDay: 5, repliesPerDay: 50, titleMax: 200, bodyMax: 10000, replyMax: 5000 }` | What one account may post to the Talk forum per rolling day and how long a title, an opening post and a reply may be; counted from the rows, refused 403 `quota` with `resetsAt` — P88b, ADR-113 (PRD §12 q699, working defaults) |
 | `forum.default_sort` | `activity` | How a Talk board is ordered when the reader does not choose — P88b |
 | `analytics.event_ttl_days` | `90` | Days a raw `analytics_events` row lives; the PostgreSQL rollups are kept — P89, ADR-115 (PRD §12 q712, closes q68's period) |
