@@ -18048,6 +18048,44 @@
       }
     }
   },
+  "/api/v1/networks/{networkId}/analytics": {
+    "get": {
+      "operationId": "NetworkAnalyticsController_dashboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/analytics/export": {
+    "get": {
+      "operationId": "NetworkAnalyticsController_export_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/networks/{networkId}/groups": {
     "get": {
       "operationId": "NetworksController_groups_v1",

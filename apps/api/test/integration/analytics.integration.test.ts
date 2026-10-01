@@ -17,6 +17,7 @@
  * actually written with.
  */
 
+import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -55,6 +56,7 @@ import { DatingAnalyticsSource } from '../../src/modules/dating/analytics/dating
 import { EventAnalyticsSource } from '../../src/modules/event/analytics/event-analytics.source.js';
 import { GameAnalyticsSource } from '../../src/modules/game/analytics/game-analytics.source.js';
 import { GroupAnalyticsSource } from '../../src/modules/group/analytics/group-analytics.source.js';
+import { NetworkAnalyticsProvider } from '../../src/modules/group/networks/network-analytics.provider.js';
 import { IdentityAnalyticsSource } from '../../src/modules/identity/analytics/identity-analytics.source.js';
 import { RestaurantAnalyticsSource } from '../../src/modules/restaurant/analytics/restaurant-analytics.source.js';
 import { ReceptionistAnalyticsSource } from '../../src/modules/ai/receptionist/receptionist-analytics.source.js';
@@ -148,6 +150,7 @@ describe('analytics against PostgreSQL and Cassandra', () => {
     events = new AnalyticsEventsService(cassandraService(), configStore);
     store = new AnalyticsFactStore(dataSource);
     const pricing = { priceFor: async () => null };
+    const networks = new NetworkAnalyticsProvider(dataSource);
     for (const source of [
       new IdentityAnalyticsSource(registry, dataSource),
       new BusinessAnalyticsSource(registry, dataSource),
@@ -157,8 +160,8 @@ describe('analytics against PostgreSQL and Cassandra', () => {
       new ReceptionistAnalyticsSource(registry, dataSource),
       new SocialAnalyticsSource(registry, dataSource),
       new GroupAnalyticsSource(registry, dataSource),
-      new EventAnalyticsSource(registry, dataSource),
-      new RsvpAnalyticsSource(registry, dataSource),
+      new EventAnalyticsSource(registry, dataSource, networks),
+      new RsvpAnalyticsSource(registry, dataSource, networks),
       new ContentAnalyticsSource(registry, dataSource),
       new CommerceAnalyticsSource(registry, dataSource, pricing as never),
       new GameAnalyticsSource(registry, dataSource),
@@ -333,6 +336,171 @@ describe('analytics against PostgreSQL and Cassandra', () => {
       NOW,
     );
     expect(top.items).toEqual([{ subjectId: BIZ, currency: null, total: 4 }]);
+  });
+
+  /**
+   * TASK-100c — a Pro Network's figures against the real schema. One day,
+   * 2026-08-20, with every shape the counting rules name:
+   *
+   * | person | before the day | during the day | network member at start → end |
+   * |---|---|---|---|
+   * | U1 | in A and B | — | N → N (once, not twice) |
+   * | U2 | — | joins A | — → N (joined) |
+   * | U3 | in C | C leaves N at 15:00 | N → — (left) |
+   * | U4 | in F | F joins N at 09:00 | — → N (joined) |
+   * | U5 | in A | leaves A | N → — (left) |
+   * | U6 | in E | — | M → M |
+   * | U7 | in A and E | — | N and M → N and M |
+   *
+   * Events created that day: a meetup in A, one in C at 10:00 (C still in N),
+   * a network event of N run in B and A, a meetup in E and one in G, which is
+   * in no network.
+   */
+  it('counts a Pro Network’s members once each, and its groups’ events and RSVPs', async () => {
+    const day = '2026-08-20';
+    const before = new Date('2026-08-19T12:00:00.000Z');
+    const at = (hour: number) => new Date(`${day}T${String(hour).padStart(2, '0')}:00:00.000Z`);
+    const [n, m] = [randomUUID(), randomUUID()];
+    const [a, b, c, e, f, g] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    const [organizer, u1, u2, u3, u4, u5, u6, u7] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+
+    for (const network of [n, m]) {
+      await dataSource.query(
+        `INSERT INTO networks (id, slug, name, status, owner_user_id, created_by, decided_at)
+         VALUES ($1, $2, 'Harbour Clubs', 'approved', $3, $3, $4)`,
+        [network, `n-${network.slice(0, 8)}`, organizer, before],
+      );
+    }
+    for (const groupId of [a, b, c, e, f, g]) {
+      await dataSource.query(
+        `INSERT INTO groups (id, slug, name, currency, status, primary_organizer_id)
+         VALUES ($1, $2, $3, 'USD', 'approved', $4)`,
+        [groupId, `g-${groupId.slice(0, 8)}`, `Group ${groupId.slice(0, 8)}`, organizer],
+      );
+    }
+    for (const [network, groupId, status, joined, ended] of [
+      [n, a, 'active', before, null],
+      [n, b, 'active', before, null],
+      [n, c, 'removed', before, at(15)],
+      [n, f, 'active', at(9), null],
+      [m, e, 'active', before, null],
+    ] as const) {
+      await dataSource.query(
+        `INSERT INTO network_groups (network_id, group_id, status, joined_at, ended_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [network, groupId, status, joined, ended],
+      );
+    }
+    for (const [groupId, userId, status, joined, updated] of [
+      [a, u1, 'active', before, before],
+      [b, u1, 'active', before, before],
+      [a, u2, 'active', at(11), at(11)],
+      [c, u3, 'active', before, before],
+      [f, u4, 'active', before, before],
+      [a, u5, 'left', before, at(13)],
+      [e, u6, 'active', before, before],
+      [a, u7, 'active', before, before],
+      [e, u7, 'active', before, before],
+    ] as const) {
+      await dataSource.query(
+        `INSERT INTO group_members (group_id, user_id, status, joined_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [groupId, userId, status, joined, updated],
+      );
+    }
+
+    const event = async (
+      groupId: string,
+      createdAt: Date,
+      network: { id: string; groups: string[] } | null = null,
+    ): Promise<string> => {
+      const eventId = randomUUID();
+      await dataSource.query(
+        `INSERT INTO events (id, type, status, state, currency, organizer_user_id, group_id,
+                             network_id, network_group_ids, created_at)
+         VALUES ($1, $2, 'draft', 'Draft', 'EUR', $3, $4, $5, $6::uuid[], $7)`,
+        [
+          eventId,
+          network === null ? 'meetup' : 'network',
+          organizer,
+          groupId,
+          network?.id ?? null,
+          network?.groups ?? null,
+          createdAt,
+        ],
+      );
+      return eventId;
+    };
+    const inA = await event(a, at(8));
+    await event(c, at(10));
+    const networkEvent = await event(b, at(12), { id: n, groups: [b, a] });
+    const inE = await event(e, at(12));
+    const inG = await event(g, at(12));
+
+    for (const [eventId, groupId, userId] of [
+      [inA, a, u1],
+      [networkEvent, b, u7],
+      [inE, e, u6],
+      [inG, g, u2],
+    ] as const) {
+      await dataSource.query(
+        `INSERT INTO rsvps (event_id, user_id, status, group_id, first_going_at)
+         VALUES ($1, $2, 'going', $3, $4)`,
+        [eventId, userId, groupId, at(14)],
+      );
+    }
+
+    const run = await nightly.runDay(new Date(`${day}T00:00:00.000Z`), NOW);
+    expect(run.failed).toEqual([]);
+
+    const range = { from: day, to: day };
+    const view = AnalyticsDashboardResponseSchema.parse(
+      await read.dashboard('network', n, range, NOW),
+    );
+    expect(view.subject).toEqual({ type: 'network', id: n });
+    expect(metric(view, 'network.members')).toBe(4);
+    expect(metric(view, 'network.members_joined')).toBe(2);
+    expect(metric(view, 'network.members_left')).toBe(2);
+    expect(metric(view, 'network.groups')).toBe(3);
+    expect(metric(view, 'events.created')).toBe(3);
+    expect(view.breakdowns.find((entry) => entry.metric === 'events.created')?.rows).toEqual([
+      { value: 'meetup', total: 2 },
+      { value: 'network', total: 1 },
+    ]);
+    expect(metric(view, 'rsvp.going')).toBe(2);
+    expect(view.coverage.every((entry) => entry.missing.length === 0)).toBe(true);
+
+    const other = await read.dashboard('network', m, range, NOW);
+    expect(metric(other, 'network.members')).toBe(2);
+    expect(metric(other, 'network.members_joined')).toBe(0);
+    expect(metric(other, 'network.groups')).toBe(1);
+    expect(metric(other, 'events.created')).toBe(1);
+    expect(metric(other, 'rsvp.going')).toBe(1);
+
+    // The platform counts every event once — the network facts are a slice, not more.
+    const platform = await read.dashboard('platform', null, range, NOW);
+    expect(metric(platform, 'events.created')).toBe(5);
+    expect(metric(platform, 'rsvp.going')).toBe(4);
+    // A group's own figures are unchanged by its network: A's meetup and U1's RSVP.
+    const groupA = await read.dashboard('organizer', a, range, NOW);
+    expect(metric(groupA, 'events.created')).toBe(1);
+    expect(metric(groupA, 'rsvp.going')).toBe(1);
   });
 
   it('keeps one row per identity: the unique index refuses a duplicate fact', async () => {

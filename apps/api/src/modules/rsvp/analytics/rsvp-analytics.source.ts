@@ -16,14 +16,23 @@
  * counted on the day the order was paid and still counted if it was refunded
  * later — a refund is revenue's business (`revenue.refunded`), not a sale that
  * never happened.
+ *
+ * **A Pro Network's RSVPs (P100c · `NET-1`)**: the RSVP, attendance and waitlist
+ * figures (not the tickets) also count for the network the row's group was in that day, which
+ * only the group module can say (`NETWORK_ANALYTICS`). A network event's RSVPs
+ * carry its home group, which is one of the network's.
  */
 
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { analyticsFactsOf, type AnalyticsFactDraft } from '@jeiger/contracts';
 import type { DataSource } from 'typeorm';
 
 import { AnalyticsSourceRegistry } from '../../analytics/sources/analytics-source.registry.js';
+import {
+  NETWORK_ANALYTICS,
+  type NetworkAnalyticsPort,
+} from '../../group/networks/network-analytics.port.js';
 
 interface GroupCountRow {
   group_id: string | null;
@@ -33,14 +42,12 @@ interface GroupCountRow {
 /** An order that was paid, whatever happened to it afterwards. */
 const WAS_PAID = `('paid', 'refunded', 'disputed', 'charged_back')`;
 
-const perGroup = (rows: readonly GroupCountRow[]) =>
-  rows.map((row) => ({ subjects: { group: row.group_id }, value: row.value }));
-
 @Injectable()
 export class RsvpAnalyticsSource implements OnModuleInit {
   constructor(
     private readonly registry: AnalyticsSourceRegistry,
     @InjectDataSource() private readonly dataSource: DataSource,
+    @Inject(NETWORK_ANALYTICS) private readonly networks: NetworkAnalyticsPort,
   ) {}
 
   onModuleInit(): void {
@@ -52,7 +59,7 @@ export class RsvpAnalyticsSource implements OnModuleInit {
 
   async factsFor(from: Date, until: Date): Promise<AnalyticsFactDraft[]> {
     const window = [from, until];
-    const [going, attendance, waitlist, tickets] = await Promise.all([
+    const [going, attendance, waitlist, tickets, groupNetworks] = await Promise.all([
       this.dataSource.query<GroupCountRow[]>(
         `SELECT group_id, count(*) AS value FROM rsvps
           WHERE first_going_at >= $1 AND first_going_at < $2 GROUP BY group_id`,
@@ -78,7 +85,16 @@ export class RsvpAnalyticsSource implements OnModuleInit {
           GROUP BY r.group_id, o.currency`,
         window,
       ),
+      this.networks.networksOfGroupsDuring(from, until),
     ]);
+    const perGroup = (rows: readonly GroupCountRow[]) =>
+      rows.map((row) => ({
+        subjects: {
+          group: row.group_id,
+          network: row.group_id === null ? null : (groupNetworks.get(row.group_id) ?? null),
+        },
+        value: row.value,
+      }));
     return [
       ...analyticsFactsOf('rsvp.going', perGroup(going)),
       ...analyticsFactsOf(

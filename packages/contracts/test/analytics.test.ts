@@ -12,6 +12,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  ADMIN_ANALYTICS_DASHBOARDS,
   ANALYTICS_BATCH_MAX,
   ANALYTICS_DASHBOARDS,
   ANALYTICS_METRICS,
@@ -99,6 +100,25 @@ describe('the catalogue', () => {
         expect(analyticsMetric(key)?.source, `${name}: ${key}`).toBe('events');
       }
     }
+  });
+
+  it('gives a Pro Network its members as people, and its groups’ events and RSVPs (P100c)', () => {
+    const network = ANALYTICS_DASHBOARDS.network;
+    expect(network.subjectType).toBe('network');
+    for (const key of network.metrics) {
+      expect(analyticsMetric(key)?.subjects, key).toContain('network');
+    }
+    // A person in two networks is one person twice over: no platform total of network members.
+    for (const key of ['network.members', 'network.members_joined', 'network.members_left']) {
+      expect(analyticsMetric(key)?.subjects, key).toEqual(['network']);
+    }
+    expect(analyticsMetric('network.members')?.aggregate).toBe('last');
+    expect(analyticsMetric('network.groups')?.aggregate).toBe('last');
+    // Tickets are money, and a network has no payout account (q919).
+    expect(analyticsMetric('tickets.revenue')?.subjects).not.toContain('network');
+    expect(analyticsMetric('tickets.sold')?.subjects).not.toContain('network');
+    // §40 reads every dashboard but the three a subject reads about itself.
+    expect(ADMIN_ANALYTICS_DASHBOARDS).not.toContain('network');
   });
 
   it('names only metrics in ratios', () => {

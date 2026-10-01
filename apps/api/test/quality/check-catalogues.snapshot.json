@@ -44,7 +44,7 @@
     "ai",
     "dating"
   ],
-  "ANALYTICS_SUBJECT_TYPES": ["platform", "business", "group", "product"],
+  "ANALYTICS_SUBJECT_TYPES": ["platform", "business", "group", "product", "network"],
   "API_APPLICATION_STATUSES": ["active", "suspended"],
   "API_CREDENTIAL_STATUSES": ["active", "revoked"],
   "API_PLAN_STATUSES": ["draft", "active", "retired"],

@@ -8,6 +8,8 @@
  * | `GET /businesses/:businessId/analytics/export` | the same, **and** `@Requires('analytics.pro')` |
  * | `GET /groups/:groupId/analytics` | `permission.group.analytics` at the group |
  * | `GET /groups/:groupId/analytics/export` | the same, **and** `@Requires('analytics.pro')` |
+ * | `GET /networks/:networkId/analytics` | `permission.group.analytics` **at the network** (P100c) |
+ * | `GET /networks/:networkId/analytics/export` | the same, **and** `@Requires('analytics.pro')` |
  *
  * **What `analytics.pro` sells.** Feature map §29's matrix lists "analytics" and
  * nothing says what the unpaid tier is. The dashboard a business or organizer
@@ -16,6 +18,12 @@
  * "exports", §39's "analytics & data tools" upsell — is the key's. Like every
  * key it ships with no plan cell, so it refuses at `plan` until an
  * administrator prices it (PRD §12 q714).
+ *
+ * **A Pro Network's dashboard** (P100c · `NET-1`) asks the group's analytics
+ * verb at the network's own scope: the Network Admin role carries it there, and
+ * a member group's organizers hold it at their group only, so they read their
+ * group and not the network (a grant reaches down from a network, never up —
+ * ADR-135).
  */
 
 import {
@@ -54,6 +62,7 @@ import {
   AnalyticsRangeQueryDto,
   BusinessAnalyticsParamDto,
   GroupAnalyticsParamDto,
+  NetworkAnalyticsParamDto,
 } from './analytics.dto.js';
 import { translateAnalyticsError } from './analytics.errors.js';
 import { AnalyticsIngestService } from './ingest/analytics-ingest.service.js';
@@ -191,6 +200,51 @@ export class GroupAnalyticsController {
       csvFile(
         `group-analytics-${params.groupId}.csv`,
         this.read.csv('organizer', params.groupId, rangeOf(query)),
+      ),
+    );
+  }
+}
+
+@ApiTags('analytics')
+@ApiBearerAuth()
+@Controller({ path: 'networks/:networkId/analytics', version: '1' })
+export class NetworkAnalyticsController {
+  constructor(private readonly read: AnalyticsReadService) {}
+
+  @Get()
+  @RequiresPermission('permission.group.analytics', { scopeParam: 'networkId' })
+  @ApiOperation({
+    summary: 'This Pro Network’s analytics over time (§27 "member analytics", NET-1).',
+    description:
+      'Members are people, each counted once however many of the network’s groups they are ' +
+      'in; events and RSVPs are those of the network’s groups, each event once. UTC days; ' +
+      '`null` is "not measured yet", never zero.',
+  })
+  @ApiOkResponse({ description: '`AnalyticsDashboardResponse`.' })
+  async dashboard(
+    @Param() params: NetworkAnalyticsParamDto,
+    @Query() query: AnalyticsRangeQueryDto,
+  ): Promise<AnalyticsDashboardResponse> {
+    return translateAnalyticsError(async () =>
+      this.read.dashboard('network', params.networkId, rangeOf(query)),
+    );
+  }
+
+  @Get('export')
+  @RequiresPermission('permission.group.analytics', { scopeParam: 'networkId' })
+  @Requires('analytics.pro')
+  @Header('Cache-Control', 'no-store, private')
+  @ApiProduces('text/csv')
+  @ApiOperation({ summary: 'The same figures as a CSV (§27 "member analytics/exports").' })
+  @ApiOkResponse({ description: 'A `text/csv` attachment.' })
+  async export(
+    @Param() params: NetworkAnalyticsParamDto,
+    @Query() query: AnalyticsRangeQueryDto,
+  ): Promise<StreamableFile> {
+    return translateAnalyticsError(async () =>
+      csvFile(
+        `network-analytics-${params.networkId}.csv`,
+        this.read.csv('network', params.networkId, rangeOf(query)),
       ),
     );
   }

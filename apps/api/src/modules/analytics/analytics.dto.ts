@@ -124,3 +124,9 @@ export class GroupAnalyticsParamDto {
   @IsUUID()
   groupId!: string;
 }
+
+export class NetworkAnalyticsParamDto {
+  @ApiProperty()
+  @IsUUID()
+  networkId!: string;
+}

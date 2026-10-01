@@ -43,8 +43,18 @@ import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js
 
 /* ------------------------------------------------------------ vocabulary */
 
-/** What a fact is about. `platform` facts carry no subject id. */
-export const ANALYTICS_SUBJECT_TYPES = ['platform', 'business', 'group', 'product'] as const;
+/**
+ * What a fact is about. `platform` facts carry no subject id. `network` is a
+ * Pro Network (P100c · `NET-1`): its own figures, and the events and RSVPs of
+ * the groups in it.
+ */
+export const ANALYTICS_SUBJECT_TYPES = [
+  'platform',
+  'business',
+  'group',
+  'product',
+  'network',
+] as const;
 export type AnalyticsSubjectType = (typeof ANALYTICS_SUBJECT_TYPES)[number];
 
 /** A fact's bucket width. Stream metrics are rolled per hour, then per day. */
@@ -203,6 +213,8 @@ function metric(input: MetricInput): AnalyticsMetricDefinition {
 const PLATFORM = ['platform'] as const;
 const PLATFORM_BUSINESS = ['platform', 'business'] as const;
 const PLATFORM_GROUP = ['platform', 'group'] as const;
+/** A group's events and RSVPs also count for the Pro Network it is in (P100c). */
+const PLATFORM_GROUP_NETWORK = ['platform', 'group', 'network'] as const;
 
 const clientMetrics: readonly AnalyticsMetricDefinition[] = [
   metric({
@@ -500,38 +512,78 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
     aggregate: 'last',
   }),
 
+  // Pro Networks (NET-1, P100c). A person in two of a network's groups is one
+  // member of the network: these are counted over people, never summed from
+  // the groups' figures.
+  metric({
+    key: 'network.groups',
+    label: 'Groups',
+    source: 'group',
+    subjects: ['network'],
+    aggregate: 'last',
+  }),
+  metric({
+    key: 'network.members',
+    label: 'Members',
+    source: 'group',
+    subjects: ['network'],
+    aggregate: 'last',
+  }),
+  metric({
+    key: 'network.members_joined',
+    label: 'New members',
+    source: 'group',
+    subjects: ['network'],
+  }),
+  metric({
+    key: 'network.members_left',
+    label: 'Members lost',
+    source: 'group',
+    subjects: ['network'],
+  }),
+
   // Events (EVT-*).
   metric({
     key: 'events.created',
     label: 'Events created',
     source: 'event',
-    subjects: PLATFORM_GROUP,
+    subjects: PLATFORM_GROUP_NETWORK,
     dimensions: ['type'],
   }),
   metric({
     key: 'events.published',
     label: 'Events published',
     source: 'event',
-    subjects: PLATFORM_GROUP,
+    subjects: PLATFORM_GROUP_NETWORK,
     dimensions: ['type'],
   }),
   metric({
     key: 'events.cancelled',
     label: 'Events cancelled',
     source: 'event',
-    subjects: PLATFORM_GROUP,
+    subjects: PLATFORM_GROUP_NETWORK,
     dimensions: ['type'],
   }),
 
   // RSVPs, attendance and tickets (RSVP-*).
-  metric({ key: 'rsvp.going', label: 'RSVPs', source: 'rsvp', subjects: PLATFORM_GROUP }),
-  metric({ key: 'rsvp.check_ins', label: 'Checked in', source: 'rsvp', subjects: PLATFORM_GROUP }),
-  metric({ key: 'rsvp.no_shows', label: 'No-shows', source: 'rsvp', subjects: PLATFORM_GROUP }),
+  metric({ key: 'rsvp.going', label: 'RSVPs', source: 'rsvp', subjects: PLATFORM_GROUP_NETWORK }),
+  metric({
+    key: 'rsvp.check_ins',
+    label: 'Checked in',
+    source: 'rsvp',
+    subjects: PLATFORM_GROUP_NETWORK,
+  }),
+  metric({
+    key: 'rsvp.no_shows',
+    label: 'No-shows',
+    source: 'rsvp',
+    subjects: PLATFORM_GROUP_NETWORK,
+  }),
   metric({
     key: 'rsvp.waitlist_joins',
     label: 'Waitlist joins',
     source: 'rsvp',
-    subjects: PLATFORM_GROUP,
+    subjects: PLATFORM_GROUP_NETWORK,
   }),
   metric({ key: 'tickets.sold', label: 'Tickets sold', source: 'rsvp', subjects: PLATFORM_GROUP }),
   metric({
@@ -903,6 +955,21 @@ const ORGANIZER_METRICS = [
   'reviews.created',
 ] as const;
 
+/** §27's "member analytics" for a Pro Network: members, growth, events, RSVPs (P100c). */
+const NETWORK_METRICS = [
+  'network.groups',
+  'network.members',
+  'network.members_joined',
+  'network.members_left',
+  'events.created',
+  'events.published',
+  'events.cancelled',
+  'rsvp.going',
+  'rsvp.check_ins',
+  'rsvp.no_shows',
+  'rsvp.waitlist_joins',
+] as const;
+
 const EVENT_FUNNEL_KEYS = EVENT_FUNNEL_STEPS.map((step) => `event_funnel.${step}`);
 const DATING_FUNNEL_KEYS = DATING_FUNNEL_STEPS.map(
   (step) => `${DATING_FUNNEL_ANALYTICS_PREFIX}${step}`,
@@ -938,6 +1005,13 @@ export const ANALYTICS_DASHBOARDS = {
     metrics: ORGANIZER_METRICS,
     ratios: ['rsvp.no_show_rate'],
     breakdowns: [],
+    hourOfDay: [],
+  },
+  network: {
+    subjectType: 'network',
+    metrics: NETWORK_METRICS,
+    ratios: ['rsvp.no_show_rate'],
+    breakdowns: [{ metric: 'events.created', dimension: 'type' }],
     hourOfDay: [],
   },
   platform: {
@@ -1114,8 +1188,9 @@ export const ANALYTICS_DASHBOARD_NAMES = Object.keys(ANALYTICS_DASHBOARDS) as [
   AnalyticsDashboardName,
   ...AnalyticsDashboardName[],
 ];
+/** §40's dashboards: everything but the three a subject reads about itself. */
 export const ADMIN_ANALYTICS_DASHBOARDS = ANALYTICS_DASHBOARD_NAMES.filter(
-  (name) => name !== 'business' && name !== 'organizer',
+  (name) => name !== 'business' && name !== 'organizer' && name !== 'network',
 );
 export const AnalyticsDashboardNameSchema = z.enum(ANALYTICS_DASHBOARD_NAMES);
 

@@ -135,6 +135,8 @@ describe('GroupAnalyticsSource', () => {
       ],
       [{ group_id: GROUP, value: '1' }],
       [{ group_id: GROUP, value: '9' }],
+      [{ network_id: 'n', members: '5', joined: '2', left_count: '0' }],
+      [{ network_id: 'n', value: '2' }],
     ];
     const query = vi.fn(async (_sql: string, _values: unknown[]) => answers.shift());
     const registry = { register: vi.fn() };
@@ -159,7 +161,10 @@ describe('GroupAnalyticsSource', () => {
     expect(byMetric.get('group.members_joined')).not.toContain(0);
     expect(byMetric.get('group.members_left')).toContain(1);
     expect(byMetric.get('group.members')).toContain(9);
-    // The level is as of the end of the window, so it binds `until` alone.
-    expect(query.mock.calls.at(-1)?.[1]).toEqual([until]);
+    expect(byMetric.get('network.members')).toEqual([5]);
+    expect(byMetric.get('network.members_left')).toBeUndefined();
+    // The levels are as of the end of the window, so they bind `until` alone.
+    expect(query.mock.calls[3]?.[1]).toEqual([until]);
+    expect(query.mock.calls[5]?.[1]).toEqual([until]);
   });
 });

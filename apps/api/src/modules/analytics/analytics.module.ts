@@ -30,6 +30,7 @@ import {
   AnalyticsIngestController,
   BusinessAnalyticsController,
   GroupAnalyticsController,
+  NetworkAnalyticsController,
 } from './analytics.controller.js';
 import { AnalyticsEventsService } from './analytics-events.service.js';
 import { DatingFunnelRecorder } from './dating-funnel.recorder.js';
@@ -61,6 +62,7 @@ import { AnalyticsSourceRegistry } from './sources/analytics-source.registry.js'
     AnalyticsIngestController,
     BusinessAnalyticsController,
     GroupAnalyticsController,
+    NetworkAnalyticsController,
     AdminAnalyticsController,
   ],
   providers: [

@@ -194,7 +194,9 @@ describe('analytics sources', () => {
       ])
       .mockResolvedValueOnce([{ group_id: null, value: '4' }])
       .mockResolvedValueOnce([{ group_id: 'g', currency: 'GBP', value: '2', revenue: '5000' }]);
-    const source = new RsvpAnalyticsSource(reg as never, dataSource as never);
+    const source = new RsvpAnalyticsSource(reg as never, dataSource as never, {
+      networksOfGroupsDuring: async () => new Map([['g', 'n']]),
+    });
     source.onModuleInit();
     expect(reg.entries[0]?.name).toBe('rsvp');
     const facts = await reg.entries[0]!.factsFor!(FROM, NOW);
@@ -233,7 +235,9 @@ describe('analytics sources', () => {
         { group_id: 'g', type: 'meetup', created: '2', published: '1', cancelled: '1' },
       ]),
     };
-    const source = new EventAnalyticsSource(reg as never, dataSource as never);
+    const source = new EventAnalyticsSource(reg as never, dataSource as never, {
+      networksOfGroupsDuring: async () => new Map([['g', 'n']]),
+    });
     source.onModuleInit();
     expect(metricsOf(await reg.entries[0]!.factsFor!(FROM, NOW))).toEqual([
       'events.cancelled',

@@ -41,6 +41,23 @@ const BIZ = '00000000-0000-4000-8000-0000000000b1';
 const GROUP = '00000000-0000-4000-8000-0000000000c1';
 const PRODUCT = '00000000-0000-4000-8000-0000000000d1';
 const PLAN = '00000000-0000-4000-8000-0000000000e1';
+const NETWORK = '00000000-0000-4000-8000-0000000000f1';
+const OTHER_NETWORK = '00000000-0000-4000-8000-0000000000f2';
+const LONE_GROUP = '00000000-0000-4000-8000-0000000000c2';
+
+/** `NETWORK_ANALYTICS`: GROUP is in NETWORK that day; LONE_GROUP in none. */
+function networksPort() {
+  const asked: [Date, Date][] = [];
+  return {
+    asked,
+    port: {
+      networksOfGroupsDuring: async (from: Date, until: Date) => {
+        asked.push([from, until]);
+        return new Map([[GROUP, NETWORK]]);
+      },
+    },
+  };
+}
 
 /** Canned rows chosen by a regular expression over the SQL. */
 function fakeDataSource(routes: readonly [RegExp, unknown[]][]) {
@@ -230,10 +247,21 @@ describe('analytics sources', () => {
   });
 
   it('group: groups created, joins, departures and the membership at the end of the day', async () => {
-    const { facts } = await run(
+    const { facts, calls } = await run(
       'group',
       (registry, dataSource) => new GroupAnalyticsSource(registry, dataSource),
       [
+        [
+          /FULL JOIN at_start/u,
+          [
+            { network_id: NETWORK, members: '12', joined: '4', left_count: '1' },
+            { network_id: OTHER_NETWORK, members: '0', joined: '0', left_count: '3' },
+          ],
+        ],
+        [
+          /count\(DISTINCT group_id\) AS value FROM network_groups/u,
+          [{ network_id: NETWORK, value: '3' }],
+        ],
         [/FROM groups/u, [{ value: '2' }]],
         [/joined_at >= \$1/u, [{ group_id: GROUP, value: '5' }]],
         [/updated_at >= \$1 AND updated_at < \$2/u, [{ group_id: GROUP, value: '1' }]],
@@ -245,23 +273,83 @@ describe('analytics sources', () => {
     expect(valueOf(facts, 'group.members_left', { subjectId: GROUP })).toBe(1);
     expect(valueOf(facts, 'group.members', { subjectId: GROUP })).toBe(40);
     expect(valueOf(facts, 'group.members')).toBeUndefined();
+
+    // A Pro Network's figures are its own, over people — never a platform total.
+    expect(valueOf(facts, 'network.members', { subjectId: NETWORK })).toBe(12);
+    expect(valueOf(facts, 'network.members_joined', { subjectId: NETWORK })).toBe(4);
+    expect(valueOf(facts, 'network.members_left', { subjectId: NETWORK })).toBe(1);
+    expect(valueOf(facts, 'network.groups', { subjectId: NETWORK })).toBe(3);
+    expect(valueOf(facts, 'network.members_left', { subjectId: OTHER_NETWORK })).toBe(3);
+    expect(valueOf(facts, 'network.members', { subjectId: OTHER_NETWORK })).toBeUndefined();
+    expect(valueOf(facts, 'network.members')).toBeUndefined();
+    const members = calls.find((call) => call.sql.includes('FULL JOIN at_start'));
+    expect(members?.params).toEqual([FROM, UNTIL]);
+    const groups = calls.find((call) => call.sql.includes('count(DISTINCT group_id)'));
+    expect(groups?.params).toEqual([UNTIL]);
   });
 
-  it('event: created, published and cancelled by kind, per group', async () => {
+  it('event: created, published and cancelled by kind, per group and per network', async () => {
+    const networks = networksPort();
     const { facts } = await run(
       'event',
-      (registry, dataSource) => new EventAnalyticsSource(registry, dataSource),
+      (registry, dataSource) => new EventAnalyticsSource(registry, dataSource, networks.port),
       [
         [
           /FROM events/u,
           [
-            { group_id: GROUP, type: 'meetup', created: '2', published: '1', cancelled: '0' },
-            { group_id: null, type: 'date', created: '3', published: '0', cancelled: '1' },
+            {
+              group_id: GROUP,
+              network_id: null,
+              type: 'meetup',
+              created: '2',
+              published: '1',
+              cancelled: '0',
+            },
+            {
+              group_id: null,
+              network_id: null,
+              type: 'date',
+              created: '3',
+              published: '0',
+              cancelled: '1',
+            },
+            // A network event names its network itself, whatever its home group is in.
+            {
+              group_id: LONE_GROUP,
+              network_id: OTHER_NETWORK,
+              type: 'network',
+              created: '1',
+              published: '1',
+              cancelled: '0',
+            },
+            {
+              group_id: LONE_GROUP,
+              network_id: null,
+              type: 'meetup',
+              created: '7',
+              published: '0',
+              cancelled: '0',
+            },
           ],
         ],
       ],
     );
-    expect(valueOf(facts, 'events.created')).toBe(5);
+    expect(networks.asked).toEqual([[FROM, UNTIL]]);
+    expect(valueOf(facts, 'events.created', { subjectId: NETWORK })).toBe(2);
+    expect(valueOf(facts, 'events.created', { subjectId: OTHER_NETWORK })).toBe(1);
+    expect(
+      valueOf(facts, 'events.created', {
+        subjectId: OTHER_NETWORK,
+        dimKey: 'type',
+        dimValue: 'network',
+      }),
+    ).toBe(1);
+    // LONE_GROUP's own meetups are in no network: counted for it and the platform only.
+    expect(valueOf(facts, 'events.created', { subjectId: LONE_GROUP })).toBe(8);
+    expect(
+      facts.filter((fact) => fact.subjectType === 'network').map((fact) => fact.subjectId),
+    ).not.toContain(null);
+    expect(valueOf(facts, 'events.created')).toBe(13);
     expect(valueOf(facts, 'events.created', { subjectId: GROUP })).toBe(2);
     expect(valueOf(facts, 'events.cancelled', { dimKey: 'type', dimValue: 'date' })).toBe(1);
     expect(
@@ -269,12 +357,20 @@ describe('analytics sources', () => {
     ).toBe(1);
   });
 
-  it('rsvp: going, attendance, waitlist and ticket sales per group', async () => {
+  it('rsvp: going, attendance, waitlist and ticket sales per group and per network', async () => {
+    const networks = networksPort();
     const { facts } = await run(
       'rsvp',
-      (registry, dataSource) => new RsvpAnalyticsSource(registry, dataSource),
+      (registry, dataSource) => new RsvpAnalyticsSource(registry, dataSource, networks.port),
       [
-        [/first_going_at/u, [{ group_id: GROUP, value: '6' }]],
+        [
+          /first_going_at/u,
+          [
+            { group_id: GROUP, value: '6' },
+            { group_id: LONE_GROUP, value: '9' },
+            { group_id: null, value: '2' },
+          ],
+        ],
         [
           /attendance IS NOT NULL/u,
           [
@@ -295,6 +391,18 @@ describe('analytics sources', () => {
     expect(valueOf(facts, 'rsvp.waitlist_joins', { subjectId: GROUP })).toBe(3);
     expect(valueOf(facts, 'tickets.sold', { subjectId: GROUP })).toBe(5);
     expect(valueOf(facts, 'tickets.revenue', { subjectId: GROUP, currency: 'EUR' })).toBe(12_500);
+
+    // GROUP is in NETWORK that day; LONE_GROUP and the group-less row are in none.
+    expect(networks.asked).toEqual([[FROM, UNTIL]]);
+    expect(valueOf(facts, 'rsvp.going')).toBe(17);
+    expect(valueOf(facts, 'rsvp.going', { subjectId: NETWORK })).toBe(6);
+    expect(valueOf(facts, 'rsvp.check_ins', { subjectId: NETWORK })).toBe(4);
+    expect(valueOf(facts, 'rsvp.no_shows', { subjectId: NETWORK })).toBe(2);
+    expect(valueOf(facts, 'rsvp.waitlist_joins', { subjectId: NETWORK })).toBe(3);
+    // Tickets are not a network figure (the catalogue gives them no `network` subject).
+    expect(
+      facts.some((fact) => fact.metric.startsWith('tickets.') && fact.subjectType === 'network'),
+    ).toBe(false);
   });
 
   it('content: reviews for the business or group reviewed, by what was reviewed', async () => {
