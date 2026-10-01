@@ -20,7 +20,8 @@
  *
  * What it injects from elsewhere is ports and `@Global()` services only:
  * `BUSINESS_PUBLIC_API`, `SERVICE_PROVIDERS` (business, `@Global()`),
- * `PUBLIC_EVENTS` (event, `@Global()`), `BUSINESS_LEADS` (services — a static
+ * `PUBLIC_EVENTS` (event, `@Global()`), `NETWORK_API_OWNERS` (group, `@Global()`,
+ * P100h), `BUSINESS_LEADS` (services — a static
  * module, imported, so Nest shares its instance), `FEE_ENGINE`,
  * `EntitlementResolver`, `RbacService`, `ConfigStore`, `AuditService` — and, from
  * P91b, `API_BILLING` (commerce), `TRUST_DETECTIONS` (trust) and
@@ -37,6 +38,8 @@ import { AdminApiController } from './controllers/admin-api.controller.js';
 import { DeveloperBillingController } from './controllers/developer-billing.controller.js';
 import { DeveloperDocsController } from './controllers/developer-docs.controller.js';
 import { DeveloperController } from './controllers/developer.controller.js';
+import { NetworkDeveloperBillingController } from './controllers/network-developer-billing.controller.js';
+import { NetworkDeveloperController } from './controllers/network-developer.controller.js';
 import { PublicApiController } from './controllers/public-api.controller.js';
 import { PublicOauthController } from './controllers/public-oauth.controller.js';
 import { CredentialService } from './credentials/credential.service.js';
@@ -59,6 +62,9 @@ import { UsageReadService } from './usage/usage-read.service.js';
     DeveloperController,
     DeveloperBillingController,
     DeveloperDocsController,
+    // P100h · `NET-1`: a Pro Network's applications, credentials and billing (q922).
+    NetworkDeveloperController,
+    NetworkDeveloperBillingController,
     AdminApiController,
     AdminApiBillingController,
   ],

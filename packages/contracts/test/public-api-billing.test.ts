@@ -139,7 +139,9 @@ describe('the wire shapes', () => {
   it('carries the billing standing on an application', () => {
     const application = {
       id: '00000000-0000-4000-8000-000000000001',
+      ownerType: 'business',
       businessId: '00000000-0000-4000-8000-000000000002',
+      networkId: null,
       name: 'Sync',
       description: null,
       status: 'active',
@@ -160,7 +162,9 @@ describe('the wire shapes', () => {
     const invoice = {
       id: '00000000-0000-4000-8000-000000000001',
       applicationId: '00000000-0000-4000-8000-000000000002',
+      ownerType: 'business',
       businessId: '00000000-0000-4000-8000-000000000003',
+      networkId: null,
       month: '2026-08',
       apiPlanId: '00000000-0000-4000-8000-000000000004',
       planPriceMinor: 2_500,

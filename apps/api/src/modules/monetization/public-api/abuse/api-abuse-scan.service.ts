@@ -21,6 +21,13 @@
  *    application is an administrator's `/admin/api/applications/:id/suspend`;
  *    nothing here suspends, throttles or revokes (the grep test in
  *    `api-abuse-scan.test.ts` holds this folder to that).
+ *
+ * P100h · a **Pro Network's** application is scanned the same way and its
+ * finding recorded with its `network_id`, but **not filed**: `CaseEntityType`
+ * has no `network`, and filing it against the founder (a person) or a member
+ * group would put somebody else on trial (PRD §12 q923). The finding stays in
+ * `/admin/api/detections` with `case_id NULL`, where an administrator can
+ * suspend the application.
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
@@ -37,6 +44,8 @@ import {
   type TrustDetectionsPort,
 } from '../../../trust/detections/trust-detections.port.js';
 import { ApiBillingStore } from '../billing/api-billing.store.js';
+import { ownerOf } from '../public-api.owner.js';
+import type { ApiOwner } from '../public-api.types.js';
 
 export const API_ABUSE_DETECTOR = 'public_api.abuse_scan';
 
@@ -75,22 +84,22 @@ export class ApiAbuseScanService {
       const rows = await this.store.signalsOn(day);
       const byApplication = new Map<
         string,
-        { businessId: string; counts: Partial<Record<ApiUsageSignal, number>> }
+        { owner: ApiOwner; counts: Partial<Record<ApiUsageSignal, number>> }
       >();
       for (const row of rows) {
         const entry = byApplication.get(row.applicationId) ?? {
-          businessId: row.businessId,
+          owner: ownerOf(row),
           counts: {},
         };
         entry.counts[row.signal] = row.count;
         byApplication.set(row.applicationId, entry);
       }
-      for (const [applicationId, { businessId, counts }] of byApplication) {
+      for (const [applicationId, { owner, counts }] of byApplication) {
         for (const finding of detectApiAbuse(counts, thresholds)) {
           // oxlint-disable-next-line no-await-in-loop -- one insert (and at most one filing) per finding.
           const recorded = await this.store.recordDetection({
             applicationId,
-            businessId,
+            owner,
             day,
             kind: finding.kind,
             observed: finding.observed,
@@ -99,7 +108,7 @@ export class ApiAbuseScanService {
           if (recorded === null) continue;
           findings += 1;
           // oxlint-disable-next-line no-await-in-loop
-          if (await this.file(recorded.id, applicationId, businessId, day, finding)) filed += 1;
+          if (await this.file(recorded.id, applicationId, owner, day, finding)) filed += 1;
         }
       }
     }
@@ -121,10 +130,16 @@ export class ApiAbuseScanService {
   private async file(
     detectionId: string,
     applicationId: string,
-    businessId: string,
+    owner: ApiOwner,
     day: string,
     finding: { kind: string; signal: string; observed: number; threshold: number },
   ): Promise<boolean> {
+    if (owner.type !== 'business') {
+      this.logger.warn(
+        `API finding ${detectionId} is a network's (${owner.id}); recorded, not filed (q923)`,
+      );
+      return false;
+    }
     if (this.trust === undefined) {
       this.logger.warn(`TRUST_DETECTIONS is not available; API finding ${detectionId} not filed`);
       return false;
@@ -133,7 +148,7 @@ export class ApiAbuseScanService {
       const reason = await this.config.get('public_api.abuse_report_reason');
       const filed = await this.trust.open({
         entityType: 'business',
-        entityId: businessId,
+        entityId: owner.id,
         reason,
         detector: API_ABUSE_DETECTOR,
         note:

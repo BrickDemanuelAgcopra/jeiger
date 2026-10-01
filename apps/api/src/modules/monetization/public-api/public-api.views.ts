@@ -20,6 +20,7 @@ import type {
   ApiPlanRow,
   ApiUsageMonthlyRow,
 } from './public-api.types.js';
+import { wireOwner } from './public-api.owner.js';
 
 export function toApiPlan(row: ApiPlanRow): ApiPlan {
   return {
@@ -48,7 +49,7 @@ export function toPublicApiPlan(row: ApiPlanRow): PublicApiPlan {
 export function toApiApplication(row: ApiApplicationRow): ApiApplication {
   return {
     id: row.id,
-    businessId: row.businessId,
+    ...wireOwner(row),
     name: row.name,
     description: row.description,
     status: row.status,
@@ -109,7 +110,7 @@ export function toApiInvoice(row: ApiInvoiceRow): ApiInvoice {
   return {
     id: row.id,
     applicationId: row.applicationId,
-    businessId: row.businessId,
+    ...wireOwner(row),
     month: row.month,
     apiPlanId: row.apiPlanId,
     planPriceMinor: row.planPriceMinor,
@@ -129,7 +130,7 @@ export function toApiAbuseDetection(row: ApiAbuseDetectionRow): ApiAbuseDetectio
   return {
     id: row.id,
     applicationId: row.applicationId,
-    businessId: row.businessId,
+    ...wireOwner(row),
     day: row.day,
     kind: row.kind,
     observed: row.observed,

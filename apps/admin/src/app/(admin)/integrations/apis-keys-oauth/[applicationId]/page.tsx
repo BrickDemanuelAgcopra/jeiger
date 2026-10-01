@@ -30,6 +30,8 @@ import {
   API_CONSOLE_OUTCOMES,
   APPLICATIONS_PATH,
   apiConsoleOutcomeOf,
+  apiOwnerFilter,
+  apiOwnerOf,
   applicationPath,
   monthParam,
 } from '@/lib/api-plans';
@@ -81,13 +83,14 @@ export default async function ApiApplicationPage({
     apiApplicationClients(app.id),
     apiApplicationUsage(app.id, month),
     apiApplicationMonths(app.id),
-    apiInvoices({ businessId: app.businessId }),
+    apiInvoices(apiOwnerFilter(app)),
     apiDetections({ applicationId: app.id }),
     apiPlans(),
   ]);
   const tier = plans.ok ? plans.data.find((plan) => plan.id === app.apiPlanId) : undefined;
   const canEdit = can(session, 'permission.api.manage');
   const path = applicationPath(app.id);
+  const owner = apiOwnerOf(app);
 
   return (
     <>
@@ -95,7 +98,7 @@ export default async function ApiApplicationPage({
         title={app.name}
         description={
           <>
-            Business <span className="font-mono">{app.businessId}</span> · tier{' '}
+            {owner.label} <span className="font-mono">{owner.id}</span> · tier{' '}
             {tier?.name ?? <span className="font-mono">{app.apiPlanId}</span>} · version{' '}
             <span className="font-mono">{app.apiVersion}</span> ·{' '}
             <Link href={APPLICATIONS_PATH as Route} className="underline underline-offset-4">

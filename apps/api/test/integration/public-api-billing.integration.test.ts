@@ -80,6 +80,10 @@ import {
   attributedLedger,
   expectEveryTransactionAttributed,
 } from '../support/ledger-attribution.js';
+import {
+  businessOwner,
+  networkOwner,
+} from '../../src/modules/monetization/public-api/public-api.owner.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -164,7 +168,7 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
     const application = await store.transaction(async (manager) =>
       store.insertApplication(
         {
-          businessId,
+          owner: businessOwner(businessId),
           apiPlanId: plan.id,
           name: 'Sync',
           description: null,
@@ -189,7 +193,7 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
         manager,
       ),
     );
-    if (withPayer) await accounts.setBillingMember(businessId, PAYER);
+    if (withPayer) await accounts.setBillingMember(businessOwner(businessId), PAYER);
     return { businessId, planId: plan.id, applicationId: application.id, key: key.token };
   }
 
@@ -272,6 +276,8 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
         savedCards.has(userId) ? 'pm_saved' : null,
       providerIdFor: async (userId: string, methodId: string) =>
         savedCards.has(userId) ? `pm_${methodId.slice(0, 8)}` : null,
+      // P100h · the billing country commerce keeps per payer, asked only for a charge with no region.
+      profileFor: async () => ({ country: 'GB' }),
     };
     const apiBilling = new ApiBillingService(billingMember as never, ledger, refunds, stripe);
     const providers = {
@@ -284,7 +290,9 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
         return { notificationId: randomUUID(), enqueued: 1 };
       },
     };
-    const announcer = new ApiBillingAnnouncer(notifications as never, providers);
+    const announcer = new ApiBillingAnnouncer(notifications as never, providers, {
+      describe: async () => new Map(),
+    });
     const rbac = { can: async () => true };
     accounts = new ApiBillingAccountService(billingStore, rbac as never, apiBilling);
     invoices = new ApiInvoiceService(billingStore, store, announcer, apiBilling, providers);
@@ -429,7 +437,9 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
     expect(failed).toMatchObject({ status: 'failed', last_error: 'card_declined' });
     expect((await store.findApplication(applicationId))?.billingStatus).toBe('past_due');
     expect(triggers.map((trigger) => trigger.templateKey)).toContain('business.api_payment_failed');
-    expect((await accounts.view(businessId)).pastDueApplicationIds).toEqual([applicationId]);
+    expect((await accounts.view(businessOwner(businessId))).pastDueApplicationIds).toEqual([
+      applicationId,
+    ]);
 
     const refused = await resolver.resolve(key, undefined).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(PublicApiRejectedError);
@@ -440,7 +450,12 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
     expect(await invoiceFor(applicationId)).toMatchObject({ status: 'failed', attempts: 1 });
 
     // Paid by hand, on-session; the signed webhook settles it.
-    const attempt = await invoices.payByHand(businessId, String(failed?.['id']), PAYER, undefined);
+    const attempt = await invoices.payByHand(
+      businessOwner(businessId),
+      String(failed?.['id']),
+      PAYER,
+      undefined,
+    );
     expect(attempt.clientSecret).toMatch(/_secret_test$/u);
     await deliver(attempt.transactionId, 'payment_intent.succeeded');
 
@@ -473,8 +488,18 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
     const failed = await invoiceFor(applicationId);
 
     // Two tabs: two on-session attempts opened while it was failed, both confirmed.
-    const first = await invoices.payByHand(businessId, String(failed?.['id']), PAYER, undefined);
-    const second = await invoices.payByHand(businessId, String(failed?.['id']), PAYER, undefined);
+    const first = await invoices.payByHand(
+      businessOwner(businessId),
+      String(failed?.['id']),
+      PAYER,
+      undefined,
+    );
+    const second = await invoices.payByHand(
+      businessOwner(businessId),
+      String(failed?.['id']),
+      PAYER,
+      undefined,
+    );
     await deliver(first.transactionId, 'payment_intent.succeeded');
     await deliver(second.transactionId, 'payment_intent.succeeded');
 
@@ -604,7 +629,7 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
     const person = randomUUID();
     savedCards.add(person);
     const { businessId, applicationId } = await customer(100, false);
-    await accounts.setBillingMember(businessId, person);
+    await accounts.setBillingMember(businessOwner(businessId), person);
     await closeAugust(applicationId, 1);
     await invoices.run(BILLED_AT);
     expect(await invoiceFor(applicationId)).toMatchObject({ billing_user_id: person });
@@ -614,10 +639,202 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
       invoices: [{ applicationId }],
     });
     expect(await billingStore.detachPayer(person)).toBe(2);
-    expect((await billingStore.findAccount(businessId))?.billingUserId).toBeNull();
+    expect((await billingStore.findAccount(businessOwner(businessId)))?.billingUserId).toBeNull();
     expect(await invoiceFor(applicationId)).toMatchObject({
       billing_user_id: null,
       status: 'paid',
     });
+  });
+
+  /* --------------------------------------------- P100h · a Pro Network owns one */
+
+  /** A network's application on a tier, with a key; the network's payer when asked. */
+  async function networkCustomer(networkId: string, priceMinor: number) {
+    const { planId } = await customer(priceMinor, false);
+    const application = await store.transaction(async (manager) =>
+      store.insertApplication(
+        {
+          owner: networkOwner(networkId),
+          apiPlanId: planId,
+          name: 'Network sync',
+          description: null,
+          apiVersion: '1',
+          createdBy: ACTOR,
+        },
+        manager,
+      ),
+    );
+    const key = mintPrefixedSecret('jk_');
+    await store.transaction(async (manager) =>
+      store.insertKey(
+        {
+          applicationId: application.id,
+          name: 'server',
+          keyHash: key.hash,
+          prefix: key.token.slice(0, 11),
+          scopes: ['places:read'],
+          allowedCidrs: [],
+          createdBy: ACTOR,
+        },
+        manager,
+      ),
+    );
+    return { applicationId: application.id, key };
+  }
+
+  it('refuses an owner-keyed row that names both owners or neither (P100h)', async () => {
+    const { applicationId, planId } = await customer(0, false);
+    const both = [randomUUID(), randomUUID()];
+    await expect(
+      dataSource.query(
+        `INSERT INTO api_applications (business_id, network_id, api_plan_id, name, api_version)
+         VALUES ($1, $2, $3, 'x', '1')`,
+        [...both, planId],
+      ),
+    ).rejects.toThrow(/api_applications_owner_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO api_applications (api_plan_id, name, api_version) VALUES ($1, 'x', '1')`,
+        [planId],
+      ),
+    ).rejects.toThrow(/api_applications_owner_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO api_billing_accounts (business_id, network_id) VALUES ($1, $2)`,
+        both,
+      ),
+    ).rejects.toThrow(/api_billing_accounts_owner_check/u);
+    await expect(
+      dataSource.query(`INSERT INTO api_billing_accounts (billing_user_id) VALUES ($1)`, [PAYER]),
+    ).rejects.toThrow(/api_billing_accounts_owner_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO api_abuse_detections
+           (application_id, business_id, network_id, day, kind, observed, threshold)
+         VALUES ($1, $2, $3, '2026-09-01', 'burst', 5, 5)`,
+        [applicationId, ...both],
+      ),
+    ).rejects.toThrow(/api_abuse_detections_owner_check/u);
+    // One network has one billing account, as one business does.
+    const network = randomUUID();
+    await dataSource.query(`INSERT INTO api_billing_accounts (network_id) VALUES ($1)`, [network]);
+    await expect(
+      dataSource.query(`INSERT INTO api_billing_accounts (network_id) VALUES ($1)`, [network]),
+    ).rejects.toThrow(/api_billing_accounts_network_unique/u);
+  });
+
+  it('keeps a network’s applications, payer and invoices its own, and charges it with no business', async () => {
+    const network = randomUUID();
+    const otherNetwork = randomUUID();
+    const networkPayer = randomUUID();
+    savedCards.add(networkPayer);
+    const { applicationId, key } = await networkCustomer(network, 1_000);
+    await networkCustomer(otherNetwork, 1_000);
+    // A business whose id equals the network's: nothing of either may leak to the other.
+    const { applicationId: businessApplicationId } = await (async () => {
+      const { planId } = await customer(0, false);
+      const row = await store.transaction(async (manager) =>
+        store.insertApplication(
+          {
+            owner: businessOwner(network),
+            apiPlanId: planId,
+            name: 'Same id',
+            description: null,
+            apiVersion: '1',
+            createdBy: ACTOR,
+          },
+          manager,
+        ),
+      );
+      return { applicationId: row.id };
+    })();
+
+    // The gateway's one join carries the owner.
+    expect((await store.keyByHash(key.hash))?.application).toMatchObject({
+      id: applicationId,
+      businessId: null,
+      networkId: network,
+    });
+    // Each owner reads its own applications only.
+    expect((await store.applicationsOf(networkOwner(network))).map((row) => row.id)).toEqual([
+      applicationId,
+    ]);
+    expect((await store.applicationsOf(businessOwner(network))).map((row) => row.id)).toEqual([
+      businessApplicationId,
+    ]);
+
+    // Two payers on one id: the network's and the business's are two rows.
+    await accounts.setBillingMember(networkOwner(network), networkPayer);
+    await accounts.setBillingMember(businessOwner(network), PAYER);
+    expect((await billingStore.findAccount(networkOwner(network)))?.billingUserId).toBe(
+      networkPayer,
+    );
+    expect((await billingStore.findAccount(businessOwner(network)))?.billingUserId).toBe(PAYER);
+    expect((await billingStore.findAccount(networkOwner(otherNetwork)))?.billingUserId).toBe(
+      undefined,
+    );
+
+    // August: 12 calls, 10 included, 2 over → 1,000 + 2, charged to the network's payer.
+    await closeAugust(applicationId, 12);
+    await invoices.run(BILLED_AT);
+    const invoice = await invoiceFor(applicationId);
+    expect(invoice).toMatchObject({
+      business_id: null,
+      network_id: network,
+      billing_user_id: networkPayer,
+      amount_minor: '1002',
+      status: 'paid',
+    });
+    const [transaction] = (await dataSource.query(
+      `SELECT type, amount::int, status, region, metadata->>'network_id' AS network,
+              metadata->>'business_id' AS business
+         FROM transactions WHERE id = $1`,
+      [invoice?.['transaction_id']],
+    )) as Record<string, unknown>[];
+    // A network has no country: the sale is attributed to its payer's billing country (P92a).
+    expect(transaction).toEqual({
+      type: 'api_overage',
+      amount: 1002,
+      status: 'succeeded',
+      region: 'GB',
+      network,
+      business: null,
+    });
+    const intent = stripe.calls.find(
+      (call) =>
+        call.method === 'createPaymentIntent' &&
+        (call.args as { metadata: Record<string, string> }).metadata['jeiger_api_invoice'] ===
+          invoice?.['id'],
+    );
+    // The intent names no business rather than a blank one.
+    const metadata = (intent?.args as { metadata?: Record<string, string> } | undefined)?.metadata;
+    expect(metadata).toBeDefined();
+    expect(metadata).not.toHaveProperty('jeiger_business_id');
+
+    // The invoice lists are per owner: the business with the same id sees none of it.
+    expect((await accounts.invoices(networkOwner(network))).map((row) => row.id)).toEqual([
+      invoice?.['id'],
+    ]);
+    expect(await accounts.invoices(businessOwner(network))).toEqual([]);
+    expect(await accounts.invoices(networkOwner(otherNetwork))).toEqual([]);
+  });
+
+  it('records a network’s abuse finding against the network and files nothing (q923)', async () => {
+    const network = randomUUID();
+    const { applicationId } = await networkCustomer(network, 0);
+    await billingStore.upsertSignals([
+      { applicationId, day: '2026-09-02', signal: 'rate_limited', count: 4 },
+    ]);
+    config.overrides.set('public_api.abuse_thresholds', { burst: 3, scrape: null });
+    const before = filed.length;
+    await scan.scan(new Date('2026-09-02T12:00:00.000Z'));
+    expect(
+      await dataSource.query(
+        `SELECT business_id, network_id, case_id FROM api_abuse_detections WHERE application_id = $1`,
+        [applicationId],
+      ),
+    ).toEqual([{ business_id: null, network_id: network, case_id: null }]);
+    expect(filed.slice(before).map((input) => input.entityId)).not.toContain(network);
+    config.overrides.delete('public_api.abuse_thresholds');
   });
 });

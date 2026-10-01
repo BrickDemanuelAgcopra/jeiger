@@ -513,6 +513,7 @@
       "parameters": [
         "query:businessId?:string",
         "query:limit?:number",
+        "query:networkId?:string",
         "query:offset?:number",
         "query:status?:string"
       ],
@@ -675,6 +676,7 @@
       "parameters": [
         "query:businessId?:string",
         "query:limit?:number",
+        "query:networkId?:string",
         "query:offset?:number",
         "query:status?:string"
       ],
@@ -18081,6 +18083,295 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications": {
+    "get": {
+      "operationId": "NetworkDeveloperController_applicationsOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiApplicationResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "NetworkDeveloperController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:ApiApplicationBodyDto!",
+      "responses": {
+        "201": "application/json:ApiApplicationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications/{applicationId}": {
+    "put": {
+      "operationId": "NetworkDeveloperController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:ApiApplicationBodyDto!",
+      "responses": {
+        "200": "application/json:ApiApplicationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications/{applicationId}/keys": {
+    "get": {
+      "operationId": "NetworkDeveloperController_keys_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiKeyResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "NetworkDeveloperController_createKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:ApiKeyBodyDto!",
+      "responses": {
+        "201": "application/json:ApiKeyCreatedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications/{applicationId}/keys/{credentialId}": {
+    "delete": {
+      "operationId": "NetworkDeveloperController_revokeKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:credentialId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications/{applicationId}/oauth-clients": {
+    "get": {
+      "operationId": "NetworkDeveloperController_clients_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiOauthClientResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "NetworkDeveloperController_createClient_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:ApiOauthClientBodyDto!",
+      "responses": {
+        "201": "application/json:ApiOauthClientCreatedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications/{applicationId}/oauth-clients/{credentialId}": {
+    "delete": {
+      "operationId": "NetworkDeveloperController_revokeClient_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:credentialId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/applications/{applicationId}/usage": {
+    "get": {
+      "operationId": "NetworkDeveloperController_usageOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:applicationId!:string",
+        "path:networkId!:string",
+        "query:month?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiUsageReportResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/billing": {
+    "get": {
+      "operationId": "NetworkDeveloperBillingController_billing_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiBillingAccountResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "NetworkDeveloperBillingController_becomeBillingMember_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiBillingAccountResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/invoices": {
+    "get": {
+      "operationId": "NetworkDeveloperBillingController_listInvoices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiInvoiceListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/invoices/{invoiceId}/pay": {
+    "post": {
+      "operationId": "NetworkDeveloperBillingController_payInvoice_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:invoiceId!:string",
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:ApiPayInvoiceBodyDto!",
+      "responses": {
+        "200": "application/json:ApiInvoicePaymentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/plans": {
+    "get": {
+      "operationId": "NetworkDeveloperController_onSale_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ApiPlanResponse[]",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/networks/{networkId}/developer/rules": {
+    "get": {
+      "operationId": "NetworkDeveloperController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DeveloperRulesResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

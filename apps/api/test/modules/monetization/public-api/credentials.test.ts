@@ -24,6 +24,7 @@ import {
   planRow,
 } from './support/public-api-fakes.js';
 import { argOf } from '../support/mock-args.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 const AT = new Date('2026-09-01T00:00:00.000Z');
 
@@ -85,13 +86,20 @@ const CLIENT_INPUT = { name: 'oauth', scopes: ['places:read' as const, 'places:r
 describe('CredentialService — OAuth clients', () => {
   it('lists an owned application’s clients', async () => {
     const h = build();
-    expect((await h.service.clients(BUSINESS, APPLICATION))[0]?.clientId).toBe('jc_abc');
-    expect(h.applications.owned).toHaveBeenCalledWith(BUSINESS, APPLICATION);
+    expect((await h.service.clients(businessOwner(BUSINESS), APPLICATION))[0]?.clientId).toBe(
+      'jc_abc',
+    );
+    expect(h.applications.owned).toHaveBeenCalledWith(businessOwner(BUSINESS), APPLICATION);
   });
 
   it('creates a client, showing the secret once and storing its hash with deduplicated scopes', async () => {
     const h = build();
-    const created = await h.service.createClient(BUSINESS, APPLICATION, CLIENT_INPUT, ACTOR);
+    const created = await h.service.createClient(
+      businessOwner(BUSINESS),
+      APPLICATION,
+      CLIENT_INPUT,
+      ACTOR,
+    );
     expect(created.clientSecret.startsWith(API_CLIENT_SECRET_PREFIX)).toBe(true);
     expect(created.client.clientId.startsWith(API_CLIENT_ID_PREFIX)).toBe(true);
     const inserted = argOf(h.store.insertClient, 0) as {
@@ -106,7 +114,12 @@ describe('CredentialService — OAuth clients', () => {
     const h = build();
     expect(
       await reasonOf(
-        h.service.createClient(BUSINESS, APPLICATION, { name: '', scopes: [] }, ACTOR),
+        h.service.createClient(
+          businessOwner(BUSINESS),
+          APPLICATION,
+          { name: '', scopes: [] },
+          ACTOR,
+        ),
       ),
     ).toBe('invalid');
   });
@@ -116,17 +129,23 @@ describe('CredentialService — refusals', () => {
   it('gives a suspended application nothing, before and under the lock', async () => {
     const h = build();
     h.applications.owned.mockResolvedValueOnce(applicationRow({ status: 'suspended' }));
-    expect(await reasonOf(h.service.createClient(BUSINESS, APPLICATION, CLIENT_INPUT, ACTOR))).toBe(
-      'wrong_state',
-    );
+    expect(
+      await reasonOf(
+        h.service.createClient(businessOwner(BUSINESS), APPLICATION, CLIENT_INPUT, ACTOR),
+      ),
+    ).toBe('wrong_state');
     h.store.lockApplication.mockResolvedValueOnce(applicationRow({ status: 'suspended' }));
-    expect(await reasonOf(h.service.createClient(BUSINESS, APPLICATION, CLIENT_INPUT, ACTOR))).toBe(
-      'wrong_state',
-    );
+    expect(
+      await reasonOf(
+        h.service.createClient(businessOwner(BUSINESS), APPLICATION, CLIENT_INPUT, ACTOR),
+      ),
+    ).toBe('wrong_state');
     h.store.lockApplication.mockResolvedValueOnce(null);
-    expect(await reasonOf(h.service.createClient(BUSINESS, APPLICATION, CLIENT_INPUT, ACTOR))).toBe(
-      'wrong_state',
-    );
+    expect(
+      await reasonOf(
+        h.service.createClient(businessOwner(BUSINESS), APPLICATION, CLIENT_INPUT, ACTOR),
+      ),
+    ).toBe('wrong_state');
     expect(h.store.insertClient).not.toHaveBeenCalled();
   });
 
@@ -134,7 +153,12 @@ describe('CredentialService — refusals', () => {
     const h = build();
     h.store.findPlan.mockResolvedValueOnce(null);
     const error = await h.service
-      .createClient(BUSINESS, APPLICATION, { name: 'x', scopes: ['places:read'] }, ACTOR)
+      .createClient(
+        businessOwner(BUSINESS),
+        APPLICATION,
+        { name: 'x', scopes: ['places:read'] },
+        ACTOR,
+      )
       .catch((caught: unknown) => caught);
     expect((error as PublicApiRejectedError).details).toMatchObject({
       fieldErrors: [{ field: 'scopes.0', code: 'not_in_plan' }],
@@ -144,16 +168,18 @@ describe('CredentialService — refusals', () => {
   it('refuses at the cap', async () => {
     const h = build();
     h.store.countLiveCredentials.mockResolvedValueOnce(2);
-    expect(await reasonOf(h.service.createClient(BUSINESS, APPLICATION, CLIENT_INPUT, ACTOR))).toBe(
-      'limit_reached',
-    );
+    expect(
+      await reasonOf(
+        h.service.createClient(businessOwner(BUSINESS), APPLICATION, CLIENT_INPUT, ACTOR),
+      ),
+    ).toBe('limit_reached');
   });
 });
 
 describe('CredentialService — revocation', () => {
   it('revokes an owner’s client without an audit row', async () => {
     const h = build();
-    await h.service.revoke('client', BUSINESS, APPLICATION, 'client-1', ACTOR, AT);
+    await h.service.revoke('client', businessOwner(BUSINESS), APPLICATION, 'client-1', ACTOR, AT);
     expect(h.store.revoke).toHaveBeenCalledWith(
       'api_oauth_clients',
       'client-1',
@@ -168,7 +194,9 @@ describe('CredentialService — revocation', () => {
     const h = build();
     h.store.findClient.mockResolvedValueOnce({ applicationId: 'other' });
     expect(
-      await reasonOf(h.service.revoke('client', BUSINESS, APPLICATION, 'client-1', ACTOR)),
+      await reasonOf(
+        h.service.revoke('client', businessOwner(BUSINESS), APPLICATION, 'client-1', ACTOR),
+      ),
     ).toBe('not_found');
   });
 

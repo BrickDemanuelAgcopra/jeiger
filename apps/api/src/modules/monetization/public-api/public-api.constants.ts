@@ -2,8 +2,18 @@
 
 import type { PermissionKey, PublicApiResource } from '@jeiger/contracts';
 
+import { ownerKey } from './public-api.owner.js';
+import type { ApiOwner } from './public-api.types.js';
+
 /** The business-scoped permission every developer-portal route asks. */
 export const DEVELOPER_PERMISSION = 'permission.developer.manage' satisfies PermissionKey;
+
+/**
+ * P100h · what a network's developer routes ask, at the network: the Network
+ * Admin's permission, as every other network write (q922). There is no
+ * network-scoped `permission.developer.manage` or `permission.billing.manage`.
+ */
+export const NETWORK_DEVELOPER_PERMISSION = 'permission.network.manage' satisfies PermissionKey;
 
 /** The header a key may travel in; `Authorization: Bearer` is the other door. */
 export const API_KEY_HEADER = 'x-jeiger-api-key';
@@ -29,7 +39,7 @@ export const METER_FLUSH_BATCH = 500;
  */
 export const METER_RETENTION_SECONDS = 8 * 24 * 60 * 60;
 
-/** How long an "is this business allowed the public API" answer is reused. PDD §20: ≤ 60 s. */
+/** How long an "is this owner allowed the public API" answer is reused. PDD §20: ≤ 60 s. */
 export const ACCESS_CACHE_SECONDS = 60;
 
 /** `last_used_at` is written at most this often per key — a hot key is not a write per call. */
@@ -60,7 +70,7 @@ export const redisKeys = {
   rate: (applicationId: string, minute: number): string =>
     `api:rate:${applicationId}:${String(minute)}`,
   token: (hash: string): string => `api:oauth:${hash}`,
-  access: (businessId: string): string => `api:access:${businessId}`,
+  access: (owner: ApiOwner): string => `api:access:${ownerKey(owner)}`,
 } as const;
 
 export function dirtyMember(day: string, applicationId: string): string {

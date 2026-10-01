@@ -21,6 +21,7 @@ import { apiUsageAlertsDue } from '@jeiger/contracts';
 import { ConfigStore } from '../../../config/config-store.service.js';
 import { ApiBillingAnnouncer } from '../billing/api-billing.announcer.js';
 import { ApiBillingStore } from '../billing/api-billing.store.js';
+import { ownerOf } from '../public-api.owner.js';
 import type { ApiApplicationRow } from '../public-api.types.js';
 
 @Injectable()
@@ -48,10 +49,11 @@ export class UsageAlertService {
       if (due.notify === null) return null;
       const inserted = await this.store.recordAlerts(application.id, month, due.record);
       if (!inserted.includes(due.notify)) return null;
-      const account = await this.store.findAccount(application.businessId);
+      const owner = ownerOf(application);
+      const account = await this.store.findAccount(owner);
       await this.announcer.usageAlert({
         recipientUserId: account?.billingUserId ?? null,
-        businessId: application.businessId,
+        owner,
         applicationId: application.id,
         applicationName: application.name,
         month,

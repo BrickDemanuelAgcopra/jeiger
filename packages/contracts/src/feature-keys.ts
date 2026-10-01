@@ -259,7 +259,14 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'network.create': { kind: 'boolean', audience: ['business', 'organizer'] },
 
   'analytics.pro': { kind: 'boolean', audience: ['business', 'organizer'] },
-  'api.access': { kind: 'quota', audience: ['business'] },
+  /*
+   * P100h · `organizer` added: a Pro Network's API applications are sold on its
+   * **founder's** organizer plan, the q917 arrangement for its sponsors — a
+   * network has no listing, and its founder no `business` audience (PRD §12
+   * q922, q543). A business's applications still ask the listing owner's
+   * `business` plan; nothing else changes for them.
+   */
+  'api.access': { kind: 'quota', audience: ['business', 'organizer'] },
   branding: { kind: 'boolean', audience: ['business', 'organizer'] },
   sponsors: { kind: 'boolean', audience: ['organizer'] },
   raq: { kind: 'boolean', audience: ['business'] },

@@ -45,7 +45,7 @@ export class ApiBillingService implements ApiBillingPort {
   private readonly charges: PlatformChargeService;
 
   constructor(
-    billing: BillingService,
+    private readonly billing: BillingService,
     private readonly ledger: LedgerService,
     private readonly refunds: RefundService,
     @Inject(STRIPE_GATEWAY) stripe: StripeGatewayPort,
@@ -57,13 +57,13 @@ export class ApiBillingService implements ApiBillingPort {
     return this.charges.hasSavedMethod(userId);
   }
 
-  chargeSaved(request: ApiChargeRequest): Promise<ApiChargeOutcome> {
-    return this.charges.chargeSaved(API_INVOICE, request);
+  async chargeSaved(request: ApiChargeRequest): Promise<ApiChargeOutcome> {
+    return this.charges.chargeSaved(API_INVOICE, await this.attributed(request));
   }
 
   async checkout(request: ApiCheckoutRequest): Promise<ApiCheckoutResult> {
     try {
-      return await this.charges.checkout(API_INVOICE, request);
+      return await this.charges.checkout(API_INVOICE, await this.attributed(request));
     } catch (error) {
       if (error instanceof PlatformChargeRejectedError) {
         throw new ApiBillingRejectedError(error.reason, error.message);
@@ -81,6 +81,22 @@ export class ApiBillingService implements ApiBillingPort {
       enforceWindow: false,
       idempotencyKey: `api-invoice-refund:${transactionId}`,
     });
+  }
+
+  /**
+   * P100h · a sale must carry a region (P92a, `requiredAttributionOf`). A
+   * business's invoice brings its listing's country; a Pro Network has none
+   * (PRD §12 q922), so its charge is attributed to the **payer's billing
+   * country** — the profile commerce created when the card was saved, and the
+   * country that payer is billed in anyway. A payer with no country leaves the
+   * gap the ledger already counts rather than an invented region.
+   */
+  private async attributed<R extends { payerUserId: string; region: string | null }>(
+    request: R,
+  ): Promise<R> {
+    if (request.region !== null) return request;
+    const profile = await this.billing.profileFor(request.payerUserId);
+    return { ...request, region: profile.country };
   }
 
   async statusOf(transactionId: string): Promise<TransactionStatus | null> {

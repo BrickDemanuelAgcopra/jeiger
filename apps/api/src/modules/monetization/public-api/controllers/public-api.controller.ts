@@ -13,7 +13,7 @@
 
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { publicApiOpenApiFor, type PublicApiResource } from '@jeiger/contracts';
+import { apiScopesForOwner, publicApiOpenApiFor, type PublicApiResource } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../../config/config-store.service.js';
 import { CurrentApiCaller, PublicApiRoute } from '../gateway/api-key.guard.js';
@@ -27,6 +27,7 @@ import {
   PublicRecordResponse,
 } from '../public-api.dto.js';
 import { translatePublicApiError } from '../public-api.errors.js';
+import { ownerOf } from '../public-api.owner.js';
 import type { ApiCaller } from '../public-api.types.js';
 import {
   PublicResourcesService,
@@ -55,7 +56,13 @@ export class PublicApiController {
   @ApiOkResponse({ description: 'An OpenAPI 3.0 document.' })
   async document(@CurrentApiCaller() caller: ApiCaller): Promise<Record<string, unknown>> {
     const base = await this.config.get('public_api.base_url');
-    return publicApiOpenApiFor(caller.plan, {
+    // P100h · the tier as this owner may hold it: a network's document has no leads (q922).
+    const holdable = apiScopesForOwner(ownerOf(caller.application).type);
+    const plan = {
+      ...caller.plan,
+      scopes: caller.plan.scopes.filter((scope) => holdable.includes(scope)),
+    };
+    return publicApiOpenApiFor(plan, {
       serverUrl: `${base.replace(/\/+$/u, '')}/api/v1/public`,
       version: caller.application.apiVersion,
       ceilings: { places: await this.config.get('business.api_fields') },

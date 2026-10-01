@@ -73,6 +73,7 @@ import {
   DeveloperRulesResponse,
 } from '../public-api.dto.js';
 import { translatePublicApiError } from '../public-api.errors.js';
+import { businessOwner } from '../public-api.owner.js';
 import { UsageReadService } from '../usage/usage-read.service.js';
 
 const SCOPE = { scopeParam: 'businessId' } as const;
@@ -109,7 +110,7 @@ export class DeveloperController {
   @ApiOkResponse({ type: DeveloperRulesResponse })
   async rules(@Param('businessId', ParseUUIDPipe) businessId: string): Promise<DeveloperRules> {
     const [decision, supported, deprecated, applicationsMax, credentialsMax] = await Promise.all([
-      this.access.decide(businessId),
+      this.access.decide(businessOwner(businessId)),
       this.config.get('api.supported_versions'),
       this.config.get('api.deprecated_versions'),
       this.config.get('public_api.applications_max_per_business'),
@@ -143,7 +144,7 @@ export class DeveloperController {
   async applicationsOf(
     @Param('businessId', ParseUUIDPipe) businessId: string,
   ): Promise<ApiApplication[]> {
-    return this.applications.list(businessId);
+    return this.applications.list(businessOwner(businessId));
   }
 
   @Post('applications')
@@ -164,7 +165,7 @@ export class DeveloperController {
     @Body() body: ApiApplicationBodyDto,
   ): Promise<ApiApplication> {
     return translatePublicApiError(async () =>
-      this.applications.create(businessId, body, principal.id),
+      this.applications.create(businessOwner(businessId), body, principal.id),
     );
   }
 
@@ -178,7 +179,7 @@ export class DeveloperController {
     @Body() body: ApiApplicationBodyDto,
   ): Promise<ApiApplication> {
     return translatePublicApiError(async () =>
-      this.applications.update(params.businessId, params.applicationId, body),
+      this.applications.update(businessOwner(params.businessId), params.applicationId, body),
     );
   }
 
@@ -193,7 +194,7 @@ export class DeveloperController {
     @Query() query: ApiUsageQueryDto,
   ): Promise<ApiUsageReport> {
     return translatePublicApiError(async () => {
-      await this.applications.owned(params.businessId, params.applicationId);
+      await this.applications.owned(businessOwner(params.businessId), params.applicationId);
       return this.usage.report(params.applicationId, query.month);
     });
   }
@@ -206,7 +207,7 @@ export class DeveloperController {
   @ApiOkResponse({ type: [ApiKeyResponse] })
   async keys(@Param() params: ApiApplicationParamDto): Promise<ApiKey[]> {
     return translatePublicApiError(async () =>
-      this.credentials.keys(params.businessId, params.applicationId),
+      this.credentials.keys(businessOwner(params.businessId), params.applicationId),
     );
   }
 
@@ -230,7 +231,12 @@ export class DeveloperController {
     @Body() body: ApiKeyBodyDto,
   ): Promise<ApiKeyCreated> {
     return translatePublicApiError(async () =>
-      this.credentials.createKey(params.businessId, params.applicationId, body, principal.id),
+      this.credentials.createKey(
+        businessOwner(params.businessId),
+        params.applicationId,
+        body,
+        principal.id,
+      ),
     );
   }
 
@@ -247,7 +253,7 @@ export class DeveloperController {
     await translatePublicApiError(async () =>
       this.credentials.revoke(
         'key',
-        params.businessId,
+        businessOwner(params.businessId),
         params.applicationId,
         params.credentialId,
         principal.id,
@@ -263,7 +269,7 @@ export class DeveloperController {
   @ApiOkResponse({ type: [ApiOauthClientResponse] })
   async clients(@Param() params: ApiApplicationParamDto): Promise<ApiOauthClient[]> {
     return translatePublicApiError(async () =>
-      this.credentials.clients(params.businessId, params.applicationId),
+      this.credentials.clients(businessOwner(params.businessId), params.applicationId),
     );
   }
 
@@ -284,7 +290,12 @@ export class DeveloperController {
     @Body() body: ApiOauthClientBodyDto,
   ): Promise<ApiOauthClientCreated> {
     return translatePublicApiError(async () =>
-      this.credentials.createClient(params.businessId, params.applicationId, body, principal.id),
+      this.credentials.createClient(
+        businessOwner(params.businessId),
+        params.applicationId,
+        body,
+        principal.id,
+      ),
     );
   }
 
@@ -301,7 +312,7 @@ export class DeveloperController {
     await translatePublicApiError(async () =>
       this.credentials.revoke(
         'client',
-        params.businessId,
+        businessOwner(params.businessId),
         params.applicationId,
         params.credentialId,
         principal.id,

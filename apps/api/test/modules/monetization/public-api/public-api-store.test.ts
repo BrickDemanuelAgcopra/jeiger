@@ -14,6 +14,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 
 import { PublicApiStore } from '../../../../src/modules/monetization/public-api/public-api.store.js';
 import { ACTOR, APPLICATION, BUSINESS, PLAN } from './support/public-api-fakes.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 interface Call {
   readonly sql: string;
@@ -185,7 +186,7 @@ describe('PublicApiStore — plans', () => {
 describe('PublicApiStore — applications', () => {
   it('maps an application, keeping null actors and parsing the suspension', async () => {
     const h = harness(() => [RAW_APPLICATION]);
-    const [application] = await h.store.applicationsOf(BUSINESS);
+    const [application] = await h.store.applicationsOf(businessOwner(BUSINESS));
     expect(application).toMatchObject({
       id: APPLICATION,
       businessId: BUSINESS,
@@ -195,7 +196,7 @@ describe('PublicApiStore — applications', () => {
       createdBy: null,
     });
     expect(application?.suspendedAt?.toISOString()).toBe(CREATED);
-    expect(h.calls[0]?.params).toEqual([BUSINESS]);
+    expect(h.calls[0]?.params).toEqual([BUSINESS, null]);
   });
 
   it('pages the admin list and reads the total — zero when the count row is missing', async () => {
@@ -204,7 +205,7 @@ describe('PublicApiStore — applications', () => {
     expect(page.total).toBe(7);
     expect(page.items).toHaveLength(1);
     const list = h.calls.find((call) => call.sql.includes('LIMIT'));
-    expect(list?.params).toEqual([null, null, 10, 20]);
+    expect(list?.params).toEqual([null, null, null, 10, 20]);
 
     const filtered = harness((sql) => (sql.includes('count(*)') ? [] : []));
     const none = await filtered.store.adminApplications({
@@ -222,19 +223,19 @@ describe('PublicApiStore — applications', () => {
     expect((await h.store.findApplication(APPLICATION))?.id).toBe(APPLICATION);
     expect((await h.store.findApplication(APPLICATION, h.manager))?.id).toBe(APPLICATION);
     expect((await h.store.lockApplication(APPLICATION, h.manager))?.id).toBe(APPLICATION);
-    expect(await h.store.countApplications(BUSINESS, h.manager)).toBe(3);
+    expect(await h.store.countApplications(businessOwner(BUSINESS), h.manager)).toBe(3);
 
     const empty = harness(() => []);
     expect(await empty.store.findApplication(APPLICATION)).toBeNull();
     expect(await empty.store.lockApplication(APPLICATION, empty.manager)).toBeNull();
-    expect(await empty.store.countApplications(BUSINESS, empty.manager)).toBe(0);
+    expect(await empty.store.countApplications(businessOwner(BUSINESS), empty.manager)).toBe(0);
   });
 
   it('inserts, updates and sets status — a null suspension reinstates', async () => {
     const h = harness(() => [RAW_APPLICATION]);
     await h.store.insertApplication(
       {
-        businessId: BUSINESS,
+        owner: businessOwner(BUSINESS),
         apiPlanId: PLAN,
         name: 'CRM',
         description: null,
@@ -243,7 +244,7 @@ describe('PublicApiStore — applications', () => {
       },
       h.manager,
     );
-    expect(h.calls[0]?.params).toEqual([BUSINESS, PLAN, 'CRM', null, '1', ACTOR]);
+    expect(h.calls[0]?.params).toEqual([BUSINESS, null, PLAN, 'CRM', null, '1', ACTOR]);
 
     await h.store.updateApplication(
       APPLICATION,

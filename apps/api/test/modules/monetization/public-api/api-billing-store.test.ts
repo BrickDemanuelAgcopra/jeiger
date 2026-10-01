@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiBillingStore } from '../../../../src/modules/monetization/public-api/billing/api-billing.store.js';
 import { sqlHarness, type SqlHandler } from '../support/sql-harness.js';
 import { ACTOR, APPLICATION, BUSINESS, PLAN } from './support/public-api-fakes.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 const AT = '2026-09-01T10:00:00.000Z';
 
@@ -64,25 +65,25 @@ const RAW_DETECTION = {
 describe('ApiBillingStore — accounts', () => {
   it('finds an account, null when there is none', async () => {
     const found = build(() => [RAW_ACCOUNT]);
-    expect(await found.store.findAccount(BUSINESS)).toMatchObject({
+    expect(await found.store.findAccount(businessOwner(BUSINESS))).toMatchObject({
       businessId: BUSINESS,
       billingUserId: null,
     });
-    expect(await build(() => []).store.findAccount(BUSINESS)).toBeNull();
+    expect(await build(() => []).store.findAccount(businessOwner(BUSINESS))).toBeNull();
   });
 
   it('upserts an account and throws when the upsert answers nothing', async () => {
     const h = build(() => [{ ...RAW_ACCOUNT, billing_user_id: ACTOR }]);
-    expect((await h.store.upsertAccount(BUSINESS, ACTOR)).billingUserId).toBe(ACTOR);
+    expect((await h.store.upsertAccount(businessOwner(BUSINESS), ACTOR)).billingUserId).toBe(ACTOR);
     expect(h.calls[0]?.params).toEqual([BUSINESS, ACTOR]);
-    await expect(build(() => []).store.upsertAccount(BUSINESS, ACTOR)).rejects.toThrow(
-      'returned nothing',
-    );
+    await expect(
+      build(() => []).store.upsertAccount(businessOwner(BUSINESS), ACTOR),
+    ).rejects.toThrow('returned nothing');
   });
 
   it('lists past-due applications of a business', async () => {
     const h = build(() => [{ id: 'a' }, { id: 'b' }]);
-    expect(await h.store.pastDueApplicationsOf(BUSINESS)).toEqual(['a', 'b']);
+    expect(await h.store.pastDueApplicationsOf(businessOwner(BUSINESS))).toEqual(['a', 'b']);
   });
 });
 
@@ -125,7 +126,7 @@ describe('ApiBillingStore — invoices', () => {
     const invoice = {
       applicationId: APPLICATION,
       month: '2026-08',
-      businessId: BUSINESS,
+      owner: businessOwner(BUSINESS),
       apiPlanId: PLAN,
       planPriceMinor: 2500,
       overageCalls: 10,
@@ -145,7 +146,7 @@ describe('ApiBillingStore — invoices', () => {
       lastError: null,
     });
     expect(row?.paidAt?.toISOString()).toBe(AT);
-    expect(h.calls[0]?.params).toHaveLength(11);
+    expect(h.calls[0]?.params).toHaveLength(12);
     const none = build(() => []);
     expect(await none.store.insertInvoice(invoice, none.manager)).toBeNull();
   });
@@ -199,15 +200,21 @@ describe('ApiBillingStore — invoices', () => {
   it('lists pending and business invoices', async () => {
     const h = build(() => [RAW_INVOICE]);
     expect(await h.store.pendingInvoices(5)).toHaveLength(1);
-    expect(await h.store.invoicesOf(BUSINESS, 5)).toHaveLength(1);
-    expect(h.calls[1]?.params).toEqual([BUSINESS, 5]);
+    expect(await h.store.invoicesOf(businessOwner(BUSINESS), 5)).toHaveLength(1);
+    expect(h.calls[1]?.params).toEqual([BUSINESS, null, 5]);
   });
 
   it('pages admin invoices with and without filters', async () => {
     const h = build((sql) => (sql.includes('count(*)') ? [{ n: '4' }] : [RAW_INVOICE]));
     const page = await h.store.adminInvoices({ limit: 2, offset: 0 });
     expect(page.total).toBe(4);
-    expect(h.calls.find((call) => call.sql.includes('LIMIT'))?.params).toEqual([null, null, 2, 0]);
+    expect(h.calls.find((call) => call.sql.includes('LIMIT'))?.params).toEqual([
+      null,
+      null,
+      null,
+      2,
+      0,
+    ]);
     const empty = build(() => []);
     expect(
       await empty.store.adminInvoices({
@@ -237,14 +244,20 @@ describe('ApiBillingStore — signals and detections', () => {
       { application_id: APPLICATION, business_id: BUSINESS, signal: 'paged', count: '7' },
     ]);
     expect(await h.store.signalsOn('2026-09-01')).toEqual([
-      { applicationId: APPLICATION, businessId: BUSINESS, signal: 'paged', count: 7 },
+      {
+        applicationId: APPLICATION,
+        businessId: BUSINESS,
+        networkId: null,
+        signal: 'paged',
+        count: 7,
+      },
     ]);
   });
 
   it('records a detection once — null on a rescan', async () => {
     const input = {
       applicationId: APPLICATION,
-      businessId: BUSINESS,
+      owner: businessOwner(BUSINESS),
       day: '2026-09-01',
       kind: 'burst' as const,
       observed: 90,

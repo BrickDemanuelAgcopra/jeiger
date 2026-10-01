@@ -41,6 +41,7 @@ import {
   planRow,
 } from './support/public-api-fakes.js';
 import { argOf } from '../support/mock-args.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 async function reasonOf(work: Promise<unknown>): Promise<string> {
   const error = await work.catch((caught: unknown) => caught);
@@ -90,12 +91,14 @@ describe('ApplicationService', () => {
 
   it('lists a business’s applications on the wire', async () => {
     const h = buildApplicationService();
-    expect((await h.service.list(BUSINESS))[0]?.id).toBe(APPLICATION);
+    expect((await h.service.list(businessOwner(BUSINESS)))[0]?.id).toBe(APPLICATION);
   });
 
   it('refuses without access, carrying no upgrade path when none was given', async () => {
     const h = buildApplicationService(false);
-    const error = await h.service.create(BUSINESS, INPUT, ACTOR).catch((caught: unknown) => caught);
+    const error = await h.service
+      .create(businessOwner(BUSINESS), INPUT, ACTOR)
+      .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(PublicApiRejectedError);
     expect((error as PublicApiRejectedError).details).toEqual({ denied: 'flag' });
   });
@@ -103,24 +106,31 @@ describe('ApplicationService', () => {
   it('refuses a missing tier and a full business', async () => {
     const h = buildApplicationService();
     h.store.findPlan.mockResolvedValueOnce(null);
-    expect(await reasonOf(h.service.create(BUSINESS, INPUT, ACTOR))).toBe('plan_unavailable');
+    expect(await reasonOf(h.service.create(businessOwner(BUSINESS), INPUT, ACTOR))).toBe(
+      'plan_unavailable',
+    );
     h.store.countApplications.mockResolvedValueOnce(2);
-    const error = await h.service.create(BUSINESS, INPUT, ACTOR).catch((caught: unknown) => caught);
+    const error = await h.service
+      .create(businessOwner(BUSINESS), INPUT, ACTOR)
+      .catch((caught: unknown) => caught);
     expect((error as PublicApiRejectedError).reason).toBe('limit_reached');
     expect((error as PublicApiRejectedError).details).toEqual({ max: 2 });
   });
 
   it('creates under the business’s lock with the actor', async () => {
     const h = buildApplicationService();
-    await h.service.create(BUSINESS, INPUT, ACTOR);
-    expect(h.store.lockScope).toHaveBeenCalledWith(`api-applications:${BUSINESS}`, h.manager);
+    await h.service.create(businessOwner(BUSINESS), INPUT, ACTOR);
+    expect(h.store.lockScope).toHaveBeenCalledWith(
+      `api-applications:business:${BUSINESS}`,
+      h.manager,
+    );
     expect(argOf(h.store.insertApplication, 0)).toMatchObject({ createdBy: ACTOR });
   });
 
   it('keeps the tier and version it already has without re-checking them', async () => {
     const h = buildApplicationService();
     h.store.findPlan.mockResolvedValue(planRow({ status: 'retired' }));
-    const updated = await h.service.update(BUSINESS, APPLICATION, INPUT);
+    const updated = await h.service.update(businessOwner(BUSINESS), APPLICATION, INPUT);
     expect(updated.name).toBe('Renamed');
     expect(h.store.findPlan).not.toHaveBeenCalled();
   });
@@ -129,18 +139,26 @@ describe('ApplicationService', () => {
     const h = buildApplicationService();
     h.store.findPlan.mockResolvedValueOnce(planRow({ status: 'retired' }));
     expect(
-      await reasonOf(h.service.update(BUSINESS, APPLICATION, { ...INPUT, apiPlanId: 'other' })),
+      await reasonOf(
+        h.service.update(businessOwner(BUSINESS), APPLICATION, { ...INPUT, apiPlanId: 'other' }),
+      ),
     ).toBe('plan_unavailable');
     expect(
-      await reasonOf(h.service.update(BUSINESS, APPLICATION, { ...INPUT, apiVersion: '9' })),
+      await reasonOf(
+        h.service.update(businessOwner(BUSINESS), APPLICATION, { ...INPUT, apiVersion: '9' }),
+      ),
     ).toBe('version_unsupported');
   });
 
   it('answers another business’s application, or one gone under the lock, as not found', async () => {
     const h = buildApplicationService();
-    expect(await reasonOf(h.service.update(OTHER_BUSINESS, APPLICATION, INPUT))).toBe('not_found');
+    expect(
+      await reasonOf(h.service.update(businessOwner(OTHER_BUSINESS), APPLICATION, INPUT)),
+    ).toBe('not_found');
     h.store.lockApplication.mockResolvedValueOnce(null);
-    expect(await reasonOf(h.service.update(BUSINESS, APPLICATION, INPUT))).toBe('not_found');
+    expect(await reasonOf(h.service.update(businessOwner(BUSINESS), APPLICATION, INPUT))).toBe(
+      'not_found',
+    );
   });
 
   it('suspends an active application with an audit, and refuses a second suspension', async () => {
@@ -285,19 +303,28 @@ function buildApiAccessService(facts: Partial<typeof FACTS> | null = {}) {
     set: vi.fn(async () => 'OK' as const),
     del: vi.fn(async () => 1),
   };
+  const networks = {
+    describe: vi.fn(
+      async () => new Map<string, { status: string; name: string; ownerUserId: string | null }>(),
+    ),
+  };
   const service = new ApiAccessService(
     providers as never,
+    networks as never,
     resolver as never,
     rbac as never,
     redis as never,
   );
-  return { service, providers, resolver, redis };
+  return { service, providers, networks, resolver, redis };
 }
 
 describe('ApiAccessService', () => {
   it('asks can(api.access) of the listing owner with its categories and country', async () => {
     const h = buildApiAccessService();
-    expect(await h.service.decide(BUSINESS)).toEqual({ allowed: true, country: 'GB' });
+    expect(await h.service.decide(businessOwner(BUSINESS))).toEqual({
+      allowed: true,
+      country: 'GB',
+    });
     expect(h.resolver.can).toHaveBeenCalledWith(
       {
         userId: ACTOR,
@@ -313,14 +340,17 @@ describe('ApiAccessService', () => {
 
   it('asks without a country when the listing has none', async () => {
     const h = buildApiAccessService({ country: null });
-    expect(await h.service.decide(BUSINESS)).toEqual({ allowed: true, country: null });
+    expect(await h.service.decide(businessOwner(BUSINESS))).toEqual({
+      allowed: true,
+      country: null,
+    });
     expect(argOf(h.resolver.can, 0)).not.toHaveProperty('country');
   });
 
   it('is not allowed at plan for a missing, unpublished or ownerless listing', async () => {
     for (const facts of [null, { published: false }, { ownerUserId: null }]) {
       // oxlint-disable-next-line no-await-in-loop
-      expect(await buildApiAccessService(facts).service.decide(BUSINESS)).toEqual({
+      expect(await buildApiAccessService(facts).service.decide(businessOwner(BUSINESS))).toEqual({
         allowed: false,
         reason: 'plan',
       });
@@ -330,33 +360,45 @@ describe('ApiAccessService', () => {
   it('carries the pipeline’s reason and upgrade path when refused', async () => {
     const h = buildApiAccessService();
     h.resolver.can.mockResolvedValueOnce({ allowed: false, reason: 'geo', upgradePath: 'pro' });
-    expect(await h.service.decide(BUSINESS)).toEqual({
+    expect(await h.service.decide(businessOwner(BUSINESS))).toEqual({
       allowed: false,
       reason: 'geo',
       upgradePath: 'pro',
     });
     h.resolver.can.mockResolvedValueOnce({ allowed: false, reason: 'flag' });
-    expect(await h.service.decide(BUSINESS)).toEqual({ allowed: false, reason: 'flag' });
+    expect(await h.service.decide(businessOwner(BUSINESS))).toEqual({
+      allowed: false,
+      reason: 'flag',
+    });
   });
 
   it('treats a failure to ask as not allowed', async () => {
     const h = buildApiAccessService();
     h.providers.describe.mockRejectedValueOnce(new Error('down'));
-    expect(await h.service.decide(BUSINESS)).toEqual({ allowed: false, reason: 'plan' });
+    expect(await h.service.decide(businessOwner(BUSINESS))).toEqual({
+      allowed: false,
+      reason: 'plan',
+    });
     h.providers.describe.mockRejectedValueOnce('down');
-    expect(await h.service.decide(BUSINESS)).toEqual({ allowed: false, reason: 'plan' });
+    expect(await h.service.decide(businessOwner(BUSINESS))).toEqual({
+      allowed: false,
+      reason: 'plan',
+    });
   });
 
   it('answers a cached decision without asking again', async () => {
     const h = buildApiAccessService();
     h.redis.get.mockResolvedValueOnce(JSON.stringify({ allowed: false, reason: 'flag' }));
-    expect(await h.service.cached(BUSINESS)).toEqual({ allowed: false, reason: 'flag' });
+    expect(await h.service.cached(businessOwner(BUSINESS))).toEqual({
+      allowed: false,
+      reason: 'flag',
+    });
     expect(h.resolver.can).not.toHaveBeenCalled();
   });
 
   it('decides and caches on a miss, and survives a cache that cannot be read or written', async () => {
     const h = buildApiAccessService();
-    expect(await h.service.cached(BUSINESS)).toMatchObject({ allowed: true });
+    expect(await h.service.cached(businessOwner(BUSINESS))).toMatchObject({ allowed: true });
     expect(h.redis.set).toHaveBeenCalledWith(
       expect.any(String),
       JSON.stringify({ allowed: true, country: 'GB' }),
@@ -365,15 +407,15 @@ describe('ApiAccessService', () => {
     );
     h.redis.get.mockRejectedValueOnce(new Error('down'));
     h.redis.set.mockRejectedValueOnce(new Error('down'));
-    expect(await h.service.cached(BUSINESS)).toMatchObject({ allowed: true });
+    expect(await h.service.cached(businessOwner(BUSINESS))).toMatchObject({ allowed: true });
   });
 
   it('forgets a decision, and a failed forget is harmless', async () => {
     const h = buildApiAccessService();
-    await h.service.forget(BUSINESS);
+    await h.service.forget(businessOwner(BUSINESS));
     expect(h.redis.del).toHaveBeenCalledOnce();
     h.redis.del.mockRejectedValueOnce(new Error('down'));
-    await expect(h.service.forget(BUSINESS)).resolves.toBeUndefined();
+    await expect(h.service.forget(businessOwner(BUSINESS))).resolves.toBeUndefined();
   });
 });
 
@@ -385,7 +427,9 @@ function buildApiBillingAnnouncer() {
     describe: vi.fn(async () => new Map([[BUSINESS, { name: 'Acme' }]])),
   };
   return {
-    announcer: new ApiBillingAnnouncer(notifications as never, providers as never),
+    announcer: new ApiBillingAnnouncer(notifications as never, providers as never, {
+      describe: async () => new Map(),
+    }),
     notifications,
     providers,
   };
@@ -397,6 +441,7 @@ describe('ApiBillingAnnouncer', () => {
     applicationId: APPLICATION,
     month: '2026-08',
     businessId: BUSINESS,
+    networkId: null,
     apiPlanId: PLAN,
     planPriceMinor: 1250,
     overageCalls: 0,
@@ -434,7 +479,7 @@ describe('ApiBillingAnnouncer', () => {
     await h.announcer.paymentFailed({ ...INVOICE, billingUserId: null }, 'x');
     await h.announcer.usageAlert({
       recipientUserId: null,
-      businessId: BUSINESS,
+      owner: businessOwner(BUSINESS),
       applicationId: APPLICATION,
       applicationName: 'x',
       month: '2026-09',
@@ -450,7 +495,7 @@ describe('ApiBillingAnnouncer', () => {
     h.providers.describe.mockRejectedValueOnce(new Error('down'));
     await h.announcer.usageAlert({
       recipientUserId: ACTOR,
-      businessId: BUSINESS,
+      owner: businessOwner(BUSINESS),
       applicationId: APPLICATION,
       applicationName: 'Sync',
       month: '2026-09',

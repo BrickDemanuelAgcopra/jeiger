@@ -57,6 +57,7 @@ import {
   ApiPayInvoiceBodyDto,
 } from '../public-api.dto.js';
 import { translatePublicApiError } from '../public-api.errors.js';
+import { businessOwner } from '../public-api.owner.js';
 
 const SCOPE = { scopeParam: 'businessId' } as const;
 
@@ -78,7 +79,7 @@ export class DeveloperBillingController {
   async billing(
     @Param('businessId', ParseUUIDPipe) businessId: string,
   ): Promise<ApiBillingAccount> {
-    return this.accounts.view(businessId);
+    return this.accounts.view(businessOwner(businessId));
   }
 
   @Put('billing')
@@ -95,7 +96,7 @@ export class DeveloperBillingController {
     @CurrentUser() principal: Principal,
   ): Promise<ApiBillingAccount> {
     return translatePublicApiError(async () =>
-      this.accounts.setBillingMember(businessId, principal.id),
+      this.accounts.setBillingMember(businessOwner(businessId), principal.id),
     );
   }
 
@@ -106,7 +107,7 @@ export class DeveloperBillingController {
   async listInvoices(
     @Param('businessId', ParseUUIDPipe) businessId: string,
   ): Promise<{ items: ApiInvoice[] }> {
-    return { items: await this.accounts.invoices(businessId) };
+    return { items: await this.accounts.invoices(businessOwner(businessId)) };
   }
 
   @Post('invoices/:invoiceId/pay')
@@ -129,7 +130,7 @@ export class DeveloperBillingController {
   ): Promise<ApiInvoicePayment> {
     return translatePublicApiError(async () =>
       this.invoices.payByHand(
-        params.businessId,
+        businessOwner(params.businessId),
         params.invoiceId,
         principal.id,
         body.paymentMethodId,

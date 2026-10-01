@@ -360,6 +360,31 @@ export function maskPublicRecord<R extends PublicApiResource>(
   return masked as PublicApiRecordOf[R];
 }
 
+/* ------------------------------------------------------------ owners */
+
+/**
+ * P100h · who holds an API application (PRD §12 q922; ADR-138). A business
+ * listing since P91, and a Pro Network (`NET-1`, feature map §27 "API"). Every
+ * owner-keyed row carries exactly one of `businessId` and `networkId`, and
+ * `ownerType` says which.
+ */
+export const API_OWNER_TYPES = ['business', 'network'] as const;
+export type ApiOwnerType = (typeof API_OWNER_TYPES)[number];
+export const ApiOwnerTypeSchema = z.enum(API_OWNER_TYPES);
+
+/**
+ * The scopes an owner may hold at all, whatever its tier sells. A network has
+ * no leads: `leads` is "the calling application's own **business's** leads"
+ * (§36 row 2), and a network has no listing to receive one (q922). Applied at
+ * every credential write and again at the gateway, so a key minted before a
+ * rule changed is narrowed rather than trusted.
+ */
+export function apiScopesForOwner(ownerType: ApiOwnerType): readonly PublicApiScope[] {
+  return ownerType === 'network'
+    ? PUBLIC_API_SCOPES.filter((scope) => scope !== 'leads:read')
+    : PUBLIC_API_SCOPES;
+}
+
 /* ------------------------------------------------------------ credentials */
 
 export const API_APPLICATION_STATUSES = ['active', 'suspended'] as const;
@@ -395,7 +420,10 @@ const CidrSchema = z.union([z.cidrv4(), z.cidrv6()]);
 export const ApiApplicationSchema = z
   .object({
     id: IdSchema,
-    businessId: IdSchema,
+    /** P100h · which of the two ids below is set (q922). */
+    ownerType: ApiOwnerTypeSchema,
+    businessId: IdSchema.nullable(),
+    networkId: IdSchema.nullable(),
     name: z.string(),
     description: z.string().nullable(),
     status: ApiApplicationStatusSchema,
@@ -641,7 +669,10 @@ export const ApiInvoiceSchema = z
   .object({
     id: IdSchema,
     applicationId: IdSchema,
-    businessId: IdSchema,
+    /** P100h · the application's owner when the invoice was raised (q922). */
+    ownerType: ApiOwnerTypeSchema,
+    businessId: IdSchema.nullable(),
+    networkId: IdSchema.nullable(),
     /** `YYYY-MM`, UTC — the closed month it bills. */
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u),
     apiPlanId: IdSchema,
@@ -666,10 +697,12 @@ export const ApiInvoicePageSchema = z
   .strict();
 export type ApiInvoicePage = z.infer<typeof ApiInvoicePageSchema>;
 
-/** Who pays for a business's API use, and whether anything is unpaid. */
+/** Who pays for a business's (P100h: or a network's) API use, and whether anything is unpaid. */
 export const ApiBillingAccountSchema = z
   .object({
-    businessId: IdSchema,
+    ownerType: ApiOwnerTypeSchema,
+    businessId: IdSchema.nullable(),
+    networkId: IdSchema.nullable(),
     /** The member whose default saved card is charged; `null` until somebody chooses to pay. */
     billingUserId: IdSchema.nullable(),
     hasPaymentMethod: z.boolean(),
@@ -825,7 +858,9 @@ export const ApiAbuseDetectionSchema = z
   .object({
     id: IdSchema,
     applicationId: IdSchema,
-    businessId: IdSchema,
+    ownerType: ApiOwnerTypeSchema,
+    businessId: IdSchema.nullable(),
+    networkId: IdSchema.nullable(),
     day: CalendarDateSchema,
     kind: z.enum(API_ABUSE_KINDS),
     observed: z.int().min(0),

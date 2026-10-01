@@ -22,6 +22,7 @@ import { UsageAlertService } from '../../../../src/modules/monetization/public-a
 import type { TrustDetectionInput } from '../../../../src/modules/trust/detections/trust-detections.port.js';
 import { FakeBillingStore } from './support/billing-fakes.js';
 import { APPLICATION, BUSINESS, applicationRow } from './support/public-api-fakes.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 const NOW = new Date('2026-09-26T10:35:00.000Z');
 const TODAY = '2026-09-26';
@@ -194,7 +195,7 @@ describe('UsageAlertService', () => {
 
   it('tells the billing member once per percentage, and about the higher of two crossed at once', async () => {
     const store = new FakeBillingStore();
-    await store.upsertAccount(BUSINESS, 'payer');
+    await store.upsertAccount(businessOwner(BUSINESS), 'payer');
     const { service, sent } = alerting(store, [80, 100]);
     const application = applicationRow();
 

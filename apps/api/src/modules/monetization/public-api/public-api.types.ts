@@ -8,6 +8,7 @@ import type {
   ApiAbuseKind,
   ApiApplicationStatus,
   ApiBillingStatus,
+  ApiOwnerType,
   ApiInvoiceStatus,
   ApiCredentialStatus,
   ApiPlanFields,
@@ -17,6 +18,21 @@ import type {
   PublicApiResource,
   PublicApiScope,
 } from '@jeiger/contracts';
+
+/**
+ * P100h · who holds an application: a business listing, or a Pro Network (PRD
+ * §12 q922; ADR-138). Every owner-keyed row carries both ids, exactly one set.
+ */
+export interface ApiOwner {
+  readonly type: ApiOwnerType;
+  readonly id: string;
+}
+
+/** The two id columns an owner-keyed row carries, exactly one set. */
+export interface ApiOwnerIds {
+  readonly businessId: string | null;
+  readonly networkId: string | null;
+}
 
 export interface ApiPlanRow {
   readonly id: string;
@@ -34,9 +50,8 @@ export interface ApiPlanRow {
   readonly updatedAt: Date;
 }
 
-export interface ApiApplicationRow {
+export interface ApiApplicationRow extends ApiOwnerIds {
   readonly id: string;
-  readonly businessId: string;
   readonly apiPlanId: string;
   readonly name: string;
   readonly description: string | null;
@@ -100,20 +115,18 @@ export interface ApiUsageMonthlyRow {
   readonly closedAt: Date | null;
 }
 
-/** P91b · who pays for a business's API use. */
-export interface ApiBillingAccountRow {
-  readonly businessId: string;
+/** P91b · who pays for a business's (P100h: or a network's) API use. */
+export interface ApiBillingAccountRow extends ApiOwnerIds {
   readonly billingUserId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
 
 /** P91b · one closed application-month, its terms fixed when it was raised. */
-export interface ApiInvoiceRow {
+export interface ApiInvoiceRow extends ApiOwnerIds {
   readonly id: string;
   readonly applicationId: string;
   readonly month: string;
-  readonly businessId: string;
   readonly apiPlanId: string;
   readonly planPriceMinor: number;
   readonly overageCalls: number;
@@ -131,10 +144,9 @@ export interface ApiInvoiceRow {
 }
 
 /** P91b · a detector's finding, recorded before it is filed. */
-export interface ApiAbuseDetectionRow {
+export interface ApiAbuseDetectionRow extends ApiOwnerIds {
   readonly id: string;
   readonly applicationId: string;
-  readonly businessId: string;
   readonly day: string;
   readonly kind: ApiAbuseKind;
   readonly observed: number;

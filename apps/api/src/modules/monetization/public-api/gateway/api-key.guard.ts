@@ -190,7 +190,7 @@ export const PublicApiRoute = (resource: PublicApiResource | null): MethodDecora
     ApiForbiddenResponse({
       description:
         '`details.reason`: `scope` (the credential lacks the route’s scope), `suspended`, ' +
-        '`address_not_allowed`, `version_retired`, or `access_denied` (the business’s plan no ' +
+        '`address_not_allowed`, `version_retired`, or `access_denied` (the owner’s plan — a business’s, or a network founder’s — no ' +
         'longer includes API access; `details.denied` is the `can()` step).',
     }),
     ApiDocumentedResponse({

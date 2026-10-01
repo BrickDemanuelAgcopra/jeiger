@@ -41,6 +41,7 @@ import { UsageRollupService } from '../../src/modules/monetization/public-api/us
 import type { DataRightsRegistry } from '../../src/infra/data-rights/data-rights.registry.js';
 import type { DataRightsContributor } from '../../src/infra/data-rights/data-rights.types.js';
 import { FakeConfigStore } from '../modules/entitlement/support/fakes.js';
+import { businessOwner } from '../../src/modules/monetization/public-api/public-api.owner.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -114,7 +115,7 @@ describe('the public API against PostgreSQL and Redis', () => {
     const application = await store.transaction(async (manager) =>
       store.insertApplication(
         {
-          businessId: BUSINESS,
+          owner: businessOwner(BUSINESS),
           apiPlanId: planId,
           name: 'CRM',
           description: null,

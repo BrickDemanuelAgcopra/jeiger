@@ -41,6 +41,7 @@ export class AdminApiBillingController {
     const page = await this.store.adminInvoices({
       status: query.status,
       businessId: query.businessId,
+      networkId: query.networkId,
       limit: query.limit ?? 50,
       offset: query.offset ?? 0,
     });

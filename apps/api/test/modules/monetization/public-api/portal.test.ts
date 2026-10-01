@@ -20,6 +20,7 @@ import type { PublicApiStore } from '../../../../src/modules/monetization/public
 import type {
   ApiApplicationRow,
   ApiKeyRow,
+  ApiOwner,
   ApiPlanRow,
 } from '../../../../src/modules/monetization/public-api/public-api.types.js';
 import {
@@ -33,6 +34,11 @@ import {
   fakeConfig,
   planRow,
 } from './support/public-api-fakes.js';
+import {
+  businessOwner,
+  ownerIds,
+  ownsRow,
+} from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 class PortalFakeStore {
   plans = new Map<string, ApiPlanRow>([[PLAN, planRow()]]);
@@ -55,10 +61,21 @@ class PortalFakeStore {
   };
   findApplication = async (id: string) => this.applications.get(id) ?? null;
   lockApplication = async (id: string) => this.applications.get(id) ?? null;
-  countApplications = async (businessId: string) =>
-    [...this.applications.values()].filter((row) => row.businessId === businessId).length;
-  insertApplication = async (values: { businessId: string; apiPlanId: string; name: string }) => {
-    const row = applicationRow({ ...values, id: `app-${String(this.applications.size)}` });
+  countApplications = async (owner: ApiOwner) =>
+    [...this.applications.values()].filter((row) => ownsRow(owner, row)).length;
+  insertApplication = async ({
+    owner,
+    ...values
+  }: {
+    owner: ApiOwner;
+    apiPlanId: string;
+    name: string;
+  }) => {
+    const row = applicationRow({
+      ...values,
+      ...ownerIds(owner),
+      id: `app-${String(this.applications.size)}`,
+    });
     this.applications.set(row.id, row);
     return row;
   };
@@ -139,7 +156,7 @@ describe('ApplicationService', () => {
   it('refuses a business whose plan does not include api.access, with can()’s step', async () => {
     const { applications } = servicesWith(new PortalFakeStore(), false);
     const error = await applications
-      .create(BUSINESS, INPUT, ACTOR)
+      .create(businessOwner(BUSINESS), INPUT, ACTOR)
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(PublicApiRejectedError);
     expect((error as PublicApiRejectedError).reason).toBe('access_denied');
@@ -153,24 +170,32 @@ describe('ApplicationService', () => {
     const store = new PortalFakeStore();
     store.plans.set(PLAN, planRow({ status: 'draft' }));
     const { applications } = servicesWith(store);
-    expect(await reasonOf(applications.create(BUSINESS, INPUT, ACTOR))).toBe('plan_unavailable');
+    expect(await reasonOf(applications.create(businessOwner(BUSINESS), INPUT, ACTOR))).toBe(
+      'plan_unavailable',
+    );
     store.plans.set(PLAN, planRow());
     expect(
-      await reasonOf(applications.create(BUSINESS, { ...INPUT, apiVersion: '9' }, ACTOR)),
+      await reasonOf(
+        applications.create(businessOwner(BUSINESS), { ...INPUT, apiVersion: '9' }, ACTOR),
+      ),
     ).toBe('version_unsupported');
   });
 
   it('counts a business’s applications under its own lock against the cap', async () => {
     const store = new PortalFakeStore();
     const { applications } = servicesWith(store);
-    await applications.create(BUSINESS, INPUT, ACTOR); // 2 of 2
-    expect(await reasonOf(applications.create(BUSINESS, INPUT, ACTOR))).toBe('limit_reached');
-    expect(store.locks).toContain(`api-applications:${BUSINESS}`);
+    await applications.create(businessOwner(BUSINESS), INPUT, ACTOR); // 2 of 2
+    expect(await reasonOf(applications.create(businessOwner(BUSINESS), INPUT, ACTOR))).toBe(
+      'limit_reached',
+    );
+    expect(store.locks).toContain(`api-applications:business:${BUSINESS}`);
   });
 
   it('answers another business’s application as not found', async () => {
     const { applications } = servicesWith(new PortalFakeStore());
-    expect(await reasonOf(applications.owned(OTHER_BUSINESS, APPLICATION))).toBe('not_found');
+    expect(await reasonOf(applications.owned(businessOwner(OTHER_BUSINESS), APPLICATION))).toBe(
+      'not_found',
+    );
   });
 });
 
@@ -213,7 +238,7 @@ describe('CredentialService', () => {
     const store = new PortalFakeStore();
     const { credentials } = servicesWith(store);
     const created = await credentials.createKey(
-      BUSINESS,
+      businessOwner(BUSINESS),
       APPLICATION,
       { name: 'server', scopes: ['places:read'], allowedCidrs: ['203.0.113.0/24'] },
       ACTOR,
@@ -228,7 +253,7 @@ describe('CredentialService', () => {
     const { credentials } = servicesWith(new PortalFakeStore());
     const error = await credentials
       .createKey(
-        BUSINESS,
+        businessOwner(BUSINESS),
         APPLICATION,
         { name: 's', scopes: ['places:read', 'leads:read'], allowedCidrs: [] },
         ACTOR,
@@ -245,7 +270,7 @@ describe('CredentialService', () => {
     expect(
       await reasonOf(
         credentials.createKey(
-          BUSINESS,
+          businessOwner(BUSINESS),
           APPLICATION,
           { name: 's', scopes: ['places:read'], allowedCidrs: ['999.1.1.1/40'] },
           ACTOR,
@@ -258,23 +283,27 @@ describe('CredentialService', () => {
     const store = new PortalFakeStore();
     const { credentials } = servicesWith(store);
     const input = { name: 's', scopes: ['places:read' as const], allowedCidrs: [] };
-    await credentials.createKey(BUSINESS, APPLICATION, input, ACTOR);
-    await credentials.createKey(BUSINESS, APPLICATION, input, ACTOR);
-    expect(await reasonOf(credentials.createKey(BUSINESS, APPLICATION, input, ACTOR))).toBe(
-      'limit_reached',
-    );
-    await credentials.revoke('key', BUSINESS, APPLICATION, 'key-0', ACTOR);
-    await expect(credentials.createKey(BUSINESS, APPLICATION, input, ACTOR)).resolves.toBeDefined();
-    expect(await reasonOf(credentials.revoke('key', BUSINESS, APPLICATION, 'key-0', ACTOR))).toBe(
-      'wrong_state',
-    );
+    await credentials.createKey(businessOwner(BUSINESS), APPLICATION, input, ACTOR);
+    await credentials.createKey(businessOwner(BUSINESS), APPLICATION, input, ACTOR);
+    expect(
+      await reasonOf(credentials.createKey(businessOwner(BUSINESS), APPLICATION, input, ACTOR)),
+    ).toBe('limit_reached');
+    await credentials.revoke('key', businessOwner(BUSINESS), APPLICATION, 'key-0', ACTOR);
+    await expect(
+      credentials.createKey(businessOwner(BUSINESS), APPLICATION, input, ACTOR),
+    ).resolves.toBeDefined();
+    expect(
+      await reasonOf(
+        credentials.revoke('key', businessOwner(BUSINESS), APPLICATION, 'key-0', ACTOR),
+      ),
+    ).toBe('wrong_state');
   });
 
   it('lets a lapsed plan revoke but not create', async () => {
     const store = new PortalFakeStore();
     const { credentials } = servicesWith(store);
     await credentials.createKey(
-      BUSINESS,
+      businessOwner(BUSINESS),
       APPLICATION,
       { name: 's', scopes: ['places:read'], allowedCidrs: [] },
       ACTOR,
@@ -283,7 +312,7 @@ describe('CredentialService', () => {
     expect(
       await reasonOf(
         lapsed.createKey(
-          BUSINESS,
+          businessOwner(BUSINESS),
           APPLICATION,
           { name: 's', scopes: ['places:read'], allowedCidrs: [] },
           ACTOR,
@@ -291,7 +320,7 @@ describe('CredentialService', () => {
       ),
     ).toBe('access_denied');
     await expect(
-      lapsed.revoke('key', BUSINESS, APPLICATION, 'key-0', ACTOR),
+      lapsed.revoke('key', businessOwner(BUSINESS), APPLICATION, 'key-0', ACTOR),
     ).resolves.toBeUndefined();
   });
 
@@ -299,9 +328,9 @@ describe('CredentialService', () => {
     const store = new PortalFakeStore();
     const { credentials, audits } = servicesWith(store);
     const input = { name: 's', scopes: ['places:read' as const], allowedCidrs: [] };
-    await credentials.createKey(BUSINESS, APPLICATION, input, ACTOR);
-    await credentials.createKey(BUSINESS, APPLICATION, input, ACTOR);
-    await credentials.revoke('key', BUSINESS, APPLICATION, 'key-0', ACTOR);
+    await credentials.createKey(businessOwner(BUSINESS), APPLICATION, input, ACTOR);
+    await credentials.createKey(businessOwner(BUSINESS), APPLICATION, input, ACTOR);
+    await credentials.revoke('key', businessOwner(BUSINESS), APPLICATION, 'key-0', ACTOR);
     expect(audits).toHaveLength(0);
     await credentials.adminRevoke('key', 'key-1', ACTOR);
     expect(audits).toEqual([

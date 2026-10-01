@@ -1,6 +1,8 @@
 /**
  * What the public API tells a business's billing member (P91b · `MON-3`):
- * `business.api_payment_failed` and `business.api_usage_alert`.
+ * `business.api_payment_failed` and `business.api_usage_alert` — and, since
+ * P100h, a Pro Network's, through the same two templates with the network's
+ * name in `businessName` (the variable is the owner's name; q922).
  *
  * Both are best-effort and never fail the thing they report — an invoice has
  * already been marked failed, an alert already recorded, when these run. The
@@ -15,12 +17,17 @@ import {
   SERVICE_PROVIDERS,
   type ServiceProvidersPort,
 } from '../../../business/service-providers/service-providers.port.js';
+import {
+  NETWORK_API_OWNERS,
+  type NetworkApiOwnersPort,
+} from '../../../group/networks/network-api-owners.port.js';
 import { NotificationsService } from '../../../notification/notifications.service.js';
-import type { ApiInvoiceRow } from '../public-api.types.js';
+import { ownerOf } from '../public-api.owner.js';
+import type { ApiInvoiceRow, ApiOwner } from '../public-api.types.js';
 
 export interface UsageAlert {
   readonly recipientUserId: string | null;
-  readonly businessId: string;
+  readonly owner: ApiOwner;
   readonly applicationId: string;
   readonly applicationName: string;
   readonly month: string;
@@ -36,12 +43,13 @@ export class ApiBillingAnnouncer {
   constructor(
     private readonly notifications: NotificationsService,
     @Inject(SERVICE_PROVIDERS) private readonly providers: ServiceProvidersPort,
+    @Inject(NETWORK_API_OWNERS) private readonly networks: NetworkApiOwnersPort,
   ) {}
 
   async paymentFailed(invoice: ApiInvoiceRow, applicationName: string): Promise<void> {
     const recipient = invoice.billingUserId;
     if (recipient === null) {
-      this.logger.warn(`API invoice ${invoice.id} failed and the business has no billing member`);
+      this.logger.warn(`API invoice ${invoice.id} failed and its owner has no billing member`);
       return;
     }
     await this.safely(`business.api_payment_failed for ${invoice.id}`, async () => {
@@ -49,7 +57,7 @@ export class ApiBillingAnnouncer {
         templateKey: 'business.api_payment_failed',
         recipients: [{ userId: recipient }],
         variables: {
-          businessName: await this.nameOf(invoice.businessId),
+          businessName: await this.nameOf(ownerOf(invoice)),
           applicationName,
           month: invoice.month,
           amount: formatMinor(invoice.amountMinor, invoice.currency),
@@ -72,7 +80,7 @@ export class ApiBillingAnnouncer {
         templateKey: 'business.api_usage_alert',
         recipients: [{ userId: recipient }],
         variables: {
-          businessName: await this.nameOf(alert.businessId),
+          businessName: await this.nameOf(alert.owner),
           applicationName: alert.applicationName,
           month: alert.month,
           percent: String(alert.percent),
@@ -84,9 +92,13 @@ export class ApiBillingAnnouncer {
     });
   }
 
-  private async nameOf(businessId: string): Promise<string> {
-    const facts = await this.providers.describe([businessId]).catch(() => undefined);
-    return facts?.get(businessId)?.name ?? 'Your business';
+  private async nameOf(owner: ApiOwner): Promise<string> {
+    if (owner.type === 'network') {
+      const network = await this.networks.describe([owner.id]).catch(() => undefined);
+      return network?.get(owner.id)?.name ?? 'Your network';
+    }
+    const facts = await this.providers.describe([owner.id]).catch(() => undefined);
+    return facts?.get(owner.id)?.name ?? 'Your business';
   }
 
   private async safely(what: string, work: () => Promise<unknown>): Promise<void> {

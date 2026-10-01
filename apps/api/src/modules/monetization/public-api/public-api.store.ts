@@ -25,10 +25,12 @@ import type {
   PublicApiScope,
 } from '@jeiger/contracts';
 
+import { ownerIds } from './public-api.owner.js';
 import type {
   ApiApplicationRow,
   ApiKeyRow,
   ApiOauthClientRow,
+  ApiOwner,
   ApiPlanRow,
   ApiUsageDailyRow,
   ApiUsageMonthlyRow,
@@ -66,7 +68,8 @@ function toPlan(row: Raw): ApiPlanRow {
 function toApplication(row: Raw, prefix = ''): ApiApplicationRow {
   return {
     id: text(row[`${prefix}id`]),
-    businessId: text(row[`${prefix}business_id`]),
+    businessId: textOrNull(row[`${prefix}business_id`]),
+    networkId: textOrNull(row[`${prefix}network_id`] ?? null),
     apiPlanId: text(row[`${prefix}api_plan_id`]),
     name: text(row[`${prefix}name`]),
     description: textOrNull(row[`${prefix}description`]),
@@ -133,6 +136,7 @@ function toMonth(row: Raw): ApiUsageMonthlyRow {
 const APPLICATION_COLUMNS = [
   'id',
   'business_id',
+  'network_id',
   'api_plan_id',
   'name',
   'description',
@@ -277,26 +281,32 @@ export class PublicApiStore {
 
   /* ----------------------------------------------------------- applications */
 
-  async applicationsOf(businessId: string): Promise<ApiApplicationRow[]> {
+  /** P100h · an owner is matched as `business_id = $1 OR network_id = $2`, one of the two null. */
+  async applicationsOf(owner: ApiOwner): Promise<ApiApplicationRow[]> {
+    const ids = ownerIds(owner);
     const rows = await this.m().query<Raw[]>(
-      `SELECT * FROM api_applications WHERE business_id = $1 ORDER BY created_at ASC, id ASC`,
-      [businessId],
+      `SELECT * FROM api_applications WHERE business_id = $1 OR network_id = $2
+        ORDER BY created_at ASC, id ASC`,
+      [ids.businessId, ids.networkId],
     );
     return rows.map((row) => toApplication(row));
   }
 
   async adminApplications(filter: {
     readonly businessId?: string | undefined;
+    readonly networkId?: string | undefined;
     readonly status?: ApiApplicationStatus | undefined;
     readonly limit: number;
     readonly offset: number;
   }): Promise<{ items: ApiApplicationRow[]; total: number }> {
-    const params = [filter.businessId ?? null, filter.status ?? null];
-    const where = `($1::uuid IS NULL OR business_id = $1) AND ($2::text IS NULL OR status = $2)`;
+    const params = [filter.businessId ?? null, filter.status ?? null, filter.networkId ?? null];
+    const where =
+      `($1::uuid IS NULL OR business_id = $1) AND ($2::text IS NULL OR status = $2)` +
+      ` AND ($3::uuid IS NULL OR network_id = $3)`;
     const [rows, [count]] = await Promise.all([
       this.m().query<Raw[]>(
         `SELECT * FROM api_applications WHERE ${where}
-          ORDER BY created_at DESC, id ASC LIMIT $3 OFFSET $4`,
+          ORDER BY created_at DESC, id ASC LIMIT $4 OFFSET $5`,
         [...params, filter.limit, filter.offset],
       ),
       this.m().query<{ total: string }[]>(
@@ -323,17 +333,18 @@ export class PublicApiStore {
     return row === undefined ? null : toApplication(row);
   }
 
-  async countApplications(businessId: string, manager: EntityManager): Promise<number> {
+  async countApplications(owner: ApiOwner, manager: EntityManager): Promise<number> {
+    const ids = ownerIds(owner);
     const [row] = await manager.query<{ total: string }[]>(
-      `SELECT count(*) AS total FROM api_applications WHERE business_id = $1`,
-      [businessId],
+      `SELECT count(*) AS total FROM api_applications WHERE business_id = $1 OR network_id = $2`,
+      [ids.businessId, ids.networkId],
     );
     return Number(row?.total ?? 0);
   }
 
   async insertApplication(
     values: {
-      readonly businessId: string;
+      readonly owner: ApiOwner;
       readonly apiPlanId: string;
       readonly name: string;
       readonly description: string | null;
@@ -343,10 +354,12 @@ export class PublicApiStore {
     manager: EntityManager,
   ): Promise<ApiApplicationRow> {
     const [row] = await manager.query<Raw[]>(
-      `INSERT INTO api_applications (business_id, api_plan_id, name, description, api_version, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      `INSERT INTO api_applications
+         (business_id, network_id, api_plan_id, name, description, api_version, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [
-        values.businessId,
+        ownerIds(values.owner).businessId,
+        ownerIds(values.owner).networkId,
         values.apiPlanId,
         values.name,
         values.description,
@@ -713,7 +726,7 @@ export class PublicApiStore {
 
   /**
    * Erasure detaches the person and keeps the rows: an application belongs to
-   * the business, and its credentials go on working for the colleagues who
+   * the business (or the network), and its credentials go on working for the colleagues who
    * still run it (ADR-026's "released, not deleted").
    */
   async detachActor(userId: string): Promise<number> {

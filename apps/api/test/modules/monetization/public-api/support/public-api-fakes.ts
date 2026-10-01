@@ -38,6 +38,7 @@ export function applicationRow(overrides: Partial<ApiApplicationRow> = {}): ApiA
   return {
     id: APPLICATION,
     businessId: BUSINESS,
+    networkId: null,
     apiPlanId: PLAN,
     name: 'CRM sync',
     description: null,

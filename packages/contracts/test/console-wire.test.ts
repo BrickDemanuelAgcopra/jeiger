@@ -40,7 +40,9 @@ describe('API_PLAN_TRANSITIONS', () => {
 describe('the {items, total} pages', () => {
   const application = {
     id: ID,
+    ownerType: 'business',
     businessId: ID,
+    networkId: null,
     name: 'Menu sync',
     description: null,
     status: 'active',
@@ -54,7 +56,9 @@ describe('the {items, total} pages', () => {
   const invoice = {
     id: ID,
     applicationId: ID,
+    ownerType: 'business',
     businessId: ID,
+    networkId: null,
     month: '2026-08',
     apiPlanId: ID,
     planPriceMinor: 2500,
@@ -71,7 +75,9 @@ describe('the {items, total} pages', () => {
   const detection = {
     id: ID,
     applicationId: ID,
+    ownerType: 'business',
     businessId: ID,
+    networkId: null,
     day: '2026-09-25',
     kind: 'burst',
     observed: 3,

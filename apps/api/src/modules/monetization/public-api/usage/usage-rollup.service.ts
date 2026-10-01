@@ -112,9 +112,12 @@ export class UsageRollupService {
       await this.store.dailyBetween(applicationId, from, until),
       plan.includedCallsPerMonth,
     );
+    // A network has no country (P100h), so its overage resolves to the global fee rows.
     const country =
-      (await this.providers.describe([application.businessId])).get(application.businessId)
-        ?.country ?? undefined;
+      application.businessId === null
+        ? undefined
+        : ((await this.providers.describe([application.businessId])).get(application.businessId)
+            ?.country ?? undefined);
     const fee = await this.fees.resolveFee(
       {
         stream: 'api_overage',

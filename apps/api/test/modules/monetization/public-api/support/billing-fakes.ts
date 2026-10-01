@@ -12,10 +12,17 @@ import type {
   ApiSignalRow,
   NewApiInvoice,
 } from '../../../../../src/modules/monetization/public-api/billing/api-billing.store.js';
+import {
+  ownerIds,
+  ownerKey,
+  ownsRow,
+} from '../../../../../src/modules/monetization/public-api/public-api.owner.js';
 import type {
   ApiAbuseDetectionRow,
   ApiBillingAccountRow,
   ApiInvoiceRow,
+  ApiOwner,
+  ApiOwnerIds,
   ApiUsageMonthlyRow,
 } from '../../../../../src/modules/monetization/public-api/public-api.types.js';
 
@@ -44,7 +51,9 @@ export class FakeBillingStore {
   readonly invoices = new Map<string, ApiInvoiceRow>();
   readonly closed: ApiUsageMonthlyRow[] = [];
   readonly billingStatus = new Map<string, ApiBillingStatus>();
-  readonly signals: (ApiSignalRow & { businessId: string })[] = [];
+  /** A signal with its application's owner; `networkId` omitted is a business's (P100h). */
+  readonly signals: (ApiSignalRow & { businessId: string | null; networkId?: string | null })[] =
+    [];
   readonly detections: ApiAbuseDetectionRow[] = [];
   readonly alerts = new Map<string, Set<number>>();
   readonly locks: string[] = [];
@@ -54,13 +63,14 @@ export class FakeBillingStore {
     return work({} as never);
   }
 
-  async findAccount(businessId: string): Promise<ApiBillingAccountRow | null> {
-    return this.accounts.get(businessId) ?? null;
+  /** Keyed by `ownerKey` — a business's account and a network's never share a key (P100h). */
+  async findAccount(owner: ApiOwner): Promise<ApiBillingAccountRow | null> {
+    return this.accounts.get(ownerKey(owner)) ?? null;
   }
 
-  async upsertAccount(businessId: string, billingUserId: string): Promise<ApiBillingAccountRow> {
-    const row = { businessId, billingUserId, createdAt: AT, updatedAt: AT };
-    this.accounts.set(businessId, row);
+  async upsertAccount(owner: ApiOwner, billingUserId: string): Promise<ApiBillingAccountRow> {
+    const row = { ...ownerIds(owner), billingUserId, createdAt: AT, updatedAt: AT };
+    this.accounts.set(ownerKey(owner), row);
     return row;
   }
 
@@ -92,8 +102,10 @@ export class FakeBillingStore {
     );
     if (exists) return null;
     this.sequence += 1;
+    const { owner, ...terms } = invoice;
     const row: ApiInvoiceRow = {
-      ...invoice,
+      ...terms,
+      ...ownerIds(owner),
       id: `00000000-0000-4000-8000-${String(this.sequence).padStart(12, '0')}`,
       attempts: 0,
       transactionId: null,
@@ -148,26 +160,31 @@ export class FakeBillingStore {
     return [...this.invoices.values()].filter((row) => row.status === 'pending').slice(0, limit);
   }
 
-  async invoicesOf(businessId: string): Promise<ApiInvoiceRow[]> {
-    return [...this.invoices.values()].filter((row) => row.businessId === businessId);
+  async invoicesOf(owner: ApiOwner): Promise<ApiInvoiceRow[]> {
+    return [...this.invoices.values()].filter((row) => ownsRow(owner, row));
   }
 
   async signalsOn(
     day: string,
-  ): Promise<
-    { applicationId: string; businessId: string; signal: ApiUsageSignal; count: number }[]
-  > {
+  ): Promise<(ApiOwnerIds & { applicationId: string; signal: ApiUsageSignal; count: number })[]> {
     return this.signals
       .filter((row) => row.day === day)
-      .map(({ applicationId, businessId, signal, count }) => ({
+      .map(({ applicationId, businessId, networkId, signal, count }) => ({
         applicationId,
         businessId,
+        networkId: networkId ?? null,
         signal,
         count,
       }));
   }
 
-  async recordDetection(input: Omit<ApiAbuseDetectionRow, 'id' | 'caseId' | 'createdAt'>) {
+  async recordDetection(
+    request: Omit<ApiAbuseDetectionRow, 'id' | 'caseId' | 'createdAt' | keyof ApiOwnerIds> & {
+      owner: ApiOwner;
+    },
+  ) {
+    const { owner, ...rest } = request;
+    const input = { ...rest, ...ownerIds(owner) };
     const exists = this.detections.some(
       (row) =>
         row.applicationId === input.applicationId &&

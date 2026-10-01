@@ -20,6 +20,9 @@ import {
   publicApiOpenApiFor,
   type ApiPlan,
   type PublicApiPlace,
+  API_OWNER_TYPES,
+  ApiApplicationSchema,
+  apiScopesForOwner,
 } from '../src/index.js';
 
 /**
@@ -164,6 +167,46 @@ describe('effectivePublicFields and planSellsScope', () => {
     expect(Object.values(PUBLIC_API_SCOPE_OF).toSorted()).toEqual(
       [...PUBLIC_API_SCOPES].toSorted(),
     );
+  });
+});
+
+describe('apiScopesForOwner — what an owner may hold at all (P100h, q922)', () => {
+  it('keeps every scope for a business and every one but leads for a network', () => {
+    expect(apiScopesForOwner('business')).toEqual(PUBLIC_API_SCOPES);
+    expect(apiScopesForOwner('network')).toEqual(['places:read', 'events:read', 'products:read']);
+  });
+
+  it('never lets a network hold leads, whatever scopes are added later', () => {
+    for (const owner of API_OWNER_TYPES) {
+      for (const scope of apiScopesForOwner(owner)) expect(PUBLIC_API_SCOPES).toContain(scope);
+    }
+    expect(apiScopesForOwner('network')).not.toContain('leads:read');
+  });
+
+  it('carries the owner on the wire as a type and two ids', () => {
+    const base = {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Sync',
+      description: null,
+      status: 'active',
+      suspendedReason: null,
+      billingStatus: 'current',
+      apiPlanId: '00000000-0000-4000-8000-000000000002',
+      apiVersion: '1',
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    };
+    const network = '00000000-0000-4000-8000-000000000003';
+    expect(
+      ApiApplicationSchema.safeParse({
+        ...base,
+        ownerType: 'network',
+        businessId: null,
+        networkId: network,
+      }).success,
+    ).toBe(true);
+    // `.strict()`: the pre-P100h shape (no owner type, no network id) is no longer the wire shape.
+    expect(ApiApplicationSchema.safeParse({ ...base, businessId: network }).success).toBe(false);
   });
 });
 

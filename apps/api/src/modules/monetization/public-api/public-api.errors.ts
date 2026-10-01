@@ -18,7 +18,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { DenyReason, PublicApiRejectReason } from '@jeiger/contracts';
+import type { ApiOwnerType, DenyReason, PublicApiRejectReason } from '@jeiger/contracts';
 
 import { ApiBillingRejectedError } from '../../commerce/api-billing/api-billing.port.js';
 
@@ -46,10 +46,17 @@ export class PublicApiRejectedError extends Error {
   }
 }
 
-export function accessDenied(denied: DenyReason, upgradePath?: string): PublicApiRejectedError {
+/** P100h · worded for the owner: a network's access is its founder's plan, and only while it is approved. */
+export function accessDenied(
+  ownerType: ApiOwnerType,
+  denied: DenyReason,
+  upgradePath?: string,
+): PublicApiRejectedError {
   return new PublicApiRejectedError(
     'access_denied',
-    'This business’s plan does not include API access.',
+    ownerType === 'business'
+      ? 'This business’s plan does not include API access.'
+      : 'This network is not approved, or its founder’s plan does not include API access.',
     { denied, ...(upgradePath === undefined ? {} : { upgradePath }) },
   );
 }

@@ -29,6 +29,8 @@ import {
   planStatusControls,
   planStatusOutcome,
   readApiPlanForm,
+  apiOwnerFilter,
+  apiOwnerOf,
 } from '../../src/lib/api-plans';
 import { navNodeAt, navSectionOf } from '../../src/lib/nav';
 
@@ -163,5 +165,18 @@ describe('query values', () => {
 
   it('escapes an application id into its path', () => {
     expect(applicationPath('a/b')).toBe('/integrations/apis-keys-oauth/a%2Fb');
+  });
+});
+
+describe('an application’s owner (P100h)', () => {
+  const ID = '00000000-0000-4000-8000-000000000001';
+
+  it('names a business or a network, and filters its invoices by the same owner', () => {
+    const business = { ownerType: 'business' as const, businessId: ID, networkId: null };
+    const network = { ownerType: 'network' as const, businessId: null, networkId: ID };
+    expect(apiOwnerOf(business)).toEqual({ label: 'Business', id: ID });
+    expect(apiOwnerOf(network)).toEqual({ label: 'Network', id: ID });
+    expect(apiOwnerFilter(business)).toEqual({ businessId: ID });
+    expect(apiOwnerFilter(network)).toEqual({ networkId: ID });
   });
 });

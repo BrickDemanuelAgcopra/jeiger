@@ -11,7 +11,9 @@
  * **Scopes are bounded by the tier.** A credential may only carry scopes the
  * application's tier sells; the gateway narrows again on every call, so moving
  * the application to a smaller tier takes effect at once without rewriting a
- * credential.
+ * credential. P100h: and by the **owner** — a network's credential never
+ * carries `leads:read` (`apiScopesForOwner`, PRD §12 q922), refused here as
+ * `not_for_owner` before the tier is asked.
  *
  * A write asks `api.access` first, then counts live credentials under the
  * application's row lock against `public_api.credentials_max_per_application`.
@@ -28,6 +30,7 @@ import {
   API_CLIENT_ID_PREFIX,
   API_CLIENT_SECRET_PREFIX,
   API_KEY_PREFIX,
+  apiScopesForOwner,
   planSellsScope,
   type ApiKey,
   type ApiKeyCreated,
@@ -45,7 +48,7 @@ import { ApplicationService } from '../applications/application.service.js';
 import { AUDIT_ACTION, AUDIT_ENTITY } from '../public-api.constants.js';
 import { PublicApiRejectedError } from '../public-api.errors.js';
 import { PublicApiStore } from '../public-api.store.js';
-import type { ApiApplicationRow } from '../public-api.types.js';
+import type { ApiApplicationRow, ApiOwner } from '../public-api.types.js';
 import { toApiKey, toApiOauthClient } from '../public-api.views.js';
 
 const KEY_DISPLAY_PREFIX_LENGTH = API_KEY_PREFIX.length + 8;
@@ -61,24 +64,24 @@ export class CredentialService {
     private readonly audit: AuditService,
   ) {}
 
-  async keys(businessId: string, applicationId: string): Promise<ApiKey[]> {
-    await this.applications.owned(businessId, applicationId);
+  async keys(owner: ApiOwner, applicationId: string): Promise<ApiKey[]> {
+    await this.applications.owned(owner, applicationId);
     return (await this.store.keysOf(applicationId)).map(toApiKey);
   }
 
-  async clients(businessId: string, applicationId: string): Promise<ApiOauthClient[]> {
-    await this.applications.owned(businessId, applicationId);
+  async clients(owner: ApiOwner, applicationId: string): Promise<ApiOauthClient[]> {
+    await this.applications.owned(owner, applicationId);
     return (await this.store.clientsOf(applicationId)).map(toApiOauthClient);
   }
 
   async createKey(
-    businessId: string,
+    owner: ApiOwner,
     applicationId: string,
     input: ApiKeyInput,
     actorId: string,
   ): Promise<ApiKeyCreated> {
     parsedOrRefused(ApiKeyInputSchema.safeParse(input));
-    const application = await this.writable(businessId, applicationId, input.scopes);
+    const application = await this.writable(owner, applicationId, input.scopes);
     const minted = mintPrefixedSecret(API_KEY_PREFIX);
     const row = await this.withinCap(application, async (manager) =>
       this.store.insertKey(
@@ -98,13 +101,13 @@ export class CredentialService {
   }
 
   async createClient(
-    businessId: string,
+    owner: ApiOwner,
     applicationId: string,
     input: ApiOauthClientInput,
     actorId: string,
   ): Promise<ApiOauthClientCreated> {
     parsedOrRefused(ApiOauthClientInputSchema.safeParse(input));
-    const application = await this.writable(businessId, applicationId, input.scopes);
+    const application = await this.writable(owner, applicationId, input.scopes);
     const secret = mintPrefixedSecret(API_CLIENT_SECRET_PREFIX);
     const clientId = `${API_CLIENT_ID_PREFIX}${randomBytes(16).toString('base64url')}`;
     const row = await this.withinCap(application, async (manager) =>
@@ -126,13 +129,13 @@ export class CredentialService {
   /** The owner's revoke. Never gated; a second revoke is a 409, not a silent success. */
   async revoke(
     kind: CredentialKind,
-    businessId: string,
+    owner: ApiOwner,
     applicationId: string,
     credentialId: string,
     actorId: string,
     now = new Date(),
   ): Promise<void> {
-    await this.applications.owned(businessId, applicationId);
+    await this.applications.owned(owner, applicationId);
     await this.revokeWithin(kind, applicationId, credentialId, actorId, now, false);
   }
 
@@ -189,18 +192,35 @@ export class CredentialService {
     });
   }
 
-  /** Access, ownership, an active application and scopes the tier sells — before any lock. */
+  /** Access, ownership, an active application, scopes the owner may hold and the tier sells — before any lock. */
   private async writable(
-    businessId: string,
+    owner: ApiOwner,
     applicationId: string,
     scopes: readonly PublicApiScope[],
   ): Promise<ApiApplicationRow> {
-    const application = await this.applications.owned(businessId, applicationId);
-    await this.applications.assertAccess(businessId);
+    const application = await this.applications.owned(owner, applicationId);
+    await this.applications.assertAccess(owner);
     if (application.status !== 'active') {
       throw new PublicApiRejectedError(
         'wrong_state',
         'A suspended application cannot be given new credentials.',
+      );
+    }
+    const holdable = apiScopesForOwner(owner.type);
+    const foreign = scopes
+      .map((scope, index) => ({ scope, index }))
+      .filter(({ scope }) => !holdable.includes(scope));
+    if (foreign.length > 0) {
+      throw new PublicApiRejectedError(
+        'invalid',
+        `A ${owner.type}’s credential cannot carry every scope asked for.`,
+        {
+          fieldErrors: foreign.map(({ scope, index }) => ({
+            field: `scopes.${String(index)}`,
+            code: 'not_for_owner',
+            message: `A ${owner.type} cannot hold ${scope}.`,
+          })),
+        },
       );
     }
     const plan = await this.store.findPlan(application.apiPlanId);

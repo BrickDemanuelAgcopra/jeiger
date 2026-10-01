@@ -32,6 +32,7 @@ import {
   PUBLIC_API_SCOPES,
   PUBLIC_API_SCOPE_OF,
   fieldErrorsFromZod,
+  type ApiOwnerType,
   type ApiPlanFields,
   type ApiPlanInput,
   type ApiPlanStatus,
@@ -41,6 +42,28 @@ import {
 
 export const API_PLANS_PATH = '/monetization/api-plans-metering';
 export const APPLICATIONS_PATH = '/integrations/apis-keys-oauth';
+
+/**
+ * P100h · an application (or invoice) belongs to a business or to a Pro Network
+ * (PRD §12 q922): which one, worded for the console, and the filter that reads
+ * the same owner's invoices. Exactly one id is set; the type says which.
+ */
+export interface ApiOwnedWire {
+  readonly ownerType: ApiOwnerType;
+  readonly businessId: string | null;
+  readonly networkId: string | null;
+}
+
+export function apiOwnerOf(row: ApiOwnedWire): { label: 'Business' | 'Network'; id: string } {
+  return row.ownerType === 'network'
+    ? { label: 'Network', id: row.networkId ?? '' }
+    : { label: 'Business', id: row.businessId ?? '' };
+}
+
+export function apiOwnerFilter(row: ApiOwnedWire): { businessId: string } | { networkId: string } {
+  const owner = apiOwnerOf(row);
+  return owner.label === 'Network' ? { networkId: owner.id } : { businessId: owner.id };
+}
 
 export function applicationPath(applicationId: string): string {
   return `${APPLICATIONS_PATH}/${encodeURIComponent(applicationId)}`;

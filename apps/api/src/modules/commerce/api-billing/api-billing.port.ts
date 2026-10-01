@@ -35,7 +35,11 @@ export const API_BILLING = Symbol.for('jeiger:commerce:api-billing');
 export interface ApiChargeRequest {
   /** The billing member whose saved card pays. */
   readonly payerUserId: string;
-  readonly businessId: string;
+  /**
+   * The business whose API use this pays for; `null` for a Pro Network's
+   * (P100h, PRD §12 q922), whose `network_id` travels in `metadata`.
+   */
+  readonly businessId: string | null;
   readonly amount: number;
   readonly currency: CurrencyCode;
   readonly region: string | null;

@@ -17,6 +17,7 @@ import { PublicApiRejectedError } from '../../../../src/modules/monetization/pub
 import { monthRow } from './support/billing-fakes.js';
 import { APPLICATION, BUSINESS, applicationRow, planRow } from './support/public-api-fakes.js';
 import { argOf } from '../support/mock-args.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 const PAYER = '0e0e0e0e-0000-4000-8000-000000000001';
 const NOW = new Date('2026-09-10T00:00:00.000Z');
@@ -27,6 +28,7 @@ function invoice(over: Partial<ApiInvoiceRow> = {}): ApiInvoiceRow {
     applicationId: APPLICATION,
     month: '2026-08',
     businessId: BUSINESS,
+    networkId: null,
     apiPlanId: 'plan',
     planPriceMinor: 2500,
     overageCalls: 0,
@@ -233,7 +235,7 @@ describe('ApiInvoiceService.payByHand', () => {
     h.store.findInvoice.mockResolvedValueOnce(invoice({ status: 'failed' }));
     h.store.claimManualAttempt.mockResolvedValueOnce(null);
     const error = await h.service
-      .payByHand(BUSINESS, 'inv-1', PAYER, undefined)
+      .payByHand(businessOwner(BUSINESS), 'inv-1', PAYER, undefined)
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(PublicApiRejectedError);
     expect((error as PublicApiRejectedError).reason).toBe('not_payable');
@@ -241,7 +243,9 @@ describe('ApiInvoiceService.payByHand', () => {
 
   it('refuses a missing invoice as not found', async () => {
     h.store.findInvoice.mockResolvedValueOnce(null);
-    await expect(h.service.payByHand(BUSINESS, 'inv-1', PAYER, 'pm_1')).rejects.toMatchObject({
+    await expect(
+      h.service.payByHand(businessOwner(BUSINESS), 'inv-1', PAYER, 'pm_1'),
+    ).rejects.toMatchObject({
       reason: 'not_found',
     });
   });
@@ -255,7 +259,7 @@ describe('ApiInvoiceService.payByHand', () => {
     });
     h.store.findInvoice.mockResolvedValueOnce(invoice({ status: 'failed' }));
     h.store.lockInvoice.mockResolvedValueOnce(invoice({ status: 'failed' }));
-    await h.service.payByHand(BUSINESS, 'inv-1', PAYER, 'pm_1');
+    await h.service.payByHand(businessOwner(BUSINESS), 'inv-1', PAYER, 'pm_1');
     expect(argOf(h.billing.checkout, 0)).toMatchObject({
       paymentMethodId: 'pm_1',
       idempotencyKey: 'api-invoice:inv-1:2',

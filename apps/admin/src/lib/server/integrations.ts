@@ -210,6 +210,8 @@ export async function apiApplicationMonths(id: string): Promise<ReadResult<ApiUs
 export async function apiInvoices(filter: {
   readonly status?: ApiInvoiceStatus | undefined;
   readonly businessId?: string | undefined;
+  /** P100h · a Pro Network's invoices (q922). */
+  readonly networkId?: string | undefined;
   readonly offset?: number | undefined;
 }): Promise<ReadResult<ApiInvoicePage>> {
   return parsed(
@@ -217,6 +219,7 @@ export async function apiInvoices(filter: {
       `/admin/api/invoices${queryString({
         status: filter.status,
         businessId: filter.businessId,
+        networkId: filter.networkId,
         limit: 50,
         offset: filter.offset ?? 0,
       })}`,

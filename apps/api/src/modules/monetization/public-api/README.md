@@ -1,8 +1,9 @@
 # `monetization/public-api`
 
-**PRD areas:** `INT-1` (public API, developer console), `MON-3` (Places-style API tiers), `MON-1` (`api_overage`)
-· **Implemented by:** P91 · TASK-091a, TASK-091b · **Source of truth:** PDD §4 (`monetization`: "API metering"), §14, §18
-· feature map §36 row 2, §39, §7 · ADR-118, ADR-119
+**PRD areas:** `INT-1` (public API, developer console), `MON-3` (Places-style API tiers), `MON-1` (`api_overage`),
+`NET-1` (a Pro Network's "API") · **Implemented by:** P91 · TASK-091a, TASK-091b; P100h · TASK-100h · **Source of
+truth:** PDD §4 (`monetization`: "API metering"), §14, §18 · feature map §36 row 2, §39, §7, §27 row 2 · ADR-118,
+ADR-119, ADR-138
 
 The public API: tiers, applications, credentials, the gateway, metering, the monthly rollup — and (091b)
 invoicing, `past_due`, abuse detection and usage alerts.
@@ -35,6 +36,7 @@ screens TASK-093.
 | Payer        | `billing/api-billing-account.service.ts`             | 091b: the business's billing member (`permission.billing.manage`)                                  |
 | Detectors    | `abuse/api-abuse-scan.service.ts`                    | 091b: burst/scrape over `api_usage_signals_daily`, recorded once, filed via `TRUST_DETECTIONS`     |
 | Alerts       | `usage/usage-alert.service.ts`                       | 091b: `public_api.usage_alert_percents` of the allowance, once per month, after the rollup         |
+| Owners       | `public-api.owner.ts`                                | 100h: a business or a Pro Network; the only code that reads the `business_id`/`network_id` pair    |
 
 ## Things to know before changing anything
 
@@ -59,6 +61,11 @@ month)`; an attempt is **claimed** by one conditional update before commerce is 
    test says so); thresholds ship unset and the scan reads nothing until one is set.
 9. **Stores are plain SQL, no entities** — every table has a composite or natural key a `@PrimaryColumn` would guess
    at (q681).
+10. **An owner is a business or a network, never both** (P100h, ADR-138). Applications, billing accounts, invoices and
+    detections carry both ids with exactly one set (a CHECK each); services take an `ApiOwner` and stores match
+    `business_id = $1 OR network_id = $2` with one null. A network's `api.access` is its founder's organizer plan,
+    its keys never hold `leads:read` (`apiScopesForOwner`, at the write, the gateway and the resource), and its
+    abuse findings are recorded but not filed (no `network` case entity, q923).
 
 ## Boundary rules
 
@@ -67,6 +74,8 @@ month)`; an attempt is **claimed** by one conditional update before commerce is 
   `no-principal`.
 - `/businesses/:businessId/developer/*` names `permission.developer.manage` at the business and carries no
   `@Requires()`; the service asks `api.access` at every write that creates something.
+- P100h: `/networks/:networkId/developer/*` is the same surface for a Pro Network, every route (billing included)
+  under `permission.network.manage` at the network; no `@Requires()`.
 - `/admin/api/*` is `@AdminOnly()`; reads `permission.api.read`, writes `permission.api.manage`, audited in their
   transaction.
 - `AUTH-6`: `PublicApiDataModule` (both roots) detaches a person from what they created or revoked and keeps the rows;

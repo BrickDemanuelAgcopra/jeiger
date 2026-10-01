@@ -16,7 +16,10 @@
  * platform ceiling — their records were cut to what may leave by their owners.
  *
  * Leads are **the calling application's own business's**, always: the business
- * id comes from the credential, never from the request.
+ * id comes from the credential, never from the request. A network's application
+ * has no business and reads no leads (P100h, q922): the gateway already narrows
+ * its scopes, and this service refuses again rather than ask the port for a
+ * business that is not there.
  *
  * Cursors are opaque: `base64url(JSON {r: resource, a: lastId})`, refused when
  * they were not issued for this resource.
@@ -136,7 +139,7 @@ export class PublicResourcesService {
         return (await this.events.list({ after, limit, ...filters })) as never;
       }
       case 'leads': {
-        return (await this.leads.list(caller.application.businessId, { after, limit })) as never;
+        return (await this.leads.list(leadsOwner(caller), { after, limit })) as never;
       }
       default: {
         throw new PublicApiRejectedError('not_found', 'There is no such resource.');
@@ -160,10 +163,21 @@ export class PublicResourcesService {
         return this.events.get(id);
       }
       case 'leads': {
-        return this.leads.get(caller.application.businessId, id);
+        return this.leads.get(leadsOwner(caller), id);
       }
     }
   }
+}
+
+/** The business whose leads a caller reads — its own, and only a business has any. */
+function leadsOwner(caller: ApiCaller): string {
+  const businessId = caller.application.businessId;
+  if (businessId === null) {
+    throw new PublicApiRejectedError('scope', 'This credential does not hold leads:read.', {
+      scope: 'leads:read',
+    });
+  }
+  return businessId;
 }
 
 export function encodeCursor(resource: PublicApiResource, after: string): string {

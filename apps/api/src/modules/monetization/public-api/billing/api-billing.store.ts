@@ -21,10 +21,13 @@ import type {
   CurrencyCode,
 } from '@jeiger/contracts';
 
+import { ownerIds } from '../public-api.owner.js';
 import type {
   ApiAbuseDetectionRow,
   ApiBillingAccountRow,
   ApiInvoiceRow,
+  ApiOwner,
+  ApiOwnerIds,
   ApiUsageMonthlyRow,
 } from '../public-api.types.js';
 
@@ -37,10 +40,15 @@ const date = (value: unknown): Date => (value instanceof Date ? value : new Date
 const dateOrNull = (value: unknown): Date | null => (value === null ? null : date(value));
 const day = (value: unknown): string =>
   value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+/** P100h · both owner columns; a hand-built row from before the migration has no `network_id`. */
+const ownerColumns = (row: Raw): ApiOwnerIds => ({
+  businessId: textOrNull(row['business_id'] ?? null),
+  networkId: textOrNull(row['network_id'] ?? null),
+});
 
 function toAccount(row: Raw): ApiBillingAccountRow {
   return {
-    businessId: text(row['business_id']),
+    ...ownerColumns(row),
     billingUserId: textOrNull(row['billing_user_id']),
     createdAt: date(row['created_at']),
     updatedAt: date(row['updated_at']),
@@ -52,7 +60,7 @@ function toInvoice(row: Raw): ApiInvoiceRow {
     id: text(row['id']),
     applicationId: text(row['application_id']),
     month: text(row['month']),
-    businessId: text(row['business_id']),
+    ...ownerColumns(row),
     apiPlanId: text(row['api_plan_id']),
     planPriceMinor: num(row['plan_price_minor']),
     overageCalls: num(row['overage_calls']),
@@ -74,7 +82,7 @@ function toDetection(row: Raw): ApiAbuseDetectionRow {
   return {
     id: text(row['id']),
     applicationId: text(row['application_id']),
-    businessId: text(row['business_id']),
+    ...ownerColumns(row),
     day: day(row['day']),
     kind: text(row['kind']) as ApiAbuseKind,
     observed: num(row['observed']),
@@ -87,7 +95,7 @@ function toDetection(row: Raw): ApiAbuseDetectionRow {
 export interface NewApiInvoice {
   readonly applicationId: string;
   readonly month: string;
-  readonly businessId: string;
+  readonly owner: ApiOwner;
   readonly apiPlanId: string;
   readonly planPriceMinor: number;
   readonly overageCalls: number;
@@ -119,32 +127,41 @@ export class ApiBillingStore {
 
   /* -------------------------------------------------------------- accounts */
 
-  async findAccount(businessId: string): Promise<ApiBillingAccountRow | null> {
+  async findAccount(owner: ApiOwner): Promise<ApiBillingAccountRow | null> {
+    const ids = ownerIds(owner);
     const [row] = await this.m().query<Raw[]>(
-      `SELECT * FROM api_billing_accounts WHERE business_id = $1`,
-      [businessId],
+      `SELECT * FROM api_billing_accounts WHERE business_id = $1 OR network_id = $2`,
+      [ids.businessId, ids.networkId],
     );
     return row === undefined ? null : toAccount(row);
   }
 
-  async upsertAccount(businessId: string, billingUserId: string): Promise<ApiBillingAccountRow> {
+  /** P100h · the arbiter is the owner's own unique constraint, so the statement is chosen, never built. */
+  async upsertAccount(owner: ApiOwner, billingUserId: string): Promise<ApiBillingAccountRow> {
     const [row] = await this.m().query<Raw[]>(
-      `INSERT INTO api_billing_accounts (business_id, billing_user_id) VALUES ($1, $2)
-       ON CONFLICT (business_id) DO UPDATE
-          SET billing_user_id = EXCLUDED.billing_user_id, updated_at = now()
-       RETURNING *`,
-      [businessId, billingUserId],
+      owner.type === 'business'
+        ? `INSERT INTO api_billing_accounts (business_id, billing_user_id) VALUES ($1, $2)
+           ON CONFLICT (business_id) DO UPDATE
+              SET billing_user_id = EXCLUDED.billing_user_id, updated_at = now()
+           RETURNING *`
+        : `INSERT INTO api_billing_accounts (network_id, billing_user_id) VALUES ($1, $2)
+           ON CONFLICT (network_id) DO UPDATE
+              SET billing_user_id = EXCLUDED.billing_user_id, updated_at = now()
+           RETURNING *`,
+      [owner.id, billingUserId],
     );
     if (row === undefined) throw new Error('the billing account upsert returned nothing');
     return toAccount(row);
   }
 
-  /** Application ids of a business that are `past_due`. */
-  async pastDueApplicationsOf(businessId: string): Promise<string[]> {
+  /** Application ids of an owner that are `past_due`. */
+  async pastDueApplicationsOf(owner: ApiOwner): Promise<string[]> {
+    const ids = ownerIds(owner);
     const rows = await this.m().query<{ id: string }[]>(
       `SELECT id FROM api_applications
-        WHERE business_id = $1 AND billing_status = 'past_due' ORDER BY created_at, id`,
-      [businessId],
+        WHERE (business_id = $1 OR network_id = $2) AND billing_status = 'past_due'
+        ORDER BY created_at, id`,
+      [ids.businessId, ids.networkId],
     );
     return rows.map((row) => row.id);
   }
@@ -194,15 +211,16 @@ export class ApiBillingStore {
   ): Promise<ApiInvoiceRow | null> {
     const [row] = await manager.query<Raw[]>(
       `INSERT INTO api_invoices
-         (application_id, month, business_id, api_plan_id, plan_price_minor, overage_calls,
-          overage_amount_minor, amount_minor, currency, billing_user_id, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         (application_id, month, business_id, network_id, api_plan_id, plan_price_minor,
+          overage_calls, overage_amount_minor, amount_minor, currency, billing_user_id, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (application_id, month) DO NOTHING
        RETURNING *`,
       [
         invoice.applicationId,
         invoice.month,
-        invoice.businessId,
+        ownerIds(invoice.owner).businessId,
+        ownerIds(invoice.owner).networkId,
         invoice.apiPlanId,
         invoice.planPriceMinor,
         invoice.overageCalls,
@@ -317,10 +335,12 @@ export class ApiBillingStore {
     return rows.map(toInvoice);
   }
 
-  async invoicesOf(businessId: string, limit: number): Promise<ApiInvoiceRow[]> {
+  async invoicesOf(owner: ApiOwner, limit: number): Promise<ApiInvoiceRow[]> {
+    const ids = ownerIds(owner);
     const rows = await this.m().query<Raw[]>(
-      `SELECT * FROM api_invoices WHERE business_id = $1 ORDER BY month DESC, created_at DESC LIMIT $2`,
-      [businessId, limit],
+      `SELECT * FROM api_invoices WHERE business_id = $1 OR network_id = $2
+        ORDER BY month DESC, created_at DESC LIMIT $3`,
+      [ids.businessId, ids.networkId, limit],
     );
     return rows.map(toInvoice);
   }
@@ -328,15 +348,18 @@ export class ApiBillingStore {
   async adminInvoices(filter: {
     readonly status?: ApiInvoiceStatus | undefined;
     readonly businessId?: string | undefined;
+    readonly networkId?: string | undefined;
     readonly limit: number;
     readonly offset: number;
   }): Promise<{ readonly items: ApiInvoiceRow[]; readonly total: number }> {
-    const params = [filter.status ?? null, filter.businessId ?? null];
-    const where = `($1::text IS NULL OR status = $1) AND ($2::uuid IS NULL OR business_id = $2)`;
+    const params = [filter.status ?? null, filter.businessId ?? null, filter.networkId ?? null];
+    const where =
+      `($1::text IS NULL OR status = $1) AND ($2::uuid IS NULL OR business_id = $2)` +
+      ` AND ($3::uuid IS NULL OR network_id = $3)`;
     const [rows, [count]] = await Promise.all([
       this.m().query<Raw[]>(
         `SELECT * FROM api_invoices WHERE ${where}
-          ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`,
+          ORDER BY created_at DESC, id DESC LIMIT $4 OFFSET $5`,
         [...params, filter.limit, filter.offset],
       ),
       this.m().query<{ n: string }[]>(
@@ -367,17 +390,16 @@ export class ApiBillingStore {
     );
   }
 
-  /** Every application's signals on one UTC day, with the business each belongs to. */
+  /** Every application's signals on one UTC day, with the owner each belongs to. */
   async signalsOn(dayValue: string): Promise<
-    {
+    (ApiOwnerIds & {
       readonly applicationId: string;
-      readonly businessId: string;
       readonly signal: ApiUsageSignal;
       readonly count: number;
-    }[]
+    })[]
   > {
     const rows = await this.m().query<Raw[]>(
-      `SELECT s.application_id, a.business_id, s.signal, s.count
+      `SELECT s.application_id, a.business_id, a.network_id, s.signal, s.count
          FROM api_usage_signals_daily s JOIN api_applications a ON a.id = s.application_id
         WHERE s.day = $1::date
         ORDER BY s.application_id, s.signal`,
@@ -385,7 +407,8 @@ export class ApiBillingStore {
     );
     return rows.map((row) => ({
       applicationId: text(row['application_id']),
-      businessId: text(row['business_id']),
+      businessId: textOrNull(row['business_id'] ?? null),
+      networkId: textOrNull(row['network_id'] ?? null),
       signal: text(row['signal']) as ApiUsageSignal,
       count: num(row['count']),
     }));
@@ -399,20 +422,22 @@ export class ApiBillingStore {
    */
   async recordDetection(input: {
     readonly applicationId: string;
-    readonly businessId: string;
+    readonly owner: ApiOwner;
     readonly day: string;
     readonly kind: ApiAbuseKind;
     readonly observed: number;
     readonly threshold: number;
   }): Promise<ApiAbuseDetectionRow | null> {
     const [row] = await this.m().query<Raw[]>(
-      `INSERT INTO api_abuse_detections (application_id, business_id, day, kind, observed, threshold)
-       VALUES ($1, $2, $3::date, $4, $5, $6)
+      `INSERT INTO api_abuse_detections
+         (application_id, business_id, network_id, day, kind, observed, threshold)
+       VALUES ($1, $2, $3, $4::date, $5, $6, $7)
        ON CONFLICT (application_id, day, kind) DO NOTHING
        RETURNING *`,
       [
         input.applicationId,
-        input.businessId,
+        ownerIds(input.owner).businessId,
+        ownerIds(input.owner).networkId,
         input.day,
         input.kind,
         input.observed,
@@ -501,7 +526,7 @@ export class ApiBillingStore {
   /**
    * Erasure: the person stops being anybody's billing member, and the invoices
    * that named them keep their figures with the payer detached — they are the
-   * business's records, and the ledger row that paid one is commerce's to keep.
+   * owner's records, and the ledger row that paid one is commerce's to keep.
    */
   async detachPayer(userId: string): Promise<number> {
     return this.dataSource.transaction(async (manager) => {

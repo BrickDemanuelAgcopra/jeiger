@@ -171,6 +171,7 @@ export class AdminApiController {
   ): Promise<{ items: ApiApplication[]; total: number }> {
     const page = await this.store.adminApplications({
       businessId: query.businessId,
+      networkId: query.networkId,
       status: query.status,
       limit: query.limit ?? 50,
       offset: query.offset ?? 0,

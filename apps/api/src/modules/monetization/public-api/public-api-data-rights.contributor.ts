@@ -56,11 +56,13 @@ export class PublicApiDataRightsContributor implements OnModuleInit {
     return {
       billingMemberOf: billing.accounts.map((row) => ({
         businessId: row.businessId,
+        networkId: row.networkId,
         since: row.updatedAt.toISOString(),
       })),
       invoicesChargedToYou: billing.invoices.map((row) => ({
         id: row.id,
         businessId: row.businessId,
+        networkId: row.networkId,
         month: row.month,
         amountMinor: row.amountMinor,
         currency: row.currency,
@@ -69,6 +71,7 @@ export class PublicApiDataRightsContributor implements OnModuleInit {
       applicationsCreated: rows.applications.map((row) => ({
         id: row.id,
         businessId: row.businessId,
+        networkId: row.networkId,
         name: row.name,
         createdAt: row.createdAt.toISOString(),
       })),

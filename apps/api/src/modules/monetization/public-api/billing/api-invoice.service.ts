@@ -46,8 +46,9 @@ import {
   type ApiCheckoutResult,
 } from '../../../commerce/api-billing/api-billing.port.js';
 import { PublicApiRejectedError } from '../public-api.errors.js';
+import { ownerOf, ownsRow } from '../public-api.owner.js';
 import { PublicApiStore } from '../public-api.store.js';
-import type { ApiInvoiceRow, ApiUsageMonthlyRow } from '../public-api.types.js';
+import type { ApiInvoiceRow, ApiOwner, ApiUsageMonthlyRow } from '../public-api.types.js';
 import { ApiBillingAnnouncer } from './api-billing.announcer.js';
 import { ApiBillingStore } from './api-billing.store.js';
 
@@ -150,7 +151,8 @@ export class ApiInvoiceService {
         `tier ${plan.id} is priced in ${plan.currency} but ${month.month} was metered in ${month.currency}`,
       );
     }
-    const account = await this.store.findAccount(application.businessId);
+    const owner = ownerOf(application);
+    const account = await this.store.findAccount(owner);
     const terms = apiInvoiceTerms(plan.priceMinor, month.overageAmountMinor);
 
     return this.store.transaction(async (manager) => {
@@ -159,7 +161,7 @@ export class ApiInvoiceService {
         {
           applicationId: application.id,
           month: month.month,
-          businessId: application.businessId,
+          owner,
           apiPlanId: plan.id,
           planPriceMinor: terms.planPriceMinor,
           overageCalls: month.overageCalls,
@@ -191,10 +193,11 @@ export class ApiInvoiceService {
             businessId: claimed.businessId,
             amount: claimed.amountMinor,
             currency: claimed.currency,
-            region: await this.countryOf(claimed.businessId),
+            region: await this.countryOf(ownerOf(claimed)),
             reference: claimed.id,
             idempotencyKey: `api-invoice:${claimed.id}:${String(claimed.attempts)}`,
             metadata: {
+              ...networkMetadata(claimed),
               month: claimed.month,
               application_id: claimed.applicationId,
               plan_price_minor: String(claimed.planPriceMinor),
@@ -220,17 +223,18 @@ export class ApiInvoiceService {
   /**
    * Pay a failed invoice by hand, on-session — the way out of `past_due`. A new
    * attempt is a new intent and a new ledger row; the failed one stays as
-   * evidence (the P77 rule). The caller holds `permission.billing.manage` (the
-   * route asks); they need not be the billing member.
+   * evidence (the P77 rule). The caller holds `permission.billing.manage` at the
+   * business, or `permission.network.manage` at the network (P100h; the route
+   * asks); they need not be the billing member.
    */
   async payByHand(
-    businessId: string,
+    owner: ApiOwner,
     invoiceId: string,
     payerUserId: string,
     paymentMethodId: string | undefined,
   ): Promise<ApiCheckoutResult> {
     const invoice = await this.store.findInvoice(invoiceId);
-    if (invoice?.businessId !== businessId) {
+    if (invoice === null || !ownsRow(owner, invoice)) {
       throw new PublicApiRejectedError('not_found', 'There is no such invoice.');
     }
     if (invoice.status !== 'failed') {
@@ -248,14 +252,18 @@ export class ApiInvoiceService {
     }
     const result = await this.billing.checkout({
       payerUserId,
-      businessId,
+      businessId: claimed.businessId,
       amount: claimed.amountMinor,
       currency: claimed.currency,
-      region: await this.countryOf(businessId),
+      region: await this.countryOf(owner),
       reference: claimed.id,
       paymentMethodId,
       idempotencyKey: `api-invoice:${claimed.id}:${String(claimed.attempts)}`,
-      metadata: { month: claimed.month, application_id: claimed.applicationId },
+      metadata: {
+        ...networkMetadata(claimed),
+        month: claimed.month,
+        application_id: claimed.applicationId,
+      },
     });
     await this.store.citeTransaction(claimed.id, result.transactionId);
     if (result.status === 'succeeded') {
@@ -363,8 +371,18 @@ export class ApiInvoiceService {
     );
   }
 
-  private async countryOf(businessId: string): Promise<string | null> {
-    const facts = await this.providers.describe([businessId]).catch(() => undefined);
-    return facts?.get(businessId)?.country ?? null;
+  /** A business's listing country; a network has none (P100h), so its fees resolve globally. */
+  private async countryOf(owner: ApiOwner): Promise<string | null> {
+    if (owner.type === 'network') return null;
+    const facts = await this.providers.describe([owner.id]).catch(() => undefined);
+    return facts?.get(owner.id)?.country ?? null;
   }
+}
+
+/**
+ * P100h · a network's invoice names its network in the ledger metadata, as a
+ * business's names its business (commerce adds `business_id` itself).
+ */
+function networkMetadata(invoice: ApiInvoiceRow): Record<string, string> {
+  return invoice.networkId === null ? {} : { network_id: invoice.networkId };
 }

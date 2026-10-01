@@ -39,6 +39,7 @@ import {
   fakeConfig,
   planRow,
 } from './support/public-api-fakes.js';
+import { businessOwner } from '../../../../src/modules/monetization/public-api/public-api.owner.js';
 
 const PAYER = '0e0e0e0e-0000-4000-8000-000000000001';
 
@@ -118,8 +119,9 @@ beforeEach(() => {
     billing,
     providers as never,
   );
-  store.accounts.set(BUSINESS, {
+  store.accounts.set(`business:${BUSINESS}`, {
     businessId: BUSINESS,
+    networkId: null,
     billingUserId: PAYER,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -259,7 +261,7 @@ describe('ApiInvoiceService.settled and payByHand', () => {
     const other = await store.insertInvoice({
       applicationId: APPLICATION,
       month: '2026-07',
-      businessId: BUSINESS,
+      owner: businessOwner(BUSINESS),
       apiPlanId: invoice.apiPlanId,
       planPriceMinor: 10,
       overageCalls: 0,
@@ -271,7 +273,7 @@ describe('ApiInvoiceService.settled and payByHand', () => {
     });
     await store.markFailed(other?.id ?? '', 'card_declined');
 
-    const attempt = await invoices.payByHand(BUSINESS, invoice.id, PAYER, undefined);
+    const attempt = await invoices.payByHand(businessOwner(BUSINESS), invoice.id, PAYER, undefined);
     expect(billing.checkouts[0]).toMatchObject({
       amount: 2_504,
       reference: invoice.id,
@@ -281,7 +283,12 @@ describe('ApiInvoiceService.settled and payByHand', () => {
     expect(store.invoices.get(invoice.id)?.status).toBe('paid');
     expect(store.billingStatus.get(APPLICATION)).toBe('past_due');
 
-    const second = await invoices.payByHand(BUSINESS, other?.id ?? '', PAYER, undefined);
+    const second = await invoices.payByHand(
+      businessOwner(BUSINESS),
+      other?.id ?? '',
+      PAYER,
+      undefined,
+    );
     await invoices.settled(other?.id ?? '', 'succeeded', second.transactionId);
     expect(store.billingStatus.get(APPLICATION)).toBe('current');
   });
@@ -289,17 +296,19 @@ describe('ApiInvoiceService.settled and payByHand', () => {
   it('refuses to take money for somebody else’s invoice, or one that is not failed', async () => {
     const invoice = await failedInvoice();
     await expect(
-      invoices.payByHand(OTHER_BUSINESS, invoice.id, PAYER, undefined),
+      invoices.payByHand(businessOwner(OTHER_BUSINESS), invoice.id, PAYER, undefined),
     ).rejects.toMatchObject({ reason: 'not_found' });
     await store.markPaid(invoice.id, 'tx', new Date());
-    await expect(invoices.payByHand(BUSINESS, invoice.id, PAYER, undefined)).rejects.toMatchObject({
+    await expect(
+      invoices.payByHand(businessOwner(BUSINESS), invoice.id, PAYER, undefined),
+    ).rejects.toMatchObject({
       reason: 'not_payable',
     });
   });
 
   it('ignores the late failure of an attempt the invoice no longer cites', async () => {
     const invoice = await failedInvoice();
-    await invoices.payByHand(BUSINESS, invoice.id, PAYER, undefined);
+    await invoices.payByHand(businessOwner(BUSINESS), invoice.id, PAYER, undefined);
     await invoices.settled(invoice.id, 'failed', 'tx-declined');
     expect(store.invoices.get(invoice.id)).toMatchObject({ status: 'failed' });
     expect(announcer.failed).toHaveLength(1);
@@ -317,7 +326,7 @@ describe('ApiInvoiceService.settled and payByHand', () => {
 
   it('is what the api.payment.updated listener calls, and a malformed envelope is ignored', async () => {
     const invoice = await failedInvoice();
-    const attempt = await invoices.payByHand(BUSINESS, invoice.id, PAYER, undefined);
+    const attempt = await invoices.payByHand(businessOwner(BUSINESS), invoice.id, PAYER, undefined);
     const listener = new ApiPaymentListener(invoices);
     await listener.onPayment({ id: 'e0', payload: { status: 'succeeded' } } as never);
     expect(store.invoices.get(invoice.id)?.status).toBe('failed');
@@ -341,8 +350,10 @@ describe('ApiBillingAccountService', () => {
   it('makes a member who manages billing the payer, and reports the card and what is past due', async () => {
     store.accounts.clear();
     store.billingStatus.set(APPLICATION, 'past_due');
-    expect(await accounts(true).setBillingMember(BUSINESS, PAYER)).toEqual({
+    expect(await accounts(true).setBillingMember(businessOwner(BUSINESS), PAYER)).toEqual({
+      ownerType: 'business',
       businessId: BUSINESS,
+      networkId: null,
       billingUserId: PAYER,
       hasPaymentMethod: true,
       pastDueApplicationIds: [APPLICATION],
@@ -350,7 +361,9 @@ describe('ApiBillingAccountService', () => {
   });
 
   it('refuses a member who does not manage billing', async () => {
-    await expect(accounts(false).setBillingMember(BUSINESS, PAYER)).rejects.toMatchObject({
+    await expect(
+      accounts(false).setBillingMember(businessOwner(BUSINESS), PAYER),
+    ).rejects.toMatchObject({
       reason: 'billing_member_not_allowed',
     });
   });

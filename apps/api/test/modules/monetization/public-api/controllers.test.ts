@@ -96,6 +96,7 @@ const INVOICE_ROW = {
   applicationId: APPLICATION,
   month: '2026-08',
   businessId: BUSINESS,
+  networkId: null,
   apiPlanId: PLAN,
   planPriceMinor: 100,
   overageCalls: 0,
@@ -155,11 +156,11 @@ describe('toHttpException and translatePublicApiError', () => {
   });
 
   it('builds an access denial with and without an upgrade path', () => {
-    expect(accessDenied('plan', 'business-pro').details).toEqual({
+    expect(accessDenied('business', 'plan', 'business-pro').details).toEqual({
       denied: 'plan',
       upgradePath: 'business-pro',
     });
-    expect(accessDenied('flag').details).toEqual({ denied: 'flag' });
+    expect(accessDenied('network', 'flag').details).toEqual({ denied: 'flag' });
   });
 
   it('maps commerce’s pay-by-hand refusals and rethrows anything else', async () => {
@@ -203,6 +204,7 @@ describe('public-api views', () => {
         id: 'd',
         applicationId: APPLICATION,
         businessId: BUSINESS,
+        networkId: null,
         day: '2026-09-01',
         kind: 'burst',
         observed: 9,
@@ -385,6 +387,9 @@ function buildDeveloperController() {
   return { controller, plans, applications, credentials, usage };
 }
 
+/** P100h · the business routes hand every service the business as an owner. */
+const OWNER = { type: 'business', id: BUSINESS } as const;
+
 describe('DeveloperController', () => {
   it('delegates every portal route with the business and the actor', async () => {
     const h = buildDeveloperController();
@@ -393,31 +398,26 @@ describe('DeveloperController', () => {
     await h.controller.onSale();
     expect(h.plans.onSale).toHaveBeenCalled();
     await h.controller.applicationsOf(BUSINESS);
-    expect(h.applications.list).toHaveBeenCalledWith(BUSINESS);
+    expect(h.applications.list).toHaveBeenCalledWith(OWNER);
     await h.controller.create(BUSINESS, principal, { name: 'x' } as never);
-    expect(h.applications.create).toHaveBeenCalledWith(BUSINESS, { name: 'x' }, ACTOR);
+    expect(h.applications.create).toHaveBeenCalledWith(OWNER, { name: 'x' }, ACTOR);
     await h.controller.update(app as never, { name: 'y' } as never);
-    expect(h.applications.update).toHaveBeenCalledWith(BUSINESS, APPLICATION, { name: 'y' });
+    expect(h.applications.update).toHaveBeenCalledWith(OWNER, APPLICATION, { name: 'y' });
     await h.controller.usageOf(app as never, { month: '2026-09' } as never);
-    expect(h.applications.owned).toHaveBeenCalledWith(BUSINESS, APPLICATION);
+    expect(h.applications.owned).toHaveBeenCalledWith(OWNER, APPLICATION);
     expect(h.usage.report).toHaveBeenCalledWith(APPLICATION, '2026-09');
     await h.controller.keys(app as never);
     await h.controller.createKey(app as never, principal, { name: 'k' } as never);
-    expect(h.credentials.createKey).toHaveBeenCalledWith(
-      BUSINESS,
-      APPLICATION,
-      { name: 'k' },
-      ACTOR,
-    );
+    expect(h.credentials.createKey).toHaveBeenCalledWith(OWNER, APPLICATION, { name: 'k' }, ACTOR);
     await h.controller.revokeKey(cred as never, principal);
     await h.controller.clients(app as never);
     await h.controller.createClient(app as never, principal, { name: 'c' } as never);
     await h.controller.revokeClient(cred as never, principal);
     expect(h.credentials.revoke).toHaveBeenCalledTimes(2);
-    expect(h.credentials.revoke).toHaveBeenCalledWith('key', BUSINESS, APPLICATION, 'key-1', ACTOR);
+    expect(h.credentials.revoke).toHaveBeenCalledWith('key', OWNER, APPLICATION, 'key-1', ACTOR);
     expect(h.credentials.revoke).toHaveBeenLastCalledWith(
       'client',
-      BUSINESS,
+      OWNER,
       APPLICATION,
       'key-1',
       ACTOR,
@@ -451,14 +451,14 @@ describe('DeveloperBillingController', () => {
     };
     const controller = new DeveloperBillingController(accounts as never, invoices as never);
     await controller.billing(BUSINESS);
-    expect(accounts.view).toHaveBeenCalledWith(BUSINESS);
+    expect(accounts.view).toHaveBeenCalledWith(OWNER);
     await controller.becomeBillingMember(BUSINESS, principal);
-    expect(accounts.setBillingMember).toHaveBeenCalledWith(BUSINESS, ACTOR);
+    expect(accounts.setBillingMember).toHaveBeenCalledWith(OWNER, ACTOR);
     expect(await controller.listInvoices(BUSINESS)).toEqual({ items: [] });
     await controller.payInvoice({ businessId: BUSINESS, invoiceId: 'inv-1' } as never, principal, {
       paymentMethodId: 'pm_1',
     } as never);
-    expect(invoices.payByHand).toHaveBeenCalledWith(BUSINESS, 'inv-1', ACTOR, 'pm_1');
+    expect(invoices.payByHand).toHaveBeenCalledWith(OWNER, 'inv-1', ACTOR, 'pm_1');
 
     invoices.payByHand.mockRejectedValueOnce(new ApiBillingRejectedError('not_configured', 'x'));
     expect(

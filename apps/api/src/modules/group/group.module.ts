@@ -163,6 +163,8 @@ import { NetworkService } from './networks/network.service.js';
 import { NetworkBroadcastAudience } from './networks/network-broadcast-audience.js';
 import { NETWORK_ANALYTICS } from './networks/network-analytics.port.js';
 import { NetworkAnalyticsProvider } from './networks/network-analytics.provider.js';
+import { NETWORK_API_OWNERS } from './networks/network-api-owners.port.js';
+import { NetworkApiOwnersProvider } from './networks/network-api-owners.provider.js';
 import { NETWORK_EVENTS } from './networks/network-events.port.js';
 import { NetworkEventsProvider } from './networks/network-events.provider.js';
 import { NetworkSponsorsController } from './networks/network-sponsors.controller.js';
@@ -255,6 +257,9 @@ import {
     { provide: NETWORK_EVENTS, useExisting: NetworkEventsProvider },
     NetworkAnalyticsProvider,
     { provide: NETWORK_ANALYTICS, useExisting: NetworkAnalyticsProvider },
+    // P100h. A network's state, name and founder, for the public API's network-owned applications.
+    NetworkApiOwnersProvider,
+    { provide: NETWORK_API_OWNERS, useExisting: NetworkApiOwnersProvider },
     // P82 · `PAGE-1`.
     GroupBrandingService,
     GroupUpgradesService,
@@ -307,6 +312,8 @@ import {
     NETWORK_EVENTS,
     // P100c. Which network a group was in on a day, for `event`'s and `rsvp`'s analytics sources.
     NETWORK_ANALYTICS,
+    // P100h. A network's state, name and founder, for `monetization/public-api` (q922).
+    NETWORK_API_OWNERS,
     ORGANIZER_GROUPS,
     // P50. `modules/event` and `modules/rsvp` register signals; `GroupJobsModule` runs the refreshes.
     GroupSignalRegistry,

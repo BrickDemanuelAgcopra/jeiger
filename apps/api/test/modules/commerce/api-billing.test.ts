@@ -41,6 +41,7 @@ function billingService(stripe: FakeStripeGateway, rows: Transaction[] = []) {
     ensureCustomer: async () => 'cus_1',
     defaultMethodProviderId: async () => 'pm_saved',
     providerIdFor: async () => null,
+    profileFor: async (userId: string) => ({ country: userId === 'payer' ? 'GB' : null }),
   };
   const refunds: unknown[] = [];
   const service = new ApiBillingService(
@@ -87,6 +88,29 @@ describe('ApiBillingService', () => {
       idempotencyKey: 'api-invoice:invoice-1:1',
       metadata: { [API_INVOICE_INTENT_KEY]: 'invoice-1', jeiger_transaction_id: 'tx-1' },
     });
+  });
+
+  it('attributes a charge with no region to the payer’s billing country — a network’s (P100h)', async () => {
+    const stripe = new FakeStripeGateway();
+    const { service, recorded } = billingService(stripe);
+    const charge = {
+      businessId: null,
+      amount: 1_002,
+      currency: 'USD' as const,
+      region: null,
+      reference: 'invoice-n',
+      idempotencyKey: 'api-invoice:invoice-n:1',
+      metadata: { network_id: 'network' },
+    };
+    await service.chargeSaved({ ...charge, payerUserId: 'payer' });
+    expect(recorded[0]).toMatchObject({ region: 'GB', metadata: { network_id: 'network' } });
+    expect(recorded[0]?.['metadata']).not.toHaveProperty('business_id');
+    // A payer with no country leaves the gap the ledger counts, never an invented region.
+    await service.chargeSaved({ ...charge, payerUserId: 'nowhere' });
+    expect(recorded[1]).not.toHaveProperty('region');
+    // A business's region is its own and is never replaced.
+    await service.chargeSaved({ ...charge, payerUserId: 'payer', region: 'US' });
+    expect(recorded[2]).toMatchObject({ region: 'US' });
   });
 
   it('answers a decline as an outcome, never an exception', async () => {

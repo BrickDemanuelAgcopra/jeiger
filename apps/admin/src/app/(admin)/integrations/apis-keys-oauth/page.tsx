@@ -23,7 +23,7 @@ import { z } from 'zod';
 
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable, pageSummary } from '@/components/table';
-import { API_PLANS_PATH, APPLICATIONS_PATH, applicationPath } from '@/lib/api-plans';
+import { API_PLANS_PATH, APPLICATIONS_PATH, apiOwnerOf, applicationPath } from '@/lib/api-plans';
 import { apiApplications, apiPlans } from '@/lib/server/integrations';
 import { currentSession } from '@/lib/server/roles';
 
@@ -109,7 +109,7 @@ export default async function ApisKeysOauthPage({
               empty="No business has made an application that matches."
               columns={[
                 { key: 'name', header: 'Application' },
-                { key: 'business', header: 'Business', mono: true },
+                { key: 'owner', header: 'Owner', mono: true },
                 { key: 'tier', header: 'Tier' },
                 { key: 'version', header: 'Version', mono: true },
                 { key: 'status', header: 'Status' },
@@ -127,7 +127,7 @@ export default async function ApisKeysOauthPage({
                       {application.name}
                     </Link>
                   ),
-                  business: application.businessId,
+                  owner: `${apiOwnerOf(application).label} ${apiOwnerOf(application).id}`,
                   tier: tierName.get(application.apiPlanId) ?? (
                     <span className="font-mono text-xs">{application.apiPlanId}</span>
                   ),

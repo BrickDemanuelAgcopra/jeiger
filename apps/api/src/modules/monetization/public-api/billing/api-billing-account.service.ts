@@ -1,5 +1,6 @@
 /**
- * Who pays for a business's API use (P91b · `MON-3`; ADR-119 §2; PRD §12 q760).
+ * Who pays for a business's API use (P91b · `MON-3`; ADR-119 §2; PRD §12 q760)
+ * — and, since P100h, a Pro Network's (q922; ADR-138).
  *
  * The application belongs to a business; the card is a person's. `PUT
  * …/developer/billing` makes the calling member — who must hold
@@ -12,6 +13,11 @@
  * within its allowance never owes anything. An invoice raised while nobody pays
  * fails as `no_billing_member` and the application goes `past_due`, which the
  * portal shows beside the invoice.
+ *
+ * A network has no billing permission of its own: its billing member is a
+ * person holding `permission.network.manage` **at the network** (a Network
+ * Admin), the permission every network write asks. Its founder's plan sells
+ * the access; whoever of its admins chooses to pay, pays.
  */
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -22,7 +28,10 @@ import {
   type ApiBillingPort,
 } from '../../../commerce/api-billing/api-billing.port.js';
 import { RbacService } from '../../../config/rbac/rbac.service.js';
+import { NETWORK_DEVELOPER_PERMISSION } from '../public-api.constants.js';
 import { PublicApiRejectedError } from '../public-api.errors.js';
+import { ownerIds } from '../public-api.owner.js';
+import type { ApiOwner } from '../public-api.types.js';
 import { toApiInvoice } from '../public-api.views.js';
 import { ApiBillingStore } from './api-billing.store.js';
 
@@ -39,14 +48,15 @@ export class ApiBillingAccountService {
     @Inject(API_BILLING) private readonly billing: ApiBillingPort,
   ) {}
 
-  async view(businessId: string): Promise<ApiBillingAccount> {
+  async view(owner: ApiOwner): Promise<ApiBillingAccount> {
     const [account, pastDue] = await Promise.all([
-      this.store.findAccount(businessId),
-      this.store.pastDueApplicationsOf(businessId),
+      this.store.findAccount(owner),
+      this.store.pastDueApplicationsOf(owner),
     ]);
     const billingUserId = account?.billingUserId ?? null;
     return {
-      businessId,
+      ownerType: owner.type,
+      ...ownerIds(owner),
       billingUserId,
       hasPaymentMethod:
         billingUserId === null ? false : await this.billing.hasSavedMethod(billingUserId),
@@ -55,18 +65,22 @@ export class ApiBillingAccountService {
   }
 
   /** Make the caller the billing member. */
-  async setBillingMember(businessId: string, userId: string): Promise<ApiBillingAccount> {
-    if (!(await this.rbac.can(userId, BILLING_PERMISSION, businessId))) {
+  async setBillingMember(owner: ApiOwner, userId: string): Promise<ApiBillingAccount> {
+    const permission =
+      owner.type === 'business' ? BILLING_PERMISSION : NETWORK_DEVELOPER_PERMISSION;
+    if (!(await this.rbac.can(userId, permission, owner.id))) {
       throw new PublicApiRejectedError(
         'billing_member_not_allowed',
-        'Only a member who manages billing for the business can pay for its API use.',
+        owner.type === 'business'
+          ? 'Only a member who manages billing for the business can pay for its API use.'
+          : 'Only an administrator of the network can pay for its API use.',
       );
     }
-    await this.store.upsertAccount(businessId, userId);
-    return this.view(businessId);
+    await this.store.upsertAccount(owner, userId);
+    return this.view(owner);
   }
 
-  async invoices(businessId: string): Promise<ApiInvoice[]> {
-    return (await this.store.invoicesOf(businessId, INVOICE_LIST_LIMIT)).map(toApiInvoice);
+  async invoices(owner: ApiOwner): Promise<ApiInvoice[]> {
+    return (await this.store.invoicesOf(owner, INVOICE_LIST_LIMIT)).map(toApiInvoice);
   }
 }

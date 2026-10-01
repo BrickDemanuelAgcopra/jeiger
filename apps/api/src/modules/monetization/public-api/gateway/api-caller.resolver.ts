@@ -11,12 +11,15 @@
  *    invoice (402 `past_due`, P91b — lifted the moment the last one is paid);
  * 3. a key's address allow-list admits the caller (403 `address_not_allowed`);
  * 4. the application's pinned version is still served (403 `version_retired`);
- * 5. the business may still hold API access (403 `access_denied`, `can()`'s step
- *    under `details.denied`) — asked per call, cached for a minute, because a
- *    plan can lapse while a key sits in somebody's server.
+ * 5. the owner — a business, or (P100h) a Pro Network — may still hold API
+ *    access (403 `access_denied`, `can()`'s step under `details.denied`) — asked
+ *    per call, cached for a minute, because a plan can lapse while a key sits in
+ *    somebody's server.
  *
  * The credential's scopes are narrowed to what the tier sells **now**, so moving
- * an application to a smaller tier takes effect on its next call.
+ * an application to a smaller tier takes effect on its next call — and to what
+ * its owner may hold at all, so a network's credential never reads `leads`
+ * whatever it carries (`apiScopesForOwner`, PRD §12 q922).
  */
 
 import { BlockList, isIP } from 'node:net';
@@ -25,6 +28,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   API_ACCESS_TOKEN_PREFIX,
   API_KEY_PREFIX,
+  apiScopesForOwner,
   looksLikeApiSecret,
   planSellsScope,
 } from '@jeiger/contracts';
@@ -34,6 +38,7 @@ import { ConfigStore } from '../../../config/config-store.service.js';
 import { ApiAccessService } from '../access/api-access.service.js';
 import { KEY_TOUCH_INTERVAL_MS } from '../public-api.constants.js';
 import { PublicApiRejectedError, accessDenied } from '../public-api.errors.js';
+import { ownerOf } from '../public-api.owner.js';
 import { PublicApiStore } from '../public-api.store.js';
 import type { ApiCaller } from '../public-api.types.js';
 import { OauthTokenService } from './oauth-token.service.js';
@@ -60,7 +65,7 @@ export class ApiCallerResolver {
     address: string | undefined,
     now = new Date(),
   ): Promise<ApiCallerResolution> {
-    const caller = await this.authenticate(credential, address);
+    const caller = heldByOwner(await this.authenticate(credential, address));
 
     if (caller.application.status !== 'active') {
       throw new PublicApiRejectedError('suspended', 'This application is suspended.', {
@@ -86,8 +91,9 @@ export class ApiCallerResolver {
       );
     }
 
-    const access = await this.access.cached(caller.application.businessId);
-    if (!access.allowed) throw accessDenied(access.reason, access.upgradePath);
+    const owner = ownerOf(caller.application);
+    const access = await this.access.cached(owner);
+    if (!access.allowed) throw accessDenied(owner.type, access.reason, access.upgradePath);
 
     if (caller.credential.kind === 'key') this.touch(caller.credential, now);
     return { caller, deprecated: deprecatedVersions.includes(caller.application.apiVersion) };
@@ -145,6 +151,12 @@ export class ApiCallerResolver {
       );
     });
   }
+}
+
+/** P100h · the scopes the application's owner may hold at all, whatever the credential carries. */
+function heldByOwner(caller: ApiCaller): ApiCaller {
+  const holdable = apiScopesForOwner(ownerOf(caller.application).type);
+  return { ...caller, scopes: caller.scopes.filter((scope) => holdable.includes(scope)) };
 }
 
 function invalidCredential(): PublicApiRejectedError {

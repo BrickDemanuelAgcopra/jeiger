@@ -1,11 +1,13 @@
 /**
- * A business's API applications (feature map §36 row 2: "applications … versions").
+ * A business's — since P100h, also a Pro Network's (q922) — API applications
+ * (feature map §36 row 2: "applications … versions"; §27 "API").
  *
- * A business may create one when `api.access` says it may hold credentials at
+ * An owner may create one when `api.access` says it may hold credentials at
  * all (`ApiAccessService`), onto a tier that is on sale, pinned to a version
  * `api.supported_versions` lists — and no more than
- * `public_api.applications_max_per_business`, counted under a per-business
- * advisory lock (P44: a row lock cannot protect a count). An application is
+ * `public_api.applications_max_per_business` (a network's cap too: the key
+ * predates networks, and one cap per owner is the rule), counted under a
+ * per-owner advisory lock (P44: a row lock cannot protect a count). An application is
  * never deleted: its usage is billing evidence, and a suspended application is
  * what an administrator's "stop this integration" looks like.
  *
@@ -22,7 +24,8 @@ import { ApiAccessService } from '../access/api-access.service.js';
 import { AUDIT_ACTION, AUDIT_ENTITY } from '../public-api.constants.js';
 import { PublicApiRejectedError, accessDenied } from '../public-api.errors.js';
 import { PublicApiStore } from '../public-api.store.js';
-import type { ApiApplicationRow } from '../public-api.types.js';
+import type { ApiApplicationRow, ApiOwner } from '../public-api.types.js';
+import { ownerKey, ownsRow } from '../public-api.owner.js';
 import { toApiApplication } from '../public-api.views.js';
 
 @Injectable()
@@ -34,41 +37,44 @@ export class ApplicationService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(businessId: string): Promise<ApiApplication[]> {
-    return (await this.store.applicationsOf(businessId)).map(toApiApplication);
+  async list(owner: ApiOwner): Promise<ApiApplication[]> {
+    return (await this.store.applicationsOf(owner)).map(toApiApplication);
   }
 
-  /** One application **of this business** — another business's is the same 404 as none. */
-  async owned(businessId: string, applicationId: string): Promise<ApiApplicationRow> {
+  /**
+   * One application **of this owner** — another owner's is the same 404 as
+   * none, and a network's is never a business's though both ids are uuids.
+   */
+  async owned(owner: ApiOwner, applicationId: string): Promise<ApiApplicationRow> {
     const row = await this.store.findApplication(applicationId);
-    if (row?.businessId !== businessId) {
+    if (row === null || !ownsRow(owner, row)) {
       throw new PublicApiRejectedError('not_found', 'There is no such API application.');
     }
     return row;
   }
 
   async create(
-    businessId: string,
+    owner: ApiOwner,
     input: ApiApplicationInput,
     actorId: string,
   ): Promise<ApiApplication> {
-    await this.assertAccess(businessId);
+    await this.assertAccess(owner);
     await this.assertPlanOnSale(input.apiPlanId);
     await this.assertVersion(input.apiVersion);
     const max = await this.config.get('public_api.applications_max_per_business');
 
     return this.store.transaction(async (manager) => {
-      await this.store.lockScope(`api-applications:${businessId}`, manager);
-      if ((await this.store.countApplications(businessId, manager)) >= max) {
+      await this.store.lockScope(`api-applications:${ownerKey(owner)}`, manager);
+      if ((await this.store.countApplications(owner, manager)) >= max) {
         throw new PublicApiRejectedError(
           'limit_reached',
-          `A business may hold ${String(max)} API applications.`,
+          `A ${owner.type} may hold ${String(max)} API applications.`,
           { max },
         );
       }
       const row = await this.store.insertApplication(
         {
-          businessId,
+          owner,
           apiPlanId: input.apiPlanId,
           name: input.name,
           description: input.description,
@@ -87,11 +93,11 @@ export class ApplicationService {
    * the application already has).
    */
   async update(
-    businessId: string,
+    owner: ApiOwner,
     applicationId: string,
     input: ApiApplicationInput,
   ): Promise<ApiApplication> {
-    const current = await this.owned(businessId, applicationId);
+    const current = await this.owned(owner, applicationId);
     if (input.apiPlanId !== current.apiPlanId) await this.assertPlanOnSale(input.apiPlanId);
     if (input.apiVersion !== current.apiVersion) await this.assertVersion(input.apiVersion);
     return this.store.transaction(async (manager) => {
@@ -177,9 +183,9 @@ export class ApplicationService {
 
   /* ---------------------------------------------------------------- guards */
 
-  async assertAccess(businessId: string): Promise<void> {
-    const decision = await this.access.decide(businessId);
-    if (!decision.allowed) throw accessDenied(decision.reason, decision.upgradePath);
+  async assertAccess(owner: ApiOwner): Promise<void> {
+    const decision = await this.access.decide(owner);
+    if (!decision.allowed) throw accessDenied(owner.type, decision.reason, decision.upgradePath);
   }
 
   private async assertPlanOnSale(planId: string): Promise<void> {

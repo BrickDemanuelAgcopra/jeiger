@@ -31,6 +31,7 @@ import {
   API_BILLING_STATUSES,
   API_CREDENTIAL_STATUSES,
   API_INVOICE_STATUSES,
+  API_OWNER_TYPES,
   API_PLAN_STATUSES,
   API_USAGE_MONTH_STATUSES,
   DENY_REASONS,
@@ -66,6 +67,22 @@ export class ApiApplicationParamDto {
 
 export class ApiCredentialParamDto extends ApiApplicationParamDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() credentialId!: string;
+}
+
+/** P100h · `/networks/:networkId/developer/applications/:applicationId…` (q922). */
+export class NetworkApiApplicationParamDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() networkId!: string;
+  @ApiProperty({ format: 'uuid' }) @IsUUID() applicationId!: string;
+}
+
+export class NetworkApiCredentialParamDto extends NetworkApiApplicationParamDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() credentialId!: string;
+}
+
+/** P100h · `POST /networks/:networkId/developer/invoices/:invoiceId/pay`. */
+export class NetworkApiInvoiceParamDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() networkId!: string;
+  @ApiProperty({ format: 'uuid' }) @IsUUID() invoiceId!: string;
 }
 
 export class AdminApiApplicationParamDto {
@@ -152,6 +169,11 @@ export class AdminApiPlansQueryDto {
 export class AdminApiApplicationsQueryDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() businessId?: string;
 
+  @ApiPropertyOptional({ format: 'uuid', description: 'P100h · a Pro Network’s only.' })
+  @IsOptional()
+  @IsUUID()
+  networkId?: string;
+
   @ApiPropertyOptional({ enum: API_APPLICATION_STATUSES })
   @IsOptional()
   @IsIn(API_APPLICATION_STATUSES)
@@ -176,6 +198,11 @@ export class AdminApiApplicationsQueryDto {
 /** P91b · `GET /admin/api/invoices`. */
 export class AdminApiInvoicesQueryDto {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() businessId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'P100h · a Pro Network’s only.' })
+  @IsOptional()
+  @IsUUID()
+  networkId?: string;
 
   @ApiPropertyOptional({ enum: API_INVOICE_STATUSES })
   @IsOptional()
@@ -373,7 +400,9 @@ export class AdminApiPlanResponse extends ApiPlanResponse {
 
 export class ApiApplicationResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ enum: API_OWNER_TYPES }) ownerType!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) businessId!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) networkId!: string | null;
   @ApiProperty() name!: string;
   @ApiProperty({ type: String, nullable: true }) description!: string | null;
   @ApiProperty({ enum: API_APPLICATION_STATUSES }) status!: string;
@@ -389,7 +418,9 @@ export class ApiApplicationResponse {
 export class ApiInvoiceResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) applicationId!: string;
-  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ enum: API_OWNER_TYPES }) ownerType!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) businessId!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) networkId!: string | null;
   @ApiProperty({ example: '2026-08' }) month!: string;
   @ApiProperty({ format: 'uuid' }) apiPlanId!: string;
   @ApiProperty() planPriceMinor!: number;
@@ -413,7 +444,9 @@ export class AdminApiInvoiceListResponse extends ApiInvoiceListResponse {
 }
 
 export class ApiBillingAccountResponse {
-  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ enum: API_OWNER_TYPES }) ownerType!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) businessId!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) networkId!: string | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) billingUserId!: string | null;
   @ApiProperty() hasPaymentMethod!: boolean;
   @ApiProperty({ type: [String] }) pastDueApplicationIds!: string[];
@@ -443,7 +476,9 @@ export class ApiInvoicePaymentResponse {
 export class ApiAbuseDetectionResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) applicationId!: string;
-  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty({ enum: API_OWNER_TYPES }) ownerType!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) businessId!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) networkId!: string | null;
   @ApiProperty({ format: 'date' }) day!: string;
   @ApiProperty({ enum: API_ABUSE_KINDS }) kind!: string;
   @ApiProperty() observed!: number;
