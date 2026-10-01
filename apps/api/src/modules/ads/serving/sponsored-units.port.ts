@@ -76,6 +76,11 @@ export interface ServedAdUnit {
   readonly cta: AdCta;
   readonly imageMediaId: string | null;
   readonly destination: string;
+  /**
+   * P101d · the call-tracking number to show instead of the location's own
+   * (ADR-144). A surface that draws a call button for the unit dials this.
+   */
+  readonly trackingPhone?: string | undefined;
 }
 
 export interface SponsoredUnitsResult {

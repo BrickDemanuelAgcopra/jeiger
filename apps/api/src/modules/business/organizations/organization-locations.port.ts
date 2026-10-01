@@ -8,7 +8,8 @@
  *   organization is active — a feed hears a listing's events only then, so a
  *   location that left is never fed (`modules/notification/webhooks`);
  * - **its active locations**, with their names and store codes — the
- *   multi-location survey figures (`modules/restaurant/surveys`);
+ *   multi-location survey figures (`modules/restaurant/surveys`) — and their
+ *   public phone, where a call-tracking number forwards (P101d · ADR-144);
  * - **an organization's own facts** — its name, status and founder: the
  *   enterprise ads module's advertiser (P101c · ADR-143), which serves nothing
  *   for a suspended brand and asks `enterprise.ads` of the founder's plan;
@@ -26,6 +27,11 @@ export interface OrganizationLocationFacts {
   /** `null` when the listing is gone. */
   readonly name: string | null;
   readonly storeCode: string | null;
+  /**
+   * P101d · the phone the listing shows the public (E.164), or `null`: where a
+   * call to an advertiser's tracking number for this location is forwarded.
+   */
+  readonly phone: string | null;
 }
 
 import type { OrganizationStatus } from '@jeiger/contracts';

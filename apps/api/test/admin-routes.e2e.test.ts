@@ -260,6 +260,9 @@ describe('the admin surface', () => {
         // P101a · `ADS-3`: §27 row 1's "Parent-child hierarchy" — suspend and
         // reinstate an organization; `permission.enterprise.read` to see them.
         'AdminOrganizationsController',
+        // P101d · `ADS-3`: §40 Advertising ▸ Attribution's reads — tracking
+        // numbers and a campaign's offline figures, `permission.ad.read`.
+        'AdminAttributionController',
       ]),
     );
   });

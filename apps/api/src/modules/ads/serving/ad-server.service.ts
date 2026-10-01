@@ -96,6 +96,12 @@ export interface ImpressionRecord {
    * absent — the campaign's own.
    */
   readonly budgetId?: string | undefined;
+  /**
+   * P101d · the location an organization's unit was drawn as — the brand's
+   * drawn listing, or the listing a Spotlight's product belongs to — so a
+   * lead, a Store Visit and a tracking number all name the same place.
+   */
+  readonly locationId?: string | undefined;
 }
 
 /** A winner, its cost now, and whether that cost is already taken from its budget. */
@@ -424,6 +430,15 @@ export class AdServer implements SponsoredUnitsPort {
     const impressionId = randomBytes(16).toString('base64url');
     const destination = adDestinationOf(candidate.subject);
     const line = candidate.enterprise?.line ?? null;
+    // P101d · where an organization's unit was drawn: the brand's drawn listing, or the product's.
+    const locationId =
+      candidate.enterprise === null
+        ? null
+        : candidate.subject.type === 'business'
+          ? candidate.subject.id
+          : candidate.enterprise.listingId;
+    const trackingPhone =
+      locationId === null ? undefined : candidate.enterprise?.trackingPhones.get(locationId);
     const record: ImpressionRecord = {
       campaignId: candidate.campaignId,
       owner: candidate.owner,
@@ -449,6 +464,7 @@ export class AdServer implements SponsoredUnitsPort {
       viewerKey,
       servedAt: now.toISOString(),
       destination,
+      ...(locationId === null ? {} : { locationId }),
     };
     const rules = await this.config.get('ads.invalid_click_rules');
     await this.counters.client.set(
@@ -469,6 +485,7 @@ export class AdServer implements SponsoredUnitsPort {
       cta: candidate.creative.cta,
       imageMediaId: candidate.creative.imageMediaId,
       destination,
+      ...(trackingPhone === undefined ? {} : { trackingPhone }),
     };
   }
 

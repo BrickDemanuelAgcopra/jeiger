@@ -62,6 +62,8 @@ export const adKeys = {
     `${P}:attr:b:${userId}:${businessId}`,
   attributed: (kind: 'lead' | 'conversion', userId: string, cid: string, day: string) =>
     `${P}:attr:done:${kind}:${userId}:${cid}:${day}`,
+  /** P101d · a clicked enterprise unit, for offline attribution: no viewer, only the unit. */
+  unitClick: (impressionId: string) => `${P}:cv:${impressionId}`,
 };
 
 /** One dirty-set member: which counter set to copy. */

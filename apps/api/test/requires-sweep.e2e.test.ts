@@ -657,6 +657,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'RestaurantMenusController', handlers: ['refer'], reason: 'beacon' },
   { controller: 'OrderingWebhookController', handlers: 'all', reason: 'signed-callback' },
+  /*
+   * P101d · `ADS-3`. The Conversion API: an organization's server, holding no
+   * session, proves itself with an HMAC over the raw body by a key it holds
+   * (`x-jeiger-conversion-key`); the tracking-number webhook is the
+   * receptionist's, verified by the provider's signature. `enterprise.ads` is
+   * asked where the key and the number are created (ADR-144).
+   */
+  { controller: 'ConversionsController', handlers: 'all', reason: 'signed-callback' },
+  { controller: 'CallTrackingWebhookController', handlers: 'all', reason: 'signed-callback' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */

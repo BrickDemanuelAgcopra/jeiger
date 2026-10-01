@@ -84,6 +84,10 @@ export interface AdCandidate {
   readonly enterprise: {
     readonly line: EnterpriseLineTerms;
     readonly brandLocations: readonly BrandLocation[] | null;
+    /** P101d · the listing a location campaign's subject belongs to; `null` for a brand (drawn per serve). */
+    readonly listingId: string | null;
+    /** P101d · location → the tracking number a unit drawn there shows. */
+    readonly trackingPhones: ReadonlyMap<string, string>;
   } | null;
   readonly quality: number;
   readonly creative: {
@@ -229,6 +233,8 @@ export class AdCandidateCache {
     row: AdCampaignRow,
     enterprise: EnterpriseServingState,
   ): Promise<AdCandidate['enterprise']> {
+    const phonesOf = (campaignId: string): ReadonlyMap<string, string> =>
+      enterprise.trackingPhones.get(campaignId) ?? new Map<string, string>();
     if (row.contractLineId === null || row.organizationId === null) return null;
     const line = enterprise.lines.get(row.contractLineId);
     if (line?.organizationId !== row.organizationId) return null;
@@ -237,13 +243,15 @@ export class AdCandidateCache {
     if (row.subjectType === 'organization') {
       if (row.subjectId !== row.organizationId) return null;
       const brand = enterprise.brandLocations.get(line.lineId) ?? [];
-      return brand.length === 0 ? null : { line, brandLocations: brand };
+      return brand.length === 0
+        ? null
+        : { line, brandLocations: brand, listingId: null, trackingPhones: phonesOf(row.id) };
     }
     const listing = await this.subjects.listingOf({ type: row.subjectType, id: row.subjectId });
     const locations = enterprise.activeLocations.get(row.organizationId);
     if (listing === null || locations?.has(listing) !== true) return null;
     if (!contractLineCovers(line, listing)) return null;
-    return { line, brandLocations: null };
+    return { line, brandLocations: null, listingId: listing, trackingPhones: phonesOf(row.id) };
   }
 
   private readonly bounds = new Map<

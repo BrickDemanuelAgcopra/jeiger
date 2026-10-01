@@ -142,6 +142,8 @@ const P101A_FLAG_KEYS = ['enterprise_organizations'];
 const P101B_FLAG_KEYS = ['enterprise_lead_routing', 'enterprise_data_feeds'];
 // P101c · `ADS-3`: enterprise ads (ADR-143).
 const P101C_FLAG_KEYS = ['enterprise_ads'];
+// P101d · `ADS-3`: offline attribution, asked in the service (ADR-144).
+const P101D_FLAG_KEYS = ['ads_offline_attribution'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -149,7 +151,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one, P85’s three, P86a’s one, P86b’s one, P87a’s one, P87c’s one, P87d’s one, P88a’s one, P90d’s one, P91c’s one, P92g’s two, P99a’s one, P100a’s one, P100d’s one, P100e’s one, P101a’s one, P101b’s two and P101c’s one, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one, P85’s three, P86a’s one, P86b’s one, P87a’s one, P87c’s one, P87d’s one, P88a’s one, P90d’s one, P91c’s one, P92g’s two, P99a’s one, P100a’s one, P100d’s one, P100e’s one, P101a’s one, P101b’s two, P101c’s one and P101d’s one, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -187,6 +189,7 @@ describe('FLAG_KEYS', () => {
         ...P101A_FLAG_KEYS,
         ...P101B_FLAG_KEYS,
         ...P101C_FLAG_KEYS,
+        ...P101D_FLAG_KEYS,
       ].toSorted(),
     );
   });

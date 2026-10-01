@@ -40,7 +40,11 @@
  */
 
 import { z } from 'zod';
-import { AdImpressionIdSchema, AdUpgradePromptSchema } from './ad-tracking.js';
+import {
+  AdImpressionIdSchema,
+  AdTrackingPhoneSchema,
+  AdUpgradePromptSchema,
+} from './ad-tracking.js';
 import { DENY_REASONS } from './entitlement.js';
 import { FlagPlatformSchema, type FlagPlatform } from './flags.js';
 import { MasonryImageSchema } from './feed.js';
@@ -830,6 +834,22 @@ export const AD_REJECT_REASONS = [
   'contract_open',
   /* P101c. The promoted location is not one the contract line covers. */
   'location_not_covered',
+  /* P101d. The `ads_offline_attribution` flag (or `enterprise_ads`) is off; a 404. */
+  'attribution_unavailable',
+  /* P101d. A conversion's signature, key or timestamp does not verify; a 401. */
+  'invalid_signature',
+  /* P101d. A signed body that is not a conversion report; a 400. */
+  'invalid_report',
+  /* P101d. No clicked unit of this organization's has that id (forged, or its memory expired). */
+  'unknown_unit',
+  /* P101d. The conversion happened before the click, after the window, or was reported too late. */
+  'outside_window',
+  /* P101d. `ads.offline_attribution.maxConversionKeys` keys are already active. */
+  'too_many_keys',
+  /* P101d. The location has no phone on its listing to forward a tracked call to. */
+  'no_location_phone',
+  /* P101d. The campaign already has a tracking number at that location. */
+  'tracking_number_exists',
 ] as const;
 export type AdRejectReason = (typeof AD_REJECT_REASONS)[number];
 
@@ -985,6 +1005,8 @@ export const AdUnitSchema = z
     image: MasonryImageSchema.nullable(),
     /** The in-app path a click opens (`/products/:id`, `/events/:id`, `/businesses/:id`). */
     destination: z.string(),
+    /** P101d · the call-tracking number to show instead of the location's own (ADR-144). */
+    trackingPhone: AdTrackingPhoneSchema.optional(),
   })
   .strict();
 export type AdUnit = z.infer<typeof AdUnitSchema>;

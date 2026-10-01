@@ -22,6 +22,10 @@ import type { CallAction, ReceptionistWebhookEvent } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../../config/config-store.service.js';
 
+/** P101d · the two events a tracking number's webhook hears: a call arriving, and its end. */
+export const CALL_TRACKING_WEBHOOK_EVENTS = ['incoming', 'status'] as const;
+export type CallTrackingWebhookEvent = (typeof CALL_TRACKING_WEBHOOK_EVENTS)[number];
+
 /** Provisioning a number: where it is, and where its calls go. */
 export interface ProvisionRequest {
   /** ISO-3166-1 alpha-2 of the listing. */
@@ -102,6 +106,13 @@ export interface TelephonyAdapter {
   readiness(): TelephonyReadiness;
   /** The absolute URL of one webhook event, which is also what the vendor signs. */
   webhookUrl(event: ReceptionistWebhookEvent): string;
+  /**
+   * P101d · the absolute URL of a **call-tracking** number's webhook
+   * (`modules/ads`, ADR-144): a number bought for an advertiser, whose calls
+   * are forwarded and counted rather than answered — beside the receptionist's
+   * under the same public base, so one deployment setting serves both.
+   */
+  trackingWebhookUrl(event: CallTrackingWebhookEvent): string;
   provisionNumber(request: ProvisionRequest): Promise<ProvisionedNumber>;
   releaseNumber(providerRef: string): Promise<void>;
   /**

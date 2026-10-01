@@ -688,6 +688,24 @@ const sectionGatedKeys = [
     gates: ['enterprise.ads'],
   }),
   /*
+   * P101d · `ADS-3`. Offline attribution is enterprise advertising's, so its
+   * routes already ask `enterprise.ads`; this flag gates **nothing** in the
+   * pipeline and is asked in the service, at every act that begins something —
+   * a conversion key, a tracking number, a conversion heard — so an operator
+   * can stop offline reporting without stopping the ads (the P87a shape).
+   * A number already bought keeps forwarding calls: somebody may dial it.
+   */
+  define({
+    key: 'ads_offline_attribution',
+    description:
+      'Offline attribution (P101d): the Conversion API, Store Visits and call-tracking numbers on ' +
+      'enterprise campaigns. Off: no key or number is created and no conversion or visit is credited; ' +
+      'existing numbers still forward calls.',
+    source:
+      'PRD ADS-3; feature map §26 row 4; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

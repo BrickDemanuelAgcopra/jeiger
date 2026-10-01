@@ -124,7 +124,9 @@ export type PiiField =
    * a delivery), so encrypted rather than hashed.
    */
   | 'integration_providers.credential'
-  | 'webhook_endpoints.secret';
+  | 'webhook_endpoints.secret'
+  /** P101d, `ADS-3`. A Conversion API key's secret, needed in clear to verify each report. */
+  | 'ad_conversion_keys.secret';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

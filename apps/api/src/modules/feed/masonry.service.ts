@@ -296,7 +296,19 @@ export class MasonryService {
         const unit = byProduct.get(card.productId);
         return unit === undefined
           ? []
-          : [{ ...card, sponsored: true, ad: { impressionId: unit.impressionId } }];
+          : [
+              {
+                ...card,
+                sponsored: true,
+                ad: {
+                  impressionId: unit.impressionId,
+                  // P101d · a Spotlight's call-tracking number, labelled through like the id.
+                  ...(unit.trackingPhone === undefined
+                    ? {}
+                    : { trackingPhone: unit.trackingPhone }),
+                },
+              },
+            ];
       });
     } catch (error) {
       this.logger.warn(

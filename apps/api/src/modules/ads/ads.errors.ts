@@ -11,6 +11,8 @@ import {
   HttpStatus,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 
 import type { AdRejectReason } from '@jeiger/contracts';
@@ -46,7 +48,14 @@ export function mapAdsError(error: unknown): unknown {
     case 'not_sold_here':
     case 'boost_unavailable':
     case 'enterprise_unavailable':
+    case 'attribution_unavailable':
       return new NotFoundException(body);
+    // P101d · the Conversion API: a key that does not verify, a unit or a time that does not fit.
+    case 'invalid_signature':
+      return new UnauthorizedException(body);
+    case 'unknown_unit':
+    case 'outside_window':
+      return new UnprocessableEntityException(body);
     case 'subject_not_owned':
     case 'image_not_owned':
     case 'billing_member_not_allowed':
@@ -57,6 +66,7 @@ export function mapAdsError(error: unknown): unknown {
     case 'budget_out_of_range':
     case 'invalid_quality':
     case 'subject_not_live':
+    case 'invalid_report':
       return new BadRequestException(body);
     case 'unconfigured':
       return new ServiceUnavailableException(body);

@@ -330,6 +330,10 @@ export class FakeTelephony implements TelephonyAdapter {
     return `https://api.jeiger.test/api/v1/webhooks/voice/fake/${event}`;
   }
 
+  trackingWebhookUrl(event: 'incoming' | 'status'): string {
+    return `https://api.jeiger.test/api/v1/webhooks/voice/fake/tracking/${event}`;
+  }
+
   async provisionNumber(request: ProvisionRequest) {
     this.provisioned.push(request);
     this.numberSequence += 1;

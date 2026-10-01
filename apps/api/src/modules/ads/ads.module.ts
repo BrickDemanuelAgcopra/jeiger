@@ -21,7 +21,8 @@
  * | `PROFILE_ATTRIBUTES` | a viewer's public interests | `@Global()` `ProfileModule` |
  * | `EntitlementResolver`, `FlagsService`, `RbacService`, `ConfigStore`, `AuditService` | `ads.free`, the `ads` flag, membership, rules, audit | `@Global()` |
  * | `LocationService` | a page's place and its ancestors | `@Global()` `GeoModule` |
- * | `ORGANIZATION_LOCATIONS` | an organization's status, founder and active locations (P101c) | `@Global()` `BusinessModule` |
+ * | `ORGANIZATION_LOCATIONS` | an organization's status, founder and active locations (P101c), and their public phones (P101d) | `@Global()` `BusinessModule` |
+ * | `TelephonyRegistry`, `CREDENTIAL_VAULT` | call-tracking numbers; Conversion API keys (P101d) | `ReceptionistModule` (imported, in both roots already); `@Global()` `IdentityModule` |
  *
  * Nothing here reads another module's table, and no other module reads these.
  *
@@ -37,7 +38,16 @@ import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ReceptionistModule } from '../ai/receptionist/receptionist.module.js';
 import { AdminAdsController } from './admin-ads.controller.js';
+import { AdminAttributionController } from './attribution/admin-attribution.controller.js';
+import { AttributionStore } from './attribution/attribution.store.js';
+import { CallTrackingWebhookController } from './attribution/call-tracking-webhook.controller.js';
+import { CallTrackingService } from './attribution/call-tracking.service.js';
+import { ConversionKeysService } from './attribution/conversion-keys.service.js';
+import { ConversionsController } from './attribution/conversions.controller.js';
+import { OfflineConversionService } from './attribution/offline-conversion.service.js';
+import { OrganizationAttributionController } from './attribution/organization-attribution.controller.js';
 import { AdsAnnouncer } from './ads.announcer.js';
 import { ADS_QUEUE } from './ads.constants.js';
 import { AdsController } from './ads.controller.js';
@@ -88,6 +98,8 @@ export class AdsModule {
       module: AdsModule,
       imports: [
         TypeOrmModule.forFeature(ADS_ENTITIES),
+        // P101d · `TelephonyRegistry` for call-tracking numbers (ADR-144).
+        ReceptionistModule,
         ...(options.processors ? [BullModule.registerQueue({ name: ADS_QUEUE })] : []),
       ],
       controllers: [
@@ -98,6 +110,11 @@ export class AdsModule {
         // P101c · enterprise ads: an organization's contracts, campaigns and invoices (ADR-143).
         OrganizationAdsController,
         AdminAdContractsController,
+        // P101d · offline attribution: keys, numbers, the Conversion API and the tracking webhook (ADR-144).
+        OrganizationAttributionController,
+        ConversionsController,
+        CallTrackingWebhookController,
+        AdminAttributionController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -131,6 +148,11 @@ export class AdsModule {
         EnterpriseCampaignService,
         EnterpriseInvoiceService,
         EnterpriseServingService,
+        // P101d · offline attribution (ADR-144).
+        AttributionStore,
+        OfflineConversionService,
+        ConversionKeysService,
+        CallTrackingService,
         AdsEventListener,
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),

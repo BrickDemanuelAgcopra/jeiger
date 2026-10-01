@@ -704,6 +704,7 @@ describe('AdsProcessor and AdsScheduler', () => {
       {} as never,
       { endPastTerm: vi.fn(async () => 0) } as never,
       { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
+      {} as never,
     );
     expect(await processor.process(job(ADS_FLUSH_JOB))).toEqual({ job: ADS_FLUSH_JOB, count: 5 });
     expect(queues.added).toHaveLength(1);
@@ -720,6 +721,7 @@ describe('AdsProcessor and AdsScheduler', () => {
         .mockResolvedValueOnce({ flushed: 0, more: false }),
     };
     const invoices = { run: vi.fn(async () => ({ advertisers: 1, invoices: 4, failed: 0 })) };
+    const calls = { releaseEnded: vi.fn(async () => 1) };
     const processor = new AdsProcessor(
       new FakeQueues() as never,
       stats as never,
@@ -727,12 +729,15 @@ describe('AdsProcessor and AdsScheduler', () => {
       invoices as never,
       { endPastTerm: vi.fn(async () => 0) } as never,
       { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
+      calls as never,
     );
     expect(await processor.process(job(ADS_BILLING_JOB))).toEqual({
       job: ADS_BILLING_JOB,
       count: 4,
     });
     expect(stats.flush).toHaveBeenCalledTimes(2);
+    // P101d · the daily run releases the tracking numbers of ended campaigns.
+    expect(calls.releaseEnded).toHaveBeenCalledOnce();
   });
 
   it('fails a job name it does not know', async () => {
@@ -743,6 +748,7 @@ describe('AdsProcessor and AdsScheduler', () => {
       {} as never,
       { endPastTerm: vi.fn(async () => 0) } as never,
       { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
+      {} as never,
     );
     await expect(processor.process(job('nope'))).rejects.toThrow('unknown job name');
   });

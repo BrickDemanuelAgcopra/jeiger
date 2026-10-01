@@ -29,6 +29,7 @@ import { EnvService } from '../../../../env/env.service.js';
 import {
   TelephonyRegistry,
   TelephonyUnavailableError,
+  type CallTrackingWebhookEvent,
   type ProvisionRequest,
   type ProvisionedNumber,
   type RecordingAudio,
@@ -113,10 +114,18 @@ export class TwilioVoiceAdapter implements TelephonyAdapter, OnModuleInit {
   }
 
   webhookUrl(event: ReceptionistWebhookEvent): string {
+    return this.underBase(event);
+  }
+
+  trackingWebhookUrl(event: CallTrackingWebhookEvent): string {
+    return this.underBase(`tracking/${event}`);
+  }
+
+  private underBase(path: string): string {
     const base = this.env.optional('TWILIO_VOICE_WEBHOOK_BASE_URL');
     if (base === undefined)
       throw new TelephonyUnavailableError('TWILIO_VOICE_WEBHOOK_BASE_URL is not set.');
-    return `${base}/${event}`;
+    return `${base}/${path}`;
   }
 
   async provisionNumber(request: ProvisionRequest): Promise<ProvisionedNumber> {

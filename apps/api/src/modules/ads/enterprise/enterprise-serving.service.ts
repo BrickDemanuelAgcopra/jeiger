@@ -22,7 +22,7 @@
  * means the page returns to the auction, which is the platform's default.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   contractInForce,
   contractLineCovers,
@@ -34,6 +34,7 @@ import {
 
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { EntitlementResolver } from '../../entitlement/can/entitlement-resolver.service.js';
+import { AttributionStore } from '../attribution/attribution.store.js';
 import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
 import { EnterpriseAdsStore } from './enterprise-ads.store.js';
 
@@ -59,6 +60,8 @@ export interface EnterpriseServingState {
   readonly enhanced: ReadonlyMap<string, string>;
   /** Organizations that may serve now; an organization campaign's listing must be one of their active locations. */
   readonly activeLocations: ReadonlyMap<string, ReadonlySet<string>>;
+  /** P101d · campaign → location → the live tracking number a unit drawn there shows (ADR-144). */
+  readonly trackingPhones: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 export const NO_ENTERPRISE: EnterpriseServingState = {
@@ -66,6 +69,7 @@ export const NO_ENTERPRISE: EnterpriseServingState = {
   brandLocations: new Map(),
   enhanced: new Map(),
   activeLocations: new Map(),
+  trackingPhones: new Map(),
 };
 
 @Injectable()
@@ -77,6 +81,8 @@ export class EnterpriseServingService {
     private readonly subjects: AdSubjectsService,
     private readonly entitlements: EntitlementResolver,
     private readonly rbac: RbacService,
+    // P101d · optional so a hand-built serving state shows no tracking number.
+    @Optional() private readonly attribution?: AttributionStore,
   ) {}
 
   async state(now: Date): Promise<EnterpriseServingState> {
@@ -131,7 +137,36 @@ export class EnterpriseServingService {
         }
       }
     }
-    return { lines, brandLocations, enhanced, activeLocations };
+    return {
+      lines,
+      brandLocations,
+      enhanced,
+      activeLocations,
+      trackingPhones: await this.trackingPhones(),
+    };
+  }
+
+  /**
+   * Live tracking numbers by campaign and location. A failed read shows the
+   * location's own number instead — a unit without a tracking number is the
+   * ad that was bought, minus a count.
+   */
+  private async trackingPhones(): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
+    if (this.attribution === undefined) return new Map();
+    try {
+      const phones = new Map<string, Map<string, string>>();
+      for (const number of await this.attribution.liveNumbers()) {
+        const byLocation = phones.get(number.campaignId) ?? new Map<string, string>();
+        byLocation.set(number.businessId, number.number);
+        phones.set(number.campaignId, byLocation);
+      }
+      return phones;
+    } catch (error) {
+      this.logger.warn(
+        `no tracking numbers this build: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return new Map();
+    }
   }
 
   /**

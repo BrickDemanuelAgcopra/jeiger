@@ -38,6 +38,7 @@ export class OrganizationLocationsProvider implements OrganizationLocationsPort 
       businessId: row.businessId,
       name: listings.get(row.businessId)?.row.name ?? null,
       storeCode: row.storeCode,
+      phone: listings.get(row.businessId)?.row.phone ?? null,
     }));
   }
 

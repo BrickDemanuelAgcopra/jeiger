@@ -26,7 +26,7 @@
  * conversion within `ads.attribution_window_hours` is credited to it.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   MILLIS_PER_MINOR,
   chargeMillis,
@@ -37,6 +37,7 @@ import {
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { adKeys } from '../ads.constants.js';
+import { OfflineConversionService } from '../attribution/offline-conversion.service.js';
 import { AdCountersService, type CampaignClock } from './ad-counters.service.js';
 import type { ImpressionRecord } from './ad-server.service.js';
 import { ViewerKeysService } from './viewer-keys.service.js';
@@ -55,6 +56,11 @@ export interface AttributionMemo {
   readonly placement: ImpressionRecord['placement'];
   readonly day: string;
   readonly month: string;
+  /**
+   * P101d · the unit that was clicked, so a Store Visit credits it rather than
+   * the campaign at large. Absent on a memo written before P101d.
+   */
+  readonly impressionId?: string | undefined;
 }
 
 @Injectable()
@@ -66,6 +72,8 @@ export class ClickService {
     private readonly viewers: ViewerKeysService,
     private readonly rbac: RbacService,
     private readonly config: ConfigStore,
+    // P101d · optional so a hand-built click service (and a test) remembers no unit.
+    @Optional() private readonly offline?: OfflineConversionService,
   ) {}
 
   /** The destination to open, or `null` for an impression that has expired. */
@@ -121,7 +129,10 @@ export class ClickService {
     const cost = await this.clickCost(record, clock);
     await this.counters.click(clock, record.placement, viewerKey, cost);
 
-    if (request.userId !== undefined) await this.remember(request.userId, record);
+    if (request.userId !== undefined)
+      await this.remember(request.userId, record, request.impressionId);
+    // P101d · an organization's unit remembers its click for the Conversion API (ADR-144).
+    await this.offline?.rememberClick(request.impressionId, record, now);
     return record.destination;
   }
 
@@ -185,13 +196,18 @@ export class ClickService {
     }
   }
 
-  private async remember(userId: string, record: ImpressionRecord): Promise<void> {
+  private async remember(
+    userId: string,
+    record: ImpressionRecord,
+    impressionId: string,
+  ): Promise<void> {
     const hours = await this.config.get('ads.attribution_window_hours');
     const memo: AttributionMemo = {
       campaignId: record.campaignId,
       placement: record.placement,
       day: record.day,
       month: record.month,
+      impressionId,
     };
     const value = JSON.stringify(memo);
     const redis = this.counters.client;
@@ -204,12 +220,13 @@ export class ClickService {
     // A lead is a conversation opened with a *business*, so an organizer's
     // boost has nothing to attribute one to (P87a). The subject memo above
     // still records the click, which is what an RSVP conversion reads.
-    // P101c · an organization's lead is a conversation with the location the unit was drawn as.
+    // P101c · an organization's lead is a conversation with the location the unit was drawn as;
+    // P101d · a Spotlight's product is drawn at its listing (`locationId`), and so is its lead.
     const leadBusinessId =
       record.owner.type === 'business'
         ? record.owner.id
-        : record.owner.type === 'organization' && record.subject.type === 'business'
-          ? record.subject.id
+        : record.owner.type === 'organization'
+          ? (record.locationId ?? (record.subject.type === 'business' ? record.subject.id : null))
           : null;
     if (leadBusinessId !== null) {
       await redis.set(

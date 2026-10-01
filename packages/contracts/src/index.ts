@@ -126,6 +126,7 @@ export * from './ad-tracking.js';
 export * from './ads.js';
 // P101c · `ADS-3`: enterprise ads — contracts, products, invoicing terms (ADR-143).
 export * from './ads-enterprise.js';
+export * from './ads-attribution.js';
 export * from './services.js';
 export * from './reservations.js';
 export * from './waitlist.js';

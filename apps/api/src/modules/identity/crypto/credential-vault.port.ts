@@ -24,7 +24,9 @@ export type CredentialField =
   /** P91c: a provider's secret where no environment variable exists for it (ADR-120). */
   | 'integration_providers.credential'
   /** P91c: an outbound webhook's signing secret — sealed, not hashed, because every delivery signs with it. */
-  | 'webhook_endpoints.secret';
+  | 'webhook_endpoints.secret'
+  /** P101d: an organization's Conversion API key — sealed, because every report is verified with it. */
+  | 'ad_conversion_keys.secret';
 
 export interface CredentialVault {
   /** `version || iv || tag || ciphertext`, for a `bytea` column. */

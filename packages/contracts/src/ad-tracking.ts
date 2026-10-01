@@ -12,8 +12,17 @@ import { z } from 'zod';
 /** A server-minted impression id: 128 random bits, base64url. The unit's only bearer token. */
 export const AdImpressionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/u);
 
+/**
+ * P101d · a call-tracking number (E.164) a unit shows in place of the
+ * location's own, so a call to it is counted against the campaign that bought
+ * it (ADR-144). Present only on an enterprise unit drawn as a location with one.
+ */
+export const AdTrackingPhoneSchema = z.string().regex(/^\+[1-9]\d{1,14}$/u);
+
 /** What a sponsored card on a surface with its own card shape carries for its click. */
-export const AdTrackingSchema = z.object({ impressionId: AdImpressionIdSchema }).strict();
+export const AdTrackingSchema = z
+  .object({ impressionId: AdImpressionIdSchema, trackingPhone: AdTrackingPhoneSchema.optional() })
+  .strict();
 export type AdTracking = z.infer<typeof AdTrackingSchema>;
 
 /**

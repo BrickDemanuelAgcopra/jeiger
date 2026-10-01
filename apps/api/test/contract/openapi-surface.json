@@ -56,6 +56,25 @@
       }
     }
   },
+  "/api/v1/admin/ads/campaigns/{campaignId}/attribution": {
+    "get": {
+      "operationId": "AdminAttributionController_attribution_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/campaigns/{campaignId}/quality": {
     "put": {
       "operationId": "AdminAdsController_quality_v1",
@@ -300,6 +319,24 @@
         "bearer"
       ],
       "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/tracking-numbers": {
+    "get": {
+      "operationId": "AdminAttributionController_numbers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:campaignId?:string",
+        "query:organizationId?:string"
+      ],
       "requestBody": null,
       "responses": {
         "200": "empty",
@@ -6756,6 +6793,17 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/ads/conversions": {
+    "post": {
+      "operationId": "ConversionsController_report_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
       }
     }
   },
@@ -19144,6 +19192,26 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/attribution": {
+    "get": {
+      "operationId": "OrganizationAttributionController_attribution_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/cancel": {
     "post": {
       "operationId": "OrganizationAdsController_cancel_v1",
@@ -19236,6 +19304,41 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/tracking-numbers": {
+    "get": {
+      "operationId": "OrganizationAttributionController_listNumbers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "OrganizationAttributionController_createNumber_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:TrackingNumberCreateDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/ads/contracts": {
     "get": {
       "operationId": "OrganizationAdsController_listContracts_v1",
@@ -19289,6 +19392,56 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/ads/conversion-keys": {
+    "get": {
+      "operationId": "OrganizationAttributionController_listKeys_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "OrganizationAttributionController_createKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "201": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/conversion-keys/{keyId}/revoke": {
+    "post": {
+      "operationId": "OrganizationAttributionController_revokeKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:keyId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/ads/invoices": {
     "get": {
       "operationId": "OrganizationAdsController_listInvoices_v1",
@@ -19320,6 +19473,24 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/tracking-numbers/{numberId}/release": {
+    "post": {
+      "operationId": "OrganizationAttributionController_releaseNumber_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:numberId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

@@ -175,3 +175,20 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   box-drawing summary). A committed snapshot that is **not fully sorted** (`check-catalogues.snapshot.json`)
   is edited textually, never re-dumped; `openapi-surface.json` is prettier-ignored but the tier files are
   not — regenerate, then `prettier --write` the tier files only.
+- **Attribution that happens off the platform (`modules/ads/attribution`, TASK-101d).** When a fact
+  arrives from outside (an advertiser's server, a check-in, a phone call), **credit the served thing, not
+  the person**. A valid click stores a memo under the **unit's id**: campaign, placement, day, the
+  location it was drawn as, and when it was clicked, but never the viewer. Every source then resolves to
+  that id, and **one unique key on it** (`ad_offline_conversions.impression_id`) makes "attributed once"
+  true across sources and replays. Only the insert that wins moves the Redis counter. An inbound signed
+  body reuses the outbound recipe (`verifyWebhookSignature` over the **raw** bytes, the key's **id in a
+  header** so no secret is tried after another, the secret **sealed**, not hashed, because every request
+  needs it in clear). Answer every refusal by the rule that refused it, but make "not yours" and
+  "doesn't exist" the same `unknown_unit`. Put the timing rule in one pure contracts function with
+  named verdicts and a property test, and **move the clock in the test to the receipt instant**: a frozen
+  clock makes every conversion "from the future". A second webhook family on a vendor port goes **one
+  path segment deeper** under the same configured base (`trackingWebhookUrl`), so neither controller's
+  route can match the other's requests. Two database facts only the all-migrations suite showed:
+  TypeORM answers a bare `UPDATE … RETURNING` with `[rows, count]` (wrap it in a CTE), and a CHECK
+  written as `(a = x) = (b IS NOT NULL)` also fires for an unknown `a`, which hides the catalogue CHECK
+  beside it (write each implication on its own).

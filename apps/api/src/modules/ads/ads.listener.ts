@@ -10,22 +10,38 @@
  *   credited to the viewer's last valid click on that business inside the
  *   attribution window.
  * - `rsvp.updated` (`going`) — a **conversion** on a promoted event.
+ * - `reservation.updated` (`arrived`, `seated`) and `waitlist.updated`
+ *   (`seated`) — P101d's **Store Visit**: a signed-in clicker checking in at
+ *   the location an organization's unit was drawn as credits that unit
+ *   (`OfflineConversionService.storeVisit`; ADR-144). Nothing else about the
+ *   visit is read or kept.
  *
  * Attribution is best-effort and logs rather than rethrows: a report one lead
  * short is not worth redelivering the envelope for. It is counted once per
  * person, campaign and day (`SET NX`), so a redelivery cannot double it.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { DomainEventEnvelope, TransactionStatus } from '@jeiger/contracts';
 
 import { OnDomainEvent } from '../../infra/event-bus/on-domain-event.decorator.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { adKeys } from './ads.constants.js';
+import { OfflineConversionService } from './attribution/offline-conversion.service.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { AdCountersService } from './serving/ad-counters.service.js';
 import type { AttributionMemo } from './serving/click.service.js';
+
+/**
+ * P101d · which changes are a party physically at the listing (q985): a
+ * reservation marked arrived (the kiosk or the host) or seated, a waitlist
+ * party seated. A walk-in with no account names nobody, and is skipped.
+ */
+const STORE_VISIT_CHANGES = {
+  reservation: new Set(['arrived', 'seated']),
+  waitlist: new Set(['seated']),
+} as const;
 
 interface PaymentPayload {
   readonly transactionId?: unknown;
@@ -43,6 +59,8 @@ export class AdsEventListener {
     private readonly promotions: PromotionService,
     private readonly counters: AdCountersService,
     private readonly config: ConfigStore,
+    // P101d · optional so a hand-built listener (and a test) credits no store visit.
+    @Optional() private readonly offline?: OfflineConversionService,
   ) {}
 
   @OnDomainEvent('ad.payment.updated')
@@ -102,6 +120,43 @@ export class AdsEventListener {
       payload.userId,
       adKeys.attributionSubject(payload.userId, 'event', payload.eventId),
     );
+  }
+
+  /** P101d · a reservation's party arrived or was seated: a check-in at the listing. */
+  @OnDomainEvent('reservation.updated')
+  async onReservation(envelope: DomainEventEnvelope): Promise<void> {
+    await this.checkIn(envelope, STORE_VISIT_CHANGES.reservation);
+  }
+
+  /** P101d · a waitlist party was seated: a check-in at the listing. */
+  @OnDomainEvent('waitlist.updated')
+  async onWaitlist(envelope: DomainEventEnvelope): Promise<void> {
+    await this.checkIn(envelope, STORE_VISIT_CHANGES.waitlist);
+  }
+
+  private async checkIn(
+    envelope: DomainEventEnvelope,
+    changes: ReadonlySet<string>,
+  ): Promise<void> {
+    const payload = (envelope.payload ?? {}) as {
+      change?: unknown;
+      businessId?: unknown;
+      userId?: unknown;
+    };
+    if (
+      this.offline === undefined ||
+      typeof payload.change !== 'string' ||
+      !changes.has(payload.change) ||
+      typeof payload.businessId !== 'string' ||
+      typeof payload.userId !== 'string'
+    ) {
+      return;
+    }
+    await this.offline.storeVisit({
+      userId: payload.userId,
+      businessId: payload.businessId,
+      at: new Date(envelope.occurredAt),
+    });
   }
 
   private async attribute(

@@ -55,7 +55,8 @@ export interface CardContext {
   /** `SRCH-5`: true for a pinned editorial slot and for an auction result (P79). */
   readonly sponsored: boolean;
   /** P79: an auction result's click tracking. */
-  readonly ad?: { readonly impressionId: string } | undefined;
+  readonly ad?:
+    { readonly impressionId: string; readonly trackingPhone?: string | undefined } | undefined;
   readonly now: Date;
 }
 
@@ -90,7 +91,16 @@ export function toResultCard(hit: SearchHit, context: CardContext): SearchResult
     distanceKm: distanceKmOf(location, context.point),
 
     sponsored: context.sponsored,
-    ...(context.ad === undefined ? {} : { ad: { impressionId: context.ad.impressionId } }),
+    ...(context.ad === undefined
+      ? {}
+      : {
+          ad: {
+            impressionId: context.ad.impressionId,
+            ...(context.ad.trackingPhone === undefined
+              ? {}
+              : { trackingPhone: context.ad.trackingPhone }),
+          },
+        }),
 
     ...(entityType === 'business'
       ? {

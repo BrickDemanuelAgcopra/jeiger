@@ -96,6 +96,9 @@ export const REDACT_PATHS: readonly string[] = [
   // P58 · the game server's shared service secret (`ServiceTokenGuard`). Missing
   // until P94j: every heartbeat logged it in clear, found reading a live log.
   'req.headers["x-jeiger-service-token"]',
+  // P101d · a Conversion API key's id (`ConversionsController`). Not the secret,
+  // which never travels, but which key an organization signs with is still its own.
+  'req.headers["x-jeiger-conversion-key"]',
   'res.headers["set-cookie"]',
   ...CONTAINERS.flatMap((container) => SENSITIVE_KEYS.map((key) => `${container}.${key}`)),
 ];

@@ -622,9 +622,18 @@ export class SearchService {
     const editorial =
       max === 0 ? [] : await this.editorialSlots(query, types, locationIds, now, max);
     const auction = await this.auctionUnits(query, types, locationIds, now, context, editorial);
-    const wanted: { entityId: string; impressionId: string | undefined }[] = [
+    const wanted: {
+      entityId: string;
+      impressionId: string | undefined;
+      trackingPhone?: string | undefined;
+    }[] = [
       ...editorial.map((entry) => ({ entityId: entry.entityId, impressionId: undefined })),
-      ...auction.map((unit) => ({ entityId: unit.subject.id, impressionId: unit.impressionId })),
+      ...auction.map((unit) => ({
+        entityId: unit.subject.id,
+        impressionId: unit.impressionId,
+        // P101d · a Showcase's call-tracking number (ADR-144).
+        trackingPhone: unit.trackingPhone,
+      })),
     ];
     if (wanted.length === 0) return [];
 
@@ -651,7 +660,16 @@ export class SearchService {
           point,
           sponsored: true,
           now,
-          ...(entry.impressionId === undefined ? {} : { ad: { impressionId: entry.impressionId } }),
+          ...(entry.impressionId === undefined
+            ? {}
+            : {
+                ad: {
+                  impressionId: entry.impressionId,
+                  ...(entry.trackingPhone === undefined
+                    ? {}
+                    : { trackingPhone: entry.trackingPhone }),
+                },
+              }),
         }),
       ];
     });

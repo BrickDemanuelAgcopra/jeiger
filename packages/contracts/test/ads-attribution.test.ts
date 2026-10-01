@@ -1,0 +1,117 @@
+/**
+ * Offline attribution's rules (P101d · `ADS-3`; ADR-144): when a conversion
+ * belongs to a click, the report's shape, and the tracking number a unit may
+ * carry.
+ */
+
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import {
+  AD_CONVERSION_CLOCK_SKEW_SECONDS,
+  AdConversionReportSchema,
+  AdTrackingSchema,
+  AdUnitSchema,
+  AdsOfflineAttributionRulesSchema,
+  DEFAULT_OFFLINE_ATTRIBUTION_RULES,
+  conversionTiming,
+} from '../src/index.js';
+
+const HOUR = 3_600_000;
+const CLICK = new Date('2026-11-10T12:00:00Z');
+const after = (hours: number) => new Date(CLICK.getTime() + hours * HOUR);
+const timing = (occurredHours: number, receivedHours: number, lag = 72) =>
+  conversionTiming({
+    clickedAt: CLICK,
+    occurredAt: after(occurredHours),
+    receivedAt: after(receivedHours),
+    windowHours: 24,
+    reportLagHours: lag,
+  });
+
+describe('conversionTiming', () => {
+  it('names each reason a conversion does not belong to the click', () => {
+    expect(timing(1, 2)).toBe('ok');
+    expect(timing(0, 0)).toBe('ok');
+    expect(timing(-0.001, 1)).toBe('before_click');
+    expect(timing(24, 25)).toBe('ok');
+    expect(timing(24.001, 25)).toBe('outside_window');
+    expect(timing(2, 1)).toBe('in_future');
+    expect(timing(1 + AD_CONVERSION_CLOCK_SKEW_SECONDS / 3600, 1)).toBe('ok');
+    expect(timing(2, 24 + 72)).toBe('ok');
+    expect(timing(2, 24 + 72.001)).toBe('late');
+    expect(timing(2, 24.5, 0)).toBe('late');
+  });
+
+  it('accepts exactly the conversions inside the window that arrived within the lag', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: -48 * 60, max: 200 * 60 }),
+        fc.integer({ min: -48 * 60, max: 200 * 60 }),
+        fc.integer({ min: 1, max: 720 }),
+        fc.integer({ min: 0, max: 720 }),
+        (occurredMinutes, receivedMinutes, windowHours, lagHours) => {
+          const occurred = occurredMinutes * 60_000;
+          const received = receivedMinutes * 60_000;
+          const verdict = conversionTiming({
+            clickedAt: CLICK,
+            occurredAt: new Date(CLICK.getTime() + occurred),
+            receivedAt: new Date(CLICK.getTime() + received),
+            windowHours,
+            reportLagHours: lagHours,
+          });
+          const ok =
+            occurred >= 0 &&
+            occurred <= windowHours * HOUR &&
+            occurred <= received + AD_CONVERSION_CLOCK_SKEW_SECONDS * 1000 &&
+            received <= (windowHours + lagHours) * HOUR;
+          expect(verdict === 'ok').toBe(ok);
+        },
+      ),
+    );
+  });
+});
+
+describe('the Conversion API report', () => {
+  const report = {
+    unitId: 'AbCdEfGhIjKlMnOpQrStUv',
+    conversionId: 'order-1234',
+    occurredAt: '2026-11-10T13:00:00Z',
+  };
+
+  it('takes a unit id, the advertiser’s id and an instant, and nothing else', () => {
+    expect(AdConversionReportSchema.parse(report)).toEqual(report);
+    expect(AdConversionReportSchema.safeParse({ ...report, email: 'a@b.c' }).success).toBe(false);
+    expect(AdConversionReportSchema.safeParse({ ...report, unitId: 'short' }).success).toBe(false);
+    expect(
+      AdConversionReportSchema.safeParse({ ...report, conversionId: 'has space' }).success,
+    ).toBe(false);
+    expect(
+      AdConversionReportSchema.safeParse({ ...report, conversionId: 'x'.repeat(129) }).success,
+    ).toBe(false);
+    expect(
+      AdConversionReportSchema.safeParse({ ...report, occurredAt: '2026-11-10' }).success,
+    ).toBe(false);
+  });
+
+  it('ships rules that are a fixed point of their schema', () => {
+    expect(AdsOfflineAttributionRulesSchema.parse(DEFAULT_OFFLINE_ATTRIBUTION_RULES)).toEqual(
+      DEFAULT_OFFLINE_ATTRIBUTION_RULES,
+    );
+  });
+});
+
+describe('a unit’s tracking number', () => {
+  it('is optional on a unit and on a card’s tracking, and always E.164', () => {
+    const tracking = { impressionId: 'AbCdEfGhIjKlMnOpQrStUv' };
+    expect(AdTrackingSchema.parse(tracking)).toEqual(tracking);
+    expect(AdTrackingSchema.parse({ ...tracking, trackingPhone: '+442071230001' })).toEqual({
+      ...tracking,
+      trackingPhone: '+442071230001',
+    });
+    expect(
+      AdTrackingSchema.safeParse({ ...tracking, trackingPhone: '020 7123 0001' }).success,
+    ).toBe(false);
+    expect(AdUnitSchema.shape.trackingPhone.safeParse(undefined).success).toBe(true);
+  });
+});

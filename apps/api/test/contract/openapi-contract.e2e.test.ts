@@ -182,6 +182,8 @@ const EXCLUDED = new Set([
   'TwilioInboundController.twilio',
   // P99a: a telephony provider's voice webhooks, handed their URL when a number is bought.
   'ReceptionistWebhookController.voice',
+  // P101d: the same providers' webhooks for an advertiser's call-tracking numbers.
+  'CallTrackingWebhookController.tracking',
   // P98a: an ordering provider reporting orders, signed by its adapter. Same reason.
   'OrderingWebhookController.callback',
   'GameInternalController.beat',

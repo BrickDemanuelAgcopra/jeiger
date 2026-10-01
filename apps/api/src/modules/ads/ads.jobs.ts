@@ -6,7 +6,8 @@
  * - `ads-billing` (`ads.billing_cron`, daily) — invoice and charge each
  *   advertiser's completed days of auction spend; then (P101c) end the
  *   enterprise contracts whose term is over, raise each contract's invoice
- *   under its terms and charge the ones that have fallen due.
+ *   under its terms and charge the ones that have fallen due; then (P101d)
+ *   release the call-tracking numbers of campaigns that have ended.
  *
  * The gift-sweep shape: a scheduler upserts the job at boot, a failure to do so
  * is logged and retried on the next boot, and a job name this worker does not
@@ -28,6 +29,7 @@ import {
   ADS_QUEUE,
   FLUSH_BATCH,
 } from './ads.constants.js';
+import { CallTrackingService } from './attribution/call-tracking.service.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
 import { AdContractService } from './enterprise/ad-contract.service.js';
 import { EnterpriseInvoiceService } from './enterprise/enterprise-invoice.service.js';
@@ -51,6 +53,7 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
     private readonly invoices: AdInvoiceService,
     private readonly contracts: AdContractService,
     private readonly enterpriseInvoices: EnterpriseInvoiceService,
+    private readonly calls: CallTrackingService,
   ) {
     super(queues);
   }
@@ -79,6 +82,8 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
       // its invoices are still raised, because ending never forgives spend.
       await this.contracts.endPastTerm(now, FLUSH_BATCH);
       const enterprise = await this.enterpriseInvoices.run(now);
+      // P101d · a number nobody can be shown any more is a monthly bill for nothing.
+      await this.calls.releaseEnded(FLUSH_BATCH);
       return { job: job.name, count: result.invoices + enterprise.invoices };
     }
     throw new Error(`${ADS_QUEUE} received an unknown job name: ${job.name}`);

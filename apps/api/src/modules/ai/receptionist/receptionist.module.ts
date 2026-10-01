@@ -51,6 +51,7 @@ import { TwilioVoiceAdapter } from './telephony/twilio-voice.adapter.js';
     ReceptionistAnalyticsSource,
     ReceptionistDataRightsContributor,
   ],
-  exports: [ReceptionistRecordsService],
+  // P101d · `TelephonyRegistry` for the ads module's call-tracking numbers (ADR-144).
+  exports: [ReceptionistRecordsService, TelephonyRegistry],
 })
 export class ReceptionistModule {}

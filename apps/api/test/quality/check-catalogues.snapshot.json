@@ -549,6 +549,7 @@
   "ORGANIZATION_IMPORT_STATUSES": ["validated", "applied", "discarded"],
   "LEAD_ROUTING_SOURCES": ["service_lead", "receptionist_message", "inbox_thread"],
   "AD_CONTRACT_STATUSES": ["offered", "active", "ended"],
+  "AD_CONVERSION_SOURCES": ["api", "store_visit"],
   "AD_CONTRACT_BILLING_STATUSES": ["active", "past_due"],
   "AD_INVOICE_PERIODS": ["daily", "monthly"],
   "SELLABLE_ENTERPRISE_PRODUCTS": ["enhanced_profile", "showcase", "spotlight"],

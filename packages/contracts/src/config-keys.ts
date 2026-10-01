@@ -103,6 +103,10 @@ import {
   InvalidClickRulesSchema,
 } from './ads.js';
 import {
+  AdsOfflineAttributionRulesSchema,
+  DEFAULT_OFFLINE_ATTRIBUTION_RULES,
+} from './ads-attribution.js';
+import {
   AppointmentRulesSchema,
   DEFAULT_APPOINTMENT_RULES,
   DEFAULT_SERVICE_LEAD_RULES,
@@ -3725,6 +3729,22 @@ const adsKeys = [
       'Feature map §26 ("click/lead/… conversion reports"), §40 ("Attribution") — ADR-087 working default (PRD §12 q511)',
     description:
       'How long after a valid click a lead (a message to the business) or a conversion (an RSVP to the promoted event) is credited to the campaign.',
+  }),
+  define({
+    key: 'ads.offline_attribution',
+    schema: AdsOfflineAttributionRulesSchema,
+    /*
+     * P101d. Working defaults, none stated anywhere (PRD §12 q983): three days
+     * for a store's batch upload to arrive after the window, two keys so a
+     * rotation overlaps, and thirty seconds of ringing — a carrier's usual
+     * no-answer time.
+     */
+    default: DEFAULT_OFFLINE_ATTRIBUTION_RULES,
+    scope: 'global',
+    source:
+      'Feature map §26 row 4 ("Conversion API, Store Visits, call tracking") — TASK-101d working default (PRD §12 q983)',
+    description:
+      'Offline attribution: how long after the attribution window a conversion may still be reported, how many conversion keys an organization may hold, and how long a tracked call rings the location.',
   }),
   define({
     key: 'ads.review_mode',

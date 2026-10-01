@@ -123,6 +123,7 @@ export class AdsController {
       // An image moderation has since rejected is simply not drawn.
       image: unit.imageMediaId === null ? null : toAdImage(images.get(unit.imageMediaId)),
       destination: unit.destination,
+      ...(unit.trackingPhone === undefined ? {} : { trackingPhone: unit.trackingPhone }),
     }));
     return { units, adFree: result.adFree, upgradePrompt: result.upgradePrompt };
   }
