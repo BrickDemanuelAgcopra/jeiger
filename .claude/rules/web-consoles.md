@@ -618,3 +618,22 @@ Loaded only when Claude works with files matching the paths above.
   rule decides and a hidden subject is "no such group" (q938). Revoked-then-granted capability tests read the
   sentence at each `can()` step (flag, then plan), with React's post-action form reset handled by refilling
   inside `toPass`. A same-page write calls `revalidatePath` **and** `refresh()` (P85e).
+- **A second owner for an existing console section (`apps/business` network broadcasts, sponsors, analytics,
+  developer — TASK-100i).** When the API gives an existing section a second owner (a network's sponsors,
+  applications, broadcasts), **generalise the section, don't copy it**: an owner value `{ type, id }`
+  (`DeveloperOwner`, `SponsorOwner`, `ConsoleBroadcastSubject`), paths and API bases built from it, the page
+  body moved into a shared server view (`components/developer/*-view.tsx`) and each console's route reduced to
+  its own gate plus that view. **The owner's id rides in a hidden field named after its type** (`businessId`,
+  `groupId`, `networkId`) and the action reads it with an **exactly-one** rule (`developerOwnerOf`,
+  `sponsorOwnerOf`): both or neither names nobody, and the unit test pins that no guard and no fetch ran. Each
+  owner is authorised by **its own guard and the key its route asks there**, kept as a per-owner table
+  (`DEVELOPER_STANDING_PERMISSION`, `SPONSOR_PERMISSION`) — a network's keys are not the business's or the
+  group's, even where the role carries both (`permission.group.edit` vs `permission.network.manage`). A tab one
+  owner lacks is an **empty permission list for that owner** (`anyOf.network: []` for Webhooks), tested against
+  the network's directory having no such page. Copy that names whose plan or whose listing (`access.*`) gets a
+  per-owner namespace (`networkAccess.*`, `networks.broadcasts`), swept in both languages. What one owner can
+  never hold is narrowed **on screen with the contracts rule** (`apiScopesForOwner` → no `leads:read` box), not
+  left to a 422. A visibility decision made on another person's plan (the founder's sponsors) is **derived from
+  its effect** in a read the console has (approved rows missing from the network's public strip), never by
+  guessing that person's plan. Relays (`/api/*/export`) take the owner the same way and answer both-or-neither
+  with the one 404.
