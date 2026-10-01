@@ -142,3 +142,18 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   (flag → package on sale → priced here → ownership → live → cap → row → payment): it is how this
   prompt saw the row written and then cancelled by `closeUnpaid` when Stripe was unconfigured, which
   is the "row first, so a payment can never arrive for nothing" rule actually happening.
+- **A second owner for rows that were one owner's (`monetization/public-api`, TASK-100h).** When a surface
+  built for one owner (a business's API applications) must serve another (a Pro Network), keep the first
+  owner's column and **add the second beside it, exactly one set** (`num_nonnulls(a, b) = 1`, one CHECK
+  per table) — no `owner_type` column to keep in step. A table **keyed** by the old column gains a surrogate
+  `id` and one plain `UNIQUE` per owner, so the previous release's `ON CONFLICT (old_col)` still finds its
+  arbiter (backward-compatible, the rollback rule). Inside the module, services take `{ type, id }` and
+  **one file** reads the column pair (`public-api.owner.ts`); stores match `a = $1 OR b = $2` with one
+  parameter null, so two owners whose uuids happen to be equal still own nothing of each other — prove
+  exactly that (a business and a network sharing an id) in the all-migrations suite. Lock and cache keys
+  name the type. Every rule that was the old owner's by construction gets an explicit answer for the new
+  one, recorded in PRD §12: whose **plan** (`audience` named explicitly, the q917 founder arrangement), who
+  **pays** (whose permission), what it may **read** (a capability the new owner cannot have — leads — is
+  refused at the write, narrowed again at the gateway and refused again at the resource), and what the
+  **detectors** file (no case entity → record, do not file). Thread the change with a script driven by the
+  compiler's own error positions (`string` → `ApiOwner` at each flagged argument) rather than by hand.
