@@ -100,7 +100,7 @@ count), `GET/PATCH/DELETE /:id`, `GET /:id/count`. Its own path because `Broadca
 - The migration adds two nullable columns and widens a CHECK; the release before it never writes `segment` and
   never reads the new columns, so a rollback is safe. Rows with `audience_kind = 'segment'` read by that release
   would show an audience its type does not name — only once the flag has been switched on.
-- Screens are TASK-100f (the dashboard's builder and campaigns) and TASK-100g (the console's ▸ Segments).
+- Screens are TASK-100k (the dashboard's builder and campaigns; split from TASK-100f) and TASK-100g (the console's ▸ Segments).
 
 ## References
 

@@ -89,8 +89,8 @@ form stay (q928).
 
 ## Consequences
 
-- The form, the answers and the rules are one contract web and mobile can ask before submitting (TASK-100f
-  builds the screens); no migration was needed — both columns were already JSON arrays.
+- The form, the answers and the rules are one contract web and mobile can ask before submitting (TASK-100j
+  builds the screens — split from TASK-100f); no migration was needed — both columns were already JSON arrays.
 - A rollback is safe while `registration_form_builder` is off. Once it is on, rows with the new types exist and
   the previous release's clients cannot parse those events' settings: turning the flag on is a forward-only
   step for the forms written under it.

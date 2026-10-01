@@ -604,3 +604,17 @@ Loaded only when Claude works with files matching the paths above.
   "Credentials present" is worded as **present, not valid** when nothing probes the vendor (q905). The e2e
   edits a row **through the config editor**, asserts the stored row and then the page's resolution of it (a
   language no voice speaks, a phrase falling back to English), and restores the row exactly as it was found.
+- **A console over a parent subject, and a join both owners consent to (`apps/business` Pro Networks,
+  TASK-100f).** A new scoped subject gets the group console's whole shape, copied rather than generalised:
+  `GET /me/<subjects>` as the first read (`myNetworks`, `cache()`d), a nav table naming permissions (all of
+  them may be one key today — still name it), a gate and an `authorise<Subject>` guard that re-reads the list.
+  **Which forms a status allows is derived from the contracts transition table** (editable ⇔ not terminal) and
+  unit-tested against it, so a new status cannot leave a form the API refuses. A join that needs **both
+  owners** is drawn on both consoles: the parent's list shows a waiting row with only "withdraw", and the
+  child's owner answers in **their own** console behind the one permission only they hold — and when that
+  owner has no read saying where their child is now, add the **narrow read on the owner**
+  (`GET /groups/:groupId/network`) rather than inferring it from an invitation list. A form field that names a
+  subject by its **address** resolves it through the public read **as the actor**, so the owner's visibility
+  rule decides and a hidden subject is "no such group" (q938). Revoked-then-granted capability tests read the
+  sentence at each `can()` step (flag, then plan), with React's post-action form reset handled by refilling
+  inside `toPass`. A same-page write calls `revalidatePath` **and** `refresh()` (P85e).

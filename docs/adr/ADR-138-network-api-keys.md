@@ -89,7 +89,7 @@ or a member group would put somebody else on trial. The finding stays in `/admin
 - The founder's plan lapsing stops the network's keys within a minute (the access cache). A Network Admin can
   still pay the last month, because paying is never gated.
 - The admin console lists an application's owner as "Business …" or "Network …". The network's portal screens
-  are TASK-100f's.
+  are TASK-100i's (split from TASK-100f).
 
 ## References
 
