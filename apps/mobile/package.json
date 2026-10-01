@@ -82,7 +82,7 @@
     "ioredis": "6.0.0",
     "jest": "30.5.2",
     "jest-expo": "57.0.5",
-    "pg": "8.23.0",
+    "pg": "8.23.1",
     "react-test-renderer": "19.2.3",
     "typescript": "7.0.2"
   }
