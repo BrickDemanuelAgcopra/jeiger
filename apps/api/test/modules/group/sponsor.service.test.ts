@@ -190,6 +190,19 @@ describe('deciding a sponsor', () => {
     );
   });
 
+  it('stamps who and when on a decision alone, as sponsors_decided_check requires', async () => {
+    for (const status of ['pending', 'approved'] as const) {
+      const h = service({ answers: { findOne: sponsorRow({ status, decidedBy: ORGANIZER }) } });
+      await h.service.decide(SPONSOR, 'removed', null, ORGANIZER);
+      expect(h.callsOf('update')[0]?.args[1], status).toEqual({
+        status: 'removed',
+        decisionNote: null,
+        decidedBy: null,
+        decidedAt: null,
+      });
+    }
+  });
+
   it('records who decided, and why', async () => {
     const h = service({ answers: { findOne: sponsorRow() } });
     await h.service.decide(SPONSOR, 'rejected', 'Blurry logo.', ORGANIZER);

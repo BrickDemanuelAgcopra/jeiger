@@ -157,7 +157,15 @@ export class SponsorService {
     return updated;
   }
 
-  /** The Super Admin's decision, and the organizer's removal. */
+  /**
+   * The Super Admin's decision, and the organizer's removal.
+   *
+   * Only an approval or a rejection is a **decision**, and only a decision says
+   * who made it and when — `sponsors_decided_check` holds the row to exactly
+   * that. A removal (the owner taking a sponsor down) clears both, as an edit
+   * that re-queues one does; stamping it made every removal a 500 until P100i's
+   * network screen pressed the button (a group's too, since P82b).
+   */
   async decide(
     sponsorId: string,
     to: SponsorStatus,
@@ -174,9 +182,12 @@ export class SponsorService {
         });
       }
 
+      const decision = to === 'approved' || to === 'rejected';
       await this.store.update(
         sponsorId,
-        { status: to, decisionNote: note, decidedBy: actorId, decidedAt: new Date() },
+        decision
+          ? { status: to, decisionNote: note, decidedBy: actorId, decidedAt: new Date() }
+          : { status: to, decisionNote: note, decidedBy: null, decidedAt: null },
         manager,
       );
       return this.store.find(sponsorId, manager);
