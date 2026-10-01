@@ -11616,3 +11616,74 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - Docs: `docs/{JEIGER_PRD.md (q964–q971), JEIGER_PDD.md, jeiger-feature-map.md (§27 row 1), adr/ADR-142 (new), adr/README.md}`.
     - Rules: `.claude/rules/api-business-content-search.md`.
     - Both task files.
+- [x] TASK-101c · 2026-10-01 · PRD ADS-3 (enterprise ads: Enhanced Profiles, Showcase, Spotlight, display/video/CTV/audio; "brand & location ads"), ADS-1 (placements served, labelled, charged), MON-1 (§39 "Enterprise contract manager, custom pricing, invoicing terms"), AUTH-6 · **PRD §12 q972–q981 (new)** · ADR-143 · PDD §4 (`ads` row), §5.2, §13 "Ad auction" · feature map §26 row 4, §27 row 1, §39.
+  - **The split, first.** The line carried an organization as advertiser, the contract manager with invoicing terms and the placements, **and** audiences, retargeting and co-branded/dynamic-content creatives. Before any code, audiences/retargeting/the creative engine became **TASK-101g** (q981). 101e and 101f now name it.
+  - **What it is (`apps/api/src/modules/ads/enterprise/`, ADR-143):**
+    - **Contracts.**
+      - `/admin/ads/contracts`: an administrator offers, edits while offered, and ends a contract (`permission.ad.manage`, audited). Reads ask `permission.ad.read`. `GET /admin/ads/enterprise-products` serves the catalogue.
+      - `ad_contracts` + `ad_contract_lines`: a product, `cpm|cpc|flat_monthly`, a price, a required daily cap on metered lines, and the locations covered.
+      - The term is whole months (q975). One open contract per organization (q976).
+      - Only the organization's billing member accepts: `POST /organizations/:id/ads/contracts/:contractId/accept`, `permission.billing.manage` + `@Requires('enterprise.ads')` (flag `enterprise_ads`, seeded off), and a saved card. That act is the consent to off-session charges (q980).
+      - Ending a contract completes the campaigns that ran and cancels the rest. `AD_CAMPAIGN_TRANSITIONS` now lets `system` cancel a draft or a campaign under review.
+    - **Products (`ENTERPRISE_AD_PRODUCT_RULES`, q972):**
+      - Enhanced Profile: a covered location's own page (`product_feed`) carries no other advertiser's units. Flat monthly.
+      - Showcase: in search, the brand or one location.
+      - Spotlight: a location's product in the masonry.
+      - Display, video, CTV and audio are catalogued with `serving: 'none'` and are unsellable, refused by the schema and by `ad_contract_lines_product_check` (q974).
+    - **The third owner.**
+      - `ad_campaigns` gains `organization_id` (the P87a CHECK widened to `num_nonnulls ≤ 1`), `contract_line_id` and `enterprise_product`, under the new kind `enterprise`.
+      - `AD_SUBJECT_TYPES` gains `organization` (a brand).
+      - `ad_campaigns_enterprise_check`: an organization buys only `enterprise` (q979), and only a Showcase promotes a brand.
+      - Routes: `/organizations/:id/ads/campaigns` (`permission.marketing.manage`; create/edit/submit/resume behind `@Requires('enterprise.ads')`, pause/cancel never gated), the report, `…/invoices` and `…/invoices/:id/pay` (`permission.billing.manage`, idempotency key).
+    - **Serving.**
+      - `EnterpriseServingService` is read at each candidate-cache build. A line serves while its contract is active, in force in its own zone and paid up, the organization is active, and the founder's plan sells `enterprise.ads`.
+      - Contract units fill slots before promotions (q977). A brand is drawn as a covered location in the place asked about, by order-free lineage subset (q973).
+      - A CPM impression is reserved against the line's shared `line:<id>` counters (q978). A CPC click clips against the same counters via `ImpressionRecord.budgetId`. A flat line costs nothing per event.
+      - A self-click is a grant at the organization or at the location drawn. A lead is attributed to that location.
+    - **Invoicing terms.**
+      - `ad_invoices` gains `organization_id`, `contract_id`, `due_at` and `fees_minor`; `ad_contract_fees` bills a flat month once.
+      - The daily `ads-billing` job ends contracts past their term, then raises each contract's invoice: metered spend by completed day or month, plus completed flat months, due net 0–90 days in the contract's zone.
+      - It charges due invoices through `AdInvoiceService`, which is now owner-generic: a decline makes the contract `past_due`, and paying the last failed invoice lifts it.
+    - **Port and data rights.** `ORGANIZATION_LOCATIONS` gains `organizationOf` (name, status, founder). Erasure removes names from contracts and keeps the contracts; the export lists the contracts the account accepted.
+  - **Caught while building it:**
+    - The candidate cache would have priced a campaign by a line selling another product. It now requires `line.product === enterpriseProduct` (test added).
+    - The promotion tier deduped against contract winners by advertiser only. It now dedupes by subject too.
+    - `apps/business`' `splitCampaigns` would have listed an organization's postpaid campaign as an auction. It is now `kind === 'auction'`, and labels and refusal sentences were added (en/es).
+  - **Session start:** `pnpm lint`, `pnpm typecheck` and `pnpm format:check` were green before any edit. `pnpm outdated` showed only the recorded holds; nothing was taken.
+  - **Verification:**
+    - **Acceptance — enterprise placement tests** (`apps/api/test/modules/ads/enterprise-placements.test.ts`) **19/19**. They use the real `AdsController.serve` (parsed with `AdServeResponseSchema`), `AdServer`, `AdCandidateCache`, `EnterpriseServingService`, Redis counters and `ClickService`. Covered:
+      - Showcase: served as the location in the city searched, `sponsored: true`, charged its CPM to the line; refused in a city with no location; drawn only as covered locations; two campaigns stopped by the line's one daily cap; a CPC Showcase charged at the click.
+      - Spotlight: a flat line served ahead of a promotion and charged nothing; an uncovered location refused; a line selling another product refused.
+      - Enhanced Profile: suppresses on a covered page only, and suppresses nothing with the flag off, past due, or on a lapsed plan.
+      - No unit when the contract is not yet in force, past its term, past due, ended or only offered; nor for a suspended organization, a lapsed plan, the flag off, or a foreign line.
+      - Placeholders: they cannot be asked for, and a placeholder line serves and suppresses nothing.
+      - **Mutation-checked 10/10**: removing the line-cap reservation, the Enhanced Profile owner, the brand's place filter, the in-force check, the paid-up check, the founder's plan, the line-product match, the coverage check, the click's `budgetId` or the flag filter each turned the suite red.
+    - **Services** (`enterprise-services.test.ts`) 10/10: offer, update, accept and end refusals by reason; the campaign's line, currency and zone; `no_contract`, `location_not_covered`, `subject_not_owned`, `creative_locked`.
+    - **Contracts:** `ads-enterprise.test.ts` (catalogue, line problems, whole months, DST due dates, `brandLocationFor` property). Full suite 144 files, 3,048 passed.
+    - **Integration (every migration applied):** `enterprise-ads.integration.test.ts` 11/11:
+      - the CHECKs and the open-contract index;
+      - October spend and fee billed once, due 2026-12-01 00:00 London;
+      - daily net 0; no fee for the month a contract ended in;
+      - a decline making the contract past due, and the recorded transaction lifting it;
+      - ending a contract; term expiry; erasure.
+      - With `ads`, `organizations`, `webhooks` and `analytics`: **5 files, 61/61** (final run).
+    - **Sweeps:** `admin-routes`, `requires-sweep`, `route-shadowing`, `composition-roots`, `test/quality` (seven CHECK catalogues snapshotted) and `test/contract` (OpenAPI digest regenerated, +349 lines, additions only): 10 files, 325/325.
+    - **Unit, serial** (`turbo run test --concurrency=1 --continue`): config 68, ui 302, game 49, admin 679, mobile 551, ui-native 326, api 646 of 647 files (11,520 passed + 5 skipped). The run's failures were then fixed or re-run:
+      - contracts' `feature-keys`/`flag-keys` catalogues → 3,048/3,048;
+      - business `ads.test.ts` → business 570/570;
+      - api `production-mode.e2e` (a 120 s boot timeout under parallel files) → 4/4 alone with `--no-file-parallelism`;
+      - web `menu-ordering` (the recorded flake) → 7/7 alone.
+      - After the last server edit: `test/modules/ads` 15 files, 286/286.
+    - **Gates:** `pnpm lint` (10/10), `pnpm typecheck` (13/13) and `pnpm format:check` exit 0, final, after every change.
+    - **Local state:** `pnpm --filter @jeiger/api build`, `db:migrate` (as `jeiger_api`; ran P101b's `EnterpriseRoutingAndFeeds` and this `EnterpriseAds` — P101a's was already applied) and `db:seed` were run. `enterprise_ads` is seeded `disabled`.
+  - **Not done / noted:**
+    - Audiences, retargeting and the creative engine: TASK-101g.
+    - Offline attribution: TASK-101d.
+    - The organization's screens: TASK-101e. The contract-manager console: TASK-101f.
+    - Questions q972–q981. Account managers (§39) are not built (q980).
+  - **Files:**
+    - Contracts: `packages/contracts/src/{ads-enterprise.ts (new), ads.ts, feature-keys.ts, flag-keys.ts, index.ts}`; `packages/contracts/test/{ads-enterprise.test.ts (new), ads.test.ts, feature-keys.test.ts, flag-keys.test.ts}`.
+    - API source: `apps/api/src/migrations/1789010100000-EnterpriseAds.ts` (new); `apps/api/src/modules/ads/enterprise/{enterprise-ads.store, ad-contract.service, enterprise-campaign.service, enterprise-invoice.service, enterprise-serving.service, enterprise-ads.dto, organization-ads.controller, admin-ad-contracts.controller}.ts` (new); `apps/api/src/modules/ads/{ads.module, ads.jobs, ads.store, ads.views, ads.errors, ads.announcer, ads.controller, ads-data-rights.contributor, README.md}`, `…/billing/ad-invoice.service.ts`, `…/campaigns/{ad-subjects.service, campaign.service}.ts`, `…/promotions/promotion.service.ts`, `…/serving/{ad-candidate.cache, ad-server.service, click.service, sponsored-units.port}.ts`, `…/entities/ads.entities.ts`; `apps/api/src/modules/business/organizations/organization-locations.{port,provider}.ts`; `apps/api/src/modules/commerce/ad-billing/ad-billing.port.ts`.
+    - API tests: `apps/api/test/modules/ads/{enterprise-placements, enterprise-services}.test.ts` (new), `test/integration/enterprise-ads.integration.test.ts` (new); `test/modules/ads/{ad-server, billing-and-pricing, campaign.service, candidates-and-announcer, controllers-and-jobs, organizer-boost}.test.ts`, `test/modules/analytics/rollups.test.ts`, `test/modules/notification/webhooks.test.ts`, `test/integration/ads.integration.test.ts`, `test/admin-routes.e2e.test.ts`, `test/contract/openapi-surface.json`, `test/quality/check-catalogues.snapshot.json`.
+    - Business: `apps/business/src/lib/ads-view.ts`, `apps/business/messages/{en,es}.json`. Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md (q972–q981), JEIGER_PDD.md (§4, §5.2, §13), jeiger-feature-map.md (§26, §27, §39), adr/ADR-143 (new), adr/README.md}`; `.claude/rules/api-commerce-ads.md`; both task files.
