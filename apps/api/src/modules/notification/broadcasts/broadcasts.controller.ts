@@ -87,7 +87,11 @@ function actorOf(principal: Principal, request: ActorRequest): BroadcastActor {
  * so (P88a); the service-level unit tests never built a DTO.
  */
 export function audienceOf(dto: BroadcastAudienceDto): Record<string, unknown> {
-  return dto.userIds === undefined ? { kind: dto.kind } : { kind: dto.kind, userIds: dto.userIds };
+  return {
+    kind: dto.kind,
+    ...(dto.userIds === undefined ? {} : { userIds: dto.userIds }),
+    ...(dto.segmentId === undefined ? {} : { segmentId: dto.segmentId }),
+  };
 }
 
 @ApiTags('notifications')
@@ -213,8 +217,8 @@ export class BroadcastsController {
   ): Promise<BroadcastView> {
     return translateBroadcastError(async () => {
       const audience = BroadcastAudienceSchema.safeParse(audienceOf(body.audience));
-      // `userIds` belongs to a custom segment alone, and a custom segment
-      // needs it: the one rule the class-validator half cannot say.
+      // `userIds` belongs to a custom segment alone and `segmentId` to a saved
+      // one, and each needs its own: the rule the class-validator half cannot say.
       if (!audience.success) throw badAudience(body.subjectType, body.audience.kind);
       return this.broadcasts.send(
         actorOf(principal, request),

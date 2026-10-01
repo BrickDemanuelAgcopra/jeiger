@@ -99,6 +99,8 @@ export * from './notifications.js';
 export * from './notification-templates.js';
 /* P88a · `NOT-1`: organizer broadcasts. */
 export * from './broadcasts.js';
+/* P100e · `NET-1`: saved segments, the audience of a campaign. */
+export * from './segments.js';
 export * from './devices.js';
 export * from './deep-links.js';
 export * from './standard-schema.js';

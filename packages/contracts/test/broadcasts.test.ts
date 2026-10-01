@@ -61,7 +61,7 @@ describe('the vocabulary', () => {
   });
 
   it('keeps a network to its members, as a group is — never an event audience', () => {
-    expect(BROADCAST_AUDIENCES_BY_SUBJECT.network).toEqual(['members', 'custom']);
+    expect(BROADCAST_AUDIENCES_BY_SUBJECT.network).toEqual(['members', 'custom', 'segment']);
     for (const kind of ['attendees', 'going', 'maybe', 'waitlist'] as const) {
       expect(broadcastAudienceAllowed('network', kind)).toBe(false);
     }
@@ -83,6 +83,23 @@ describe('the vocabulary', () => {
       false,
     );
     expect(BroadcastAudienceSchema.safeParse({ kind: 'members' }).success).toBe(true);
+  });
+
+  it('carries a segmentId on a saved segment, which a group and a network answer and an event does not (P100e)', () => {
+    const id = '4f6c1c9e-6f53-4d1b-9a55-0c9d1f0e2a11';
+    expect(BroadcastAudienceSchema.safeParse({ kind: 'segment', segmentId: id }).success).toBe(
+      true,
+    );
+    expect(BroadcastAudienceSchema.safeParse({ kind: 'segment' }).success).toBe(false);
+    expect(
+      BroadcastAudienceSchema.safeParse({ kind: 'segment', segmentId: id, userIds: [id] }).success,
+    ).toBe(false);
+    expect(BroadcastAudienceSchema.safeParse({ kind: 'members', segmentId: id }).success).toBe(
+      false,
+    );
+    expect(broadcastAudienceAllowed('group', 'segment')).toBe(true);
+    expect(broadcastAudienceAllowed('network', 'segment')).toBe(true);
+    expect(broadcastAudienceAllowed('event', 'segment')).toBe(false);
   });
 
   it('links a notification to a path, never a variable holding a URL (q541)', () => {

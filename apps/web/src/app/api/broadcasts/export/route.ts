@@ -29,7 +29,7 @@ import { accessToken } from '@/lib/server/session';
 const QuerySchema = z.object({
   subjectType: z.enum(BROADCAST_SUBJECT_TYPES),
   subjectId: IdSchema,
-  audience: z.enum(BROADCAST_AUDIENCE_KINDS).exclude(['custom']),
+  audience: z.enum(BROADCAST_AUDIENCE_KINDS).exclude(['custom', 'segment']),
 });
 
 /** What the person reads when the file is refused. */

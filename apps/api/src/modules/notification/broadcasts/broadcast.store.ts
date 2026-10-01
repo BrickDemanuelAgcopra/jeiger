@@ -15,6 +15,7 @@ import type {
   BroadcastStatus,
   BroadcastSubjectType,
   BroadcastTracking,
+  SegmentRule,
 } from '@jeiger/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -27,6 +28,13 @@ export interface BroadcastRecord {
   readonly senderName: string;
   readonly audienceKind: BroadcastAudienceKind;
   readonly customUserIds: readonly string[] | null;
+  /**
+   * A campaign's saved segment (P100e): its id while the segment exists, and
+   * its rules **as they were when it was sent** — an edit afterwards changes
+   * the next campaign, not one already fanning out.
+   */
+  readonly segmentId: string | null;
+  readonly segmentRules: readonly SegmentRule[] | null;
   readonly title: string;
   readonly body: string;
   readonly status: BroadcastStatus;
@@ -44,6 +52,8 @@ export interface NewBroadcast {
   readonly senderName: string;
   readonly audienceKind: BroadcastAudienceKind;
   readonly customUserIds: readonly string[] | null;
+  readonly segmentId: string | null;
+  readonly segmentRules: readonly SegmentRule[] | null;
   readonly title: string;
   readonly body: string;
   readonly targetedCount: number;
@@ -58,6 +68,8 @@ interface BroadcastSqlRow {
   sender_name: string;
   audience_kind: BroadcastAudienceKind;
   custom_user_ids: string[] | null;
+  segment_id: string | null;
+  segment_rules: SegmentRule[] | null;
   title: string;
   body: string;
   status: BroadcastStatus;
@@ -68,7 +80,7 @@ interface BroadcastSqlRow {
 }
 
 const COLUMNS = `id, subject_type, subject_id, subject_name, sender_user_id, sender_name,
-  audience_kind, custom_user_ids, title, body, status, targeted_count, page_count,
+  audience_kind, custom_user_ids, segment_id, segment_rules, title, body, status, targeted_count, page_count,
   created_at, completed_at`;
 
 function toRecord(row: BroadcastSqlRow): BroadcastRecord {
@@ -81,6 +93,8 @@ function toRecord(row: BroadcastSqlRow): BroadcastRecord {
     senderName: row.sender_name,
     audienceKind: row.audience_kind,
     customUserIds: row.custom_user_ids,
+    segmentId: row.segment_id,
+    segmentRules: row.segment_rules,
     title: row.title,
     body: row.body,
     status: row.status,
@@ -172,8 +186,9 @@ export class BroadcastStore {
     const rows = (await manager.query(
       `INSERT INTO organizer_broadcasts
          (subject_type, subject_id, subject_name, sender_user_id, sender_name, audience_kind,
-          custom_user_ids, title, body, targeted_count, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11, $11)
+          custom_user_ids, segment_id, segment_rules, title, body, targeted_count,
+          created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9::jsonb, $10, $11, $12, $13, $13)
        RETURNING ${COLUMNS}`,
       [
         row.subjectType,
@@ -183,6 +198,8 @@ export class BroadcastStore {
         row.senderName,
         row.audienceKind,
         row.customUserIds === null ? null : [...row.customUserIds],
+        row.segmentId,
+        row.segmentRules === null ? null : JSON.stringify(row.segmentRules),
         row.title,
         row.body,
         row.targetedCount,

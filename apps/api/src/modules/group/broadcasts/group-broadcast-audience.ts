@@ -86,6 +86,11 @@ export class GroupBroadcastAudience implements BroadcastAudienceSource, OnModule
     );
   }
 
+  /** P100e: a group's segment is asked within the group. */
+  async segmentScope(groupId: string): Promise<readonly string[]> {
+    return [groupId];
+  }
+
   /** The service never asks a group for an event audience; a caller that did is a bug. */
   private assertMembers(audience: BroadcastRuleAudience): void {
     if (audience !== 'members') {

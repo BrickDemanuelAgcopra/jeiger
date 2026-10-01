@@ -841,6 +841,23 @@ const sectionGatedKeys = [
     gates: [],
   }),
   /*
+   * P100e · `NET-1`'s "member segmentation & campaigns" (feature map §27). A
+   * saved segment is an audience of `organizer_broadcasts`, so a campaign asks
+   * both flags; saving, changing and counting a segment ask this one. Like the
+   * broadcasts it extends, §29 sells no tier of it (q933): `gates` is empty and
+   * `SegmentService` asks the flag itself (P82b). Off: nothing new is saved,
+   * counted or sent to a segment; the saved ones stay listed and deletable.
+   */
+  define({
+    key: 'broadcast_segments',
+    description:
+      'Saved segments: rules over a group’s or a Pro Network’s members (groups, joined within, ' +
+      'attended, RSVP status, interests), and broadcasts addressed to one. Off: none can be saved, ' +
+      'counted or sent to; saved ones stay readable.',
+    source: 'PRD NET-1; feature map §27 row 3 ("member segmentation & campaigns"), §32',
+    gates: [],
+  }),
+  /*
    * P90d · §35 row 6's email and push campaigns. A capability §29 sells no
    * tier of, so it gates no feature key and the campaign service asks it
    * itself (P82b). Off: nothing new is sent; campaigns already sent stay

@@ -94,6 +94,11 @@ export class NetworkBroadcastAudience implements BroadcastAudienceSource, OnModu
       rows.map((row) => [row.userId, [row.groupCount, row.joinedAt?.toISOString() ?? null]]),
     );
   }
+
+  /** P100e: a network's segment is asked within its active, approved groups. */
+  async segmentScope(networkId: string): Promise<readonly string[]> {
+    return this.store.audienceGroupIds(networkId);
+  }
 }
 
 /** The service never asks a network for an event audience; a caller that did is a bug. */

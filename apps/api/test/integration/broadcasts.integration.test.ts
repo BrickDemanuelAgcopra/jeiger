@@ -22,6 +22,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateOrganizerBroadcasts1789007700000 } from '../../src/migrations/1789007700000-CreateOrganizerBroadcasts.js';
+import { BroadcastSegments1789009800000 } from '../../src/migrations/1789009800000-BroadcastSegments.js';
 import { BroadcastAudienceRegistry } from '../../src/modules/notification/broadcasts/broadcast-audience.registry.js';
 import { BroadcastService } from '../../src/modules/notification/broadcasts/broadcast.service.js';
 import {
@@ -69,6 +70,8 @@ describe('organizer broadcasts', () => {
       // `inbox_items`, which tracking reads.
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateOrganizerBroadcasts1789007700000().up(runner);
+      // P100e: the campaign columns the store now writes.
+      await new BroadcastSegments1789009800000().up(runner);
     } finally {
       await runner.release();
     }
@@ -142,6 +145,8 @@ describe('organizer broadcasts', () => {
     senderName: 'Olu',
     audienceKind: 'members',
     customUserIds: null,
+    segmentId: null,
+    segmentRules: null,
     title: 'Saturday run',
     body: 'Gate at nine.',
     targetedCount: 5,

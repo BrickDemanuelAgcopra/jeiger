@@ -816,6 +816,68 @@ export class RsvpStore {
     );
     return rows[0]?.count ?? 0;
   }
+
+  /*
+   * --------------------------------------------------- P100e saved segments
+   */
+
+  /**
+   * Which of these accounts were checked in at an event of one of these groups
+   * at or after `since` — a segment's `attended` rule. The RSVP's **current**
+   * mark, so an undone check-in no longer counts (the analytics rule).
+   */
+  async checkedInAmong(
+    groupIds: readonly string[],
+    since: Date,
+    userIds: readonly string[],
+  ): Promise<string[]> {
+    if (groupIds.length === 0 || userIds.length === 0) return [];
+    const rows: { user_id: string }[] = await this.manager().query(
+      `SELECT DISTINCT user_id FROM rsvps
+        WHERE group_id = ANY($1::uuid[]) AND attendance = 'checked_in' AND attendance_at >= $2
+          AND user_id = ANY($3::uuid[])`,
+      [[...groupIds], since, [...userIds]],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
+  /**
+   * Which of these accounts answered this event with one of these statuses —
+   * a segment's `rsvp_status` rule. The event's rows must carry one of the
+   * scope's groups, so a rule over an event that is no longer the subject's
+   * matches nobody.
+   */
+  async answeredAmong(
+    eventId: string,
+    groupIds: readonly string[],
+    statuses: readonly RsvpStatus[],
+    userIds: readonly string[],
+  ): Promise<string[]> {
+    if (groupIds.length === 0 || statuses.length === 0 || userIds.length === 0) return [];
+    const rows: { user_id: string }[] = await this.manager().query(
+      `SELECT user_id FROM rsvps
+        WHERE event_id = $1 AND group_id = ANY($2::uuid[]) AND status = ANY($3::text[])
+          AND user_id = ANY($4::uuid[])`,
+      [eventId, [...groupIds], [...statuses], [...userIds]],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
+  /** Which of these accounts are in this event's live queue (`waiting` or `offered`). */
+  async queuedAmong(
+    eventId: string,
+    groupIds: readonly string[],
+    userIds: readonly string[],
+  ): Promise<string[]> {
+    if (groupIds.length === 0 || userIds.length === 0) return [];
+    const rows: { user_id: string }[] = await this.manager().query(
+      `SELECT user_id FROM event_waitlist_entries
+        WHERE event_id = $1 AND group_id = ANY($2::uuid[]) AND status = ANY($3::text[])
+          AND user_id = ANY($4::uuid[])`,
+      [eventId, [...groupIds], [...ACTIVE_EVENT_WAITLIST_STATUSES], [...userIds]],
+    );
+    return rows.map((row) => row.user_id);
+  }
 }
 
 function rank(status: RsvpStatus): number {

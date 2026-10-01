@@ -13,7 +13,9 @@
  *    that names nothing this module can address.
  * 4. **The owner's rule** — `mayBroadcast`. No role or permission is read here.
  * 5. **The copy and the segment**, field by field (`config` limits; a custom
- *    segment's people each in the subject's population).
+ *    segment's people each in the subject's population; a saved segment —
+ *    P100e — asks `broadcast_segments` too, must be the subject's own, and is
+ *    counted now and frozen on the row as the rules it was sent with).
  * 6. **The throttle**, under two advisory locks (sender, then subject), counted
  *    from `organizer_broadcasts` itself — PostgreSQL is authoritative, so there
  *    is no store whose outage would let a burst through.
@@ -32,6 +34,10 @@
  * as it is *now*, so somebody who left the group since the send is not
  * messaged. A failed read throws and the job is retried; a job that runs out
  * of retries marks the broadcast `failed`.
+ *
+ * A campaign to a saved segment pages the subject's **members** and narrows
+ * each page by the frozen rules (`SegmentService.matching`), so a page may
+ * address fewer people than it read, and the cursor is still the members'.
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
@@ -51,6 +57,7 @@ import {
   type ConfigContext,
   type FlagContext,
   type ReceivedBroadcast,
+  type SegmentRule,
 } from '@jeiger/contracts';
 
 import { QueueService } from '../../../infra/queue/queue.service.js';
@@ -88,6 +95,7 @@ import {
   type BroadcastFanoutJob,
 } from './broadcast.jobs.js';
 import { BroadcastStore, type BroadcastRecord } from './broadcast.store.js';
+import { SegmentService } from './segments/segment.service.js';
 
 /** The template every page triggers. */
 export const BROADCAST_TEMPLATE_KEY = 'events.organizer_broadcast';
@@ -164,6 +172,7 @@ export class BroadcastService {
     private readonly notifications: NotificationsService,
     private readonly queues: QueueService,
     @Optional() @Inject(PROFILE_NAMES) private readonly names?: ProfileNameLookup,
+    @Optional() private readonly segments?: SegmentService,
   ) {}
 
   /* ---------------------------------------------------------------- reads */
@@ -360,8 +369,22 @@ export class BroadcastService {
     }
 
     let customUserIds: string[] | null = null;
+    let segmentId: string | null = null;
+    let segmentRules: readonly SegmentRule[] | null = null;
     let targeted: number;
-    if (input.audience.kind === 'custom') {
+    if (input.audience.kind === 'segment') {
+      const segments = this.segmentService();
+      await segments.assertOn(actor);
+      if (input.subjectType === 'event') throw badAudience(input.subjectType, kind);
+      const saved = await segments.forSubject(
+        input.subjectType,
+        input.subjectId,
+        input.audience.segmentId,
+      );
+      segmentId = saved.id;
+      segmentRules = saved.rules;
+      targeted = (await segments.count(input.subjectType, input.subjectId, saved.rules, now)).count;
+    } else if (input.audience.kind === 'custom') {
       const named = [...new Set(input.audience.userIds)].toSorted();
       if (named.length > BROADCAST_CUSTOM_MAX) {
         fieldErrors.push({
@@ -425,6 +448,8 @@ export class BroadcastService {
           senderName,
           audienceKind: kind,
           customUserIds,
+          segmentId,
+          segmentRules,
           title,
           body,
           targetedCount: targeted,
@@ -460,15 +485,19 @@ export class BroadcastService {
     }
     const source = this.sourceFor(row.subjectType);
     const pageSize = await this.config.get('broadcast.page_size');
-    const page =
-      row.customUserIds === null
-        ? await source.page(
-            row.subjectId,
-            row.audienceKind as BroadcastRuleAudience,
-            job.cursor,
-            pageSize,
-          )
-        : await this.customPage(source, row, job.cursor, pageSize);
+    let page: { userIds: readonly string[]; nextCursor: string | null };
+    if (row.customUserIds !== null) {
+      page = await this.customPage(source, row, job.cursor, pageSize);
+    } else if (row.segmentRules !== null) {
+      page = await this.segmentPage(source, row, row.segmentRules, job.cursor, pageSize, now);
+    } else {
+      page = await source.page(
+        row.subjectId,
+        row.audienceKind as BroadcastRuleAudience,
+        job.cursor,
+        pageSize,
+      );
+    }
 
     const recipients = page.userIds.filter((userId) => userId !== row.senderUserId);
     const live = await this.store.transaction(async (manager) => {
@@ -538,13 +567,48 @@ export class BroadcastService {
     };
   }
 
+  /**
+   * A campaign's page: a page of the subject's members, narrowed by the rules
+   * it was sent with, asked as they are now.
+   */
+  private async segmentPage(
+    source: BroadcastAudienceSource,
+    row: BroadcastRecord,
+    rules: readonly SegmentRule[],
+    cursor: string | null,
+    limit: number,
+    now: Date,
+  ): Promise<{ userIds: string[]; nextCursor: string | null }> {
+    if (row.subjectType === 'event') throw new Error('An event has no saved segments.');
+    const members = await source.page(row.subjectId, 'members', cursor, limit);
+    const userIds = await this.segmentService().matching(
+      row.subjectType,
+      row.subjectId,
+      rules,
+      members.userIds,
+      now,
+    );
+    return { userIds, nextCursor: members.nextCursor };
+  }
+
+  /** Every composition root that sends also provides it (`BroadcastModule`). */
+  private segmentService(): SegmentService {
+    if (this.segments === undefined) throw broadcastNotFound();
+    return this.segments;
+  }
+
   private ruleAudience(
     subjectType: BroadcastSubjectType,
     audience: BroadcastAudienceKind,
   ): BroadcastRuleAudience {
     // A custom segment is a list of people the organizer already holds; there
-    // is nothing to count or export about it.
-    if (audience === 'custom' || !broadcastAudienceAllowed(subjectType, audience)) {
+    // is nothing to count or export about it. A saved segment is counted by
+    // its own route (`/broadcast-segments/:id/count`).
+    if (
+      audience === 'custom' ||
+      audience === 'segment' ||
+      !broadcastAudienceAllowed(subjectType, audience)
+    ) {
       throw badAudience(subjectType, audience);
     }
     return audience;

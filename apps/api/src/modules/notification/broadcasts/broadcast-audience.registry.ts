@@ -33,8 +33,11 @@
 import { Injectable } from '@nestjs/common';
 import type { BroadcastAudienceKind, BroadcastSubjectType } from '@jeiger/contracts';
 
-/** Every audience but `custom`, which is a list of people rather than a rule. */
-export type BroadcastRuleAudience = Exclude<BroadcastAudienceKind, 'custom'>;
+/**
+ * Every audience but `custom`, which is a list of people rather than a rule,
+ * and `segment`, which is a saved rule over `members` (P100e).
+ */
+export type BroadcastRuleAudience = Exclude<BroadcastAudienceKind, 'custom' | 'segment'>;
 
 export interface BroadcastSubjectDescription {
   /** What a recipient calls the subject: the group's or the event's name. */
@@ -87,6 +90,12 @@ export interface BroadcastAudienceSource {
     subjectId: string,
     userIds: readonly string[],
   ): Promise<ReadonlyMap<string, readonly (string | number | null)[]>>;
+  /**
+   * P100e: the groups whose rows a saved segment's rules are asked about —
+   * the group itself, or a network's active, approved groups **now**. Absent
+   * on a subject a segment cannot be saved over (an event).
+   */
+  segmentScope?(subjectId: string): Promise<readonly string[]>;
 }
 
 /** Thrown for a subject type no module registered — the caller answers 404. */

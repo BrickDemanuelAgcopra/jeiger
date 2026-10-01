@@ -77,7 +77,15 @@
     "email",
     "other"
   ],
-  "BROADCAST_AUDIENCE_KINDS": ["members", "attendees", "going", "maybe", "waitlist", "custom"],
+  "BROADCAST_AUDIENCE_KINDS": [
+    "members",
+    "attendees",
+    "going",
+    "maybe",
+    "waitlist",
+    "custom",
+    "segment"
+  ],
   "BROADCAST_STATUSES": ["queued", "sending", "sent", "failed"],
   "BROADCAST_SUBJECT_TYPES": ["group", "event", "network"],
   "BUSINESS_POST_KINDS": ["update", "promotion", "seasonal", "new_product"],
@@ -339,6 +347,7 @@
   "RPS_GAME_STATES": ["Created", "InProgress", "Finished", "Cancelled", "Fallback"],
   "RSVP_STATUSES": ["going", "maybe", "not_going", "removed"],
   "SEARCH_ENTITY_TYPES": ["business", "product", "group", "event", "people"],
+  "SEGMENT_SUBJECT_TYPES": ["group", "network"],
   "SENTIMENTS": ["positive", "neutral", "negative"],
   "SERVICE_LEAD_SOURCES": ["direct", "nearby"],
   "SERVICE_LEAD_STATUSES": ["new", "viewed", "quoted", "declined", "won", "lost", "cancelled"],

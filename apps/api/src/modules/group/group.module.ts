@@ -100,6 +100,7 @@ import { MeGroupsController } from './me-groups.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
 import { GroupOrganizersController } from './group-organizers.controller.js';
 import { GroupBroadcastAudience } from './broadcasts/group-broadcast-audience.js';
+import { GroupSegmentRules } from './segments/group-segment-rules.js';
 import { GroupStore } from './group.store.js';
 // P82 · `PAGE-1` — §25's group branding and its sponsors.
 import { AdminSponsorsController } from './sponsors/admin-sponsors.controller.js';
@@ -299,6 +300,8 @@ import {
     GroupOrganizerSignalContributor,
     // P88a · `NOT-1`: the `group` audience of organizer broadcasts.
     GroupBroadcastAudience,
+    // P100e · `NET-1`: a saved segment's membership rules (`group`, `joined_within`).
+    GroupSegmentRules,
   ],
   /*
    * P43's one. `modules/event` asks what state a group is in and who belongs to

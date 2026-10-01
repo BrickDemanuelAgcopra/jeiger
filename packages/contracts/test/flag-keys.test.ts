@@ -134,6 +134,8 @@ const P99A_FLAG_KEYS = ['ai_receptionist'];
 const P100A_FLAG_KEYS = ['pro_networks'];
 // P100d · `NET-1`: the registration form builder, asked in the service (`gates: []`).
 const P100D_FLAG_KEYS = ['registration_form_builder'];
+/** P100e · `NET-1`: saved segments and campaigns to them, seeded off. */
+const P100E_FLAG_KEYS = ['broadcast_segments'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -141,7 +143,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one, P85’s three, P86a’s one, P86b’s one, P87a’s one, P87c’s one, P87d’s one, P88a’s one, P90d’s one, P91c’s one, P92g’s two, P99a’s one, P100a’s one and P100d’s one, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four, P83a’s two, P84a’s two, P84b’s two, P84c’s one, P85’s three, P86a’s one, P86b’s one, P87a’s one, P87c’s one, P87d’s one, P88a’s one, P90d’s one, P91c’s one, P92g’s two, P99a’s one, P100a’s one, P100d’s one and P100e’s one, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -175,6 +177,7 @@ describe('FLAG_KEYS', () => {
         ...P99A_FLAG_KEYS,
         ...P100A_FLAG_KEYS,
         ...P100D_FLAG_KEYS,
+        ...P100E_FLAG_KEYS,
       ].toSorted(),
     );
   });

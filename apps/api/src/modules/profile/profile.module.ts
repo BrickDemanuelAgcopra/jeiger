@@ -93,6 +93,7 @@ import { PROFILE_ATTRIBUTES } from './directory/profile-attributes.port.js';
 import { SENSITIVE_FIELD_REGIONS } from './directory/sensitive-field-regions.port.js';
 import { SensitiveFieldRegionsService } from './directory/sensitive-field-regions.service.js';
 import { ProfileAttributesService } from './directory/profile-attributes.service.js';
+import { ProfileSegmentRules } from './directory/profile-segment-rules.js';
 import { DATING_PROFILES } from './directory/dating-profiles.port.js';
 import { DatingProfilesService } from './directory/dating-profiles.service.js';
 import { ProfileNamesService } from './directory/profile-names.service.js';
@@ -226,6 +227,8 @@ import { TravelService } from './travel/travel.service.js';
     // P48. Public age, gender and interests for RSVP insights.
     ProfileAttributesService,
     { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
+    // P100e · `NET-1`: a saved segment's `topics` rule, over public interests.
+    ProfileSegmentRules,
     // P100d. A registration form's sensitive questions follow the catalogue's region rules.
     SensitiveFieldRegionsService,
     { provide: SENSITIVE_FIELD_REGIONS, useExisting: SensitiveFieldRegionsService },

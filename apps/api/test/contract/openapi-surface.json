@@ -7007,6 +7007,117 @@
       }
     }
   },
+  "/api/v1/broadcast-segments": {
+    "get": {
+      "operationId": "SegmentsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:subjectId!:string",
+        "query:subjectType!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SegmentListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "SegmentsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateSegmentDto!",
+      "responses": {
+        "201": "application/json:SegmentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/broadcast-segments/{id}": {
+    "get": {
+      "operationId": "SegmentsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SegmentResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "SegmentsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "SegmentsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:UpdateSegmentDto!",
+      "responses": {
+        "200": "application/json:SegmentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/broadcast-segments/{id}/count": {
+    "get": {
+      "operationId": "SegmentsController_countSaved_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SegmentCountResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/broadcast-segments/count": {
+    "post": {
+      "operationId": "SegmentsController_countDraft_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SegmentDraftDto!",
+      "responses": {
+        "200": "application/json:SegmentCountResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/broadcasts": {
     "get": {
       "operationId": "BroadcastsController_list_v1",

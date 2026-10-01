@@ -7391,6 +7391,16 @@ const broadcastKeys = [
     source: 'Feature map §32 ("Organizer broadcasts") — ADR-112 working default',
     description: 'The longest broadcast body, in characters.',
   }),
+  define({
+    key: 'broadcast.segments_max_per_subject',
+    schema: z.int().min(1).max(1_000),
+    // A working default (q933): a list a person can read down, and a bound on
+    // what one group's or network's segment list costs to draw.
+    default: 50,
+    scope: 'global',
+    source: 'Feature map §27 row 3 ("member segmentation & campaigns") — ADR-140 working default',
+    description: 'How many saved segments one group or one Pro Network may keep.',
+  }),
 ] as const;
 
 /*

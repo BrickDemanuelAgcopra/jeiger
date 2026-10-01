@@ -33,6 +33,7 @@ export type BroadcastRejection =
   | 'invalid'
   | 'empty_audience'
   | 'export_too_large'
+  | 'segments_full'
   | 'throttled';
 
 /** One field's refusal — the structured shape a form maps onto its own row (P52). */
@@ -102,6 +103,29 @@ export const broadcastThrottled = (
     { scope, resetsAt: resetsAt.toISOString(), ...limit },
   );
 
+/* P100e · saved segments. */
+
+export const segmentsOff = (): BroadcastRejectedError =>
+  new BroadcastRejectedError('flag', 'Saved segments are not available here.');
+
+/** A segment id that names nothing this caller may read — one 404 for both. */
+export const segmentMissing = (): BroadcastRejectedError =>
+  new BroadcastRejectedError('not_found', 'There is no such segment.');
+
+export const invalidSegment = (
+  fieldErrors: readonly BroadcastFieldError[],
+): BroadcastRejectedError =>
+  new BroadcastRejectedError('invalid', 'The segment could not be saved as written.', {
+    fieldErrors,
+  });
+
+export const segmentsFull = (max: number): BroadcastRejectedError =>
+  new BroadcastRejectedError(
+    'segments_full',
+    `This already has ${String(max)} saved segments; delete one to save another.`,
+    { max },
+  );
+
 /** Run a service call and turn its refusal into the right status. */
 export async function translateBroadcastError<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -127,7 +151,8 @@ export async function translateBroadcastError<T>(run: () => Promise<T>): Promise
       }
       case 'invalid':
       case 'empty_audience':
-      case 'export_too_large': {
+      case 'export_too_large':
+      case 'segments_full': {
         throw new UnprocessableEntityException({ ...body, reason: error.reason });
       }
     }

@@ -24,11 +24,23 @@ import { BroadcastDataRightsContributor } from './broadcast-data-rights.contribu
 import { BroadcastService } from './broadcast.service.js';
 import { BroadcastStore } from './broadcast.store.js';
 import { BroadcastsController, MyBroadcastsController } from './broadcasts.controller.js';
+import { SegmentService } from './segments/segment.service.js';
+import { SegmentStore } from './segments/segment.store.js';
+import { SegmentsController } from './segments/segments.controller.js';
 
 @Global()
 @Module({
-  controllers: [BroadcastsController, MyBroadcastsController],
-  providers: [BroadcastStore, BroadcastService, BroadcastDataRightsContributor],
+  // P100e: saved segments, the audience of a campaign (ADR-140). Their rule
+  // resolvers are registered by the modules that own the rows, into
+  // `SegmentRuleRegistry` (`NotificationModule`).
+  controllers: [BroadcastsController, MyBroadcastsController, SegmentsController],
+  providers: [
+    BroadcastStore,
+    BroadcastService,
+    SegmentStore,
+    SegmentService,
+    BroadcastDataRightsContributor,
+  ],
   exports: [BroadcastService],
 })
 export class BroadcastModule {}

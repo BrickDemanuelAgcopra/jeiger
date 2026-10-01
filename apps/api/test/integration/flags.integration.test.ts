@@ -119,7 +119,9 @@ describe('feature_flags and experiments', () => {
     it('seeds every catalogued flag, all of them off (acceptance)', async () => {
       const rows: { key: string; state: string; rollout_pct: number; targeting_json: unknown }[] =
         await dataSource.query(
-          'SELECT key, state, rollout_pct, targeting_json FROM feature_flags ORDER BY key',
+          // `COLLATE "C"`: the database's locale sorts `pro_networks` after
+          // `profile_recommendations`, JavaScript's code-unit sort before it.
+          'SELECT key, state, rollout_pct, targeting_json FROM feature_flags ORDER BY key COLLATE "C"',
         );
 
       expect(rows).toHaveLength(flagDefaultRows().length);

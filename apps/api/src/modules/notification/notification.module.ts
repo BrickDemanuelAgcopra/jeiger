@@ -52,6 +52,7 @@ import { ConfigStore } from '../config/config-store.service.js';
 import { IntegrationRegistry } from '../config/integrations/integration-registry.service.js';
 import { AdminNotificationTemplatesController } from './admin-notification-templates.controller.js';
 import { BroadcastAudienceRegistry } from './broadcasts/broadcast-audience.registry.js';
+import { SegmentRuleRegistry } from './broadcasts/segments/segment-rule.registry.js';
 import { InboundSmsRegistry } from './inbound/inbound-sms.registry.js';
 import { TwilioInboundController } from './inbound/twilio-inbound.controller.js';
 import {
@@ -172,6 +173,9 @@ export class NotificationModule {
         // instantiates a contributor resolves it; the service that reads it is
         // `BroadcastModule`'s, which only api-core and api-worker import.
         BroadcastAudienceRegistry,
+        // P100e · `NET-1`: where the owners of a segment rule's rows register
+        // the rule, on the same terms.
+        SegmentRuleRegistry,
         InboundSmsRegistry,
 
         // The throttle counters run on the `cache` connection: they are short
@@ -241,6 +245,7 @@ export class NotificationModule {
         NotificationsService,
         VoiceOtpService,
         BroadcastAudienceRegistry,
+        SegmentRuleRegistry,
         InboundSmsRegistry,
       ],
     };

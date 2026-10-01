@@ -444,6 +444,28 @@ export class GroupStore {
     }));
   }
 
+  /**
+   * P100e: which of these accounts are active members of any of these groups,
+   * and when each first joined one of them — a segment's `group` and
+   * `joined_within` rules. A `joined_at` the row never recorded is `null`.
+   */
+  async activeMembershipsAcross(
+    groupIds: readonly string[],
+    userIds: readonly string[],
+  ): Promise<{ userId: string; firstJoinedAt: Date | null }[]> {
+    if (groupIds.length === 0 || userIds.length === 0) return [];
+    const rows = await this.dataSource.query<{ user_id: string; first_joined_at: Date | null }[]>(
+      `SELECT user_id, min(joined_at) AS first_joined_at FROM group_members
+        WHERE status = 'active' AND group_id = ANY($1::uuid[]) AND user_id = ANY($2::uuid[])
+        GROUP BY user_id`,
+      [[...groupIds], [...userIds]],
+    );
+    return rows.map((row) => ({
+      userId: row.user_id,
+      firstJoinedAt: row.first_joined_at === null ? null : new Date(row.first_joined_at),
+    }));
+  }
+
   /** Every group this account is an active member of. Batched for the presenter. */
   async activeMembershipGroupIds(userId: string, manager?: EntityManager): Promise<string[]> {
     const rows = await this.manager(manager).query<{ group_id: string }[]>(

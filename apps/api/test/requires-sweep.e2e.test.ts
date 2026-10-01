@@ -289,6 +289,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'BroadcastsController', handlers: ['send'], reason: 'universal' },
   /*
+   * P100e · `NET-1`. Saved segments, the audience of a campaign: §29 sells no
+   * tier of segmentation either (q933), so the broadcasts' waiver for the
+   * broadcasts' reason. `SegmentService` asks the `broadcast_segments` flag at
+   * save, change and count, and the subject owner's `mayBroadcast` at every
+   * route. `countDraft` is a `POST` only because the rules are a body.
+   */
+  {
+    controller: 'SegmentsController',
+    handlers: ['create', 'countDraft', 'update', 'remove'],
+    reason: 'universal',
+  },
+  /*
    * P83b · `SRCH-2`. Voice search: feature map §5 row 3 gives the consumer
    * "Use" and §29's matrix sells no tier of it, so a feature key would refuse
    * every account at `can()`'s `plan` step rather than gate anything — P83a's

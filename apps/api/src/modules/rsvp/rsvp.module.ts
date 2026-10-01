@@ -54,6 +54,7 @@ import {
   RsvpProfileStatContributor,
 } from './contributors/rsvp-registrations.js';
 import { EventBroadcastAudience } from './contributors/event-broadcast-audience.js';
+import { RsvpSegmentRules } from './contributors/rsvp-segment-rules.js';
 import { AttendanceService } from './attendance/attendance.service.js';
 import { CheckInRow, RsvpRow, RsvpSettingsRow, WaitlistEntryRow } from './entities/rsvp.entity.js';
 import { RsvpEventChangeListener } from './notifications/event-change.listener.js';
@@ -253,6 +254,8 @@ export class RsvpModule {
         TicketDataRightsContributor,
         // P88a · `NOT-1`: the `event` audience of organizer broadcasts.
         EventBroadcastAudience,
+        // P100e · `NET-1`: a saved segment's `attended` and `rsvp_status` rules.
+        RsvpSegmentRules,
         // P100d · `NET-1`: the registration form builder's rules and the answers export.
         RegistrationFormPolicy,
         AnswersExportService,

@@ -63,7 +63,8 @@ const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_.:-]{8,255}$/u);
 const SendFormSchema = z
   .object({
     subjectId: IdSchema,
-    audience: z.enum(BROADCAST_AUDIENCE_KINDS),
+    // An event's composer: a saved segment is a group's or a network's (P100e).
+    audience: z.enum(BROADCAST_AUDIENCE_KINDS).exclude(['segment']),
     userIds: z.array(IdSchema).max(BROADCAST_CUSTOM_MAX),
     title: z.string().trim().min(1, 'Give the broadcast a title.').max(BROADCAST_TITLE_HARD_MAX),
     body: z.string().trim().min(1, 'Write the message.').max(BROADCAST_BODY_HARD_MAX),

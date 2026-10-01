@@ -28,12 +28,17 @@ export function receivedBroadcastHref(broadcastId: string): string {
   return broadcastPath(encodeURIComponent(broadcastId));
 }
 
-/** The audiences with a count — every one a subject answers except `custom`. */
+/**
+ * The audiences with a count — every one a subject answers except `custom`
+ * (a hand-picked list) and `segment` (a saved segment, counted by its own
+ * route and drawn by TASK-100f's screens, P100e).
+ */
 export function ruleAudiencesOf(
   subjectType: BroadcastSubjectType,
-): readonly Exclude<BroadcastAudienceKind, 'custom'>[] {
+): readonly Exclude<BroadcastAudienceKind, 'custom' | 'segment'>[] {
   return BROADCAST_AUDIENCES_BY_SUBJECT[subjectType].filter(
-    (kind): kind is Exclude<BroadcastAudienceKind, 'custom'> => kind !== 'custom',
+    (kind): kind is Exclude<BroadcastAudienceKind, 'custom' | 'segment'> =>
+      kind !== 'custom' && kind !== 'segment',
   );
 }
 

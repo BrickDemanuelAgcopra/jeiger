@@ -354,6 +354,23 @@ export class NetworkStore {
     }));
   }
 
+  /**
+   * P100e: the groups a network's audience is drawn from — active in it and
+   * themselves approved, the `NETWORK_AUDIENCE` rule — which a saved segment's
+   * rules are asked within.
+   */
+  async audienceGroupIds(networkId: string): Promise<string[]> {
+    const rows = await this.dataSource.query<{ group_id: string }[]>(
+      `SELECT membership.group_id
+         FROM network_groups membership
+         JOIN groups grp ON grp.id = membership.group_id AND grp.status = 'approved'
+        WHERE membership.network_id = $1 AND membership.status = 'active'
+        ORDER BY membership.group_id`,
+      [networkId],
+    );
+    return rows.map((row) => row.group_id);
+  }
+
   /* ------------------------------------------------------------- erasure */
 
   /** The networks an account founded, for its data export. */

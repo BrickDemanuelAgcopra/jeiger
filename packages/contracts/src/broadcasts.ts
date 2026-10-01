@@ -18,11 +18,12 @@
  * | custom segments     | `custom` — people the organizer picked, each of whom must be in the subject's population |
  * | network broadcast   | `network` / `members` — every active member of the network's active, approved groups, **once each** (P100b, PRD §12 q690) |
  * | Mailchimp-style export | the audience as CSV — **without addresses** (q692) |
+ * | segment builder     | `segment` — a saved rule over a group's or a network's members (P100e, `segments.ts`) |
  * | throttling          | {@link broadcastThrottleDecision} over `broadcast.subject_limit` and `broadcast.sender_limit` |
  *
- * The "segment builder" of the Super Admin column is `NET-1`'s "member
- * segmentation & campaigns" (feature map §27) and is not built here: a custom
- * segment is a list of people, not a saved rule.
+ * A `custom` segment is a list of people picked by hand; a `segment` is a
+ * saved rule (`NET-1`'s "member segmentation & campaigns", feature map §27 —
+ * P100e), resolved when each page of the fan-out runs.
  */
 
 import { z } from 'zod';
@@ -49,6 +50,7 @@ export const BROADCAST_AUDIENCE_KINDS = [
   'maybe',
   'waitlist',
   'custom',
+  'segment',
 ] as const;
 export const BroadcastAudienceKindSchema = z.enum(BROADCAST_AUDIENCE_KINDS);
 export type BroadcastAudienceKind = z.infer<typeof BroadcastAudienceKindSchema>;
@@ -62,9 +64,9 @@ export type BroadcastAudienceKind = z.infer<typeof BroadcastAudienceKindSchema>;
  * question about one thing.
  */
 export const BROADCAST_AUDIENCES_BY_SUBJECT = {
-  group: ['members', 'custom'],
+  group: ['members', 'custom', 'segment'],
   event: ['attendees', 'going', 'maybe', 'waitlist', 'custom'],
-  network: ['members', 'custom'],
+  network: ['members', 'custom', 'segment'],
 } as const satisfies Readonly<Record<BroadcastSubjectType, readonly BroadcastAudienceKind[]>>;
 
 /** Whether `kind` is an audience `subjectType` answers. */
@@ -97,7 +99,7 @@ export const BROADCAST_STATUSES = ['queued', 'sending', 'sent', 'failed'] as con
 export const BroadcastStatusSchema = z.enum(BROADCAST_STATUSES);
 export type BroadcastStatus = z.infer<typeof BroadcastStatusSchema>;
 
-/** The audience, as sent: a kind, and for `custom` the people named. */
+/** The audience, as sent: a kind, for `custom` the people named, for `segment` the saved rule. */
 export const BroadcastAudienceSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.enum(['members', 'attendees', 'going', 'maybe', 'waitlist']),
@@ -106,6 +108,7 @@ export const BroadcastAudienceSchema = z.discriminatedUnion('kind', [
     kind: z.literal('custom'),
     userIds: z.array(IdSchema).min(1).max(BROADCAST_CUSTOM_MAX),
   }),
+  z.strictObject({ kind: z.literal('segment'), segmentId: IdSchema }),
 ]);
 export type BroadcastAudience = z.infer<typeof BroadcastAudienceSchema>;
 

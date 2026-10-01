@@ -45,6 +45,8 @@ const ROW = {
   sender_name: 'Alex',
   audience_kind: 'going',
   custom_user_ids: null,
+  segment_id: null,
+  segment_rules: null,
   title: 'Moved',
   body: 'We moved indoors.',
   status: 'queued',
@@ -79,6 +81,14 @@ describe('BroadcastStore', () => {
     const h = harness([
       [ROW],
       [{ ...ROW, custom_user_ids: ['u-2'], completed_at: '2026-09-20T11:00:00.000Z' }],
+      [
+        {
+          ...ROW,
+          audience_kind: 'segment',
+          segment_id: 'seg-1',
+          segment_rules: [{ kind: 'joined_within', days: 30 }],
+        },
+      ],
     ]);
     const at = new Date(CREATED);
     const base = {
@@ -89,6 +99,8 @@ describe('BroadcastStore', () => {
       senderName: 'Alex',
       audienceKind: 'going' as const,
       customUserIds: null,
+      segmentId: null,
+      segmentRules: null,
       title: 'Moved',
       body: 'We moved indoors.',
       targetedCount: 12,
@@ -103,6 +115,8 @@ describe('BroadcastStore', () => {
       senderName: 'Alex',
       audienceKind: 'going',
       customUserIds: null,
+      segmentId: null,
+      segmentRules: null,
       title: 'Moved',
       body: 'We moved indoors.',
       status: 'queued',
@@ -112,7 +126,8 @@ describe('BroadcastStore', () => {
       completedAt: null,
     });
     expect(h.calls[0]?.params[6]).toBeNull();
-    expect(h.calls[0]?.params[10]).toBe(at);
+    expect(h.calls[0]?.params[8]).toBeNull();
+    expect(h.calls[0]?.params[12]).toBe(at);
 
     const custom = await h.store.insert(
       { ...base, audienceKind: 'custom' as never, customUserIds: ['u-2'] },
@@ -121,6 +136,16 @@ describe('BroadcastStore', () => {
     );
     expect(h.calls[1]?.params[6]).toEqual(['u-2']);
     expect(custom.completedAt).toEqual(new Date('2026-09-20T11:00:00.000Z'));
+
+    // P100e: a campaign's rules are written as JSON beside its segment's id.
+    const rules = [{ kind: 'joined_within' as const, days: 30 }];
+    await h.store.insert(
+      { ...base, audienceKind: 'segment' as never, segmentId: 'seg-1', segmentRules: rules },
+      at,
+      h.manager,
+    );
+    expect(h.calls[2]?.params[7]).toBe('seg-1');
+    expect(h.calls[2]?.params[8]).toBe(JSON.stringify(rules));
   });
 
   it('finds, locks and lists broadcasts; undefined when there is none', async () => {

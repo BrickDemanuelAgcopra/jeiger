@@ -67,6 +67,13 @@ export class BroadcastAudienceDto {
   @ArrayMaxSize(BROADCAST_CUSTOM_MAX)
   @IsUUID('4', { each: true })
   userIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'For `segment` only (P100e): the saved segment of this group or network.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  segmentId?: string;
 }
 
 export class SendBroadcastDto extends BroadcastSubjectQueryDto {
