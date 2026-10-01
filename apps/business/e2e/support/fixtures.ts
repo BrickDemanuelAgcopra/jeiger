@@ -2351,3 +2351,113 @@ export async function networkGroupStatuses(
     await client.end();
   }
 }
+
+/* ------------------------------------- the network console's sections (P100i · NET-1) */
+
+/**
+ * An API tier on sale, which no seed ships (TASK-091d's operators make them):
+ * places only, free, so no invoice is ever raised by a run. Removed by
+ * {@link cleanUpNetworkSections}.
+ */
+export async function putApiTierOnSale(prefix: string): Promise<string> {
+  const client = await connect();
+  try {
+    const tier = await client.query<{ id: string }>(
+      `INSERT INTO api_plans (slug, name, description, status, included_calls_per_month,
+                              rate_limit_per_minute, scopes, fields_json, price_minor, currency)
+       VALUES ($1, $2, 'Listings and events, read-only.', 'active', 1000, 60,
+               '{places:read,events:read,leads:read}',
+               '{"places":["name"],"events":["title"],"leads":["status"]}'::jsonb, 0, 'GBP')
+       RETURNING id`,
+      [`${prefix}_tier`, `${prefix} Starter`],
+    );
+    const id = tier.rows[0]?.id;
+    if (id === undefined) throw new Error('Could not put an API tier on sale.');
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * What a run of the network sections made: the networks' API applications
+ * (keys, clients and usage cascade), their billing accounts, the tier, their
+ * sponsors and their broadcasts (recipients cascade).
+ */
+export async function cleanUpNetworkSections(
+  prefix: string,
+  networkIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    const ids = [...networkIds];
+    await client.query(
+      `DELETE FROM api_applications
+        WHERE network_id = ANY($1::uuid[])
+           OR api_plan_id IN (SELECT id FROM api_plans WHERE slug LIKE $2)`,
+      [ids, `${prefix}%`],
+    );
+    await client.query(`DELETE FROM api_billing_accounts WHERE network_id = ANY($1::uuid[])`, [
+      ids,
+    ]);
+    await client.query(`DELETE FROM api_plans WHERE slug LIKE $1`, [`${prefix}%`]);
+    await client.query(
+      `DELETE FROM sponsors WHERE scope = 'network' AND scope_id = ANY($1::uuid[])`,
+      [ids],
+    );
+    await client.query(`DELETE FROM organizer_broadcasts WHERE subject_id = ANY($1::uuid[])`, [
+      ids,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A network's sponsors as stored, oldest first. */
+export async function networkSponsorRows(
+  networkId: string,
+): Promise<readonly { readonly name: string; readonly status: string }[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ name: string; status: string }>(
+      `SELECT name, status FROM sponsors WHERE scope = 'network' AND scope_id = $1
+        ORDER BY created_at`,
+      [networkId],
+    );
+    return found.rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A network's API applications as stored, with their keys' scopes. */
+export async function networkApiRows(networkId: string): Promise<
+  readonly {
+    readonly name: string;
+    readonly businessId: string | null;
+    readonly scopes: readonly string[];
+  }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      name: string;
+      business_id: string | null;
+      scopes: string[] | null;
+    }>(
+      `SELECT a.name, a.business_id, k.scopes
+         FROM api_applications a
+         LEFT JOIN api_keys k ON k.application_id = a.id
+        WHERE a.network_id = $1
+        ORDER BY a.created_at`,
+      [networkId],
+    );
+    return found.rows.map((row) => ({
+      name: row.name,
+      businessId: row.business_id,
+      scopes: row.scopes ?? [],
+    }));
+  } finally {
+    await client.end();
+  }
+}

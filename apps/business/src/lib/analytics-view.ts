@@ -21,17 +21,21 @@ import {
 } from '@jeiger/contracts';
 import type { BarChartPoint } from '@jeiger/ui';
 
-/** The two dashboards this console draws: a business about itself, a group about itself. */
-export const CONSOLE_DASHBOARDS = ['business', 'organizer'] as const;
+/**
+ * The dashboards this console draws: a business about itself, a group about
+ * itself, and a Pro Network about its groups (P100i over P100c's `network` row).
+ */
+export const CONSOLE_DASHBOARDS = ['business', 'organizer', 'network'] as const;
 export type ConsoleDashboard = (typeof CONSOLE_DASHBOARDS)[number];
 
 /** Which subject each dashboard is read for — and the query value the export route takes. */
-export const ANALYTICS_EXPORT_SUBJECTS = ['business', 'group'] as const;
+export const ANALYTICS_EXPORT_SUBJECTS = ['business', 'group', 'network'] as const;
 export type AnalyticsExportSubject = (typeof ANALYTICS_EXPORT_SUBJECTS)[number];
 
 export const SUBJECT_OF: Readonly<Record<ConsoleDashboard, AnalyticsExportSubject>> = {
   business: 'business',
   organizer: 'group',
+  network: 'network',
 };
 
 export function isExportSubject(value: unknown): value is AnalyticsExportSubject {

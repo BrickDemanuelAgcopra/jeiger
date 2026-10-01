@@ -128,7 +128,7 @@ export function WebhookForm({
           <FieldAlert message={errorAt(F.topics)} testId={`${testId}-topics-error`} />
         </fieldset>
 
-        <DeveloperRefusal state={state} testId={`${testId}-refusal`} />
+        <DeveloperRefusal state={state} ownerType="business" testId={`${testId}-refusal`} />
         <div>
           <Button type="submit" loading={pending} data-testid={`${testId}-submit`}>
             {endpoint === undefined ? t('register') : t('save')}

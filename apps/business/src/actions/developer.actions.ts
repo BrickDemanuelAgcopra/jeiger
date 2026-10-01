@@ -9,6 +9,12 @@
  * is the one its route asks: everything `permission.developer.manage`, except
  * choosing the payer and paying an invoice, `permission.billing.manage`.
  *
+ * The applications, credentials and billing actions serve a **Pro Network**
+ * too (P100i over P100h): the form names its owner (`developerOwnerOf`), and a
+ * network is authorised by `authoriseNetwork` with `permission.network.manage`
+ * — every network developer route's key (ADR-138 §3). Webhooks are a
+ * listing's alone.
+ *
  * ## A secret is answered once, and this is that once
  *
  * Creating a key or an OAuth client, registering a webhook and rotating its
@@ -49,21 +55,26 @@ import {
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
-import { failure, type ActionResult } from '@/actions/action-result';
-import { authorise } from '@/actions/guard';
+import { failure, type ActionFailure, type ActionResult } from '@/actions/action-result';
+import { authorise, authoriseNetwork } from '@/actions/guard';
 import {
+  developerApiBase,
+  developerOwnerOf,
   parseApplicationForm,
   parseClientForm,
   parseKeyForm,
   parseWebhookForm,
 } from '@/lib/developer-form';
 import {
-  DEVELOPER_BILLING_PERMISSION,
+  DEVELOPER_PAYER_PERMISSION,
   DEVELOPER_PERMISSION,
+  DEVELOPER_STANDING_PERMISSION,
+  businessDeveloper,
   developerApplicationPath,
   developerDeliveryPath,
   developerTabPath,
   developerWebhookPath,
+  type DeveloperOwner,
 } from '@/lib/developer-nav';
 import type { DeveloperOutcome } from '@/lib/developer-view';
 import { apiFetch, ApiError } from '@/lib/server/api-client';
@@ -72,8 +83,7 @@ import { forwardedFromHeaders } from '@/lib/server/bff';
 const IdSchema = z.uuid();
 const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_.:-]{8,255}$/u);
 
-const base = (businessId: string): string =>
-  `/businesses/${encodeURIComponent(businessId)}/developer`;
+const base = (businessId: string): string => developerApiBase(businessDeveloper(businessId));
 
 function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim();
@@ -103,11 +113,38 @@ function notFound(what: string): ActionResult<never> {
   return failure(`That ${what} could not be found.`, { code: 'not_found' });
 }
 
-function revalidateDeveloper(businessId: string, extra: readonly string[] = []): void {
-  for (const segment of ['', 'webhooks', 'plans', 'billing']) {
-    revalidatePath(developerTabPath(businessId, segment));
-  }
+function revalidateDeveloper(owner: DeveloperOwner, extra: readonly string[] = []): void {
+  const segments =
+    owner.type === 'business' ? ['', 'webhooks', 'plans', 'billing'] : ['', 'plans', 'billing'];
+  for (const segment of segments) revalidatePath(developerTabPath(owner, segment));
   for (const path of extra) revalidatePath(path);
+}
+
+/**
+ * The owner the form names, authorised at its own scope for one half of the
+ * portal: `standing` (everything a developer does) or `payer` (choosing who
+ * pays, paying an invoice) — `DEVELOPER_STANDING_PERMISSION` and
+ * `DEVELOPER_PAYER_PERMISSION` name the key per owner.
+ */
+async function authoriseOwner(
+  form: FormData,
+  half: 'standing' | 'payer',
+): Promise<
+  { readonly ok: true; readonly token: string; readonly owner: DeveloperOwner } | ActionFailure
+> {
+  const owner = developerOwnerOf(form);
+  if (owner === undefined) {
+    return failure('Whose portal this is could not be identified.', { code: 'not_found' });
+  }
+  const permission = (
+    half === 'standing' ? DEVELOPER_STANDING_PERMISSION : DEVELOPER_PAYER_PERMISSION
+  )[owner.type];
+  if (owner.type === 'network') {
+    const allowed = await authoriseNetwork(form, owner.id, permission);
+    return allowed.ok ? { ok: true, token: allowed.token, owner } : allowed;
+  }
+  const allowed = await authorise(form, owner.id, permission);
+  return allowed.ok ? { ok: true, token: allowed.auth.token, owner } : allowed;
 }
 
 /** What a create or rotate answers, for the one render that may show it. */
@@ -130,9 +167,9 @@ export async function saveApplication(
   _previous: ActionResult<ApiApplication> | undefined,
   form: FormData,
 ): Promise<ActionResult<ApiApplication>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseOwner(form, 'standing');
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const applicationId = field(form, 'applicationId');
   if (applicationId.length > 0 && !IdSchema.safeParse(applicationId).success) {
@@ -148,10 +185,10 @@ export async function saveApplication(
         method: applicationId.length === 0 ? 'POST' : 'PUT',
         path:
           applicationId.length === 0
-            ? `${base(businessId)}/applications`
-            : `${base(businessId)}/applications/${encodeURIComponent(applicationId)}`,
+            ? `${developerApiBase(owner)}/applications`
+            : `${developerApiBase(owner)}/applications/${encodeURIComponent(applicationId)}`,
         body: parsed.data,
-        accessToken: allowed.auth.token,
+        accessToken: allowed.token,
         forward: await forwardedFromHeaders(),
       }),
     );
@@ -159,8 +196,8 @@ export async function saveApplication(
     return refused(error);
   }
 
-  const path = developerApplicationPath(businessId, saved.id);
-  revalidateDeveloper(businessId, [path]);
+  const path = developerApplicationPath(owner, saved.id);
+  revalidateDeveloper(owner, [path]);
   landed(path, applicationId.length === 0 ? 'application_created' : 'application_saved');
 }
 
@@ -173,8 +210,7 @@ export async function createCredential(
   _previous: ActionResult<SecretShown> | undefined,
   form: FormData,
 ): Promise<ActionResult<SecretShown>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseOwner(form, 'standing');
   if (!allowed.ok) return allowed;
 
   const applicationId = field(form, 'applicationId');
@@ -182,7 +218,7 @@ export async function createCredential(
   const kind = CredentialKindSchema.safeParse(field(form, 'kind'));
   if (!kind.success) return failure('Reload the page and try again.', { code: 'invalid' });
 
-  const path = `${base(businessId)}/applications/${encodeURIComponent(applicationId)}`;
+  const path = `${developerApiBase(allowed.owner)}/applications/${encodeURIComponent(applicationId)}`;
   let shown: SecretShown;
   try {
     if (kind.data === 'key') {
@@ -193,7 +229,7 @@ export async function createCredential(
           method: 'POST',
           path: `${path}/keys`,
           body: parsed.data,
-          accessToken: allowed.auth.token,
+          accessToken: allowed.token,
           forward: await forwardedFromHeaders(),
         }),
       );
@@ -206,7 +242,7 @@ export async function createCredential(
           method: 'POST',
           path: `${path}/oauth-clients`,
           body: parsed.data,
-          accessToken: allowed.auth.token,
+          accessToken: allowed.token,
           forward: await forwardedFromHeaders(),
         }),
       );
@@ -229,9 +265,9 @@ export async function revokeCredential(
   _previous: ActionResult<null> | undefined,
   form: FormData,
 ): Promise<ActionResult<null>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseOwner(form, 'standing');
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const applicationId = field(form, 'applicationId');
   const credentialId = field(form, 'credentialId');
@@ -244,18 +280,18 @@ export async function revokeCredential(
   try {
     await apiFetch<unknown>({
       method: 'DELETE',
-      path: `${base(businessId)}/applications/${encodeURIComponent(applicationId)}/${
+      path: `${developerApiBase(owner)}/applications/${encodeURIComponent(applicationId)}/${
         kind.data === 'key' ? 'keys' : 'oauth-clients'
       }/${encodeURIComponent(credentialId)}`,
-      accessToken: allowed.auth.token,
+      accessToken: allowed.token,
       forward: await forwardedFromHeaders(),
     });
   } catch (error) {
     return refused(error);
   }
 
-  const path = developerApplicationPath(businessId, applicationId);
-  revalidateDeveloper(businessId, [path]);
+  const path = developerApplicationPath(owner, applicationId);
+  revalidateDeveloper(owner, [path]);
   landed(path, kind.data === 'key' ? 'key_revoked' : 'client_revoked');
 }
 
@@ -336,7 +372,7 @@ export async function updateWebhook(
   }
 
   const path = developerWebhookPath(businessId, endpointId);
-  revalidateDeveloper(businessId, [path]);
+  revalidateDeveloper(businessDeveloper(businessId), [path]);
   landed(path, 'webhook_saved');
 }
 
@@ -395,8 +431,8 @@ export async function deleteWebhook(
     return refused(error);
   }
 
-  revalidateDeveloper(businessId);
-  landed(developerTabPath(businessId, 'webhooks'), 'webhook_deleted');
+  revalidateDeveloper(businessDeveloper(businessId));
+  landed(developerTabPath(businessDeveloper(businessId), 'webhooks'), 'webhook_deleted');
 }
 
 /** Send a finished delivery again, with a fresh retry schedule. */
@@ -427,7 +463,10 @@ export async function redeliverWebhook(
   }
 
   const path = developerDeliveryPath(businessId, endpointId, deliveryId);
-  revalidateDeveloper(businessId, [path, developerWebhookPath(businessId, endpointId)]);
+  revalidateDeveloper(businessDeveloper(businessId), [
+    path,
+    developerWebhookPath(businessId, endpointId),
+  ]);
   landed(path, 'redelivered');
 }
 
@@ -438,24 +477,24 @@ export async function becomeApiBillingMember(
   _previous: ActionResult<null> | undefined,
   form: FormData,
 ): Promise<ActionResult<null>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_BILLING_PERMISSION);
+  const allowed = await authoriseOwner(form, 'payer');
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   try {
     await apiFetch<unknown>({
       method: 'PUT',
-      path: `${base(businessId)}/billing`,
+      path: `${developerApiBase(owner)}/billing`,
       body: {},
-      accessToken: allowed.auth.token,
+      accessToken: allowed.token,
       forward: await forwardedFromHeaders(),
     });
   } catch (error) {
     return refused(error);
   }
 
-  revalidateDeveloper(businessId);
-  landed(developerTabPath(businessId, 'billing'), 'billing');
+  revalidateDeveloper(owner);
+  landed(developerTabPath(owner, 'billing'), 'billing');
 }
 
 /**
@@ -468,9 +507,9 @@ export async function payApiInvoice(
   _previous: ActionResult<ApiInvoicePayment> | undefined,
   form: FormData,
 ): Promise<ActionResult<ApiInvoicePayment>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_BILLING_PERMISSION);
+  const allowed = await authoriseOwner(form, 'payer');
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const invoiceId = field(form, 'invoiceId');
   if (!IdSchema.safeParse(invoiceId).success) return notFound('invoice');
@@ -482,10 +521,10 @@ export async function payApiInvoice(
     payment = ApiInvoicePaymentSchema.parse(
       await apiFetch<unknown>({
         method: 'POST',
-        path: `${base(businessId)}/invoices/${encodeURIComponent(invoiceId)}/pay`,
+        path: `${developerApiBase(owner)}/invoices/${encodeURIComponent(invoiceId)}/pay`,
         body: {},
         idempotencyKey: key.data,
-        accessToken: allowed.auth.token,
+        accessToken: allowed.token,
         forward: await forwardedFromHeaders(),
       }),
     );
@@ -493,9 +532,9 @@ export async function payApiInvoice(
     return refused(error);
   }
 
-  revalidateDeveloper(businessId);
+  revalidateDeveloper(owner);
   if (payment.clientSecret === null && payment.status === 'succeeded') {
-    landed(developerTabPath(businessId, 'billing'), 'paid');
+    landed(developerTabPath(owner, 'billing'), 'paid');
   }
   return { ok: true, data: payment };
 }

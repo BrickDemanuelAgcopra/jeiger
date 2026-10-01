@@ -1,12 +1,15 @@
 'use client';
 
 /**
- * A group's broadcast composer (`NOT-1`, `SOC-4`; P88d · TASK-088d; feature
- * map §32 "all members … custom segments").
+ * The console's broadcast composer (`NOT-1`, `SOC-4`; P88d · TASK-088d; the
+ * network's P100i; feature map §32 "all members … custom segments … network
+ * broadcast").
  *
- * The web app's event composer, for the one subject this console owns: the
- * group answers **every member** and **people picked**, nothing else
- * (`BROADCAST_AUDIENCES_BY_SUBJECT.group`). The member count is the API's
+ * The web app's event composer, for the two subjects this console owns. A
+ * group answers **every member** and **people picked**; a Pro Network answers
+ * **every member of its groups, once each** — `custom` is absent for it,
+ * because there is no network-wide directory to pick from (PRD §12 q939), and
+ * the copy is the subject's own namespace (`broadcastMessages`). The member count is the API's
  * preview when the page rendered; a picked segment's count is the number
  * ticked, from the member directory. The lengths are `GET /broadcasts/rules`,
  * never the contracts' wire ceilings (P83d). An audience of nobody is not
@@ -23,8 +26,13 @@ import { Button, Input } from '@jeiger/ui';
 import { broadcastWait, broadcastWaitUnits, type BroadcastRules } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
-import { sendGroupBroadcastAction } from '@/actions/broadcast.actions';
-import { GROUP_BROADCAST_FIELDS } from '@/lib/broadcast-form';
+import { sendGroupBroadcastAction, sendNetworkBroadcastAction } from '@/actions/broadcast.actions';
+import {
+  BROADCAST_FIELDS,
+  SUBJECT_ID_FIELD,
+  broadcastMessages,
+  type ConsoleBroadcastSubject,
+} from '@/lib/broadcast-form';
 
 export interface PickableMember {
   readonly userId: string;
@@ -38,25 +46,31 @@ function errorFor(result: ActionResult<never> | undefined, path: string): string
   return result.fieldErrors.find((error) => error.path === path)?.message;
 }
 
-export function GroupBroadcastComposer({
-  groupId,
-  csrfField,
-  rules,
-  memberCount,
-  members,
-  directoryTotal,
-}: {
-  readonly groupId: string;
-  readonly csrfField: React.ReactNode;
-  readonly rules: BroadcastRules;
-  /** The API's count of active members; `null` when it would not say. */
-  readonly memberCount: number | null;
+export interface CustomAudience {
   /** The directory for the picker; `null` when it could not be read. */
   readonly members: readonly PickableMember[] | null;
   /** The directory's own count, so a picker listing fewer can say so. */
   readonly directoryTotal: number;
+}
+
+const SEND = { group: sendGroupBroadcastAction, network: sendNetworkBroadcastAction } as const;
+
+export function BroadcastComposer({
+  subject,
+  csrfField,
+  rules,
+  memberCount,
+  custom,
+}: {
+  readonly subject: ConsoleBroadcastSubject;
+  readonly csrfField: React.ReactNode;
+  readonly rules: BroadcastRules;
+  /** The API's count of `members`; `null` when it would not say. */
+  readonly memberCount: number | null;
+  /** People to pick from, where the subject answers a custom segment; absent where it does not. */
+  readonly custom?: CustomAudience | undefined;
 }): React.JSX.Element {
-  const t = useTranslations('groups.broadcasts');
+  const t = useTranslations(broadcastMessages(subject.type));
   const [audience, setAudience] = useState<Audience>('members');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [title, setTitle] = useState('');
@@ -74,8 +88,8 @@ export function GroupBroadcastComposer({
       if (key.current?.fingerprint !== fingerprint) {
         key.current = { fingerprint, value: crypto.randomUUID() };
       }
-      form.set(GROUP_BROADCAST_FIELDS.idempotencyKey, key.current.value);
-      return sendGroupBroadcastAction(previous, form);
+      form.set(BROADCAST_FIELDS.idempotencyKey, key.current.value);
+      return SEND[subject.type](previous, form);
     },
     IDLE,
   );
@@ -87,16 +101,20 @@ export function GroupBroadcastComposer({
   const pickError = errorFor(result, 'audience.userIds');
 
   return (
-    <form action={action} className="flex flex-col gap-5" data-testid="group-broadcast-composer">
+    <form
+      action={action}
+      className="flex flex-col gap-5"
+      data-testid={`${subject.type}-broadcast-composer`}
+    >
       {csrfField}
-      <input type="hidden" name={GROUP_BROADCAST_FIELDS.groupId} value={groupId} />
+      <input type="hidden" name={SUBJECT_ID_FIELD[subject.type]} value={subject.id} />
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">{t('audienceLegend')}</legend>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="radio"
-            name={GROUP_BROADCAST_FIELDS.audience}
+            name={BROADCAST_FIELDS.audience}
             value="members"
             checked={audience === 'members'}
             onChange={() => setAudience('members')}
@@ -107,28 +125,30 @@ export function GroupBroadcastComposer({
             {memberCount === null ? t('countUnknown') : t('people', { n: memberCount })}
           </span>
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="radio"
-            name={GROUP_BROADCAST_FIELDS.audience}
-            value="custom"
-            checked={audience === 'custom'}
-            onChange={() => setAudience('custom')}
-            data-testid="broadcast-audience-custom"
-          />
-          <span>{t('picked')}</span>
-          <span className="text-foreground-muted" data-testid="broadcast-count-custom">
-            {t('pickedCount', { n: picked.size })}
-          </span>
-        </label>
+        {custom === undefined ? null : (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={BROADCAST_FIELDS.audience}
+              value="custom"
+              checked={audience === 'custom'}
+              onChange={() => setAudience('custom')}
+              data-testid="broadcast-audience-custom"
+            />
+            <span>{t('picked')}</span>
+            <span className="text-foreground-muted" data-testid="broadcast-count-custom">
+              {t('pickedCount', { n: picked.size })}
+            </span>
+          </label>
+        )}
       </fieldset>
 
-      {audience === 'custom' ? (
-        members === null ? (
+      {audience === 'custom' && custom !== undefined ? (
+        custom.members === null ? (
           <p className="text-sm text-foreground-muted" data-testid="broadcast-directory-unread">
             {t('directoryUnread')}
           </p>
-        ) : members.length === 0 ? (
+        ) : custom.members.length === 0 ? (
           <p className="text-sm text-foreground-muted">{t('nobodyToPick')}</p>
         ) : (
           <fieldset
@@ -136,16 +156,19 @@ export function GroupBroadcastComposer({
             data-testid="broadcast-picker"
           >
             <legend className="px-1 text-sm font-medium">{t('pickLegend')}</legend>
-            {directoryTotal > members.length ? (
+            {custom.directoryTotal > custom.members.length ? (
               <p className="text-xs text-foreground-muted" data-testid="broadcast-picker-partial">
-                {t('pickerPartial', { shown: members.length, total: directoryTotal })}
+                {t('pickerPartial', {
+                  shown: custom.members.length,
+                  total: custom.directoryTotal,
+                })}
               </p>
             ) : null}
-            {members.map((member) => (
+            {custom.members.map((member) => (
               <label key={member.userId} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  name={GROUP_BROADCAST_FIELDS.userIds}
+                  name={BROADCAST_FIELDS.userIds}
                   value={member.userId}
                   checked={picked.has(member.userId)}
                   onChange={(event) => {
@@ -168,7 +191,7 @@ export function GroupBroadcastComposer({
       ) : null}
 
       <Input
-        name={GROUP_BROADCAST_FIELDS.title}
+        name={BROADCAST_FIELDS.title}
         label={t('messageTitle')}
         hint={t('lengthHint', { max: rules.titleMaxLength })}
         maxLength={rules.titleMaxLength}
@@ -185,7 +208,7 @@ export function GroupBroadcastComposer({
         </label>
         <textarea
           id={bodyId}
-          name={GROUP_BROADCAST_FIELDS.body}
+          name={BROADCAST_FIELDS.body}
           required
           rows={6}
           maxLength={rules.bodyMaxLength}
@@ -211,7 +234,7 @@ export function GroupBroadcastComposer({
       </p>
       <p className="text-xs text-foreground-muted">{t('delivery')}</p>
 
-      <Refusal result={result} />
+      <Refusal result={result} namespace={broadcastMessages(subject.type)} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={pending} disabled={empty} data-testid="broadcast-send">
@@ -230,10 +253,12 @@ export function GroupBroadcastComposer({
 /** A refusal worded by what the person can do about it — a wait, never a clock time. */
 function Refusal({
   result,
+  namespace,
 }: {
   readonly result: ActionResult<never> | undefined;
+  readonly namespace: string;
 }): React.JSX.Element | null {
-  const t = useTranslations('groups.broadcasts');
+  const t = useTranslations(namespace);
   if (result === undefined || result.ok) return null;
   if (result.fieldErrors.length > 0) {
     return (

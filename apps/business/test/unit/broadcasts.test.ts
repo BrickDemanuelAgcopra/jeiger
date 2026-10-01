@@ -62,7 +62,9 @@ vi.mock('@/lib/server/api-client', async () => {
 const { ApiError } = await import('@/lib/server/api-client');
 const { sendGroupBroadcastAction } = await import('@/actions/broadcast.actions');
 const { GET: exportMembers } = await import('@/app/api/broadcasts/export/route');
-const { groupBroadcastsPath, groupMembersExportHref } = await import('@/lib/broadcast-form');
+const { broadcastsPath, membersExportHref } = await import('@/lib/broadcast-form');
+const groupBroadcastsPath = (id: string): string => broadcastsPath({ type: 'group', id });
+const groupMembersExportHref = (id: string): string => membersExportHref({ type: 'group', id });
 
 const GROUP = '44444444-2222-4333-8444-666666666666';
 const SENT = '55555555-5555-4555-8555-555555555555';

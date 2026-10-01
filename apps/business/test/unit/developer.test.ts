@@ -8,6 +8,10 @@
  * tab names, a role granted the developer or billing half, and — the one a
  * reader of the page would pay for — a signature check that no longer
  * verifies what `api-worker` signs.
+ *
+ * P100i adds the second owner: a Pro Network's portal is the same tabs less
+ * Webhooks, every one asking `permission.network.manage` as every network
+ * developer route does, and a network is never offered `leads:read`.
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -29,6 +33,7 @@ import {
   PUBLIC_API_SCOPES,
   PUBLIC_API_SCOPE_OF,
   ROLES,
+  apiScopesForOwner,
   WEBHOOK_DELIVERY_STATUSES,
   WEBHOOK_ENDPOINT_STATUSES,
   WEBHOOK_REJECT_REASONS,
@@ -55,13 +60,18 @@ import {
 } from '@/lib/developer-form';
 import {
   DEVELOPER_BILLING_PERMISSION,
+  DEVELOPER_PAYER_PERMISSION,
   DEVELOPER_PERMISSION,
+  DEVELOPER_STANDING_PERMISSION,
   DEVELOPER_TABS,
+  NETWORK_DEVELOPER_PERMISSION,
+  businessDeveloper,
   developerApplicationPath,
   developerDeliveryPath,
   developerPlanDocumentPath,
   developerTabPath,
   developerWebhookPath,
+  networkDeveloper,
   visibleDeveloperTabs,
 } from '@/lib/developer-nav';
 import {
@@ -75,6 +85,7 @@ import {
   canRedeliver,
   credentialStartRefusal,
   deliveryCursorOf,
+  ownerResources,
   deliveryStatusOf,
   developerOutcomeOf,
   developerRefusalKey,
@@ -143,7 +154,13 @@ describe('the wording', () => {
       }
       for (const step of DENY_REASONS) {
         expect(at(developer, `access.${step}`), `${locale}:access.${step}`).toBeTypeOf('string');
-        expect(accessKey(step)).toBe(`developer.access.${step}`);
+        expect(accessKey(step, 'business')).toBe(`developer.access.${step}`);
+        // A network's access is its founder's plan (ADR-138 §2), worded as such.
+        expect(
+          at(developer, `networkAccess.${step}`),
+          `${locale}:networkAccess.${step}`,
+        ).toBeTypeOf('string');
+        expect(accessKey(step, 'network')).toBe(`developer.networkAccess.${step}`);
       }
       for (const code of WEBHOOK_URL_REFUSALS) {
         expect(at(developer, `webhooks.urlRefusals.${code}`), `${locale}:${code}`).toBeTypeOf(
@@ -156,7 +173,8 @@ describe('the wording', () => {
     expect(developerRefusalKey('something_new')).toBeUndefined();
     expect(developerRefusalKey(undefined)).toBeUndefined();
     expect(urlRefusalKey('too_big')).toBeUndefined();
-    expect(accessKey('nonsense')).toBe('developer.access.plan');
+    expect(accessKey('nonsense', 'business')).toBe('developer.access.plan');
+    expect(accessKey(undefined, 'network')).toBe('developer.networkAccess.plan');
   });
 
   it('labels every value of every catalogue it draws, in both languages', () => {
@@ -245,17 +263,71 @@ describe('the tabs', () => {
     expect(node?.permission).toBe(DEVELOPER_PERMISSION);
     expect(node?.built).toBe(true);
     for (const tab of DEVELOPER_TABS) {
-      expect(tab.anyOf, tab.segment).toEqual(
+      expect(tab.anyOf.business, tab.segment).toEqual(
         tab.segment === 'billing'
           ? [DEVELOPER_PERMISSION, DEVELOPER_BILLING_PERMISSION]
           : [DEVELOPER_PERMISSION],
       );
     }
+    expect(DEVELOPER_STANDING_PERMISSION.business).toBe(DEVELOPER_PERMISSION);
+    expect(DEVELOPER_PAYER_PERMISSION.business).toBe(DEVELOPER_BILLING_PERMISSION);
+  });
+
+  it('asks a network what every network developer route asks, and draws it no webhooks', () => {
+    const api = resolve(import.meta.dirname, '../../../api/src/modules');
+    const source = (path: string): string => readFileSync(join(api, path), 'utf8');
+    const decorators = (text: string): string[] =>
+      [...text.matchAll(/@RequiresPermission\((\w+)/gu)].map((match) => match[1] ?? '');
+    const controllers = 'monetization/public-api/controllers';
+    for (const file of [
+      'network-developer.controller.ts',
+      'network-developer-billing.controller.ts',
+    ]) {
+      const text = source(`${controllers}/${file}`);
+      expect(new Set(decorators(text)), file).toEqual(new Set(['NETWORK_DEVELOPER_PERMISSION']));
+      expect(text, file).not.toContain('webhooks');
+    }
+    expect(source('monetization/public-api/public-api.constants.ts')).toContain(
+      `'${NETWORK_DEVELOPER_PERMISSION}'`,
+    );
+
+    for (const tab of DEVELOPER_TABS) {
+      expect(tab.anyOf.network, tab.segment).toEqual(
+        tab.segment === 'webhooks' ? [] : [NETWORK_DEVELOPER_PERMISSION],
+      );
+    }
+    expect(DEVELOPER_STANDING_PERMISSION.network).toBe(NETWORK_DEVELOPER_PERMISSION);
+    expect(DEVELOPER_PAYER_PERMISSION.network).toBe(NETWORK_DEVELOPER_PERMISSION);
+
+    // The Network Admin sees every network tab; a group's organizer, at the network's id, none.
+    const admin = permissionsForGrants([{ role: 'network.admin', scopeId: BUSINESS }]);
+    expect(visibleDeveloperTabs('network', admin).map((tab) => tab.segment)).toEqual([
+      '',
+      'plans',
+      'billing',
+    ]);
+    const organizer = permissionsForGrants([
+      { role: 'group.primary_organizer', scopeId: BUSINESS },
+    ]);
+    expect(visibleDeveloperTabs('network', organizer)).toEqual([]);
+
+    // Each network tab has its page, and nothing else lives under the network's developer/.
+    const dir = resolve(import.meta.dirname, '../../src/app/(dashboard)/n/[networkId]/developer');
+    const segments = visibleDeveloperTabs('network', admin).map((tab) => tab.segment);
+    for (const segment of segments) {
+      expect(existsSync(join(dir, segment, 'page.tsx')), segment).toBe(true);
+    }
+    const dirs = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .toSorted();
+    expect(dirs).toEqual(['[applicationId]', ...segments.filter((s) => s !== '')].toSorted());
+    expect(existsSync(join(dir, 'plans', '[slug]', 'route.ts'))).toBe(true);
   });
 
   it('splits by permission and never by role, as the shipped catalogue grants them', () => {
     const tabsOf = (role: string): string[] =>
-      visibleDeveloperTabs(permissionsForGrants([{ role, scopeId: BUSINESS }])).map(
+      visibleDeveloperTabs('business', permissionsForGrants([{ role, scopeId: BUSINESS }])).map(
         (tab) => tab.segment,
       );
     const all = DEVELOPER_TABS.map((tab) => tab.segment);
@@ -279,15 +351,20 @@ describe('the tabs', () => {
     expect(administrator).not.toContain(DEVELOPER_BILLING_PERMISSION);
   });
 
-  it('builds paths under the listing', () => {
-    expect(developerTabPath(BUSINESS, '')).toBe(`/b/${BUSINESS}/developer`);
-    expect(developerTabPath(BUSINESS, 'billing')).toBe(`/b/${BUSINESS}/developer/billing`);
-    expect(developerApplicationPath(BUSINESS, APP)).toBe(`/b/${BUSINESS}/developer/${APP}`);
+  it('builds paths under the listing, and under the network', () => {
+    const listing = businessDeveloper(BUSINESS);
+    expect(developerTabPath(listing, '')).toBe(`/b/${BUSINESS}/developer`);
+    expect(developerTabPath(listing, 'billing')).toBe(`/b/${BUSINESS}/developer/billing`);
+    expect(developerApplicationPath(listing, APP)).toBe(`/b/${BUSINESS}/developer/${APP}`);
+    const network = networkDeveloper(BUSINESS);
+    expect(developerTabPath(network, 'billing')).toBe(`/n/${BUSINESS}/developer/billing`);
+    expect(developerApplicationPath(network, APP)).toBe(`/n/${BUSINESS}/developer/${APP}`);
+    expect(developerPlanDocumentPath(network, 'base')).toBe(`/n/${BUSINESS}/developer/plans/base`);
     expect(developerWebhookPath(BUSINESS, APP)).toBe(`/b/${BUSINESS}/developer/webhooks/${APP}`);
     expect(developerDeliveryPath(BUSINESS, APP, PLAN)).toBe(
       `/b/${BUSINESS}/developer/webhooks/${APP}/deliveries/${PLAN}`,
     );
-    expect(developerPlanDocumentPath(BUSINESS, 'base')).toBe(`/b/${BUSINESS}/developer/plans/base`);
+    expect(developerPlanDocumentPath(listing, 'base')).toBe(`/b/${BUSINESS}/developer/plans/base`);
     expect(existsSync(join(dir, 'plans', '[slug]', 'route.ts'))).toBe(true);
   });
 });
@@ -336,9 +413,14 @@ describe('what starts something', () => {
         );
         const plan = { scopes, fields };
         const expected = PUBLIC_API_SCOPES.filter((scope) => planSellsScope(plan, scope));
-        expect(sellableScopes(plan)).toEqual(expected);
+        expect(sellableScopes(plan, 'business')).toEqual(expected);
+        // A network is offered the same less what it may never hold (leads, ADR-138 §4).
+        expect(sellableScopes(plan, 'network')).toEqual(
+          expected.filter((scope) => apiScopesForOwner('network').includes(scope)),
+        );
+        expect(sellableScopes(plan, 'network')).not.toContain('leads:read');
         // A scope is sold only with its resource's fields.
-        for (const scope of sellableScopes(plan)) {
+        for (const scope of sellableScopes(plan, 'business')) {
           const resource = PUBLIC_API_RESOURCES.find(
             (entry) => PUBLIC_API_SCOPE_OF[entry] === scope,
           );
@@ -346,7 +428,9 @@ describe('what starts something', () => {
         }
       }
     }
-    expect(sellableScopes(undefined)).toEqual([]);
+    expect(sellableScopes(undefined, 'business')).toEqual([]);
+    expect(ownerResources('business')).toEqual(PUBLIC_API_RESOURCES);
+    expect(ownerResources('network')).toEqual(['places', 'events', 'products']);
   });
 
   it('offers the served versions newest first, and keeps a pinned one that is no longer served', () => {

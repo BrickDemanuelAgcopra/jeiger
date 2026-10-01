@@ -22,7 +22,7 @@ import { DeveloperHeader } from '@/components/developer/developer-header';
 import { Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { Dash, DataTable } from '@/components/table';
-import { DEVELOPER_PERMISSION, developerWebhookPath } from '@/lib/developer-nav';
+import { DEVELOPER_PERMISSION, businessDeveloper, developerWebhookPath } from '@/lib/developer-nav';
 import { canRedeliver, formatInstant } from '@/lib/developer-view';
 import { can } from '@/lib/membership';
 import { webhook, webhookDelivery } from '@/lib/server/developer';
@@ -58,7 +58,7 @@ export default async function DeveloperDeliveryPage({
   return (
     <div className="flex flex-col gap-6">
       <DeveloperHeader
-        businessId={businessId}
+        owner={businessDeveloper(businessId)}
         permissions={mine.permissions}
         active="webhooks"
         done={query['done']}

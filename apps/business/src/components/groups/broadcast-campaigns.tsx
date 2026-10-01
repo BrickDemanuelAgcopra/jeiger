@@ -1,5 +1,6 @@
 /**
- * A group's broadcasts and their figures (`NOT-1`; P88d; feature map §32).
+ * A group's or a Pro Network's broadcasts and their figures (`NOT-1`; P88d,
+ * the network's P100i; feature map §32).
  *
  * Every number is the API's, recomputed from rows (`BroadcastTrackingSchema`):
  * targeted, notified, in-app delivered and read, opened. Email and push
@@ -12,17 +13,21 @@ import { getTranslations } from 'next-intl/server';
 import type { BroadcastView } from '@jeiger/contracts';
 
 import { EmptyNotice, TableScroll } from '@/components/panel';
+import { broadcastMessages, type ConsoleBroadcastSubjectType } from '@/lib/broadcast-form';
 
 export async function BroadcastCampaigns({
+  subjectType,
   items,
   locale,
   highlight,
 }: {
+  /** Whose broadcasts — the copy is the subject's own namespace. */
+  readonly subjectType: ConsoleBroadcastSubjectType;
   readonly items: readonly BroadcastView[];
   readonly locale: string;
   readonly highlight?: string | undefined;
 }): Promise<React.JSX.Element> {
-  const t = await getTranslations('groups.broadcasts.campaigns');
+  const t = await getTranslations(`${broadcastMessages(subjectType)}.campaigns`);
   if (items.length === 0) return <EmptyNotice>{t('empty')}</EmptyNotice>;
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   return (

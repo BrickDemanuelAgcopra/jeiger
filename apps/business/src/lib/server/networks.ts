@@ -22,6 +22,7 @@ import {
   NetworkMembershipListSchema,
   NetworkSchema,
   RoleAssignmentSchema,
+  SponsorListSchema,
   type GroupNetwork,
   type MediaView,
   type MyNetwork,
@@ -31,6 +32,7 @@ import {
   type NetworkMembership,
   type PermissionKey,
   type RoleAssignment,
+  type Sponsor,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -134,6 +136,17 @@ export async function networkGallery(
   return readApi<MediaView[]>(
     `/galleries/network/${encodeURIComponent(networkId)}${queryString({ order: 'position', limit })}`,
   );
+}
+
+/**
+ * The network's sponsors as its admins see them — waiting and rejected ones
+ * with their notes (P100b's `GET /networks/:id/sponsors`, P100i's screen).
+ */
+export async function networkSponsorsOf(
+  networkId: string,
+): Promise<ReadResult<readonly Sponsor[]>> {
+  const list = await parsed(`${networkPath(networkId)}/sponsors`, SponsorListSchema);
+  return list.ok ? { ok: true, data: list.data.items } : list;
 }
 
 /* ----------------------------------------------- the group console's side */

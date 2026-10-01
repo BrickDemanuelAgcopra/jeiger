@@ -1,12 +1,14 @@
 /**
- * `GET /api/analytics/export?subject=business|group&id=…&from=…&to=…` — a
- * business's or a group's analytics as a CSV (P89 · TASK-089b; §34 organizer
- * "exports", §39 "analytics & data tools").
+ * `GET /api/analytics/export?subject=business|group|network&id=…&from=…&to=…` —
+ * a business's, a group's or a Pro Network's analytics as a CSV (P89 ·
+ * TASK-089b; §34 organizer "exports", §39 "analytics & data tools"; the
+ * network's §27 "member analytics/exports", P100i).
  *
  * The console's own gate first — the account holds the dashboard's permission
  * **at this subject** (`permission.business.analytics` at the business,
- * `permission.group.analytics` at the group), re-read from `/me/businesses` or
- * `/me/groups`, so an id somebody does not work at answers the same 404 as a
+ * `permission.group.analytics` at the group or the network), re-read from
+ * `/me/businesses`, `/me/groups` or `/me/networks`, so an id somebody does not
+ * work at answers the same 404 as a
  * made-up one — then the API's, which asks the permission again **and**
  * `@Requires('analytics.pro')`. The file is passed through as the API wrote it.
  *
@@ -28,6 +30,7 @@ import { rawApiFetch } from '@/lib/server/api-client';
 import { forwardedFrom, unguarded } from '@/lib/server/bff';
 import { requireGroupPermission } from '@/lib/server/groups';
 import { membership } from '@/lib/server/memberships';
+import { requireNetworkPermission } from '@/lib/server/networks';
 import { accessToken } from '@/lib/server/session';
 
 function plain(status: number, message: string): NextResponse {
@@ -63,6 +66,18 @@ async function allowGroup(groupId: string): Promise<Allowed> {
   };
 }
 
+async function allowNetwork(networkId: string): Promise<Allowed> {
+  const allowed = await requireNetworkPermission(networkId, 'permission.group.analytics');
+  if (allowed.ok) return { ok: true, token: allowed.token };
+  return {
+    ok: false,
+    response: allowed.reason === 'unauthenticated' ? plain(401, SIGNED_OUT) : plain(404, NOTHING),
+  };
+}
+
+const ALLOW = { business: allowBusiness, group: allowGroup, network: allowNetwork } as const;
+const BASE = { business: 'businesses', group: 'groups', network: 'networks' } as const;
+
 export async function GET(request: Request): Promise<NextResponse> {
   return unguarded(async () => {
     const params = new URL(request.url).searchParams;
@@ -79,10 +94,10 @@ export async function GET(request: Request): Promise<NextResponse> {
       return plain(404, NOTHING);
     }
 
-    const allowed = subject === 'business' ? await allowBusiness(id) : await allowGroup(id);
+    const allowed = await ALLOW[subject](id);
     if (!allowed.ok) return allowed.response;
 
-    const base = subject === 'business' ? 'businesses' : 'groups';
+    const base = BASE[subject];
     const response = await rawApiFetch({
       path: `/${base}/${encodeURIComponent(id)}/analytics/export?${new URLSearchParams({ from, to }).toString()}`,
       accessToken: allowed.token,

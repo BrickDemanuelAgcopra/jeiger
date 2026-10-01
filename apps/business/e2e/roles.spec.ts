@@ -122,7 +122,10 @@ function pagesOf(node: NavNode): readonly SweptPage[] {
         QUOTES_TABS.map((tab) => ({ segment: tab.segment, anyOf: [tab.permission] })),
       );
     case 'developer':
-      return strip('developer-tabs', DEVELOPER_TABS);
+      return strip(
+        'developer-tabs',
+        DEVELOPER_TABS.map((tab) => ({ segment: tab.segment, anyOf: tab.anyOf.business })),
+      );
     case 'reservations':
       // One permission for the whole book, so the section's own.
       return strip(

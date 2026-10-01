@@ -29,17 +29,19 @@ import {
   useFieldError,
 } from '@/components/developer/developer-parts';
 import { SecretOnce } from '@/components/developer/secret-once';
-import { DEVELOPER_FIELDS as F } from '@/lib/developer-form';
+import { DEVELOPER_FIELDS as F, DEVELOPER_OWNER_FIELD } from '@/lib/developer-form';
+import type { DeveloperOwner } from '@/lib/developer-nav';
 
 export function CredentialForm({
   kind,
-  businessId,
+  owner,
   applicationId,
   scopes,
   csrfField,
 }: {
   readonly kind: 'key' | 'client';
-  readonly businessId: string;
+  /** A listing's portal or a Pro Network's (P100i). */
+  readonly owner: DeveloperOwner;
   readonly applicationId: string;
   /** The scopes the application's tier sells, in catalogue order. */
   readonly scopes: readonly PublicApiScope[];
@@ -77,7 +79,7 @@ export function CredentialForm({
         noValidate
       >
         {csrfField}
-        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name={DEVELOPER_OWNER_FIELD[owner.type]} value={owner.id} />
         <input type="hidden" name="applicationId" value={applicationId} />
         <input type="hidden" name="kind" value={kind} />
 
@@ -124,7 +126,7 @@ export function CredentialForm({
           </div>
         ) : null}
 
-        <DeveloperRefusal state={state} testId={`${testId}-refusal`} />
+        <DeveloperRefusal state={state} ownerType={owner.type} testId={`${testId}-refusal`} />
         <div>
           <Button type="submit" loading={pending} data-testid={`${testId}-submit`}>
             {kind === 'key' ? t('createKey') : t('createClient')}

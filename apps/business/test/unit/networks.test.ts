@@ -12,8 +12,8 @@
  *   and words the founding refusals by `can()`'s step.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import {
   NETWORK_STATUSES,
@@ -116,8 +116,32 @@ describe('the navigation', () => {
     expect(sectionsFor('network.admin')).toEqual(nav.NETWORK_NAV.map((node) => node.segment));
   });
 
-  it('draws a group role held at the network’s id the overview and nothing else', () => {
-    expect(sectionsFor('group.primary_organizer')).toEqual(['']);
+  it('draws a group role held at the network’s id no section the network’s own key opens', () => {
+    // `/me/networks` lists network roles alone, so this shape never reaches the
+    // console; it pins that only the group verbs the API asks at a network
+    // (broadcast, analytics, P100i) would ever be drawn by a group role.
+    expect(sectionsFor('group.primary_organizer')).toEqual(['', 'broadcasts', 'analytics']);
+    expect(
+      nav.NETWORK_NAV.filter((node) => node.anyOf.includes('permission.network.manage')).map(
+        (node) => node.segment,
+      ),
+    ).not.toContain('broadcasts');
+  });
+
+  it('has a page for every section, and every section directory is a node', () => {
+    const dir = resolve(import.meta.dirname, '../../src/app/(dashboard)/n/[networkId]');
+    for (const node of nav.NETWORK_NAV) {
+      expect(existsSync(join(dir, node.segment, 'page.tsx')), node.segment).toBe(true);
+    }
+    const dirs = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .toSorted();
+    expect(dirs).toEqual(
+      nav.NETWORK_NAV.map((node) => node.segment)
+        .filter((s) => s !== '')
+        .toSorted(),
+    );
   });
 
   it('builds console paths with the id encoded', () => {

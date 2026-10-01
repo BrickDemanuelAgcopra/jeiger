@@ -19,14 +19,14 @@ import { IdSchema } from '@jeiger/contracts';
 
 import { CsrfField } from '@/components/csrf-field';
 import { BroadcastCampaigns } from '@/components/groups/broadcast-campaigns';
-import { GroupBroadcastComposer } from '@/components/groups/broadcast-composer';
+import { BroadcastComposer } from '@/components/groups/broadcast-composer';
 import { gateGroup } from '@/components/groups/group-gate';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
-import { GROUP_BROADCAST_SENT_PARAM, groupMembersExportHref } from '@/lib/broadcast-form';
+import { BROADCAST_SENT_PARAM, membersExportHref } from '@/lib/broadcast-form';
 import {
   broadcastRules,
-  groupBroadcasts,
-  memberAudienceCount,
+  broadcastsOf,
+  membersAudienceCount,
   pickableMembers,
 } from '@/lib/server/broadcasts';
 
@@ -46,18 +46,19 @@ export default async function GroupBroadcastsPage({
   const gate = await gateGroup(groupId, 'permission.group.broadcast');
   if (!gate.ok) return gate.page;
 
+  const subject = { type: 'group', id: groupId } as const;
   const [t, locale, rules, history] = await Promise.all([
     getTranslations('groups.broadcasts'),
     getLocale(),
     broadcastRules(),
-    groupBroadcasts(groupId),
+    broadcastsOf(subject),
   ]);
   const open = rules.ok && rules.data.open;
   const [memberCount, members] = open
-    ? await Promise.all([memberAudienceCount(groupId), pickableMembers(groupId)])
+    ? await Promise.all([membersAudienceCount(subject), pickableMembers(groupId)])
     : [null, null];
 
-  const sentRaw = query[GROUP_BROADCAST_SENT_PARAM];
+  const sentRaw = query[BROADCAST_SENT_PARAM];
   const sent =
     typeof sentRaw === 'string' && IdSchema.safeParse(sentRaw).success ? sentRaw : undefined;
 
@@ -78,18 +79,19 @@ export default async function GroupBroadcastsPage({
         {!rules.ok ? (
           <ReadNotice reason={rules.reason} />
         ) : open ? (
-          <GroupBroadcastComposer
-            groupId={groupId}
+          <BroadcastComposer
+            subject={subject}
             csrfField={<CsrfField />}
             rules={rules.data}
             memberCount={memberCount}
-            members={
-              members?.items.map((member) => ({
-                userId: member.userId,
-                displayName: member.displayName,
-              })) ?? null
-            }
-            directoryTotal={members?.total ?? 0}
+            custom={{
+              members:
+                members?.items.map((member) => ({
+                  userId: member.userId,
+                  displayName: member.displayName,
+                })) ?? null,
+              directoryTotal: members?.total ?? 0,
+            }}
           />
         ) : (
           <p className="text-sm text-foreground-muted" data-testid="broadcasts-off">
@@ -100,7 +102,12 @@ export default async function GroupBroadcastsPage({
 
       <Panel title={t('history')}>
         {history.ok ? (
-          <BroadcastCampaigns items={history.data.items} locale={locale} highlight={sent} />
+          <BroadcastCampaigns
+            subjectType="group"
+            items={history.data.items}
+            locale={locale}
+            highlight={sent}
+          />
         ) : (
           <ReadNotice reason={history.reason} />
         )}
@@ -110,7 +117,7 @@ export default async function GroupBroadcastsPage({
         <Panel title={t('export')} description={t('exportHint')}>
           {/* A plain anchor: a download is a GET the browser saves. */}
           <a
-            href={groupMembersExportHref(groupId)}
+            href={membersExportHref(subject)}
             download
             className="text-sm font-medium underline"
             data-testid="broadcast-export-members"

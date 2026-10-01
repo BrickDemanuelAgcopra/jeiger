@@ -12,6 +12,7 @@
  */
 
 import { useTranslations } from 'next-intl';
+import type { ApiOwnerType } from '@jeiger/contracts';
 
 import type { ActionResult } from '@/actions/action-result';
 import { controlOf } from '@/lib/developer-form';
@@ -19,16 +20,19 @@ import { accessKey, developerRefusalKey, urlRefusalKey } from '@/lib/developer-v
 
 export function DeveloperRefusal({
   state,
+  ownerType,
   testId = 'developer-refusal',
 }: {
   readonly state: ActionResult<unknown> | undefined;
+  /** Whose plan an `access_denied` is about — a listing owner's or a network founder's. */
+  readonly ownerType: ApiOwnerType;
   readonly testId?: string;
 }): React.JSX.Element | null {
   const t = useTranslations();
   if (state === undefined || state.ok) return null;
   const key =
     state.code === 'access_denied'
-      ? accessKey(state.details?.['denied'])
+      ? accessKey(state.details?.['denied'], ownerType)
       : developerRefusalKey(state.code);
   const text = key !== undefined && t.has(key) ? t(key) : state.message;
   return (

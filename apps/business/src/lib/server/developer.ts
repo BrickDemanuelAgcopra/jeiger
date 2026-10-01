@@ -14,6 +14,11 @@ import 'server-only';
  * No read here ever carries a secret: the list and detail routes answer a
  * prefix or a hint, and the one moment a secret exists on this surface is the
  * create or rotate action's own answer.
+ *
+ * The applications, tiers, standing and invoices are read for either owner
+ * (P100i): a listing's under `/businesses/:id/developer`, a Pro Network's under
+ * `/networks/:id/developer` (P100h, every route `permission.network.manage`).
+ * Webhooks are a listing's alone.
  */
 
 import {
@@ -44,92 +49,96 @@ import {
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
+import type { DeveloperOwner } from '@/lib/developer-nav';
+import { developerApiBase } from '@/lib/developer-form';
 import { apiFetch } from '@/lib/server/api-client';
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
-const base = (businessId: string): string =>
-  `/businesses/${encodeURIComponent(businessId)}/developer`;
-const app = (businessId: string, applicationId: string): string =>
-  `${base(businessId)}/applications/${encodeURIComponent(applicationId)}`;
+const base = developerApiBase;
+const app = (owner: DeveloperOwner, applicationId: string): string =>
+  `${base(owner)}/applications/${encodeURIComponent(applicationId)}`;
+const listing = (businessId: string): string => base({ type: 'business', id: businessId });
 const hook = (businessId: string, endpointId: string): string =>
-  `${base(businessId)}/webhooks/${encodeURIComponent(endpointId)}`;
+  `${listing(businessId)}/webhooks/${encodeURIComponent(endpointId)}`;
 
-export async function developerRules(businessId: string): Promise<ReadResult<DeveloperRules>> {
-  return readApi(`${base(businessId)}/rules`, DeveloperRulesSchema);
+export async function developerRules(owner: DeveloperOwner): Promise<ReadResult<DeveloperRules>> {
+  return readApi(`${base(owner)}/rules`, DeveloperRulesSchema);
 }
 
 export async function plansOnSale(
-  businessId: string,
+  owner: DeveloperOwner,
 ): Promise<ReadResult<readonly PublicApiPlan[]>> {
-  return readApi(`${base(businessId)}/plans`, z.array(PublicApiPlanSchema));
+  return readApi(`${base(owner)}/plans`, z.array(PublicApiPlanSchema));
 }
 
 export async function applications(
-  businessId: string,
+  owner: DeveloperOwner,
 ): Promise<ReadResult<readonly ApiApplication[]>> {
-  return readApi(`${base(businessId)}/applications`, z.array(ApiApplicationSchema));
+  return readApi(`${base(owner)}/applications`, z.array(ApiApplicationSchema));
 }
 
 /**
  * One application. The API has no single-application read, so this is the
- * list filtered — the list is capped by `public_api.applications_max_per_business`,
- * so it is small, and a second route would be a second definition of "this
- * business's application".
+ * list filtered — the list is capped by `public_api.applications_max_per_business`
+ * (per owner, a network's too), so it is small, and a second route would be a
+ * second definition of "this owner's application".
  */
 export async function application(
-  businessId: string,
+  owner: DeveloperOwner,
   applicationId: string,
 ): Promise<ReadResult<ApiApplication>> {
-  const read = await applications(businessId);
+  const read = await applications(owner);
   if (!read.ok) return read;
   const found = read.data.find((entry) => entry.id === applicationId);
   return found === undefined ? { ok: false, reason: 'not_found' } : { ok: true, data: found };
 }
 
 export async function applicationKeys(
-  businessId: string,
+  owner: DeveloperOwner,
   applicationId: string,
 ): Promise<ReadResult<readonly ApiKey[]>> {
-  return readApi(`${app(businessId, applicationId)}/keys`, z.array(ApiKeySchema));
+  return readApi(`${app(owner, applicationId)}/keys`, z.array(ApiKeySchema));
 }
 
 export async function applicationClients(
-  businessId: string,
+  owner: DeveloperOwner,
   applicationId: string,
 ): Promise<ReadResult<readonly ApiOauthClient[]>> {
-  return readApi(`${app(businessId, applicationId)}/oauth-clients`, z.array(ApiOauthClientSchema));
+  return readApi(`${app(owner, applicationId)}/oauth-clients`, z.array(ApiOauthClientSchema));
 }
 
 export async function applicationUsage(
-  businessId: string,
+  owner: DeveloperOwner,
   applicationId: string,
   month: string,
 ): Promise<ReadResult<ApiUsageReport>> {
   return readApi(
-    `${app(businessId, applicationId)}/usage${queryString({ month })}`,
+    `${app(owner, applicationId)}/usage${queryString({ month })}`,
     ApiUsageReportSchema,
   );
 }
 
-export async function apiBilling(businessId: string): Promise<ReadResult<ApiBillingAccount>> {
-  return readApi(`${base(businessId)}/billing`, ApiBillingAccountSchema);
+export async function apiBilling(owner: DeveloperOwner): Promise<ReadResult<ApiBillingAccount>> {
+  return readApi(`${base(owner)}/billing`, ApiBillingAccountSchema);
 }
 
-export async function apiInvoices(businessId: string): Promise<ReadResult<readonly ApiInvoice[]>> {
-  const read = await readApi(`${base(businessId)}/invoices`, ApiInvoiceListSchema);
+export async function apiInvoices(
+  owner: DeveloperOwner,
+): Promise<ReadResult<readonly ApiInvoice[]>> {
+  const read = await readApi(`${base(owner)}/invoices`, ApiInvoiceListSchema);
   return read.ok ? { ok: true, data: read.data.items } : read;
 }
 
 export async function webhookTopics(
   businessId: string,
 ): Promise<ReadResult<readonly WebhookTopicView[]>> {
-  return readApi(`${base(businessId)}/webhook-topics`, z.array(WebhookTopicViewSchema));
+  return readApi(`${listing(businessId)}/webhook-topics`, z.array(WebhookTopicViewSchema));
 }
 
 export async function webhooks(
   businessId: string,
 ): Promise<ReadResult<readonly WebhookEndpoint[]>> {
-  return readApi(`${base(businessId)}/webhooks`, z.array(WebhookEndpointSchema));
+  return readApi(`${listing(businessId)}/webhooks`, z.array(WebhookEndpointSchema));
 }
 
 /** One endpoint — the list filtered, for the reason {@link application} gives. */
@@ -178,4 +187,23 @@ export async function planDocument(slug: string): Promise<Record<string, unknown
   } catch {
     return undefined;
   }
+}
+
+const PLAN_SLUG = /^[a-z][a-z0-9_]{1,40}$/u;
+
+/**
+ * The relay's answer for a tier's document — one 404 for a malformed slug, a
+ * tier not on sale and an outage alike, since the document either exists for
+ * that tier or it does not. Both owners' `plans/[slug]` routes answer this.
+ */
+export async function planDocumentResponse(slug: string): Promise<Response> {
+  if (!PLAN_SLUG.test(slug)) return new Response('Not found', { status: 404 });
+  const document = await planDocument(slug);
+  if (document === undefined) return new Response('Not found', { status: 404 });
+  return Response.json(document, {
+    headers: {
+      'content-disposition': `attachment; filename="jeiger-${slug}-openapi.json"`,
+      'cache-control': 'no-store',
+    },
+  });
 }

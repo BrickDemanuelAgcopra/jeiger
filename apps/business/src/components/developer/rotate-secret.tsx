@@ -64,7 +64,7 @@ export function RotateSecret({
             {t('rotate')}
           </Button>
         </div>
-        <DeveloperRefusal state={state} testId="webhook-rotate-refusal" />
+        <DeveloperRefusal state={state} ownerType="business" testId="webhook-rotate-refusal" />
       </form>
     </div>
   );

@@ -1,14 +1,15 @@
 import 'server-only';
 
 /**
- * A group's broadcasts, as the organizer console reads them (`NOT-1`,
- * `SOC-4`; P88d · TASK-088d over P88a's API; feature map §32).
+ * A group's and a Pro Network's broadcasts, as the organizer console reads
+ * them (`NOT-1`, `SOC-4`; P88d · TASK-088d over P88a's API; the network's
+ * P100i over P100b; feature map §32).
  *
- * The page is gated on `permission.group.broadcast` at the group — the key
- * `GroupBroadcastAudience.mayBroadcast` asks — and every read here is the
- * API's to refuse. `organizer_broadcasts` ships off and is asked in the
- * service, so `rules.open` decides whether a composer is drawn; the history
- * is never gated.
+ * Each page is gated on `permission.group.broadcast` at its subject — the key
+ * `GroupBroadcastAudience.mayBroadcast` and `NetworkBroadcastAudience.mayBroadcast`
+ * ask — and every read here is the API's to refuse. `organizer_broadcasts`
+ * ships off and is asked in the service, so `rules.open` decides whether a
+ * composer is drawn; the history is never gated.
  */
 
 import {
@@ -22,28 +23,36 @@ import {
   type GroupMember,
 } from '@jeiger/contracts';
 
+import type { ConsoleBroadcastSubject } from '@/lib/broadcast-form';
 import { readApi, type ReadResult } from '@/lib/server/read';
 
 /** The directory's own page ceiling (`@Max(100)` on the members query). */
 const MEMBER_PAGE = 100;
 
-const subject = (groupId: string): URLSearchParams =>
-  new URLSearchParams({ subjectType: 'group', subjectId: groupId });
+const query = (subject: ConsoleBroadcastSubject): URLSearchParams =>
+  new URLSearchParams({ subjectType: subject.type, subjectId: subject.id });
 
 export async function broadcastRules(): Promise<ReadResult<BroadcastRules>> {
   return readApi('/broadcasts/rules', BroadcastRulesSchema);
 }
 
-export async function groupBroadcasts(groupId: string): Promise<ReadResult<BroadcastList>> {
-  return readApi(`/broadcasts?${subject(groupId).toString()}`, BroadcastListSchema);
+export async function broadcastsOf(
+  subject: ConsoleBroadcastSubject,
+): Promise<ReadResult<BroadcastList>> {
+  return readApi(`/broadcasts?${query(subject).toString()}`, BroadcastListSchema);
 }
 
-/** How many active members a broadcast would reach now — `null` when the API will not say. */
-export async function memberAudienceCount(groupId: string): Promise<number | null> {
-  const query = subject(groupId);
-  query.set('audience', 'members');
+/**
+ * How many people `members` would reach now — `null` when the API will not
+ * say. A network's is each active member of its groups **once** (P100b).
+ */
+export async function membersAudienceCount(
+  subject: ConsoleBroadcastSubject,
+): Promise<number | null> {
+  const params = query(subject);
+  params.set('audience', 'members');
   const preview = await readApi(
-    `/broadcasts/audience?${query.toString()}`,
+    `/broadcasts/audience?${params.toString()}`,
     BroadcastAudiencePreviewSchema,
   );
   return preview.ok ? preview.data.count : null;

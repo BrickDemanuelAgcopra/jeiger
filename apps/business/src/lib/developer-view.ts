@@ -28,11 +28,13 @@
 import {
   DENY_REASONS,
   PUBLIC_API_REJECT_REASONS,
-  PUBLIC_API_SCOPES,
+  PUBLIC_API_RESOURCES,
+  apiScopesForOwner,
   WEBHOOK_REJECT_REASONS,
   WEBHOOK_URL_REFUSALS,
   planSellsScope,
   type ApiApplication,
+  type ApiOwnerType,
   type ApiPlanTerms,
   type ApiUsageDay,
   type DenyReason,
@@ -86,12 +88,24 @@ export function credentialStartRefusal(
   return null;
 }
 
-/** The scopes a credential on this tier may be granted, in catalogue order. */
+/**
+ * The scopes a credential on this tier may be granted **to this owner**, in
+ * catalogue order: what the tier sells, narrowed to what the owner may hold at
+ * all — a network never `leads:read` (`apiScopesForOwner`, ADR-138 §4), which
+ * the API refuses at the write as `not_for_owner`.
+ */
 export function sellableScopes(
   plan: Pick<ApiPlanTerms, 'scopes' | 'fields'> | undefined,
+  ownerType: ApiOwnerType,
 ): readonly PublicApiScope[] {
   if (plan === undefined) return [];
-  return PUBLIC_API_SCOPES.filter((scope) => planSellsScope(plan, scope));
+  return apiScopesForOwner(ownerType).filter((scope) => planSellsScope(plan, scope));
+}
+
+/** The resources an owner's key can read at all — the usage columns and the tier's fields drawn. */
+export function ownerResources(ownerType: ApiOwnerType): readonly PublicApiResource[] {
+  const scopes: readonly string[] = apiScopesForOwner(ownerType);
+  return PUBLIC_API_RESOURCES.filter((resource) => scopes.includes(`${resource}:read`));
 }
 
 /** The versions an application may be pinned to, newest first — the order a person picks from. */
@@ -225,10 +239,20 @@ export function developerRefusalKey(code: string | undefined): string | undefine
 }
 
 /** The sentence for `api.access` refused at a step. */
-export function accessKey(denied: string | undefined): string {
+/**
+ * The `developer.` key each owner's `api.access` refusals are worded under:
+ * whose plan it is — a listing owner's, or a Pro Network founder's (ADR-138 §2).
+ */
+export const ACCESS_MESSAGES: Readonly<Record<ApiOwnerType, string>> = {
+  business: 'access',
+  network: 'networkAccess',
+};
+
+export function accessKey(denied: string | undefined, ownerType: ApiOwnerType): string {
+  const group = `developer.${ACCESS_MESSAGES[ownerType]}`;
   return denied !== undefined && (DENY_REASONS as readonly string[]).includes(denied)
-    ? `developer.access.${denied}`
-    : 'developer.access.plan';
+    ? `${group}.${denied}`
+    : `${group}.plan`;
 }
 
 /** The sentence for a refused webhook URL, or `undefined` to keep the API's own. */

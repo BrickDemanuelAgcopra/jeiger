@@ -229,6 +229,8 @@ describe("'use server' modules", () => {
         'actions/review.actions.ts',
         'actions/session.actions.ts',
         'actions/settings.actions.ts',
+        // P100i · a group's and a Pro Network's sponsors, moved out of group-branding.
+        'actions/sponsor.actions.ts',
         'actions/submission.actions.ts',
         'actions/team.actions.ts',
         'actions/venue-booking.actions.ts',

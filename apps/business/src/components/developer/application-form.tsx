@@ -27,16 +27,18 @@ import {
   TEXTAREA,
   useFieldError,
 } from '@/components/developer/developer-parts';
-import { DEVELOPER_FIELDS as F } from '@/lib/developer-form';
+import { DEVELOPER_FIELDS as F, DEVELOPER_OWNER_FIELD } from '@/lib/developer-form';
+import type { DeveloperOwner } from '@/lib/developer-nav';
 
 export function ApplicationForm({
-  businessId,
+  owner,
   plans,
   versions,
   application,
   csrfField,
 }: {
-  readonly businessId: string;
+  /** A listing's portal or a Pro Network's (P100i). */
+  readonly owner: DeveloperOwner;
   readonly plans: readonly Pick<PublicApiPlan, 'id' | 'name'>[];
   readonly versions: readonly { readonly value: string; readonly deprecated: boolean }[];
   /** The application being edited; absent for a new one. */
@@ -70,7 +72,7 @@ export function ApplicationForm({
       noValidate
     >
       {csrfField}
-      <input type="hidden" name="businessId" value={businessId} />
+      <input type="hidden" name={DEVELOPER_OWNER_FIELD[owner.type]} value={owner.id} />
       {application === undefined ? null : (
         <input type="hidden" name="applicationId" value={application.id} />
       )}
@@ -123,7 +125,7 @@ export function ApplicationForm({
       </div>
       <FieldAlert message={errorAt(F.apiPlanId) ?? errorAt(F.apiVersion)} />
 
-      <DeveloperRefusal state={state} testId="application-refusal" />
+      <DeveloperRefusal state={state} ownerType={owner.type} testId="application-refusal" />
       <div>
         <Button type="submit" loading={pending} data-testid="application-save">
           {application === undefined ? t('create') : t('save')}

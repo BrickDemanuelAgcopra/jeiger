@@ -742,7 +742,8 @@
           "attendees": "Attending",
           "going": "Going",
           "maybe": "Maybe",
-          "waitlist": "Waitlist"
+          "waitlist": "Waitlist",
+          "segment": "A saved segment"
         },
         "statusName": {
           "queued": "Queued",
@@ -1790,6 +1791,8 @@
     "subtitle": "How people find and use this listing. Every figure is a UTC day, computed nightly, so today is counted tomorrow.",
     "groupTitle": "Analytics over time",
     "groupSubtitle": "Members, events and attendance day by day. Every figure is a UTC day, computed nightly.",
+    "networkTitle": "Network analytics",
+    "networkSubtitle": "Groups, members, events and attendance across the network's groups, day by day. A person in two of the groups counts once. Every figure is a UTC day, computed nightly.",
     "rangeLabel": "Range",
     "range": "Last {days} days",
     "rangeLine": "{from} to {to}, UTC days",
@@ -1845,7 +1848,8 @@
       "group": "Members",
       "events": "Events",
       "rsvp": "RSVPs and attendance",
-      "tickets": "Tickets"
+      "tickets": "Tickets",
+      "network": "Network"
     },
     "metrics": {
       "business": {
@@ -1921,6 +1925,12 @@
       "tickets": {
         "sold": "Tickets sold",
         "revenue": "Ticket sales"
+      },
+      "network": {
+        "groups": "Groups",
+        "members": "Members",
+        "members_joined": "New members",
+        "members_left": "Members lost"
       }
     },
     "ratios": {
@@ -2496,6 +2506,7 @@
   "developer": {
     "title": "Developer",
     "subtitle": "API applications, keys, webhooks and what your integrations cost.",
+    "networkSubtitle": "API applications, keys and what your network’s integrations cost.",
     "tabs": {
       "label": "Developer sections",
       "applications": "Applications",
@@ -2521,6 +2532,14 @@
       "plan": "The listing owner’s plan does not include API access. Upgrading the plan is what opens it.",
       "role": "The listing owner’s account cannot hold API access.",
       "quota": "The listing owner’s plan has no API access left."
+    },
+    "networkAccess": {
+      "flag": "API access is switched off on this platform just now.",
+      "geo": "API access is not offered for this network.",
+      "mode": "API access is not available to this network.",
+      "plan": "API access opens once JEIGER has approved the network and while its founder’s plan includes it.",
+      "role": "The network founder’s account cannot hold API access.",
+      "quota": "The network founder’s plan has no API access left."
     },
     "start": {
       "limit": "This has reached its limit of {max}. Revoke one to make room.",
@@ -2731,6 +2750,7 @@
     "plans": {
       "heading": "API plans on sale",
       "hint": "An application is billed on one of these: its monthly price, plus calls over the allowance.",
+      "networkHint": "An application is billed on one of these: its monthly price, plus calls over the allowance. A network’s keys read places, events and products — never leads, which belong to a listing.",
       "empty": "No API plan is on sale yet. The platform’s operators create them.",
       "name": "Plan",
       "calls": "Calls a month",
@@ -2754,6 +2774,7 @@
       "hasCard": "A saved card is on file.",
       "noCard": "No saved card.",
       "cardLink": "Add a card",
+      "cardElsewhere": "The card charged is the paying admin’s own default saved card.",
       "nothingPastDue": "Nothing is past due.",
       "pastDue": "Calls from these applications are refused until their failed invoices are paid:",
       "become": "Pay with my card",
@@ -3129,6 +3150,10 @@
       "groups": "Groups",
       "admins": "Admins",
       "organizers": "Local organizers",
+      "broadcasts": "Broadcasts",
+      "sponsors": "Sponsors",
+      "analytics": "Analytics",
+      "developer": "Developer",
       "manage": "Manage"
     },
     "status": {
@@ -3248,6 +3273,109 @@
       "confirmClose": "I understand this cannot be undone",
       "close": "Close the network",
       "ended": "This network has already ended."
+    },
+    "broadcasts": {
+      "title": "Broadcasts",
+      "subtitle": "Tell everybody in the network's groups something. Each person hears it once, however many of the groups they are in. It arrives as a push notification and in their inbox.",
+      "sent": "Your broadcast is on its way.",
+      "compose": "New broadcast",
+      "off": "Broadcasts are not available here at the moment. Anything already sent is listed below.",
+      "notApproved": "A network can broadcast once JEIGER has approved it. Until then there is nobody to send to.",
+      "history": "Sent",
+      "export": "Download the member list",
+      "exportHint": "A spreadsheet of everybody in the network's groups, once each: how many of the groups they are in and when they first joined one. It carries no email addresses or phone numbers.",
+      "exportMembers": "Network members (CSV)",
+      "audienceLegend": "Who hears it",
+      "everyMember": "Everybody in the network's groups",
+      "people": "{n, plural, one {# person} other {# people}}",
+      "countUnknown": "count unavailable",
+      "messageTitle": "Title",
+      "lengthHint": "At most {max} characters. It is the notification's headline.",
+      "body": "Message",
+      "bodyHint": "{used} of {max} characters.",
+      "limits": "At most {subjectMax} broadcasts every {subjectHours} hours reach this network's members, whoever sends them, and you can send {senderMax} every {senderHours} hours across everything you run. Each group keeps its own limit.",
+      "delivery": "Delivered as a push notification and in each member's inbox. Nobody's email address or phone number is shared with you.",
+      "send": "Send broadcast",
+      "sending": "Sending…",
+      "emptyAudience": "The network's groups have no other active members yet, so there is nobody to send it to.",
+      "checkFields": "Check the highlighted fields, then send again.",
+      "throttledSubject": "This network's members have already had {max} broadcasts in {hours} hours. You can send again in {wait}.",
+      "throttledSender": "You have already sent {max} broadcasts in {hours} hours. You can send again in {wait}.",
+      "switchedOff": "Broadcasts were switched off here a moment ago, so nothing was sent.",
+      "campaigns": {
+        "empty": "Nothing has been broadcast to this network yet.",
+        "caption": "Broadcasts sent, newest first",
+        "broadcast": "Broadcast",
+        "audience": "Audience",
+        "status": "Status",
+        "targeted": "Targeted",
+        "notified": "Notified",
+        "inbox": "Inbox read",
+        "opened": "Opened",
+        "inboxFigure": "{read} of {delivered}",
+        "audienceName": {
+          "members": "Every member",
+          "custom": "Picked members",
+          "segment": "A saved segment",
+          "attendees": "Attending",
+          "going": "Going",
+          "maybe": "Maybe",
+          "waitlist": "Waitlist"
+        },
+        "statusName": {
+          "queued": "Queued",
+          "sending": "Sending",
+          "sent": "Sent",
+          "failed": "Failed"
+        },
+        "figuresNote": "Targeted is the audience when it was sent; notified leaves out you and anybody who left since. Opened counts members who opened the broadcast's page."
+      },
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}",
+        "hours": "{hours, plural, one {# hour} other {# hours}}",
+        "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+        "now": "a moment"
+      }
+    },
+    "sponsors": {
+      "title": "Sponsors",
+      "subtitle": "Logos on your network's page. Each one is approved by JEIGER before anybody sees it.",
+      "new": "Add a sponsor",
+      "list": "Your sponsors",
+      "empty": "No sponsors yet.",
+      "name": "Name",
+      "logo": "Logo",
+      "logoNone": "Choose a photo",
+      "logoHint": "One of this network's own photos.",
+      "url": "Link",
+      "urlHint": "A full address, starting https://. Optional.",
+      "description": "Description",
+      "add": "Add sponsor",
+      "added": "Sent for approval.",
+      "save": "Save changes",
+      "saved": "Sent for approval.",
+      "remove": "Remove",
+      "removed": "Removed.",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "reordered": "Order saved.",
+      "status": "Status",
+      "statuses": {
+        "pending": "Waiting for approval",
+        "approved": "On the network page",
+        "rejected": "Not approved",
+        "removed": "Removed"
+      },
+      "decisionNote": "JEIGER's note",
+      "editRequeues": "Changing the name, the logo or the link sends a sponsor back for approval.",
+      "photosEmpty": "This network has no photos yet, so there is no logo to choose.",
+      "cancel": "Cancel",
+      "notIncluded": "Your plan does not include adding or changing sponsors at the moment. The ones listed below can still be reordered or removed.",
+      "upload": "Add a photo",
+      "edit": "Edit",
+      "editing": "Editing a sponsor",
+      "unavailable": "Sponsors cannot be added here at the moment. The ones listed below can still be reordered or removed.",
+      "notShown": "The network founder's plan does not include sponsors at the moment, so approved sponsors are not shown on the network's page. They are kept and appear again if sponsors come back."
     }
   }
 }

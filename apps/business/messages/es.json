@@ -742,7 +742,8 @@
           "attendees": "Asistentes",
           "going": "Voy",
           "maybe": "Quizás",
-          "waitlist": "Lista de espera"
+          "waitlist": "Lista de espera",
+          "segment": "Un segmento guardado"
         },
         "statusName": {
           "queued": "En cola",
@@ -1790,6 +1791,8 @@
     "subtitle": "Cómo encuentra y usa la gente esta ficha. Cada cifra es un día UTC calculado cada noche, así que hoy se cuenta mañana.",
     "groupTitle": "Analíticas en el tiempo",
     "groupSubtitle": "Miembros, eventos y asistencia día a día. Cada cifra es un día UTC calculado cada noche.",
+    "networkTitle": "Analítica de la red",
+    "networkSubtitle": "Grupos, miembros, eventos y asistencia de los grupos de la red, día a día. Una persona que está en dos grupos cuenta una vez. Cada cifra es un día UTC, calculada cada noche.",
     "rangeLabel": "Periodo",
     "range": "Últimos {days} días",
     "rangeLine": "Del {from} al {to}, días UTC",
@@ -1845,7 +1848,8 @@
       "group": "Miembros",
       "events": "Eventos",
       "rsvp": "Asistencias",
-      "tickets": "Entradas"
+      "tickets": "Entradas",
+      "network": "Red"
     },
     "metrics": {
       "business": {
@@ -1921,6 +1925,12 @@
       "tickets": {
         "sold": "Entradas vendidas",
         "revenue": "Ventas de entradas"
+      },
+      "network": {
+        "groups": "Grupos",
+        "members": "Miembros",
+        "members_joined": "Miembros nuevos",
+        "members_left": "Miembros perdidos"
       }
     },
     "ratios": {
@@ -2496,6 +2506,7 @@
   "developer": {
     "title": "Desarrolladores",
     "subtitle": "Aplicaciones de la API, claves, webhooks y lo que cuestan tus integraciones.",
+    "networkSubtitle": "Aplicaciones de la API, claves y lo que cuestan las integraciones de tu red.",
     "tabs": {
       "label": "Secciones para desarrolladores",
       "applications": "Aplicaciones",
@@ -2521,6 +2532,14 @@
       "plan": "El plan del propietario del negocio no incluye acceso a la API. Mejorar el plan es lo que lo habilita.",
       "role": "La cuenta del propietario del negocio no puede tener acceso a la API.",
       "quota": "Al plan del propietario del negocio no le queda acceso a la API."
+    },
+    "networkAccess": {
+      "flag": "El acceso a la API está desactivado en la plataforma en este momento.",
+      "geo": "El acceso a la API no se ofrece para esta red.",
+      "mode": "El acceso a la API no está disponible para esta red.",
+      "plan": "El acceso a la API se abre cuando JEIGER haya aprobado la red y mientras el plan de quien la fundó lo incluya.",
+      "role": "La cuenta de quien fundó la red no puede tener acceso a la API.",
+      "quota": "Al plan de quien fundó la red no le queda acceso a la API."
     },
     "start": {
       "limit": "Se alcanzó el límite de {max}. Revoca uno para liberar espacio.",
@@ -2731,6 +2750,7 @@
     "plans": {
       "heading": "Planes de API a la venta",
       "hint": "Una aplicación se factura en uno de estos: su precio mensual más las llamadas por encima de lo incluido.",
+      "networkHint": "Cada aplicación se factura con uno de estos: su precio mensual, más las llamadas por encima de lo incluido. Las claves de una red leen lugares, eventos y productos, nunca contactos, que son de un negocio.",
       "empty": "Todavía no hay ningún plan de API a la venta. Los operadores de la plataforma los crean.",
       "name": "Plan",
       "calls": "Llamadas al mes",
@@ -2754,6 +2774,7 @@
       "hasCard": "Hay una tarjeta guardada.",
       "noCard": "No hay tarjeta guardada.",
       "cardLink": "Añadir una tarjeta",
+      "cardElsewhere": "Se cobra la tarjeta guardada predeterminada de la persona administradora que paga.",
       "nothingPastDue": "No hay nada vencido.",
       "pastDue": "Las llamadas de estas aplicaciones se rechazan hasta que se paguen sus facturas fallidas:",
       "become": "Pagar con mi tarjeta",
@@ -3129,6 +3150,10 @@
       "groups": "Grupos",
       "admins": "Administradores",
       "organizers": "Organizadores locales",
+      "broadcasts": "Difusiones",
+      "sponsors": "Patrocinadores",
+      "analytics": "Analítica",
+      "developer": "Desarrolladores",
       "manage": "Gestionar"
     },
     "status": {
@@ -3248,6 +3273,109 @@
       "confirmClose": "Entiendo que no se puede deshacer",
       "close": "Cerrar la red",
       "ended": "Esta red ya ha terminado."
+    },
+    "broadcasts": {
+      "title": "Difusiones",
+      "subtitle": "Comunica algo a todas las personas de los grupos de la red. Cada persona lo recibe una sola vez, aunque esté en varios grupos. Llega como notificación push y a su bandeja de entrada.",
+      "sent": "Tu difusión está en camino.",
+      "compose": "Nueva difusión",
+      "off": "Las difusiones no están disponibles aquí en este momento. Lo ya enviado aparece abajo.",
+      "notApproved": "Una red puede enviar difusiones cuando JEIGER la haya aprobado. Hasta entonces no hay nadie a quien enviarlas.",
+      "history": "Enviadas",
+      "export": "Descargar la lista de miembros",
+      "exportHint": "Una hoja de cálculo con todas las personas de los grupos de la red, una vez cada una: en cuántos grupos está y cuándo se unió al primero. No incluye correos electrónicos ni teléfonos.",
+      "exportMembers": "Miembros de la red (CSV)",
+      "audienceLegend": "Quién lo recibe",
+      "everyMember": "Todas las personas de los grupos de la red",
+      "people": "{n, plural, one {# persona} other {# personas}}",
+      "countUnknown": "recuento no disponible",
+      "messageTitle": "Título",
+      "lengthHint": "Como máximo {max} caracteres. Es el titular de la notificación.",
+      "body": "Mensaje",
+      "bodyHint": "{used} de {max} caracteres.",
+      "limits": "Como máximo {subjectMax} difusiones cada {subjectHours} horas llegan a los miembros de esta red, las envíe quien las envíe, y tú puedes enviar {senderMax} cada {senderHours} horas en todo lo que gestionas. Cada grupo conserva su propio límite.",
+      "delivery": "Se entrega como notificación push y en la bandeja de entrada de cada miembro. No se comparte contigo el correo ni el teléfono de nadie.",
+      "send": "Enviar difusión",
+      "sending": "Enviando…",
+      "emptyAudience": "Los grupos de la red aún no tienen otros miembros activos, así que no hay nadie a quien enviarla.",
+      "checkFields": "Revisa los campos marcados y vuelve a enviar.",
+      "throttledSubject": "Los miembros de esta red ya han recibido {max} difusiones en {hours} horas. Podrás volver a enviar dentro de {wait}.",
+      "throttledSender": "Ya has enviado {max} difusiones en {hours} horas. Podrás volver a enviar dentro de {wait}.",
+      "switchedOff": "Las difusiones se desactivaron aquí hace un momento, así que no se envió nada.",
+      "campaigns": {
+        "empty": "Todavía no se ha enviado ninguna difusión a esta red.",
+        "caption": "Difusiones enviadas, de la más reciente a la más antigua",
+        "broadcast": "Difusión",
+        "audience": "Audiencia",
+        "status": "Estado",
+        "targeted": "Destinatarios",
+        "notified": "Notificados",
+        "inbox": "Leídas en bandeja",
+        "opened": "Abiertas",
+        "inboxFigure": "{read} de {delivered}",
+        "audienceName": {
+          "members": "Todos los miembros",
+          "custom": "Miembros elegidos",
+          "segment": "Un segmento guardado",
+          "attendees": "Asistentes",
+          "going": "Voy",
+          "maybe": "Quizás",
+          "waitlist": "Lista de espera"
+        },
+        "statusName": {
+          "queued": "En cola",
+          "sending": "Enviando",
+          "sent": "Enviada",
+          "failed": "Fallida"
+        },
+        "figuresNote": "Destinatarios es la audiencia en el momento del envío; notificados excluye a ti y a quien se haya ido desde entonces. Abiertas cuenta a los miembros que abrieron la página de la difusión."
+      },
+      "wait": {
+        "hoursAndMinutes": "{hours, plural, one {# hora} other {# horas}} y {minutes, plural, one {# minuto} other {# minutos}}",
+        "hours": "{hours, plural, one {# hora} other {# horas}}",
+        "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
+        "now": "un momento"
+      }
+    },
+    "sponsors": {
+      "title": "Patrocinadores",
+      "subtitle": "Logotipos en la página de tu red. JEIGER aprueba cada uno antes de que nadie lo vea.",
+      "new": "Añadir un patrocinador",
+      "list": "Tus patrocinadores",
+      "empty": "Todavía no hay patrocinadores.",
+      "name": "Nombre",
+      "logo": "Logotipo",
+      "logoNone": "Elige una foto",
+      "logoHint": "Una de las fotos de esta red.",
+      "url": "Enlace",
+      "urlHint": "Una dirección completa, que empiece por https://. Opcional.",
+      "description": "Descripción",
+      "add": "Añadir patrocinador",
+      "added": "Enviado para aprobación.",
+      "save": "Guardar cambios",
+      "saved": "Enviado para aprobación.",
+      "remove": "Quitar",
+      "removed": "Quitado.",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "reordered": "Orden guardado.",
+      "status": "Estado",
+      "statuses": {
+        "pending": "Esperando aprobación",
+        "approved": "En la página de la red",
+        "rejected": "No aprobado",
+        "removed": "Quitado"
+      },
+      "decisionNote": "Nota de JEIGER",
+      "editRequeues": "Cambiar el nombre, el logotipo o el enlace vuelve a enviar el patrocinador a aprobación.",
+      "photosEmpty": "Esta red aún no tiene fotos, así que no hay logotipo que elegir.",
+      "cancel": "Cancelar",
+      "notIncluded": "Tu plan no incluye añadir ni cambiar patrocinadores en este momento. Los de abajo aún pueden reordenarse o quitarse.",
+      "upload": "Añadir una foto",
+      "edit": "Editar",
+      "editing": "Editando un patrocinador",
+      "unavailable": "No se pueden añadir patrocinadores aquí en este momento. Los de abajo aún pueden reordenarse o quitarse.",
+      "notShown": "El plan de quien fundó la red no incluye patrocinadores en este momento, así que los aprobados no se muestran en la página de la red. Se conservan y volverán a aparecer si los patrocinadores vuelven."
     }
   }
 }

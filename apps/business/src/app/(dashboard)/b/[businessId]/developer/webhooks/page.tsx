@@ -37,7 +37,7 @@ import { WebhookForm } from '@/components/developer/webhook-form';
 import { Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { Dash, DataTable } from '@/components/table';
-import { DEVELOPER_PERMISSION, developerWebhookPath } from '@/lib/developer-nav';
+import { DEVELOPER_PERMISSION, businessDeveloper, developerWebhookPath } from '@/lib/developer-nav';
 import { formatInstant, VERIFY_SNIPPET, VERIFY_SNIPPET_IMPORT } from '@/lib/developer-view';
 import { can } from '@/lib/membership';
 import { webhooks, webhookTopics } from '@/lib/server/developer';
@@ -74,7 +74,7 @@ export default async function DeveloperWebhooksPage({
   return (
     <div className="flex flex-col gap-6">
       <DeveloperHeader
-        businessId={businessId}
+        owner={businessDeveloper(businessId)}
         permissions={mine.permissions}
         active="webhooks"
         done={query['done']}

@@ -13,16 +13,17 @@ import { getTranslations } from 'next-intl/server';
 import { cn } from '@jeiger/ui';
 
 import { PageHeader } from '@/components/panel';
-import { developerTabPath, visibleDeveloperTabs } from '@/lib/developer-nav';
+import { developerTabPath, visibleDeveloperTabs, type DeveloperOwner } from '@/lib/developer-nav';
 import { developerOutcomeOf } from '@/lib/developer-view';
 
 export async function DeveloperHeader({
-  businessId,
+  owner,
   permissions,
   active,
   done,
 }: {
-  readonly businessId: string;
+  readonly owner: DeveloperOwner;
+  /** What the viewer holds **at the owner** — a membership's, or a network role's. */
   readonly permissions: readonly string[];
   /** The tab's `segment` — `''` for the applications. */
   readonly active: string;
@@ -31,11 +32,16 @@ export async function DeveloperHeader({
 }): Promise<React.JSX.Element> {
   const t = await getTranslations();
   const outcome = developerOutcomeOf(done);
-  const tabs = visibleDeveloperTabs(permissions);
+  const tabs = visibleDeveloperTabs(owner.type, permissions);
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={t('developer.title')} description={t('developer.subtitle')} />
+      <PageHeader
+        title={t('developer.title')}
+        description={t(
+          owner.type === 'network' ? 'developer.networkSubtitle' : 'developer.subtitle',
+        )}
+      />
       <nav aria-label={t('developer.tabs.label')} data-testid="developer-tabs">
         <ul className="flex flex-wrap gap-1 border-b border-border">
           {tabs.map((tab) => {
@@ -43,7 +49,7 @@ export async function DeveloperHeader({
             return (
               <li key={tab.segment}>
                 <Link
-                  href={developerTabPath(businessId, tab.segment) as Route}
+                  href={developerTabPath(owner, tab.segment) as Route}
                   aria-current={current ? 'page' : undefined}
                   data-testid={`developer-tab-${tab.segment === '' ? 'applications' : tab.segment}`}
                   className={cn(

@@ -1,10 +1,12 @@
 import 'server-only';
 
 /**
- * A business's and a group's analytics (P89 · TASK-089b · `HOME-6`, `ANA-1`).
+ * A business's, a group's and a Pro Network's analytics (P89 · TASK-089b ·
+ * `HOME-6`, `ANA-1`; the network's P100i over P100c).
  *
- * `GET /businesses/:id/analytics` under `permission.business.analytics` and
- * `GET /groups/:id/analytics` under `permission.group.analytics`, each **parsed
+ * `GET /businesses/:id/analytics` under `permission.business.analytics`, and
+ * `GET /groups/:id/analytics` and `GET /networks/:id/analytics` under
+ * `permission.group.analytics` at the group or the network, each **parsed
  * with the contracts wire schema** (P51: a `.strict()` schema nothing parses
  * with has already drifted). A shape this app does not recognise reads as
  * `unavailable`, the same notice an outage draws.
@@ -38,6 +40,16 @@ export async function groupAnalytics(
 ): Promise<ReadResult<AnalyticsDashboardResponse>> {
   return readApi(
     `/groups/${encodeURIComponent(groupId)}/analytics${queryString({ ...range })}`,
+    AnalyticsDashboardResponseSchema,
+  );
+}
+
+export async function networkAnalytics(
+  networkId: string,
+  range: AnalyticsRange,
+): Promise<ReadResult<AnalyticsDashboardResponse>> {
+  return readApi(
+    `/networks/${encodeURIComponent(networkId)}/analytics${queryString({ ...range })}`,
     AnalyticsDashboardResponseSchema,
   );
 }

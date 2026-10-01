@@ -69,6 +69,7 @@ export default async function GroupSponsorsPage({
   const editing = sponsors.ok ? sponsors.data.find((sponsor) => sponsor.id === wanted) : undefined;
   const ids = sponsors.ok ? sponsors.data.map((sponsor) => sponsor.id) : [];
   const path = groupConsolePath(groupId, 'sponsors');
+  const owner = { type: 'group', id: groupId } as const;
 
   return (
     <>
@@ -84,7 +85,7 @@ export default async function GroupSponsorsPage({
 
       <Panel title={editing === undefined ? t('new') : t('editing')}>
         <SponsorEditor
-          groupId={groupId}
+          owner={owner}
           csrfField={<CsrfField />}
           photos={options}
           {...(editing === undefined ? {} : { sponsor: editing })}
@@ -109,7 +110,7 @@ export default async function GroupSponsorsPage({
               <li key={sponsor.id} className="space-y-2 rounded-md border border-border p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="type-title-sm flex-1">{sponsor.name}</h3>
-                  <SponsorStatusBadge status={sponsor.status} />
+                  <SponsorStatusBadge ownerType="group" status={sponsor.status} />
                 </div>
 
                 {sponsor.url === null ? null : (
@@ -131,7 +132,7 @@ export default async function GroupSponsorsPage({
                     {t('edit')}
                   </Link>
                   <SponsorRowActions
-                    groupId={groupId}
+                    owner={owner}
                     csrfField={<CsrfField />}
                     sponsorId={sponsor.id}
                     sponsorIds={ids}

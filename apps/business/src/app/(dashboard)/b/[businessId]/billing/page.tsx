@@ -36,7 +36,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { adsTabPath } from '@/lib/ads-nav';
-import { developerTabPath } from '@/lib/developer-nav';
+import { businessDeveloper, developerTabPath } from '@/lib/developer-nav';
 import { can } from '@/lib/membership';
 import {
   businessPlans,
@@ -169,7 +169,7 @@ export default async function BillingPage({
           <p className="text-sm text-foreground-muted">
             {tDeveloper('billing.fromBilling')}{' '}
             <Link
-              href={developerTabPath(businessId, 'billing') as Route}
+              href={developerTabPath(businessDeveloper(businessId), 'billing') as Route}
               className="text-link underline underline-offset-2"
               data-testid="billing-developer-link"
             >

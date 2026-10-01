@@ -29,6 +29,7 @@ import { PermissionRequired } from '@/components/section';
 import { Dash, DataTable } from '@/components/table';
 import {
   DEVELOPER_PERMISSION,
+  businessDeveloper,
   developerDeliveryPath,
   developerWebhookPath,
 } from '@/lib/developer-nav';
@@ -69,7 +70,7 @@ export default async function DeveloperWebhookPage({
 
   const header = (
     <DeveloperHeader
-      businessId={businessId}
+      owner={businessDeveloper(businessId)}
       permissions={mine.permissions}
       active="webhooks"
       done={query['done']}

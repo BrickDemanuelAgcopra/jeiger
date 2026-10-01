@@ -4,10 +4,21 @@
  * dashboard").
  *
  * The network twin of `lib/group-nav.ts`, under the same rule: **a node names
- * a permission, never a role.** Today every network route asks
- * `permission.network.manage` at the network (`NetworksController`), so every
- * section names it — and the day a second network role carries a narrower
- * key, the table changes and no code learns a role name.
+ * a permission, never a role.** Each node names the key its routes ask **at the
+ * network** — and the day a second network role carries a narrower key, the
+ * table changes and no code learns a role name:
+ *
+ * | section | the API asks, at the network |
+ * |---|---|
+ * | profile, groups, admins, organizers, manage | `permission.network.manage` (`NetworksController`) |
+ * | broadcasts | `permission.group.broadcast` (`NetworkBroadcastAudience.mayBroadcast`, P100b) |
+ * | sponsors | `permission.network.manage` (`NetworkSponsorsController`, P100b) |
+ * | analytics | `permission.group.analytics` (`NetworkAnalyticsController`, P100c) |
+ * | developer | `permission.network.manage` (`NetworkDeveloper*Controller`, P100h) |
+ *
+ * The broadcast and analytics keys are the group's verbs at a network scope,
+ * because that is what the API asks (P100i): the Network Admin role carries
+ * both, and a group's organizers hold them at their group, never here.
  *
  * Hiding a link is presentation. The refusal is the API's, and every Server
  * Action re-reads `GET /me/networks` before it writes.
@@ -25,6 +36,8 @@ export interface NetworkNavNode {
 }
 
 const MANAGE: readonly PermissionKey[] = ['permission.network.manage'];
+const BROADCAST: readonly PermissionKey[] = ['permission.group.broadcast'];
+const ANALYTICS: readonly PermissionKey[] = ['permission.group.analytics'];
 
 export const NETWORK_NAV: readonly NetworkNavNode[] = [
   { segment: '', messageKey: 'networks.nav.overview', anyOf: [] },
@@ -32,6 +45,10 @@ export const NETWORK_NAV: readonly NetworkNavNode[] = [
   { segment: 'groups', messageKey: 'networks.nav.groups', anyOf: MANAGE },
   { segment: 'admins', messageKey: 'networks.nav.admins', anyOf: MANAGE },
   { segment: 'organizers', messageKey: 'networks.nav.organizers', anyOf: MANAGE },
+  { segment: 'broadcasts', messageKey: 'networks.nav.broadcasts', anyOf: BROADCAST },
+  { segment: 'sponsors', messageKey: 'networks.nav.sponsors', anyOf: MANAGE },
+  { segment: 'analytics', messageKey: 'networks.nav.analytics', anyOf: ANALYTICS },
+  { segment: 'developer', messageKey: 'networks.nav.developer', anyOf: MANAGE },
   { segment: 'manage', messageKey: 'networks.nav.manage', anyOf: MANAGE },
 ];
 

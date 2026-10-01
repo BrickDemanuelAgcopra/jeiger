@@ -20,16 +20,19 @@ import { IDLE, type ActionResult } from '@/actions/action-result';
 import { payApiInvoice } from '@/actions/developer.actions';
 import { StripeConfirm } from '@/components/ads/stripe-confirm';
 import { DeveloperRefusal } from '@/components/developer/developer-parts';
+import { DEVELOPER_OWNER_FIELD } from '@/lib/developer-form';
+import type { DeveloperOwner } from '@/lib/developer-nav';
 
 export function ApiInvoicePay({
-  businessId,
+  owner,
   invoice,
   csrfField,
   publishableKey,
   donePath,
   locale,
 }: {
-  readonly businessId: string;
+  /** A listing's portal or a Pro Network's (P100i). */
+  readonly owner: DeveloperOwner;
   readonly invoice: Pick<ApiInvoice, 'id' | 'amountMinor' | 'currency'>;
   readonly csrfField: React.ReactNode;
   readonly publishableKey: string | undefined;
@@ -69,7 +72,7 @@ export function ApiInvoicePay({
       className="flex flex-col gap-1"
     >
       {csrfField}
-      <input type="hidden" name="businessId" value={businessId} />
+      <input type="hidden" name={DEVELOPER_OWNER_FIELD[owner.type]} value={owner.id} />
       <input type="hidden" name="invoiceId" value={invoice.id} />
       <div>
         <Button
@@ -82,7 +85,11 @@ export function ApiInvoicePay({
           {t('pay')}
         </Button>
       </div>
-      <DeveloperRefusal state={state} testId={`api-invoice-refusal-${invoice.id}`} />
+      <DeveloperRefusal
+        state={state}
+        ownerType={owner.type}
+        testId={`api-invoice-refusal-${invoice.id}`}
+      />
     </form>
   );
 }

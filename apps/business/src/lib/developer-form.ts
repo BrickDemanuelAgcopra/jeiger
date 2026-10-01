@@ -22,6 +22,7 @@ import {
 import { z } from 'zod';
 
 import { failure, type ActionFailure } from '@/actions/action-result';
+import type { DeveloperOwner } from '@/lib/developer-nav';
 
 /** Control names — one place, read by the forms and by the readers. */
 export const DEVELOPER_FIELDS = {
@@ -37,6 +38,35 @@ export const DEVELOPER_FIELDS = {
 } as const;
 
 const F = DEVELOPER_FIELDS;
+
+/**
+ * The hidden field each owner's id is posted in (P100i): a form bound to a
+ * listing is never read as a network's, and one naming both, or neither,
+ * names nobody.
+ */
+export const DEVELOPER_OWNER_FIELD: Readonly<Record<DeveloperOwner['type'], string>> = {
+  business: 'businessId',
+  network: 'networkId',
+};
+
+export function developerOwnerOf(form: FormData): DeveloperOwner | undefined {
+  const named = (['business', 'network'] as const).flatMap((type) => {
+    const value = form.get(DEVELOPER_OWNER_FIELD[type]);
+    return typeof value === 'string' && value.length > 0 ? [{ type, id: value }] : [];
+  });
+  return named.length === 1 ? named[0] : undefined;
+}
+
+/** The owner's `hidden` field, for an `ActionForm`. */
+export function developerOwnerHidden(owner: DeveloperOwner): Readonly<Record<string, string>> {
+  return { [DEVELOPER_OWNER_FIELD[owner.type]]: owner.id };
+}
+
+/** The API's portal routes for the owner (`DeveloperController` and its network twin). */
+export function developerApiBase(owner: DeveloperOwner): string {
+  const root = owner.type === 'business' ? 'businesses' : 'networks';
+  return `/${root}/${encodeURIComponent(owner.id)}/developer`;
+}
 
 /**
  * The control an API or schema path belongs to: `scopes.2` is the scope
