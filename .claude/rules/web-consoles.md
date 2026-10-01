@@ -670,3 +670,15 @@ Loaded only when Claude works with files matching the paths above.
   replaces only the builder with a sentence; a write that names an existing row **reads it first and refuses one
   that is not the form's subject's**, because the API authorises at the row's own subject and the redirect would
   be the wrong console. A composer audience that needs a second flag gets its own refusal wording.
+- **A §40 node over another surface's owner, and a column with no node (`apps/admin` Pro Networks, Segments, TASK-100g).**
+  When the owner's own routes ask a key **at the subject** (`permission.network.manage` at the network) no operator
+  holds, the console's page needs **narrow admin reads on the owner** beside the existing queue route, under the
+  queue's **read** key (`GET /admin/networks/:id/groups`, `…/admins`, `GET /admin/broadcast-segments`) — never the
+  owner's verbs: the console decides only what a document gives the platform (the approval) and reads the rest.
+  Both nodes then name **that read key**, not the section's `.manage`. Decision buttons are **derived from the
+  contracts' source table** (`networkDecisionsFrom` over `NETWORK_DECISION_SOURCES`), checked again in the action
+  so a stale page says "moved on", and the redirect lands on the subject's own page with the **status it landed
+  in**, read back through a closed list (`decidedOf`). A keyset API is drawn as **First page / Next page** — there
+  is no "previous". A list of rules (segments) shows **kinds and bounds, never the ids a rule picks**. A Super Admin
+  column §40 gives no node (the form builder's rows) goes on **the page that lists what those rows govern**
+  (RSVPs), and a test sweeps the catalogue so every row of that §27 row has a home (`network-consoles.test.ts`).
