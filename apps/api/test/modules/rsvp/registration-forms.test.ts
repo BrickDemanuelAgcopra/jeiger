@@ -202,6 +202,65 @@ describe('saving a form', () => {
   });
 });
 
+/* ------------------------------------------------------- the builder's read */
+
+describe('the builder’s rules (GET …/rsvp-settings/form-rules, P100j)', () => {
+  it('states what a save would hold this organizer to', async () => {
+    h.config['rsvp.form_field_types'] = ['text', 'phone', 'consent'];
+    h.config['rsvp.max_questions'] = 7;
+    const rules = await h.settings.formRulesFor(actor(ORGANIZER, 'GB'), EVENT);
+    expect(rules).toMatchObject({
+      builder: true,
+      maxFields: 7,
+      labelMaxLength: h.config['rsvp.question_max_length'],
+      answerMaxLength: h.config['rsvp.answer_max_length'],
+      fieldTypes: ['text', 'phone', 'consent'],
+      answersExport: true,
+    });
+    expect(rules.sensitive.map((rule) => [rule.key, rule.allowed])).toEqual(
+      DEFAULT_SENSITIVE_FIELD_RULES.map((rule) => [rule.key, true]),
+    );
+  });
+
+  it('says the builder is off when the flag is off or unreadable', async () => {
+    h.flagsOff.add('registration_form_builder');
+    expect((await h.settings.formRulesFor(actor(ORGANIZER), EVENT)).builder).toBe(false);
+    h.flagsOff.clear();
+    h.flagsThrowOn.add('registration_form_builder');
+    expect((await h.settings.formRulesFor(actor(ORGANIZER), EVENT)).builder).toBe(false);
+  });
+
+  it('folds the organizer’s region and the config row into each category', async () => {
+    h.regionHides.set('DE', ['religion']);
+    const blocked = structuredClone([...DEFAULT_SENSITIVE_FIELD_RULES]);
+    for (const rule of blocked) if (rule.key === 'health') rule.allowed = false;
+    h.config['rsvp.form_sensitive_fields'] = blocked;
+    const refused = (await h.settings.formRulesFor(actor(ORGANIZER, 'DE'), EVENT)).sensitive
+      .filter((rule) => !rule.allowed)
+      .map((rule) => rule.key);
+    expect(refused).toEqual(['religion', 'health']);
+    // A catalogue that cannot be read refuses the four dating categories, never none.
+    const unknown = (await h.settings.formRulesFor(actor(ORGANIZER, 'XX'), EVENT)).sensitive
+      .filter((rule) => !rule.allowed)
+      .map((rule) => rule.key);
+    expect(unknown).toEqual(['ethnicity', 'orientation', 'religion', 'political_views', 'health']);
+  });
+
+  it('says whether the editor’s role may export the answers', async () => {
+    h.config['rsvp.answers_export'] = { roles: ['host'], includeSensitive: false };
+    expect((await h.settings.formRulesFor(actor(ORGANIZER), EVENT)).answersExport).toBe(false);
+  });
+
+  it('is a 404 for a host, an attendee and a stranger alike', async () => {
+    const refused = await Promise.all(
+      [HOST, ALICE, STRANGER].map((caller) =>
+        refusal(() => h.settings.formRulesFor(actor(caller), EVENT)),
+      ),
+    );
+    expect(refused.map((denial) => denial.reason)).toEqual(['not_found', 'not_found', 'not_found']);
+  });
+});
+
 /* ---------------------------------------------------------------- answering */
 
 describe('answering a form', () => {

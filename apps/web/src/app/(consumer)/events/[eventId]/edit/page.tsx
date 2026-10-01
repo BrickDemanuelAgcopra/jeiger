@@ -46,7 +46,9 @@ import { AiPlanner } from '@/components/events/ai-planner';
 import { CostShareForm } from '@/components/events/cost-share-form';
 import { DetailsForm } from '@/components/events/details-form';
 import { Section } from '@/components/events/event-fields';
+import { RegistrationFormBuilder } from '@/components/events/registration-form-builder';
 import { RsvpSettingsForm } from '@/components/events/rsvp-settings-form';
+import { eventAnswersExportHref } from '@/lib/registration-answers';
 import { OrganizerActions, SendPanel } from '@/components/events/organizer-actions';
 import { ParticipantsForm } from '@/components/events/participants-form';
 import { ThemePicker } from '@/components/events/theme-picker';
@@ -61,6 +63,7 @@ import {
   eventParticipants,
   eventSchemes,
   eventView,
+  rsvpFormRules,
   rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
@@ -104,6 +107,7 @@ export default async function EditEventPage({
     friendList,
     gates,
     rsvp,
+    formRules,
   ] = await Promise.all([
     getTranslations('events'),
     getLocale(),
@@ -117,13 +121,21 @@ export default async function EditEventPage({
     event.venueBusinessId === null ? null : business(event.venueBusinessId),
     topics(),
     friends(),
-    gateAll(['event.online', 'event.hybrid', 'event.recurring', 'event.ai_generate']),
+    gateAll([
+      'event.online',
+      'event.hybrid',
+      'event.recurring',
+      'event.ai_generate',
+      'registration.forms',
+    ]),
     /*
      * `null` where RSVPs have never been opened, which is every new event:
      * `GET …/rsvp-settings` is a 404 until a `PUT` opens them. Whether to draw
      * the section is `eventTypeTakesRsvps` below, not this read.
      */
     eventTypeTakesRsvps(event.type) ? rsvpSettings(event.id) : Promise.resolve(null),
+    // P100j: the builder's rules for this organizer; `null` for anybody else.
+    eventTypeTakesRsvps(event.type) ? rsvpFormRules(event.id) : Promise.resolve(null),
   ]);
   if (rules === null) notFound();
 
@@ -276,6 +288,39 @@ export default async function EditEventPage({
           description={t('rsvpSettings.description')}
         >
           <RsvpSettingsForm csrf={csrf} eventId={event.id} settings={rsvp} />
+        </Section>
+      ) : null}
+
+      {/*
+       * `NET-1`, `RSVP-1` (P100j): the registration form. Its own section and
+       * its own save, because the questions are a repeating sub-form the limits
+       * form only carries through untouched. A form is added to RSVPs that are
+       * open — the limits form above is what opens them.
+       */}
+      {eventTypeTakesRsvps(event.type) && editable && formRules !== null ? (
+        <Section
+          id="registration-form"
+          title={t('edit.sections.registration-form')}
+          description={t('registrationBuilder.description')}
+        >
+          {rsvp === null ? (
+            <p className="text-sm text-foreground-muted" data-testid="builder-not-open">
+              {t('registrationBuilder.notOpen')}
+            </p>
+          ) : (
+            <RegistrationFormBuilder
+              csrf={csrf}
+              eventId={event.id}
+              rules={formRules}
+              saved={rsvp.questions}
+              forms={gates['registration.forms'] ?? 'hide'}
+              answersHref={
+                formRules.answersExport && rsvp.questions.length > 0
+                  ? eventAnswersExportHref(event.id)
+                  : null
+              }
+            />
+          )}
         </Section>
       ) : null}
 

@@ -38,6 +38,7 @@ import {
   EventViewSchema,
   IntegrationConnectionSchema,
   ProductSchema,
+  RegistrationFormRulesViewSchema,
   RsvpSettingsViewSchema,
   RsvpViewSchema,
   VenueBookingSchema,
@@ -56,6 +57,7 @@ import {
   type EventParticipant,
   type EventView,
   type IntegrationConnection,
+  type RegistrationFormRulesView,
   type RsvpSettingsView,
   type RsvpView,
   type VenueBooking,
@@ -230,6 +232,18 @@ export async function rsvpSettings(eventId: string): Promise<RsvpSettingsView | 
     if (error instanceof ApiError && error.status < 500) return null;
     throw error;
   }
+}
+
+/**
+ * The registration form builder's rules for this organizer (P100j,
+ * `GET …/rsvp-settings/form-rules`), or `null` for anybody who does not edit
+ * the event — the API's 404. Signed in only: the route is an editor's.
+ */
+export async function rsvpFormRules(eventId: string): Promise<RegistrationFormRulesView | null> {
+  return readSignedIn(
+    `${eventPath(eventId)}/rsvp-settings/form-rules`,
+    RegistrationFormRulesViewSchema,
+  );
 }
 
 /** The viewer's own RSVP, or `null`. */

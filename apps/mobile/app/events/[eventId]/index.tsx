@@ -25,15 +25,19 @@
  * those kinds anyway; this screen draws whichever section the server filled in.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   LISTED_RSVP_STATUSES,
+  answerDraftOf,
   formatEventWhen,
   isOfficialEventType,
   isOrganizerEvent,
+  registrationAnswersOf,
+  type AnswerDraft,
   type CostShareView,
+  type FormAnswerValue,
   type DateShare,
   type EventState,
   type EventView,
@@ -46,6 +50,7 @@ import {
 import { Badge, Button, Card, CostShareTable, useTheme } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
+import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
 import { WaitlistPanel } from '@/components/events/WaitlistPanel';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -54,6 +59,7 @@ import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
 import { myInvitation } from '@/lib/api/invitations';
 import { dateShare } from '@/lib/api/share-date';
+import { answerProblemOf, ANSWER_PROBLEM_COPY, type AnswerProblem } from '@/lib/registration-copy';
 
 export default function EventScreen() {
   const theme = useTheme();
@@ -69,6 +75,12 @@ export default function EventScreen() {
   const [onSale, setOnSale] = useState(false);
   const [liveShare, setLiveShare] = useState<DateShare | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  /*
+   * P100j · the registration form's answers, by question: Going, Maybe and a
+   * waitlist claim all send them, so the screen holds them rather than the card.
+   */
+  const [draft, setDraft] = useState<AnswerDraft>({});
+  const [answerProblem, setAnswerProblem] = useState<AnswerProblem | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -94,6 +106,8 @@ export default function EventScreen() {
       setInvitation(mine);
       setSettings(open);
       setRsvp(answer);
+      // What was stored is what the person edits next.
+      setDraft(answerDraftOf(answer?.answers ?? []));
       setQueueEntry(queued);
       /*
        * Only where the organizer said the event charges (`isPaid`), and only
@@ -125,20 +139,36 @@ export default function EventScreen() {
     }, [read]),
   );
 
+  /** The answers asked of this person now (`registrationAnswersOf`): what Going and a claim send. */
+  const answers = useMemo(
+    () =>
+      settings === null
+        ? []
+        : registrationAnswersOf(settings.questions, draft, new Set(settings.restrictedQuestionIds)),
+    [settings, draft],
+  );
+  const setAnswer = useCallback((fieldId: string, value: FormAnswerValue): void => {
+    setDraft((current) => ({ ...current, [fieldId]: value }));
+    setAnswerProblem((current) => (current?.fieldId === fieldId ? null : current));
+  }, []);
+
   const respond = useCallback(
     async (answer: RsvpResponse | 'not_going'): Promise<void> => {
       if (eventId === undefined) return;
       setBusy(true);
       try {
-        await events.setRsvp(eventId, answer);
+        await events.setRsvp(eventId, answer, 0, answer === 'not_going' ? [] : answers);
+        setAnswerProblem(null);
         await read();
       } catch (caught) {
-        setFailure(describeError(caught));
+        const named = answerProblemOf(caught);
+        setAnswerProblem(named);
+        setFailure(named === null ? describeError(caught) : ANSWER_PROBLEM_COPY[named.code]);
       } finally {
         setBusy(false);
       }
     },
-    [eventId, read],
+    [eventId, read, answers],
   );
 
   if (!loaded) {
@@ -295,6 +325,13 @@ export default function EventScreen() {
                   {`${String(settings.placesLeft)} places left`}
                 </Text>
               )}
+              <RegistrationQuestions
+                fields={settings.questions}
+                restrictedQuestionIds={settings.restrictedQuestionIds}
+                draft={draft}
+                problem={answerProblem}
+                onChange={setAnswer}
+              />
               <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
                 <Button
                   size="sm"
@@ -341,6 +378,8 @@ export default function EventScreen() {
                   eventId={event.id}
                   entry={queueEntry}
                   waitingCount={settings.waitlistCount}
+                  answers={answers}
+                  onAnswerRefused={setAnswerProblem}
                   onChanged={() => void read()}
                 />
               ) : null}

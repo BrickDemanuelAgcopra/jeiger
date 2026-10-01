@@ -22,6 +22,12 @@ import {
   setEventSaved,
 } from '@/actions/event.actions';
 import { EventFields, TEXTAREA_CLASS } from '@/components/events/event-fields';
+import {
+  AnswersField,
+  AnswersRefusedNote,
+  refusedAnAnswer,
+  useAnswerRefusal,
+} from '@/components/events/registration-questions';
 import { FormError } from '@/components/forms/form-parts';
 import { readCsrfCookie } from '@/lib/client/csrf-client';
 import { CSRF_HEADER } from '@/lib/csrf-field';
@@ -44,6 +50,7 @@ export function RsvpPanel({
   const t = useTranslations('events.page.rsvp');
   const router = useRouter();
   const [result, formAction, pending] = useActionState(respondToEvent, undefined);
+  useAnswerRefusal(result);
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
@@ -52,6 +59,8 @@ export function RsvpPanel({
   return (
     <form action={formAction} aria-label={t('heading')} className="flex flex-col gap-3">
       <EventFields csrf={csrf} eventId={eventId} />
+      {/* P100j: the registration answers, drawn above both this and the waitlist's claim. */}
+      <AnswersField />
       {current === null ? null : (
         <p className="text-sm" data-testid="rsvp-status">
           {t('youAre', { status: t(`status.${current}`) })}
@@ -81,7 +90,11 @@ export function RsvpPanel({
           </Button>
         )}
       </div>
-      <FormError result={result} />
+      {refusedAnAnswer(result) ? (
+        <AnswersRefusedNote result={result} />
+      ) : (
+        <FormError result={result} />
+      )}
     </form>
   );
 }

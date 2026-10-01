@@ -110,7 +110,15 @@ const PUBLIC_EVENT = {
   updatedAt: '2026-09-24T10:00:00.000Z',
 };
 
-const SETTINGS = { capacity: 50, placesLeft: 12, maxGuests: 0, waitlistEnabled: false };
+// `questions` and `restrictedQuestionIds` are on every settings view (P100d); the screen reads them (P100j).
+const SETTINGS = {
+  capacity: 50,
+  placesLeft: 12,
+  maxGuests: 0,
+  waitlistEnabled: false,
+  questions: [],
+  restrictedQuestionIds: [],
+};
 
 beforeEach(() => {
   jest.clearAllMocks();

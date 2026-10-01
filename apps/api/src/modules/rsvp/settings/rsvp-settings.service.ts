@@ -50,6 +50,7 @@ import {
   isRegistrationForm,
   validateRegistrationForm,
   type Decision,
+  type RegistrationFormRulesView,
   type RsvpSettingsView,
   type RsvpSettingsWrite,
 } from '@jeiger/contracts';
@@ -108,6 +109,37 @@ export class RsvpSettingsService {
       await this.queueSize(eventId),
       await this.forms.restrictedFor(country, row.questions),
     );
+  }
+
+  /**
+   * The builder's rules for this organizer (P100j · TASK-100j): what `set`
+   * would hold their form to, so the screen draws the types, the count and the
+   * sensitive categories the save accepts. Editors only — the same 404 as
+   * `set` for anybody else — and `answersExport` is whether the export policy
+   * names the editor's role.
+   */
+  async formRulesFor(actor: RsvpActor, eventId: string): Promise<RegistrationFormRulesView> {
+    if ((await this.events.roleOf(actor.userId, eventId)) !== 'editor') throw rsvpNotFound();
+    const context = configContextOf(actor);
+    const [rules, answerMaxLength, exportPolicy] = await Promise.all([
+      this.forms.formRules(actor),
+      this.config.get('rsvp.answer_max_length', context),
+      this.config.get('rsvp.answers_export', context),
+    ]);
+    return {
+      builder: rules.builder,
+      maxFields: rules.maxFields,
+      labelMaxLength: rules.labelMaxLength,
+      answerMaxLength,
+      fieldTypes: [...rules.fieldTypes],
+      // The organizer's region folded in, so a client needs no region rule of its own.
+      sensitive: rules.sensitive.map((rule) => ({
+        key: rule.key,
+        allowed: rule.allowed && !rules.regionRefused.has(rule.key),
+        terms: [...rule.terms],
+      })),
+      answersExport: exportPolicy.roles.includes('editor'),
+    };
   }
 
   private async queueSize(eventId: string): Promise<number> {

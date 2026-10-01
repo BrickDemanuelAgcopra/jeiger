@@ -49,13 +49,17 @@ import {
   IdSchema,
   OrganizerEventSchema,
   RecurrenceRuleWriteSchema,
+  RsvpAnswerSchema,
   RsvpResponseSchema,
+  answerRefusalOf,
   costShareSchemeSchema,
+  type RsvpAnswer,
   type EventPlanSuggestion,
   type FieldError,
 } from '@jeiger/contracts';
 
 import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/lib/event-form';
+import { answerPathOf } from '@/lib/registration-answers';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
@@ -911,7 +915,34 @@ export async function cancelEvent(
 
 /* --------------------------------------------------------- the event page */
 
-/** `PUT /events/:id/rsvp` (Going / Maybe) or `DELETE` (not going). */
+/**
+ * The registration answers the form is carrying (P100j): a JSON list the
+ * questions keep in a hidden field, because they are drawn once and answered
+ * for both Going and a waitlist claim. `null` for a list that is not one — a
+ * tampered field is refused here rather than sent on as somebody's answers.
+ */
+function answersOf(form: FormData): RsvpAnswer[] | null {
+  const raw = form.get('answers');
+  if (raw === null || raw === '') return [];
+  try {
+    const parsed = z
+      .array(RsvpAnswerSchema)
+      .max(100)
+      .safeParse(JSON.parse(String(raw)));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `PUT /events/:id/rsvp` (Going / Maybe) or `DELETE` (not going).
+ *
+ * P100j: Going and Maybe carry the registration answers. A refusal that names
+ * a question (`answer_required`, or `invalid` with `questionId` and `problem`)
+ * comes back on `answers.<questionId>` with the problem as its code, for the
+ * questions to word beside that control; every other refusal is unchanged.
+ */
 export async function respondToEvent(
   _previous: ActionResult<null> | undefined,
   form: FormData,
@@ -936,11 +967,13 @@ export async function respondToEvent(
       if (!response.success || !Number.isInteger(guests) || guests < 0) {
         return failure('Choose Going or Maybe.');
       }
+      const answers = answersOf(form);
+      if (answers === null) return failure('Your answers could not be read. Please try again.');
       await apiFetch<unknown>({
         forward: await forwardedFromHeaders(),
         method: 'PUT',
         path: `${eventPath(eventId)}/rsvp`,
-        body: { response: response.data, guests, answers: [] },
+        body: { response: response.data, guests, answers },
         accessToken: guarded.token,
       });
     }
@@ -948,6 +981,15 @@ export async function respondToEvent(
     revalidatePath('/events');
     return success(null);
   } catch (error) {
+    const named = error instanceof ApiError ? answerRefusalOf(error.envelope.details) : null;
+    if (error instanceof ApiError && named !== null) {
+      return failure(error.envelope.message || 'Please check your answers.', {
+        code: error.denyReason ?? error.code,
+        fieldErrors: [
+          { path: answerPathOf(named.fieldId), code: named.code, message: error.envelope.message },
+        ],
+      });
+    }
     return fromApi(error, 'Your RSVP could not be saved.');
   }
 }

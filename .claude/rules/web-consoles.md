@@ -637,3 +637,23 @@ Loaded only when Claude works with files matching the paths above.
   its effect** in a read the console has (approved rows missing from the network's public strip), never by
   guessing that person's plan. Relays (`/api/*/export`) take the owner the same way and answer both-or-neither
   with the one 404.
+- **A builder over typed rows, and a sub-form two forms send (`apps/web` registration form, `apps/mobile`, TASK-100j).**
+  A builder **edits boxes and saves typed rows**: hold a draft per row (every box as typed, `DraftField`) and
+  build the row with one `fieldOf`, leaving out what the kind does not use. A row the server **exempts while
+  unchanged** (ADR-139's saved-question rule) is sent back as **the object it was read as** until edited — a
+  rebuilt copy differs by an `integer: false` the boxes cannot show, and is judged as new. Draw the builder from
+  **a rules read on the owner** (`GET …/form-rules`, the region folded in) and validate with the **contracts'**
+  function before offering the save; the save still judges, and its `details.problems` come back on
+  `fieldErrors` at `<list>.<id>` beside the same row, cleared by the next edit. A flag that narrows what may be
+  said draws **only the kinds it allows** and keeps a saved row it can no longer edit **locked**, movable and
+  removable. **Do not key a form on what its own save changes**: the remount after `router.refresh()` dropped
+  the "saved" sentence and any edit in the sibling form; re-seed the drafts from the save's answer once per
+  answer (state adjusted while rendering). And a refresh is not optional where a **sibling form round-trips the
+  same list in a hidden field** — the limits form sends the questions back on every save, so a stale copy there
+  deletes the new form. **Answers two forms send** (Going and a waitlist claim are one `PUT`) live **outside
+  both** in one provider, each form carrying them as a hidden JSON field — which also keeps them out of React's
+  post-action reset. What is asked and what is sent are the contracts' (`visibleFieldIds`,
+  `registrationAnswersOf`: a hidden question's typed value stays on screen and is never sent, because the API
+  refuses rather than drops it); a refusal is read by **one contracts reader** (`answerRefusalOf`) into the
+  row's path with its problem **code**, and each surface words the code itself. The phone mirrors it with the
+  screen holding the draft. A Radix checkbox measures itself: jsdom tests need a `ResizeObserver` stub.

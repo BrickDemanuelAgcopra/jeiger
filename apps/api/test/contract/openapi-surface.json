@@ -12818,6 +12818,23 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/rsvp-settings/form-rules": {
+    "get": {
+      "operationId": "RsvpSettingsController_formRules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RegistrationFormRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/rsvp/qr": {
     "post": {
       "operationId": "RsvpController_qr_v1",

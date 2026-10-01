@@ -318,6 +318,28 @@ export class RsvpSettingsResponse {
   @ApiProperty({ description: 'People queueing, offers included.' }) waitlistCount!: number;
 }
 
+/** P100j · `GET /events/:eventId/rsvp-settings/form-rules` — one sensitive category. */
+export class SensitiveFieldRuleResponse {
+  @ApiProperty() key!: string;
+  @ApiProperty({ description: 'Whether this organizer may ask it — their region folded in.' })
+  allowed!: boolean;
+  @ApiProperty({ type: [String], description: 'Words that make a question this category.' })
+  terms!: string[];
+}
+
+/** P100j: the registration form builder's rules for this organizer. */
+export class RegistrationFormRulesResponse {
+  @ApiProperty({ description: 'The `registration_form_builder` flag; off holds a form to P48.' })
+  builder!: boolean;
+  @ApiProperty() maxFields!: number;
+  @ApiProperty() labelMaxLength!: number;
+  @ApiProperty() answerMaxLength!: number;
+  @ApiProperty({ enum: RSVP_QUESTION_TYPES, isArray: true }) fieldTypes!: RsvpQuestionType[];
+  @ApiProperty({ type: [SensitiveFieldRuleResponse] }) sensitive!: SensitiveFieldRuleResponse[];
+  @ApiProperty({ description: 'Whether this caller’s role may download the answers.' })
+  answersExport!: boolean;
+}
+
 export class RsvpAnswerResponse {
   @ApiProperty() questionId!: string;
   @ApiProperty({

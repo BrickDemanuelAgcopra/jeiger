@@ -23,22 +23,35 @@
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Button, useTheme } from '@jeiger/ui-native';
-import { eventWaitlistAttendeeActions, type EventWaitlistEntryView } from '@jeiger/contracts';
+import {
+  eventWaitlistAttendeeActions,
+  type EventWaitlistEntryView,
+  type RsvpAnswer,
+} from '@jeiger/contracts';
 
 import { joinWaitlist, leaveWaitlist } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
+import { answerProblemOf, ANSWER_PROBLEM_COPY, type AnswerProblem } from '@/lib/registration-copy';
+
+const NO_ANSWERS: readonly RsvpAnswer[] = [];
 
 export function WaitlistPanel({
   eventId,
   entry,
   waitingCount,
+  answers = NO_ANSWERS,
+  onAnswerRefused,
   onChanged,
 }: {
   readonly eventId: string;
   /** This viewer's own entry, or `null` when they are not in the queue. */
   readonly entry: EventWaitlistEntryView | null;
   readonly waitingCount: number;
+  /** P100j: a claim is an RSVP, so it sends the registration answers too. */
+  readonly answers?: readonly RsvpAnswer[];
+  /** P100j: a refusal naming a question, for the screen to show beside it. */
+  readonly onAnswerRefused?: (problem: AnswerProblem) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const theme = useTheme();
@@ -54,12 +67,18 @@ export function WaitlistPanel({
         await act();
         onChanged();
       } catch (caught) {
-        setError(describeError(caught));
+        const named = answerProblemOf(caught);
+        if (named !== null && onAnswerRefused !== undefined) {
+          onAnswerRefused(named);
+          setError(ANSWER_PROBLEM_COPY[named.code]);
+        } else {
+          setError(describeError(caught));
+        }
       } finally {
         setBusy(false);
       }
     },
-    [onChanged],
+    [onChanged, onAnswerRefused],
   );
 
   const actions = entry === null ? null : eventWaitlistAttendeeActions(entry, new Date());
@@ -101,7 +120,9 @@ export function WaitlistPanel({
               <Button
                 size="sm"
                 loading={busy}
-                onPress={() => void run(async () => events.setRsvp(eventId, 'going', entry.guests))}
+                onPress={() =>
+                  void run(async () => events.setRsvp(eventId, 'going', entry.guests, answers))
+                }
                 testID="waitlist-claim"
               >
                 Claim your place

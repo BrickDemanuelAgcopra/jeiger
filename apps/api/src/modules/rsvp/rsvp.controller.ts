@@ -73,6 +73,7 @@ import {
   AttendeeInsightsResponse,
   AttendeeListResponse,
   AttendeeParamDto,
+  RegistrationFormRulesResponse,
   RsvpDto,
   RsvpEventParamDto,
   RsvpResponseBody,
@@ -141,6 +142,31 @@ export class RsvpSettingsController {
     const country = buildEntitlementContext(request).country;
     return translateRsvpError(async () =>
       this.settings.view(request.user?.id ?? null, params.eventId, country),
+    );
+  }
+
+  /*
+   * P100j. A literal under the settings path; `@Get()` above takes no
+   * parameter, so nothing shadows it.
+   */
+  @Get('form-rules')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'The registration form builder’s rules for this organizer (feature map §27 row 3).',
+    description:
+      'Editors only. The `registration_form_builder` flag, the enabled field types, the ' +
+      'question limits and the sensitive categories with the caller’s region folded in — ' +
+      'what `PUT` would hold their form to — and whether their role may export the answers.',
+  })
+  @ApiOkResponse({ type: RegistrationFormRulesResponse })
+  @ApiNotFoundResponse({ description: 'No such event, or the caller does not edit it.' })
+  async formRules(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: RsvpEventParamDto,
+  ): Promise<RegistrationFormRulesResponse> {
+    return translateRsvpError(async () =>
+      this.settings.formRulesFor(actorOf(principal, request), params.eventId),
     );
   }
 

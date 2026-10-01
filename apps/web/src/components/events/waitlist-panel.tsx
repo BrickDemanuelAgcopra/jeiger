@@ -35,6 +35,12 @@ import { joinEventWaitlist, leaveEventWaitlist } from '@/actions/attendance.acti
 import { respondToEvent } from '@/actions/event.actions';
 import { Countdown } from '@/components/invitations/countdown';
 import { EventFields } from '@/components/events/event-fields';
+import {
+  AnswersField,
+  AnswersRefusedNote,
+  refusedAnAnswer,
+  useAnswerRefusal,
+} from '@/components/events/registration-questions';
 import { FormError } from '@/components/forms/form-parts';
 import { WAITLIST_REFUSALS } from '@/lib/attendance-view';
 import { isKnownRefusal } from '@/lib/refusal-copy';
@@ -160,6 +166,8 @@ function ClaimForm({
   const t = useTranslations('events.page.waitlist');
   const router = useRouter();
   const [result, formAction, pending] = useActionState(respondToEvent, undefined);
+  // P100j: a claim is an RSVP, so it carries the registration answers too.
+  useAnswerRefusal(result);
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
@@ -169,6 +177,7 @@ function ClaimForm({
     <form action={formAction}>
       <EventFields csrf={csrf} eventId={eventId} />
       <input type="hidden" name="guests" value={guests} />
+      <AnswersField />
       <Button
         type="submit"
         name="response"
@@ -230,6 +239,8 @@ function Refusal<T>({
 }): React.JSX.Element | null {
   const t = useTranslations('events.page.waitlist');
   if (result === undefined || result.ok) return null;
+  // P100j: an answer refused is said beside its question; say only where to look.
+  if (refusedAnAnswer(result)) return <AnswersRefusedNote result={result} />;
   if (!isKnownRefusal(WAITLIST_REFUSALS, result.code)) return <FormError result={result} />;
   return (
     <p role="alert" className="text-sm text-danger" data-testid="waitlist-refusal">

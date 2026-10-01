@@ -117,3 +117,8 @@ Loaded only when Claude works with files matching the paths above.
   settings follow the same rule as the web's: a row draws no switch that decides nothing and no channel its
   templates never use (`notificationFamilyChannels`), and sends the stored value back unchanged. The full
   entry, with the composer half, is in `web-consoles.md`.
+- **Answering a form the web builds (`apps/mobile` registration form, TASK-100j).** The screen holds the draft
+  because Going, Maybe and a waitlist claim all send it (`registrationAnswersOf`), a refusal is
+  `answerRefusalOf` → the problem's sentence beside its question, and a settings fixture must carry the view's
+  real shape (`questions`, `restrictedQuestionIds`) once a screen reads them. The full entry is in
+  `web-consoles.md`.

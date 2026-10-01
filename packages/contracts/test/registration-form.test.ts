@@ -11,7 +11,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   answerCell,
+  answerDraftOf,
+  answerRefusalOf,
+  builderFieldKinds,
+  builderKindOf,
   checkRegistrationAnswers,
+  formRulesOf,
+  registrationAnswersOf,
+  RegistrationFormRulesViewSchema,
+  storedTypeOf,
   DEFAULT_SENSITIVE_FIELD_RULES,
   FORM_FIELD_TYPES,
   FormFieldSchema,
@@ -527,5 +535,128 @@ describe('answers', () => {
       answerCell(undefined),
     ]).toEqual(['yes', 'no', 'a; b', 'x', '']);
     expect(isTickField('consent') && isChoiceField('multi_select')).toBe(true);
+  });
+});
+
+/* ------------------------------------------- what clients are told (P100j) */
+
+describe('a client’s copy of the rules and the answers (P100j · TASK-100j)', () => {
+  it('sends only what a respondent is asked, so a full draft is never refused as not asked', () => {
+    fc.assert(
+      fc.property(
+        arbForm,
+        fc.array(fc.nat({ max: 50 }), { minLength: 12, maxLength: 12 }),
+        fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }),
+        fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }),
+        (form, picks, skips, hidden) => {
+          // A draft holds a value for every field — including ones a condition hides
+          // again and ones the region restricts, as a screen's state does.
+          const draft: Record<string, FormAnswerValue> = {};
+          form.forEach((fieldDef, index) => {
+            const value = validValueFor(fieldDef, picks[index] ?? 0, skips[index] ?? false);
+            draft[fieldDef.id] = value ?? '';
+          });
+          const restricted = new Set(
+            form.filter((_, index) => hidden[index] === true).map((fieldDef) => fieldDef.id),
+          );
+          // A restricted question is never required of anybody (it is sensitive, so optional).
+          const asked = form.map((fieldDef) =>
+            restricted.has(fieldDef.id) ? { ...fieldDef, required: false } : fieldDef,
+          );
+          const answers = registrationAnswersOf(asked, draft, restricted);
+          const result = checkRegistrationAnswers(asked, answers, {
+            answerMaxLength: 1_000,
+            restricted,
+          });
+          expect(result).toMatchObject({ ok: true });
+          for (const answer of answers) expect(restricted.has(answer.questionId)).toBe(false);
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
+  it('drops a value a condition has hidden again, an empty box and an unticked one', () => {
+    const form = [
+      field({ id: 'bring', type: 'radio', options: ['yes', 'no'] }),
+      field({ id: 'dish', type: 'text', showWhen: { fieldId: 'bring', equals: 'yes' } }),
+      field({ id: 'vip', type: 'checkbox' }),
+      field({ id: 'note', type: 'text' }),
+      field({ id: 'tags', type: 'multi_select', options: ['a', 'b'] }),
+    ];
+    const draft = { bring: 'no', dish: 'Soup', vip: false, note: '  ', tags: [] };
+    expect(registrationAnswersOf(form, draft)).toEqual([{ questionId: 'bring', value: 'no' }]);
+    expect(registrationAnswersOf(form, { ...draft, bring: 'yes', vip: true })).toEqual([
+      { questionId: 'bring', value: 'yes' },
+      { questionId: 'dish', value: 'Soup' },
+      { questionId: 'vip', value: true },
+    ]);
+    expect(answerDraftOf([{ questionId: 'bring', value: 'yes' }])).toEqual({ bring: 'yes' });
+  });
+
+  it('offers P48’s four kinds with the builder off and the enabled types with it on', () => {
+    expect(builderFieldKinds({ builder: false, fieldTypes: FORM_FIELD_TYPES })).toEqual([
+      'text',
+      'textarea',
+      'dropdown',
+      'yes_no',
+    ]);
+    expect(builderFieldKinds({ builder: true, fieldTypes: FORM_FIELD_TYPES })).toEqual([
+      ...FORM_FIELD_TYPES,
+    ]);
+    // A yes/no is a radio: a region without radios has none.
+    expect(builderFieldKinds({ builder: false, fieldTypes: ['text', 'dropdown'] })).toEqual([
+      'text',
+      'dropdown',
+    ]);
+    expect(storedTypeOf('yes_no')).toBe('radio');
+    const yesNo = FormFieldSchema.parse({ id: 'a', type: 'yes_no', label: 'Coming?' });
+    expect([builderKindOf(yesNo, false), builderKindOf(yesNo, true)]).toEqual(['yes_no', 'radio']);
+    const radio = field({ id: 'b', type: 'radio', options: ['x', 'y'] });
+    expect(builderKindOf(radio, false)).toBe('radio');
+  });
+
+  it('validates with the view exactly as the API does with its own rules', () => {
+    const view = RegistrationFormRulesViewSchema.parse({
+      builder: true,
+      maxFields: 2,
+      labelMaxLength: 300,
+      answerMaxLength: 1_000,
+      fieldTypes: ['text', 'phone'],
+      sensitive: DEFAULT_SENSITIVE_FIELD_RULES.map((rule) => ({
+        key: rule.key,
+        terms: rule.terms,
+        allowed: rule.key !== 'religion',
+      })),
+      answersExport: true,
+    });
+    const faith = field({ id: 'faith', type: 'text', label: 'Religion?', sensitive: 'religion' });
+    const date = field({ id: 'day', type: 'date' });
+    const server: FormRules = {
+      ...RULES,
+      maxFields: 2,
+      fieldTypes: ['text', 'phone'],
+      regionRefused: new Set(['religion']),
+    };
+    const form = [faith, date, field({ id: 'x', type: 'text' })];
+    expect(validateRegistrationForm(form, formRulesOf(view))).toEqual(
+      validateRegistrationForm(form, server),
+    );
+  });
+
+  it('reads the question an RSVP refusal names, and its problem', () => {
+    expect(
+      answerRefusalOf({ reason: 'invalid', questionId: 'tel', problem: 'not_a_phone' }),
+    ).toEqual({ fieldId: 'tel', code: 'not_a_phone' });
+    expect(answerRefusalOf({ reason: 'answer_required', questionId: 'terms' })).toEqual({
+      fieldId: 'terms',
+      code: 'required',
+    });
+    expect(
+      answerRefusalOf({ reason: 'invalid', questionId: 'tel', problem: 'made_up' }),
+    ).toBeNull();
+    expect(answerRefusalOf({ reason: 'capacity_reached' })).toBeNull();
+    expect(answerRefusalOf({ questionId: 7 })).toBeNull();
+    expect(answerRefusalOf(undefined)).toBeNull();
   });
 });

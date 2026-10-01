@@ -53,6 +53,10 @@ import {
   RsvpPanel,
   SaveButton,
 } from '@/components/events/event-page-actions';
+import {
+  RegistrationAnswersProvider,
+  RegistrationQuestions,
+} from '@/components/events/registration-questions';
 import { AdSlot } from '@/components/ads/ad-slot';
 import { OrganizerActions } from '@/components/events/organizer-actions';
 import { ShareDatePanel } from '@/components/events/share-date-panel';
@@ -598,57 +602,70 @@ export default async function EventPage({
       ) : null}
 
       {settings === null ? null : (
-        <section aria-labelledby="rsvp-heading" className="flex flex-col gap-2">
-          <h2 id="rsvp-heading" className="type-h3">
-            {t('page.rsvp.heading')}
-          </h2>
-          {settings.placesLeft === null ? null : (
-            <p className="text-sm text-foreground-muted">
-              {t('page.rsvp.placesLeft', { n: settings.placesLeft })}
-            </p>
-          )}
-          {signedIn ? (
-            <RsvpPanel
-              csrf={csrf}
-              eventId={event.id}
-              current={rsvp?.status ?? null}
-              maxGuests={settings.maxGuests}
-            />
-          ) : (
-            <p className="text-sm">{t('page.rsvp.signIn')}</p>
-          )}
-
-          {/*
-           * The queue, where the event takes one. Drawn beside the RSVP rather
-           * than instead of it: `waitlist_not_full` is the ordinary answer
-           * while there is room, so a panel that appeared only at
-           * `placesLeft === 0` would flicker in and out as other people
-           * answered — and would be missing at the one moment somebody who
-           * had been offered a place came back to claim it (their entry
-           * survives the event filling and emptying again).
-           */}
-          {settings.waitlistEnabled && signedIn ? (
-            <div className="flex flex-col gap-2 border-t border-border pt-4">
-              <h3 className="type-label">{t('page.waitlist.heading')}</h3>
-              <WaitlistPanel
+        <RegistrationAnswersProvider
+          questions={settings.questions}
+          restrictedQuestionIds={settings.restrictedQuestionIds}
+          saved={rsvp?.answers ?? []}
+        >
+          <section aria-labelledby="rsvp-heading" className="flex flex-col gap-2">
+            <h2 id="rsvp-heading" className="type-h3">
+              {t('page.rsvp.heading')}
+            </h2>
+            {settings.placesLeft === null ? null : (
+              <p className="text-sm text-foreground-muted">
+                {t('page.rsvp.placesLeft', { n: settings.placesLeft })}
+              </p>
+            )}
+            {/*
+             * P100j: the registration form, answered once above both the RSVP and
+             * a waitlist claim — each carries the answers (see
+             * `registration-questions.tsx`). Questions this person's region does
+             * not let the event ask them are left out.
+             */}
+            {signedIn ? <RegistrationQuestions /> : null}
+            {signedIn ? (
+              <RsvpPanel
                 csrf={csrf}
                 eventId={event.id}
-                entry={queueEntry}
+                current={rsvp?.status ?? null}
                 maxGuests={settings.maxGuests}
-                waitingCount={settings.waitlistCount}
-                now={new Date().getTime()}
-                locale={locale}
               />
-            </div>
-          ) : null}
+            ) : (
+              <p className="text-sm">{t('page.rsvp.signIn')}</p>
+            )}
 
-          {/* The code to show at the door, for somebody who said Yes. */}
-          {rsvp?.status === 'going' ? (
-            <Button asChild variant="secondary" size="sm" className="self-start">
-              <Link href={myTicketHref(event.id)}>{t('page.rsvp.showCode')}</Link>
-            </Button>
-          ) : null}
-        </section>
+            {/*
+             * The queue, where the event takes one. Drawn beside the RSVP rather
+             * than instead of it: `waitlist_not_full` is the ordinary answer
+             * while there is room, so a panel that appeared only at
+             * `placesLeft === 0` would flicker in and out as other people
+             * answered — and would be missing at the one moment somebody who
+             * had been offered a place came back to claim it (their entry
+             * survives the event filling and emptying again).
+             */}
+            {settings.waitlistEnabled && signedIn ? (
+              <div className="flex flex-col gap-2 border-t border-border pt-4">
+                <h3 className="type-label">{t('page.waitlist.heading')}</h3>
+                <WaitlistPanel
+                  csrf={csrf}
+                  eventId={event.id}
+                  entry={queueEntry}
+                  maxGuests={settings.maxGuests}
+                  waitingCount={settings.waitlistCount}
+                  now={new Date().getTime()}
+                  locale={locale}
+                />
+              </div>
+            ) : null}
+
+            {/* The code to show at the door, for somebody who said Yes. */}
+            {rsvp?.status === 'going' ? (
+              <Button asChild variant="secondary" size="sm" className="self-start">
+                <Link href={myTicketHref(event.id)}>{t('page.rsvp.showCode')}</Link>
+              </Button>
+            ) : null}
+          </section>
+        </RegistrationAnswersProvider>
       )}
 
       {/*

@@ -758,3 +758,142 @@ export function answerCell(value: FormAnswerValue | undefined): string {
   if (Array.isArray(value)) return value.join('; ');
   return value;
 }
+
+/* --------------------------------------------------- what a client is told */
+
+/**
+ * `GET /events/:eventId/rsvp-settings/form-rules` (P100j · TASK-100j): the
+ * builder's rules **as they apply to this organizer**, so the screen draws what
+ * the save would accept rather than the wire ceilings — the composer rule
+ * (`GET /broadcasts/rules`, `GET /events/form-rules`).
+ *
+ * `sensitive` is the configured list with the organizer's region already
+ * folded into `allowed`, so {@link formRulesOf} needs no region of its own.
+ * `answersExport` is whether this caller's role on the event may download the
+ * answers (`rsvp.answers_export`).
+ */
+export const RegistrationFormRulesViewSchema = z
+  .object({
+    builder: z.boolean(),
+    maxFields: z.int().min(0),
+    labelMaxLength: z.int().min(1),
+    answerMaxLength: z.int().min(1),
+    fieldTypes: z.array(FormFieldTypeSchema),
+    sensitive: z.array(SensitiveFieldRuleSchema),
+    answersExport: z.boolean(),
+  })
+  .strict();
+export type RegistrationFormRulesView = z.infer<typeof RegistrationFormRulesViewSchema>;
+
+/** The view as `validateRegistrationForm`'s rules: the region is already in `allowed`. */
+export function formRulesOf(view: RegistrationFormRulesView): FormRules {
+  return {
+    maxFields: view.maxFields,
+    labelMaxLength: view.labelMaxLength,
+    fieldTypes: view.fieldTypes,
+    sensitive: view.sensitive,
+    regionRefused: new Set(),
+    builder: view.builder,
+  };
+}
+
+/**
+ * What a builder offers to add. `yes_no` is P48's question, which the store
+ * keeps as a `radio` with the options `yes` and `no`: with
+ * `registration_form_builder` off a builder offers **P48's four and nothing
+ * else**, because those are the only fields `needsFormBuilder` lets through.
+ */
+export const BUILDER_FIELD_KINDS = [...FORM_FIELD_TYPES, 'yes_no'] as const;
+export type BuilderFieldKind = (typeof BUILDER_FIELD_KINDS)[number];
+
+const LEGACY_KINDS: readonly BuilderFieldKind[] = ['text', 'textarea', 'dropdown', 'yes_no'];
+
+/** The kind a stored field is the type of. */
+export function storedTypeOf(kind: BuilderFieldKind): FormFieldType {
+  return kind === 'yes_no' ? 'radio' : kind;
+}
+
+/** The kinds an organizer may add, in §27's order: enabled types, and P48's alone with the flag off. */
+export function builderFieldKinds(rules: {
+  readonly builder: boolean;
+  readonly fieldTypes: readonly FormFieldType[];
+}): BuilderFieldKind[] {
+  const enabled = new Set<FormFieldType>(rules.fieldTypes);
+  const kinds = rules.builder ? FORM_FIELD_TYPES : LEGACY_KINDS;
+  return kinds.filter((kind) => enabled.has(storedTypeOf(kind)));
+}
+
+/** A stored field as a builder kind: a P48 yes/no reads as one while the builder is off. */
+export function builderKindOf(field: FormField, builder: boolean): BuilderFieldKind {
+  return !builder && field.type === 'radio' && !needsFormBuilder(field) ? 'yes_no' : field.type;
+}
+
+/* ------------------------------------------------------- answering a form */
+
+/** A respondent's answers while they type: by field id, empties included. */
+export type AnswerDraft = Readonly<Record<string, FormAnswerValue>>;
+
+function isAnswered(value: FormAnswerValue | undefined): boolean {
+  if (value === undefined) return false;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value.trim().length > 0;
+  return value.length > 0;
+}
+
+/** The draft's answered fields, as `visibleFieldIds` reads them. */
+export function draftValues(
+  fields: readonly FormField[],
+  draft: AnswerDraft,
+): Map<string, FormAnswerValue> {
+  const values = new Map<string, FormAnswerValue>();
+  for (const field of fields) {
+    const value = draft[field.id];
+    if (value !== undefined && isAnswered(value)) values.set(field.id, value);
+  }
+  return values;
+}
+
+/**
+ * The answers to send: the fields asked of this respondent (`visibleFieldIds`
+ * over what they have answered so far), each with a value. An unticked box,
+ * an empty box and an emptied list are no answer — the API reads them so — and
+ * a field a condition has hidden again is **not sent**, because an answer to a
+ * question not asked is refused (`not_asked`), not dropped.
+ */
+export function registrationAnswersOf(
+  fields: readonly FormField[],
+  draft: AnswerDraft,
+  restricted: ReadonlySet<string> = new Set(),
+): FormAnswer[] {
+  const values = draftValues(fields, draft);
+  const visible = visibleFieldIds(fields, values, restricted);
+  return fields.flatMap((field) => {
+    const value = values.get(field.id);
+    return value === undefined || !visible.has(field.id) ? [] : [{ questionId: field.id, value }];
+  });
+}
+
+/** A saved RSVP's answers as a draft to edit. */
+export function answerDraftOf(answers: readonly FormAnswer[]): Record<string, FormAnswerValue> {
+  return Object.fromEntries(answers.map((answer) => [answer.questionId, answer.value]));
+}
+
+/**
+ * The question an RSVP refusal names, and what was wrong with its answer.
+ * `PUT /events/:id/rsvp` answers `answer_required` (a required question left
+ * empty) or `invalid` with `questionId` and `problem` in the envelope's
+ * `details` (ADR-139 §2): a client puts its own sentence for the code beside
+ * that control. `null` for every other refusal.
+ */
+export function answerRefusalOf(
+  details: Readonly<Record<string, unknown>> | undefined,
+): { readonly fieldId: string; readonly code: AnswerProblemCode } | null {
+  const questionId = details?.['questionId'];
+  if (typeof questionId !== 'string' || questionId.length === 0) return null;
+  if (details?.['reason'] === 'answer_required') return { fieldId: questionId, code: 'required' };
+  const problem = details?.['problem'];
+  return typeof problem === 'string' &&
+    (ANSWER_PROBLEM_CODES as readonly string[]).includes(problem)
+    ? { fieldId: questionId, code: problem as AnswerProblemCode }
+    : null;
+}

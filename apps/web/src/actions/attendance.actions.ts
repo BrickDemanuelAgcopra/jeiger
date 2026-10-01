@@ -66,6 +66,7 @@ import {
   type AttendanceRow,
   type AttendeeQr,
   type EventWaitlistEntryView,
+  type FieldError,
   type RsvpSettingsView,
 } from '@jeiger/contracts';
 import { z } from 'zod';
@@ -79,6 +80,7 @@ import {
 } from '@/actions/action-result';
 import { eventDoorHref, eventWaitlistHref, myTicketHref } from '@/lib/attendance-view';
 import { eventHref } from '@/lib/event-form';
+import { questionPathOf } from '@/lib/registration-form-builder';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
@@ -475,4 +477,94 @@ function isoOf(form: FormData, name: string): string | undefined {
   if (raw === undefined) return undefined;
   const at = new Date(raw);
   return Number.isNaN(at.getTime()) ? raw : at.toISOString();
+}
+
+/* ------------------------------------------- the registration form (P100j) */
+
+/**
+ * The registration form builder's save (`NET-1`, `RSVP-1`; P100j ·
+ * TASK-100j): the questions, and nothing else the organizer can see.
+ *
+ * `PUT …/rsvp-settings` takes the whole object, so the limits go with the
+ * questions — and they are **read from the API here**, not carried in hidden
+ * fields by the builder: a hidden copy would be whatever the limits were when
+ * the page was drawn, and saving a form would silently undo a capacity changed
+ * in another tab. A form is saved onto RSVPs that are already open; the limits
+ * form is what opens them.
+ *
+ * A refusal keeps its questions: the API sends **every** problem in
+ * `details.problems`, each naming its question, and they ride on
+ * `fieldErrors` as `questions.<id>` (`questions` for the form as a whole) for
+ * the builder to put beside each one. A `registration.forms` refusal keeps the
+ * API's own sentence, which names the plan.
+ */
+export async function saveRegistrationForm(
+  _previous: ActionResult<RsvpSettingsView> | undefined,
+  form: FormData,
+): Promise<ActionResult<RsvpSettingsView>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = idOf(form, 'eventId');
+  if (eventId === null) return failure('That event could not be found.', { code: 'not_found' });
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get('questions') ?? '[]'));
+  } catch {
+    raw = undefined;
+  }
+  const questions = z.array(RsvpQuestionSchema).safeParse(raw);
+  if (!questions.success) return fromZod(questions.error, 'Those questions could not be saved.');
+
+  try {
+    const current = RsvpSettingsViewSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        path: `${apiEventPath(eventId)}/rsvp-settings`,
+        accessToken: guarded.token,
+      }),
+    );
+    const settings = RsvpSettingsViewSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'PUT',
+        path: `${apiEventPath(eventId)}/rsvp-settings`,
+        body: {
+          capacity: current.capacity,
+          maxGuests: current.maxGuests,
+          opensAt: current.opensAt,
+          closesAt: current.closesAt,
+          waitlistEnabled: current.waitlistEnabled,
+          questions: questions.data,
+        },
+        accessToken: guarded.token,
+      }),
+    );
+    revalidateEvent(eventId);
+    return success(settings);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return failure('Open RSVPs before adding questions.', { code: 'rsvp_not_open' });
+    }
+    const problems = error instanceof ApiError ? formProblemsOf(error.envelope.details) : [];
+    if (problems.length > 0) {
+      return failure('Some questions need changing.', {
+        code: 'validation_failed',
+        fieldErrors: problems,
+      });
+    }
+    return refusalFrom(error, 'Those questions could not be saved.');
+  }
+}
+
+/** `details.problems` as field errors on `questions.<id>` — see {@link saveRegistrationForm}. */
+function formProblemsOf(details: Readonly<Record<string, unknown>> | undefined): FieldError[] {
+  const list = details?.['problems'];
+  if (!Array.isArray(list)) return [];
+  return (list as unknown[]).flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { fieldId, code, message } = entry as Record<string, unknown>;
+    if (typeof code !== 'string' || typeof message !== 'string') return [];
+    return [{ path: questionPathOf(typeof fieldId === 'string' ? fieldId : null), code, message }];
+  });
 }

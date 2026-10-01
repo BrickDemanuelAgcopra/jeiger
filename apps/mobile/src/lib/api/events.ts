@@ -45,6 +45,7 @@ import {
   type EventType,
   type EventView,
   type OrganizerEvent,
+  type RsvpAnswer,
   type RsvpResponse,
   type RsvpSettingsView,
   type RsvpView,
@@ -290,11 +291,17 @@ export async function sendInvitations(
   });
 }
 
-/** `PUT` / `DELETE /events/:eventId/rsvp` — Going, Maybe or withdrawn (`RSVP-1`). */
+/**
+ * `PUT` / `DELETE /events/:eventId/rsvp` — Going, Maybe or withdrawn (`RSVP-1`).
+ *
+ * P100j: Going and Maybe carry the registration answers — the ones asked of
+ * this person (`registrationAnswersOf`), which the screen computes.
+ */
 export async function setRsvp(
   eventId: string,
   answer: RsvpResponse | 'not_going',
   guests = 0,
+  answers: readonly RsvpAnswer[] = [],
 ): Promise<void> {
   if (answer === 'not_going') {
     await apiVoid({ method: 'DELETE', path: `${eventPath(eventId)}/rsvp` });
@@ -303,7 +310,7 @@ export async function setRsvp(
   await apiVoid({
     method: 'PUT',
     path: `${eventPath(eventId)}/rsvp`,
-    body: { response: answer, guests, answers: [] },
+    body: { response: answer, guests, answers },
   });
 }
 

@@ -2004,6 +2004,51 @@ export async function plantRsvp(eventId: string, userId: string, guests = 0): Pr
   }
 }
 
+/**
+ * The registration form as stored (P100j), read raw: `questions_json` is what
+ * the builder's save wrote, under the oldest vocabulary that can say each
+ * question (ADR-139 §1), so a spec reads the column rather than the API's
+ * upgraded view.
+ */
+export async function rsvpSettingsRow(
+  eventId: string,
+): Promise<{ capacity: number | null; questions: { id: string; type: string }[] } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      capacity: number | null;
+      questions_json: { id: string; type: string }[];
+    }>(`SELECT capacity, questions_json FROM event_rsvp_settings WHERE event_id = $1`, [eventId]);
+    const row = found.rows[0];
+    return row === undefined
+      ? undefined
+      : { capacity: row.capacity, questions: row.questions_json };
+  } finally {
+    await client.end();
+  }
+}
+
+/** One person's RSVP and the answers stored with it (P100j). */
+export async function rsvpAnswersOf(
+  eventId: string,
+  userId: string,
+): Promise<{ status: string; answers: { questionId: string; value: unknown }[] } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      status: string;
+      answers_json: { questionId: string; value: unknown }[];
+    }>(`SELECT status, answers_json FROM rsvps WHERE event_id = $1 AND user_id = $2`, [
+      eventId,
+      userId,
+    ]);
+    const row = found.rows[0];
+    return row === undefined ? undefined : { status: row.status, answers: row.answers_json };
+  } finally {
+    await client.end();
+  }
+}
+
 /** Take a planted RSVP away, which is what freeing a place looks like. */
 export async function cancelPlantedRsvp(eventId: string, userId: string): Promise<void> {
   const client = await connect();
