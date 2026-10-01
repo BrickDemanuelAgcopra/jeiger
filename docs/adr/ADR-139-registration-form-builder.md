@@ -89,8 +89,12 @@ form stay (q928).
 
 ## Consequences
 
-- The form, the answers and the rules are one contract web and mobile can ask before submitting (TASK-100j
-  builds the screens — split from TASK-100f); no migration was needed — both columns were already JSON arrays.
+- The form, the answers and the rules are one contract web and mobile can ask before submitting; no migration
+  was needed — both columns were already JSON arrays. **TASK-100j** built the screens and found the rules had no
+  route: `GET /events/:eventId/rsvp-settings/form-rules` (editors only) answers them for one organizer, with the
+  region folded into each sensitive category's `allowed` so `formRulesOf` needs no region of its own (q943).
+  Answering shares `registrationAnswersOf` (what is asked, never a hidden question's value) and
+  `answerRefusalOf` (the question a refusal names) between the web and the phone (q944–q946).
 - A rollback is safe while `registration_form_builder` is off. Once it is on, rows with the new types exist and
   the previous release's clients cannot parse those events' settings: turning the flag on is a forward-only
   step for the forms written under it.
