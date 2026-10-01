@@ -21,10 +21,12 @@ import { getTranslations } from 'next-intl/server';
 import { Badge, Button, Card, CardContent } from '@jeiger/ui';
 
 import { GroupList } from '@/components/groups/group-list';
+import { NetworkList } from '@/components/networks/network-list';
 import { badgeKeysOf, placeLabel } from '@/lib/membership';
 import { ONBOARDING_PATH } from '@/lib/routes';
 import { myGroups } from '@/lib/server/groups';
 import { memberships } from '@/lib/server/memberships';
+import { myNetworks } from '@/lib/server/networks';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('picker');
@@ -32,11 +34,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PickerPage(): Promise<React.JSX.Element> {
-  const [mine, groups, t] = await Promise.all([memberships(), myGroups(), getTranslations()]);
+  const [mine, groups, networks, t] = await Promise.all([
+    memberships(),
+    myGroups(),
+    myNetworks(),
+    getTranslations(),
+  ]);
 
   // One listing and no group is not a choice. `redirect` throws, so nothing
-  // below runs. An organizer who also runs a group has two places to go (P51).
-  if (mine.length === 1 && mine[0] !== undefined && groups.length === 0) {
+  // below runs. An organizer who also runs a group has two places to go (P51),
+  // and so does a Network Admin (P100f).
+  if (mine.length === 1 && mine[0] !== undefined && groups.length === 0 && networks.length === 0) {
     redirect(`/b/${mine[0].id}`);
   }
 
@@ -59,6 +67,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
           </Button>
         </div>
         <GroupList groups={groups} />
+        <NetworkList networks={networks} />
       </main>
     );
   }
@@ -117,6 +126,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
       </ul>
 
       <GroupList groups={groups} />
+      <NetworkList networks={networks} />
 
       <div className="flex flex-wrap gap-3 border-t border-border pt-6">
         <Button asChild variant="secondary">

@@ -2227,3 +2227,127 @@ export async function cleanUpReceptionist(businessId: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------------ P100f · Pro Networks */
+
+/**
+ * A cell on the **Starter organizer plan** `seedOrganizer` subscribes its
+ * accounts to — `network.create` here, which no seed grants. Read before it is
+ * changed so the spec can put back exactly what it found (the P89b rule).
+ */
+export async function organizerPlanCell(featureKey: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.slug = 'organizer_starter' AND e.feature_key = $1`,
+      [featureKey],
+    );
+    return found.rows[0]?.value_json ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Write (or, with `null`, remove) that cell, and drop `userIds`' entitlement caches. */
+export async function setOrganizerPlanCell(
+  featureKey: string,
+  value: unknown,
+  userIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    if (value === null) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.slug = 'organizer_starter' AND e.feature_key = $1`,
+        [featureKey],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE slug = 'organizer_starter'
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
+}
+
+/**
+ * Remove the networks a run founded, by name prefix: their group rows, their
+ * `network.admin` grants and their photos. `admin_audit` keeps its rows, by
+ * trigger and by design.
+ */
+export async function cleanUpNetworks(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(`SELECT id FROM networks WHERE name LIKE $1`, [
+      `${prefix}%`,
+    ]);
+    const ids = found.rows.map((row) => row.id);
+    if (ids.length === 0) return;
+    for (const statement of [
+      'DELETE FROM network_groups WHERE network_id = ANY($1::uuid[])',
+      'DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])',
+      `DELETE FROM media WHERE owner_type = 'network' AND owner_id = ANY($1::uuid[])`,
+      'DELETE FROM networks WHERE id = ANY($1::uuid[])',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- children before parents.
+      await client.query(statement, [ids]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/** One network's stored row, as the spec's assertions read it. */
+export async function networkRow(slug: string): Promise<
+  | {
+      readonly id: string;
+      readonly status: string;
+      readonly description: string | null;
+      readonly logoMediaId: string | null;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      status: string;
+      description: string | null;
+      logo_media_id: string | null;
+    }>(`SELECT id, status, description, logo_media_id FROM networks WHERE slug = $1`, [slug]);
+    const row = found.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          id: row.id,
+          status: row.status,
+          description: row.description,
+          logoMediaId: row.logo_media_id,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The statuses a network's group rows hold, by group id, newest invitation last. */
+export async function networkGroupStatuses(
+  networkId: string,
+): Promise<readonly { readonly groupId: string; readonly status: string }[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ group_id: string; status: string }>(
+      `SELECT group_id, status FROM network_groups WHERE network_id = $1 ORDER BY invited_at, id`,
+      [networkId],
+    );
+    return found.rows.map((row) => ({ groupId: row.group_id, status: row.status }));
+  } finally {
+    await client.end();
+  }
+}

@@ -14874,6 +14874,23 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/network": {
+    "get": {
+      "operationId": "GroupNetworkController_network_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/network-invitations": {
     "get": {
       "operationId": "GroupNetworkController_invitations_v1",

@@ -37,6 +37,7 @@ import type { Membership } from '@/lib/membership';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { requireMembership } from '@/lib/server/memberships';
 import { requireGroupPermission } from '@/lib/server/groups';
+import { requireNetworkPermission } from '@/lib/server/networks';
 import { accessToken } from '@/lib/server/session';
 
 export interface Authorised {
@@ -137,6 +138,40 @@ export async function authoriseGroup(
       return failure('You do not organize that group.', { code: 'forbidden' });
     }
     return failure(`You do not hold ${permission} at this group, which this action requires.`, {
+      code: 'forbidden',
+    });
+  }
+
+  return { ok: true, token: allowed.token };
+}
+
+/**
+ * The same four checks for a **Pro Network** (P100f · `NET-1`): the permission
+ * asked at the network's scope, re-read from `GET /me/networks`, for the
+ * network in the URL the action was bound to.
+ */
+export async function authoriseNetwork(
+  form: FormData,
+  networkId: string,
+  permission: PermissionKey,
+): Promise<{ readonly ok: true; readonly token: string } | ActionFailure> {
+  try {
+    await assertSameOrigin();
+    await assertCsrf(form.get(CSRF_FIELD));
+  } catch (error) {
+    if (error instanceof CsrfError) return failure(error.message, { code: 'forbidden' });
+    throw error;
+  }
+
+  const allowed = await requireNetworkPermission(networkId, permission);
+  if (!allowed.ok) {
+    if (allowed.reason === 'unauthenticated') {
+      return failure('Your session has ended. Sign in again.', { code: 'unauthenticated' });
+    }
+    if (allowed.reason === 'not_an_admin') {
+      return failure('You do not administer that network.', { code: 'forbidden' });
+    }
+    return failure(`You do not hold ${permission} at this network, which this action requires.`, {
       code: 'forbidden',
     });
   }

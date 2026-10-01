@@ -245,6 +245,17 @@ export const NetworkInvitationListSchema = z
 export type NetworkInvitationList = z.infer<typeof NetworkInvitationListSchema>;
 
 /**
+ * `GET /groups/:groupId/network` — the network this group is in now, as its
+ * Primary Organizer sees it (P100f). `null` when it is in none. Added for the
+ * group console's "leave" control: nothing else told the group's own owner
+ * which network it had joined.
+ */
+export const GroupNetworkSchema = z
+  .object({ membership: NetworkInvitationSchema.nullable() })
+  .strict();
+export type GroupNetwork = z.infer<typeof GroupNetworkSchema>;
+
+/**
  * §27's "local organizers": the organizer grants at each group in the network
  * (q908). Derived, not a role — a network's local organizers are its groups'
  * organizers, and a second role would be a second list to keep in step.

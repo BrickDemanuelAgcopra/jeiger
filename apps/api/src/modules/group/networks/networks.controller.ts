@@ -7,7 +7,7 @@
  * | `GET /networks/:idOrSlug` | public when approved; its admins and Enterprise staff otherwise |
  * | `PATCH`, `DELETE /networks/:networkId`, `…/groups`, `…/admins`, `…/organizers` | `permission.network.manage` at the network |
  * | `GET /me/networks` | the caller's own grants |
- * | `GET /groups/:groupId/network-invitations`, `POST …/accept`, `…/decline`, `POST /groups/:groupId/network/leave` | `permission.group.transfer` at the group — its Primary Organizer (q907) |
+ * | `GET /groups/:groupId/network-invitations`, `POST …/accept`, `…/decline`, `GET /groups/:groupId/network` (P100f), `POST /groups/:groupId/network/leave` | `permission.group.transfer` at the group — its Primary Organizer (q907) |
  *
  * Editing and running what you already made carries no `@Requires()` — the
  * event module's posture (P87b) — and each is `@RequiresPermission` at the
@@ -36,6 +36,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type {
+  GroupNetwork,
   MyNetworks,
   Network,
   NetworkInvitationList,
@@ -315,6 +316,17 @@ export class GroupNetworkController {
     return translateNetworkError(async () =>
       this.memberships.decline(params.groupId, params.invitationId, principal.id),
     );
+  }
+
+  @Get('network')
+  @RequiresPermission(GROUP_OWNER_PERMISSION, AT_GROUP)
+  @ApiOperation({
+    summary: 'The network this group is in now, or none.',
+    description: 'What the group console draws its "leave" control on (P100f).',
+  })
+  @ApiOkResponse({ description: '`{ membership }`, `null` when the group is in no network.' })
+  async network(@Param() params: GroupParamDto): Promise<GroupNetwork> {
+    return this.memberships.networkOf(params.groupId);
   }
 
   @Post('network/leave')

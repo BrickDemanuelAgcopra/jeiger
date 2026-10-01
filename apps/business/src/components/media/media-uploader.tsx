@@ -42,7 +42,7 @@ export function MediaUploader({
   onUploaded,
   accept = 'image/*',
 }: {
-  readonly ownerType: 'business' | 'product' | 'conversation' | 'group';
+  readonly ownerType: 'business' | 'product' | 'conversation' | 'group' | 'network';
   readonly ownerId: string;
   readonly label: string;
   readonly onUploaded: (media: UploadedMedia) => void;

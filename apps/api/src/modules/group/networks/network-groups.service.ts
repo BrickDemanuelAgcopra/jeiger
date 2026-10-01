@@ -18,7 +18,7 @@
  *
  * Every move locks the **network first, then the row** (the P47 order), and
  * re-reads status under both. No notification is sent: the invitation waits
- * in the group's console (TASK-100f), and no template for it is catalogued
+ * in the group's console (its Manage page, TASK-100f), and no template for it is catalogued
  * (q910).
  */
 
@@ -26,7 +26,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   canTransitionNetworkGroup,
+  type GroupNetwork,
   type NetworkGroupStatus,
+  type NetworkInvitation,
   type NetworkInvitationList,
   type NetworkMembership,
   type NetworkMembershipList,
@@ -42,7 +44,7 @@ import {
   NETWORK_AUDIT_ACTIONS,
   NETWORK_ENTITY_TYPES,
 } from './network.constants.js';
-import type { NetworkGroupRow } from './network.entity.js';
+import type { NetworkGroupRow, NetworkRow } from './network.entity.js';
 import { NetworkRejectedError } from './network.errors.js';
 import { NetworkStore } from './network.store.js';
 
@@ -144,20 +146,20 @@ export class NetworkGroupsService {
     return {
       items: rows.flatMap((row) => {
         const network = networks.get(row.networkId);
-        if (network === undefined) return [];
-        return [
-          {
-            id: row.id,
-            networkId: network.id,
-            networkSlug: network.slug,
-            networkName: network.name,
-            groupId: row.groupId,
-            status: row.status,
-            invitedAt: row.invitedAt.toISOString(),
-          },
-        ];
+        return network === undefined ? [] : [toInvitation(row, network)];
       }),
     };
+  }
+
+  /**
+   * The network this group is in now (P100f) — what the group console's
+   * "leave" control is drawn on. `null` when it is in none.
+   */
+  async networkOf(groupId: string): Promise<GroupNetwork> {
+    const active = await this.store.activeMembershipOfGroup(groupId);
+    if (active === undefined) return { membership: null };
+    const network = await this.store.findById(active.networkId);
+    return { membership: network === undefined ? null : toInvitation(active, network) };
   }
 
   /** The group's Primary Organizer says yes. */
@@ -310,6 +312,18 @@ export class NetworkGroupsService {
       throw error;
     }
   }
+}
+
+function toInvitation(row: NetworkGroupRow, network: NetworkRow): NetworkInvitation {
+  return {
+    id: row.id,
+    networkId: network.id,
+    networkSlug: network.slug,
+    networkName: network.name,
+    groupId: row.groupId,
+    status: row.status,
+    invitedAt: row.invitedAt.toISOString(),
+  };
 }
 
 function toMembership(

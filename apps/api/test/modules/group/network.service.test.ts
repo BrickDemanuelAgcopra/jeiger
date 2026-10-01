@@ -458,6 +458,26 @@ describe('groups in a network', () => {
     ]);
   });
 
+  it('answers the network a group is in now, and none otherwise (P100f)', async () => {
+    const { memberships, store } = build();
+    expect(await memberships.networkOf(GROUP)).toEqual({ membership: null });
+
+    store.seedNetwork();
+    store.seedMembership(NETWORK, GROUP, 'invited');
+    expect(await memberships.networkOf(GROUP)).toEqual({ membership: null });
+
+    store.seedNetwork(networkRow({ id: 'eeeeeeee-0000-4000-8000-000000000004', slug: 'y' }));
+    store.seedMembership('eeeeeeee-0000-4000-8000-000000000004', GROUP, 'active');
+    expect(await memberships.networkOf(GROUP)).toEqual({
+      membership: expect.objectContaining({
+        networkId: 'eeeeeeee-0000-4000-8000-000000000004',
+        networkSlug: 'y',
+        groupId: GROUP,
+        status: 'active',
+      }),
+    });
+  });
+
   it('refuses to leave a network the group is not in', async () => {
     const { memberships } = build();
     await expect(memberships.leave(GROUP, STRANGER)).rejects.toMatchObject({ reason: 'not_found' });

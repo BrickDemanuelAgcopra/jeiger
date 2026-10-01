@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  GroupNetworkSchema,
   LIVE_NETWORK_GROUP_STATUSES,
   NETWORK_DECISIONS,
   NETWORK_DECISION_SOURCES,
@@ -104,5 +105,24 @@ describe('inputs', () => {
   it('accepts only a catalogued decision', () => {
     expect(NetworkDecisionInputSchema.safeParse({ decision: 'approve' }).success).toBe(true);
     expect(NetworkDecisionInputSchema.safeParse({ decision: 'close' }).success).toBe(false);
+  });
+});
+
+describe('the group console’s read of its network (P100f)', () => {
+  const membership = {
+    id: '11111111-2222-4333-8444-555555555555',
+    networkId: '22222222-2222-4333-8444-555555555555',
+    networkSlug: 'hikers',
+    networkName: 'Hikers United',
+    groupId: '33333333-2222-4333-8444-555555555555',
+    status: 'active',
+    invitedAt: '2026-10-01T08:00:00.000Z',
+  };
+
+  it('answers a membership or null, and nothing else', () => {
+    expect(GroupNetworkSchema.parse({ membership }).membership?.networkName).toBe('Hikers United');
+    expect(GroupNetworkSchema.parse({ membership: null }).membership).toBeNull();
+    expect(GroupNetworkSchema.safeParse({}).success).toBe(false);
+    expect(GroupNetworkSchema.safeParse({ membership, extra: 1 }).success).toBe(false);
   });
 });

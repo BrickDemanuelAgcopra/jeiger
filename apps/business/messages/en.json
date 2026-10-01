@@ -759,6 +759,19 @@
         "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
         "now": "a moment"
       }
+    },
+    "network": {
+      "title": "Pro Network",
+      "none": "This group is not in a Pro Network.",
+      "current": "This group is in the network {name}.",
+      "leaveTitle": "Leave the network",
+      "leaveHint": "Leaving ends the network admins' access to this group. The network can invite it again later.",
+      "confirmLeave": "Take this group out of its network",
+      "leave": "Leave the network",
+      "noInvitations": "No network is waiting on an answer.",
+      "invitationsHint": "Accepting lets the network's admins run this group alongside you while the network is approved.",
+      "accept": "Join {name}",
+      "decline": "Decline {name}"
     }
   },
   "bookings": {
@@ -3106,6 +3119,135 @@
       "share": "Share",
       "empty": "No outcomes.",
       "noCalls": "No calls in this period, so there are no shares to show."
+    }
+  },
+  "networks": {
+    "nav": {
+      "label": "Network sections",
+      "overview": "Overview",
+      "profile": "Profile",
+      "groups": "Groups",
+      "admins": "Admins",
+      "organizers": "Local organizers",
+      "manage": "Manage"
+    },
+    "status": {
+      "pending": "Pending approval",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "suspended": "Suspended",
+      "closed": "Closed"
+    },
+    "statusExplained": {
+      "pending": "An administrator is reviewing this network. Only its admins can see it until it is approved. You can already shape its profile and invite groups, but its admins reach no group until it is approved.",
+      "approved": "The network is live. Its page is public, and its admins can run every group that has joined.",
+      "rejected": "An administrator did not approve this network. The decision is final; found a new network if you want to try again.",
+      "suspended": "An administrator suspended this network. Its page is hidden, and its admins reach none of its groups until it is reinstated.",
+      "closed": "This network was closed. Its groups were let go and its address stays taken."
+    },
+    "permissionRequired": "This section needs {permission} at this network.",
+    "askAdmin": "Another admin of this network can add you, or ask an administrator.",
+    "save": "Save",
+    "saved": "Saved.",
+    "groupCount": "{count, plural, one {# group} other {# groups}}",
+    "picker": {
+      "title": "Your Pro Networks",
+      "create": "Found a Pro Network",
+      "empty": "You do not administer a Pro Network."
+    },
+    "create": {
+      "title": "Found a Pro Network",
+      "subtitle": "A network gathers several groups under one profile, with admins who can run every group in it. An administrator approves it before it goes live.",
+      "submit": "Found the network"
+    },
+    "fields": {
+      "name": "Name",
+      "slug": "Address",
+      "slugHint": "Letters, numbers and hyphens. Left empty, it is made from the name.",
+      "description": "Description",
+      "website": "Website",
+      "links": "Links",
+      "linksHint": "Up to the number your administrator allows; the rest are refused when you save.",
+      "linkLabel": "Link {number} label",
+      "linkUrl": "Link {number} address"
+    },
+    "images": {
+      "upload": "Add a photo to the network",
+      "logo": "Logo",
+      "header": "Header",
+      "none": "None",
+      "photosEmpty": "The network has no photos yet. Add one above to use it as the logo or header.",
+      "save": "Save logo and header",
+      "saved": "Logo and header saved."
+    },
+    "overview": {
+      "title": "Network overview",
+      "subtitle": "Where the network stands and what it holds.",
+      "approval": "Approval",
+      "facts": "At a glance",
+      "groups": "Groups in the network",
+      "yourRoles": "Your roles here"
+    },
+    "profile": {
+      "title": "Profile",
+      "subtitle": "What people see on the network's page.",
+      "details": "Details",
+      "images": "Logo and header",
+      "locked": "This network has ended, so its profile can no longer change."
+    },
+    "groups": {
+      "title": "Groups",
+      "subtitle": "Invite groups into the network. Each group's Primary Organizer accepts or declines in their own console.",
+      "current": "Invited and member groups",
+      "empty": "No group has been invited yet.",
+      "inviteTitle": "Invite a group",
+      "inviteHint": "A group can be in one network at a time. Its Primary Organizer decides; if that is you, it joins at once.",
+      "group": "Group",
+      "groupHint": "The group's address (the part after /groups/) or its id.",
+      "invite": "Send invitation",
+      "invited": "Invitation sent.",
+      "withdraw": "Withdraw the invitation to {name}",
+      "remove": "Remove {name} from the network",
+      "notGathering": "This network is not taking new groups in its current state.",
+      "statuses": {
+        "invited": "Invited",
+        "active": "Member",
+        "declined": "Declined",
+        "removed": "Removed",
+        "left": "Left"
+      }
+    },
+    "admins": {
+      "title": "Admins",
+      "subtitle": "Network Admins run the network and every group in it while it is approved.",
+      "current": "Current admins",
+      "lastNote": "The only admin — add another before this one can go",
+      "remove": "Remove {id} as admin",
+      "addTitle": "Add an admin",
+      "addHint": "A Network Admin can edit, message and run events for every group in the network. Your administrator sets how many admins a network may have.",
+      "account": "Account id",
+      "accountHint": "Suggestions are the network's local organizers.",
+      "add": "Add admin",
+      "added": "Admin added."
+    },
+    "organizers": {
+      "title": "Local organizers",
+      "subtitle": "The organizers of each group in the network. Their roles are assigned in each group's own console.",
+      "current": "Organizers by group",
+      "empty": "No group in the network has organizers yet.",
+      "caption": "Organizer roles at each group in the network",
+      "group": "Group",
+      "account": "Account id",
+      "role": "Role"
+    },
+    "manage": {
+      "title": "Manage",
+      "subtitle": "Closing the network.",
+      "closeTitle": "Close the network",
+      "closeHint": "Closing is permanent. Every group leaves the network, open invitations are withdrawn, and the address stays taken.",
+      "confirmClose": "I understand this cannot be undone",
+      "close": "Close the network",
+      "ended": "This network has already ended."
     }
   }
 }

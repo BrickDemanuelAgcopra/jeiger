@@ -41,6 +41,7 @@ function services() {
     invite: vi.fn(async () => 'invited'),
     remove: vi.fn(async () => undefined),
     invitationsFor: vi.fn(async () => ({ items: [] })),
+    networkOf: vi.fn(async () => ({ membership: null })),
     accept: vi.fn(async () => 'accepted'),
     decline: vi.fn(async () => 'declined'),
     leave: vi.fn(async () => undefined),
@@ -92,6 +93,8 @@ describe('the group side, me and the admin console', () => {
     const { memberships } = services();
     const controller = new GroupNetworkController(memberships as never);
     await controller.invitations({ groupId: GROUP });
+    expect(await controller.network({ groupId: GROUP })).toEqual({ membership: null });
+    expect(memberships.networkOf).toHaveBeenCalledWith(GROUP);
     expect(await controller.accept(ME, { groupId: GROUP, invitationId: OTHER })).toBe('accepted');
     expect(memberships.accept).toHaveBeenCalledWith(GROUP, OTHER, ME.id);
     expect(await controller.decline(ME, { groupId: GROUP, invitationId: OTHER })).toBe('declined');

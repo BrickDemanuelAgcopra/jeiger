@@ -31,7 +31,7 @@ export function receivedBroadcastHref(broadcastId: string): string {
 /**
  * The audiences with a count — every one a subject answers except `custom`
  * (a hand-picked list) and `segment` (a saved segment, counted by its own
- * route and drawn by TASK-100f's screens, P100e).
+ * route and drawn by TASK-100k's screens, P100e).
  */
 export function ruleAudiencesOf(
   subjectType: BroadcastSubjectType,

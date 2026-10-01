@@ -759,6 +759,19 @@
         "minutes": "{minutes, plural, one {# minuto} other {# minutos}}",
         "now": "un momento"
       }
+    },
+    "network": {
+      "title": "Red Pro",
+      "none": "Este grupo no está en ninguna red Pro.",
+      "current": "Este grupo está en la red {name}.",
+      "leaveTitle": "Salir de la red",
+      "leaveHint": "Al salir, los administradores de la red dejan de tener acceso a este grupo. La red puede volver a invitarlo más adelante.",
+      "confirmLeave": "Sacar este grupo de su red",
+      "leave": "Salir de la red",
+      "noInvitations": "Ninguna red espera una respuesta.",
+      "invitationsHint": "Al aceptar, los administradores de la red pueden gestionar este grupo contigo mientras la red esté aprobada.",
+      "accept": "Unirse a {name}",
+      "decline": "Rechazar {name}"
     }
   },
   "bookings": {
@@ -3106,6 +3119,135 @@
       "share": "Proporción",
       "empty": "Sin resultados.",
       "noCalls": "No hubo llamadas en este periodo, así que no hay proporciones que mostrar."
+    }
+  },
+  "networks": {
+    "nav": {
+      "label": "Secciones de la red",
+      "overview": "Resumen",
+      "profile": "Perfil",
+      "groups": "Grupos",
+      "admins": "Administradores",
+      "organizers": "Organizadores locales",
+      "manage": "Gestionar"
+    },
+    "status": {
+      "pending": "Pendiente de aprobación",
+      "approved": "Aprobada",
+      "rejected": "Rechazada",
+      "suspended": "Suspendida",
+      "closed": "Cerrada"
+    },
+    "statusExplained": {
+      "pending": "Un administrador está revisando esta red. Solo la ven sus administradores hasta que se apruebe. Ya puedes dar forma a su perfil e invitar grupos, pero sus administradores no llegan a ningún grupo hasta la aprobación.",
+      "approved": "La red está activa. Su página es pública y sus administradores pueden gestionar cada grupo que se ha unido.",
+      "rejected": "Un administrador no aprobó esta red. La decisión es definitiva; crea una red nueva si quieres volver a intentarlo.",
+      "suspended": "Un administrador suspendió esta red. Su página está oculta y sus administradores no llegan a ninguno de sus grupos hasta que se restablezca.",
+      "closed": "Esta red se cerró. Sus grupos quedaron libres y su dirección sigue reservada."
+    },
+    "permissionRequired": "Esta sección necesita {permission} en esta red.",
+    "askAdmin": "Otro administrador de esta red puede añadirte, o pregunta a un administrador.",
+    "save": "Guardar",
+    "saved": "Guardado.",
+    "groupCount": "{count, plural, one {# grupo} other {# grupos}}",
+    "picker": {
+      "title": "Tus redes Pro",
+      "create": "Crear una red Pro",
+      "empty": "No administras ninguna red Pro."
+    },
+    "create": {
+      "title": "Crear una red Pro",
+      "subtitle": "Una red reúne varios grupos bajo un perfil, con administradores que pueden gestionar cada grupo. Un administrador la aprueba antes de que esté activa.",
+      "submit": "Crear la red"
+    },
+    "fields": {
+      "name": "Nombre",
+      "slug": "Dirección",
+      "slugHint": "Letras, números y guiones. Si la dejas vacía, se crea a partir del nombre.",
+      "description": "Descripción",
+      "website": "Sitio web",
+      "links": "Enlaces",
+      "linksHint": "Hasta el número que permita tu administrador; el resto se rechaza al guardar.",
+      "linkLabel": "Etiqueta del enlace {number}",
+      "linkUrl": "Dirección del enlace {number}"
+    },
+    "images": {
+      "upload": "Añadir una foto a la red",
+      "logo": "Logotipo",
+      "header": "Cabecera",
+      "none": "Ninguna",
+      "photosEmpty": "La red aún no tiene fotos. Añade una arriba para usarla como logotipo o cabecera.",
+      "save": "Guardar logotipo y cabecera",
+      "saved": "Logotipo y cabecera guardados."
+    },
+    "overview": {
+      "title": "Resumen de la red",
+      "subtitle": "En qué punto está la red y qué contiene.",
+      "approval": "Aprobación",
+      "facts": "De un vistazo",
+      "groups": "Grupos en la red",
+      "yourRoles": "Tus funciones aquí"
+    },
+    "profile": {
+      "title": "Perfil",
+      "subtitle": "Lo que la gente ve en la página de la red.",
+      "details": "Datos",
+      "images": "Logotipo y cabecera",
+      "locked": "Esta red ha terminado, así que su perfil ya no puede cambiar."
+    },
+    "groups": {
+      "title": "Grupos",
+      "subtitle": "Invita grupos a la red. El organizador principal de cada grupo acepta o rechaza desde su propia consola.",
+      "current": "Grupos invitados y miembros",
+      "empty": "Aún no se ha invitado a ningún grupo.",
+      "inviteTitle": "Invitar a un grupo",
+      "inviteHint": "Un grupo puede estar en una sola red a la vez. Decide su organizador principal; si eres tú, se une al momento.",
+      "group": "Grupo",
+      "groupHint": "La dirección del grupo (lo que va después de /groups/) o su id.",
+      "invite": "Enviar invitación",
+      "invited": "Invitación enviada.",
+      "withdraw": "Retirar la invitación a {name}",
+      "remove": "Quitar {name} de la red",
+      "notGathering": "Esta red no admite grupos nuevos en su estado actual.",
+      "statuses": {
+        "invited": "Invitado",
+        "active": "Miembro",
+        "declined": "Rechazó",
+        "removed": "Quitado",
+        "left": "Salió"
+      }
+    },
+    "admins": {
+      "title": "Administradores",
+      "subtitle": "Los administradores gestionan la red y cada uno de sus grupos mientras esté aprobada.",
+      "current": "Administradores actuales",
+      "lastNote": "El único administrador: añade otro antes de quitar este",
+      "remove": "Quitar a {id} como administrador",
+      "addTitle": "Añadir un administrador",
+      "addHint": "Un administrador de red puede editar, enviar mensajes y organizar eventos en cada grupo de la red. Tu administrador fija cuántos puede tener una red.",
+      "account": "Id de la cuenta",
+      "accountHint": "Las sugerencias son los organizadores locales de la red.",
+      "add": "Añadir administrador",
+      "added": "Administrador añadido."
+    },
+    "organizers": {
+      "title": "Organizadores locales",
+      "subtitle": "Los organizadores de cada grupo de la red. Sus funciones se asignan en la consola de cada grupo.",
+      "current": "Organizadores por grupo",
+      "empty": "Ningún grupo de la red tiene organizadores todavía.",
+      "caption": "Funciones de organizador en cada grupo de la red",
+      "group": "Grupo",
+      "account": "Id de la cuenta",
+      "role": "Función"
+    },
+    "manage": {
+      "title": "Gestionar",
+      "subtitle": "Cerrar la red.",
+      "closeTitle": "Cerrar la red",
+      "closeHint": "Cerrar es permanente. Todos los grupos salen de la red, se retiran las invitaciones abiertas y la dirección sigue reservada.",
+      "confirmClose": "Entiendo que no se puede deshacer",
+      "close": "Cerrar la red",
+      "ended": "Esta red ya ha terminado."
     }
   }
 }

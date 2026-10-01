@@ -53,13 +53,16 @@ import { accessToken } from '@/lib/server/session';
  * permission the Branding screen is drawn on. `profile` and `review` are the
  * consumer app's and are not here — a dashboard has no business uploading to
  * somebody's profile, and a business replying to a review is replying rather
- * than reviewing.
+ * than reviewing. `network` is a Pro Network's logo and header (P100f): its
+ * `NetworkMediaOwnerContributor.canManage` asks `permission.network.manage` at
+ * the network, the key the network console's Profile page is drawn on.
  */
 const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>([
   'business',
   'product',
   'conversation',
   'group',
+  'network',
 ]);
 
 /** An upload is slower than a read and a timeout mid-transfer loses the file. */
