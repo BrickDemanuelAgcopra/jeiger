@@ -71,7 +71,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | Module | Responsibilities | PRD areas |
 |---|---|---|
 | **identity** | Registration, OAuth, OTP, sessions, 2FA, passkeys, deletion/recovery, GDPR export, impersonation | AUTH-* |
-| **profile** | Unified profile, dating extension, field catalog, media library, privacy, completion %, badges | PROF-* |
+| **profile** | Unified profile, dating extension, field catalog, media library, privacy, completion %, badges; `SENSITIVE_FIELD_REGIONS` (P100d: where the four sensitive fields may be collected) | PROF-* |
 | **taxonomy** | Categories, topics, attributes, eligibility rules, catalogs (prompts, interests, Opening Moves) | TAX-* |
 | **geo** | Geo hierarchy, PostGIS polygons, geocoding proxy, radius, timezone/currency, Travel Mode | GEO-* |
 | **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue | BIZ-* |
@@ -81,7 +81,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar — P100b: network events (`network/`: `NetworkEventRules`, one answer for create, publish, edit, view, a group's list and the index; ADR-136) | EVT-*, NET-1 |
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
-| **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising | RSVP-* |
+| **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising; the registration form builder (P100d: field rules, the answers export, answer retention) | RSVP-*, NET-1 |
 | **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito, Instant Match at an event | DATE-*, EVT-10 |
 | **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio | REV-*, MED-*, COL-*, QA-* |
 | **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send, the Talk forum | SOC-* |
@@ -446,6 +446,18 @@ checked_in|no_show|undone, method qr|manual|bulk, guests, recorded_by, recorded_
 attendance is "nobody has said" and nothing turns it into a no-show by itself. The rules are the
 seven new `rsvp.*` config keys, the `event_waitlist` and `qr_checkin` flags (both `gates: []`, asked
 in the service) and `waitlist.priority`. ADR-103; PRD §12 q636–q643.*
+
+*P100d · `NET-1`'s registration form builder replaced P48's four question types without a migration:
+`questions_json` holds the builder's fields (`text|textarea|number|email|phone|dropdown|radio|checkbox|
+multi_select|date|consent`, `required`, `showWhen`, `sensitive`) and `answers_json` a string, a tick or a list
+per answer. Rows P48 wrote are upgraded **on read** by the entity's column transformer and a field P48 could
+have asked is **written** under P48's name, so the previous release reads every row while the
+`registration_form_builder` flag (`gates: []`, seeded off) is off. The rules are `validateRegistrationForm` and
+`checkRegistrationAnswers` (contracts) over `rsvp.form_field_types`, `rsvp.form_sensitive_fields`,
+`rsvp.answers_export`, P48's limits and the profile catalogue's region rule (`SENSITIVE_FIELD_REGIONS`);
+`GET /events/:eventId/attendees/answers/export` is the one export carrying answers; the `answer-retention`
+job clears answers `rsvp.answer_retention_days` after the event ends (asked of `EVENT_RSVPS`). ADR-139; PRD
+§12 q925–q929.*
 
 *P87b · `EVT-10` ("Pro templates") added the blueprint the `template` kind had only ever named.
 `event_templates(id, owner_user_id, name, produces_type, version, created_by, created_at,
@@ -1568,6 +1580,11 @@ Slack, `ticket` to Slack only.
 | `rsvp.checkin_opens_before_minutes` / `rsvp.checkin_closes_after_minutes` | 60 / 1440 | The scanner window, `RSVP-3`'s own numbers, measured from the start and the **end** — P86a (q637) |
 | `rsvp.attendance_retention_days` | _(unset)_ | Days a check-in history row is kept. Unset keeps every row — P86a (q640) |
 | `rsvp.attendance_retention_cron` | `30 4 * * *` | When that sweep runs (UTC) — P86a (q640) |
+| `rsvp.form_field_types` (region) | every `FORM_FIELD_TYPES` value | The question types an organizer may add to a registration form — P100d (ADR-139) |
+| `rsvp.form_sensitive_fields` (region) | ethnicity, orientation, religion, political_views, health — allowed, with terms | Sensitive categories, whether forms may ask them and the words that make a question one; a match must declare its category, is never required, and stays off the export by default — P100d (q925) |
+| `rsvp.answers_export` (region) | `{ roles: ['editor'], includeSensitive: false }` | Which event roles may download the answers file and whether sensitive columns go on it — P100d (q927) |
+| `rsvp.answer_retention_days` | _(unset)_ | Days after an event ends that its registration answers are kept. Unset keeps them — P100d (q928) |
+| `rsvp.answer_retention_cron` | `45 4 * * *` | When that sweep runs (UTC) — P100d |
 | `waitlist.status_link_hours` | 12 | How long a no-account party's status link works after it joined — P81 (q540) |
 | `waitlist.estimate_rules` | `{ defaultMinutesPerParty: 10, lookbackMinutes: 120, minSamples: 3, maxMinutes: 240 }` | The fallback wait estimate: the pace assumed with too little history, the lookback, the samples needed and the ceiling — P81 (q539) |
 | `waitlist.estimate_prompt_key` / `waitlist.estimate_timeout_ms` | `restaurant.wait_estimate` / 1500 | The wait-estimate prompt (answers `{"minutes": n}`) and the wait before the heuristic answers — P81 (q539) |

@@ -271,3 +271,23 @@ NULL`), never an unconditional UPDATE.
   name it `joinNetwork`. A column added to `events` must also join the **twelve suites that hand-list the
   event migrations** (grep `CreateEventTables1789002500000`), and a migration that also touched another
   module's table (`organizer_broadcasts`) had to be split so they could apply it.
+- **Replacing a vocabulary stored as JSON, and rules that must name what they refuse (`modules/rsvp/forms`,
+  TASK-100d).** When a new catalogue **replaces** an old one inside JSON columns, do not migrate the rows: the
+  release before parses them with its closed enum, so a rewritten row breaks a rollback. **Upgrade on read**
+  (a `z.preprocess` for old bodies plus the entity's column transformer for old rows) and **write in the oldest
+  vocabulary that can say it** (`writeQuestion`), so while the new capability's flag is off every row on disk is
+  one the previous release reads — turning the flag on is the forward-only step, and the ADR says so. Prove both
+  directions against the real table (raw `INSERT` of the old JSON, then `jsonb_array_elements` on what the
+  store wrote) and mutation-check the writer there, because a unit test calling the function never sees the
+  transformer. **Rules a client must show beside a control are pure contracts functions whose every refusal
+  names its field** (`checkRegistrationAnswers`), and the property test is exactly that sentence: random forms
+  validate, random answer sets are accepted or name a field that exists. A service-side policy only **gathers
+  inputs** (config, flag, another module's port) so the write, the answer and the read cannot disagree. A
+  category **another module already gates by region** (the dating fields) is asked of that module through a
+  narrow port (`SENSITIVE_FIELD_REGIONS.offeredIn`), fails closed to "all refused", and is not looked up at
+  all when nothing declares one. A keyword rule is a **declaration** the organizer must make, not a
+  classifier. **Retention anchored on a date another module owns** (an event's end) finds candidates by the
+  owner's-side bound it does own (the RSVP deadline, which an end can never precede), keyset-pages them, and
+  asks the port per candidate — a not-yet-due candidate is skipped, never re-read forever. **The one export
+  allowed to carry a kind of data** is a separate route with its own config policy (roles, sensitive columns),
+  audited with counts only, and every other export is left untouched.
