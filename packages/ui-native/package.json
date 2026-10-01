@@ -38,7 +38,7 @@
     "@react-native/assets-registry": "0.86.3",
     "@testing-library/react-native": "14.0.1",
     "@types/jest": "30.0.0",
-    "@types/node": "26.6.3",
+    "@types/node": "26.6.4",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@types/react-test-renderer": "19.3.0",
