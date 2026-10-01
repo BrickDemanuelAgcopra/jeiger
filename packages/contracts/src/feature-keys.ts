@@ -107,6 +107,8 @@ export const FEATURE_KEYS = [
   // P101b · `ADS-3`: §27 row 1's "lead routing" and "data feeds", the same plan.
   'enterprise.routing',
   'enterprise.feeds',
+  // P101c · `ADS-3`: §26 row 4's enterprise ads, the same plan (ADR-143).
+  'enterprise.ads',
 ] as const;
 
 export const FeatureKeySchema = z.enum(FEATURE_KEYS);
@@ -302,6 +304,13 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
    */
   'enterprise.routing': { kind: 'boolean', audience: ['business'] },
   'enterprise.feeds': { kind: 'boolean', audience: ['business'] },
+  /*
+   * P101c · `ADS-3`: advertising as an organization under an enterprise
+   * contract — accepting one and building its Showcase and Spotlight
+   * campaigns (ADR-143). Asked of the person at the act; serving asks it of
+   * the founder, the q971 arrangement, because nobody is signed in then.
+   */
+  'enterprise.ads': { kind: 'boolean', audience: ['business'] },
 };
 
 /** Narrow an arbitrary string to a `FeatureKey` without throwing. */

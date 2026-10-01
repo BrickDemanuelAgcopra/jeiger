@@ -128,6 +128,106 @@
       }
     }
   },
+  "/api/v1/admin/ads/contracts": {
+    "get": {
+      "operationId": "AdminAdContractsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:organizationId?:string",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminAdContractsController_offer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AdContractWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/contracts/{contractId}": {
+    "get": {
+      "operationId": "AdminAdContractsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:contractId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminAdContractsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:contractId!:string"
+      ],
+      "requestBody": "application/json:AdContractWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/contracts/{contractId}/end": {
+    "post": {
+      "operationId": "AdminAdContractsController_end_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:contractId!:string"
+      ],
+      "requestBody": "application/json:AdContractEndDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/enterprise-products": {
+    "get": {
+      "operationId": "AdminAdContractsController_products_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/packages": {
     "get": {
       "operationId": "AdminAdsController_packages_v1",
@@ -18968,6 +19068,255 @@
         "path:organizationId!:string"
       ],
       "requestBody": "application/json:UpdateOrganizationDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns": {
+    "get": {
+      "operationId": "OrganizationAdsController_listCampaigns_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "OrganizationAdsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:EnterpriseCampaignWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}": {
+    "get": {
+      "operationId": "OrganizationAdsController_getCampaign_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "OrganizationAdsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:EnterpriseCampaignWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/cancel": {
+    "post": {
+      "operationId": "OrganizationAdsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/pause": {
+    "post": {
+      "operationId": "OrganizationAdsController_pause_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/report": {
+    "get": {
+      "operationId": "OrganizationAdsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/resume": {
+    "post": {
+      "operationId": "OrganizationAdsController_resume_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/submit": {
+    "post": {
+      "operationId": "OrganizationAdsController_submit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/contracts": {
+    "get": {
+      "operationId": "OrganizationAdsController_listContracts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/contracts/{contractId}": {
+    "get": {
+      "operationId": "OrganizationAdsController_getContract_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:contractId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/contracts/{contractId}/accept": {
+    "post": {
+      "operationId": "OrganizationAdsController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:contractId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/invoices": {
+    "get": {
+      "operationId": "OrganizationAdsController_listInvoices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/invoices/{invoiceId}/pay": {
+    "post": {
+      "operationId": "OrganizationAdsController_payInvoice_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:invoiceId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:AdPayInvoiceDto!",
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",

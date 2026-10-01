@@ -99,6 +99,9 @@ export class CampaignService {
         {
           businessId,
           organizerUserId: null,
+          organizationId: null,
+          contractLineId: null,
+          enterpriseProduct: null,
           kind: 'auction',
           status: 'draft',
           name: write.name,

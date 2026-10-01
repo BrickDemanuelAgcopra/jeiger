@@ -96,7 +96,7 @@ export class ClickService {
     const [viewerClicks, networkClicks, member] = await Promise.all([
       redis.get(adKeys.viewerClicks(viewerKey, record.campaignId, record.day)),
       this.countNetworkClick(request.ip, now),
-      this.isAdvertiser(request.userId, record.owner),
+      this.isAdvertiser(request.userId, record),
     ]);
 
     const invalid = classifyClick(
@@ -134,8 +134,11 @@ export class ClickService {
     ) {
       return 0;
     }
+    // P101c · an enterprise line's campaigns share the line's counters (`budgetId`).
+    const budget: CampaignClock =
+      record.budgetId === undefined ? clock : { ...clock, id: record.budgetId };
     return this.counters.takeUpTo(
-      clock,
+      budget,
       chargeMillis('cpc', 'click', record.priceMinor),
       record.dailyBudgetMinor * MILLIS_PER_MINOR,
       record.monthlyBudgetMinor === null ? null : record.monthlyBudgetMinor * MILLIS_PER_MINOR,
@@ -161,12 +164,21 @@ export class ClickService {
    * same way: an unanswerable membership is treated as the advertiser's own,
    * because an uncertain click is not a reason to bill somebody.
    */
-  private async isAdvertiser(userId: string | undefined, owner: AdCampaignOwner): Promise<boolean> {
+  private async isAdvertiser(
+    userId: string | undefined,
+    record: Pick<ImpressionRecord, 'owner' | 'subject'>,
+  ): Promise<boolean> {
+    const owner: AdCampaignOwner = record.owner;
     if (userId === undefined) return false;
     if (owner.type === 'organizer') return userId === owner.id;
+    // P101c · an organization's own people work at the organization or at the
+    // location the unit was drawn as; a grant at either is a self-click.
+    const scopes = new Set([owner.id]);
+    if (owner.type === 'organization' && record.subject.type === 'business')
+      scopes.add(record.subject.id);
     try {
       const grants = await this.rbac.grantsOf(userId);
-      return grants.some((grant) => grant.scopeId === owner.id);
+      return grants.some((grant) => grant.scopeId !== null && scopes.has(grant.scopeId));
     } catch {
       // Unknown membership is not a reason to bill: treat as the business's own.
       return true;
@@ -192,9 +204,16 @@ export class ClickService {
     // A lead is a conversation opened with a *business*, so an organizer's
     // boost has nothing to attribute one to (P87a). The subject memo above
     // still records the click, which is what an RSVP conversion reads.
-    if (record.owner.type === 'business') {
+    // P101c · an organization's lead is a conversation with the location the unit was drawn as.
+    const leadBusinessId =
+      record.owner.type === 'business'
+        ? record.owner.id
+        : record.owner.type === 'organization' && record.subject.type === 'business'
+          ? record.subject.id
+          : null;
+    if (leadBusinessId !== null) {
       await redis.set(
-        adKeys.attributionBusiness(userId, record.owner.id),
+        adKeys.attributionBusiness(userId, leadBusinessId),
         value,
         'EX',
         hours * 3600,

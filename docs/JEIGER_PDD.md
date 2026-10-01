@@ -90,7 +90,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **commerce** | Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine | PAY-* |
 | **entitlement** | Plan builder, entitlement matrix, quotas, weekly reset, `can()` resolver | PLAN-* |
 | **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing — P91a: the public API (`public-api/`: `api_plans` tiers, applications, keys and OAuth client-credentials, `ApiKeyGuard`, per-tier Redis rate limit, Redis metering → `api_usage_daily` → hourly `api_usage_monthly` priced through `fee_schedule` `api_overage`; ADR-118. P91b: `api_invoices` per closed application-month charged through commerce's `API_BILLING` to the business's billing member, a separate `billing_status` that makes the gateway answer 402, burst/scrape detectors over `api_usage_signals_daily` filing through `TRUST_DETECTIONS`, usage alerts; ADR-119. P100h: an application's owner is a business **or a Pro Network** — `network_id` beside `business_id` on applications, billing accounts, invoices and detections (exactly one set); a network's `api.access` is its founder's organizer plan, its routes `/networks/:networkId/developer/*` under `permission.network.manage`, its keys never `leads:read`, its findings recorded but not filed; ADR-138) | MON-*, INT-1, NET-1 |
-| **ads** | Campaigns, placements, boosts, targeting, pacing, attribution | ADS-* |
+| **ads** | Campaigns, placements, boosts, targeting, pacing, attribution — P101c: enterprise ads (`enterprise/`: an organization as the third advertiser, under a contract an administrator offers and its billing member accepts; Enhanced Profile, Showcase and Spotlight served and charged as the contract line says, every campaign under a line sharing its daily cap; display/video/CTV/audio catalogued and unsellable; invoices by completed day or month under net terms; ADR-143) | ADS-* |
 | **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
 | **notification** | Template pipeline, channel adapters, preferences, throttling, retries — P91c: outbound webhooks (`webhooks/`: endpoints per business or platform, one delivery per endpoint and domain event, signed attempts from `api-worker` on the `webhooks` queue with a retry schedule and an append-only attempt log; ADR-120) — P100e: saved segments (`broadcasts/segments/`: `broadcast_segments`, a closed rule vocabulary resolved through `SegmentRuleRegistry` by the modules that own the rows; a campaign is a broadcast to one; ADR-140) — P100g: `GET /admin/broadcast-segments` (`permission.enterprise.read`, read-only, keyset over `(created_at, id)`), §40 ▸ Segments' list of every subject's segments (PRD §12 q953) — P101b: an organization's data feeds, `organization`-owned endpoints at `/organizations/:organizationId/developer/webhooks`, hearing every topic about an active location (ADR-142 §2) | NOT-*, INT-1, NET-1, ADS-3 |
 | **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost — P99a: the AI Receptionist / Host (`receptionist/`: its own Nest module reaching the engine through `AI_ENGINE` only — settings and a dedicated number per business, the call-flow machine, `TelephonyRegistry` with a Twilio adapter, the voice webhooks, `ReceptionistSkillRegistry` for what other modules let a call do, a `receptionist` queue for summaries and retention; §8.11, ADR-133) | AI-*, AIP-1 |
@@ -291,6 +291,15 @@ ad_daily_stats(campaign_id, day, placement, impressions, clicks, invalid_clicks,
                conversions, invoice_id)   -- PK (campaign_id, day, placement); flushed from Redis
 ad_invoices(id, business_id, billing_user_id, currency, period_start, period_end, amount_minor, spend_millis,
             status pending|paid|failed, transaction_id, attempts, last_error, paid_at)
+  -- P101c: + organization_id (exactly one of business_id/organization_id), contract_id, due_at, fees_minor
+ad_contracts(id, organization_id, status offered|active|ended, billing_status active|past_due, currency, timezone,
+             invoice_period daily|monthly, net_days 0..90, starts_on (a 1st), ends_on (a last day) NULL, note,
+             billing_user_id, accepted_by, accepted_at, ended_by, ended_at, end_note, created_by)
+  -- P101c (ADR-143): one offered-or-active per organization (ad_contracts_open_key)
+ad_contract_lines(id, contract_id, product enhanced_profile|showcase|spotlight, pricing cpm|cpc|flat_monthly,
+                  price_minor, daily_cap_minor (metered only), location_ids uuid[])   -- UNIQUE (contract_id, product)
+ad_contract_fees(contract_line_id, month, amount_minor, invoice_id)   -- PK (line, month): a flat month billed once
+  -- ad_campaigns + organization_id, contract_line_id, enterprise_product; kind 'enterprise'; subject 'organization'
 
 -- P80 · SVC-1 (ADR-088): Request a Quote. No foreign key leaves the module.
 service_questionnaires(id, category_id UNIQUE, version, active, questions jsonb, updated_by)
@@ -555,6 +564,8 @@ and the `organization` owner type, paired by CHECK: a data feed is P91c's signed
 organization. `analytics_facts.subject_type` gains `organization`. Flags `enterprise_lead_routing`
 (gates `enterprise.routing`) and `enterprise_data_feeds` (gates `enterprise.feeds`);
 `enterprise.routing_max_rules`. ADR-142; PRD §12 q964–q971.*
+
+*P101c · `ADS-3`, `ADS-1` (feature map §26 row 4, §27 row 1 "brand & location ads", §39) added enterprise ads to the `ads` module (ADR-143). An administrator offers an organization a contract (`/admin/ads/contracts`, `permission.ad.manage`, audited); its billing member accepts it (`POST /organizations/:id/ads/contracts/:contractId/accept`, `permission.billing.manage` + `@Requires('enterprise.ads')`, flag `enterprise_ads` seeded off). Its lines price Enhanced Profile, Showcase and Spotlight; display, video, CTV and audio are catalogued and cannot be sold (q974). An organization's `enterprise` campaigns (`/organizations/:id/ads/campaigns`, `permission.marketing.manage`) are served ahead of promotions (q977), a brand drawn as a covered location in the place asked about (q973), charged per the line against its shared daily cap (q978), and invoiced by the daily billing job under the contract's terms (q975); a decline makes the contract `past_due`. PRD §12 q972–q981.*
 
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
@@ -1281,7 +1292,7 @@ trigger event → template lookup → audience resolution → preference & suppr
     the promoted subject so the indexer reindexes at both ends of a boost's life.* Surfaces: search pins units after editorial slots
     (`ad.impressionId`), the masonry interleaves them per page after the slice (`sponsored: true`), and
     `GET /ads/serve` serves event/group pages, the product feed and the phone. Admin: `/admin/ads` on
-    `permission.ad.read`/`permission.ad.manage`, audited. PRD §12 q500–q519.
+    `permission.ad.read`/`permission.ad.manage`, audited. PRD §12 q500–q519. *P101c (ADR-143) added a third advertiser, the organization under an enterprise contract: contract units take a placement's slots before promotions, priced and capped by their contract line (a CPM impression reserved against the line's shared `line:<id>` counters, a CPC click clipped to them, a flat line nothing per event); a brand is drawn as a covered location in the place asked about; an Enhanced Profile leaves only its organization's units on a covered listing's own page; contract invoices fall due under net terms and are charged by the same `AdInvoiceService` (q972–q981).*
 
 ## 14. API Design
 

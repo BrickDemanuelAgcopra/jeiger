@@ -10,9 +10,14 @@
  * 3. **the ad-free perk** — a viewer whose plan grants `ads.free` sees none,
  *    and the answer says so (`adFree: true`) so a surface can explain an empty
  *    rail rather than hide it (`ADS-2`);
- * 4. **promotions first** — a paid Event Boost or Featured-masonry slot takes
- *    its placement ahead of any bid (feature map §26 "ranking override"),
- *    rotated by a per-request seed when there are more than slots;
+ * 4. **contract units, then promotions** — P101c's enterprise Showcase and
+ *    Spotlight units take their placement first, under their contract line's
+ *    price and shared daily cap (a brand drawn as one of its covered
+ *    locations in the place asked about, `brandLocationFor`); then a paid
+ *    Event Boost or Featured-masonry slot, ahead of any bid (feature map §26
+ *    "ranking override"); each rotated by a per-request seed when there are
+ *    more than slots. On a listing's own page an Enhanced Profile leaves only
+ *    its own organization's units (ADR-143 §3);
  * 5. **the auction** for what is left — targeting as a hard filter, the
  *    frequency cap, the impression/click limits, pacing against the Redis
  *    budget, then `rank = eCPM × quality × relevance` and at most one winner
@@ -28,8 +33,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import {
+  ENTERPRISE_AD_PRODUCT_RULES,
   MILLIS_PER_MINOR,
   adDestinationOf,
+  brandLocationFor,
   adRelevance,
   advertiserKeyOf,
   campaignDayOf,
@@ -83,6 +90,19 @@ export interface ImpressionRecord {
   readonly viewerKey: string;
   readonly servedAt: string;
   readonly destination: string;
+  /**
+   * P101c · whose spend counters cap this impression's click: an enterprise
+   * line's (`line:<id>`, every campaign under it sharing one daily cap), or —
+   * absent — the campaign's own.
+   */
+  readonly budgetId?: string | undefined;
+}
+
+/** A winner, its cost now, and whether that cost is already taken from its budget. */
+interface Winner {
+  readonly candidate: AdCandidate;
+  readonly costMillis: number;
+  readonly taken: boolean;
 }
 
 const NONE: SponsoredUnitsResult = { units: [], adFree: false, upgradePrompt: null };
@@ -142,11 +162,18 @@ export class AdServer implements SponsoredUnitsPort {
       interests: await this.interestsOf(request.viewer.userId),
     };
     const excluded = new Set(request.excludeSubjectIds ?? []);
+    // P101c · `enterprise_ads` off: no contract unit, and no Enhanced Profile either.
+    const enterpriseOn = await this.flags.isOn('enterprise_ads', request.viewer.flags);
+    const pageOwner = enterpriseOn ? await this.enhancedOwnerOf(request, now) : null;
     const all = (await this.candidates.candidates(now)).filter(
       (candidate) =>
         candidate.placements.includes(request.placement) &&
         placementAccepts(request.placement, candidate.subject.type) &&
-        !excluded.has(candidate.subject.id),
+        !excluded.has(candidate.subject.id) &&
+        (candidate.enterprise === null || enterpriseOn) &&
+        // An Enhanced Profile's page carries no other advertiser's unit.
+        (pageOwner === null ||
+          (candidate.owner.type === 'organization' && candidate.owner.id === pageOwner)),
     );
     if (all.length === 0) return NONE;
 
@@ -170,13 +197,32 @@ export class AdServer implements SponsoredUnitsPort {
     });
 
     // 4.
-    const promotions = eligible
-      .filter((candidate) => candidate.auction === null)
-      .toSorted((a, b) => seededFraction(seed, b.campaignId) - seededFraction(seed, a.campaignId));
-    const winners: { candidate: AdCandidate; costMillis: number }[] = selectAdWinners(
-      promotions,
+    const winners: Winner[] = await this.contractUnits(
+      eligible,
+      facts,
+      excluded,
+      clocks,
+      seed,
       slots,
-    ).map((candidate) => ({ candidate, costMillis: 0 }));
+    );
+    const promotions = eligible
+      .filter((candidate) => candidate.auction === null && candidate.enterprise === null)
+      .toSorted((a, b) => seededFraction(seed, b.campaignId) - seededFraction(seed, a.campaignId));
+    winners.push(
+      ...selectAdWinners(
+        promotions.filter(
+          (candidate) =>
+            // One per advertiser and per subject across the tiers, not only within one.
+            !winners.some(
+              (winner) =>
+                advertiserKeyOf(winner.candidate.owner) === advertiserKeyOf(candidate.owner) ||
+                (winner.candidate.subject.type === candidate.subject.type &&
+                  winner.candidate.subject.id === candidate.subject.id),
+            ),
+        ),
+        slots - winners.length,
+      ).map((candidate) => ({ candidate, costMillis: 0, taken: false })),
+    );
 
     // 5.
     if (winners.length < slots) {
@@ -195,10 +241,10 @@ export class AdServer implements SponsoredUnitsPort {
 
     // 6.
     const units: ServedAdUnit[] = [];
-    for (const { candidate, costMillis } of winners) {
+    for (const { candidate, costMillis, taken: alreadyTaken } of winners) {
       const clock = clocks.get(candidate.campaignId);
       if (clock === undefined) continue;
-      if (candidate.auction !== null && costMillis > 0) {
+      if (!alreadyTaken && candidate.auction !== null && costMillis > 0) {
         // oxlint-disable-next-line no-await-in-loop -- one reservation per winner, at most `slots`.
         const taken = await this.counters.reserve(
           clock,
@@ -243,7 +289,7 @@ export class AdServer implements SponsoredUnitsPort {
     seed: string,
     slots: number,
     taken: readonly { candidate: AdCandidate }[],
-  ): Promise<{ candidate: AdCandidate; costMillis: number }[]> {
+  ): Promise<Winner[]> {
     const weights = await this.weights();
     if (weights === null) return [];
 
@@ -297,7 +343,74 @@ export class AdServer implements SponsoredUnitsPort {
     return selectAdWinners(ranked, slots - taken.length).map(({ candidate, costMillis }) => ({
       candidate,
       costMillis,
+      taken: false,
     }));
+  }
+
+  /**
+   * P101c · the contract tier (ADR-143 §3). Each enterprise candidate is
+   * resolved to what it draws — a brand to one covered location in the place
+   * asked about, or nothing — then at most one per advertiser and subject take
+   * slots in seeded order, and a CPM line's impression is taken from the
+   * line's shared daily cap before it is served (a line whose cap is spent
+   * serves nothing more today). A CPC line pays at the click; a flat monthly
+   * line is invoiced by the month and costs nothing here.
+   */
+  private async contractUnits(
+    eligible: readonly AdCandidate[],
+    facts: AdRequestFacts,
+    excluded: ReadonlySet<string>,
+    clocks: ReadonlyMap<string, CampaignClock & { fraction: number }>,
+    seed: string,
+    slots: number,
+  ): Promise<Winner[]> {
+    const resolved = eligible.flatMap((candidate) => {
+      const terms = candidate.enterprise;
+      if (terms === null) return [];
+      if (terms.brandLocations === null) return [candidate];
+      const businessId = brandLocationFor(
+        terms.brandLocations.filter((location) => !excluded.has(location.businessId)),
+        facts.locationIds,
+        (id) => seededFraction(seed, `${candidate.campaignId}:${id}`),
+      );
+      return businessId === null
+        ? []
+        : [{ ...candidate, subject: { type: 'business' as const, id: businessId } }];
+    });
+    const ordered = resolved.toSorted(
+      (a, b) => seededFraction(seed, b.campaignId) - seededFraction(seed, a.campaignId),
+    );
+    const winners: Winner[] = [];
+    for (const candidate of selectAdWinners(ordered, slots)) {
+      const terms = candidate.enterprise;
+      const clock = clocks.get(candidate.campaignId);
+      if (terms === null || clock === undefined) continue;
+      const costMillis =
+        terms.line.pricing === 'cpm' ? chargeMillis('cpm', 'impression', terms.line.priceMinor) : 0;
+      if (costMillis > 0) {
+        // oxlint-disable-next-line no-await-in-loop -- one reservation per winner, at most `slots`.
+        const taken = await this.counters.reserve(
+          { id: lineBudgetId(terms.line.lineId), day: clock.day, month: clock.month },
+          costMillis,
+          (terms.line.dailyCapMinor ?? 0) * MILLIS_PER_MINOR,
+          null,
+        );
+        if (!taken) continue;
+      }
+      winners.push({ candidate, costMillis, taken: true });
+    }
+    return winners;
+  }
+
+  /**
+   * The organization whose Enhanced Profile covers the listing this page is
+   * about, or `null`: only on the placement the product treats, and only for a
+   * page about a listing.
+   */
+  private async enhancedOwnerOf(request: SponsoredUnitsRequest, now: Date): Promise<string | null> {
+    if (request.pageSubjectId === undefined) return null;
+    if (request.placement !== ENTERPRISE_AD_PRODUCT_RULES.enhanced_profile.placement) return null;
+    return (await this.candidates.enhancedPages(now)).get(request.pageSubjectId) ?? null;
   }
 
   private async recordImpression(
@@ -310,15 +423,27 @@ export class AdServer implements SponsoredUnitsPort {
   ): Promise<ServedAdUnit> {
     const impressionId = randomBytes(16).toString('base64url');
     const destination = adDestinationOf(candidate.subject);
+    const line = candidate.enterprise?.line ?? null;
     const record: ImpressionRecord = {
       campaignId: candidate.campaignId,
       owner: candidate.owner,
       placement,
       subject: candidate.subject,
-      bidModel: candidate.auction?.bidModel ?? null,
-      priceMinor: candidate.auction?.priceMinor ?? null,
-      dailyBudgetMinor: candidate.auction?.dailyBudgetMinor ?? null,
-      monthlyBudgetMinor: candidate.auction?.monthlyBudgetMinor ?? null,
+      ...(line === null
+        ? {
+            bidModel: candidate.auction?.bidModel ?? null,
+            priceMinor: candidate.auction?.priceMinor ?? null,
+            dailyBudgetMinor: candidate.auction?.dailyBudgetMinor ?? null,
+            monthlyBudgetMinor: candidate.auction?.monthlyBudgetMinor ?? null,
+          }
+        : {
+            // A contract line: its pricing, its price, its one daily cap.
+            bidModel: line.pricing === 'flat_monthly' ? null : line.pricing,
+            priceMinor: line.pricing === 'flat_monthly' ? null : line.priceMinor,
+            dailyBudgetMinor: line.dailyCapMinor,
+            monthlyBudgetMinor: null,
+            budgetId: lineBudgetId(line.lineId),
+          }),
       day: clock.day,
       month: clock.month,
       viewerKey,
@@ -368,4 +493,13 @@ export class AdServer implements SponsoredUnitsPort {
       return undefined;
     }
   }
+}
+
+/**
+ * The spend counters an enterprise line's campaigns share — "location
+ * campaigns from one budget" (feature map §27). Namespaced so a line id can
+ * never be read as a campaign's.
+ */
+export function lineBudgetId(lineId: string): string {
+  return `line:${lineId}`;
 }

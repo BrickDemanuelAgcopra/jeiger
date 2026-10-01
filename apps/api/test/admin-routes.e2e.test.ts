@@ -247,6 +247,7 @@ describe('the admin surface', () => {
         // P79 · `ADS-1`, `ADS-2`: §40's Advertising — advertisers, campaigns,
         // the review queue, packages and the explained auction rules.
         'AdminAdsController',
+        'AdminAdContractsController',
         // P80 · `SVC-1`: §40's Services Marketplace — questionnaires, projects,
         // leads and quotes, appointments, and the explained matching rules.
         'AdminServicesController',

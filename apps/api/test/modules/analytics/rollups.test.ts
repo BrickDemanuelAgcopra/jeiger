@@ -47,6 +47,7 @@ import { AnalyticsParentSubjects } from '../../../src/modules/analytics/sources/
 /** P101b: which organization each listing was a location of — none unless a test says so. */
 const parentsOf = (map: Record<string, string> = {}) =>
   new AnalyticsParentSubjects({
+    organizationOf: async () => null,
     activeOrganizationOf: async () => null,
     activeLocationsOf: async () => [],
     organizationsOfBusinessesDuring: async () => new Map(Object.entries(map)),

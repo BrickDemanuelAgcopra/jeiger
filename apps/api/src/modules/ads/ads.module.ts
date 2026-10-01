@@ -21,6 +21,7 @@
  * | `PROFILE_ATTRIBUTES` | a viewer's public interests | `@Global()` `ProfileModule` |
  * | `EntitlementResolver`, `FlagsService`, `RbacService`, `ConfigStore`, `AuditService` | `ads.free`, the `ads` flag, membership, rules, audit | `@Global()` |
  * | `LocationService` | a page's place and its ancestors | `@Global()` `GeoModule` |
+ * | `ORGANIZATION_LOCATIONS` | an organization's status, founder and active locations (P101c) | `@Global()` `BusinessModule` |
  *
  * Nothing here reads another module's table, and no other module reads these.
  *
@@ -66,6 +67,13 @@ import { MeAdsController } from './me-ads.controller.js';
 import { ViewerKeysService } from './serving/viewer-keys.service.js';
 import { AdStatsService } from './stats/ad-stats.service.js';
 import { AdsAnalyticsSource } from './analytics/ads-analytics.source.js';
+import { AdContractService } from './enterprise/ad-contract.service.js';
+import { AdminAdContractsController } from './enterprise/admin-ad-contracts.controller.js';
+import { EnterpriseAdsStore } from './enterprise/enterprise-ads.store.js';
+import { EnterpriseCampaignService } from './enterprise/enterprise-campaign.service.js';
+import { EnterpriseInvoiceService } from './enterprise/enterprise-invoice.service.js';
+import { EnterpriseServingService } from './enterprise/enterprise-serving.service.js';
+import { OrganizationAdsController } from './enterprise/organization-ads.controller.js';
 
 export interface AdsModuleOptions {
   /** `true` in `api-worker`: drain the `ads` queue and schedule its jobs. */
@@ -82,7 +90,15 @@ export class AdsModule {
         TypeOrmModule.forFeature(ADS_ENTITIES),
         ...(options.processors ? [BullModule.registerQueue({ name: ADS_QUEUE })] : []),
       ],
-      controllers: [AdsController, MeAdsController, BusinessAdsController, AdminAdsController],
+      controllers: [
+        AdsController,
+        MeAdsController,
+        BusinessAdsController,
+        AdminAdsController,
+        // P101c · enterprise ads: an organization's contracts, campaigns and invoices (ADR-143).
+        OrganizationAdsController,
+        AdminAdContractsController,
+      ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
         AdsAnalyticsSource,
@@ -109,6 +125,12 @@ export class AdsModule {
         ClickService,
         NoAdOptimizer,
         { provide: AD_OPTIMIZER, useExisting: NoAdOptimizer },
+        // P101c · enterprise ads (ADR-143).
+        EnterpriseAdsStore,
+        AdContractService,
+        EnterpriseCampaignService,
+        EnterpriseInvoiceService,
+        EnterpriseServingService,
         AdsEventListener,
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),

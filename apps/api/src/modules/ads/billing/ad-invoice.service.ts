@@ -18,6 +18,13 @@
  *   re-charge of a declined card (q516); the dashboard pays it on-session.
  * - The outcome of a payment that settles later arrives as
  *   `ad.payment.updated`, handled here idempotently.
+ *
+ * **P101c · an organization's invoice** (ADR-143 §4) is raised by
+ * `EnterpriseInvoiceService` under its contract's terms and charged here when
+ * it falls due, by the same `charge` and `settled`. Its standing is the
+ * contract's `billing_status` rather than an `advertisers` row: a decline makes
+ * the contract `past_due` and every one of its campaigns stops serving, and the
+ * last failed invoice paid makes it `active` again.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -31,7 +38,9 @@ import {
 import { AdsAnnouncer } from '../ads.announcer.js';
 import { AdsRejectedError } from '../ads.errors.js';
 import { AdsStore } from '../ads.store.js';
+import { EnterpriseAdsStore } from '../enterprise/enterprise-ads.store.js';
 import type { AdInvoiceRow } from '../entities/ads.entities.js';
+import type { EntityManager } from 'typeorm';
 
 export interface BillingRunResult {
   readonly advertisers: number;
@@ -47,6 +56,7 @@ export class AdInvoiceService {
     private readonly store: AdsStore,
     private readonly announcer: AdsAnnouncer,
     @Inject(AD_BILLING) private readonly billing: AdBillingPort,
+    private readonly enterprise: EnterpriseAdsStore,
   ) {}
 
   /** The daily run. Returns what it did, for the job's log line. */
@@ -94,9 +104,41 @@ export class AdInvoiceService {
     paymentMethodId: string | undefined,
   ): Promise<AdCheckoutResult> {
     const invoice = await this.store.findInvoice(invoiceId);
-    if (invoice?.businessId !== businessId) {
+    if (invoice === null || invoice.businessId === null || invoice.businessId !== businessId) {
       throw new AdsRejectedError('not_found', 'There is no such invoice.');
     }
+    return this.payInvoice(invoice, payerUserId, region, paymentMethodId);
+  }
+
+  /**
+   * P101c · an organization's billing member paying a failed contract invoice
+   * by hand — the same on-session way out of `past_due`. Another
+   * organization's invoice is the same 404 as none.
+   */
+  async payOrganizationInvoice(
+    organizationId: string,
+    invoiceId: string,
+    payerUserId: string,
+    paymentMethodId: string | undefined,
+  ): Promise<AdCheckoutResult> {
+    const invoice = await this.store.findInvoice(invoiceId);
+    if (invoice?.organizationId !== organizationId) {
+      throw new AdsRejectedError('not_found', 'There is no such invoice.');
+    }
+    return this.payInvoice(invoice, payerUserId, null, paymentMethodId);
+  }
+
+  /** Charge one raised invoice now — the net-terms run, when it falls due. `true` unless it failed. */
+  async chargeInvoice(invoice: AdInvoiceRow): Promise<boolean> {
+    return this.charge(invoice);
+  }
+
+  private async payInvoice(
+    invoice: AdInvoiceRow,
+    payerUserId: string,
+    region: string | null,
+    paymentMethodId: string | undefined,
+  ): Promise<AdCheckoutResult> {
     if (invoice.status !== 'failed') {
       throw new AdsRejectedError(
         'not_payable',
@@ -107,14 +149,14 @@ export class AdInvoiceService {
     const result = await this.billing.checkout({
       type: 'ad_spend',
       payerUserId,
-      businessId,
+      businessId: invoice.businessId,
       amount: Number(invoice.amountMinor),
       currency: invoice.currency as Parameters<AdBillingPort['checkout']>[0]['currency'],
       region,
       reference: invoice.id,
       paymentMethodId,
       idempotencyKey: `ad-invoice:${invoice.id}:${attempt}`,
-      metadata: { period_start: invoice.periodStart, period_end: invoice.periodEnd },
+      metadata: metadataOf(invoice),
     });
     await this.store.transaction((manager) =>
       this.store.patchInvoice(manager, invoice.id, {
@@ -149,17 +191,13 @@ export class AdInvoiceService {
           transactionId,
           lastError: null,
         });
-        await this.store.lockAdvertiser(manager, invoice.businessId);
-        const unpaid = await this.store.countInvoices(manager, invoice.businessId, ['failed']);
-        if (unpaid === 0)
-          await this.store.setAdvertiserStatus(manager, invoice.businessId, 'active');
+        await this.restoreStanding(manager, invoice);
         return null;
       }
       if (status === 'failed' || status === 'cancelled') {
         if (invoice.status === 'failed') return null;
         await this.store.patchInvoice(manager, invoice.id, { status: 'failed', lastError: status });
-        await this.store.lockAdvertiser(manager, invoice.businessId);
-        await this.store.setAdvertiserStatus(manager, invoice.businessId, 'past_due');
+        await this.markPastDue(manager, invoice);
         return { ...invoice, status: 'failed' as const };
       }
       return null;
@@ -184,7 +222,7 @@ export class AdInvoiceService {
             region: null,
             reference: invoice.id,
             idempotencyKey: `ad-invoice:${invoice.id}:${attempt}`,
-            metadata: { period_start: invoice.periodStart, period_end: invoice.periodEnd },
+            metadata: metadataOf(invoice),
           });
 
     await this.store.transaction((manager) =>
@@ -206,11 +244,49 @@ export class AdInvoiceService {
       if (locked === null || locked.status !== 'pending') return null;
       const reason = outcome.status === 'no_method' ? 'no_method' : (outcome.code ?? 'failed');
       await this.store.patchInvoice(manager, invoice.id, { status: 'failed', lastError: reason });
-      await this.store.lockAdvertiser(manager, invoice.businessId);
-      await this.store.setAdvertiserStatus(manager, invoice.businessId, 'past_due');
+      await this.markPastDue(manager, invoice);
       return { ...locked, status: 'failed' as const, attempts: attempt };
     });
     if (failed !== null) await this.announcer.paymentFailed(failed);
     return false;
   }
+
+  /** The payer stops being served: a business's advertiser row, or an organization's contract. */
+  private async markPastDue(manager: EntityManager, invoice: AdInvoiceRow): Promise<void> {
+    if (invoice.contractId !== null) {
+      await this.enterprise.lockContract(manager, invoice.contractId);
+      await this.enterprise.setBillingStatus(manager, invoice.contractId, 'past_due');
+      return;
+    }
+    if (invoice.businessId === null) return;
+    await this.store.lockAdvertiser(manager, invoice.businessId);
+    await this.store.setAdvertiserStatus(manager, invoice.businessId, 'past_due');
+  }
+
+  /** Served again once nothing it owes has failed. */
+  private async restoreStanding(manager: EntityManager, invoice: AdInvoiceRow): Promise<void> {
+    if (invoice.contractId !== null) {
+      await this.enterprise.lockContract(manager, invoice.contractId);
+      const unpaid = await this.enterprise.countContractInvoices(manager, invoice.contractId, [
+        'failed',
+      ]);
+      if (unpaid === 0)
+        await this.enterprise.setBillingStatus(manager, invoice.contractId, 'active');
+      return;
+    }
+    if (invoice.businessId === null) return;
+    await this.store.lockAdvertiser(manager, invoice.businessId);
+    const unpaid = await this.store.countInvoices(manager, invoice.businessId, ['failed']);
+    if (unpaid === 0) await this.store.setAdvertiserStatus(manager, invoice.businessId, 'active');
+  }
+}
+
+/** What a charge carries to the payment provider: the period, and whose contract it is. */
+function metadataOf(invoice: AdInvoiceRow): Record<string, string> {
+  return {
+    period_start: invoice.periodStart,
+    period_end: invoice.periodEnd,
+    ...(invoice.organizationId === null ? {} : { organization_id: invoice.organizationId }),
+    ...(invoice.contractId === null ? {} : { contract_id: invoice.contractId }),
+  };
 }

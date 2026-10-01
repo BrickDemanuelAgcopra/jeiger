@@ -312,17 +312,23 @@ describe('PromotionService.purchaseAsOrganizer', () => {
 
 describe('campaignOwnerOf', () => {
   it('reads either column, and answers null only for an erased organizer’s row', () => {
-    expect(campaignOwnerOf({ businessId: 'b1', organizerUserId: null })).toEqual({
+    expect(
+      campaignOwnerOf({ organizationId: null, businessId: 'b1', organizerUserId: null }),
+    ).toEqual({
       type: 'business',
       id: 'b1',
     });
-    expect(campaignOwnerOf({ businessId: null, organizerUserId: BUYER })).toEqual({
+    expect(
+      campaignOwnerOf({ organizationId: null, businessId: null, organizerUserId: BUYER }),
+    ).toEqual({
       type: 'organizer',
       id: BUYER,
     });
     // `ad_campaigns_owner_check` permits this only on a cancelled row, which is
     // what `AUTH-6` leaves behind: cancel the boost, then detach the person.
-    expect(campaignOwnerOf({ businessId: null, organizerUserId: null })).toBeNull();
+    expect(
+      campaignOwnerOf({ organizationId: null, businessId: null, organizerUserId: null }),
+    ).toBeNull();
   });
 });
 

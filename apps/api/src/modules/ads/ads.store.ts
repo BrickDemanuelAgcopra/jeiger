@@ -69,6 +69,9 @@ export type CampaignPatch = Partial<
     | 'quality'
     | 'statusNote'
     | 'paymentTransactionId'
+    // P101c · a draft enterprise campaign may change its product, and so its line.
+    | 'contractLineId'
+    | 'enterpriseProduct'
   >
 >;
 

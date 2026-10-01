@@ -45,10 +45,12 @@ export function mapAdsError(error: unknown): unknown {
     case 'not_found':
     case 'not_sold_here':
     case 'boost_unavailable':
+    case 'enterprise_unavailable':
       return new NotFoundException(body);
     case 'subject_not_owned':
     case 'image_not_owned':
     case 'billing_member_not_allowed':
+    case 'location_not_covered':
       return new ForbiddenException(body);
     case 'placement_not_sold':
     case 'bid_below_floor':

@@ -4,7 +4,9 @@
  * - `ads-flush` (`ads.flush_cron`, minutely) — copy the Redis counters into
  *   `ad_daily_stats`, and close every campaign whose window has ended;
  * - `ads-billing` (`ads.billing_cron`, daily) — invoice and charge each
- *   advertiser's completed days of auction spend.
+ *   advertiser's completed days of auction spend; then (P101c) end the
+ *   enterprise contracts whose term is over, raise each contract's invoice
+ *   under its terms and charge the ones that have fallen due.
  *
  * The gift-sweep shape: a scheduler upserts the job at boot, a failure to do so
  * is logged and retried on the next boot, and a job name this worker does not
@@ -27,6 +29,8 @@ import {
   FLUSH_BATCH,
 } from './ads.constants.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
+import { AdContractService } from './enterprise/ad-contract.service.js';
+import { EnterpriseInvoiceService } from './enterprise/enterprise-invoice.service.js';
 import { CampaignService } from './campaigns/campaign.service.js';
 import { AdStatsService } from './stats/ad-stats.service.js';
 
@@ -45,6 +49,8 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
     private readonly stats: AdStatsService,
     private readonly campaigns: CampaignService,
     private readonly invoices: AdInvoiceService,
+    private readonly contracts: AdContractService,
+    private readonly enterpriseInvoices: EnterpriseInvoiceService,
   ) {
     super(queues);
   }
@@ -69,7 +75,11 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
         more = (await this.stats.flush(FLUSH_BATCH)).more;
       }
       const result = await this.invoices.run(now);
-      return { job: job.name, count: result.invoices };
+      // P101c · a contract past its term ends first, so its last campaigns stop;
+      // its invoices are still raised, because ending never forgives spend.
+      await this.contracts.endPastTerm(now, FLUSH_BATCH);
+      const enterprise = await this.enterpriseInvoices.run(now);
+      return { job: job.name, count: result.invoices + enterprise.invoices };
     }
     throw new Error(`${ADS_QUEUE} received an unknown job name: ${job.name}`);
   }

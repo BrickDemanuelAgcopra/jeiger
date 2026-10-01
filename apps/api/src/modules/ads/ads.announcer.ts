@@ -10,10 +10,14 @@
  *   could not be charged and the campaigns stopped.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 import { BusinessService } from '../business/listing/business.service.js';
+import {
+  ORGANIZATION_LOCATIONS,
+  type OrganizationLocationsPort,
+} from '../business/organizations/organization-locations.port.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { NotificationsService } from '../notification/notifications.service.js';
 import { campaignOwnerOf } from './ads.views.js';
@@ -42,6 +46,10 @@ export class AdsAnnouncer {
     private readonly notifications: NotificationsService,
     private readonly businesses: BusinessService,
     private readonly config: ConfigStore,
+    // P101c · an organization's name, for its billing member's notice.
+    @Optional()
+    @Inject(ORGANIZATION_LOCATIONS)
+    private readonly organizations?: OrganizationLocationsPort,
   ) {}
 
   /**
@@ -57,7 +65,13 @@ export class AdsAnnouncer {
   async changed(
     campaign: Pick<
       AdCampaignRow,
-      'id' | 'businessId' | 'organizerUserId' | 'kind' | 'subjectType' | 'subjectId'
+      | 'id'
+      | 'businessId'
+      | 'organizerUserId'
+      | 'organizationId'
+      | 'kind'
+      | 'subjectType'
+      | 'subjectId'
     >,
     change: AdCampaignChange,
     actor: { readonly type: 'user' | 'admin' | 'system'; readonly id: string | null },
@@ -90,13 +104,20 @@ export class AdsAnnouncer {
     if (recipient === null) return;
     await this.safely(`business.ad_reviewed for ${campaign.id}`, async () => {
       const [businessName, baseUrl] = await Promise.all([
-        campaign.businessId === null ? '' : this.nameOf(campaign.businessId),
+        campaign.businessId !== null
+          ? this.nameOf(campaign.businessId)
+          : campaign.organizationId !== null
+            ? this.organizationNameOf(campaign.organizationId)
+            : '',
         this.config.get('notification.web_base_url'),
       ]);
+      // P101c · an organization's campaign is read on its central dashboard (TASK-101e).
       const campaignPath =
-        campaign.businessId === null
-          ? `/me/boosts/${campaign.id}`
-          : `/businesses/${campaign.businessId}/ads/campaigns/${campaign.id}`;
+        campaign.businessId !== null
+          ? `/businesses/${campaign.businessId}/ads/campaigns/${campaign.id}`
+          : campaign.organizationId !== null
+            ? `/organizations/${campaign.organizationId}/ads/campaigns/${campaign.id}`
+            : `/me/boosts/${campaign.id}`;
       await this.notifications.trigger({
         templateKey: 'business.ad_reviewed',
         recipients: [{ userId: recipient }],
@@ -117,16 +138,23 @@ export class AdsAnnouncer {
     if (recipient === null) return;
     await this.safely(`business.ad_payment_failed for ${invoice.id}`, async () => {
       const [businessName, baseUrl] = await Promise.all([
-        this.nameOf(invoice.businessId),
+        invoice.organizationId === null
+          ? this.nameOf(invoice.businessId ?? '')
+          : this.organizationNameOf(invoice.organizationId),
         this.config.get('notification.web_base_url'),
       ]);
+      // P101c · an organization's invoice is paid from its central dashboard.
+      const billingPath =
+        invoice.organizationId === null
+          ? `/businesses/${invoice.businessId ?? ''}/ads/billing`
+          : `/organizations/${invoice.organizationId}/ads/billing`;
       await this.notifications.trigger({
         templateKey: 'business.ad_payment_failed',
         recipients: [{ userId: recipient }],
         variables: {
           businessName,
           amount: formatMinor(Number(invoice.amountMinor), invoice.currency),
-          billingUrl: `${baseUrl}/businesses/${invoice.businessId}/ads/billing`,
+          billingUrl: `${baseUrl}${billingPath}`,
         },
         idempotencyKey: `ad-payment-failed:${invoice.id}:${invoice.attempts}`,
       });
@@ -136,6 +164,11 @@ export class AdsAnnouncer {
   private async nameOf(businessId: string): Promise<string> {
     const business = await this.businesses.get(businessId).catch(() => undefined);
     return business?.name ?? 'Your business';
+  }
+
+  private async organizationNameOf(organizationId: string): Promise<string> {
+    const organization = await this.organizations?.organizationOf(organizationId).catch(() => null);
+    return organization?.name ?? 'Your organization';
   }
 
   private async safely(what: string, work: () => Promise<unknown>): Promise<void> {

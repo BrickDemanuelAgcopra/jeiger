@@ -19,6 +19,10 @@ import type {
   AdBidModel,
   AdCampaignKind,
   AdCampaignStatus,
+  AdContractBillingStatus,
+  AdContractStatus,
+  AdEnterpriseCampaignProduct,
+  AdInvoicePeriod,
   AdCta,
   AdInvoiceStatus,
   AdObjective,
@@ -28,6 +32,8 @@ import type {
   AdReviewStatus,
   AdSubjectType,
   AdTargeting,
+  EnterpriseAdProduct,
+  EnterprisePricing,
 } from '@jeiger/contracts';
 
 @Entity({ name: 'advertisers' })
@@ -129,6 +135,17 @@ export class AdCampaignRow {
    */
   @Column({ name: 'organizer_user_id', type: 'uuid', nullable: true })
   organizerUserId!: string | null;
+
+  /** P101c · the third owner: an organization advertising under its contract (ADR-143). */
+  @Column({ name: 'organization_id', type: 'uuid', nullable: true })
+  organizationId!: string | null;
+
+  /** P101c · the contract line an `enterprise` campaign is priced and capped by. */
+  @Column({ name: 'contract_line_id', type: 'uuid', nullable: true })
+  contractLineId!: string | null;
+
+  @Column({ name: 'enterprise_product', type: 'text', nullable: true })
+  enterpriseProduct!: AdEnterpriseCampaignProduct | null;
 
   @Column({ type: 'text' })
   kind!: AdCampaignKind;
@@ -269,8 +286,24 @@ export class AdInvoiceRow {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'business_id', type: 'uuid' })
-  businessId!: string;
+  /** `null` on an organization's invoice (P101c): exactly one of the two is set. */
+  @Column({ name: 'business_id', type: 'uuid', nullable: true })
+  businessId!: string | null;
+
+  @Column({ name: 'organization_id', type: 'uuid', nullable: true })
+  organizationId!: string | null;
+
+  /** The contract an organization's invoice was raised under. */
+  @Column({ name: 'contract_id', type: 'uuid', nullable: true })
+  contractId!: string | null;
+
+  /** Net terms: when the charge is made. `null` is P79's charge-at-once. */
+  @Column({ name: 'due_at', type: 'timestamptz', nullable: true })
+  dueAt!: Date | null;
+
+  /** The flat monthly fees inside `amountMinor`; the rest is metered spend. */
+  @Column({ name: 'fees_minor', type: 'bigint', default: 0 })
+  feesMinor!: string;
 
   @Column({ name: 'billing_user_id', type: 'uuid', nullable: true })
   billingUserId!: string | null;
@@ -348,6 +381,110 @@ export class AdDailyStatRow {
   updatedAt!: Date;
 }
 
+/** P101c · an organization's enterprise contract (ADR-143). */
+@Entity({ name: 'ad_contracts' })
+export class AdContractRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'organization_id', type: 'uuid' })
+  organizationId!: string;
+
+  @Column({ type: 'text', default: 'offered' })
+  status!: AdContractStatus;
+
+  @Column({ name: 'billing_status', type: 'text', default: 'active' })
+  billingStatus!: AdContractBillingStatus;
+
+  @Column({ type: 'char', length: 3 })
+  currency!: string;
+
+  @Column({ type: 'text' })
+  timezone!: string;
+
+  @Column({ name: 'invoice_period', type: 'text' })
+  invoicePeriod!: AdInvoicePeriod;
+
+  @Column({ name: 'net_days', type: 'int' })
+  netDays!: number;
+
+  @Column({ name: 'starts_on', type: 'date' })
+  startsOn!: string;
+
+  @Column({ name: 'ends_on', type: 'date', nullable: true })
+  endsOn!: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  note!: string | null;
+
+  @Column({ name: 'billing_user_id', type: 'uuid', nullable: true })
+  billingUserId!: string | null;
+
+  @Column({ name: 'accepted_by', type: 'uuid', nullable: true })
+  acceptedBy!: string | null;
+
+  @Column({ name: 'accepted_at', type: 'timestamptz', nullable: true })
+  acceptedAt!: Date | null;
+
+  @Column({ name: 'ended_by', type: 'uuid', nullable: true })
+  endedBy!: string | null;
+
+  @Column({ name: 'ended_at', type: 'timestamptz', nullable: true })
+  endedAt!: Date | null;
+
+  @Column({ name: 'end_note', type: 'text', nullable: true })
+  endNote!: string | null;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy!: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'ad_contract_lines' })
+export class AdContractLineRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'contract_id', type: 'uuid' })
+  contractId!: string;
+
+  @Column({ type: 'text' })
+  product!: EnterpriseAdProduct;
+
+  @Column({ type: 'text' })
+  pricing!: EnterprisePricing;
+
+  @Column({ name: 'price_minor', type: 'bigint' })
+  priceMinor!: string;
+
+  @Column({ name: 'daily_cap_minor', type: 'bigint', nullable: true })
+  dailyCapMinor!: string | null;
+
+  @Column({ name: 'location_ids', type: 'uuid', array: true, default: () => "'{}'" })
+  locationIds!: string[];
+}
+
+/** A flat monthly line's month, billed once. */
+@Entity({ name: 'ad_contract_fees' })
+export class AdContractFeeRow {
+  @PrimaryColumn({ name: 'contract_line_id', type: 'uuid' })
+  contractLineId!: string;
+
+  @PrimaryColumn({ type: 'char', length: 7 })
+  month!: string;
+
+  @Column({ name: 'amount_minor', type: 'bigint' })
+  amountMinor!: string;
+
+  @Column({ name: 'invoice_id', type: 'uuid' })
+  invoiceId!: string;
+}
+
 export const ADS_ENTITIES = [
   AdvertiserRow,
   AdPackageRow,
@@ -356,4 +493,7 @@ export const ADS_ENTITIES = [
   AdCampaignTransitionRow,
   AdInvoiceRow,
   AdDailyStatRow,
+  AdContractRow,
+  AdContractLineRow,
+  AdContractFeeRow,
 ];

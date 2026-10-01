@@ -157,3 +157,21 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   refused at the write, narrowed again at the gateway and refused again at the resource), and what the
   **detectors** file (no case entity → record, do not file). Thread the change with a script driven by the
   compiler's own error positions (`string` → `ApiOwner` at each flagged argument) rather than by hand.
+- **A buyer with negotiated terms, and a budget several campaigns share (`modules/ads/enterprise`,
+  TASK-101c).** A third advertiser (an organization) is the P87a widening again: a column beside the other
+  two under `num_nonnulls(...) <= 1`, one new kind, and **terms read at cache build from the row that
+  states them** (the contract line), never copied onto the campaign — so ending, editing or a `past_due`
+  contract changes serving within one cache lifetime without touching a campaign. A budget several
+  campaigns share is **the same Redis counters under a namespaced pseudo-id** (`line:<id>`): the serve
+  reserves a CPM impression against it, and the impression record carries `budgetId` so the click clips
+  against the same counters while the per-placement statistics stay the campaign's. **Whoever is charged
+  accepts**: an administrator offers, but only the payer (with a saved card) can make a contract active —
+  never let a staff act start off-session charges on somebody's card. A catalogue entry that cannot run yet
+  (display/video/CTV/audio) is `serving: 'none'` with no placement and no pricing, **refused by the schema
+  and by a CHECK** (a line is invoiced), and is not a placement a route can be asked for. Match "is this
+  location in the requested place" as **lineage ⊇ request ids**: two callers list the same lineage in
+  opposite orders, and "shares any id" is merely "same country". Mutation-check with a script that copies
+  the file aside and restores it in `finally`; on Windows force ASCII output (cp1252 dies on vitest's
+  box-drawing summary). A committed snapshot that is **not fully sorted** (`check-catalogues.snapshot.json`)
+  is edited textually, never re-dumped; `openapi-surface.json` is prettier-ignored but the tier files are
+  not — regenerate, then `prettier --write` the tier files only.

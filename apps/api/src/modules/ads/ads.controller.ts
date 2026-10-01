@@ -101,7 +101,9 @@ export class AdsController {
         platform,
       },
       client: { ip: client.ip, userAgent: client.userAgent },
-      ...(query.pageSubjectId === undefined ? {} : { excludeSubjectIds: [query.pageSubjectId] }),
+      ...(query.pageSubjectId === undefined
+        ? {}
+        : { excludeSubjectIds: [query.pageSubjectId], pageSubjectId: query.pageSubjectId }),
     });
 
     const imageIds = result.units

@@ -55,6 +55,7 @@ function candidate(
     timezone: 'UTC',
     quality: 1,
     creative: { headline: `Ad ${n}`, body: null, cta: 'view', imageMediaId: null },
+    enterprise: null,
     ...rest,
     targeting: AdTargetingSchema.parse(targeting ?? {}),
     auction:

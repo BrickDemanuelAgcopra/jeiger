@@ -75,13 +75,17 @@ export function campaignEditMode(campaign: CampaignFacts): CampaignEditMode {
   return SETTINGS_EDITABLE.includes(campaign.status) ? 'settings' : 'none';
 }
 
-/** Auctions and prepaid promotions, split the way the console lists them. */
+/**
+ * Auctions and prepaid promotions, split the way the console lists them. An
+ * organization's `enterprise` campaign (P101c) is postpaid too, but it is the
+ * organization's and is drawn on its central dashboard (TASK-101e), never here.
+ */
 export function splitCampaigns(items: readonly AdCampaign[]): {
   readonly auctions: readonly AdCampaign[];
   readonly promotions: readonly AdCampaign[];
 } {
   return {
-    auctions: items.filter((item) => fundingOf(item.kind) === 'postpaid'),
+    auctions: items.filter((item) => item.kind === 'auction'),
     promotions: items.filter((item) => fundingOf(item.kind) === 'prepaid'),
   };
 }

@@ -2207,7 +2207,8 @@
     "kinds": {
       "auction": "Campaña",
       "event_boost": "Event Boost",
-      "featured_masonry": "Destacado"
+      "featured_masonry": "Destacado",
+      "enterprise": "Campaña empresarial"
     },
     "objectives": {
       "awareness": "Notoriedad",
@@ -2263,6 +2264,10 @@
       "boost_unavailable": "Los Boost no están disponibles en este momento.",
       "subject_not_live": "Ese evento no está publicado o ya ha pasado.",
       "too_many_boosts": "Ese evento ya tiene todos los Boost que puede tener.",
+      "enterprise_unavailable": "La publicidad empresarial no está disponible para esta organización en este momento.",
+      "no_contract": "Ningún contrato vigente vende esto a tu organización.",
+      "contract_open": "Esta organización ya tiene un contrato ofrecido o activo.",
+      "location_not_covered": "El contrato no cubre ese local.",
       "payments_frozen": "Los pagos están en pausa en esta cuenta. Contacta con soporte.",
       "unknown_method": "Esa tarjeta no es tuya. Elige otra.",
       "flag": "La publicidad no está disponible aquí en este momento.",

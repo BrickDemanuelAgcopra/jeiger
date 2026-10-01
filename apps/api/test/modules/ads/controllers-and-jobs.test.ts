@@ -52,6 +52,9 @@ function campaign(over: Partial<AdCampaignRow> = {}): AdCampaignRow {
     id: CAMPAIGN,
     businessId: BUSINESS,
     organizerUserId: null,
+    organizationId: null,
+    contractLineId: null,
+    enterpriseProduct: null,
     kind: 'auction',
     status: 'active',
     name: 'Spring',
@@ -699,6 +702,8 @@ describe('AdsProcessor and AdsScheduler', () => {
       stats as never,
       campaigns as never,
       {} as never,
+      { endPastTerm: vi.fn(async () => 0) } as never,
+      { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
     );
     expect(await processor.process(job(ADS_FLUSH_JOB))).toEqual({ job: ADS_FLUSH_JOB, count: 5 });
     expect(queues.added).toHaveLength(1);
@@ -720,6 +725,8 @@ describe('AdsProcessor and AdsScheduler', () => {
       stats as never,
       {} as never,
       invoices as never,
+      { endPastTerm: vi.fn(async () => 0) } as never,
+      { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
     );
     expect(await processor.process(job(ADS_BILLING_JOB))).toEqual({
       job: ADS_BILLING_JOB,
@@ -734,6 +741,8 @@ describe('AdsProcessor and AdsScheduler', () => {
       {} as never,
       {} as never,
       {} as never,
+      { endPastTerm: vi.fn(async () => 0) } as never,
+      { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
     );
     await expect(processor.process(job('nope'))).rejects.toThrow('unknown job name');
   });
@@ -872,10 +881,18 @@ describe('AdsDataRightsContributor', () => {
         campaign({ subjectId: EVENT, startsAt: null }),
       ]),
     };
-    new AdsDataRightsContributor(registry as never, store as never).onModuleInit();
+    new AdsDataRightsContributor(
+      registry as never,
+      store as never,
+      {
+        transaction: async <T>(work: (manager: never) => Promise<T>) => work({} as never),
+        forgetAccount: vi.fn(async () => 1),
+        contractsAcceptedBy: vi.fn(async () => []),
+      } as never,
+    ).onModuleInit();
     expect(await registered?.erase(USER)).toEqual({
       removed: {},
-      retained: { advertisers_billed: 2, event_boosts_cancelled: 3 },
+      retained: { advertisers_billed: 2, event_boosts_cancelled: 3, ad_contracts_named: 1 },
     });
     const exported = (await registered?.exportFor(USER)) as {
       advertising: unknown[];

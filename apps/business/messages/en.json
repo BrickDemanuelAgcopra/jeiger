@@ -2207,7 +2207,8 @@
     "kinds": {
       "auction": "Campaign",
       "event_boost": "Event Boost",
-      "featured_masonry": "Featured placement"
+      "featured_masonry": "Featured placement",
+      "enterprise": "Enterprise campaign"
     },
     "objectives": {
       "awareness": "Awareness",
@@ -2263,6 +2264,10 @@
       "boost_unavailable": "Boosts are not available at the moment.",
       "subject_not_live": "That event is not published, or has already happened.",
       "too_many_boosts": "That event already has as many boosts as it may have.",
+      "enterprise_unavailable": "Enterprise advertising is not available for this organization at the moment.",
+      "no_contract": "No contract in force sells this to your organization.",
+      "contract_open": "This organization already has an offered or active contract.",
+      "location_not_covered": "The contract does not cover that location.",
       "payments_frozen": "Payments are paused on this account. Contact support.",
       "unknown_method": "That card is not one of yours. Choose another.",
       "flag": "Advertising is not available here at the moment.",

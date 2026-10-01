@@ -35,7 +35,8 @@ export type AdPaymentType = 'ad_spend' | 'boost';
 export interface AdChargeRequest {
   /** The billing member whose saved card pays. */
   readonly payerUserId: string;
-  readonly businessId: string;
+  /** The business the spend is a sale to; `null` for an organization's contract invoice (P101c). */
+  readonly businessId: string | null;
   readonly amount: number;
   readonly currency: CurrencyCode;
   readonly region: string | null;

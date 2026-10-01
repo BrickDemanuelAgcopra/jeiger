@@ -37,6 +37,10 @@ function invoice(over: Partial<AdInvoiceRow> = {}): AdInvoiceRow {
   return {
     id: INVOICE,
     businessId: BUSINESS,
+    organizationId: null,
+    contractId: null,
+    dueAt: null,
+    feesMinor: '0',
     billingUserId: PAYER,
     periodStart: '2026-05-01',
     periodEnd: '2026-05-01',
@@ -108,7 +112,12 @@ describe('AdInvoiceService', () => {
         clientSecret: 'cs',
       })),
     };
-    service = new AdInvoiceService(store as never, announcer as never, billing as never);
+    service = new AdInvoiceService(
+      store as never,
+      announcer as never,
+      billing as never,
+      {} as never,
+    );
   });
 
   describe('run', () => {

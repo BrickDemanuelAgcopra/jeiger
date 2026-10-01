@@ -8,6 +8,7 @@ import { Injectable } from '@nestjs/common';
 
 import { BusinessStore } from '../business.store.js';
 import type {
+  OrganizationFacts,
   OrganizationLocationFacts,
   OrganizationLocationsPort,
 } from './organization-locations.port.js';
@@ -19,6 +20,12 @@ export class OrganizationLocationsProvider implements OrganizationLocationsPort 
     private readonly store: OrganizationStore,
     private readonly businesses: BusinessStore,
   ) {}
+
+  async organizationOf(organizationId: string): Promise<OrganizationFacts | null> {
+    const row = await this.store.findById(organizationId);
+    if (row === undefined) return null;
+    return { id: row.id, name: row.name, status: row.status, ownerUserId: row.ownerUserId };
+  }
 
   async activeOrganizationOf(businessId: string): Promise<string | null> {
     return this.store.activeOrganizationOfBusiness(businessId);

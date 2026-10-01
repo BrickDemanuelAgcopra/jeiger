@@ -40,10 +40,12 @@ import { CreateAds1789006000000 } from '../../src/migrations/1789006000000-Creat
 import { AdInvoiceSplit1789008940000 } from '../../src/migrations/1789008940000-AdInvoiceSplit.js';
 import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
 import { OrganizerEventBoost1789007300000 } from '../../src/migrations/1789007300000-OrganizerEventBoost.js';
+import { EnterpriseAds1789010100000 } from '../../src/migrations/1789010100000-EnterpriseAds.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
 import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
 import { AdsStore } from '../../src/modules/ads/ads.store.js';
+import { EnterpriseAdsStore } from '../../src/modules/ads/enterprise/enterprise-ads.store.js';
 import { AdInvoiceService } from '../../src/modules/ads/billing/ad-invoice.service.js';
 import { AdPricingService } from '../../src/modules/ads/campaigns/ad-pricing.service.js';
 import { AdvertiserService } from '../../src/modules/ads/campaigns/advertiser.service.js';
@@ -227,6 +229,8 @@ beforeAll(async () => {
     // TASK-092h · an invoice's CPC/CPM and per-market split, written when it is raised.
     AdInvoiceSplit1789008940000,
     OrganizerEventBoost1789007300000,
+    // P101c · the third owner and the invoice's organization columns the stores now read.
+    EnterpriseAds1789010100000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,
     // TASK-092b · `auto_renew`, which the perpetual CHECK names.
@@ -366,7 +370,7 @@ beforeEach(async () => {
     flags as never,
     adBilling,
   );
-  invoices = new AdInvoiceService(store, announcer, adBilling);
+  invoices = new AdInvoiceService(store, announcer, adBilling, new EnterpriseAdsStore(dataSource));
   const counters = new AdCountersService(redis);
   const viewers = new ViewerKeysService(counters);
   stats = new AdStatsService(store, counters);

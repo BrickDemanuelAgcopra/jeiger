@@ -13,7 +13,10 @@ billing.
 prompts. Nothing is sold or served on a fresh install: the `ads` flag is off, `ads.inventory` is closed,
 `ads.weights` and `ads.budget_limits` have no default and `ad_packages` is empty. **P87a** added
 `EVT-10`'s organizer Event Boost and the featured override (ADR-106); its surfaces are TASK-087e's, and
-the `event_boost` flag ships off too.
+the `event_boost` flag ships off too. **P101c** added enterprise ads (`enterprise/`, ADR-143): an
+organization advertising under a contract an administrator offers and its billing member accepts —
+Enhanced Profile, Showcase and Spotlight served and charged as the contract line says, display/video/
+CTV/audio catalogued and unsellable, invoices under net terms. The `enterprise_ads` flag ships off.
 
 ## The shape
 
@@ -30,6 +33,7 @@ the `event_boost` flag ships off too.
 | Clicks       | `serving/click.service.ts`                                     | impression-id lookup, `classifyClick`, CPC charge clipped to budget, attribution memo                                |
 | Stats        | `stats/ad-stats.service.ts`                                    | the minutely flush into `ad_daily_stats`; reports                                                                    |
 | Billing      | `billing/ad-invoice.service.ts`                                | the daily invoice run, `past_due`, paying by hand                                                                    |
+| Enterprise   | `enterprise/`                                                  | contracts, an organization's campaigns, the line terms serving reads, invoicing under net terms (P101c)              |
 | Listener     | `ads.listener.ts`                                              | `ad.payment.updated`, and leads/conversions from `conversation.updated` / `rsvp.updated`                             |
 
 Every rule the service applies is a pure function in `@jeiger/contracts` (`ads.ts`): targeting,

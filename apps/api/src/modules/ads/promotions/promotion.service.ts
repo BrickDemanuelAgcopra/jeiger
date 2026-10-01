@@ -106,6 +106,9 @@ export class PromotionService {
         {
           businessId,
           organizerUserId: null,
+          organizationId: null,
+          contractLineId: null,
+          enterpriseProduct: null,
           kind: found.row.kind,
           status: 'awaiting_payment',
           name: found.row.name,
@@ -287,6 +290,9 @@ export class PromotionService {
         {
           businessId: null,
           organizerUserId: buyerId,
+          organizationId: null,
+          contractLineId: null,
+          enterpriseProduct: null,
           kind: found.row.kind,
           status: 'awaiting_payment',
           name: found.row.name,

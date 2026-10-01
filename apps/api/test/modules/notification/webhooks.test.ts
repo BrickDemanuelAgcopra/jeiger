@@ -370,6 +370,9 @@ function reservationEvent(id = EVENT, businessId = BUSINESS): DomainEventEnvelop
 /** P101b: which organization each listing is an active location of now. */
 class FakeOrganizations {
   readonly locations = new Map<string, string>();
+  async organizationOf(): Promise<null> {
+    return null;
+  }
   async activeOrganizationOf(businessId: string): Promise<string | null> {
     return this.locations.get(businessId) ?? null;
   }

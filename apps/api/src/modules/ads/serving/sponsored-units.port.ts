@@ -52,6 +52,11 @@ export interface SponsoredUnitsRequest {
   readonly client: { readonly ip?: string | undefined; readonly userAgent?: string | undefined };
   /** Subjects already on the page (a sponsored card must not repeat an organic one). */
   readonly excludeSubjectIds?: readonly string[] | undefined;
+  /**
+   * P101c · the subject the page is about (a listing's products tab names the
+   * listing), so an Enhanced Profile can keep other advertisers off it.
+   */
+  readonly pageSubjectId?: string | undefined;
   readonly now?: Date | undefined;
 }
 

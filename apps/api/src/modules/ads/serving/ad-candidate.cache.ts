@@ -17,10 +17,18 @@
  * In memory rather than in Redis: every replica computes the same set from the
  * same rows, the set is small (live campaigns, not impressions), and a Redis
  * copy would be one more thing to invalidate.
+ *
+ * P101c · an `enterprise` campaign is a candidate only while its contract line
+ * may serve (`EnterpriseServingService`: in force, paid up, the organization
+ * active and its founder's plan selling `enterprise.ads`) and what it promotes
+ * is a covered active location of that organization — or, for a brand, while
+ * one is. The same build keeps the Enhanced Profile pages.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  contractLineCovers,
+  type BrandLocation,
   clearingPrice,
   type AdBidModel,
   type AdCampaignKind,
@@ -40,6 +48,12 @@ import { campaignOwnerOf } from '../ads.views.js';
 import { AdPricingService } from '../campaigns/ad-pricing.service.js';
 import { AdSubjectsService, keyOf } from '../campaigns/ad-subjects.service.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
+import {
+  EnterpriseServingService,
+  NO_ENTERPRISE,
+  type EnterpriseLineTerms,
+  type EnterpriseServingState,
+} from '../enterprise/enterprise-serving.service.js';
 
 const PERFORMANCE_WINDOW_DAYS = 30;
 
@@ -63,6 +77,14 @@ export interface AdCandidate {
     readonly clicksPerDay: number | null;
     readonly performance: AdPerformance;
   } | null;
+  /**
+   * P101c · an organization's campaign: the contract line that prices and caps
+   * it, and — for a brand Showcase — the covered locations it may be drawn as.
+   */
+  readonly enterprise: {
+    readonly line: EnterpriseLineTerms;
+    readonly brandLocations: readonly BrandLocation[] | null;
+  } | null;
   readonly quality: number;
   readonly creative: {
     readonly headline: string;
@@ -75,8 +97,11 @@ export interface AdCandidate {
 @Injectable()
 export class AdCandidateCache {
   private readonly logger = new Logger(AdCandidateCache.name);
-  private cached: { readonly until: number; readonly candidates: readonly AdCandidate[] } | null =
-    null;
+  private cached: {
+    readonly until: number;
+    readonly candidates: readonly AdCandidate[];
+    readonly enterprise: EnterpriseServingState;
+  } | null = null;
   private building: Promise<readonly AdCandidate[]> | null = null;
 
   constructor(
@@ -84,6 +109,8 @@ export class AdCandidateCache {
     private readonly subjects: AdSubjectsService,
     private readonly pricing: AdPricingService,
     private readonly config: ConfigStore,
+    // P101c. Optional so a hand-built cache (and a root without it) serves no enterprise ads.
+    @Optional() private readonly enterpriseServing?: EnterpriseServingService,
   ) {}
 
   /** Every live candidate. Single-flight: concurrent misses share one build. */
@@ -95,6 +122,16 @@ export class AdCandidateCache {
     return this.building;
   }
 
+  /**
+   * P101c · the listings whose own page an Enhanced Profile keeps other
+   * advertisers off, each with the organization whose units alone may show
+   * there. Built with the candidates, so it is as fresh as they are.
+   */
+  async enhancedPages(now: Date): Promise<ReadonlyMap<string, string>> {
+    await this.candidates(now);
+    return this.cached?.enterprise.enhanced ?? NO_ENTERPRISE.enhanced;
+  }
+
   /** Drop the cache — a test, or an administrator's decision that must show at once. */
   invalidate(): void {
     this.cached = null;
@@ -102,12 +139,15 @@ export class AdCandidateCache {
 
   private async build(now: Date): Promise<readonly AdCandidate[]> {
     const rows = await this.store.servingCampaigns(now);
-    const [advertisers, live, performance, ttl] = await Promise.all([
+    const [advertisers, live, performance, ttl, enterprise] = await Promise.all([
       this.store.advertisersOfStatus([
         ...new Set(rows.flatMap((row) => (row.businessId === null ? [] : [row.businessId]))),
       ]),
+      // A brand's liveness is its drawable locations, which the enterprise state reads.
       this.subjects.liveSubjects(
-        rows.map((row) => ({ type: row.subjectType, id: row.subjectId })),
+        rows
+          .filter((row) => row.subjectType !== 'organization')
+          .map((row) => ({ type: row.subjectType, id: row.subjectId })),
         now,
       ),
       this.store.performanceSince(
@@ -115,12 +155,15 @@ export class AdCandidateCache {
         new Date(now.getTime() - PERFORMANCE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10),
       ),
       this.config.get('ads.cache_seconds'),
+      this.enterpriseServing === undefined
+        ? Promise.resolve(NO_ENTERPRISE)
+        : this.enterpriseServing.state(now),
     ]);
 
     const candidates: AdCandidate[] = [];
     for (const row of rows) {
       const subject = { type: row.subjectType, id: row.subjectId };
-      if (!live.has(keyOf(subject))) continue;
+      if (subject.type !== 'organization' && !live.has(keyOf(subject))) continue;
       const targeting = AdTargetingSchema.safeParse(row.targeting);
       if (!targeting.success) {
         this.logger.error(`campaign ${row.id} has unreadable targeting; not serving it`);
@@ -143,6 +186,15 @@ export class AdCandidateCache {
         auction = await this.auctionTerms(row, now, performance.get(row.id));
         if (auction === null) continue;
       }
+      let enterpriseTerms: AdCandidate['enterprise'] = null;
+      if (row.kind === 'enterprise') {
+        // oxlint-disable-next-line no-await-in-loop -- a product's listing, once per enterprise campaign.
+        enterpriseTerms = await this.enterpriseTerms(row, enterprise);
+        if (enterpriseTerms === null) continue;
+      } else if (subject.type === 'organization') {
+        // A brand is only ever a Showcase's (`ad_campaigns_enterprise_check`).
+        continue;
+      }
       candidates.push({
         campaignId: row.id,
         owner,
@@ -152,6 +204,7 @@ export class AdCandidateCache {
         targeting: targeting.data,
         timezone: row.timezone,
         auction,
+        enterprise: enterpriseTerms,
         quality: Number(row.quality),
         creative: {
           headline: row.headline,
@@ -162,9 +215,35 @@ export class AdCandidateCache {
       });
     }
 
-    this.cached = { until: now.getTime() + ttl * 1000, candidates };
+    this.cached = { until: now.getTime() + ttl * 1000, candidates, enterprise };
     this.bounds.clear();
     return candidates;
+  }
+
+  /**
+   * An enterprise campaign's line, when that line may serve and what the
+   * campaign promotes is still a covered active location of its organization
+   * (a brand: while one is). `null` is "not a candidate".
+   */
+  private async enterpriseTerms(
+    row: AdCampaignRow,
+    enterprise: EnterpriseServingState,
+  ): Promise<AdCandidate['enterprise']> {
+    if (row.contractLineId === null || row.organizationId === null) return null;
+    const line = enterprise.lines.get(row.contractLineId);
+    if (line?.organizationId !== row.organizationId) return null;
+    // A line prices the product it sells, and nothing else.
+    if (line.product !== row.enterpriseProduct) return null;
+    if (row.subjectType === 'organization') {
+      if (row.subjectId !== row.organizationId) return null;
+      const brand = enterprise.brandLocations.get(line.lineId) ?? [];
+      return brand.length === 0 ? null : { line, brandLocations: brand };
+    }
+    const listing = await this.subjects.listingOf({ type: row.subjectType, id: row.subjectId });
+    const locations = enterprise.activeLocations.get(row.organizationId);
+    if (listing === null || locations?.has(listing) !== true) return null;
+    if (!contractLineCovers(line, listing)) return null;
+    return { line, brandLocations: null };
   }
 
   private readonly bounds = new Map<

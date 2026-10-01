@@ -672,6 +672,22 @@ const sectionGatedKeys = [
     gates: ['enterprise.feeds'],
   }),
   /*
+   * P101c · `ADS-3`. Off: no contract is accepted, no enterprise campaign is
+   * built or submitted, **and none is served** — an Enhanced Profile stops
+   * suppressing too, so switching it off returns every page to the auction. A
+   * contract already accepted stays readable and its unbilled spend is still
+   * invoiced: the switch stops new spending, it never strands money owed.
+   */
+  define({
+    key: 'enterprise_ads',
+    description:
+      'Enterprise ads (P101c): an organization advertising under an enterprise contract — ' +
+      'Enhanced Profiles, Showcase and Spotlight. Off: nothing is accepted, built or served.',
+    source:
+      'PRD ADS-3; feature map §26 row 4; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['enterprise.ads'],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

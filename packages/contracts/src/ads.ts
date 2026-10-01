@@ -84,9 +84,17 @@ export type AdPlacement = z.infer<typeof AdPlacementSchema>;
  * business's own listing, one of its products, or an event at its venue — so a
  * click lands on a moderated page, never an arbitrary URL (q503).
  */
-export const AD_SUBJECT_TYPES = ['business', 'product', 'event'] as const;
+export const AD_SUBJECT_TYPES = ['business', 'product', 'event', 'organization'] as const;
 export const AdSubjectTypeSchema = z.enum(AD_SUBJECT_TYPES);
 export type AdSubjectType = z.infer<typeof AdSubjectTypeSchema>;
+
+/*
+ * P101c · `organization` is a **brand**: an enterprise Showcase that names the
+ * organization and is drawn as one of its active locations, chosen per request
+ * (`brandLocationFor`, ADR-143 §3). Only a Showcase may promote one — a P79
+ * campaign is refused it by `AdSubjectsService` — and a served unit's subject
+ * is always the location it was drawn as, never the organization.
+ */
 
 /**
  * Which subjects a placement can draw. The masonry is a grid of product
@@ -95,7 +103,7 @@ export type AdSubjectType = z.infer<typeof AdSubjectTypeSchema>;
  */
 export const PLACEMENT_SUBJECTS: Readonly<Record<AdPlacement, readonly AdSubjectType[]>> = {
   home_masonry: ['product'],
-  search: ['business', 'product', 'event'],
+  search: ['business', 'product', 'event', 'organization'],
   event_page: ['business', 'product', 'event'],
   group_page: ['business', 'product', 'event'],
   product_feed: ['product'],
@@ -130,7 +138,12 @@ export type AdPacingMode = z.infer<typeof AdPacingModeSchema>;
  * Spotlight is not here: it is P68's consumable (a wallet pack), and a second
  * implementation would be a second counter for one thing (q502).
  */
-export const AD_CAMPAIGN_KINDS = ['auction', 'event_boost', 'featured_masonry'] as const;
+export const AD_CAMPAIGN_KINDS = [
+  'auction',
+  'event_boost',
+  'featured_masonry',
+  'enterprise',
+] as const;
 export const AdCampaignKindSchema = z.enum(AD_CAMPAIGN_KINDS);
 export type AdCampaignKind = z.infer<typeof AdCampaignKindSchema>;
 
@@ -139,11 +152,20 @@ export const AD_PROMOTION_KINDS = ['event_boost', 'featured_masonry'] as const;
 export const AdPromotionKindSchema = z.enum(AD_PROMOTION_KINDS);
 export type AdPromotionKind = z.infer<typeof AdPromotionKindSchema>;
 
-/** An auction is billed after the fact; a promotion is paid for first (q501). */
+/**
+ * An auction is billed after the fact; a promotion is paid for first (q501).
+ * P101c's `enterprise` campaign is billed after the fact too, under its
+ * organization's contract and its invoicing terms (ADR-143 §4).
+ */
 export type AdFunding = 'postpaid' | 'prepaid';
 export function fundingOf(kind: AdCampaignKind): AdFunding {
-  return kind === 'auction' ? 'postpaid' : 'prepaid';
+  return kind === 'auction' || kind === 'enterprise' ? 'postpaid' : 'prepaid';
 }
+
+/** P101c · the enterprise products a campaign is built for (`ads-enterprise.ts`). */
+export const AD_ENTERPRISE_CAMPAIGN_PRODUCTS = ['showcase', 'spotlight'] as const;
+export const AdEnterpriseCampaignProductSchema = z.enum(AD_ENTERPRISE_CAMPAIGN_PRODUCTS);
+export type AdEnterpriseCampaignProduct = z.infer<typeof AdEnterpriseCampaignProductSchema>;
 
 /*
  * ---------------------------------------------------------------------------
@@ -167,7 +189,7 @@ export function fundingOf(kind: AdCampaignKind): AdFunding {
  * the same thing a gift or a ticket already is. So `AD_PROMOTION_KINDS` is not
  * what a person may buy; `PERSONAL_PROMOTION_KINDS` is.
  */
-export const AD_OWNER_TYPES = ['business', 'organizer'] as const;
+export const AD_OWNER_TYPES = ['business', 'organizer', 'organization'] as const;
 export const AdOwnerTypeSchema = z.enum(AD_OWNER_TYPES);
 export type AdOwnerType = z.infer<typeof AdOwnerTypeSchema>;
 
@@ -253,12 +275,14 @@ export type AdActor = (typeof AD_ACTORS)[number];
 export const AD_CAMPAIGN_TRANSITIONS: Readonly<
   Record<AdCampaignStatus, Partial<Record<AdCampaignStatus, readonly AdActor[]>>>
 > = {
-  draft: { in_review: ['advertiser'], cancelled: ['advertiser'] },
+  // P101c · `system` cancels a draft or a campaign under review when the
+  // enterprise contract it was built under ends (ADR-143 §1).
+  draft: { in_review: ['advertiser'], cancelled: ['advertiser', 'system'] },
   awaiting_payment: { in_review: ['system'], cancelled: ['advertiser', 'system'] },
   in_review: {
     active: ['admin', 'system'],
     rejected: ['admin'],
-    cancelled: ['advertiser', 'admin'],
+    cancelled: ['advertiser', 'admin', 'system'],
   },
   rejected: { draft: ['advertiser'], cancelled: ['advertiser', 'system'] },
   active: {
@@ -528,6 +552,8 @@ export const AdCampaignSchema = z
     timezone: z.string(),
     startsAt: IsoDateTimeSchema.nullable(),
     endsAt: IsoDateTimeSchema.nullable(),
+    /** P101c · an enterprise campaign's product; `null` for every other kind. */
+    enterpriseProduct: AdEnterpriseCampaignProductSchema.nullable(),
     /** A promotion's package and the price it was sold at. */
     packageId: IdSchema.nullable(),
     priceMinor: MinorUnitsSchema.nullable(),
@@ -795,6 +821,15 @@ export const AD_REJECT_REASONS = [
   'subject_not_live',
   /* P87a. `ads.organizer_boosts_max` for this organizer. */
   'too_many_boosts',
+  /* P101c. The `enterprise_ads` or `ads` flag is off, or the organization is
+     not active; a 404, the `boost_unavailable` reasoning. */
+  'enterprise_unavailable',
+  /* P101c. No contract in force sells this product to this organization. */
+  'no_contract',
+  /* P101c. The organization already has an offered or active contract (q976). */
+  'contract_open',
+  /* P101c. The promoted location is not one the contract line covers. */
+  'location_not_covered',
 ] as const;
 export type AdRejectReason = (typeof AD_REJECT_REASONS)[number];
 
@@ -973,8 +1008,16 @@ export const AdClickRequestSchema = z.object({ impressionId: AdImpressionIdSchem
 /** The same answer for a valid and an invalid click — a fraudster learns nothing (q509). */
 export const AdClickResponseSchema = z.object({ destination: z.string().nullable() }).strict();
 
-/** Where a subject's page is, on every surface. */
+/**
+ * Where a subject's page is, on every surface.
+ *
+ * A brand (`organization`) has no public page of its own: the serve draws it
+ * as one of its locations before it asks (`brandLocationFor`), so a served
+ * unit never reaches here with one. Were it to, the answer is the listing
+ * directory rather than a page that does not exist.
+ */
 export function adDestinationOf(subject: AdSubject): string {
+  if (subject.type === 'organization') return '/businesses';
   const segment = subject.type === 'business' ? 'businesses' : `${subject.type}s`;
   return `/${segment}/${subject.id}`;
 }

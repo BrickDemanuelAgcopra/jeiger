@@ -17,11 +17,16 @@
  *   serving; nothing is deleted.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { isOfficialEventType, type AdSubject } from '@jeiger/contracts';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { isOfficialEventType, type AdSubject, type BrandLocation } from '@jeiger/contracts';
 
 import { BusinessService } from '../../business/listing/business.service.js';
 import { HoursService } from '../../business/hours/hours.service.js';
+import {
+  ORGANIZATION_LOCATIONS,
+  type OrganizationFacts,
+  type OrganizationLocationsPort,
+} from '../../business/organizations/organization-locations.port.js';
 import { ProductService } from '../../business/products/product.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import {
@@ -29,6 +34,7 @@ import {
   type EventBookingFacts,
   type EventBookingsPort,
 } from '../../event/bookings/event-bookings.port.js';
+import { LocationService } from '../../geo/locations/location.service.js';
 import { AdsRejectedError } from '../ads.errors.js';
 
 /** Where a business is, for pricing and pacing: its country and its clock. */
@@ -47,7 +53,134 @@ export class AdSubjectsService {
     private readonly products: ProductService,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
     @Inject(EVENT_BOOKINGS) private readonly events: EventBookingsPort,
+    // P101c. Optional so a composition root (or a hand-built test) without
+    // enterprise organizations simply has no brand: nothing of an organization
+    // is owned or live.
+    @Optional()
+    @Inject(ORGANIZATION_LOCATIONS)
+    private readonly organizations?: OrganizationLocationsPort,
+    @Optional() private readonly locations?: LocationService,
   ) {}
+
+  /* ------------------------------------------------- P101c · organizations */
+
+  /** The organization's facts, or `null` — unknown, or no organizations here. */
+  async organizationOf(organizationId: string): Promise<OrganizationFacts | null> {
+    if (this.organizations === undefined) return null;
+    return this.organizations.organizationOf(organizationId);
+  }
+
+  /**
+   * What an organization's campaign may promote: the organization itself (a
+   * brand), one of its active locations, or a product of one (ADR-143 §2).
+   * Anything else is the same `subject_not_owned` a business gets for somebody
+   * else's shop.
+   *
+   * @throws AdsRejectedError `not_found` or `subject_not_owned`
+   */
+  async assertOrganizationOwned(organizationId: string, subject: AdSubject): Promise<void> {
+    if (subject.type === 'organization') {
+      if (subject.id !== organizationId) {
+        throw new AdsRejectedError('subject_not_owned', 'A brand can promote only itself.');
+      }
+      return;
+    }
+    const businessId = await this.ownerOf(subject);
+    if (businessId === undefined)
+      throw new AdsRejectedError('not_found', 'There is no such thing to promote.');
+    const organization =
+      businessId === '' || this.organizations === undefined
+        ? null
+        : await this.organizations.activeOrganizationOf(businessId);
+    if (organization !== organizationId) {
+      throw new AdsRejectedError(
+        'subject_not_owned',
+        'An organization can promote only its active locations and their products.',
+      );
+    }
+  }
+
+  /**
+   * An organization's creative image: a picture from the gallery of the
+   * listing it promotes (or the promoted product), or — for a brand — of any
+   * of its active locations.
+   *
+   * @throws AdsRejectedError `image_not_owned`
+   */
+  async assertOrganizationImage(
+    organizationId: string,
+    subject: AdSubject,
+    mediaId: string | null,
+  ): Promise<void> {
+    if (mediaId === null) return;
+    const listings: string[] = [];
+    if (subject.type === 'organization') {
+      const locations = (await this.organizations?.activeLocationsOf(organizationId)) ?? [];
+      listings.push(...locations.map((location) => location.businessId));
+    } else {
+      const owner = await this.ownerOf(subject);
+      if (owner !== undefined && owner !== '') listings.push(owner);
+    }
+    const galleries = await Promise.all([
+      ...listings.map((businessId) => this.media.mediaIdsFor('business', businessId, 'image')),
+      subject.type === 'product'
+        ? this.media.mediaIdsFor('product', subject.id, 'image')
+        : Promise.resolve<string[]>([]),
+    ]);
+    if (!galleries.some((gallery) => gallery.includes(mediaId))) {
+      throw new AdsRejectedError(
+        'image_not_owned',
+        'A creative must use a picture from a location’s own gallery or the promoted product.',
+      );
+    }
+  }
+
+  /** The listing a subject belongs to (`null` for a brand or an unknown one). */
+  async listingOf(subject: AdSubject): Promise<string | null> {
+    if (subject.type === 'organization') return null;
+    const owner = await this.ownerOf(subject).catch(() => undefined);
+    return owner === undefined || owner === '' ? null : owner;
+  }
+
+  /**
+   * A brand's drawable locations: its active locations whose listing is
+   * published, each with the places it is in (its city and that city's
+   * ancestors), while the organization is active. Never throws — a location
+   * that cannot be asked about is left out, the "fail toward showing less"
+   * rule.
+   */
+  async brandLocations(organizationId: string): Promise<BrandLocation[]> {
+    if (this.organizations === undefined) return [];
+    try {
+      const organization = await this.organizations.organizationOf(organizationId);
+      if (organization?.status !== 'active') return [];
+      const locations = await this.organizations.activeLocationsOf(organizationId);
+      const drawn = await Promise.all(
+        locations.map(async ({ businessId }): Promise<BrandLocation | null> => {
+          const business = await this.businesses.get(businessId).catch(() => undefined);
+          if (business?.status !== 'published') return null;
+          return { businessId, placeIds: await this.lineageOf(business.locationId) };
+        }),
+      );
+      return drawn.filter((location): location is BrandLocation => location !== null);
+    } catch (error) {
+      this.logger.warn(
+        `could not read brand ${organizationId}; not serving it: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
+  }
+
+  /** A listing's city and that city's ancestors; just the city when they cannot be read. */
+  private async lineageOf(locationId: string | null): Promise<string[]> {
+    if (locationId === null) return [];
+    if (this.locations === undefined) return [locationId];
+    try {
+      return (await this.locations.ancestors(locationId)).map((node) => node.id);
+    } catch {
+      return [locationId];
+    }
+  }
 
   /** @throws AdsRejectedError `not_found` or `subject_not_owned` */
   async assertOwned(businessId: string, subject: AdSubject): Promise<void> {
@@ -172,6 +305,10 @@ export class AdSubjectsService {
         if (facts === undefined) return undefined;
         return facts.venueBusinessId ?? '';
       }
+      // P101c · a brand is no listing's. A business's campaign naming one is
+      // refused as not its own; an organization's asks `assertOrganizationOwned`.
+      case 'organization':
+        return '';
     }
   }
 
@@ -193,6 +330,8 @@ export class AdSubjectsService {
           (facts.startsAt === null || facts.startsAt.getTime() > now.getTime())
         );
       }
+      case 'organization':
+        return (await this.brandLocations(subject.id)).length > 0;
     }
   }
 }
