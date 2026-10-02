@@ -18,16 +18,18 @@ import type { AdCampaign } from '@jeiger/contracts';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { moveCampaign } from '@/actions/ads.actions';
 import { AdsRefusal } from '@/components/ads/ads-parts';
+import { ADS_OWNER_FIELD, type AdsOwner } from '@/lib/ads-owner';
 import { campaignActionsFor } from '@/lib/ads-view';
 
 export function CampaignActions({
-  businessId,
+  owner,
   campaign,
   csrfField,
   from,
   canStart,
 }: {
-  readonly businessId: string;
+  /** Whose campaign or invoice: a listing's or an organization's (P101i). */
+  readonly owner: AdsOwner;
   readonly campaign: Pick<AdCampaign, 'id' | 'kind' | 'status'>;
   readonly csrfField: React.ReactNode;
   /** The page the buttons are on, so the redirect lands back there. */
@@ -63,7 +65,7 @@ export function CampaignActions({
         {offered.map((move) => (
           <form key={move} action={action}>
             {csrfField}
-            <input type="hidden" name="businessId" value={businessId} />
+            <input type="hidden" name={ADS_OWNER_FIELD[owner.type]} value={owner.id} />
             <input type="hidden" name="campaignId" value={campaign.id} />
             <input type="hidden" name="action" value={move} />
             <input type="hidden" name="from" value={from} />

@@ -35,12 +35,19 @@ import {
   AdPromotionPurchaseResultSchema,
   type AdCampaign,
   type AdPromotionPurchaseResult,
-  type FieldError,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
-import { failure, type ActionResult } from '@/actions/action-result';
-import { authorise } from '@/actions/guard';
+import { failure, type ActionFailure, type ActionResult } from '@/actions/action-result';
+import { authorise, authoriseOrganization } from '@/actions/guard';
+import {
+  adsApiBase,
+  adsCampaignConsolePath,
+  adsConsolePath,
+  adsInvoicesPath,
+  adsOwnerOf,
+  type AdsOwner,
+} from '@/lib/ads-owner';
 import { parseCampaignForm, parsePromotionForm } from '@/lib/ads-form';
 import { adsCampaignPath, adsTabPath } from '@/lib/ads-nav';
 import {
@@ -50,6 +57,7 @@ import {
   type CampaignAction,
 } from '@/lib/ads-view';
 import { apiFetch, ApiError } from '@/lib/server/api-client';
+import { adsRefused } from '@/lib/server/ads-refusal';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { businessDetail } from '@/lib/server/business';
 
@@ -65,30 +73,58 @@ function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim();
 }
 
-/** `parseOrRefuse`'s `details.issues` as field errors. */
-function issuesOf(details: Readonly<Record<string, unknown>> | undefined): FieldError[] {
-  const list = details?.['issues'];
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null) return [];
-    const { path, message } = entry as Record<string, unknown>;
-    return typeof path === 'string' && typeof message === 'string'
-      ? [{ path, code: 'invalid', message }]
-      : [];
-  });
+const refused = adsRefused;
+
+/**
+ * The owner the form names (P101i), authorised at its own scope: a listing
+ * through `/me/businesses`, an organization through `/me/organizations` — the
+ * same key at each, because the routes ask the same one.
+ */
+async function authoriseAdsOwner(
+  form: FormData,
+  permission: typeof MARKETING | typeof BILLING,
+): Promise<
+  { readonly ok: true; readonly token: string; readonly owner: AdsOwner } | ActionFailure
+> {
+  const owner = adsOwnerOf(form);
+  if (owner === undefined || !IdSchema.safeParse(owner.id).success) {
+    return failure('Whose advertising this is could not be identified.', { code: 'not_found' });
+  }
+  if (owner.type === 'organization') {
+    const allowed = await authoriseOrganization(form, owner.id, permission);
+    return allowed.ok ? { ok: true, token: allowed.token, owner } : allowed;
+  }
+  const allowed = await authorise(form, owner.id, permission);
+  return allowed.ok ? { ok: true, token: allowed.auth.token, owner } : allowed;
 }
 
-/** The failure for a refused call: the reason if the module gave one, else the envelope code. */
-function refused(error: unknown): ActionResult<never> {
-  if (!(error instanceof ApiError)) {
-    return failure('That could not be saved. Please try again.', { code: 'unavailable' });
+/**
+ * An organization's submit and resume are `@Requires('enterprise.ads')`, whose
+ * 403 is one generic sentence for every step — worded by the step, naming no
+ * plan (P87b). A listing's are `ads.campaigns`, worded by the shared catalogue.
+ */
+function enterpriseRefusalOf(owner: AdsOwner, error: unknown): ActionFailure | undefined {
+  if (owner.type !== 'organization' || !(error instanceof ApiError)) return undefined;
+  if (error.denyReason === 'flag') {
+    return failure('Enterprise advertising is not available yet.', { code: 'flag' });
   }
-  const reason = error.envelope.details?.['reason'];
-  const code = typeof reason === 'string' ? reason : error.code;
-  return failure(error.envelope.message, {
-    code,
-    fieldErrors: [...error.fieldErrors, ...issuesOf(error.envelope.details)],
-  });
+  if (error.denyReason === 'plan') {
+    return failure(
+      'Your account’s plan does not include enterprise advertising. It needs a plan that grants it.',
+      { code: 'plan' },
+    );
+  }
+  return undefined;
+}
+
+function revalidateOwnerAds(owner: AdsOwner, campaignId?: string): void {
+  if (owner.type === 'business') {
+    revalidateAds(owner.id, campaignId);
+    return;
+  }
+  for (const segment of ['', 'new', 'contracts', 'invoices'])
+    revalidatePath(adsConsolePath(owner, segment));
+  if (campaignId !== undefined) revalidatePath(adsCampaignConsolePath(owner, campaignId));
 }
 
 function revalidateAds(businessId: string, campaignId?: string): void {
@@ -160,9 +196,9 @@ export async function moveCampaign(
   _previous: ActionResult<AdCampaign> | undefined,
   form: FormData,
 ): Promise<ActionResult<AdCampaign>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, MARKETING);
+  const allowed = await authoriseAdsOwner(form, MARKETING);
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const campaignId = field(form, 'campaignId');
   const action = field(form, 'action');
@@ -178,24 +214,24 @@ export async function moveCampaign(
     AdCampaignSchema.parse(
       await apiFetch<unknown>({
         method: 'POST',
-        path: `${base(businessId)}/campaigns/${encodeURIComponent(campaignId)}/${move}`,
+        path: `${adsApiBase(owner)}/campaigns/${encodeURIComponent(campaignId)}/${move}`,
         body: {},
-        accessToken: allowed.auth.token,
+        accessToken: allowed.token,
         forward: await forwardedFromHeaders(),
       }),
     );
   } catch (error) {
-    return refused(error);
+    return enterpriseRefusalOf(owner, error) ?? refused(error);
   }
 
-  revalidateAds(businessId, campaignId);
+  revalidateOwnerAds(owner, campaignId);
   const from = field(form, 'from');
   const back =
     from === 'list'
-      ? adsTabPath(businessId, '')
-      : from === 'promotions'
-        ? adsTabPath(businessId, 'promotions')
-        : adsCampaignPath(businessId, campaignId);
+      ? adsConsolePath(owner)
+      : from === 'promotions' && owner.type === 'business'
+        ? adsConsolePath(owner, 'promotions')
+        : adsCampaignConsolePath(owner, campaignId);
   landed(back, CAMPAIGN_ACTION_OUTCOME[move]);
 }
 
@@ -290,9 +326,9 @@ export async function payAdInvoice(
   _previous: ActionResult<InvoicePayment> | undefined,
   form: FormData,
 ): Promise<ActionResult<InvoicePayment>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, BILLING);
+  const allowed = await authoriseAdsOwner(form, BILLING);
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const invoiceId = field(form, 'invoiceId');
   if (!IdSchema.safeParse(invoiceId).success) {
@@ -306,10 +342,10 @@ export async function payAdInvoice(
     payment = InvoicePaymentSchema.parse(
       await apiFetch<unknown>({
         method: 'POST',
-        path: `${base(businessId)}/invoices/${encodeURIComponent(invoiceId)}/pay`,
+        path: `${adsApiBase(owner)}/invoices/${encodeURIComponent(invoiceId)}/pay`,
         body: {},
         idempotencyKey: key.data,
-        accessToken: allowed.auth.token,
+        accessToken: allowed.token,
         forward: await forwardedFromHeaders(),
       }),
     );
@@ -317,9 +353,9 @@ export async function payAdInvoice(
     return refused(error);
   }
 
-  revalidateAds(businessId);
+  revalidateOwnerAds(owner);
   if (payment.clientSecret === null && payment.status === 'succeeded') {
-    landed(adsTabPath(businessId, 'billing'), 'paid');
+    landed(adsInvoicesPath(owner), 'paid');
   }
   return { ok: true, data: payment };
 }

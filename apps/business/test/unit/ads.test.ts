@@ -66,7 +66,9 @@ describe('campaignActionsFor', () => {
         const expected = CAMPAIGN_ACTIONS.filter((action) =>
           action === 'cancel'
             ? campaignCancellableByBuyer(status)
-            : kind === 'auction' &&
+            : (kind === 'auction' || kind === 'enterprise') &&
+              // An organization's submit takes a draft only (P101c's service rule).
+              !(kind === 'enterprise' && action === 'submit' && status !== 'draft') &&
               canTransitionCampaign(status, CAMPAIGN_ACTION_TARGET[action], 'advertiser'),
         );
         expect(campaignActionsFor({ kind, status }), `${kind}/${status}`).toEqual(expected);
@@ -82,6 +84,16 @@ describe('campaignActionsFor', () => {
     // A promotion runs for the days it was bought: never paused, never submitted.
     expect(campaignActionsFor({ kind: 'event_boost', status: 'active' })).toEqual(['cancel']);
     expect(campaignActionsFor({ kind: 'featured_masonry', status: 'draft' })).toEqual(['cancel']);
+    // An organization's campaign (P101i): submitted from a draft, paused and resumed as an auction.
+    expect(campaignActionsFor({ kind: 'enterprise', status: 'draft' })).toEqual([
+      'submit',
+      'cancel',
+    ]);
+    expect(campaignActionsFor({ kind: 'enterprise', status: 'rejected' })).not.toContain('submit');
+    expect(campaignActionsFor({ kind: 'enterprise', status: 'active' })).toEqual([
+      'pause',
+      'cancel',
+    ]);
   });
 });
 

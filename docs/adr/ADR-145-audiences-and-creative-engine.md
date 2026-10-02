@@ -72,5 +72,5 @@ masonry card carries the creative on its `ad` (q996).
   per-viewer and short-lived, which is a membership store — a decision for PRD §12, not an
   optimisation.
 - The masonry had been dropping every organization's Spotlight; it now draws one (q999).
-- The organization's screens are TASK-101i's (q1000); the console's (audience rules, the review queue)
+- The organization's screens are TASK-101l's (q1000, q1008); the console's (audience rules, the review queue)
   TASK-101j's (q1003).

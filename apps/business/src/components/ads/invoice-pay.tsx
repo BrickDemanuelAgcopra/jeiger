@@ -19,18 +19,20 @@ import type { AdInvoice } from '@jeiger/contracts';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { payAdInvoice, type InvoicePayment } from '@/actions/ads.actions';
 import { AdsRefusal } from '@/components/ads/ads-parts';
+import { ADS_OWNER_FIELD, type AdsOwner } from '@/lib/ads-owner';
 import { StripeConfirm } from '@/components/ads/stripe-confirm';
 
 export function InvoicePay({
-  businessId,
+  owner,
   invoice,
   csrfField,
   publishableKey,
   donePath,
   locale,
 }: {
-  readonly businessId: string;
-  readonly invoice: AdInvoice;
+  /** Whose campaign or invoice: a listing's or an organization's (P101i). */
+  readonly owner: AdsOwner;
+  readonly invoice: Pick<AdInvoice, 'id' | 'amountMinor' | 'currency'>;
   readonly csrfField: React.ReactNode;
   readonly publishableKey: string | undefined;
   readonly donePath: string;
@@ -69,7 +71,7 @@ export function InvoicePay({
       className="flex flex-col gap-1"
     >
       {csrfField}
-      <input type="hidden" name="businessId" value={businessId} />
+      <input type="hidden" name={ADS_OWNER_FIELD[owner.type]} value={owner.id} />
       <input type="hidden" name="invoiceId" value={invoice.id} />
       <div>
         <Button

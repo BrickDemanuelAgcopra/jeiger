@@ -726,3 +726,18 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   `[rows, count]`** (every webhook edit and rotation 500ed — wrap it in a CTE and prove it against a real
   database; q1007 records the one left). A spec that needs a row only a worker writes (a routed lead, a failed
   delivery) plants exactly that row and says so in its header.
+- **An organization's advertising: shared verbs over an owner, its own verbs in its own file (`apps/business`
+  `/o/:id/ads`, TASK-101i).** When a second owner shares only **some** verbs of a section (an organization's
+  campaigns pause, resume, cancel and pay exactly as a listing's, but are priced by a contract, not a bid),
+  put the shared verbs over an owner value (`lib/ads-owner.ts`: `moveCampaign`, `payAdInvoice`,
+  `CampaignActions`, `InvoicePay` take `owner`) and the owner-only ones (accepting a contract, a
+  contract-priced campaign form) in **their own** actions file, pinned in `server-boundary.test.ts`; move a
+  shared failure reader out of the `'use server'` file into `lib/server/` first. Extend a shared action table
+  for the new kind by **the new service's own extra guard** (`submit` from a draft only) and sweep it. A form
+  priced by a document offers **only what the document sells** (`campaignProductsOf` the active contract) and,
+  for each, only what the catalogue lets it promote (`subjectTypesOf`), and says why there is no form when there
+  is no accepted contract instead of drawing one every submit of which is refused. A write whose route asks a
+  different key from the read beside it (accept is billing, the contract read marketing) is drawn under the read
+  and gated again under the write, with a sentence naming the second key. When a spec's rows have an
+  **append-only child with `RESTRICT`** (a campaign's transitions), cleanup **ends or cancels** them rather than
+  deleting, and deletes only the rows nothing references.

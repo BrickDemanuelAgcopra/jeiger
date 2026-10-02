@@ -38,6 +38,7 @@ import { businessDetail } from '@/lib/server/business';
 import { can as canDo } from '@/lib/server/can';
 import { gallery, toPhotoOptions } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
+import { businessAds } from '@/lib/ads-owner';
 
 const MARKETING = 'permission.marketing.manage';
 
@@ -169,7 +170,7 @@ export default async function CampaignPage({
         <div className="flex flex-col gap-3">
           <AdsStartNotice businessId={businessId} outcome={outcome} />
           <CampaignActions
-            businessId={businessId}
+            owner={businessAds(businessId)}
             campaign={item}
             csrfField={<CsrfField />}
             from="campaign"

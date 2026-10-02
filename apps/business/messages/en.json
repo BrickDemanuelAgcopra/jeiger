@@ -2021,7 +2021,8 @@
       "cancelled": "Cancelled.",
       "billing": "You now pay for this listing’s advertising.",
       "bought": "Payment received. The promotion is reviewed next and runs from approval.",
-      "paid": "Invoice paid."
+      "paid": "Invoice paid.",
+      "accepted": "Contract accepted. Its invoices are charged to your saved card when they fall due."
     },
     "pastDue": "An advertising invoice failed, so campaigns are paused until it is paid.",
     "pastDueLink": "Pay it on the Billing tab",
@@ -3539,7 +3540,8 @@
       "routing": "Lead routing",
       "feeds": "Data feeds",
       "analytics": "Analytics",
-      "surveys": "Guest surveys"
+      "surveys": "Guest surveys",
+      "ads": "Advertising"
     },
     "picker": {
       "title": "Your organizations",
@@ -3810,6 +3812,130 @@
         "service_lead": "Quote request",
         "receptionist_message": "Receptionist message",
         "inbox_thread": "New conversation"
+      }
+    },
+    "ads": {
+      "title": "Advertising",
+      "subtitle": "Brand and location campaigns under your contract. Prices and daily caps are the contract’s; every unit is labelled Sponsored.",
+      "goneListing": "A listing that no longer exists",
+      "tabs": {
+        "label": "Advertising",
+        "campaigns": "Campaigns",
+        "new": "New campaign",
+        "contracts": "Contracts",
+        "invoices": "Invoices"
+      },
+      "steps": {
+        "flag": "Enterprise advertising is not available yet. Running campaigns can still be paused or cancelled.",
+        "plan": "Your account’s plan does not include enterprise advertising. Running campaigns can still be paused or cancelled.",
+        "closed": "Nothing new can be started here. Running campaigns can still be paused or cancelled."
+      },
+      "campaigns": {
+        "title": "Campaigns",
+        "hint": "A Showcase puts the brand, or one location, in search; a Spotlight puts a location’s product at the head of the home feed.",
+        "new": "New campaign",
+        "empty": "No campaigns yet.",
+        "name": "Name",
+        "product": "Product",
+        "subject": "Promotes",
+        "status": "Status",
+        "review": "Review"
+      },
+      "campaign": {
+        "back": "All campaigns",
+        "reviewNote": "Reviewer’s note",
+        "actions": "Moves",
+        "edit": "Edit the draft",
+        "audienceGone": "An audience that was deleted",
+        "priced": "Priced and capped by the contract’s line, in {currency}; its days are {timezone} days."
+      },
+      "form": {
+        "newLabel": "New campaign",
+        "editLabel": "Edit campaign",
+        "hint": "No bid and no budget: the active contract’s line sets the price and the daily cap.",
+        "noContract": "There is no accepted contract yet, so no campaign can be built.",
+        "noProducts": "None of the active locations has a live product.",
+        "name": "Name",
+        "product": "Product",
+        "productHint": "Only what the active contract sells.",
+        "products": {
+          "enhanced_profile": "Enhanced Profile",
+          "showcase": "Showcase",
+          "spotlight": "Spotlight",
+          "display": "Display",
+          "video": "Video",
+          "ctv": "Connected TV",
+          "audio": "Audio"
+        },
+        "objective": "Objective",
+        "subject": "What it promotes",
+        "subjectKind": "Promote",
+        "subjects": {
+          "organization": "The brand (every location)",
+          "business": "One location",
+          "product": "A location’s product"
+        },
+        "location": "Location",
+        "locationProduct": "Product",
+        "choose": "Choose…",
+        "noLocations": "The organization has no active locations.",
+        "brandHint": "Drawn as whichever active location the search is about.",
+        "audience": "Audience",
+        "everybody": "Everybody",
+        "audienceHint": "Served only to people who match it. Audiences are built under Audiences.",
+        "audiencesUnread": "The audiences could not be read just now, so this campaign is for everybody.",
+        "creative": "The ad",
+        "headline": "Headline",
+        "body": "Text",
+        "cta": "Button",
+        "create": "Create draft",
+        "save": "Save draft"
+      },
+      "contracts": {
+        "title": "Contracts",
+        "empty": "No contract has been offered to this organization yet.",
+        "heading": "Contract from {from}",
+        "pastDue": "Past due",
+        "statuses": {
+          "offered": "Offered",
+          "active": "Active",
+          "ended": "Ended"
+        },
+        "term": "Term",
+        "openEnded": "From {from}, until ended",
+        "between": "{from} to {to}",
+        "invoicing": "Invoicing",
+        "periods": {
+          "daily": "Daily",
+          "monthly": "Monthly"
+        },
+        "net": "{days, plural, =0 {due at once} one {net # day} other {net # days}}",
+        "clock": "Currency and clock",
+        "lines": "Lines",
+        "noLines": "No lines.",
+        "product": "Product",
+        "pricing": "Pricing",
+        "price": "Price",
+        "cap": "Daily cap",
+        "covers": "Covers",
+        "pricings": {
+          "cpm": "Per thousand impressions",
+          "cpc": "Per click",
+          "flat_monthly": "Flat monthly fee"
+        },
+        "everyLocation": "Every active location",
+        "endNote": "Ended: {note}",
+        "needsBilling": "Accepting a contract takes permission.billing.manage here: its billing member’s saved card pays every invoice.",
+        "cardSaved": "You have a saved card. Accepting makes you the billing member: every invoice under this contract is charged to it when it falls due.",
+        "cardMissing": "You have no saved card yet. Save one on any of your listings’ Billing page first — the contract’s invoices are charged to it.",
+        "accept": "Accept and become the billing member"
+      },
+      "invoices": {
+        "title": "Invoices",
+        "hint": "Each contract period’s spend and fees, charged to the billing member’s saved card when it falls due. A failed one is paid here.",
+        "empty": "No invoices yet.",
+        "due": "Due",
+        "noStripe": "Card payments are not configured here, so a failed invoice cannot be paid from this page."
       }
     }
   }

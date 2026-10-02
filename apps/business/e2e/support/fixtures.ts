@@ -2536,6 +2536,15 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
     for (const statement of [
       // Its data feeds (P101h); deliveries go with their endpoint.
       'DELETE FROM webhook_endpoints WHERE organization_id = ANY($1::uuid[])',
+      // Its advertising (P101i). A campaign's transitions are append-only and RESTRICT, so a
+      // campaign — and the contract line it names — can never be deleted: stop them instead.
+      `UPDATE ad_campaigns SET status = 'cancelled'
+        WHERE organization_id = ANY($1::uuid[]) AND status NOT IN ('completed', 'cancelled')`,
+      `UPDATE ad_contracts SET status = 'ended', ended_at = now(), end_note = 'e2e clean-up'
+        WHERE organization_id = ANY($1::uuid[]) AND status <> 'ended'`,
+      `DELETE FROM ad_invoices i WHERE i.organization_id = ANY($1::uuid[])
+          AND NOT EXISTS (SELECT 1 FROM ad_contract_fees f WHERE f.invoice_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM ad_daily_stats d WHERE d.invoice_id = i.id)`,
       'DELETE FROM organization_lead_routes WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM organization_lead_routing WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM organization_imports WHERE organization_id = ANY($1::uuid[])',
@@ -2644,6 +2653,61 @@ export async function plantLeadRoute(options: {
         options.assigneeUserId,
       ],
     );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An offered advertising contract for an organization (P101i) — what an
+ * administrator's offer writes (TASK-101j's console), from the first of this
+ * month, monthly, net 30, selling a metered Showcase and a flat Spotlight
+ * across every active location.
+ */
+export async function plantOfferedContract(
+  organizationId: string,
+): Promise<{ readonly id: string }> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO ad_contracts (organization_id, currency, timezone, invoice_period, net_days, starts_on, note)
+       VALUES ($1, 'GBP', 'Europe/London', 'monthly', 30,
+               date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, 'Autumn brand push')
+       RETURNING id`,
+      [organizationId],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error('Could not plant a contract');
+    await client.query(
+      `INSERT INTO ad_contract_lines (contract_id, product, pricing, price_minor, daily_cap_minor)
+       VALUES ($1, 'showcase', 'cpc', 45, 5000), ($1, 'spotlight', 'flat_monthly', 25000, NULL)`,
+      [id],
+    );
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** A failed invoice under the contract — what a declined net-terms charge leaves (P101i). */
+export async function plantFailedAdInvoice(
+  organizationId: string,
+  contractId: string,
+): Promise<{ readonly id: string }> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO ad_invoices
+         (organization_id, contract_id, currency, period_start, period_end, amount_minor,
+          spend_millis, status, attempts, due_at)
+       VALUES ($1, $2, 'GBP', date_trunc('month', now())::date, date_trunc('month', now())::date,
+               1234, 1234000, 'failed', 1, now())
+       RETURNING id`,
+      [organizationId, contractId],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error('Could not plant an invoice');
+    return { id };
   } finally {
     await client.end();
   }

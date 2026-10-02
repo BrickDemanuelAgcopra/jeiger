@@ -14,7 +14,10 @@
  * verb that runs its structure), data feeds (`permission.developer.manage`,
  * every webhook route's), analytics (`permission.business.analytics`) and the
  * multi-location surveys (`permission.reservation.manage`, the survey reads'
- * key at a listing). Advertising is TASK-101i's.
+ * key at a listing). P101i added advertising (`permission.marketing.manage`
+ * runs campaigns and reads contracts, `permission.billing.manage` accepts a
+ * contract and pays its invoices — either opens the section, and its own tabs
+ * name each half).
  */
 
 import type { OrganizationStatus, PermissionKey } from '@jeiger/contracts';
@@ -36,6 +39,11 @@ export const ORGANIZATION_TEAM: PermissionKey = 'permission.team.manage';
 export const ORGANIZATION_FEEDS: PermissionKey = 'permission.developer.manage';
 /** `permission.business.analytics` — `GET /organizations/:id/analytics` and its export. */
 export const ORGANIZATION_ANALYTICS: PermissionKey = 'permission.business.analytics';
+/** `permission.marketing.manage` and `permission.billing.manage` — `/organizations/:id/ads/*` (P79's split). */
+export const ORGANIZATION_ADS: readonly PermissionKey[] = [
+  'permission.marketing.manage',
+  'permission.billing.manage',
+];
 /** `permission.reservation.manage` — `GET /organizations/:id/surveys/summary`. */
 export const ORGANIZATION_SURVEYS: PermissionKey = 'permission.reservation.manage';
 
@@ -54,6 +62,7 @@ export const ORGANIZATION_NAV: readonly OrganizationNavNode[] = [
     anyOf: [ORGANIZATION_ANALYTICS],
   },
   { segment: 'surveys', messageKey: 'organizations.nav.surveys', anyOf: [ORGANIZATION_SURVEYS] },
+  { segment: 'ads', messageKey: 'organizations.nav.ads', anyOf: ORGANIZATION_ADS },
   { segment: 'manage', messageKey: 'organizations.nav.manage', anyOf: [ORGANIZATION_TEAM] },
 ];
 

@@ -215,6 +215,7 @@ describe("'use server' modules", () => {
         // P100f · the Pro Network console and the group console's answers to a network.
         'actions/network.actions.ts',
         // P101e · the organization console, and a listing leaving its organization.
+        'actions/organization-ads.actions.ts',
         'actions/organization.actions.ts',
         'actions/product.actions.ts',
         /*

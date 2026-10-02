@@ -41,6 +41,7 @@ import { adInvoices, advertiser } from '@/lib/server/ads';
 import { stripePublishableKey } from '@/lib/server/env';
 
 import { membership, viewerId } from '@/lib/server/memberships';
+import { businessAds } from '@/lib/ads-owner';
 
 const MARKETING = 'permission.marketing.manage';
 const BILLING = 'permission.billing.manage';
@@ -190,7 +191,7 @@ export default async function AdsBillingPage({
                 pay:
                   invoice.status === 'failed' ? (
                     <InvoicePay
-                      businessId={businessId}
+                      owner={businessAds(businessId)}
                       invoice={invoice}
                       csrfField={csrf}
                       publishableKey={publishableKey}

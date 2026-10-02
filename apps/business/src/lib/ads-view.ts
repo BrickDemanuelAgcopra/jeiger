@@ -58,8 +58,13 @@ type CampaignFacts = Pick<AdCampaign, 'kind' | 'status'>;
 export function campaignActionsFor(campaign: CampaignFacts): readonly CampaignAction[] {
   return CAMPAIGN_ACTIONS.filter((action) => {
     if (action === 'cancel') return campaignCancellableByBuyer(campaign.status);
-    // Submitting, pausing and resuming are the auction's alone (the service's rule).
-    if (campaign.kind !== 'auction') return false;
+    // Submitting, pausing and resuming are an auction's and an organization's `enterprise`
+    // campaign's (P101c, the same advertiser transitions); a promotion's never.
+    if (campaign.kind !== 'auction' && campaign.kind !== 'enterprise') return false;
+    // `EnterpriseCampaignService.submit` takes a draft only — a rejected one is edited first.
+    if (action === 'submit' && campaign.kind === 'enterprise' && campaign.status !== 'draft') {
+      return false;
+    }
     return canTransitionCampaign(campaign.status, CAMPAIGN_ACTION_TARGET[action], 'advertiser');
   });
 }
@@ -68,6 +73,18 @@ export type CampaignEditMode = 'full' | 'settings' | 'none';
 
 /** The statuses `CampaignService.update` lets tune their settings. */
 export const SETTINGS_EDITABLE: readonly AdCampaignStatus[] = ['in_review', 'active', 'paused'];
+
+/**
+ * An organization's campaign is edited whole while `draft` or `rejected`, and
+ * not at all after (`EnterpriseCampaignService.update`'s rule): its price and
+ * cap are the contract line's, so there are no settings to tune live.
+ */
+export function enterpriseCampaignEditable(campaign: CampaignFacts): boolean {
+  return (
+    campaign.kind === 'enterprise' &&
+    (campaign.status === 'draft' || campaign.status === 'rejected')
+  );
+}
 
 export function campaignEditMode(campaign: CampaignFacts): CampaignEditMode {
   if (campaign.kind !== 'auction') return 'none';
@@ -78,7 +95,7 @@ export function campaignEditMode(campaign: CampaignFacts): CampaignEditMode {
 /**
  * Auctions and prepaid promotions, split the way the console lists them. An
  * organization's `enterprise` campaign (P101c) is postpaid too, but it is the
- * organization's and is drawn on its central dashboard (TASK-101i), never here.
+ * organization's and is drawn on its central dashboard (`/o/:id/ads`, P101i), never here.
  */
 export function splitCampaigns(items: readonly AdCampaign[]): {
   readonly auctions: readonly AdCampaign[];
@@ -172,6 +189,8 @@ export const ADS_OUTCOMES = [
   'billing',
   'bought',
   'paid',
+  /** P101i · an organization's billing member accepted an offered contract. */
+  'accepted',
 ] as const;
 export type AdsOutcome = (typeof ADS_OUTCOMES)[number];
 

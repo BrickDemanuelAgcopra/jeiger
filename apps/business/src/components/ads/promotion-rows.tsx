@@ -12,6 +12,7 @@ import type { AdCampaign } from '@jeiger/contracts';
 
 import { CampaignActions } from '@/components/ads/campaign-actions';
 import { DataTable } from '@/components/table';
+import { businessAds } from '@/lib/ads-owner';
 
 export async function PromotionRows({
   businessId,
@@ -60,7 +61,7 @@ export async function PromotionRows({
             item.priceMinor === null ? '—' : formatMoney(item.priceMinor, item.currency, locale),
           actions: (
             <CampaignActions
-              businessId={businessId}
+              owner={businessAds(businessId)}
               campaign={item}
               csrfField={csrf}
               from={from}
