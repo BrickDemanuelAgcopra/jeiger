@@ -45,6 +45,8 @@ export const ADS_TABS: readonly AdsTab[] = [
   { segment: '', messageKey: 'ads.tabs.campaigns', anyOf: [MARKETING] },
   { segment: 'new', messageKey: 'ads.tabs.new', anyOf: [MARKETING] },
   { segment: 'promotions', messageKey: 'ads.tabs.promotions', anyOf: [MARKETING] },
+  // P101l · creatives naming this listing as an organization's co-brand partner.
+  { segment: 'co-branding', messageKey: 'ads.tabs.coBranding', anyOf: [MARKETING] },
   // Billing's own routes first: a member holding neither is refused naming it.
   { segment: 'billing', messageKey: 'ads.tabs.billing', anyOf: [BILLING, MARKETING] },
 ];

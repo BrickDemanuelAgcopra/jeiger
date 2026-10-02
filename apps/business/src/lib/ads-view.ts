@@ -195,6 +195,17 @@ export const ADS_OUTCOMES = [
   'key_revoked',
   'number_added',
   'number_released',
+  /** P101l · an audience saved or deleted; a variant saved, submitted, recalled or retired. */
+  'audience_saved',
+  'audience_deleted',
+  'variant_saved',
+  'variant_submitted',
+  'variant_recalled',
+  'variant_retired',
+  /** P101l · a co-brand partner's answer, on its own console. */
+  'co_brand_approved',
+  'co_brand_declined',
+  'co_brand_withdrawn',
 ] as const;
 export type AdsOutcome = (typeof ADS_OUTCOMES)[number];
 

@@ -187,6 +187,7 @@ describe("'use server' modules", () => {
         // P88d's: `authoriseGroup` at `permission.group.broadcast`.
         'actions/broadcast.actions.ts',
         'actions/business-page.actions.ts',
+        'actions/co-branding.actions.ts',
         'actions/developer.actions.ts',
         // P97c's floor: seat, clear, course, table acts, setting aside, and the setup.
         'actions/floor.actions.ts',

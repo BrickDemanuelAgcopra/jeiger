@@ -24,6 +24,7 @@ import {
   OrganizationAdsStep,
 } from '@/components/organizations/organization-ads-header';
 import { CampaignAttribution } from '@/components/organizations/campaign-attribution';
+import { CampaignCreatives } from '@/components/organizations/campaign-creatives';
 import { OrganizationCampaignForm } from '@/components/organizations/organization-campaign-form';
 import { gateOrganization } from '@/components/organizations/organization-gate';
 import { Panel, ReadNotice } from '@/components/panel';
@@ -36,6 +37,7 @@ import { can } from '@/lib/server/can';
 import { myFlagsOf } from '@/lib/server/flags';
 import {
   campaignFormChoices,
+  campaignCreatives,
   campaignOfflineFigures,
   campaignTrackingNumbers,
   organizationAudiences,
@@ -69,7 +71,7 @@ export default async function OrganizationCampaignPage({
     getTranslations('ads'),
     getLocale(),
     can('enterprise.ads'),
-    myFlagsOf(['ads_offline_attribution']),
+    myFlagsOf(['ads_offline_attribution', 'ads_creative_engine']),
   ]);
   const owner = organizationAds(organizationId);
   const header = (
@@ -96,15 +98,21 @@ export default async function OrganizationCampaignPage({
     reportRangeOf(query['from'], query['to']) ?? defaultReportRange(new Date(), item.timezone);
   const editable = enterpriseCampaignEditable(item) && step === 'open';
 
-  const [report, audiences, locations, contracts, choices, numbers, figures] = await Promise.all([
-    organizationCampaignReport(organizationId, campaignId, range),
-    organizationAudiences(organizationId),
-    locationsOf(organizationId),
-    editable ? organizationContracts(organizationId) : Promise.resolve(undefined),
-    editable ? campaignFormChoices(organizationId) : Promise.resolve(undefined),
-    campaignTrackingNumbers(organizationId, campaignId),
-    campaignOfflineFigures(organizationId, campaignId, range),
-  ]);
+  const [report, audiences, locations, contracts, choices, numbers, figures, variants] =
+    await Promise.all([
+      organizationCampaignReport(organizationId, campaignId, range),
+      organizationAudiences(organizationId),
+      locationsOf(organizationId),
+      editable ? organizationContracts(organizationId) : Promise.resolve(undefined),
+      editable ? campaignFormChoices(organizationId) : Promise.resolve(undefined),
+      campaignTrackingNumbers(organizationId, campaignId),
+      campaignOfflineFigures(organizationId, campaignId, range),
+      campaignCreatives(organizationId, campaignId),
+    ]);
+  // P101l · drafting a variant also asks `ads_creative_engine`, in the service.
+  const creativeStep = organizationWritable(gate.organization.organization.status)
+    ? capabilityStepOf(decision, flags.ads_creative_engine)
+    : 'closed';
   // P101k · buying a number also asks `ads_offline_attribution`, in the service.
   const attributionStep = organizationWritable(gate.organization.organization.status)
     ? capabilityStepOf(decision, flags.ads_offline_attribution)
@@ -220,6 +228,14 @@ export default async function OrganizationCampaignPage({
           )}
         </div>
       </Panel>
+
+      <CampaignCreatives
+        organizationId={organizationId}
+        campaignId={campaignId}
+        variants={variants}
+        step={creativeStep}
+        csrfField={<CsrfField />}
+      />
 
       <CampaignAttribution
         organizationId={organizationId}

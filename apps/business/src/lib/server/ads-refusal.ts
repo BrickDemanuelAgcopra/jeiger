@@ -4,11 +4,12 @@ import 'server-only';
  * How an ads refusal reaches a form (P93a; shared by the listing's and the
  * organization's ads actions since P101i). The module's `reason` if it gave
  * one, else the envelope code; its field errors, plus `parseOrRefuse`'s
- * `details.issues` (`{ path, message }`). Here rather than in an actions file
+ * `details.issues` (`{ path, message }`) and a module's `details.fieldErrors`
+ * (`{ field, code, message }`). Here rather than in an actions file
  * because a `'use server'` module may export only its actions.
  */
 
-import type { FieldError } from '@jeiger/contracts';
+import { detailFieldErrorsOf, type FieldError } from '@jeiger/contracts';
 
 import { failure, type ActionFailure } from '@/actions/action-result';
 import { ApiError } from '@/lib/server/api-client';
@@ -35,6 +36,11 @@ export function adsRefused(error: unknown): ActionFailure {
   const code = typeof reason === 'string' ? reason : error.code;
   return failure(error.envelope.message, {
     code,
-    fieldErrors: [...error.fieldErrors, ...adsIssuesOf(error.envelope.details)],
+    fieldErrors: [
+      ...error.fieldErrors,
+      ...adsIssuesOf(error.envelope.details),
+      // P101l · the audience service answers its rule problems as `{ field, code, message }`.
+      ...detailFieldErrorsOf(error.envelope.details),
+    ],
   });
 }

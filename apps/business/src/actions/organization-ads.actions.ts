@@ -4,7 +4,8 @@
  * An organization's advertising writes that a listing has no twin of (P101i ·
  * `ADS-3` over P101c): accepting an offered contract, and drafting or editing
  * a contract-priced campaign — and (P101k, over P101d) its Conversion API keys
- * and a campaign's tracking numbers. Moving a campaign and paying a failed invoice
+ * and a campaign's tracking numbers, and (P101l, over P101g) its audiences and
+ * a campaign's creative variants. Moving a campaign and paying a failed invoice
  * are the listing's actions over an owner (`ads.actions.ts`, `AdsOwner`).
  *
  * Each names the permission its route asks **at the organization in the
@@ -17,12 +18,16 @@
 import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
+  AdAudienceSchema,
+  AdAudienceWriteSchema,
   AdCampaignSchema,
   AdContractSchema,
   AdConversionKeyCreatedSchema,
+  AdCreativeVariantSchema,
   AdTrackingNumberSchema,
   IdSchema,
 } from '@jeiger/contracts';
+import { z } from 'zod';
 
 import { failure, fromZod, type ActionFailure, type ActionResult } from '@/actions/action-result';
 import { authoriseOrganization } from '@/actions/guard';
@@ -35,6 +40,13 @@ import {
   organizationAds,
 } from '@/lib/ads-owner';
 import { CAMPAIGN_FORM_FIELDS, parseEnterpriseCampaignForm } from '@/lib/organization-ads';
+import { AUDIENCE_FIELD } from '@/lib/organization-audiences';
+import {
+  VARIANT_FIELDS,
+  VARIANT_MOVES,
+  parseVariantForm,
+  partnerSlugOf,
+} from '@/lib/organization-creatives';
 import { adsRefused } from '@/lib/server/ads-refusal';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -316,4 +328,234 @@ export async function releaseTrackingNumberAction(
 
   revalidatePath(adsCampaignConsolePath(owner, campaignId));
   redirect(`${adsCampaignConsolePath(owner, campaignId)}?done=number_released`);
+}
+
+/* ------------------------------------------- P101l: audiences, creatives */
+
+/**
+ * The audience and creative writes' refusals: `@Requires` by step, and the
+ * two switches the services ask (`audiences_unavailable`,
+ * `creatives_unavailable` — a 404 with the module's own sentence).
+ */
+function engineRefusalOf(error: unknown): ActionFailure {
+  // `refusalOf` keeps the module's own sentence and code for both switches.
+  return refusalOf(error);
+}
+
+/**
+ * Save an audience (`permission.marketing.manage` here,
+ * `@Requires('enterprise.ads')`; the service asks `ads_audiences`). The
+ * builder posts the whole write as one JSON field, parsed with the contracts
+ * schema the API applies before anything is sent.
+ */
+export async function saveAudienceAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  if (organizationId === null) {
+    return failure('That organization could not be found.', { code: 'not_found' });
+  }
+  const raw = text(form, 'audienceId');
+  const audienceId = raw.length === 0 ? null : idOf(form, 'audienceId');
+  if (raw.length > 0 && audienceId === null) {
+    return failure('That audience could not be found.', { code: 'not_found' });
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text(form, AUDIENCE_FIELD));
+  } catch {
+    return failure('Reload the page and try again.', { code: 'invalid' });
+  }
+  const parsed = AdAudienceWriteSchema.safeParse(body);
+  if (!parsed.success) return fromZod(parsed.error, 'Check the highlighted rules.');
+
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  try {
+    AdAudienceSchema.parse(
+      await apiFetch<unknown>({
+        method: audienceId === null ? 'POST' : 'PUT',
+        path:
+          audienceId === null
+            ? `${adsApiBase(owner)}/audiences`
+            : `${adsApiBase(owner)}/audiences/${encodeURIComponent(audienceId)}`,
+        body: parsed.data,
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return engineRefusalOf(error);
+  }
+
+  revalidatePath(adsConsolePath(owner, 'audiences'));
+  redirect(`${adsConsolePath(owner, 'audiences')}?done=audience_saved`);
+}
+
+/** Delete an audience — never gated; refused `audience_in_use` while a running campaign names it. */
+export async function deleteAudienceAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  const audienceId = idOf(form, 'audienceId');
+  if (organizationId === null || audienceId === null) {
+    return failure('That audience could not be found.', { code: 'not_found' });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: `${adsApiBase(owner)}/audiences/${encodeURIComponent(audienceId)}`,
+      accessToken: allowed.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return engineRefusalOf(error);
+  }
+
+  revalidatePath(adsConsolePath(owner, 'audiences'));
+  redirect(`${adsConsolePath(owner, 'audiences')}?done=audience_deleted`);
+}
+
+const PublicListingIdSchema = z.object({ id: IdSchema });
+
+/**
+ * A co-brand partner named by its listing's address, resolved through the
+ * public read **as the actor**, so the listing's own visibility decides and
+ * an unpublished one is "no such listing" (the P100f rule).
+ */
+async function partnerIdOf(
+  form: FormData,
+  token: string,
+): Promise<{ readonly ok: true; readonly id: string | null } | ActionFailure> {
+  if (text(form, VARIANT_FIELDS.kind) !== 'co_branded') return { ok: true, id: null };
+  // An edit that leaves the box empty keeps the partner the variant already names.
+  const typed = text(form, VARIANT_FIELDS.partner);
+  const current = idOf(form, VARIANT_FIELDS.currentPartner);
+  if (typed.length === 0 && current !== null) return { ok: true, id: current };
+  const slug = partnerSlugOf(typed);
+  const missing = failure('No published listing has that address.', {
+    code: 'validation_failed',
+    fieldErrors: [
+      {
+        path: VARIANT_FIELDS.partner,
+        code: 'not_found',
+        message: 'No published listing has that address.',
+      },
+    ],
+  });
+  if (slug === null) return missing;
+  try {
+    const listing = PublicListingIdSchema.parse(
+      await apiFetch<unknown>({
+        path: `/businesses/${encodeURIComponent(slug)}`,
+        accessToken: token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    return { ok: true, id: listing.id };
+  } catch {
+    return missing;
+  }
+}
+
+/**
+ * Draft a variant, or change a draft, rejected or declined one (back to
+ * draft) — `@Requires('enterprise.ads')`, `ads_creative_engine` in the service.
+ */
+export async function saveVariantAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  const campaignId = idOf(form, 'campaignId');
+  if (organizationId === null || campaignId === null) {
+    return failure('That campaign could not be found.', { code: 'not_found' });
+  }
+  const raw = text(form, VARIANT_FIELDS.variantId);
+  const variantId = raw.length === 0 ? null : idOf(form, VARIANT_FIELDS.variantId);
+  if (raw.length > 0 && variantId === null) {
+    return failure('That variant could not be found.', { code: 'not_found' });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+  const partner = await partnerIdOf(form, allowed.token);
+  if (!partner.ok) return partner;
+  const parsed = parseVariantForm(form, partner.id);
+  if (!parsed.ok) return fromZod(parsed.error, 'Check the highlighted fields.');
+
+  const owner = organizationAds(organizationId);
+  const creatives = `${adsApiBase(owner)}/campaigns/${encodeURIComponent(campaignId)}/creatives`;
+  let savedId: string;
+  try {
+    const saved = AdCreativeVariantSchema.parse(
+      await apiFetch<unknown>({
+        method: variantId === null ? 'POST' : 'PUT',
+        path: variantId === null ? creatives : `${creatives}/${encodeURIComponent(variantId)}`,
+        body: parsed.data,
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    savedId = saved.id;
+  } catch (error) {
+    return engineRefusalOf(error);
+  }
+
+  const page = `${adsCampaignConsolePath(owner, campaignId)}/creatives/${encodeURIComponent(savedId)}`;
+  revalidatePath(adsCampaignConsolePath(owner, campaignId));
+  revalidatePath(page);
+  redirect(`${page}?done=variant_saved`);
+}
+
+const VARIANT_MOVE_OUTCOME = {
+  submit: 'variant_submitted',
+  recall: 'variant_recalled',
+  retire: 'variant_retired',
+} as const;
+
+/** Submit, recall or retire a variant — only submitting is gated. */
+export async function moveVariantAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  const campaignId = idOf(form, 'campaignId');
+  const variantId = idOf(form, VARIANT_FIELDS.variantId);
+  if (organizationId === null || campaignId === null || variantId === null) {
+    return failure('That variant could not be found.', { code: 'not_found' });
+  }
+  const move = VARIANT_MOVES.find((candidate) => candidate === text(form, 'move'));
+  if (move === undefined) {
+    return failure('That is not something a variant can do.', { code: 'invalid_transition' });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  const page = `${adsCampaignConsolePath(owner, campaignId)}/creatives/${encodeURIComponent(variantId)}`;
+  try {
+    AdCreativeVariantSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${adsApiBase(owner)}/campaigns/${encodeURIComponent(campaignId)}/creatives/${encodeURIComponent(variantId)}/${move}`,
+        body: {},
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return engineRefusalOf(error);
+  }
+
+  revalidatePath(adsCampaignConsolePath(owner, campaignId));
+  revalidatePath(page);
+  redirect(`${page}?done=${VARIANT_MOVE_OUTCOME[move]}`);
 }

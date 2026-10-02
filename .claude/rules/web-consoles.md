@@ -756,3 +756,15 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   and both re-check a hidden `from` status. A config row a new console explains goes into the **existing**
   one-home-per-key table (`AD_CONSOLES`), never a second list. Rows another surface owns (an organization's
   audiences) are drawn by **kind and bounds**, with a test that the summary never contains the ids.
+- **A second actor's queue over one table, a partner named by address, and two traps a real stack found
+  (`apps/business` attribution, audiences, creatives, co-branding, TASK-101k/101l).** When one row has two
+  actors (the organization and its co-brand partner), each console draws **its own actor's slice of the same
+  transition table** (`variantMovesFor` as `advertiser`, `partnerDecisionsFor` as `partner`), swept over every
+  status and kind, and the partner's answers live in **their own** actions file on **their own** console,
+  authorised at their listing. A subject another owner holds is named by its **address** and resolved through
+  the public read as the actor; an edit that leaves the box empty keeps the subject it already names (a hidden
+  current id), so nobody has to retype it. Never plant a provider-shaped reference a fixture's later action
+  will hand to a real adapter (a Twilio SID would have sent a request off the machine): plant a provider **no
+  adapter implements**, which the service releases locally. And in **WebKit**, `fill()` on a controlled input
+  can set the value without React's onChange seeing it — the next re-render empties the box — so a spec types
+  controlled boxes with `pressSequentially` and fills the one a later click re-renders **last**.

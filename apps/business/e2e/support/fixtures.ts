@@ -2540,6 +2540,10 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
       // campaign — and the contract line it names — can never be deleted: stop them instead.
       'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM ad_conversion_keys WHERE organization_id = ANY($1::uuid[])',
+      // P101l · variants have no children; an audience is unhooked from its campaigns first.
+      'DELETE FROM ad_creative_variants WHERE organization_id = ANY($1::uuid[])',
+      'UPDATE ad_campaigns SET audience_id = NULL WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM ad_audiences WHERE organization_id = ANY($1::uuid[])',
       `UPDATE ad_campaigns SET status = 'cancelled'
         WHERE organization_id = ANY($1::uuid[]) AND status NOT IN ('completed', 'cancelled')`,
       `UPDATE ad_contracts SET status = 'ended', ended_at = now(), end_note = 'e2e clean-up'

@@ -47,6 +47,8 @@ export const ORGANIZATION_ADS_TABS: readonly OrganizationAdsTab[] = [
   { segment: '', messageKey: 'organizations.ads.tabs.campaigns', anyOf: [ADS_MARKETING] },
   { segment: 'new', messageKey: 'organizations.ads.tabs.new', anyOf: [ADS_MARKETING] },
   { segment: 'contracts', messageKey: 'organizations.ads.tabs.contracts', anyOf: [ADS_MARKETING] },
+  // P101l · the organization's audiences; a campaign's creatives are on its own page.
+  { segment: 'audiences', messageKey: 'organizations.ads.tabs.audiences', anyOf: [ADS_MARKETING] },
   // P101k · the Conversion API keys; a campaign's numbers and figures are on its own page.
   {
     segment: 'attribution',

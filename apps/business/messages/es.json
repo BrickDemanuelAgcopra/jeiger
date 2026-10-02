@@ -2011,7 +2011,8 @@
       "campaigns": "Campañas",
       "new": "Nueva campaña",
       "promotions": "Promociones",
-      "billing": "Facturación"
+      "billing": "Facturación",
+      "coBranding": "Marca compartida"
     },
     "done": {
       "saved": "Campaña guardada.",
@@ -2025,7 +2026,16 @@
       "accepted": "Contrato aceptado. Sus facturas se cobran en tu tarjeta guardada al vencer.",
       "key_revoked": "Clave revocada. Se rechazan los informes firmados con ella.",
       "number_added": "Número de seguimiento comprado.",
-      "number_released": "Número de seguimiento liberado. Ya no responde a nadie."
+      "number_released": "Número de seguimiento liberado. Ya no responde a nadie.",
+      "audience_saved": "Audiencia guardada.",
+      "audience_deleted": "Audiencia eliminada.",
+      "variant_saved": "Variante guardada como borrador.",
+      "variant_submitted": "Variante enviada.",
+      "variant_recalled": "Variante devuelta a borrador.",
+      "variant_retired": "Variante retirada.",
+      "co_brand_approved": "Aprobada. Pasa a revisión.",
+      "co_brand_declined": "Rechazada.",
+      "co_brand_withdrawn": "Consentimiento retirado. Deja de servirse."
     },
     "pastDue": "Una factura de publicidad no se pudo cobrar, así que las campañas están en pausa hasta pagarla.",
     "pastDueLink": "Págala en la pestaña Facturación",
@@ -2299,6 +2309,17 @@
       "role": "Tu función aquí no incluye la publicidad.",
       "quota": "Este negocio ha agotado por ahora su asignación de publicidad.",
       "service_unavailable": "La publicidad no está totalmente configurada en esta instalación, así que no se ha podido hacer. No se ha cobrado nada."
+    },
+    "coBranding": {
+      "title": "Solicitudes de marca compartida",
+      "hint": "Creatividades de organizaciones que ponen el nombre de este listado junto a su marca. Nada se publica sin tu aprobación, y puedes retirarla cuando quieras.",
+      "empty": "Ninguna organización lo ha pedido aún.",
+      "settled": "Nada que responder.",
+      "answers": {
+        "approve": "Aprobar",
+        "decline": "Rechazar",
+        "withdraw": "Retirar el consentimiento"
+      }
     }
   },
   "quotes": {
@@ -3827,7 +3848,8 @@
         "new": "Nueva campaña",
         "contracts": "Contratos",
         "invoices": "Facturas",
-        "attribution": "Atribución"
+        "attribution": "Atribución",
+        "audiences": "Audiencias"
       },
       "steps": {
         "flag": "La publicidad empresarial aún no está disponible. Las campañas en marcha se pueden pausar o cancelar.",
@@ -3978,6 +4000,109 @@
         "apiConversions": "Conversiones informadas",
         "storeVisits": "Visitas a tienda",
         "calls": "Llamadas"
+      },
+      "audiences": {
+        "title": "Audiencias",
+        "hint": "A quién se sirve una campaña. Todas las reglas deben cumplirse; no se guarda ni se muestra quién pertenece.",
+        "empty": "Aún no hay audiencias.",
+        "name": "Nombre",
+        "rules": "Reglas (todas deben cumplirse)",
+        "using": "Campañas que la usan",
+        "gone": "Un listado que salió",
+        "everyLocation": "cualquier ubicación",
+        "summaries": {
+          "retargeting": "Personas que {event, select, seen {vieron} other {hicieron clic en}} tus anuncios en los últimos {days} días",
+          "followers": "Seguidores de {where}",
+          "reviewers": "Quienes reseñaron {where} en los últimos {days} días",
+          "diners": "Comensales de {where} en los últimos {days} días",
+          "service_customers": "Clientes de servicios de {where} en los últimos {days} días"
+        },
+        "newTitle": "Nueva audiencia",
+        "newHint": "Una campaña elige su audiencia en su propio formulario.",
+        "newLabel": "Nueva audiencia",
+        "editLabel": "Editar audiencia",
+        "rulesHint": "Marca una regla para preguntarla. Un visitante sin sesión solo puede cumplir la primera.",
+        "kinds": {
+          "retargeting": "Vieron o hicieron clic en tus anuncios",
+          "followers": "Siguen una ubicación",
+          "reviewers": "Reseñaron una ubicación",
+          "diners": "Comieron en una ubicación",
+          "service_customers": "Compraron un servicio a una ubicación"
+        },
+        "event": "Cuál",
+        "events": {
+          "seen": "Vieron",
+          "clicked": "Hicieron clic"
+        },
+        "withinDays": "En estos días (hasta {max})",
+        "locations": "Ubicaciones",
+        "locationsHint": "Sin marcar, cualquier ubicación.",
+        "create": "Guardar audiencia",
+        "save": "Guardar cambios",
+        "back": "Todas las audiencias",
+        "usedBy": "{count, plural, =0 {Ninguna campaña sin terminar la usa.} one {# campaña sin terminar la usa.} other {# campañas sin terminar la usan.}}",
+        "deleteTitle": "Eliminar",
+        "deleteHint": "No se puede deshacer.",
+        "delete": "Eliminar audiencia",
+        "inUse": "{count, plural, one {# campaña sin terminar la usa} other {# campañas sin terminar la usan}}, así que no se puede eliminar hasta que terminen o elijan otra."
+      },
+      "creatives": {
+        "title": "Creatividades",
+        "hint": "Variantes que la campaña alterna. Cada una se revisa antes de servirse; sin ninguna aprobada se sirve la creatividad de la campaña.",
+        "one": "Creatividad",
+        "empty": "Aún no hay variantes.",
+        "headline": "Titular",
+        "body": "Texto",
+        "cta": "Botón",
+        "kind": "Tipo",
+        "partner": "Socio de marca compartida",
+        "status": "Estado",
+        "kinds": {
+          "standard": "Estándar",
+          "co_branded": "Marca compartida",
+          "dynamic": "Dinámica"
+        },
+        "statuses": {
+          "draft": "Borrador",
+          "awaiting_partner": "Esperando al socio",
+          "in_review": "En revisión",
+          "approved": "Aprobada",
+          "rejected": "Rechazada",
+          "declined": "Rechazada por el socio",
+          "retired": "Retirada"
+        },
+        "partnerGone": "Un listado que ya no existe",
+        "partnerWaiting": "no ha respondido",
+        "partnerAnswered": "ha respondido",
+        "partnerHint": "La dirección del listado socio, como /b/su-listado. Su propio equipo aprueba antes de la revisión.",
+        "tokensHint": "Nombra {tokens} en el titular o el texto; se rellena con el valor de cada ubicación.",
+        "problems": {
+          "unknown_token": "Solo se pueden rellenar los campos indicados.",
+          "unbalanced": "A un campo le falta una llave.",
+          "no_tokens": "Una creatividad dinámica nombra al menos un campo.",
+          "tokens_not_allowed": "Solo una creatividad dinámica nombra campos."
+        },
+        "newLabel": "Nueva variante",
+        "editLabel": "Editar variante",
+        "create": "Crear borrador",
+        "save": "Guardar: vuelve a borrador",
+        "back": "La campaña",
+        "reviewNote": "Nota de la revisión",
+        "previewsTitle": "Cómo se rellena",
+        "previewsHint": "Cómo queda en cada ubicación cubierta. Una ubicación que no puede rellenar un campo no recibe esta variante.",
+        "noPreviews": "Aún no hay ubicaciones para rellenar.",
+        "location": "Ubicación",
+        "served": "Se sirve",
+        "yes": "Sí",
+        "no": "No",
+        "moves": "Acciones",
+        "noMoves": "No hay nada que hacer con ella ahora.",
+        "edit": "Editar",
+        "moveLabels": {
+          "submit": "Enviar",
+          "recall": "Retirar del socio",
+          "retire": "Retirar"
+        }
       }
     }
   }

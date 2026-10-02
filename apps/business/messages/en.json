@@ -2011,7 +2011,8 @@
       "campaigns": "Campaigns",
       "new": "New campaign",
       "promotions": "Promotions",
-      "billing": "Billing"
+      "billing": "Billing",
+      "coBranding": "Co-branding"
     },
     "done": {
       "saved": "Campaign saved.",
@@ -2025,7 +2026,16 @@
       "accepted": "Contract accepted. Its invoices are charged to your saved card when they fall due.",
       "key_revoked": "Key revoked. Reports signed with it are refused.",
       "number_added": "Tracking number bought.",
-      "number_released": "Tracking number released. It answers nobody now."
+      "number_released": "Tracking number released. It answers nobody now.",
+      "audience_saved": "Audience saved.",
+      "audience_deleted": "Audience deleted.",
+      "variant_saved": "Variant saved as a draft.",
+      "variant_submitted": "Variant submitted.",
+      "variant_recalled": "Variant taken back to draft.",
+      "variant_retired": "Variant retired.",
+      "co_brand_approved": "Approved. It goes to review next.",
+      "co_brand_declined": "Declined.",
+      "co_brand_withdrawn": "Consent withdrawn. It stops serving."
     },
     "pastDue": "An advertising invoice failed, so campaigns are paused until it is paid.",
     "pastDueLink": "Pay it on the Billing tab",
@@ -2299,6 +2309,17 @@
       "role": "Your role here does not include advertising.",
       "quota": "This listing has used its advertising allowance for now.",
       "service_unavailable": "Advertising is not fully set up on this deployment, so this could not be done. Nothing was charged."
+    },
+    "coBranding": {
+      "title": "Co-branding requests",
+      "hint": "Organizations’ creatives that put this listing’s name beside their brand. Nothing runs without your approval, and you can withdraw it at any time.",
+      "empty": "No organization has asked yet.",
+      "settled": "Nothing to answer.",
+      "answers": {
+        "approve": "Approve",
+        "decline": "Decline",
+        "withdraw": "Withdraw consent"
+      }
     }
   },
   "quotes": {
@@ -3827,7 +3848,8 @@
         "new": "New campaign",
         "contracts": "Contracts",
         "invoices": "Invoices",
-        "attribution": "Attribution"
+        "attribution": "Attribution",
+        "audiences": "Audiences"
       },
       "steps": {
         "flag": "Enterprise advertising is not available yet. Running campaigns can still be paused or cancelled.",
@@ -3978,6 +4000,109 @@
         "apiConversions": "Reported conversions",
         "storeVisits": "Store Visits",
         "calls": "Calls"
+      },
+      "audiences": {
+        "title": "Audiences",
+        "hint": "Who a campaign is served to. Every rule must match; nobody’s membership is stored or shown.",
+        "empty": "No audiences yet.",
+        "name": "Name",
+        "rules": "Rules (all must match)",
+        "using": "Campaigns using it",
+        "gone": "A listing that left",
+        "everyLocation": "any location",
+        "summaries": {
+          "retargeting": "People who {event, select, seen {saw} other {clicked}} your ads in the last {days} days",
+          "followers": "Followers of {where}",
+          "reviewers": "Reviewers of {where} in the last {days} days",
+          "diners": "Diners at {where} in the last {days} days",
+          "service_customers": "Service customers of {where} in the last {days} days"
+        },
+        "newTitle": "New audience",
+        "newHint": "A campaign picks an audience on its own form.",
+        "newLabel": "New audience",
+        "editLabel": "Edit audience",
+        "rulesHint": "Tick a rule to ask it. A visitor who is not signed in can match only the first.",
+        "kinds": {
+          "retargeting": "Saw or clicked your ads",
+          "followers": "Follow a location",
+          "reviewers": "Reviewed a location",
+          "diners": "Dined at a location",
+          "service_customers": "Bought a service from a location"
+        },
+        "event": "Which",
+        "events": {
+          "seen": "Saw",
+          "clicked": "Clicked"
+        },
+        "withinDays": "Within this many days (up to {max})",
+        "locations": "Locations",
+        "locationsHint": "None ticked is every location.",
+        "create": "Save audience",
+        "save": "Save changes",
+        "back": "All audiences",
+        "usedBy": "{count, plural, =0 {No unfinished campaign names it.} one {# unfinished campaign names it.} other {# unfinished campaigns name it.}}",
+        "deleteTitle": "Delete",
+        "deleteHint": "Deleting cannot be undone.",
+        "delete": "Delete audience",
+        "inUse": "{count, plural, one {# unfinished campaign names it} other {# unfinished campaigns name it}}, so it cannot be deleted until they finish or choose another."
+      },
+      "creatives": {
+        "title": "Creatives",
+        "hint": "Variants the campaign rotates. Each is reviewed before it serves; with none approved the campaign’s own creative serves.",
+        "one": "Creative",
+        "empty": "No variants yet.",
+        "headline": "Headline",
+        "body": "Text",
+        "cta": "Button",
+        "kind": "Kind",
+        "partner": "Co-brand partner",
+        "status": "Status",
+        "kinds": {
+          "standard": "Standard",
+          "co_branded": "Co-branded",
+          "dynamic": "Dynamic"
+        },
+        "statuses": {
+          "draft": "Draft",
+          "awaiting_partner": "Waiting for the partner",
+          "in_review": "In review",
+          "approved": "Approved",
+          "rejected": "Rejected",
+          "declined": "Declined by the partner",
+          "retired": "Retired"
+        },
+        "partnerGone": "A listing that no longer exists",
+        "partnerWaiting": "has not answered",
+        "partnerAnswered": "has answered",
+        "partnerHint": "The partner listing’s address, like /b/their-listing. Its own team approves before review.",
+        "tokensHint": "Name {tokens} in the headline or text; each location’s own value is filled in.",
+        "problems": {
+          "unknown_token": "Only the listed fields can be filled in.",
+          "unbalanced": "A field is missing a brace.",
+          "no_tokens": "A dynamic creative names at least one field.",
+          "tokens_not_allowed": "Only a dynamic creative names fields."
+        },
+        "newLabel": "New variant",
+        "editLabel": "Edit variant",
+        "create": "Draft variant",
+        "save": "Save — it returns to draft",
+        "back": "The campaign",
+        "reviewNote": "Reviewer’s note",
+        "previewsTitle": "How it fills",
+        "previewsHint": "Each covered location’s filling. A location that cannot fill a field is not served this variant.",
+        "noPreviews": "No location to fill it for yet.",
+        "location": "Location",
+        "served": "Served",
+        "yes": "Yes",
+        "no": "No",
+        "moves": "Moves",
+        "noMoves": "Nothing to do with it now.",
+        "edit": "Edit",
+        "moveLabels": {
+          "submit": "Submit",
+          "recall": "Take back from the partner",
+          "retire": "Retire"
+        }
       }
     }
   }

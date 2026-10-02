@@ -11,9 +11,12 @@ import 'server-only';
 import {
   AdAttributionReportSchema,
   AdAudienceListSchema,
+  AdAudienceSchema,
   AdCampaignListSchema,
   AdCampaignSchema,
   AdContractInvoiceListSchema,
+  AdCreativeVariantListSchema,
+  AdCreativeVariantSchema,
   AdContractListSchema,
   AdConversionKeyListSchema,
   AdReportSchema,
@@ -23,6 +26,7 @@ import {
   type AdCampaign,
   type AdContract,
   type AdContractInvoice,
+  type AdCreativeVariant,
   type AdConversionKey,
   type AdReport,
   type AdTrackingNumber,
@@ -173,4 +177,49 @@ export async function campaignOfflineFigures(
     `${base(organizationId)}/campaigns/${encodeURIComponent(campaignId)}/attribution${queryString(range)}`,
     AdAttributionReportSchema,
   );
+}
+
+/* ------------------------------------------- P101l: audiences, creatives */
+
+export async function organizationAudience(
+  organizationId: string,
+  audienceId: string,
+): Promise<ReadResult<AdAudience>> {
+  return readApi(
+    `${base(organizationId)}/audiences/${encodeURIComponent(audienceId)}`,
+    AdAudienceSchema,
+  );
+}
+
+export async function campaignCreatives(
+  organizationId: string,
+  campaignId: string,
+): Promise<ReadResult<readonly AdCreativeVariant[]>> {
+  const read = await readApi(
+    `${base(organizationId)}/campaigns/${encodeURIComponent(campaignId)}/creatives`,
+    AdCreativeVariantListSchema,
+  );
+  return read.ok ? { ok: true, data: read.data.items } : read;
+}
+
+export async function campaignCreative(
+  organizationId: string,
+  campaignId: string,
+  variantId: string,
+): Promise<ReadResult<AdCreativeVariant>> {
+  return readApi(
+    `${base(organizationId)}/campaigns/${encodeURIComponent(campaignId)}/creatives/${encodeURIComponent(variantId)}`,
+    AdCreativeVariantSchema,
+  );
+}
+
+/** The creatives that name a listing as their co-brand partner — those waiting first (`permission.marketing.manage` there). */
+export async function coBrandingQueue(
+  businessId: string,
+): Promise<ReadResult<readonly AdCreativeVariant[]>> {
+  const read = await readApi(
+    `/businesses/${encodeURIComponent(businessId)}/ads/co-branding`,
+    AdCreativeVariantListSchema,
+  );
+  return read.ok ? { ok: true, data: read.data.items } : read;
 }
