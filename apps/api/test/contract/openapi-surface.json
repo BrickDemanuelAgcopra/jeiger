@@ -18,6 +18,42 @@
       }
     }
   },
+  "/api/v1/admin/ads/audiences": {
+    "get": {
+      "operationId": "AdminAdAudiencesController_listAudiences_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:organizationId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/audiences/{audienceId}": {
+    "get": {
+      "operationId": "AdminAdAudiencesController_getAudience_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:audienceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/campaigns": {
     "get": {
       "operationId": "AdminAdsController_list_v1",
@@ -224,6 +260,61 @@
         "path:contractId!:string"
       ],
       "requestBody": "application/json:AdContractEndDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/creatives": {
+    "get": {
+      "operationId": "AdminAdAudiencesController_listCreatives_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:organizationId?:string",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/creatives/{variantId}": {
+    "get": {
+      "operationId": "AdminAdAudiencesController_getCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:variantId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/creatives/{variantId}/decision": {
+    "post": {
+      "operationId": "AdminAdAudiencesController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:variantId!:string"
+      ],
+      "requestBody": "application/json:AdCreativeDecisionDto!",
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
@@ -7765,6 +7856,77 @@
       "parameters": [
         "path:businessId!:string",
         "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/co-branding": {
+    "get": {
+      "operationId": "BusinessCoBrandingController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/co-branding/{variantId}/approve": {
+    "post": {
+      "operationId": "BusinessCoBrandingController_approve_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:variantId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/co-branding/{variantId}/decline": {
+    "post": {
+      "operationId": "BusinessCoBrandingController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:variantId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/co-branding/{variantId}/withdraw": {
+    "post": {
+      "operationId": "BusinessCoBrandingController_withdraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:variantId!:string"
       ],
       "requestBody": null,
       "responses": {
@@ -19124,6 +19286,90 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/ads/audiences": {
+    "get": {
+      "operationId": "OrganizationAudiencesController_listAudiences_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "OrganizationAudiencesController_createAudience_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:AdAudienceWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/audiences/{audienceId}": {
+    "get": {
+      "operationId": "OrganizationAudiencesController_getAudience_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:audienceId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "OrganizationAudiencesController_updateAudience_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:audienceId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:AdAudienceWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "OrganizationAudiencesController_deleteAudience_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:audienceId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/ads/campaigns": {
     "get": {
       "operationId": "OrganizationAdsController_listCampaigns_v1",
@@ -19221,6 +19467,135 @@
       "parameters": [
         "path:campaignId!:string",
         "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/creatives": {
+    "get": {
+      "operationId": "OrganizationAudiencesController_listCreatives_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "OrganizationAudiencesController_createCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:AdCreativeVariantWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/creatives/{variantId}": {
+    "get": {
+      "operationId": "OrganizationAudiencesController_getCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "path:variantId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "OrganizationAudiencesController_updateCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "path:variantId!:string"
+      ],
+      "requestBody": "application/json:AdCreativeVariantWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/creatives/{variantId}/recall": {
+    "post": {
+      "operationId": "OrganizationAudiencesController_recallCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "path:variantId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/creatives/{variantId}/retire": {
+    "post": {
+      "operationId": "OrganizationAudiencesController_retireCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "path:variantId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/creatives/{variantId}/submit": {
+    "post": {
+      "operationId": "OrganizationAudiencesController_submitCreative_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string",
+        "path:variantId!:string"
       ],
       "requestBody": null,
       "responses": {

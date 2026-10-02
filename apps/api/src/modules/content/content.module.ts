@@ -176,6 +176,7 @@ import { FfprobeVideoProbe } from './media/transcode/video.probe.js';
 import { FfmpegVideoTranscoder } from './media/transcode/video.transcoder.js';
 import { MediaStagingSeedContributor } from './media/staging-seed.contributor.js';
 import { ContentAnalyticsSource } from './analytics/content-analytics.source.js';
+import { ReviewerAudienceRules } from './reviews/reviewer-audience-rules.js';
 
 /** The classes only `api-worker` instantiates. */
 const PROCESSORS: Provider[] = [MediaProcessor];
@@ -331,6 +332,8 @@ export class ContentModule {
         CollectionDefaultsService,
         CollectionDataRightsContributor,
         ReviewStore,
+        // P101g · `ADS-3`: the `reviewers` audience rule, answered for one viewer at a serve.
+        ReviewerAudienceRules,
         ReviewEvents,
         ReviewAggregateService,
         ReviewService,

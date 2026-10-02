@@ -144,6 +144,8 @@ const P101B_FLAG_KEYS = ['enterprise_lead_routing', 'enterprise_data_feeds'];
 const P101C_FLAG_KEYS = ['enterprise_ads'];
 // P101d · `ADS-3`: offline attribution, asked in the service (ADR-144).
 const P101D_FLAG_KEYS = ['ads_offline_attribution'];
+// P101g · `ADS-3`: audiences and the creative engine, asked in the services (ADR-145).
+const P101G_FLAG_KEYS = ['ads_audiences', 'ads_creative_engine'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -190,6 +192,7 @@ describe('FLAG_KEYS', () => {
         ...P101B_FLAG_KEYS,
         ...P101C_FLAG_KEYS,
         ...P101D_FLAG_KEYS,
+        ...P101G_FLAG_KEYS,
       ].toSorted(),
     );
   });

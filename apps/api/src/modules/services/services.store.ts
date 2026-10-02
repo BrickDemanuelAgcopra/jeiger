@@ -141,6 +141,28 @@ export class ServicesStore {
   }
 
   /** Serialise the rules that count one consumer's projects. */
+  /**
+   * P101g · whether this account sent **any** of these listings a quote
+   * request since `since` — an enterprise audience's `service_customers` rule,
+   * asked about one viewer at a serve. A lead is the request as it reached the
+   * listing, whatever the listing did with it.
+   */
+  async requestedQuoteSince(
+    userId: string,
+    businessIds: readonly string[],
+    since: Date,
+  ): Promise<boolean> {
+    if (businessIds.length === 0) return false;
+    const rows: unknown[] = await this.dataSource.query(
+      `SELECT 1 FROM service_leads l
+         JOIN service_projects p ON p.id = l.project_id
+        WHERE p.user_id = $1 AND l.business_id = ANY($2::uuid[]) AND l.delivered_at >= $3
+        LIMIT 1`,
+      [userId, [...businessIds], since],
+    );
+    return rows.length > 0;
+  }
+
   async lockUser(userId: string, manager: EntityManager): Promise<void> {
     await manager.query(LOCK_SQL, [`services:user:${userId}`]);
   }

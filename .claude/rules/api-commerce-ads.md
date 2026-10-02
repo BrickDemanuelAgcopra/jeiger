@@ -192,3 +192,23 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   TypeORM answers a bare `UPDATE … RETURNING` with `[rows, count]` (wrap it in a CTE), and a CHECK
   written as `(a = x) = (b IS NOT NULL)` also fires for an unknown `a`, which hides the catalogue CHECK
   beside it (write each implication on its own).
+- **A rule about one viewer, a list that forgets, and creatives with two approvers (`modules/ads/audiences`,
+  `modules/ads/creatives`, TASK-101g).** When an advertiser's targeting needs facts other modules own,
+  reuse the P100e shape **turned to face one viewer**: a closed rule vocabulary in contracts, a
+  dependency-free registry in the seller (`AudienceRuleRegistry`, exported by the `@Global()` module and
+  injected `@Optional()` by owners, because a root such as the indexer composes the owner without the
+  seller), and `matches(rule, viewer, scope)` — never a list, a page or a count, so no rule can say who is
+  in an audience. Put the **privacy guards in the registry, not in each owner** (a personal rule is never
+  asked about a visitor; a rule whose locations all left is never asked), and prove them with a **spy
+  resolver that would answer yes** — the owners' own checks masked both guards until the test did. In a
+  serve, a resolver's throw is a "no" (fail toward showing less), the opposite of a send's; and a switched-
+  off targeting flag means **not served**, never "served to everybody". Remembering viewers for later
+  (retargeting) is a **Redis sorted set of salted viewer keys** with a per-owner salt that expires with the
+  list, trimmed on every write, scored by the instant, with only the window's lower bound checked (another
+  replica's clock may run ahead); erasure finds the salts by `SCAN`. A serve that remembered somebody says so
+  on the impression record, so the click need not re-ask a flag. A creative a **third party lends its name
+  to** has its own machine with that party as an actor before review, and an edit clears every decision;
+  only `approved` rows ever reach the candidate cache. A card shape that draws only its subject needs the
+  creative **on its tracking object** (`cardTrackingOf`), one function for every surface. A fixture typed
+  as the whole row must gain a new nullable column as `null`, not leave it `undefined` — `!== null` then
+  reads every fixture as "names an audience" and the suite looks broken for the wrong reason.

@@ -49,6 +49,9 @@ export function mapAdsError(error: unknown): unknown {
     case 'boost_unavailable':
     case 'enterprise_unavailable':
     case 'attribution_unavailable':
+    // P101g · the `ads_audiences` / `ads_creative_engine` switches, the same 404.
+    case 'audiences_unavailable':
+    case 'creatives_unavailable':
       return new NotFoundException(body);
     // P101d · the Conversion API: a key that does not verify, a unit or a time that does not fit.
     case 'invalid_signature':
@@ -60,6 +63,7 @@ export function mapAdsError(error: unknown): unknown {
     case 'image_not_owned':
     case 'billing_member_not_allowed':
     case 'location_not_covered':
+    case 'partner_not_allowed':
       return new ForbiddenException(body);
     case 'placement_not_sold':
     case 'bid_below_floor':
@@ -67,6 +71,7 @@ export function mapAdsError(error: unknown): unknown {
     case 'invalid_quality':
     case 'subject_not_live':
     case 'invalid_report':
+    case 'invalid_rules':
       return new BadRequestException(body);
     case 'unconfigured':
       return new ServiceUnavailableException(body);

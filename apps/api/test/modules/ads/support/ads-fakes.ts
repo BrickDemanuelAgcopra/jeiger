@@ -15,6 +15,7 @@ import {
   deny,
 } from '@jeiger/contracts';
 
+import type { RetargetingRedis } from '../../../../src/modules/ads/audiences/retargeting.service.js';
 import type { AdsRedis } from '../../../../src/modules/ads/serving/ad-counters.service.js';
 import { ConfigValueUnavailableError } from '../../../../src/modules/config/config-store.types.js';
 
@@ -143,5 +144,87 @@ export class FakeEntitlements {
 
   async can(_context: unknown, key: string): Promise<Decision> {
     return this.granted.has(key) ? allow() : deny('plan');
+  }
+}
+
+/**
+ * P101g · an in-memory Redis over retargeting's narrow port: strings with
+ * TTLs, sorted sets, and a SCAN over the keys. TTLs are recorded, not run —
+ * a test reads them to prove a list expires.
+ */
+export class FakeRetargetingRedis implements RetargetingRedis {
+  readonly values = new Map<string, string>();
+  readonly zsets = new Map<string, Map<string, number>>();
+  readonly ttls = new Map<string, number>();
+
+  async get(key: string): Promise<string | null> {
+    return this.values.get(key) ?? null;
+  }
+
+  async set(
+    key: string,
+    value: string,
+    _token: 'EX',
+    seconds: number,
+    nx: 'NX',
+  ): Promise<'OK' | null> {
+    if (nx === 'NX' && this.values.has(key)) return null;
+    this.values.set(key, value);
+    this.ttls.set(key, seconds);
+    return 'OK';
+  }
+
+  async expire(key: string, seconds: number): Promise<number> {
+    if (!this.values.has(key) && !this.zsets.has(key)) return 0;
+    this.ttls.set(key, seconds);
+    return 1;
+  }
+
+  async zadd(key: string, score: number, member: string): Promise<number> {
+    const set = this.zsets.get(key) ?? new Map<string, number>();
+    const added = set.has(member) ? 0 : 1;
+    set.set(member, score);
+    this.zsets.set(key, set);
+    return added;
+  }
+
+  async zscore(key: string, member: string): Promise<string | null> {
+    const score = this.zsets.get(key)?.get(member);
+    return score === undefined ? null : String(score);
+  }
+
+  async zrem(key: string, ...members: string[]): Promise<number> {
+    const set = this.zsets.get(key);
+    if (set === undefined) return 0;
+    let removed = 0;
+    for (const member of members) if (set.delete(member)) removed += 1;
+    return removed;
+  }
+
+  async zremrangebyscore(key: string, min: number | string, max: number | string): Promise<number> {
+    const set = this.zsets.get(key);
+    if (set === undefined) return 0;
+    const low = min === '-inf' ? -Infinity : Number(min);
+    const exclusive = typeof max === 'string' && max.startsWith('(');
+    const high = Number(typeof max === 'string' ? max.replace('(', '') : max);
+    let removed = 0;
+    for (const [member, score] of set) {
+      if (score >= low && (exclusive ? score < high : score <= high)) {
+        set.delete(member);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  async scan(
+    _cursor: string | number,
+    _match: 'MATCH',
+    pattern: string,
+    _count: 'COUNT',
+    _n: number,
+  ): Promise<[string, string[]]> {
+    const prefix = pattern.replace(/\*$/u, '');
+    return ['0', [...this.values.keys()].filter((key) => key.startsWith(prefix))];
   }
 }

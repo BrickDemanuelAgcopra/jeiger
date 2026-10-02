@@ -131,6 +131,7 @@ import { OrderingRegistry } from './ordering/ordering.port.js';
 import { OrderingService } from './ordering/ordering.service.js';
 import { HostSkills } from './host/host-skills.js';
 import { OrderingStore } from './ordering/ordering.store.js';
+import { DinerAudienceRules } from './diner-audience-rules.js';
 
 @Global()
 @Module({
@@ -173,6 +174,8 @@ import { OrderingStore } from './ordering/ordering.store.js';
     RestaurantAnalyticsSource,
     // P81 · `RST-1`: reservations, the remote waitlist, kiosk basics.
     RestaurantStore,
+    // P101g · `ADS-3`: the `diners` audience rule, answered for one viewer at a serve.
+    DinerAudienceRules,
     RestaurantCapabilities,
     RestaurantAnnouncer,
     RestaurantTimers,

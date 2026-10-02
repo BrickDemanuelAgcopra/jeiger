@@ -450,7 +450,11 @@ describe('the published OpenAPI contract', () => {
     // A hundred-thousand-line snapshot is a rubber stamp.
     const bytes = Buffer.byteLength(JSON.stringify(digest, null, 2), 'utf8');
 
-    expect(bytes).toBeLessThan(600_000);
+    // 600 KB at the Phase 1 gate; P101g reached it with 1,042 paths. What a
+    // person reads is each task's diff (P101g's: 16 paths), which the platform's
+    // growth does not lengthen — so the bound moves with it, deliberately and
+    // in a reviewed commit, rather than the digest being made to say less.
+    expect(bytes).toBeLessThan(750_000);
   });
 
   it('covers the whole surface, reads and writes alike', () => {

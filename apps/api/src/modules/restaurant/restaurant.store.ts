@@ -798,6 +798,32 @@ export class RestaurantStore {
     return [settings, links, kiosks].reduce((sum, result) => sum + (result.affected ?? 0), 0);
   }
 
+  /**
+   * P101g · whether this account was at **any** of these listings since
+   * `since`: a reservation that arrived, was seated or completed, or a waitlist
+   * party that was seated — an enterprise audience's `diners` rule, asked about
+   * one viewer at a serve. A booking that never happened is not a visit.
+   */
+  async visitedSince(
+    userId: string,
+    businessIds: readonly string[],
+    since: Date,
+  ): Promise<boolean> {
+    if (businessIds.length === 0) return false;
+    const rows: unknown[] = await this.dataSource.query(
+      `SELECT 1 FROM reservations
+        WHERE user_id = $1 AND business_id = ANY($2::uuid[])
+          AND status IN ('arrived', 'seated', 'completed') AND starts_at >= $3
+       UNION ALL
+       SELECT 1 FROM waitlist_parties
+        WHERE user_id = $1 AND business_id = ANY($2::uuid[])
+          AND status = 'seated' AND seated_at >= $3
+       LIMIT 1`,
+      [userId, [...businessIds], since],
+    );
+    return rows.length > 0;
+  }
+
   async deletePartiesOfUser(userId: string, manager: EntityManager): Promise<number> {
     const result = await manager.getRepository(WaitlistPartyRow).delete({ userId });
     return result.affected ?? 0;

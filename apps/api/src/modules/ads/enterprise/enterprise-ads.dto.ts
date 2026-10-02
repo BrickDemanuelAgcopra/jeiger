@@ -252,6 +252,15 @@ export class EnterpriseCampaignWriteDto {
   @IsISO8601()
   endsAt?: string | null;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'P101g · one of the organization’s audiences; absent or null is everybody.',
+  })
+  @IsOptional()
+  @IsUUID()
+  audienceId?: string | null;
+
   @ApiProperty({ type: EnterpriseCreativeDto })
   @ValidateNested()
   @Type(() => EnterpriseCreativeDto)

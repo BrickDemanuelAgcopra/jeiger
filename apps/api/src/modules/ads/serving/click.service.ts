@@ -37,6 +37,7 @@ import {
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { adKeys } from '../ads.constants.js';
+import { RetargetingService } from '../audiences/retargeting.service.js';
 import { OfflineConversionService } from '../attribution/offline-conversion.service.js';
 import { AdCountersService, type CampaignClock } from './ad-counters.service.js';
 import type { ImpressionRecord } from './ad-server.service.js';
@@ -74,6 +75,8 @@ export class ClickService {
     private readonly config: ConfigStore,
     // P101d · optional so a hand-built click service (and a test) remembers no unit.
     @Optional() private readonly offline?: OfflineConversionService,
+    // P101g · optional so a hand-built click service remembers nobody for retargeting.
+    @Optional() private readonly retargeting?: RetargetingService,
   ) {}
 
   /** The destination to open, or `null` for an impression that has expired. */
@@ -133,6 +136,10 @@ export class ClickService {
       await this.remember(request.userId, record, request.impressionId);
     // P101d · an organization's unit remembers its click for the Conversion API (ADR-144).
     await this.offline?.rememberClick(request.impressionId, record, now);
+    // P101g · a valid click on a unit the serve remembered: the organization's `clicked` list (ADR-145).
+    if (record.retarget === true && record.owner.type === 'organization') {
+      await this.retargeting?.remember(record.owner.id, viewerKey, ['seen', 'clicked'], now);
+    }
     return record.destination;
   }
 

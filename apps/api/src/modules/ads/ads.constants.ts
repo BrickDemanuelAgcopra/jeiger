@@ -64,6 +64,15 @@ export const adKeys = {
     `${P}:attr:done:${kind}:${userId}:${cid}:${day}`,
   /** P101d · a clicked enterprise unit, for offline attribution: no viewer, only the unit. */
   unitClick: (impressionId: string) => `${P}:cv:${impressionId}`,
+  /**
+   * P101g · an organization's retargeting list: salted viewer keys scored by
+   * the instant they last saw (or clicked) one of its units. Redis only.
+   */
+  retargeting: (organizationId: string, event: 'seen' | 'clicked') =>
+    `${P}:rt:${organizationId}:${event}`,
+  /** P101g · the organization's retargeting salt, which expires with its lists. */
+  retargetingSalt: (organizationId: string) => `${P}:rt:salt:${organizationId}`,
+  retargetingSaltPattern: () => `${P}:rt:salt:*`,
 };
 
 /** One dirty-set member: which counter set to copy. */

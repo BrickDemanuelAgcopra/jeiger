@@ -22,6 +22,7 @@
  * | `EntitlementResolver`, `FlagsService`, `RbacService`, `ConfigStore`, `AuditService` | `ads.free`, the `ads` flag, membership, rules, audit | `@Global()` |
  * | `LocationService` | a page's place and its ancestors | `@Global()` `GeoModule` |
  * | `ORGANIZATION_LOCATIONS` | an organization's status, founder and active locations (P101c), and their public phones (P101d) | `@Global()` `BusinessModule` |
+ * | `AudienceRuleRegistry` (its own, exported) | `followers`, `reviewers`, `diners` and `service_customers` resolvers registered by `social`, `content`, `restaurant` and `services` (P101g) | this module |
  * | `TelephonyRegistry`, `CREDENTIAL_VAULT` | call-tracking numbers; Conversion API keys (P101d) | `ReceptionistModule` (imported, in both roots already); `@Global()` `IdentityModule` |
  *
  * Nothing here reads another module's table, and no other module reads these.
@@ -84,6 +85,15 @@ import { EnterpriseCampaignService } from './enterprise/enterprise-campaign.serv
 import { EnterpriseInvoiceService } from './enterprise/enterprise-invoice.service.js';
 import { EnterpriseServingService } from './enterprise/enterprise-serving.service.js';
 import { OrganizationAdsController } from './enterprise/organization-ads.controller.js';
+import { AdminAdAudiencesController } from './audiences/admin-ad-audiences.controller.js';
+import { AudienceRuleRegistry } from './audiences/audience-rule.registry.js';
+import { AudienceService } from './audiences/audience.service.js';
+import { AudienceStore } from './audiences/audience.store.js';
+import { OrganizationAudiencesController } from './audiences/organization-audiences.controller.js';
+import { RetargetingService } from './audiences/retargeting.service.js';
+import { BusinessCoBrandingController } from './creatives/business-co-branding.controller.js';
+import { CreativeVariantService } from './creatives/creative-variant.service.js';
+import { CreativeVariantStore } from './creatives/creative-variant.store.js';
 
 export interface AdsModuleOptions {
   /** `true` in `api-worker`: drain the `ads` queue and schedule its jobs. */
@@ -115,6 +125,10 @@ export class AdsModule {
         ConversionsController,
         CallTrackingWebhookController,
         AdminAttributionController,
+        // P101g · audiences, retargeting and the creative engine (ADR-145).
+        OrganizationAudiencesController,
+        BusinessCoBrandingController,
+        AdminAdAudiencesController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -153,11 +167,19 @@ export class AdsModule {
         OfflineConversionService,
         ConversionKeysService,
         CallTrackingService,
+        // P101g · audiences, retargeting and the creative engine (ADR-145).
+        AudienceRuleRegistry,
+        RetargetingService,
+        AudienceStore,
+        AudienceService,
+        CreativeVariantStore,
+        CreativeVariantService,
         AdsEventListener,
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),
       ],
-      exports: [SPONSORED_UNITS, SPONSORED_SUBJECTS, AD_UPGRADE_PROMPTS],
+      // P101g · `AudienceRuleRegistry`, so the modules that own a rule's fact register its resolver.
+      exports: [SPONSORED_UNITS, SPONSORED_SUBJECTS, AD_UPGRADE_PROMPTS, AudienceRuleRegistry],
     };
   }
 }

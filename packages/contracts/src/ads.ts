@@ -41,6 +41,8 @@
 
 import { z } from 'zod';
 import {
+  AdCoBrandSchema,
+  AdCtaSchema,
   AdImpressionIdSchema,
   AdTrackingPhoneSchema,
   AdUpgradePromptSchema,
@@ -319,11 +321,6 @@ export const AD_REVIEW_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export const AdReviewStatusSchema = z.enum(AD_REVIEW_STATUSES);
 export type AdReviewStatus = z.infer<typeof AdReviewStatusSchema>;
 
-/** A closed list of buttons, so a creative cannot say anything in its call to action. */
-export const AD_CTA_KEYS = ['learn_more', 'view', 'book', 'message', 'shop'] as const;
-export const AdCtaSchema = z.enum(AD_CTA_KEYS);
-export type AdCta = z.infer<typeof AdCtaSchema>;
-
 export const AD_ADVERTISER_STATUSES = ['active', 'past_due'] as const;
 export const AdAdvertiserStatusSchema = z.enum(AD_ADVERTISER_STATUSES);
 export type AdAdvertiserStatus = z.infer<typeof AdAdvertiserStatusSchema>;
@@ -558,6 +555,8 @@ export const AdCampaignSchema = z
     endsAt: IsoDateTimeSchema.nullable(),
     /** P101c · an enterprise campaign's product; `null` for every other kind. */
     enterpriseProduct: AdEnterpriseCampaignProductSchema.nullable(),
+    /** P101g · the audience an enterprise campaign is served to; `null` is everybody (ADR-145). */
+    audienceId: IdSchema.nullable(),
     /** A promotion's package and the price it was sold at. */
     packageId: IdSchema.nullable(),
     priceMinor: MinorUnitsSchema.nullable(),
@@ -850,6 +849,20 @@ export const AD_REJECT_REASONS = [
   'no_location_phone',
   /* P101d. The campaign already has a tracking number at that location. */
   'tracking_number_exists',
+  /* P101g. The `ads_audiences` or `ads_creative_engine` flag is off; a 404. */
+  'audiences_unavailable',
+  'creatives_unavailable',
+  /* P101g. A rule the owners refuse, by position (`fieldErrors`); a 400. */
+  'invalid_rules',
+  /* P101g. `ads.audiences.maxAudiencesPerOrganization`, or `maxVariantsPerCampaign`. */
+  'too_many_audiences',
+  'too_many_variants',
+  /* P101g. Another audience of this organization already has the name. */
+  'audience_name_taken',
+  /* P101g. A campaign that is not completed or cancelled names the audience. */
+  'audience_in_use',
+  /* P101g. The co-brand partner is not a published listing, or is one of the organization's own. */
+  'partner_not_allowed',
 ] as const;
 export type AdRejectReason = (typeof AD_REJECT_REASONS)[number];
 
@@ -1007,6 +1020,8 @@ export const AdUnitSchema = z
     destination: z.string(),
     /** P101d · the call-tracking number to show instead of the location's own (ADR-144). */
     trackingPhone: AdTrackingPhoneSchema.optional(),
+    /** P101g · a co-branded creative's partner, drawn beside the brand (ADR-145). */
+    coBrand: AdCoBrandSchema.optional(),
   })
   .strict();
 export type AdUnit = z.infer<typeof AdUnitSchema>;

@@ -33,6 +33,7 @@ import {
   utcDay,
 } from '../../../src/modules/feed/masonry.service.js';
 import type {
+  ServedAdUnit,
   SponsoredUnitsPort,
   SponsoredUnitsRequest,
 } from '../../../src/modules/ads/serving/sponsored-units.port.js';
@@ -568,7 +569,12 @@ describe('utcDay', () => {
   });
 });
 
-function adsFor(productIds: string[], fail = false) {
+function adsFor(
+  productIds: string[],
+  fail = false,
+  owner: ServedAdUnit['owner'] = { type: 'business', id: BUSINESS_A },
+  extra: Partial<ServedAdUnit> = {},
+) {
   const asked: SponsoredUnitsRequest[] = [];
   const port: SponsoredUnitsPort = {
     unitsFor: async (ask) => {
@@ -581,13 +587,14 @@ function adsFor(productIds: string[], fail = false) {
           impressionId: `imp${String(index).padStart(19, '0')}`,
           placement: 'home_masonry',
           campaignId: `campaign-${index}`,
-          owner: { type: 'business' as const, id: BUSINESS_A },
+          owner,
           subject: { type: 'product', id },
           headline: 'Ad',
           body: null,
           cta: 'shop',
           imageMediaId: null,
           destination: `/products/${id}`,
+          ...extra,
         })),
       };
     },
@@ -639,6 +646,42 @@ describe('sponsored cards (P79 · ADS-1, ADS-2)', () => {
 
   it('drops a sponsored product that no longer qualifies, like any other card', async () => {
     const { service } = subjectWith(adsFor(['not-a-product']).port);
+    const page = await service.page(request());
+    expect(page.items.some((card) => card.sponsored)).toBe(false);
+  });
+
+  it('draws an organization’s Spotlight as a card, with the creative it was served with (P101g)', async () => {
+    // P101c's Spotlight is an organization's unit of a location's product. The
+    // feed had kept business-owned units only, so it never drew one.
+    const ads = adsFor(
+      [productId(59)],
+      false,
+      { type: 'organization', id: 'org-1' },
+      {
+        headline: 'Autumn at Soho',
+        coBrand: { businessId: BUSINESS_A, name: 'Partner' },
+        locationId: BUSINESS_A,
+      },
+    );
+    const { service } = subjectWith(ads.port);
+    const page = await service.page(request());
+    const sponsored = page.items.filter((card) => card.sponsored);
+    expect(sponsored.map((card) => card.productId)).toEqual([productId(59)]);
+    expect(sponsored[0]?.ad).toEqual({
+      impressionId: 'imp0000000000000000000',
+      creative: {
+        headline: 'Autumn at Soho',
+        body: null,
+        cta: 'shop',
+        coBrand: { businessId: BUSINESS_A, name: 'Partner' },
+      },
+    });
+  });
+
+  it('draws no card for an organizer’s unit', async () => {
+    const { service } = subjectWith(
+      adsFor([productId(59)], false, { type: 'organizer', id: 'someone' }).port,
+    );
     const page = await service.page(request());
     expect(page.items.some((card) => card.sponsored)).toBe(false);
   });

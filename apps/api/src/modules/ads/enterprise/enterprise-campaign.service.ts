@@ -14,9 +14,14 @@
  * What it may promote: the organization itself (a **brand** Showcase, drawn
  * as whichever covered location a search is about), one of its active
  * locations, or a product of one — and only a listing the line covers.
+ *
+ * P101g · it may name one of the organization's audiences (ADR-145). The
+ * audience is checked and share-locked in the campaign's own transaction, so
+ * a delete cannot slip between the check and the write, and a campaign that
+ * names one is submitted only while `ads_audiences` is on.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   AD_CAMPAIGN_TERMINAL,
   AdTargetingSchema,
@@ -32,9 +37,11 @@ import {
 import type { EntityManager } from 'typeorm';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import { AdsAnnouncer, type AdCampaignChange } from '../ads.announcer.js';
 import { AdsRejectedError } from '../ads.errors.js';
 import { AdsStore, type CampaignActor, type CampaignPatch } from '../ads.store.js';
+import { AudienceService } from '../audiences/audience.service.js';
 import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
 import type { AdCampaignRow, AdContractLineRow, AdContractRow } from '../entities/ads.entities.js';
 import { EnterpriseAdsStore } from './enterprise-ads.store.js';
@@ -47,6 +54,9 @@ export class EnterpriseCampaignService {
     private readonly subjects: AdSubjectsService,
     private readonly announcer: AdsAnnouncer,
     private readonly config: ConfigStore,
+    // P101g. Optional so a hand-built service (and a root without audiences) refuses an audience.
+    @Optional() private readonly audiences?: AudienceService,
+    @Optional() private readonly flags?: FlagsService,
   ) {}
 
   /* ------------------------------------------------------------------ reads */
@@ -75,8 +85,10 @@ export class EnterpriseCampaignService {
     const { contract, line } = await this.termsFor(organizationId, write.product, now);
     await this.assertPromotable(organizationId, write, line);
 
-    const row = await this.ads.transaction((manager) =>
-      this.ads.insertCampaign(
+    const audienceId = write.audienceId ?? null;
+    const row = await this.ads.transaction(async (manager) => {
+      await this.assertAudience(manager, organizationId, audienceId);
+      return this.ads.insertCampaign(
         manager,
         {
           businessId: null,
@@ -84,6 +96,7 @@ export class EnterpriseCampaignService {
           organizationId,
           contractLineId: line.id,
           enterpriseProduct: write.product,
+          audienceId,
           kind: 'enterprise',
           status: 'draft',
           name: write.name,
@@ -114,8 +127,8 @@ export class EnterpriseCampaignService {
           createdBy: actorId,
         },
         { type: 'advertiser', id: actorId },
-      ),
-    );
+      );
+    });
     await this.announcer.changed(row, 'created', { type: 'user', id: actorId });
     return row;
   }
@@ -146,6 +159,7 @@ export class EnterpriseCampaignService {
       // The product, and so the line, is part of what a draft may change.
       contractLineId: line.id,
       enterpriseProduct: write.product,
+      audienceId: write.audienceId ?? null,
       name: write.name,
       objective: write.objective,
       subjectType: write.subject.type,
@@ -160,6 +174,7 @@ export class EnterpriseCampaignService {
     };
     await this.ads.transaction(async (manager) => {
       const locked = await this.lockOwned(manager, organizationId, campaignId);
+      await this.assertAudience(manager, organizationId, write.audienceId ?? null);
       if (locked.status !== current.status) {
         throw new AdsRejectedError(
           'invalid_transition',
@@ -215,6 +230,10 @@ export class EnterpriseCampaignService {
       },
       line,
     );
+    // A campaign that names an audience nobody may ask about would never serve.
+    if (current.audienceId !== null && !(await this.audiencesOn())) {
+      throw new AdsRejectedError('audiences_unavailable', 'Audiences are not available.');
+    }
     const auto = (await this.config.get('ads.review_mode')) === 'auto';
     await this.ads.transaction(async (manager) => {
       const locked = await this.lockOwned(manager, organizationId, campaignId);
@@ -247,6 +266,23 @@ export class EnterpriseCampaignService {
   }
 
   /* ---------------------------------------------------------------- private */
+
+  /** P101g · the audience is this organization's and audiences are on; nothing to check for none. */
+  private async assertAudience(
+    manager: EntityManager,
+    organizationId: string,
+    audienceId: string | null,
+  ): Promise<void> {
+    if (audienceId === null) return;
+    if (this.audiences === undefined) {
+      throw new AdsRejectedError('audiences_unavailable', 'Audiences are not available.');
+    }
+    await this.audiences.assertUsable(manager, organizationId, audienceId);
+  }
+
+  private async audiencesOn(): Promise<boolean> {
+    return this.flags !== undefined && (await this.flags.isOn('ads_audiences'));
+  }
 
   /**
    * The organization's contract in force (or about to be) and its line for

@@ -124,6 +124,27 @@ export class ReviewStore {
     return row;
   }
 
+  /**
+   * P101g · whether this person published a review of **any** of these
+   * listings since `since` — an enterprise audience's `reviewers` rule, asked
+   * about one viewer at a serve. A removed or pending review is not evidence.
+   */
+  async publishedBusinessReviewSince(
+    userId: string,
+    businessIds: readonly string[],
+    since: Date,
+  ): Promise<boolean> {
+    if (businessIds.length === 0) return false;
+    const rows: unknown[] = await this.dataSource.query(
+      `SELECT 1 FROM reviews
+        WHERE user_id = $1 AND entity_type = 'business' AND entity_id = ANY($2::uuid[])
+          AND status = 'published' AND created_at >= $3
+        LIMIT 1`,
+      [userId, [...businessIds], since],
+    );
+    return rows.length > 0;
+  }
+
   /** The one review this person has written about this entity, if any. */
   async findByAuthor(
     entityType: ReviewEntityType,

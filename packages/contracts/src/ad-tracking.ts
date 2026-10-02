@@ -19,9 +19,43 @@ export const AdImpressionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/u);
  */
 export const AdTrackingPhoneSchema = z.string().regex(/^\+[1-9]\d{1,14}$/u);
 
+/**
+ * A closed list of buttons, so a creative cannot say anything in its call to
+ * action. Here rather than in `ads.ts` since P101g: a card's creative needs it,
+ * and this file is the leaf the three card shapes share.
+ */
+export const AD_CTA_KEYS = ['learn_more', 'view', 'book', 'message', 'shop'] as const;
+export const AdCtaSchema = z.enum(AD_CTA_KEYS);
+export type AdCta = z.infer<typeof AdCtaSchema>;
+
+/** P101g · what a co-branded unit says about its partner listing, beside the brand (ADR-145). */
+export const AdCoBrandSchema = z.object({ businessId: z.uuid(), name: z.string().min(1) }).strict();
+export type AdCoBrand = z.infer<typeof AdCoBrandSchema>;
+
+/**
+ * P101g · the creative an enterprise unit was served with, on a card whose
+ * own shape (a search result, a masonry card) would otherwise draw only the
+ * subject: the headline and body already filled for the location it was
+ * drawn as, and a co-branded variant's partner. Present only on an
+ * organization's unit; which surface draws it is the clients' (q996).
+ */
+export const AdCardCreativeSchema = z
+  .object({
+    headline: z.string(),
+    body: z.string().nullable(),
+    cta: AdCtaSchema,
+    coBrand: AdCoBrandSchema.nullable(),
+  })
+  .strict();
+export type AdCardCreative = z.infer<typeof AdCardCreativeSchema>;
+
 /** What a sponsored card on a surface with its own card shape carries for its click. */
 export const AdTrackingSchema = z
-  .object({ impressionId: AdImpressionIdSchema, trackingPhone: AdTrackingPhoneSchema.optional() })
+  .object({
+    impressionId: AdImpressionIdSchema,
+    trackingPhone: AdTrackingPhoneSchema.optional(),
+    creative: AdCardCreativeSchema.optional(),
+  })
   .strict();
 export type AdTracking = z.infer<typeof AdTrackingSchema>;
 

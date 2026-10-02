@@ -135,6 +135,51 @@ export class AdSubjectsService {
     }
   }
 
+  /**
+   * P101g · the organization's active locations now — what an audience rule
+   * may name. Empty for an unknown organization or a root without the port.
+   */
+  async activeLocationIdsOf(organizationId: string): Promise<Set<string>> {
+    if (this.organizations === undefined) return new Set();
+    const locations = await this.organizations.activeLocationsOf(organizationId);
+    return new Set(locations.map((location) => location.businessId));
+  }
+
+  /**
+   * P101g · what a dynamic creative may say about each listing: its name, and
+   * the name of the city it is in (`null` when that cannot be read). A listing
+   * that cannot be read, or is not published, is absent — it fills nothing.
+   */
+  async creativeFactsOf(
+    businessIds: readonly string[],
+  ): Promise<Map<string, { readonly name: string; readonly city: string | null }>> {
+    const facts = new Map<string, { readonly name: string; readonly city: string | null }>();
+    await Promise.all(
+      [...new Set(businessIds)].map(async (businessId) => {
+        const business = await this.businesses.get(businessId).catch(() => undefined);
+        if (business?.status !== 'published') return;
+        const city =
+          business.locationId === null || this.locations === undefined
+            ? null
+            : await this.locations
+                .get(business.locationId)
+                .then((location) => location.name)
+                .catch(() => null);
+        facts.set(businessId, { name: business.name, city });
+      }),
+    );
+    return facts;
+  }
+
+  /**
+   * P101g · a co-brand partner as a creative names it: a published listing's
+   * name, or `null` (unknown, unpublished, or unreadable).
+   */
+  async partnerName(businessId: string): Promise<string | null> {
+    const business = await this.businesses.get(businessId).catch(() => undefined);
+    return business?.status === 'published' ? business.name : null;
+  }
+
   /** The listing a subject belongs to (`null` for a brand or an unknown one). */
   async listingOf(subject: AdSubject): Promise<string | null> {
     if (subject.type === 'organization') return null;

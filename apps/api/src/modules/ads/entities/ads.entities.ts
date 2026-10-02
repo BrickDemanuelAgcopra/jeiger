@@ -147,6 +147,10 @@ export class AdCampaignRow {
   @Column({ name: 'enterprise_product', type: 'text', nullable: true })
   enterpriseProduct!: AdEnterpriseCampaignProduct | null;
 
+  /** P101g · the audience an `enterprise` campaign is served to; `null` is everybody (ADR-145). */
+  @Column({ name: 'audience_id', type: 'uuid', nullable: true })
+  audienceId!: string | null;
+
   @Column({ type: 'text' })
   kind!: AdCampaignKind;
 

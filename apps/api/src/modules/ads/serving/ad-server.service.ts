@@ -18,6 +18,11 @@
  *    "ranking override"); each rotated by a per-request seed when there are
  *    more than slots. On a listing's own page an Enhanced Profile leaves only
  *    its own organization's units (ADR-143 §3);
+ *    P101g · an enterprise candidate that names an **audience** is kept only
+ *    when this viewer matches it — asked once per audience per serve, of the
+ *    modules that own each rule's fact, about this viewer and nobody else
+ *    (`AudienceRuleRegistry`); with `ads_audiences` off it is not served at
+ *    all;
  * 5. **the auction** for what is left — targeting as a hard filter, the
  *    frequency cap, the impression/click limits, pacing against the Redis
  *    budget, then `rank = eCPM × quality × relevance` and at most one winner
@@ -26,6 +31,11 @@
  *    (a winner that no longer fits is dropped), the counters move, and the
  *    unit gets its `impressionId`: 128 random bits, stored in Redis for the
  *    click window with what a click will need to be judged and priced.
+ *    P101g · an organization's unit rotates its own creative with its
+ *    approved variants (`ads_creative_engine` on), a dynamic one filled for
+ *    the location it was drawn as and skipped where it cannot be, and — with
+ *    `ads_audiences` on — the viewer is remembered for that organization's
+ *    retargeting (`RetargetingService`).
  *
  * It never throws: advertising is the last thing that should break a page.
  */
@@ -33,7 +43,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import {
+  AD_CREATIVE_BODY_MAX,
+  AD_CREATIVE_HEADLINE_MAX,
   ENTERPRISE_AD_PRODUCT_RULES,
+  fillDynamicCreative,
   MILLIS_PER_MINOR,
   adDestinationOf,
   brandLocationFor,
@@ -48,6 +61,8 @@ import {
   selectAdWinners,
   targetingMatches,
   type AdCampaignOwner,
+  type AdCoBrand,
+  type AdCta,
   type AdPlacement,
   type AdPlacementInventory,
   type AdRequestFacts,
@@ -63,6 +78,8 @@ import {
   type ProfileAttributeLookup,
 } from '../../profile/directory/profile-attributes.port.js';
 import { adKeys } from '../ads.constants.js';
+import { AudienceRuleRegistry, type AudienceViewer } from '../audiences/audience-rule.registry.js';
+import { RetargetingService } from '../audiences/retargeting.service.js';
 import { AdCandidateCache, type AdCandidate } from './ad-candidate.cache.js';
 import { AdCountersService, type CampaignClock } from './ad-counters.service.js';
 import type {
@@ -102,6 +119,28 @@ export interface ImpressionRecord {
    * lead, a Store Visit and a tracking number all name the same place.
    */
   readonly locationId?: string | undefined;
+  /**
+   * P101g · the serve remembered this viewer for the organization's
+   * retargeting (`ads_audiences` was on), so a valid click adds them to its
+   * `clicked` list without asking the flag again.
+   */
+  readonly retarget?: true | undefined;
+}
+
+/** P101g · the creative a unit is drawn with. */
+interface ChosenCreative {
+  readonly headline: string;
+  readonly body: string | null;
+  readonly cta: AdCta;
+  readonly imageMediaId: string | null;
+  readonly coBrand: AdCoBrand | null;
+}
+
+/** What the serve decided once that every impression it records needs. */
+interface ServeContext {
+  readonly seed: string;
+  readonly engineOn: boolean;
+  readonly audiencesOn: boolean;
 }
 
 /** A winner, its cost now, and whether that cost is already taken from its budget. */
@@ -127,6 +166,9 @@ export class AdServer implements SponsoredUnitsPort {
     @Optional() @Inject(PROFILE_ATTRIBUTES) private readonly profiles?: ProfileAttributeLookup,
     // TASK-092g. Optional so the unit tests that build the server by hand keep working.
     @Optional() private readonly prompts?: AdUpgradePromptService,
+    // P101g. Optional so a hand-built server matches no audience and remembers nobody.
+    @Optional() private readonly audienceRules?: AudienceRuleRegistry,
+    @Optional() private readonly retargeting?: RetargetingService,
   ) {}
 
   async unitsFor(request: SponsoredUnitsRequest): Promise<SponsoredUnitsResult> {
@@ -171,12 +213,21 @@ export class AdServer implements SponsoredUnitsPort {
     // P101c · `enterprise_ads` off: no contract unit, and no Enhanced Profile either.
     const enterpriseOn = await this.flags.isOn('enterprise_ads', request.viewer.flags);
     const pageOwner = enterpriseOn ? await this.enhancedOwnerOf(request, now) : null;
-    const all = (await this.candidates.candidates(now)).filter(
+    const pool = await this.candidates.candidates(now);
+    // P101g · two more switches, asked only when an organization's unit could be served.
+    const anyEnterprise = enterpriseOn && pool.some((candidate) => candidate.enterprise !== null);
+    const audiencesOn =
+      anyEnterprise && (await this.flags.isOn('ads_audiences', request.viewer.flags));
+    const engineOn =
+      anyEnterprise && (await this.flags.isOn('ads_creative_engine', request.viewer.flags));
+    const all = pool.filter(
       (candidate) =>
         candidate.placements.includes(request.placement) &&
         placementAccepts(request.placement, candidate.subject.type) &&
         !excluded.has(candidate.subject.id) &&
         (candidate.enterprise === null || enterpriseOn) &&
+        // An audience nobody may ask about is not served to everybody instead (q997).
+        (candidate.enterprise?.audience == null || audiencesOn) &&
         // An Enhanced Profile's page carries no other advertiser's unit.
         (pageOwner === null ||
           (candidate.owner.type === 'organization' && candidate.owner.id === pageOwner)),
@@ -191,8 +242,9 @@ export class AdServer implements SponsoredUnitsPort {
     );
     const state = await this.counters.read([...clocks.values()], viewerKey);
     const seed = randomUUID();
+    const context: ServeContext = { seed, engineOn, audiencesOn };
 
-    const eligible = all.filter((candidate) => {
+    const targeted = all.filter((candidate) => {
       if (!targetingMatches(candidate.targeting, facts).eligible) return false;
       const counters = state.get(candidate.campaignId);
       if (counters === undefined) return false;
@@ -201,6 +253,12 @@ export class AdServer implements SponsoredUnitsPort {
         counters.viewerImpressions < inventory.frequencyCapPerDay
       );
     });
+    // P101g · last, because it is the only filter that asks other modules anything.
+    const eligible = await this.withinAudiences(
+      targeted,
+      { userId: request.viewer.userId ?? null, viewerKey },
+      now,
+    );
 
     // 4.
     const winners: Winner[] = await this.contractUnits(
@@ -270,6 +328,7 @@ export class AdServer implements SponsoredUnitsPort {
         viewerKey,
         costMillis,
         now,
+        context,
       );
       units.push(unit);
     }
@@ -409,6 +468,92 @@ export class AdServer implements SponsoredUnitsPort {
   }
 
   /**
+   * P101g · the candidates this viewer may be shown: every one without an
+   * audience, and an organization's with one only when the viewer matches it.
+   * Each audience is asked once per serve, however many campaigns name it.
+   */
+  private async withinAudiences(
+    candidates: readonly AdCandidate[],
+    viewer: AudienceViewer,
+    now: Date,
+  ): Promise<AdCandidate[]> {
+    const answers = new Map<string, Promise<boolean>>();
+    const kept = await Promise.all(
+      candidates.map(async (candidate) => {
+        const audience = candidate.enterprise?.audience ?? null;
+        if (audience === null) return true;
+        const registry = this.audienceRules;
+        if (registry === undefined || candidate.owner.type !== 'organization') return false;
+        const organizationId = candidate.owner.id;
+        let answer = answers.get(audience.id);
+        if (answer === undefined) {
+          answer = this.candidates
+            .activeLocationsOf(organizationId, now)
+            .then((active) =>
+              registry.matches(audience.rules, viewer, organizationId, active, now),
+            );
+          answers.set(audience.id, answer);
+        }
+        return answer;
+      }),
+    );
+    return candidates.filter((_, index) => kept[index] === true);
+  }
+
+  /**
+   * P101g · the creative this unit is drawn with: the campaign's own, or one
+   * of its approved variants (engine on) — a dynamic one filled for the
+   * location the unit was drawn as, and left out where that location cannot
+   * fill a field it names. Rotated by the serve's seed, evenly.
+   */
+  private chooseCreative(
+    candidate: AdCandidate,
+    locationId: string | null,
+    context: ServeContext,
+  ): ChosenCreative {
+    const own: ChosenCreative = { ...candidate.creative, coBrand: null };
+    const enterprise = candidate.enterprise;
+    if (!context.engineOn || enterprise === null || enterprise.variants.length === 0) return own;
+    const options: { readonly key: string; readonly creative: ChosenCreative }[] = [
+      { key: 'own', creative: own },
+    ];
+    for (const variant of enterprise.variants) {
+      let headline: string | null = variant.headline;
+      let body: string | null = variant.body;
+      if (variant.kind === 'dynamic') {
+        const facts = locationId === null ? undefined : enterprise.locationFacts.get(locationId);
+        if (facts === undefined) continue;
+        headline = fillDynamicCreative(variant.headline, facts, AD_CREATIVE_HEADLINE_MAX);
+        body =
+          variant.body === null
+            ? null
+            : fillDynamicCreative(variant.body, facts, AD_CREATIVE_BODY_MAX);
+        if (headline === null || (variant.body !== null && body === null)) continue;
+      }
+      options.push({
+        key: variant.variantId,
+        creative: {
+          headline,
+          body,
+          cta: variant.cta,
+          imageMediaId: variant.imageMediaId,
+          coBrand: variant.coBrand,
+        },
+      });
+    }
+    let best = options[0] ?? { key: 'own', creative: own };
+    let bestScore = -1;
+    for (const option of options) {
+      const score = seededFraction(context.seed, `${candidate.campaignId}:${option.key}`);
+      if (score > bestScore) {
+        best = option;
+        bestScore = score;
+      }
+    }
+    return best.creative;
+  }
+
+  /**
    * The organization whose Enhanced Profile covers the listing this page is
    * about, or `null`: only on the placement the product treats, and only for a
    * page about a listing.
@@ -426,6 +571,7 @@ export class AdServer implements SponsoredUnitsPort {
     viewerKey: string,
     costMillis: number,
     now: Date,
+    context: ServeContext,
   ): Promise<ServedAdUnit> {
     const impressionId = randomBytes(16).toString('base64url');
     const destination = adDestinationOf(candidate.subject);
@@ -439,6 +585,12 @@ export class AdServer implements SponsoredUnitsPort {
           : candidate.enterprise.listingId;
     const trackingPhone =
       locationId === null ? undefined : candidate.enterprise?.trackingPhones.get(locationId);
+    const creative = this.chooseCreative(candidate, locationId, context);
+    // P101g · an organization's unit, served while audiences are on: remember the viewer for its retargeting.
+    const retarget =
+      context.audiencesOn &&
+      candidate.owner.type === 'organization' &&
+      this.retargeting !== undefined;
     const record: ImpressionRecord = {
       campaignId: candidate.campaignId,
       owner: candidate.owner,
@@ -465,6 +617,7 @@ export class AdServer implements SponsoredUnitsPort {
       servedAt: now.toISOString(),
       destination,
       ...(locationId === null ? {} : { locationId }),
+      ...(retarget ? { retarget: true as const } : {}),
     };
     const rules = await this.config.get('ads.invalid_click_rules');
     await this.counters.client.set(
@@ -474,18 +627,23 @@ export class AdServer implements SponsoredUnitsPort {
       rules.clickWindowMinutes * 60,
     );
     await this.counters.impression(clock, placement, viewerKey, costMillis);
+    if (retarget && candidate.owner.type === 'organization') {
+      await this.retargeting?.remember(candidate.owner.id, viewerKey, ['seen'], now);
+    }
     return {
       impressionId,
       placement,
       campaignId: candidate.campaignId,
       owner: candidate.owner,
       subject: candidate.subject,
-      headline: candidate.creative.headline,
-      body: candidate.creative.body,
-      cta: candidate.creative.cta,
-      imageMediaId: candidate.creative.imageMediaId,
+      headline: creative.headline,
+      body: creative.body,
+      cta: creative.cta,
+      imageMediaId: creative.imageMediaId,
       destination,
       ...(trackingPhone === undefined ? {} : { trackingPhone }),
+      ...(creative.coBrand === null ? {} : { coBrand: creative.coBrand }),
+      ...(locationId === null ? {} : { locationId }),
     };
   }
 

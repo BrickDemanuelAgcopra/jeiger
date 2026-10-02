@@ -142,6 +142,7 @@ import { BusinessThreadsService } from './inbox/business-threads.service.js';
 import { SupportConversationsService } from './support/support-conversations.service.js';
 import { SocialEvents } from './social.events.js';
 import { SocialAnalyticsSource } from './analytics/social-analytics.source.js';
+import { FollowerAudienceRules } from './follows/follower-audience-rules.js';
 
 /** The classes only `api-worker` instantiates. */
 const PROCESSORS: Provider[] = [MessageRetentionProcessor, MessageRetentionScheduler];
@@ -209,6 +210,8 @@ export class SocialModule {
         // Stores.
         FriendStore,
         FollowStore,
+        // P101g · `ADS-3`: the `followers` audience rule, answered for one viewer at a serve.
+        FollowerAudienceRules,
         BlockStore,
         ConversationStore,
         MessageStore,

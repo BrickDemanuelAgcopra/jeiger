@@ -553,5 +553,15 @@
   "AD_CONTRACT_BILLING_STATUSES": ["active", "past_due"],
   "AD_INVOICE_PERIODS": ["daily", "monthly"],
   "SELLABLE_ENTERPRISE_PRODUCTS": ["enhanced_profile", "showcase", "spotlight"],
-  "ENTERPRISE_PRICING_MODELS": ["cpm", "cpc", "flat_monthly"]
+  "ENTERPRISE_PRICING_MODELS": ["cpm", "cpc", "flat_monthly"],
+  "AD_CREATIVE_VARIANT_KINDS": ["standard", "co_branded", "dynamic"],
+  "AD_CREATIVE_VARIANT_STATUSES": [
+    "draft",
+    "awaiting_partner",
+    "in_review",
+    "approved",
+    "rejected",
+    "declined",
+    "retired"
+  ]
 }

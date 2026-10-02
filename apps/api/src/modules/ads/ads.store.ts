@@ -40,7 +40,12 @@ export type NewCampaign = Omit<
   | 'createdAt'
   | 'updatedAt'
   | 'paymentTransactionId'
-> & { readonly status: AdCampaignStatus };
+  | 'audienceId'
+> & {
+  readonly status: AdCampaignStatus;
+  /** P101g · only an `enterprise` campaign names one (`ad_campaigns_audience_check`). */
+  readonly audienceId?: string | null;
+};
 
 export type CampaignPatch = Partial<
   Pick<
@@ -72,6 +77,8 @@ export type CampaignPatch = Partial<
     // P101c · a draft enterprise campaign may change its product, and so its line.
     | 'contractLineId'
     | 'enterpriseProduct'
+    // P101g · a draft enterprise campaign may change its audience.
+    | 'audienceId'
   >
 >;
 

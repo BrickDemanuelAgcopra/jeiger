@@ -50,6 +50,7 @@
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
+  type AdTracking,
   coerceAttributeFilter,
   decodeCursor,
   encodeCursor,
@@ -77,6 +78,7 @@ import { z } from 'zod';
 
 import {
   SPONSORED_UNITS,
+  cardTrackingOf,
   type ServedAdUnit,
   type SponsoredUnitsPort,
   type SponsoredUnitsRequest,
@@ -622,17 +624,12 @@ export class SearchService {
     const editorial =
       max === 0 ? [] : await this.editorialSlots(query, types, locationIds, now, max);
     const auction = await this.auctionUnits(query, types, locationIds, now, context, editorial);
-    const wanted: {
-      entityId: string;
-      impressionId: string | undefined;
-      trackingPhone?: string | undefined;
-    }[] = [
-      ...editorial.map((entry) => ({ entityId: entry.entityId, impressionId: undefined })),
+    const wanted: { entityId: string; ad: AdTracking | undefined }[] = [
+      ...editorial.map((entry) => ({ entityId: entry.entityId, ad: undefined })),
       ...auction.map((unit) => ({
         entityId: unit.subject.id,
-        impressionId: unit.impressionId,
-        // P101d · a Showcase's call-tracking number (ADR-144).
-        trackingPhone: unit.trackingPhone,
+        // P101d · a Showcase's call-tracking number; P101g · its creative (ADR-144, ADR-145).
+        ad: cardTrackingOf(unit),
       })),
     ];
     if (wanted.length === 0) return [];
@@ -660,16 +657,7 @@ export class SearchService {
           point,
           sponsored: true,
           now,
-          ...(entry.impressionId === undefined
-            ? {}
-            : {
-                ad: {
-                  impressionId: entry.impressionId,
-                  ...(entry.trackingPhone === undefined
-                    ? {}
-                    : { trackingPhone: entry.trackingPhone }),
-                },
-              }),
+          ...(entry.ad === undefined ? {} : { ad: entry.ad }),
         }),
       ];
     });

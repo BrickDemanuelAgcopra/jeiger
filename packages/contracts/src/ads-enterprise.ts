@@ -30,9 +30,9 @@
  */
 
 import { z } from 'zod';
+import { AdCtaSchema } from './ad-tracking.js';
 import {
   AD_ENTERPRISE_CAMPAIGN_PRODUCTS,
-  AdCtaSchema,
   AdEnterpriseCampaignProductSchema,
   AdInvoiceStatusSchema,
   AdObjectiveSchema,
@@ -543,6 +543,11 @@ export const EnterpriseCampaignWriteSchema = z
       .strict(),
     startsAt: IsoDateTimeSchema.nullish(),
     endsAt: IsoDateTimeSchema.nullish(),
+    /**
+     * P101g · one of the organization's audiences: the campaign is then served
+     * only to a viewer who matches it. Absent or `null` is everybody.
+     */
+    audienceId: IdSchema.nullish(),
     creative: z
       .object({
         headline: z.string().trim().min(1).max(60),

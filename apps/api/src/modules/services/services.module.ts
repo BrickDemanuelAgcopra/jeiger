@@ -51,6 +51,7 @@ import { ServiceLeadRoutingFacts } from './leads/lead-routing-facts.contributor.
 import { ServicesAnalyticsSource } from './analytics/services-analytics.source.js';
 import { BUSINESS_LEADS } from './public-api/business-leads.port.js';
 import { BusinessLeadsSource } from './public-api/business-leads.source.js';
+import { ServiceCustomerAudienceRules } from './leads/service-customer-audience-rules.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature(SERVICES_ENTITIES)],
@@ -67,6 +68,8 @@ import { BusinessLeadsSource } from './public-api/business-leads.source.js';
     // P101b · `ADS-3`: what an organization's lead routing may ask about a lead.
     ServiceLeadRoutingFacts,
     ServicesStore,
+    // P101g · `ADS-3`: the `service_customers` audience rule, answered for one viewer at a serve.
+    ServiceCustomerAudienceRules,
     ServicesAnnouncer,
     ServiceTargetsService,
     QuestionnaireService,

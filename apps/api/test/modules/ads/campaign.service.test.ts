@@ -29,6 +29,7 @@ function campaign(over: Partial<AdCampaignRow> = {}): AdCampaignRow {
     organizationId: null,
     contractLineId: null,
     enterpriseProduct: null,
+    audienceId: null,
     kind: 'auction',
     status: 'draft',
     name: 'Spring',

@@ -102,6 +102,7 @@ import {
 
 import {
   SPONSORED_UNITS,
+  cardTrackingOf,
   type ServedAdUnit,
   type SponsoredUnitsPort,
 } from '../ads/serving/sponsored-units.port.js';
@@ -271,19 +272,22 @@ export class MasonryService {
         now: request.now,
       });
       /*
-       * A product belongs to a business, so a `featured_masonry` unit is always
-       * a business's — P87a's organizer may buy only an Event Boost. The narrow
-       * filter says so rather than asserting it: a unit whose owner is not a
-       * business is not a card this feed can draw.
+       * A product belongs to a business, so a `featured_masonry` unit is a
+       * business's — or (P101c) an organization's Spotlight of a location's
+       * product, which P101g found this filter had been dropping: the card is
+       * hydrated from the product's own listing either way. P87a's organizer
+       * may buy only an Event Boost, and a unit of theirs is no card here.
        */
       const products = units.filter(
-        (unit) => unit.subject.type === 'product' && unit.owner.type === 'business',
+        (unit) =>
+          unit.subject.type === 'product' &&
+          (unit.owner.type === 'business' || unit.owner.type === 'organization'),
       );
       if (products.length === 0) return [];
       const cards = await this.hydrate(
         products.map((unit) => ({
           productId: unit.subject.id,
-          businessId: unit.owner.id,
+          businessId: unit.owner.type === 'business' ? unit.owner.id : (unit.locationId ?? ''),
           featured: false,
           score: 0,
         })),
@@ -300,13 +304,8 @@ export class MasonryService {
               {
                 ...card,
                 sponsored: true,
-                ad: {
-                  impressionId: unit.impressionId,
-                  // P101d · a Spotlight's call-tracking number, labelled through like the id.
-                  ...(unit.trackingPhone === undefined
-                    ? {}
-                    : { trackingPhone: unit.trackingPhone }),
-                },
+                // P101d · a Spotlight's call-tracking number; P101g · its creative.
+                ad: cardTrackingOf(unit),
               },
             ];
       });

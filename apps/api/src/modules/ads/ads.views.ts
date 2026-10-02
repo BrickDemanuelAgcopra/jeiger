@@ -70,6 +70,7 @@ export function toCampaign(row: AdCampaignRow): AdCampaign {
     startsAt: iso(row.startsAt),
     endsAt: iso(row.endsAt),
     enterpriseProduct: row.enterpriseProduct,
+    audienceId: row.audienceId ?? null,
     packageId: row.packageId,
     priceMinor: numberOrNull(row.priceMinor),
     creative: {

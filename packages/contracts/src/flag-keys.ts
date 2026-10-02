@@ -706,6 +706,33 @@ const sectionGatedKeys = [
     gates: [],
   }),
   /*
+   * P101g · `ADS-3`. Audiences and retargeting, and the creative engine — two
+   * flags, the P101d shape: each gates nothing in the pipeline (the routes
+   * already ask `enterprise.ads`) and is asked in the service at every act
+   * that begins something. Off, a campaign that names an audience is **not
+   * served** (serving it to everybody would be the opposite of what was
+   * bought, q997) and nothing is remembered for retargeting; with the engine
+   * off, only each campaign's own creative serves.
+   */
+  define({
+    key: 'ads_audiences',
+    description:
+      'Enterprise audiences and retargeting (P101g). Off: no audience is saved or changed, no viewer is ' +
+      'remembered for retargeting, and a campaign that names an audience serves nothing.',
+    source:
+      'PRD ADS-3; feature map §26 row 4; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'ads_creative_engine',
+    description:
+      'Co-branded and dynamic-content creatives on enterprise campaigns (P101g). Off: no variant is ' +
+      'created, submitted or approved by a partner, and only each campaign’s own creative serves.',
+    source:
+      'PRD ADS-3; feature map §26 row 4; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

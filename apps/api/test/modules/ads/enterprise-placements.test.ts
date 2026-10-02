@@ -143,6 +143,7 @@ function campaign(
     organizationId: ORG,
     contractLineId: null,
     enterpriseProduct: 'showcase',
+    audienceId: null,
     kind: 'enterprise',
     status: 'active',
     name: `Campaign ${n}`,

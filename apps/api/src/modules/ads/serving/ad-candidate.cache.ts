@@ -23,11 +23,23 @@
  * active and its founder's plan selling `enterprise.ads`) and what it promotes
  * is a covered active location of that organization — or, for a brand, while
  * one is. The same build keeps the Enhanced Profile pages.
+ *
+ * P101g · an enterprise campaign also carries the audience it is served to
+ * (its rules parsed here; a campaign whose audience is gone or unreadable is
+ * not a candidate — serving it to everybody would be the opposite of what was
+ * bought), its approved creative variants (a co-branded one only while its
+ * partner is still a published listing), and what a dynamic variant may say
+ * about each location it can be drawn as.
  */
 
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  AdAudienceRulesSchema,
   contractLineCovers,
+  type AdAudienceRule,
+  type AdCoBrand,
+  type AdCreativeVariantKind,
+  type AdDynamicCreativeFacts,
   type BrandLocation,
   clearingPrice,
   type AdBidModel,
@@ -46,7 +58,9 @@ import { ConfigStore } from '../../config/config-store.service.js';
 import { AdsStore } from '../ads.store.js';
 import { campaignOwnerOf } from '../ads.views.js';
 import { AdPricingService } from '../campaigns/ad-pricing.service.js';
+import { AudienceStore } from '../audiences/audience.store.js';
 import { AdSubjectsService, keyOf } from '../campaigns/ad-subjects.service.js';
+import { CreativeVariantStore } from '../creatives/creative-variant.store.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
 import {
   EnterpriseServingService,
@@ -56,6 +70,24 @@ import {
 } from '../enterprise/enterprise-serving.service.js';
 
 const PERFORMANCE_WINDOW_DAYS = 30;
+
+/** P101g · one approved creative variant, ready to rotate with the campaign's own. */
+export interface CandidateCreative {
+  readonly variantId: string;
+  readonly kind: AdCreativeVariantKind;
+  readonly headline: string;
+  readonly body: string | null;
+  readonly cta: AdCta;
+  readonly imageMediaId: string | null;
+  /** A co-branded variant's partner, by name; `null` for any other kind. */
+  readonly coBrand: AdCoBrand | null;
+}
+
+/** P101g · an enterprise campaign's audience, parsed. */
+export interface CandidateAudience {
+  readonly id: string;
+  readonly rules: readonly AdAudienceRule[];
+}
 
 /** One live campaign, as serving sees it. */
 export interface AdCandidate {
@@ -88,6 +120,12 @@ export interface AdCandidate {
     readonly listingId: string | null;
     /** P101d · location → the tracking number a unit drawn there shows. */
     readonly trackingPhones: ReadonlyMap<string, string>;
+    /** P101g · location → what a dynamic variant may say about it. */
+    readonly locationFacts: ReadonlyMap<string, AdDynamicCreativeFacts>;
+    /** P101g · the audience it is served to, or `null` for everybody. */
+    readonly audience: CandidateAudience | null;
+    /** P101g · its approved variants, rotated with its own creative. */
+    readonly variants: readonly CandidateCreative[];
   } | null;
   readonly quality: number;
   readonly creative: {
@@ -115,6 +153,9 @@ export class AdCandidateCache {
     private readonly config: ConfigStore,
     // P101c. Optional so a hand-built cache (and a root without it) serves no enterprise ads.
     @Optional() private readonly enterpriseServing?: EnterpriseServingService,
+    // P101g. Optional so a hand-built cache targets nobody and rotates no variant.
+    @Optional() private readonly audiences?: AudienceStore,
+    @Optional() private readonly variants?: CreativeVariantStore,
   ) {}
 
   /** Every live candidate. Single-flight: concurrent misses share one build. */
@@ -136,6 +177,15 @@ export class AdCandidateCache {
     return this.cached?.enterprise.enhanced ?? NO_ENTERPRISE.enhanced;
   }
 
+  /**
+   * P101g · an organization's active locations as of the last build — what
+   * an audience rule's locations are narrowed to at the serve.
+   */
+  async activeLocationsOf(organizationId: string, now: Date): Promise<ReadonlySet<string>> {
+    await this.candidates(now);
+    return this.cached?.enterprise.activeLocations.get(organizationId) ?? new Set<string>();
+  }
+
   /** Drop the cache — a test, or an administrator's decision that must show at once. */
   invalidate(): void {
     this.cached = null;
@@ -143,26 +193,30 @@ export class AdCandidateCache {
 
   private async build(now: Date): Promise<readonly AdCandidate[]> {
     const rows = await this.store.servingCampaigns(now);
-    const [advertisers, live, performance, ttl, enterprise] = await Promise.all([
-      this.store.advertisersOfStatus([
-        ...new Set(rows.flatMap((row) => (row.businessId === null ? [] : [row.businessId]))),
-      ]),
-      // A brand's liveness is its drawable locations, which the enterprise state reads.
-      this.subjects.liveSubjects(
-        rows
-          .filter((row) => row.subjectType !== 'organization')
-          .map((row) => ({ type: row.subjectType, id: row.subjectId })),
-        now,
-      ),
-      this.store.performanceSince(
-        rows.filter((row) => row.kind === 'auction').map((row) => row.id),
-        new Date(now.getTime() - PERFORMANCE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10),
-      ),
-      this.config.get('ads.cache_seconds'),
-      this.enterpriseServing === undefined
-        ? Promise.resolve(NO_ENTERPRISE)
-        : this.enterpriseServing.state(now),
-    ]);
+    const enterpriseRows = rows.filter((row) => row.kind === 'enterprise');
+    const [advertisers, live, performance, ttl, enterprise, audiences, variants] =
+      await Promise.all([
+        this.store.advertisersOfStatus([
+          ...new Set(rows.flatMap((row) => (row.businessId === null ? [] : [row.businessId]))),
+        ]),
+        // A brand's liveness is its drawable locations, which the enterprise state reads.
+        this.subjects.liveSubjects(
+          rows
+            .filter((row) => row.subjectType !== 'organization')
+            .map((row) => ({ type: row.subjectType, id: row.subjectId })),
+          now,
+        ),
+        this.store.performanceSince(
+          rows.filter((row) => row.kind === 'auction').map((row) => row.id),
+          new Date(now.getTime() - PERFORMANCE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10),
+        ),
+        this.config.get('ads.cache_seconds'),
+        this.enterpriseServing === undefined
+          ? Promise.resolve(NO_ENTERPRISE)
+          : this.enterpriseServing.state(now),
+        this.audiencesOf(enterpriseRows),
+        this.variantsOf(enterpriseRows.map((row) => row.id)),
+      ]);
 
     const candidates: AdCandidate[] = [];
     for (const row of rows) {
@@ -193,8 +247,31 @@ export class AdCandidateCache {
       let enterpriseTerms: AdCandidate['enterprise'] = null;
       if (row.kind === 'enterprise') {
         // oxlint-disable-next-line no-await-in-loop -- a product's listing, once per enterprise campaign.
-        enterpriseTerms = await this.enterpriseTerms(row, enterprise);
-        if (enterpriseTerms === null) continue;
+        const terms = await this.enterpriseTerms(row, enterprise);
+        if (terms === null) continue;
+        let audience: CandidateAudience | null = null;
+        if (row.audienceId !== null) {
+          // Gone or unreadable: not served — serving it to everybody is the opposite of what was bought.
+          const found = audiences?.get(row.audienceId);
+          if (found === undefined) continue;
+          audience = found;
+        }
+        const drawable =
+          terms.brandLocations === null
+            ? terms.listingId === null
+              ? []
+              : [terms.listingId]
+            : terms.brandLocations.map((location) => location.businessId);
+        const campaignVariants = variants.get(row.id) ?? [];
+        enterpriseTerms = {
+          ...terms,
+          audience,
+          variants: campaignVariants,
+          locationFacts: campaignVariants.some((variant) => variant.kind === 'dynamic')
+            ? // oxlint-disable-next-line no-await-in-loop -- only a campaign with a dynamic variant reads its listings.
+              await this.subjects.creativeFactsOf(drawable)
+            : new Map<string, AdDynamicCreativeFacts>(),
+        };
       } else if (subject.type === 'organization') {
         // A brand is only ever a Showcase's (`ad_campaigns_enterprise_check`).
         continue;
@@ -232,7 +309,10 @@ export class AdCandidateCache {
   private async enterpriseTerms(
     row: AdCampaignRow,
     enterprise: EnterpriseServingState,
-  ): Promise<AdCandidate['enterprise']> {
+  ): Promise<Omit<
+    NonNullable<AdCandidate['enterprise']>,
+    'audience' | 'variants' | 'locationFacts'
+  > | null> {
     const phonesOf = (campaignId: string): ReadonlyMap<string, string> =>
       enterprise.trackingPhones.get(campaignId) ?? new Map<string, string>();
     if (row.contractLineId === null || row.organizationId === null) return null;
@@ -252,6 +332,83 @@ export class AdCandidateCache {
     if (listing === null || locations?.has(listing) !== true) return null;
     if (!contractLineCovers(line, listing)) return null;
     return { line, brandLocations: null, listingId: listing, trackingPhones: phonesOf(row.id) };
+  }
+
+  /**
+   * P101g · the parsed audiences these campaigns name, or `null` when they
+   * cannot be read at all — then every campaign that names one is skipped.
+   */
+  private async audiencesOf(
+    rows: readonly AdCampaignRow[],
+  ): Promise<ReadonlyMap<string, CandidateAudience> | null> {
+    const ids = [
+      ...new Set(rows.flatMap((row) => (row.audienceId === null ? [] : [row.audienceId]))),
+    ];
+    if (ids.length === 0) return new Map();
+    if (this.audiences === undefined) return null;
+    try {
+      const found = await this.audiences.byIds(ids);
+      const parsed = new Map<string, CandidateAudience>();
+      for (const [id, row] of found) {
+        const rules = AdAudienceRulesSchema.safeParse(row.rules);
+        if (rules.success) parsed.set(id, { id, rules: rules.data });
+        else this.logger.error(`audience ${id} has unreadable rules; its campaigns are not served`);
+      }
+      return parsed;
+    } catch (error) {
+      this.logger.warn(
+        `no audiences this build; their campaigns are not served: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * P101g · approved variants by campaign. A co-branded one serves only while
+   * its partner is a published listing — its name is what the unit prints.
+   * Never throws: a failed read rotates nothing but each campaign's own
+   * creative.
+   */
+  private async variantsOf(
+    campaignIds: readonly string[],
+  ): Promise<Map<string, CandidateCreative[]>> {
+    const byCampaign = new Map<string, CandidateCreative[]>();
+    if (this.variants === undefined || campaignIds.length === 0) return byCampaign;
+    try {
+      const rows = await this.variants.approvedOf(campaignIds);
+      const partnerIds = new Set(
+        rows.flatMap((row) => (row.partnerBusinessId === null ? [] : [row.partnerBusinessId])),
+      );
+      const partners = new Map(
+        await Promise.all(
+          [...partnerIds].map(async (id) => [id, await this.subjects.partnerName(id)] as const),
+        ),
+      );
+      for (const row of rows) {
+        let coBrand: AdCoBrand | null = null;
+        if (row.partnerBusinessId !== null) {
+          const name = partners.get(row.partnerBusinessId) ?? null;
+          if (name === null) continue;
+          coBrand = { businessId: row.partnerBusinessId, name };
+        }
+        const list = byCampaign.get(row.campaignId) ?? [];
+        list.push({
+          variantId: row.id,
+          kind: row.kind,
+          headline: row.headline,
+          body: row.body,
+          cta: row.cta,
+          imageMediaId: row.imageMediaId,
+          coBrand,
+        });
+        byCampaign.set(row.campaignId, list);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `no creative variants this build: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return byCampaign;
   }
 
   private readonly bounds = new Map<

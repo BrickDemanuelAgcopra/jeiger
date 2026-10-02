@@ -106,6 +106,7 @@ import {
   AdsOfflineAttributionRulesSchema,
   DEFAULT_OFFLINE_ATTRIBUTION_RULES,
 } from './ads-attribution.js';
+import { AdsAudienceRulesSchema, DEFAULT_AD_AUDIENCE_RULES } from './ads-audiences.js';
 import {
   AppointmentRulesSchema,
   DEFAULT_APPOINTMENT_RULES,
@@ -3745,6 +3746,21 @@ const adsKeys = [
       'Feature map §26 row 4 ("Conversion API, Store Visits, call tracking") — TASK-101d working default (PRD §12 q983)',
     description:
       'Offline attribution: how long after the attribution window a conversion may still be reported, how many conversion keys an organization may hold, and how long a tracked call rings the location.',
+  }),
+  define({
+    key: 'ads.audiences',
+    schema: AdsAudienceRulesSchema,
+    /*
+     * P101g. Working defaults, none stated anywhere (PRD §12 q995): fifty
+     * audiences an organization, thirty days of retargeting (the longest a
+     * Redis list is kept), five variants a campaign rotates.
+     */
+    default: DEFAULT_AD_AUDIENCE_RULES,
+    scope: 'global',
+    source:
+      'Feature map §26 row 4 ("Audiences, retargeting, co-branded, dynamic content ads") — TASK-101g working default (PRD §12 q995)',
+    description:
+      'Enterprise audiences and creatives: how many audiences an organization may keep, how many days retargeting remembers a viewer, and how many creative variants a campaign may rotate.',
   }),
   define({
     key: 'ads.review_mode',

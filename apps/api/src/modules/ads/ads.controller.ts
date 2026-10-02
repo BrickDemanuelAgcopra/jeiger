@@ -124,6 +124,8 @@ export class AdsController {
       image: unit.imageMediaId === null ? null : toAdImage(images.get(unit.imageMediaId)),
       destination: unit.destination,
       ...(unit.trackingPhone === undefined ? {} : { trackingPhone: unit.trackingPhone }),
+      // P101g · a co-branded creative names its partner beside the brand.
+      ...(unit.coBrand === undefined ? {} : { coBrand: unit.coBrand }),
     }));
     return { units, adFree: result.adFree, upgradePrompt: result.upgradePrompt };
   }

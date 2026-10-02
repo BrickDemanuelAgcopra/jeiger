@@ -25,6 +25,8 @@
 
 import type {
   AdCampaignOwner,
+  AdCoBrand,
+  AdTracking,
   AdCta,
   AdPlacement,
   AdRequestFacts,
@@ -81,6 +83,14 @@ export interface ServedAdUnit {
    * (ADR-144). A surface that draws a call button for the unit dials this.
    */
   readonly trackingPhone?: string | undefined;
+  /** P101g · a co-branded creative's partner, drawn beside the brand (ADR-145). */
+  readonly coBrand?: AdCoBrand | undefined;
+  /**
+   * P101g · the listing an organization's unit was drawn as — a Spotlight's
+   * product belongs to it, and a card that hydrates a product by its listing
+   * needs it (an organization is no listing).
+   */
+  readonly locationId?: string | undefined;
 }
 
 export interface SponsoredUnitsResult {
@@ -98,4 +108,28 @@ export interface SponsoredUnitsResult {
 export interface SponsoredUnitsPort {
   /** Never throws: a failure anywhere serves no advertising, logged. */
   unitsFor(request: SponsoredUnitsRequest): Promise<SponsoredUnitsResult>;
+}
+
+/**
+ * What a card with its own shape (a search result, a masonry card) carries
+ * for a served unit: its click's id, a call-tracking number (P101d), and —
+ * for an organization's unit only — the creative it was served with, already
+ * filled for the location it was drawn as (P101g · q996). One function, so
+ * both surfaces carry exactly the same thing.
+ */
+export function cardTrackingOf(unit: ServedAdUnit): AdTracking {
+  return {
+    impressionId: unit.impressionId,
+    ...(unit.trackingPhone === undefined ? {} : { trackingPhone: unit.trackingPhone }),
+    ...(unit.owner.type === 'organization'
+      ? {
+          creative: {
+            headline: unit.headline,
+            body: unit.body,
+            cta: unit.cta,
+            coBrand: unit.coBrand ?? null,
+          },
+        }
+      : {}),
+  };
 }

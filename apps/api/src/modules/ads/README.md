@@ -16,7 +16,12 @@ prompts. Nothing is sold or served on a fresh install: the `ads` flag is off, `a
 the `event_boost` flag ships off too. **P101c** added enterprise ads (`enterprise/`, ADR-143): an
 organization advertising under a contract an administrator offers and its billing member accepts —
 Enhanced Profile, Showcase and Spotlight served and charged as the contract line says, display/video/
-CTV/audio catalogued and unsellable, invoices under net terms. The `enterprise_ads` flag ships off.
+CTV/audio catalogued and unsellable, invoices under net terms. The `enterprise_ads` flag ships off. **P101d**
+added offline attribution (`attribution/`, ADR-144). **P101g** added audiences, retargeting and the
+creative engine (`audiences/`, `creatives/`, ADR-145): an organization's rules about its own customers,
+answered for one viewer at a serve by the modules that own each fact; Redis-only retargeting; standard,
+co-branded and dynamic variants, each reviewed. The `ads_audiences` and `ads_creative_engine` flags ship
+off.
 
 ## The shape
 
@@ -34,6 +39,8 @@ CTV/audio catalogued and unsellable, invoices under net terms. The `enterprise_a
 | Stats        | `stats/ad-stats.service.ts`                                    | the minutely flush into `ad_daily_stats`; reports                                                                    |
 | Billing      | `billing/ad-invoice.service.ts`                                | the daily invoice run, `past_due`, paying by hand                                                                    |
 | Enterprise   | `enterprise/`                                                  | contracts, an organization's campaigns, the line terms serving reads, invoicing under net terms (P101c)              |
+| Audiences    | `audiences/`                                                   | `AudienceRuleRegistry` (owners register resolvers), saved rules, Redis retargeting (P101g)                           |
+| Creatives    | `creatives/`                                                   | variants: organization → partner → review → approved, rotated at the serve; dynamic fills (P101g)                    |
 | Listener     | `ads.listener.ts`                                              | `ad.payment.updated`, and leads/conversions from `conversation.updated` / `rsvp.updated`                             |
 
 Every rule the service applies is a pure function in `@jeiger/contracts` (`ads.ts`): targeting,

@@ -153,6 +153,7 @@ function campaign(n: number, over: Partial<AdCampaignRow>): AdCampaignRow {
     organizationId: ORG,
     contractLineId: SHOWCASE_LINE,
     enterpriseProduct: 'showcase',
+    audienceId: null,
     kind: 'enterprise',
     status: 'active',
     name: `Campaign ${n}`,

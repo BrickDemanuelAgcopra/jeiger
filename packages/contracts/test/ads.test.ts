@@ -653,6 +653,7 @@ describe('an organizer’s boosts, as a screen reads them', () => {
     startsAt: null,
     endsAt: null,
     enterpriseProduct: null,
+    audienceId: null,
     packageId: null,
     priceMinor: 1000,
     creative: {

@@ -19,7 +19,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import type { FollowTargetType } from '@jeiger/contracts';
 
 import { FollowRow } from '../entities/follow.entity.js';
@@ -66,6 +66,21 @@ export class FollowStore {
     targetId: string,
   ): Promise<boolean> {
     return (await this.follows.countBy({ followerId, targetType, targetId })) > 0;
+  }
+
+  /**
+   * P101g · whether this account follows **any** of these targets — an
+   * enterprise audience's `followers` rule, asked about one viewer at a serve.
+   */
+  async followsAny(
+    followerId: string,
+    targetType: FollowTargetType,
+    targetIds: readonly string[],
+  ): Promise<boolean> {
+    if (targetIds.length === 0) return false;
+    return (
+      (await this.follows.countBy({ followerId, targetType, targetId: In([...targetIds]) })) > 0
+    );
   }
 
   /** What this account follows, of one type — the tabbed "following" list. */
