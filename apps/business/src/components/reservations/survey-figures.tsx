@@ -22,6 +22,7 @@
  * arrives already translated so it needs no client boundary at all.
  */
 
+import { getTranslations } from 'next-intl/server';
 import type { BusinessSurveyDashboard, SurveyAspect } from '@jeiger/contracts';
 
 export interface SurveyFiguresCopy {
@@ -43,11 +44,43 @@ export interface SurveyFiguresCopy {
   readonly aspectLabels: Readonly<Record<SurveyAspect, string>>;
 }
 
+/**
+ * The panel's words, from `reservations.surveys` — one place, so a listing's
+ * page and an organization's multi-location page (P101h) say the same thing.
+ */
+export async function surveyFiguresCopy(responses: number): Promise<SurveyFiguresCopy> {
+  const t = await getTranslations('reservations');
+  return {
+    noResponses: t('surveys.noResponses'),
+    notMeasured: t('surveys.notMeasured'),
+    responses: t('surveys.responses', { count: responses }),
+    aspectsTitle: t('surveys.aspectsTitle'),
+    npsTitle: t('surveys.npsTitle'),
+    npsScore: t('surveys.npsScore'),
+    promoters: t('surveys.promoters'),
+    passives: t('surveys.passives'),
+    detractors: t('surveys.detractors'),
+    sentimentTitle: t('surveys.sentimentTitle'),
+    positive: t('surveys.positive'),
+    neutral: t('surveys.neutral'),
+    negative: t('surveys.negative'),
+    unscored: t('surveys.unscored'),
+    questionsTitle: t('surveys.questionsTitle'),
+    aspectLabels: {
+      food: t('surveys.aspects.food'),
+      drinks: t('surveys.aspects.drinks'),
+      service: t('surveys.aspects.service'),
+      staff: t('surveys.aspects.staff'),
+    },
+  };
+}
+
 export function SurveyFigures({
   dashboard,
   copy,
 }: {
-  readonly dashboard: BusinessSurveyDashboard;
+  /** Only the figures are drawn — a listing's dashboard, or one of an organization's rows. */
+  readonly dashboard: Pick<BusinessSurveyDashboard, 'figures'>;
   readonly copy: SurveyFiguresCopy;
 }): React.JSX.Element {
   const { figures } = dashboard;

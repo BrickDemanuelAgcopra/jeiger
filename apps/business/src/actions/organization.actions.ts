@@ -18,6 +18,8 @@ import { redirect } from 'next/navigation';
 import {
   BUSINESS_MODULES,
   IdSchema,
+  LeadRoutingInputSchema,
+  LeadRoutingSchema,
   LocationGroupInputSchema,
   ORGANIZATION_IMPORT_MAX_CHARS,
   OrganizationCreateInputSchema,
@@ -26,11 +28,18 @@ import {
   OrganizationLocationUpdateInputSchema,
   OrganizationTeamGrantInputSchema,
   OrganizationUpdateInputSchema,
+  type LeadRouting,
   type OrganizationImport,
   type PermissionKey,
 } from '@jeiger/contracts';
 
-import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
+import {
+  failure,
+  fromZod,
+  success,
+  type ActionFailure,
+  type ActionResult,
+} from '@/actions/action-result';
 import { authorise, authoriseAccount, authoriseOrganization } from '@/actions/guard';
 import {
   ORGANIZATION_EDIT,
@@ -40,6 +49,7 @@ import {
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { apiFailure } from '@/lib/server/api-failure';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import { ROUTING_FIELD, routingRefusalProblems } from '@/lib/organization-routing';
 import { BUSINESS_ROLE_KEYS } from '@/lib/team-form';
 
 /* ------------------------------------------------------------------ helpers */
@@ -82,6 +92,8 @@ async function organizationWrite<T>(
   form: FormData,
   permission: PermissionKey,
   call: (organizationId: string, token: string) => Promise<T>,
+  /** A refusal this write words itself, asked before the shared readers. */
+  refusalOf?: (error: unknown) => ActionFailure | undefined,
 ): Promise<ActionResult<T>> {
   const organizationId = idOf(form, 'organizationId');
   if (organizationId === null) {
@@ -97,7 +109,7 @@ async function organizationWrite<T>(
     refresh();
     return success(result);
   } catch (error) {
-    return gatedFailure(error) ?? apiFailure(error);
+    return refusalOf?.(error) ?? gatedFailure(error) ?? apiFailure(error);
   }
 }
 
@@ -503,4 +515,70 @@ export async function leaveOrganizationAction(
   revalidatePath(`/b/${encodeURIComponent(businessId)}/team`);
   refresh();
   return success(null);
+}
+
+/* --------------------------------------------------- P101h: lead routing */
+
+/**
+ * The routing save's own refusals: `@Requires('enterprise.routing')` worded by
+ * its step (flag, then plan — never a plan's name), and the service's
+ * `invalid` with each problem at its path (`rules.1.when.0.businessIds.2`),
+ * which the builder draws beside the box that holds it.
+ */
+function routingRefusalOf(error: unknown): ActionFailure | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  if (error.denyReason === 'flag') {
+    return failure('Lead routing is not available yet.', { code: 'flag' });
+  }
+  if (error.denyReason === 'plan') {
+    return failure(
+      'Your account’s plan does not include lead routing for organizations. It needs a plan that grants it.',
+      { code: 'plan' },
+    );
+  }
+  const problems = routingRefusalProblems(error.envelope.details);
+  if (problems.length === 0) return undefined;
+  return failure(error.envelope.message, {
+    code: 'invalid',
+    fieldErrors: problems.map((problem) => ({
+      path: problem.path,
+      code: 'invalid',
+      message: problem.message,
+    })),
+  });
+}
+
+/**
+ * Replace the rule set (`PUT /organizations/:id/lead-routing`,
+ * `permission.team.manage` here). The builder posts the whole set as one JSON
+ * field; it is parsed with the contracts schema the API applies before
+ * anything is sent, and every round-robin starts again on a save.
+ */
+export async function saveLeadRoutingAction(
+  _previous: ActionResult<LeadRouting> | undefined,
+  form: FormData,
+): Promise<ActionResult<LeadRouting>> {
+  let body: unknown;
+  try {
+    body = JSON.parse(text(form, ROUTING_FIELD));
+  } catch {
+    return failure('Reload the page and try again.', { code: 'invalid' });
+  }
+  const parsed = LeadRoutingInputSchema.safeParse(body);
+  if (!parsed.success) return fromZod(parsed.error, 'Check the highlighted rules.');
+
+  return organizationWrite(
+    form,
+    ORGANIZATION_TEAM,
+    async (organizationId, token) =>
+      LeadRoutingSchema.parse(
+        await send<unknown>(
+          token,
+          'PUT',
+          `${organizationPath(organizationId)}/lead-routing`,
+          parsed.data,
+        ),
+      ),
+    routingRefusalOf,
+  );
 }

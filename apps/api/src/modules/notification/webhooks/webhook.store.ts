@@ -283,16 +283,19 @@ export class WebhookStore {
     actorId: string | null,
     manager: EntityManager,
   ): Promise<WebhookEndpointRow> {
+    // A CTE, because TypeORM answers a bare `UPDATE … RETURNING` as `[rows, rowCount]` (P101h).
     const rows = (await manager.query(
-      `UPDATE webhook_endpoints SET
-         url = COALESCE($2, url),
-         description = CASE WHEN $3::boolean THEN $4 ELSE description END,
-         topics = COALESCE($5::text[], topics),
-         status = COALESCE($6, status),
-         updated_by = $7,
-         updated_at = now()
-       WHERE id = $1
-       RETURNING *`,
+      `WITH updated AS (
+         UPDATE webhook_endpoints SET
+           url = COALESCE($2, url),
+           description = CASE WHEN $3::boolean THEN $4 ELSE description END,
+           topics = COALESCE($5::text[], topics),
+           status = COALESCE($6, status),
+           updated_by = $7,
+           updated_at = now()
+         WHERE id = $1
+         RETURNING *
+       ) SELECT * FROM updated`,
       [
         id,
         patch.url ?? null,
@@ -314,8 +317,10 @@ export class WebhookStore {
     manager: EntityManager,
   ): Promise<WebhookEndpointRow> {
     const rows = (await manager.query(
-      `UPDATE webhook_endpoints SET secret_encrypted = $2, secret_hint = $3, updated_by = $4,
-         updated_at = now() WHERE id = $1 RETURNING *`,
+      `WITH rotated AS (
+         UPDATE webhook_endpoints SET secret_encrypted = $2, secret_hint = $3, updated_by = $4,
+           updated_at = now() WHERE id = $1 RETURNING *
+       ) SELECT * FROM rotated`,
       [id, sealed, hint, actorId],
     )) as Raw[];
     return toEndpoint(rows[0] as Raw);

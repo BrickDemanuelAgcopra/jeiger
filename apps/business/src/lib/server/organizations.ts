@@ -12,20 +12,26 @@ import 'server-only';
 import { cache } from 'react';
 import {
   BusinessOrganizationSchema,
+  LeadRouteListSchema,
+  LeadRoutingSchema,
   MyOrganizationsSchema,
   OrganizationImportListSchema,
   OrganizationImportSchema,
   OrganizationLocationGroupListSchema,
   OrganizationLocationListSchema,
   OrganizationSchema,
+  OrganizationSurveyDashboardSchema,
   OrganizationTeamSchema,
   type BusinessOrganization,
+  type LeadRouteList,
+  type LeadRouting,
   type MyOrganization,
   type Organization,
   type OrganizationImport,
   type OrganizationImportList,
   type OrganizationLocation,
   type OrganizationLocationGroup,
+  type OrganizationSurveyDashboard,
   type OrganizationTeamGrant,
   type PermissionKey,
 } from '@jeiger/contracts';
@@ -33,7 +39,7 @@ import type { z } from 'zod';
 
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
-import { readApi, type ReadResult } from '@/lib/server/read';
+import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 import { accessToken } from '@/lib/server/session';
 
 /** Every organization this account holds a grant at (or at one of its groups). Empty on any failure. */
@@ -156,5 +162,33 @@ export async function businessOrganization(
   return parsed(
     `/businesses/${encodeURIComponent(businessId)}/organization`,
     BusinessOrganizationSchema,
+  );
+}
+
+/* ------------------------------------------- P101h: routing, surveys */
+
+/** The rule set and fallback — `permission.team.manage` here; `updatedAt` null before any save. */
+export async function leadRoutingOf(organizationId: string): Promise<ReadResult<LeadRouting>> {
+  return parsed(`${organizationPath(organizationId)}/lead-routing`, LeadRoutingSchema);
+}
+
+/** The routed leads, newest first, one keyset page (`?cursor=` is the API's opaque token). */
+export async function leadRoutesOf(
+  organizationId: string,
+  cursor: string | undefined,
+): Promise<ReadResult<LeadRouteList>> {
+  return parsed(
+    `${organizationPath(organizationId)}/lead-routes${queryString({ cursor })}`,
+    LeadRouteListSchema,
+  );
+}
+
+/** Every active location's survey figures, and all of them together — `permission.reservation.manage` here. */
+export async function organizationSurveysOf(
+  organizationId: string,
+): Promise<ReadResult<OrganizationSurveyDashboard>> {
+  return parsed(
+    `${organizationPath(organizationId)}/surveys/summary`,
+    OrganizationSurveyDashboardSchema,
   );
 }

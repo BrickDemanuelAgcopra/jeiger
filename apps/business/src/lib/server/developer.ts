@@ -18,7 +18,7 @@ import 'server-only';
  * The applications, tiers, standing and invoices are read for either owner
  * (P100i): a listing's under `/businesses/:id/developer`, a Pro Network's under
  * `/networks/:id/developer` (P100h, every route `permission.network.manage`).
- * Webhooks are a listing's alone.
+ * Webhooks are a listing's and an organization's (its data feeds, P101h).
  */
 
 import {
@@ -51,15 +51,15 @@ import { z } from 'zod';
 
 import type { DeveloperOwner } from '@/lib/developer-nav';
 import { developerApiBase } from '@/lib/developer-form';
+import { webhookApiBase, type WebhookOwner } from '@/lib/webhook-owner';
 import { apiFetch } from '@/lib/server/api-client';
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
 const base = developerApiBase;
 const app = (owner: DeveloperOwner, applicationId: string): string =>
   `${base(owner)}/applications/${encodeURIComponent(applicationId)}`;
-const listing = (businessId: string): string => base({ type: 'business', id: businessId });
-const hook = (businessId: string, endpointId: string): string =>
-  `${listing(businessId)}/webhooks/${encodeURIComponent(endpointId)}`;
+const hook = (owner: WebhookOwner, endpointId: string): string =>
+  `${webhookApiBase(owner)}/webhooks/${encodeURIComponent(endpointId)}`;
 
 export async function developerRules(owner: DeveloperOwner): Promise<ReadResult<DeveloperRules>> {
   return readApi(`${base(owner)}/rules`, DeveloperRulesSchema);
@@ -130,46 +130,46 @@ export async function apiInvoices(
 }
 
 export async function webhookTopics(
-  businessId: string,
+  owner: WebhookOwner,
 ): Promise<ReadResult<readonly WebhookTopicView[]>> {
-  return readApi(`${listing(businessId)}/webhook-topics`, z.array(WebhookTopicViewSchema));
+  return readApi(`${webhookApiBase(owner)}/webhook-topics`, z.array(WebhookTopicViewSchema));
 }
 
 export async function webhooks(
-  businessId: string,
+  owner: WebhookOwner,
 ): Promise<ReadResult<readonly WebhookEndpoint[]>> {
-  return readApi(`${listing(businessId)}/webhooks`, z.array(WebhookEndpointSchema));
+  return readApi(`${webhookApiBase(owner)}/webhooks`, z.array(WebhookEndpointSchema));
 }
 
 /** One endpoint — the list filtered, for the reason {@link application} gives. */
 export async function webhook(
-  businessId: string,
+  owner: WebhookOwner,
   endpointId: string,
 ): Promise<ReadResult<WebhookEndpoint>> {
-  const read = await webhooks(businessId);
+  const read = await webhooks(owner);
   if (!read.ok) return read;
   const found = read.data.find((entry) => entry.id === endpointId);
   return found === undefined ? { ok: false, reason: 'not_found' } : { ok: true, data: found };
 }
 
 export async function webhookDeliveries(
-  businessId: string,
+  owner: WebhookOwner,
   endpointId: string,
   filter: { readonly status?: string | undefined; readonly cursor?: string | undefined },
 ): Promise<ReadResult<WebhookDeliveryPage>> {
   return readApi(
-    `${hook(businessId, endpointId)}/deliveries${queryString({ status: filter.status, cursor: filter.cursor })}`,
+    `${hook(owner, endpointId)}/deliveries${queryString({ status: filter.status, cursor: filter.cursor })}`,
     WebhookDeliveryPageSchema,
   );
 }
 
 export async function webhookDelivery(
-  businessId: string,
+  owner: WebhookOwner,
   endpointId: string,
   deliveryId: string,
 ): Promise<ReadResult<WebhookDeliveryDetail>> {
   return readApi(
-    `${hook(businessId, endpointId)}/deliveries/${encodeURIComponent(deliveryId)}`,
+    `${hook(owner, endpointId)}/deliveries/${encodeURIComponent(deliveryId)}`,
     WebhookDeliveryDetailSchema,
   );
 }

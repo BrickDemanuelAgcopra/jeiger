@@ -37,7 +37,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 
 import { EmptyNotice, PageHeader, Panel, ReadNotice, TableScroll } from '@/components/panel';
 import { ReservationTabs } from '@/components/reservations/reservation-tabs';
-import { SurveyFigures } from '@/components/reservations/survey-figures';
+import { SurveyFigures, surveyFiguresCopy } from '@/components/reservations/survey-figures';
 import { SurveyResponseRow } from '@/components/reservations/survey-response-row';
 import { PermissionRequired } from '@/components/section';
 import { can } from '@/lib/membership';
@@ -95,29 +95,7 @@ export default async function SurveysPage({
         ) : (
           <SurveyFigures
             dashboard={dashboard.data}
-            copy={{
-              noResponses: t('surveys.noResponses'),
-              notMeasured: t('surveys.notMeasured'),
-              responses: t('surveys.responses', { count: dashboard.data.figures.responses }),
-              aspectsTitle: t('surveys.aspectsTitle'),
-              npsTitle: t('surveys.npsTitle'),
-              npsScore: t('surveys.npsScore'),
-              promoters: t('surveys.promoters'),
-              passives: t('surveys.passives'),
-              detractors: t('surveys.detractors'),
-              sentimentTitle: t('surveys.sentimentTitle'),
-              positive: t('surveys.positive'),
-              neutral: t('surveys.neutral'),
-              negative: t('surveys.negative'),
-              unscored: t('surveys.unscored'),
-              questionsTitle: t('surveys.questionsTitle'),
-              aspectLabels: {
-                food: t('surveys.aspects.food'),
-                drinks: t('surveys.aspects.drinks'),
-                service: t('surveys.aspects.service'),
-                staff: t('surveys.aspects.staff'),
-              },
-            }}
+            copy={await surveyFiguresCopy(dashboard.data.figures.responses)}
           />
         )}
       </Panel>

@@ -1803,6 +1803,8 @@
     "groupSubtitle": "Members, events and attendance day by day. Every figure is a UTC day, computed nightly.",
     "networkTitle": "Network analytics",
     "networkSubtitle": "Groups, members, events and attendance across the network's groups, day by day. A person in two of the groups counts once. Every figure is a UTC day, computed nightly.",
+    "organizationTitle": "Organization analytics",
+    "organizationSubtitle": "Every location’s figures added together, each day counting the listings that were locations that day. Every figure is a UTC day, computed nightly.",
     "rangeLabel": "Range",
     "range": "Last {days} days",
     "rangeLine": "{from} to {to}, UTC days",
@@ -3533,7 +3535,11 @@
       "groups": "Location groups",
       "team": "Team",
       "bulk": "Bulk updates",
-      "manage": "Manage"
+      "manage": "Manage",
+      "routing": "Lead routing",
+      "feeds": "Data feeds",
+      "analytics": "Analytics",
+      "surveys": "Guest surveys"
     },
     "picker": {
       "title": "Your organizations",
@@ -3710,6 +3716,101 @@
       "leaveHint": "The listing leaves the organization: grants made at the organization no longer reach it. Joining again needs the organization to add it.",
       "confirm": "Take this listing out of the organization",
       "leave": "Leave the organization"
+    },
+    "feeds": {
+      "title": "Data feeds",
+      "subtitle": "Signed webhooks that hear every event about your active locations, for a CRM or a warehouse. A location that leaves stops being fed at once.",
+      "one": "Data feed",
+      "steps": {
+        "flag": "Data feeds are not available yet. The feeds already registered keep working and can be edited.",
+        "plan": "Your account’s plan does not include data feeds for organizations. The feeds already registered keep working.",
+        "closed": "New data feeds cannot be registered here. The feeds already registered keep working."
+      }
+    },
+    "surveys": {
+      "title": "Guest surveys",
+      "subtitle": "What guests said after their visits, across every location and at each one.",
+      "allTitle": "All locations",
+      "allHint": "Every location’s answers over the last {days} days, counted together ({sent} sent). Custom questions are per market, so only the aspects and the NPS are combined.",
+      "locationsTitle": "Each location",
+      "locationsHint": "Each location’s own figures, under its own market’s questions.",
+      "noLocations": "The organization has no active locations.",
+      "unnamed": "A listing that no longer exists",
+      "off": "Guest surveys are switched off where this location is, so there are no figures.",
+      "sent": "{sent} sent in the window."
+    },
+    "routing": {
+      "title": "Lead routing",
+      "subtitle": "Decide who handles each lead that reaches a location: quote requests, messages the receptionist took, and new conversations. A lead always stays with the listing the customer chose.",
+      "rulesTitle": "Rules",
+      "updated": "Saved {date}. Saving again restarts every round-robin.",
+      "neverSaved": "Nothing is routed until a rule set is saved.",
+      "steps": {
+        "flag": "Lead routing is not available yet, so the rules cannot be changed. The rules below and the log are still shown.",
+        "plan": "Your account’s plan does not include lead routing for organizations, so the rules cannot be changed and no lead is routed.",
+        "closed": "The rules cannot be changed here."
+      },
+      "summary": "{rules, plural, =0 {No rules} one {# rule} other {# rules}}; otherwise: {fallback}.",
+      "formLabel": "Lead routing rules",
+      "noRules": "No rules yet. Every lead goes to the fallback.",
+      "addRule": "Add a rule",
+      "fallback": "Otherwise",
+      "fallbackHint": "Used when no rule matches, or when the people a matching rule names cannot take the lead at that location.",
+      "incomplete": "Some rules are not finished yet — each needs a name, at least one choice in every condition it asks, and its people.",
+      "saved": "Rules saved.",
+      "save": "Save rules",
+      "ruleLegend": "Rule {position}",
+      "ruleName": "Name",
+      "when": "When every one of these matches",
+      "whenHint": "Tick a condition to ask it. A lead that cannot answer a condition (a message has no category) does not match it.",
+      "extra": "{count, plural, one {# more condition} other {# more conditions}} saved outside this screen will be kept.",
+      "then": "Then",
+      "moveUp": "Move rule {position} up",
+      "moveDown": "Move rule {position} down",
+      "remove": "Remove rule {position}",
+      "maxKm": "Within this many km of the location (up to {max})",
+      "categories": "Categories",
+      "unlisted": "No longer offered",
+      "noLocations": "The organization has no active locations.",
+      "noGroups": "The organization has no location groups.",
+      "conditions": {
+        "location": "The location is one of",
+        "location_group": "The location is in one of these groups",
+        "category": "The lead is in one of these categories",
+        "distance": "The customer is near"
+      },
+      "actionLabel": "Who handles the lead",
+      "actions": {
+        "member": "One person",
+        "round_robin": "Take turns",
+        "location_team": "The location’s own inbox team"
+      },
+      "member": "Person (account id)",
+      "chooseMember": "Choose…",
+      "noHandlers": "Nobody at the organization or its groups handles leads yet — grant a role that includes the inbox on the Team page.",
+      "rotation": "People, in the order they take turns",
+      "rotationHint": "At least two. Turns go in the order ticked; somebody who cannot take a lead at that location is skipped.",
+      "goneListing": "A listing that no longer exists",
+      "logTitle": "Routed leads",
+      "logHint": "Newest first. Each lead is routed once, when it arrives.",
+      "logEmpty": "No lead has been routed yet.",
+      "log": {
+        "at": "When",
+        "source": "Lead",
+        "location": "Location",
+        "rule": "Rule",
+        "assignee": "Handled by",
+        "fallback": "Otherwise",
+        "ruleAt": "Rule {position}",
+        "locationTeam": "Location team",
+        "first": "First page",
+        "next": "Next page"
+      },
+      "sources": {
+        "service_lead": "Quote request",
+        "receptionist_message": "Receptionist message",
+        "inbox_thread": "New conversation"
+      }
     }
   }
 }

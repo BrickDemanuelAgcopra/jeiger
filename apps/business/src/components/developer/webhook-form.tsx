@@ -29,14 +29,16 @@ import {
 } from '@/components/developer/developer-parts';
 import { SecretOnce } from '@/components/developer/secret-once';
 import { DEVELOPER_FIELDS as F } from '@/lib/developer-form';
+import { WEBHOOK_OWNER_FIELD, type WebhookOwner } from '@/lib/webhook-owner';
 
 export function WebhookForm({
-  businessId,
+  owner,
   topics,
   endpoint,
   csrfField,
 }: {
-  readonly businessId: string;
+  /** Whose endpoint: a listing's, or an organization's data feed. */
+  readonly owner: WebhookOwner;
   readonly topics: readonly WebhookTopicView[];
   /** The endpoint being edited; absent to register a new one. */
   readonly endpoint?: WebhookEndpoint;
@@ -73,7 +75,7 @@ export function WebhookForm({
         noValidate
       >
         {csrfField}
-        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name={WEBHOOK_OWNER_FIELD[owner.type]} value={owner.id} />
         {endpoint === undefined ? null : (
           <>
             <input type="hidden" name="endpointId" value={endpoint.id} />

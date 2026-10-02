@@ -367,6 +367,61 @@ describe('outbound webhooks and the provider registry against PostgreSQL', () =>
     expect(await deliveries.fanOut(reservationEvent(location), now)).toBe(0);
   });
 
+  it('edits and rotates a stored endpoint for either owner, answering the row as stored', async () => {
+    // P101h: TypeORM answers a bare `UPDATE … RETURNING` as `[rows, rowCount]`, so both writes
+    // read the pair as a row and 500ed ("Invalid time value") for every owner until each became
+    // a CTE. Only a real database shows it; the store's unit test records SQL, not answers.
+    const [organization] = (await dataSource.query(
+      `INSERT INTO business_organizations (name) VALUES ('Edit brand') RETURNING id`,
+    )) as { id: string }[];
+    const organizationId = organization?.id ?? '';
+    const { endpoints } = services(true);
+    const actor = { userId: ACTOR, admin: false };
+    for (const owner of [
+      { type: 'business' as const, businessId: randomUUID() },
+      { type: 'organization' as const, organizationId },
+    ]) {
+      const created = await endpoints.create(
+        owner,
+        { url, topics: ['reservation.updated'] },
+        actor,
+      );
+      const id = created.endpoint.id;
+
+      const edited = await endpoints.update(
+        owner,
+        id,
+        {
+          description: 'The CRM',
+          topics: ['reservation.updated', 'review.created'],
+          status: 'disabled',
+        },
+        actor,
+      );
+      expect(edited).toMatchObject({
+        id,
+        description: 'The CRM',
+        status: 'disabled',
+        topics: ['reservation.updated', 'review.created'],
+      });
+      expect(Date.parse(edited.updatedAt)).not.toBeNaN();
+
+      const rotated = await endpoints.rotate(owner, id, actor);
+      expect(rotated.endpoint.id).toBe(id);
+      expect(rotated.secret).not.toBe(created.secret);
+      expect(rotated.secret.startsWith(rotated.endpoint.secretHint)).toBe(true);
+      const [stored] = (await dataSource.query(
+        `SELECT secret_hint, status, description FROM webhook_endpoints WHERE id = $1`,
+        [id],
+      )) as { secret_hint: string; status: string; description: string }[];
+      expect(stored).toEqual({
+        secret_hint: rotated.endpoint.secretHint,
+        status: 'disabled',
+        description: 'The CRM',
+      });
+    }
+  });
+
   it('refuses a private receiver without the development override, sending nothing', async () => {
     const before = receiver.received.length;
     const withOverride = services(true);

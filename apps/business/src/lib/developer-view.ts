@@ -293,9 +293,14 @@ export function developerOutcomeOf(value: unknown): DeveloperOutcome | undefined
  * by the reader's offset would disagree with the usage table beside it.
  */
 export function formatInstant(iso: string, locale: string): string {
+  // Fields, not `dateStyle`/`timeStyle`: ECMA-402 refuses those beside `timeZoneName`, and the
+  // throw took down every page that drew an instant — a delivery, an application (P101h).
   return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
     timeZone: 'UTC',
     timeZoneName: 'short',
   }).format(new Date(iso));

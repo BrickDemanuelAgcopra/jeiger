@@ -2534,6 +2534,8 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
     const scopes = [...ids, ...groups.rows.map((row) => row.id)];
     await client.query('DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])', [scopes]);
     for (const statement of [
+      // Its data feeds (P101h); deliveries go with their endpoint.
+      'DELETE FROM webhook_endpoints WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM organization_lead_routes WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM organization_lead_routing WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM organization_imports WHERE organization_id = ANY($1::uuid[])',
@@ -2560,6 +2562,88 @@ export async function organizationRow(
       [name],
     );
     return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A finished, failed delivery on an organization's data feed (P101h) — what a
+ * receiver that answered 500 for a day leaves behind, and the only way to have
+ * one without a worker and a receiver. No attempt row: the log is append-only
+ * and a delivery with none is a legal state (it is the redeliver path's).
+ */
+export async function plantFailedDelivery(
+  endpointId: string,
+  topic: string,
+  businessId: string,
+): Promise<{ readonly id: string }> {
+  const client = await connect();
+  try {
+    // The payload is the document `WebhookPayloadSchema` describes — what api-worker would have
+    // signed — with the delivery's own id and event id, so the console's strict read parses it.
+    const inserted = await client.query<{ id: string }>(
+      `WITH ids AS (SELECT gen_random_uuid() AS id, gen_random_uuid() AS event_id)
+       INSERT INTO webhook_deliveries
+         (id, endpoint_id, event_id, topic, payload, status, attempts, cycle_attempts,
+          next_attempt_at, last_status_code, finished_at)
+       SELECT ids.id, $1, ids.event_id, $2,
+              jsonb_build_object('id', ids.id, 'eventId', ids.event_id, 'topic', $2::text,
+                                 'occurredAt', to_char(now() AT TIME ZONE 'UTC',
+                                                       'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                                 'businessId', $3::uuid, 'data', '{}'::jsonb),
+              'failed', 0, 0, NULL, 500, now()
+         FROM ids
+       RETURNING id`,
+      [endpointId, topic, businessId],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error('Could not plant a delivery');
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function deliveryStatus(deliveryId: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string }>(
+      'SELECT status FROM webhook_deliveries WHERE id = $1',
+      [deliveryId],
+    );
+    return found.rows[0]?.status;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * One routed lead in an organization's log (P101h). Routing runs in
+ * `api-worker` off a delivered lead; the console only reads the log, so the
+ * spec plants the row the listener would have written.
+ */
+export async function plantLeadRoute(options: {
+  readonly organizationId: string;
+  readonly businessId: string;
+  readonly ruleIndex: number | null;
+  readonly ruleName: string | null;
+  readonly assigneeUserId: string | null;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO organization_lead_routes
+         (organization_id, source, source_id, business_id, rule_index, rule_name, assignee_user_id)
+       VALUES ($1, 'service_lead', gen_random_uuid(), $2, $3, $4, $5)`,
+      [
+        options.organizationId,
+        options.businessId,
+        options.ruleIndex,
+        options.ruleName,
+        options.assigneeUserId,
+      ],
+    );
   } finally {
     await client.end();
   }

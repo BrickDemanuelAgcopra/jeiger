@@ -140,7 +140,8 @@ describe('the navigation', () => {
   });
 
   it('draws an Analyst, and a group-only grant, the readable sections alone', () => {
-    expect(sectionsFor('business.analyst')).toEqual(['', 'locations', 'groups']);
+    // An Analyst also reads the organization's analytics (P101h), the one key it holds here.
+    expect(sectionsFor('business.analyst')).toEqual(['', 'locations', 'groups', 'analytics']);
     expect(nav.visibleOrganizationNodes([]).map((node) => node.segment)).toEqual([
       '',
       'locations',

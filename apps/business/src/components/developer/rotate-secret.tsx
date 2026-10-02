@@ -14,13 +14,15 @@ import { IDLE, type ActionResult } from '@/actions/action-result';
 import { rotateWebhookSecret, type SecretShown } from '@/actions/developer.actions';
 import { DeveloperRefusal } from '@/components/developer/developer-parts';
 import { SecretOnce } from '@/components/developer/secret-once';
+import { WEBHOOK_OWNER_FIELD, type WebhookOwner } from '@/lib/webhook-owner';
 
 export function RotateSecret({
-  businessId,
+  owner,
   endpointId,
   csrfField,
 }: {
-  readonly businessId: string;
+  /** Whose endpoint: a listing's, or an organization's data feed. */
+  readonly owner: WebhookOwner;
   readonly endpointId: string;
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
@@ -50,7 +52,7 @@ export function RotateSecret({
         className="flex flex-col gap-2"
       >
         {csrfField}
-        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name={WEBHOOK_OWNER_FIELD[owner.type]} value={owner.id} />
         <input type="hidden" name="endpointId" value={endpointId} />
         <p className="text-sm text-foreground-muted">{t('rotateHint')}</p>
         <div>

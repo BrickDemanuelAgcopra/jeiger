@@ -9,8 +9,12 @@
  * one of its groups, so those nodes name none; writing asks the key in the
  * action and on the page.
  *
- * Routing, feeds, analytics and surveys are TASK-101h's; advertising
- * TASK-101i's — they join this list when they are built.
+ * P101h added the four sections over 101b's API, each naming the key its
+ * routes ask at the organization: lead routing (`permission.team.manage`, the
+ * verb that runs its structure), data feeds (`permission.developer.manage`,
+ * every webhook route's), analytics (`permission.business.analytics`) and the
+ * multi-location surveys (`permission.reservation.manage`, the survey reads'
+ * key at a listing). Advertising is TASK-101i's.
  */
 
 import type { OrganizationStatus, PermissionKey } from '@jeiger/contracts';
@@ -26,8 +30,14 @@ export interface OrganizationNavNode {
 
 /** `permission.business.edit` — the profile and bulk updates (`PATCH /organizations/:id`, imports). */
 export const ORGANIZATION_EDIT: PermissionKey = 'permission.business.edit';
-/** `permission.team.manage` — locations, groups, the team and closing it. */
+/** `permission.team.manage` — locations, groups, the team, lead routing and closing it. */
 export const ORGANIZATION_TEAM: PermissionKey = 'permission.team.manage';
+/** `permission.developer.manage` — the data feeds (`/organizations/:id/developer/webhooks`). */
+export const ORGANIZATION_FEEDS: PermissionKey = 'permission.developer.manage';
+/** `permission.business.analytics` — `GET /organizations/:id/analytics` and its export. */
+export const ORGANIZATION_ANALYTICS: PermissionKey = 'permission.business.analytics';
+/** `permission.reservation.manage` — `GET /organizations/:id/surveys/summary`. */
+export const ORGANIZATION_SURVEYS: PermissionKey = 'permission.reservation.manage';
 
 export const ORGANIZATION_NAV: readonly OrganizationNavNode[] = [
   { segment: '', messageKey: 'organizations.nav.overview', anyOf: [] },
@@ -36,6 +46,14 @@ export const ORGANIZATION_NAV: readonly OrganizationNavNode[] = [
   { segment: 'groups', messageKey: 'organizations.nav.groups', anyOf: [] },
   { segment: 'team', messageKey: 'organizations.nav.team', anyOf: [ORGANIZATION_TEAM] },
   { segment: 'bulk', messageKey: 'organizations.nav.bulk', anyOf: [ORGANIZATION_EDIT] },
+  { segment: 'routing', messageKey: 'organizations.nav.routing', anyOf: [ORGANIZATION_TEAM] },
+  { segment: 'feeds', messageKey: 'organizations.nav.feeds', anyOf: [ORGANIZATION_FEEDS] },
+  {
+    segment: 'analytics',
+    messageKey: 'organizations.nav.analytics',
+    anyOf: [ORGANIZATION_ANALYTICS],
+  },
+  { segment: 'surveys', messageKey: 'organizations.nav.surveys', anyOf: [ORGANIZATION_SURVEYS] },
   { segment: 'manage', messageKey: 'organizations.nav.manage', anyOf: [ORGANIZATION_TEAM] },
 ];
 

@@ -1,13 +1,15 @@
 /**
- * `GET /api/analytics/export?subject=business|group|network&id=…&from=…&to=…` —
- * a business's, a group's or a Pro Network's analytics as a CSV (P89 ·
- * TASK-089b; §34 organizer "exports", §39 "analytics & data tools"; the
- * network's §27 "member analytics/exports", P100i).
+ * `GET /api/analytics/export?subject=business|group|network|organization&id=…&from=…&to=…` —
+ * a business's, a group's, a Pro Network's or an enterprise organization's
+ * analytics as a CSV (P89 · TASK-089b; §34 organizer "exports", §39 "analytics
+ * & data tools"; the network's §27 "member analytics/exports", P100i; the
+ * organization's §27 row 1 "multi-location analytics", P101h).
  *
  * The console's own gate first — the account holds the dashboard's permission
  * **at this subject** (`permission.business.analytics` at the business,
- * `permission.group.analytics` at the group or the network), re-read from
- * `/me/businesses`, `/me/groups` or `/me/networks`, so an id somebody does not
+ * `permission.group.analytics` at the group or the network,
+ * `permission.business.analytics` at the organization), re-read from
+ * `/me/businesses`, `/me/groups`, `/me/networks` or `/me/organizations`, so an id somebody does not
  * work at answers the same 404 as a
  * made-up one — then the API's, which asks the permission again **and**
  * `@Requires('analytics.pro')`. The file is passed through as the API wrote it.
@@ -31,6 +33,7 @@ import { forwardedFrom, unguarded } from '@/lib/server/bff';
 import { requireGroupPermission } from '@/lib/server/groups';
 import { membership } from '@/lib/server/memberships';
 import { requireNetworkPermission } from '@/lib/server/networks';
+import { requireOrganizationPermission } from '@/lib/server/organizations';
 import { accessToken } from '@/lib/server/session';
 
 function plain(status: number, message: string): NextResponse {
@@ -75,8 +78,30 @@ async function allowNetwork(networkId: string): Promise<Allowed> {
   };
 }
 
-const ALLOW = { business: allowBusiness, group: allowGroup, network: allowNetwork } as const;
-const BASE = { business: 'businesses', group: 'groups', network: 'networks' } as const;
+async function allowOrganization(organizationId: string): Promise<Allowed> {
+  const allowed = await requireOrganizationPermission(
+    organizationId,
+    'permission.business.analytics',
+  );
+  if (allowed.ok) return { ok: true, token: allowed.token };
+  return {
+    ok: false,
+    response: allowed.reason === 'unauthenticated' ? plain(401, SIGNED_OUT) : plain(404, NOTHING),
+  };
+}
+
+const ALLOW = {
+  business: allowBusiness,
+  group: allowGroup,
+  network: allowNetwork,
+  organization: allowOrganization,
+} as const;
+const BASE = {
+  business: 'businesses',
+  group: 'groups',
+  network: 'networks',
+  organization: 'organizations',
+} as const;
 
 export async function GET(request: Request): Promise<NextResponse> {
   return unguarded(async () => {

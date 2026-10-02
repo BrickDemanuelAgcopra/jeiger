@@ -4,7 +4,8 @@ import 'server-only';
  * A business's, a group's and a Pro Network's analytics (P89 · TASK-089b ·
  * `HOME-6`, `ANA-1`; the network's P100i over P100c).
  *
- * `GET /businesses/:id/analytics` under `permission.business.analytics`, and
+ * `GET /businesses/:id/analytics` and `GET /organizations/:id/analytics` (P101h)
+ * under `permission.business.analytics` at the listing or the organization, and
  * `GET /groups/:id/analytics` and `GET /networks/:id/analytics` under
  * `permission.group.analytics` at the group or the network, each **parsed
  * with the contracts wire schema** (P51: a `.strict()` schema nothing parses
@@ -40,6 +41,17 @@ export async function groupAnalytics(
 ): Promise<ReadResult<AnalyticsDashboardResponse>> {
   return readApi(
     `/groups/${encodeURIComponent(groupId)}/analytics${queryString({ ...range })}`,
+    AnalyticsDashboardResponseSchema,
+  );
+}
+
+/** Every location's figures summed, each day counting the listings that were its locations then. */
+export async function organizationAnalytics(
+  organizationId: string,
+  range: AnalyticsRange,
+): Promise<ReadResult<AnalyticsDashboardResponse>> {
+  return readApi(
+    `/organizations/${encodeURIComponent(organizationId)}/analytics${queryString({ ...range })}`,
     AnalyticsDashboardResponseSchema,
   );
 }

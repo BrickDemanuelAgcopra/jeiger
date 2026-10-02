@@ -27,7 +27,8 @@
  * no network developer or billing permission (q924) — so each tab names its
  * key per owner, and a network has **no Webhooks tab**: business webhooks are a
  * listing's (`/businesses/:id/developer/webhooks`) and P100h gave a network
- * none.
+ * none. An organization's webhooks are its data feeds, drawn at `/o/:id/feeds`
+ * by the same views (`lib/webhook-owner.ts`, P101h).
  */
 
 import type { ApiOwnerType, PermissionKey } from '@jeiger/contracts';
@@ -114,21 +115,6 @@ export function developerTabPath(owner: DeveloperOwner, segment: string): string
 /** One application's own page: its settings, keys, OAuth clients and usage. */
 export function developerApplicationPath(owner: DeveloperOwner, applicationId: string): string {
   return `${developerTabPath(owner, '')}/${encodeURIComponent(applicationId)}`;
-}
-
-/** One webhook endpoint's own page: its settings, secret and deliveries. A listing's alone. */
-export function developerWebhookPath(businessId: string, endpointId: string): string {
-  const webhooks = developerTabPath(businessDeveloper(businessId), 'webhooks');
-  return `${webhooks}/${encodeURIComponent(endpointId)}`;
-}
-
-/** One delivery: what was sent and every attempt. */
-export function developerDeliveryPath(
-  businessId: string,
-  endpointId: string,
-  deliveryId: string,
-): string {
-  return `${developerWebhookPath(businessId, endpointId)}/deliveries/${encodeURIComponent(deliveryId)}`;
 }
 
 /** A tier's OpenAPI document, served by this app's own route (the API's is not public here). */

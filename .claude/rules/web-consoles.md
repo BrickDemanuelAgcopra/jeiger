@@ -704,3 +704,25 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   (`?organizationId=`, validated as a uuid on the page) — no client state, works without script. Label its
   `<select>` with `htmlFor`: a `<label>` wrapping the select folds the chosen option into the accessible name,
   and `getByLabel(…, { exact: true })` then never resolves (it timed out, it did not fail).
+- **A third owner for a shared section, a builder over an ordered rule list, and two defects only the first
+  real caller found (`apps/business` organization routing, feeds, analytics, surveys, TASK-101h).** When a
+  section that already has an owner value gains one whose **set of tabs differs** (an organization has
+  webhooks but no applications or billing), give that half its **own** owner value
+  (`lib/webhook-owner.ts`: `{ type, id }`, the hidden field named after the type, exactly-one,
+  `WEBHOOK_PERMISSION` per type) rather than widening the portal's — the page bodies move into shared views
+  (`components/developer/webhooks-view.tsx`) that take the console's own header as a slot and the
+  registration decision as a prop. A `@Requires` capability's form is drawn from `can()` through **one pure
+  step function** (`capabilityStepOf`: flag, plan/quota → plan, everything else → "not here"; a second
+  service-asked flag reads as the flag), swept over `DENY_REASONS`, and the reads beside it are drawn with it
+  off. A builder over **ordered rules each holding conditions by kind** keeps a draft per rule, builds the
+  wire in the contracts' kind order, **carries a second same-kind condition untouched** (`extra`), keeps a
+  saved id the lists no longer offer ticked and labelled, maps a positional refusal back to its box through
+  the body it sent (`routingErrorKeyOf`), and re-seeds from the save's answer once per answer. Read a
+  module's `details.fieldErrors` with **`path` as well as `field`** — `detailFieldErrorsOf` reads `field`
+  only and would drop the routing service's problems. Two defects shipped green since P93c/P91c because
+  nothing had drawn a row: **`Intl.DateTimeFormat` throws when `dateStyle`/`timeStyle` sit beside
+  `timeZoneName`** (every page drawing a delivery or an application crashed — use explicit fields and
+  unit-test the formatter), and **a bare `UPDATE … RETURNING` through TypeORM's `query()` answers
+  `[rows, count]`** (every webhook edit and rotation 500ed — wrap it in a CTE and prove it against a real
+  database; q1007 records the one left). A spec that needs a row only a worker writes (a routed lead, a failed
+  delivery) plants exactly that row and says so in its header.

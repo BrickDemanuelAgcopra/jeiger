@@ -13,7 +13,8 @@
  * too (P100i over P100h): the form names its owner (`developerOwnerOf`), and a
  * network is authorised by `authoriseNetwork` with `permission.network.manage`
  * — every network developer route's key (ADR-138 §3). Webhooks are a
- * listing's alone.
+ * listing's and an organization's (its data feeds, P101h): the form names its
+ * owner (`webhookOwnerOf`) and each is authorised by its own guard.
  *
  * ## A secret is answered once, and this is that once
  *
@@ -56,7 +57,7 @@ import {
 import { z } from 'zod';
 
 import { failure, type ActionFailure, type ActionResult } from '@/actions/action-result';
-import { authorise, authoriseNetwork } from '@/actions/guard';
+import { authorise, authoriseNetwork, authoriseOrganization } from '@/actions/guard';
 import {
   developerApiBase,
   developerOwnerOf,
@@ -67,23 +68,27 @@ import {
 } from '@/lib/developer-form';
 import {
   DEVELOPER_PAYER_PERMISSION,
-  DEVELOPER_PERMISSION,
   DEVELOPER_STANDING_PERMISSION,
   businessDeveloper,
   developerApplicationPath,
-  developerDeliveryPath,
   developerTabPath,
-  developerWebhookPath,
   type DeveloperOwner,
 } from '@/lib/developer-nav';
 import type { DeveloperOutcome } from '@/lib/developer-view';
 import { apiFetch, ApiError } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import {
+  WEBHOOK_PERMISSION,
+  webhookApiBase,
+  webhookDeliveryPath,
+  webhookOwnerOf,
+  webhookPath,
+  webhooksPath,
+  type WebhookOwner,
+} from '@/lib/webhook-owner';
 
 const IdSchema = z.uuid();
 const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_.:-]{8,255}$/u);
-
-const base = (businessId: string): string => developerApiBase(businessDeveloper(businessId));
 
 function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim();
@@ -297,13 +302,61 @@ export async function revokeCredential(
 
 /* --------------------------------------------------------------- webhooks */
 
+/**
+ * The webhook owner the form names, authorised at its own scope with the key
+ * every webhook route asks there: a listing through `/me/businesses`, an
+ * organization (its data feeds, P101h) through `/me/organizations`.
+ */
+async function authoriseWebhookOwner(
+  form: FormData,
+): Promise<
+  { readonly ok: true; readonly token: string; readonly owner: WebhookOwner } | ActionFailure
+> {
+  const owner = webhookOwnerOf(form);
+  if (owner === undefined || !IdSchema.safeParse(owner.id).success) {
+    return failure('Whose webhooks these are could not be identified.', { code: 'not_found' });
+  }
+  const permission = WEBHOOK_PERMISSION[owner.type];
+  if (owner.type === 'organization') {
+    const allowed = await authoriseOrganization(form, owner.id, permission);
+    return allowed.ok ? { ok: true, token: allowed.token, owner } : allowed;
+  }
+  const allowed = await authorise(form, owner.id, permission);
+  return allowed.ok ? { ok: true, token: allowed.auth.token, owner } : allowed;
+}
+
+/**
+ * An organization's register is `@Requires('enterprise.feeds')`, whose 403
+ * says one generic sentence for every step — so it is worded by the step
+ * (flag, then plan) and names no plan (P87b). A listing's register carries no
+ * `@Requires()`, so nothing is answered for it.
+ */
+function feedRefusalOf(owner: WebhookOwner, error: unknown): ActionFailure | undefined {
+  if (owner.type !== 'organization' || !(error instanceof ApiError)) return undefined;
+  if (error.denyReason === 'flag') {
+    return failure('Data feeds are not available yet.', { code: 'flag' });
+  }
+  if (error.denyReason === 'plan') {
+    return failure(
+      'Your account’s plan does not include data feeds for organizations. It needs a plan that grants them.',
+      { code: 'plan' },
+    );
+  }
+  return undefined;
+}
+
+function revalidateWebhooks(owner: WebhookOwner, extra: readonly string[] = []): void {
+  revalidatePath(webhooksPath(owner));
+  if (owner.type === 'business') revalidateDeveloper(businessDeveloper(owner.id));
+  for (const path of extra) revalidatePath(path);
+}
+
 /** Register an endpoint. Answers its signing secret, once. */
 export async function registerWebhook(
   _previous: ActionResult<SecretShown | null> | undefined,
   form: FormData,
 ): Promise<ActionResult<SecretShown | null>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseWebhookOwner(form);
   if (!allowed.ok) return allowed;
 
   const parsed = parseWebhookForm(form);
@@ -314,15 +367,15 @@ export async function registerWebhook(
     const created = WebhookEndpointWithSecretSchema.parse(
       await apiFetch<unknown>({
         method: 'POST',
-        path: `${base(businessId)}/webhooks`,
+        path: `${webhookApiBase(allowed.owner)}/webhooks`,
         body: parsed.data,
-        accessToken: allowed.auth.token,
+        accessToken: allowed.token,
         forward: await forwardedFromHeaders(),
       }),
     );
     shown = { subject: created.endpoint.url, secret: created.secret };
   } catch (error) {
-    return refused(error);
+    return feedRefusalOf(allowed.owner, error) ?? refused(error);
   }
 
   refresh();
@@ -341,9 +394,9 @@ export async function updateWebhook(
   _previous: ActionResult<SecretShown | null> | undefined,
   form: FormData,
 ): Promise<ActionResult<SecretShown | null>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseWebhookOwner(form);
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const endpointId = field(form, 'endpointId');
   if (!IdSchema.safeParse(endpointId).success) return notFound('webhook');
@@ -362,17 +415,17 @@ export async function updateWebhook(
   try {
     await apiFetch<unknown>({
       method: 'PATCH',
-      path: `${base(businessId)}/webhooks/${encodeURIComponent(endpointId)}`,
+      path: `${webhookApiBase(owner)}/webhooks/${encodeURIComponent(endpointId)}`,
       body,
-      accessToken: allowed.auth.token,
+      accessToken: allowed.token,
       forward: await forwardedFromHeaders(),
     });
   } catch (error) {
     return refused(error);
   }
 
-  const path = developerWebhookPath(businessId, endpointId);
-  revalidateDeveloper(businessDeveloper(businessId), [path]);
+  const path = webhookPath(owner, endpointId);
+  revalidateWebhooks(owner, [path]);
   landed(path, 'webhook_saved');
 }
 
@@ -381,8 +434,7 @@ export async function rotateWebhookSecret(
   _previous: ActionResult<SecretShown> | undefined,
   form: FormData,
 ): Promise<ActionResult<SecretShown>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseWebhookOwner(form);
   if (!allowed.ok) return allowed;
 
   const endpointId = field(form, 'endpointId');
@@ -393,9 +445,9 @@ export async function rotateWebhookSecret(
     const rotated = WebhookEndpointWithSecretSchema.parse(
       await apiFetch<unknown>({
         method: 'POST',
-        path: `${base(businessId)}/webhooks/${encodeURIComponent(endpointId)}/rotate-secret`,
+        path: `${webhookApiBase(allowed.owner)}/webhooks/${encodeURIComponent(endpointId)}/rotate-secret`,
         body: {},
-        accessToken: allowed.auth.token,
+        accessToken: allowed.token,
         forward: await forwardedFromHeaders(),
       }),
     );
@@ -413,9 +465,9 @@ export async function deleteWebhook(
   _previous: ActionResult<null> | undefined,
   form: FormData,
 ): Promise<ActionResult<null>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseWebhookOwner(form);
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const endpointId = field(form, 'endpointId');
   if (!IdSchema.safeParse(endpointId).success) return notFound('webhook');
@@ -423,16 +475,16 @@ export async function deleteWebhook(
   try {
     await apiFetch<unknown>({
       method: 'DELETE',
-      path: `${base(businessId)}/webhooks/${encodeURIComponent(endpointId)}`,
-      accessToken: allowed.auth.token,
+      path: `${webhookApiBase(owner)}/webhooks/${encodeURIComponent(endpointId)}`,
+      accessToken: allowed.token,
       forward: await forwardedFromHeaders(),
     });
   } catch (error) {
     return refused(error);
   }
 
-  revalidateDeveloper(businessDeveloper(businessId));
-  landed(developerTabPath(businessDeveloper(businessId), 'webhooks'), 'webhook_deleted');
+  revalidateWebhooks(owner);
+  landed(webhooksPath(owner), 'webhook_deleted');
 }
 
 /** Send a finished delivery again, with a fresh retry schedule. */
@@ -440,9 +492,9 @@ export async function redeliverWebhook(
   _previous: ActionResult<null> | undefined,
   form: FormData,
 ): Promise<ActionResult<null>> {
-  const businessId = field(form, 'businessId');
-  const allowed = await authorise(form, businessId, DEVELOPER_PERMISSION);
+  const allowed = await authoriseWebhookOwner(form);
   if (!allowed.ok) return allowed;
+  const { owner } = allowed;
 
   const endpointId = field(form, 'endpointId');
   const deliveryId = field(form, 'deliveryId');
@@ -453,20 +505,17 @@ export async function redeliverWebhook(
   try {
     await apiFetch<unknown>({
       method: 'POST',
-      path: `${base(businessId)}/webhooks/${encodeURIComponent(endpointId)}/deliveries/${encodeURIComponent(deliveryId)}/redeliver`,
+      path: `${webhookApiBase(owner)}/webhooks/${encodeURIComponent(endpointId)}/deliveries/${encodeURIComponent(deliveryId)}/redeliver`,
       body: {},
-      accessToken: allowed.auth.token,
+      accessToken: allowed.token,
       forward: await forwardedFromHeaders(),
     });
   } catch (error) {
     return refused(error);
   }
 
-  const path = developerDeliveryPath(businessId, endpointId, deliveryId);
-  revalidateDeveloper(businessDeveloper(businessId), [
-    path,
-    developerWebhookPath(businessId, endpointId),
-  ]);
+  const path = webhookDeliveryPath(owner, endpointId, deliveryId);
+  revalidateWebhooks(owner, [path, webhookPath(owner, endpointId)]);
   landed(path, 'redelivered');
 }
 

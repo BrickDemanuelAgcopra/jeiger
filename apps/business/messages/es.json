@@ -1803,6 +1803,8 @@
     "groupSubtitle": "Miembros, eventos y asistencia día a día. Cada cifra es un día UTC calculado cada noche.",
     "networkTitle": "Analítica de la red",
     "networkSubtitle": "Grupos, miembros, eventos y asistencia de los grupos de la red, día a día. Una persona que está en dos grupos cuenta una vez. Cada cifra es un día UTC, calculada cada noche.",
+    "organizationTitle": "Analítica de la organización",
+    "organizationSubtitle": "Las cifras de todas las ubicaciones sumadas; cada día cuenta los listados que eran ubicaciones ese día. Cada cifra es un día UTC, calculado cada noche.",
     "rangeLabel": "Periodo",
     "range": "Últimos {days} días",
     "rangeLine": "Del {from} al {to}, días UTC",
@@ -3533,7 +3535,11 @@
       "groups": "Grupos de locales",
       "team": "Equipo",
       "bulk": "Actualizaciones masivas",
-      "manage": "Gestionar"
+      "manage": "Gestionar",
+      "routing": "Asignación de contactos",
+      "feeds": "Flujos de datos",
+      "analytics": "Analítica",
+      "surveys": "Encuestas a clientes"
     },
     "picker": {
       "title": "Tus organizaciones",
@@ -3710,6 +3716,101 @@
       "leaveHint": "El negocio sale de la organización: los permisos concedidos en la organización dejan de alcanzarlo. Para volver, la organización debe añadirlo.",
       "confirm": "Sacar este negocio de la organización",
       "leave": "Salir de la organización"
+    },
+    "feeds": {
+      "title": "Flujos de datos",
+      "subtitle": "Webhooks firmados que reciben cada evento de tus ubicaciones activas, para un CRM o un almacén de datos. Una ubicación que sale deja de enviarse al instante.",
+      "one": "Flujo de datos",
+      "steps": {
+        "flag": "Los flujos de datos aún no están disponibles. Los ya registrados siguen funcionando y se pueden editar.",
+        "plan": "El plan de tu cuenta no incluye flujos de datos para organizaciones. Los ya registrados siguen funcionando.",
+        "closed": "Aquí no se pueden registrar flujos nuevos. Los ya registrados siguen funcionando."
+      }
+    },
+    "surveys": {
+      "title": "Encuestas a clientes",
+      "subtitle": "Lo que dijeron los clientes tras su visita, en todas las ubicaciones y en cada una.",
+      "allTitle": "Todas las ubicaciones",
+      "allHint": "Las respuestas de todas las ubicaciones de los últimos {days} días, sumadas ({sent} enviadas). Las preguntas propias son de cada mercado, así que solo se combinan los aspectos y el NPS.",
+      "locationsTitle": "Cada ubicación",
+      "locationsHint": "Las cifras de cada ubicación, con las preguntas de su mercado.",
+      "noLocations": "La organización no tiene ubicaciones activas.",
+      "unnamed": "Un listado que ya no existe",
+      "off": "Las encuestas están desactivadas donde está esta ubicación, así que no hay cifras.",
+      "sent": "{sent} enviadas en el periodo."
+    },
+    "routing": {
+      "title": "Asignación de contactos",
+      "subtitle": "Decide quién atiende cada contacto que llega a una ubicación: solicitudes de presupuesto, mensajes que tomó la recepcionista y conversaciones nuevas. El contacto siempre se queda en el listado que eligió el cliente.",
+      "rulesTitle": "Reglas",
+      "updated": "Guardado el {date}. Guardar de nuevo reinicia todos los turnos.",
+      "neverSaved": "No se asigna nada hasta que se guarde un conjunto de reglas.",
+      "steps": {
+        "flag": "La asignación de contactos aún no está disponible, así que las reglas no se pueden cambiar. Las reglas y el registro se siguen mostrando.",
+        "plan": "El plan de tu cuenta no incluye la asignación de contactos para organizaciones, así que las reglas no se pueden cambiar y no se asigna ningún contacto.",
+        "closed": "Las reglas no se pueden cambiar aquí."
+      },
+      "summary": "{rules, plural, =0 {Ninguna regla} one {# regla} other {# reglas}}; si no: {fallback}.",
+      "formLabel": "Reglas de asignación de contactos",
+      "noRules": "Aún no hay reglas. Todos los contactos van a la opción por defecto.",
+      "addRule": "Añadir una regla",
+      "fallback": "Si no",
+      "fallbackHint": "Se usa cuando ninguna regla coincide, o cuando las personas de la regla no pueden atender el contacto en esa ubicación.",
+      "incomplete": "Algunas reglas no están terminadas: cada una necesita un nombre, al menos una opción en cada condición que pregunta y sus personas.",
+      "saved": "Reglas guardadas.",
+      "save": "Guardar reglas",
+      "ruleLegend": "Regla {position}",
+      "ruleName": "Nombre",
+      "when": "Cuando coincidan todas estas",
+      "whenHint": "Marca una condición para preguntarla. Un contacto que no puede responderla (un mensaje no tiene categoría) no coincide.",
+      "extra": "{count, plural, one {Se conservará # condición más} other {Se conservarán # condiciones más}} guardadas fuera de esta pantalla.",
+      "then": "Entonces",
+      "moveUp": "Subir la regla {position}",
+      "moveDown": "Bajar la regla {position}",
+      "remove": "Quitar la regla {position}",
+      "maxKm": "A menos de estos km de la ubicación (hasta {max})",
+      "categories": "Categorías",
+      "unlisted": "Ya no se ofrece",
+      "noLocations": "La organización no tiene ubicaciones activas.",
+      "noGroups": "La organización no tiene grupos de ubicaciones.",
+      "conditions": {
+        "location": "La ubicación es una de",
+        "location_group": "La ubicación está en uno de estos grupos",
+        "category": "El contacto está en una de estas categorías",
+        "distance": "El cliente está cerca"
+      },
+      "actionLabel": "Quién atiende el contacto",
+      "actions": {
+        "member": "Una persona",
+        "round_robin": "Por turnos",
+        "location_team": "El equipo de bandeja de la ubicación"
+      },
+      "member": "Persona (id de cuenta)",
+      "chooseMember": "Elige…",
+      "noHandlers": "Nadie en la organización o sus grupos atiende contactos aún: concede un rol que incluya la bandeja en la página Equipo.",
+      "rotation": "Personas, en el orden de sus turnos",
+      "rotationHint": "Al menos dos. Los turnos siguen el orden en que se marcan; quien no pueda atender en esa ubicación se salta.",
+      "goneListing": "Un listado que ya no existe",
+      "logTitle": "Contactos asignados",
+      "logHint": "Los más recientes primero. Cada contacto se asigna una vez, al llegar.",
+      "logEmpty": "Aún no se ha asignado ningún contacto.",
+      "log": {
+        "at": "Cuándo",
+        "source": "Contacto",
+        "location": "Ubicación",
+        "rule": "Regla",
+        "assignee": "Atendido por",
+        "fallback": "Si no",
+        "ruleAt": "Regla {position}",
+        "locationTeam": "Equipo de la ubicación",
+        "first": "Primera página",
+        "next": "Página siguiente"
+      },
+      "sources": {
+        "service_lead": "Solicitud de presupuesto",
+        "receptionist_message": "Mensaje de la recepcionista",
+        "inbox_thread": "Conversación nueva"
+      }
     }
   }
 }

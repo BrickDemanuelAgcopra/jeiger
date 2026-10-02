@@ -67,17 +67,17 @@ import {
   NETWORK_DEVELOPER_PERMISSION,
   businessDeveloper,
   developerApplicationPath,
-  developerDeliveryPath,
   developerPlanDocumentPath,
   developerTabPath,
-  developerWebhookPath,
   networkDeveloper,
   visibleDeveloperTabs,
 } from '@/lib/developer-nav';
+import { businessWebhooks, webhookDeliveryPath, webhookPath } from '@/lib/webhook-owner';
 import {
   DEVELOPER_OUTCOMES,
   DEVELOPER_SURFACE_REFUSALS,
   VERIFY_SNIPPET,
+  formatInstant,
   accessKey,
   adjacentMonths,
   allowancePercent,
@@ -360,8 +360,9 @@ describe('the tabs', () => {
     expect(developerTabPath(network, 'billing')).toBe(`/n/${BUSINESS}/developer/billing`);
     expect(developerApplicationPath(network, APP)).toBe(`/n/${BUSINESS}/developer/${APP}`);
     expect(developerPlanDocumentPath(network, 'base')).toBe(`/n/${BUSINESS}/developer/plans/base`);
-    expect(developerWebhookPath(BUSINESS, APP)).toBe(`/b/${BUSINESS}/developer/webhooks/${APP}`);
-    expect(developerDeliveryPath(BUSINESS, APP, PLAN)).toBe(
+    const hooks = businessWebhooks(BUSINESS);
+    expect(webhookPath(hooks, APP)).toBe(`/b/${BUSINESS}/developer/webhooks/${APP}`);
+    expect(webhookDeliveryPath(hooks, APP, PLAN)).toBe(
       `/b/${BUSINESS}/developer/webhooks/${APP}/deliveries/${PLAN}`,
     );
     expect(developerPlanDocumentPath(listing, 'base')).toBe(`/b/${BUSINESS}/developer/plans/base`);
@@ -448,6 +449,13 @@ describe('what starts something', () => {
 });
 
 describe('webhooks', () => {
+  it('writes an instant in UTC, saying so, in both languages', () => {
+    // It threw on every call until P101h (`dateStyle` beside `timeZoneName`), so every page that
+    // drew a delivery, an application or a key's last use failed to render.
+    expect(formatInstant('2026-10-01T21:05:00.000Z', 'en')).toMatch(/Oct 1, 2026.*09:05\sPM UTC/u);
+    expect(formatInstant('2026-10-01T21:05:00.000Z', 'es')).toMatch(/2026.*21:05 UTC/u);
+  });
+
   it('offers Send again exactly where the service would redeliver', () => {
     for (const status of WEBHOOK_DELIVERY_STATUSES) {
       for (const endpoint of WEBHOOK_ENDPOINT_STATUSES) {
