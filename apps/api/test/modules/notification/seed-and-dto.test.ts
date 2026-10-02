@@ -43,6 +43,7 @@ import { MARKETING_COPY } from '../../../src/modules/notification/seed/marketing
 import { PUBLIC_API_COPY } from '../../../src/modules/notification/seed/public-api-copy.js';
 import { RECEPTIONIST_COPY } from '../../../src/modules/notification/seed/receptionist-copy.js';
 import { ORGANIZATION_COPY } from '../../../src/modules/notification/seed/organization-copy.js';
+import { CO_BRAND_COPY } from '../../../src/modules/notification/seed/co-brand-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
@@ -189,6 +190,8 @@ describe('the Account copy', () => {
       ...RECEPTIONIST_COPY,
       // P101b · a lead an organization's routing rules sent to somebody.
       ...ORGANIZATION_COPY,
+      // q1012 · an organization asks a listing to co-brand an advertisement.
+      ...CO_BRAND_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

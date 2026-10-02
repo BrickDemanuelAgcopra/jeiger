@@ -183,6 +183,8 @@ describe('placeholder and transactional flags', () => {
       // P79's review outcome and failed-charge notices fire from `modules/ads`.
       'business.ad_reviewed',
       'business.ad_payment_failed',
+      // q1012's co-brand request fires from `modules/ads`' creative engine.
+      'business.co_brand_requested',
       // P91b's failed-invoice notice and usage alert fire from `modules/monetization/public-api`.
       'business.api_payment_failed',
       'business.api_usage_alert',

@@ -2315,6 +2315,8 @@
       "hint": "Organizations’ creatives that put this listing’s name beside their brand. Nothing runs without your approval, and you can withdraw it at any time.",
       "empty": "No organization has asked yet.",
       "settled": "Nothing to answer.",
+      "askedBy": "Asked by {name}",
+      "askedByGone": "Asked by an organization that has since closed",
       "answers": {
         "approve": "Approve",
         "decline": "Decline",

@@ -22,7 +22,10 @@
  * (and the route `enterprise.ads`); releasing and forwarding never do — a
  * switch turned off must not strand a number people already dial. A number is
  * released by the organization, or by the daily sweep once its campaign has
- * ended (`releaseEnded`).
+ * ended (`releaseEnded`). Releasing is local first (q1011): the row is marked
+ * and stops forwarding before the provider is asked, so a provider that
+ * refuses cannot keep a number ringing that the organization gave back; the
+ * sweep asks it again until it accepts.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -136,19 +139,29 @@ export class CallTrackingService {
     return (await this.store.findNumber(numberId)) ?? number;
   }
 
-  /** The daily sweep: numbers whose campaign has ended. Returns how many were released. */
+  /**
+   * The daily sweep: numbers whose campaign has ended, after asking the
+   * provider again for those it refused (q1011). Returns how many were released.
+   */
   async releaseEnded(limit = 100): Promise<number> {
-    let released = 0;
-    for (const number of await this.store.numbersOfEndedCampaigns(limit)) {
+    const each = async (number: TrackingNumberRow, work: () => Promise<unknown>) => {
       try {
-        // oxlint-disable-next-line no-await-in-loop -- one provider call per number, a handful a day.
-        await this.giveBack(number);
-        released += 1;
+        return await work();
       } catch (error) {
         this.logger.warn(
           `could not release tracking number ${number.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
+        return false;
       }
+    };
+    for (const number of await this.store.numbersAwaitingProvider(limit)) {
+      // oxlint-disable-next-line no-await-in-loop -- one provider call per number, a handful a day.
+      await each(number, () => this.returnToProvider(number));
+    }
+    let released = 0;
+    for (const number of await this.store.numbersOfEndedCampaigns(limit)) {
+      // oxlint-disable-next-line no-await-in-loop -- one provider call per number, a handful a day.
+      if ((await each(number, () => this.giveBack(number))) === true) released += 1;
     }
     return released;
   }
@@ -264,15 +277,37 @@ export class CallTrackingService {
     }
   }
 
-  /** Release at the provider, then mark the row; a provider no longer built is marked anyway. */
-  private async giveBack(number: TrackingNumberRow): Promise<void> {
+  /**
+   * Mark the row released — it forwards nothing from now on — then give it back
+   * to the provider. `false` when another caller released it first; that
+   * caller asks the provider.
+   */
+  private async giveBack(number: TrackingNumberRow): Promise<boolean> {
+    if (!(await this.store.markReleased(number.id))) return false;
+    await this.returnToProvider(number);
+    return true;
+  }
+
+  /**
+   * Ask the provider to take a released number back. A refusal is logged and
+   * left for the sweep (q1011); a provider no longer built is recorded as done,
+   * because nothing here can reach it.
+   */
+  private async returnToProvider(number: TrackingNumberRow): Promise<void> {
     const adapter = this.telephony.byName(number.provider);
     if (adapter === undefined) {
       this.logger.warn(`tracking number ${number.id}: provider ${number.provider} is not built`);
     } else {
-      await adapter.releaseNumber(number.providerRef);
+      try {
+        await adapter.releaseNumber(number.providerRef);
+      } catch (error) {
+        this.logger.warn(
+          `tracking number ${number.id} is released here but the provider refused it; the sweep retries: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return;
+      }
     }
-    await this.store.markReleased(number.id);
+    await this.store.markProviderReleased(number.id);
   }
 
   private async releaseQuietly(adapter: TelephonyAdapter, providerRef: string): Promise<void> {

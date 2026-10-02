@@ -724,7 +724,7 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   `timeZoneName`** (every page drawing a delivery or an application crashed — use explicit fields and
   unit-test the formatter), and **a bare `UPDATE … RETURNING` through TypeORM's `query()` answers
   `[rows, count]`** (every webhook edit and rotation 500ed — wrap it in a CTE and prove it against a real
-  database; q1007 records the one left). A spec that needs a row only a worker writes (a routed lead, a failed
+  database; the one left, `recordMessage`, was fixed at TASK-101m, q1007). A spec that needs a row only a worker writes (a routed lead, a failed
   delivery) plants exactly that row and says so in its header.
 - **An organization's advertising: shared verbs over an owner, its own verbs in its own file (`apps/business`
   `/o/:id/ads`, TASK-101i).** When a second owner shares only **some** verbs of a section (an organization's

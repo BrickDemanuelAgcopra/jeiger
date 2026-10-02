@@ -10,8 +10,8 @@
  * or running, which retires it. The answers are the variant table for the
  * `partner` (`partnerDecisionsFor`). No plan is asked of the partner; the API
  * asks `ads_creative_engine` before an approval only, so declining and
- * withdrawing never depend on a switch. Which brand is asking is not in the
- * response (q1012) — the creative's own words say what it shows.
+ * withdrawing never depend on a switch. Each request names the brand asking
+ * (`organizationName`, q1012), so the partner never approves blind.
  */
 
 import type { Metadata } from 'next';
@@ -88,6 +88,14 @@ export default async function CoBrandingPage({
                       {tCreatives(`statuses.${variant.status}`)}
                     </Badge>
                   </div>
+                  <p
+                    className="text-sm text-foreground-muted"
+                    data-testid={`co-brand-asker-${variant.id}`}
+                  >
+                    {variant.organizationName === null
+                      ? t('askedByGone')
+                      : t('askedBy', { name: variant.organizationName })}
+                  </p>
                   {variant.body === null ? null : (
                     <p className="text-sm text-foreground-muted">{variant.body}</p>
                   )}

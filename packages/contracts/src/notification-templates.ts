@@ -809,6 +809,22 @@ const businessTemplates = [
     placeholder: false,
   }),
   /*
+   * q1012 · `ADS-3`. A co-brand partner's marketing team is told an
+   * organization asks to put the listing's name in its advertisement. No deep
+   * link, for q834's reason: the queue is on the business dashboard's origin.
+   */
+  define({
+    key: 'business.co_brand_requested',
+    category: 'business',
+    description:
+      'An organization asks to name this listing in a co-branded advertisement; it waits for the listing’s approval.',
+    source: 'Feature map §26 row 4 ("co-branded"); PRD ADS-3; PRD §12 q998, q1012',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['organizationName', 'businessName', 'headline'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
    * P91b · `MON-3`. The public API's two notices to a business's billing member.
    * No deep link: the developer portal's screens are TASK-093's, and a link to a
    * path that answers nothing is q541's silent dead end.

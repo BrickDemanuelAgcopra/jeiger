@@ -207,13 +207,16 @@ export class ConversationStore {
    * Cassandra partition.
    */
   async recordMessage(conversationId: string, sentAt: Date, manager: EntityManager): Promise<Date> {
+    // A CTE, because TypeORM answers a bare `UPDATE … RETURNING` as `[rows, rowCount]` (q1007).
     const rows: { last_message_at: Date }[] = await manager.query(
-      `UPDATE conversations
-          SET last_message_at = GREATEST(coalesce(last_message_at, $2), $2),
-              message_count   = message_count + 1,
-              updated_at      = now()
-        WHERE id = $1
-      RETURNING last_message_at`,
+      `WITH updated AS (
+         UPDATE conversations
+            SET last_message_at = GREATEST(coalesce(last_message_at, $2), $2),
+                message_count   = message_count + 1,
+                updated_at      = now()
+          WHERE id = $1
+        RETURNING last_message_at
+       ) SELECT last_message_at FROM updated`,
       [conversationId, sentAt],
     );
     /* c8 ignore next 3 -- unreachable: the caller has already loaded the row. */

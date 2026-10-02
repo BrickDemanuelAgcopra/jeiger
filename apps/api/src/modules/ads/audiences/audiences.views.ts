@@ -29,6 +29,7 @@ export function toCreativeVariant(view: CreativeVariantView): AdCreativeVariant 
     id: row.id,
     campaignId: row.campaignId,
     organizationId: row.organizationId,
+    organizationName: view.organizationName,
     kind: row.kind,
     status: row.status,
     headline: row.headline,

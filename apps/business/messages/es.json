@@ -2315,6 +2315,8 @@
       "hint": "Creatividades de organizaciones que ponen el nombre de este listado junto a su marca. Nada se publica sin tu aprobación, y puedes retirarla cuando quieras.",
       "empty": "Ninguna organización lo ha pedido aún.",
       "settled": "Nada que responder.",
+      "askedBy": "Solicitado por {name}",
+      "askedByGone": "Solicitado por una organización que ya ha cerrado",
       "answers": {
         "approve": "Aprobar",
         "decline": "Rechazar",

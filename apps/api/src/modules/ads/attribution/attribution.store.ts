@@ -246,6 +246,21 @@ export class AttributionStore {
     return rows.map(toNumber);
   }
 
+  /**
+   * Numbers given back here that the provider has not yet taken back (q1011):
+   * the sweep asks it again, oldest first.
+   */
+  async numbersAwaitingProvider(limit: number): Promise<TrackingNumberRow[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT ${NUMBER_COLUMNS} FROM ad_tracking_numbers
+        WHERE released_at IS NOT NULL AND provider_released_at IS NULL
+        ORDER BY released_at LIMIT $1`,
+      [limit],
+    )) as Record<string, unknown>[];
+    return rows.map(toNumber);
+  }
+
+  /** `true` only for the caller that flipped the row, so one caller asks the provider. */
   async markReleased(id: string): Promise<boolean> {
     const rows = (await this.dataSource.query(
       `WITH released AS (
@@ -255,6 +270,14 @@ export class AttributionStore {
       [id],
     )) as unknown[];
     return rows.length > 0;
+  }
+
+  async markProviderReleased(id: string): Promise<void> {
+    await this.dataSource.query(
+      `UPDATE ad_tracking_numbers SET provider_released_at = now()
+        WHERE id = $1 AND released_at IS NOT NULL AND provider_released_at IS NULL`,
+      [id],
+    );
   }
 
   /* -------------------------------------------------------------------- calls */

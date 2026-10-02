@@ -264,6 +264,28 @@ describe('tracking numbers and calls', () => {
     expect(found[0]?.providerRef).toMatch(/^PN-/u);
   });
 
+  it('keeps a number released here and not at the provider until the provider takes it (q1011)', async () => {
+    const campaignId = await enterpriseCampaign();
+    const refused = await store.insertNumber(number(campaignId));
+    const live = await store.insertNumber(
+      number(campaignId, { businessId: LOC_B, number: '+442071230004', providerRef: 'PN-l' }),
+    );
+    // Marking the provider's release before the local one is refused by the CHECK and the WHERE.
+    await store.markProviderReleased(live!.id);
+    expect(await store.numbersAwaitingProvider(10)).toEqual([]);
+
+    expect(await store.markReleased(refused!.id)).toBe(true);
+    expect((await store.numbersAwaitingProvider(10)).map((row) => row.id)).toEqual([refused!.id]);
+    await store.markProviderReleased(refused!.id);
+    expect(await store.numbersAwaitingProvider(10)).toEqual([]);
+    await expect(
+      dataSource.query(
+        `UPDATE ad_tracking_numbers SET provider_released_at = now() WHERE id = $1`,
+        [live!.id],
+      ),
+    ).rejects.toMatchObject({ constraint: 'ad_tracking_numbers_provider_release_check' });
+  });
+
   it('counts a redelivered call once, and reports conversions and calls by the campaign’s day', async () => {
     const campaignId = await enterpriseCampaign();
     const tracked = await store.insertNumber(number(campaignId));

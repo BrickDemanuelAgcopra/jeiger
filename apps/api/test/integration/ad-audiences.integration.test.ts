@@ -24,7 +24,11 @@ import { pathToFileURL } from 'node:url';
 import { Redis } from 'ioredis';
 import { DataSource, type MigrationInterface } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdAudienceRule, AdCreativeVariantWrite } from '@jeiger/contracts';
+import {
+  AdCreativeVariantSchema,
+  type AdAudienceRule,
+  type AdCreativeVariantWrite,
+} from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
@@ -34,6 +38,8 @@ import { AudienceRuleRegistry } from '../../src/modules/ads/audiences/audience-r
 import { AudienceService } from '../../src/modules/ads/audiences/audience.service.js';
 import { AudienceStore } from '../../src/modules/ads/audiences/audience.store.js';
 import { RetargetingService } from '../../src/modules/ads/audiences/retargeting.service.js';
+import { toCreativeVariant } from '../../src/modules/ads/audiences/audiences.views.js';
+import { CoBrandNotifier } from '../../src/modules/ads/creatives/co-brand-notifier.js';
 import { CreativeVariantService } from '../../src/modules/ads/creatives/creative-variant.service.js';
 import { CreativeVariantStore } from '../../src/modules/ads/creatives/creative-variant.store.js';
 import { EnterpriseAdsStore } from '../../src/modules/ads/enterprise/enterprise-ads.store.js';
@@ -102,6 +108,12 @@ let variants: CreativeVariantService;
 let variantStore: CreativeVariantStore;
 let retargeting: RetargetingService;
 let active: Set<string>;
+/** What the co-brand notifier sent (q1012). */
+let triggered: {
+  templateKey: string;
+  recipients: { userId: string }[];
+  variables: Record<string, unknown>;
+}[];
 
 beforeAll(async () => {
   dataSource = new DataSource(dataSourceOptionsFrom(env));
@@ -170,6 +182,18 @@ beforeEach(async () => {
     config as never,
   );
   variantStore = new CreativeVariantStore(dataSource);
+  triggered = [];
+  // The partner's team: its marketing member is told, a member without the permission is not.
+  const rbac = {
+    assignmentsAt: async (scopeId: string) =>
+      scopeId === PARTNER ? [{ userId: PARTNER_MEMBER }, { userId: STRANGER }] : [],
+    can: async (userId: string) => userId === PARTNER_MEMBER,
+  };
+  const notifications = {
+    trigger: async (request: (typeof triggered)[number]) => {
+      triggered.push(request);
+    },
+  };
   variants = new CreativeVariantService(
     variantStore,
     new AdsStore(dataSource),
@@ -178,6 +202,7 @@ beforeEach(async () => {
     flags as never,
     config as never,
     new AuditService(dataSource),
+    new CoBrandNotifier(notifications as never, rbac as never, subjects as never),
   );
 });
 
@@ -468,6 +493,21 @@ describe('creative review gates every variant', () => {
       'awaiting_partner',
     );
     expect(await approvedIds(campaignId)).toEqual([]);
+    // q1012: the partner's marketing member is told who asks, and its queue names the brand.
+    expect(triggered).toEqual([
+      expect.objectContaining({
+        templateKey: 'business.co_brand_requested',
+        recipients: [{ userId: PARTNER_MEMBER }],
+        variables: {
+          organizationName: 'Brand',
+          businessName: 'Partner Café',
+          headline: 'Better together',
+        },
+      }),
+    ]);
+    const [queued] = (await variants.listForPartner(PARTNER)).map(toCreativeVariant);
+    expect(queued).toMatchObject({ organizationId: ORG, organizationName: 'Brand' });
+    expect(AdCreativeVariantSchema.safeParse(queued).success).toBe(true);
     // Review cannot approve what the partner has not agreed to.
     expect(
       await refusal(() => variants.decide(created.row.id, ADMIN, { decision: 'approve' })),

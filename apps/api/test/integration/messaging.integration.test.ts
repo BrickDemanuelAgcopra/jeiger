@@ -616,16 +616,18 @@ describe('messaging against real stores', () => {
       const conversationId = await seedConversation();
       const later = new Date('2026-06-01T00:00:00.000Z');
 
-      await dataSource.transaction(async (manager) => {
-        await conversations.recordMessage(conversationId, later, manager);
-      });
-      await dataSource.transaction(async (manager) => {
-        await conversations.recordMessage(
-          conversationId,
-          new Date('2026-01-01T00:00:00.000Z'),
-          manager,
-        );
-      });
+      // The answer is the bumped timeline `MessageService` hands on (q1007): a
+      // bare `UPDATE … RETURNING` read through TypeORM answered `undefined`.
+      const first = await dataSource.transaction((manager) =>
+        conversations.recordMessage(conversationId, later, manager),
+      );
+      const second = await dataSource.transaction((manager) =>
+        conversations.recordMessage(conversationId, new Date('2026-01-01T00:00:00.000Z'), manager),
+      );
+
+      expect(first).toBeInstanceOf(Date);
+      expect(first.getTime()).toBe(later.getTime());
+      expect(second.getTime()).toBe(later.getTime());
 
       const row = await conversations.find(conversationId);
       expect(row?.lastMessageAt?.getTime()).toBe(later.getTime());

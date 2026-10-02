@@ -325,6 +325,16 @@ class MemoryAttributionStore {
     this.numbers[index] = { ...this.numbers[index]!, releasedAt: new Date() };
     return true;
   }
+  /** Ids released here that the provider has taken back too. */
+  readonly providerReleased = new Set<string>();
+  async numbersAwaitingProvider() {
+    return this.numbers.filter(
+      (row) => row.releasedAt !== null && !this.providerReleased.has(row.id),
+    );
+  }
+  async markProviderReleased(numberId: string) {
+    this.providerReleased.add(numberId);
+  }
 
   async insertCall(call: NewTrackedCall) {
     if (this.calls.some((row) => row.provider === call.provider && row.callRef === call.callRef))
@@ -1006,6 +1016,34 @@ describe('Call tracking — a call counted against the campaign that showed the 
     await expect(
       h.calls.provision({ ...SPOTLIGHT, status: 'completed' }, LOC_A),
     ).rejects.toMatchObject({ reason: 'invalid_transition' });
+  });
+
+  it('stops a number the provider refuses to take back, and asks it again in the sweep (q1011)', async () => {
+    const h = harness();
+    const number = await h.calls.provision(BRAND, LOC_A);
+    h.telephony.failReleasing.add(number.providerRef);
+
+    const released = await h.calls.release(ORG, number.id);
+    expect(released.releasedAt).not.toBeNull();
+    expect(h.telephony.released).toEqual([]);
+    const call = await h.calls.handle(h.telephony, {
+      type: 'incoming',
+      callRef: 'CA-after',
+      from: null,
+      to: number.number,
+    });
+    expect(heard(call).actions).toEqual([{ type: 'reject' }]);
+    // A second release is the row as it stands, and asks the provider nothing.
+    expect((await h.calls.release(ORG, number.id)).releasedAt).toEqual(released.releasedAt);
+
+    expect(await h.calls.releaseEnded()).toBe(0);
+    expect(h.store.providerReleased.has(number.id)).toBe(false);
+    h.telephony.failReleasing.clear();
+    expect(await h.calls.releaseEnded()).toBe(0);
+    expect(h.telephony.released).toEqual([number.providerRef]);
+    expect(h.store.providerReleased.has(number.id)).toBe(true);
+    await h.calls.releaseEnded();
+    expect(h.telephony.released).toEqual([number.providerRef]);
   });
 
   it('answers only a request the provider signed, at the tracking path', async () => {

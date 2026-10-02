@@ -63,6 +63,7 @@ import { MARKETING_COPY } from './marketing-copy.js';
 import { PUBLIC_API_COPY } from './public-api-copy.js';
 import { RECEPTIONIST_COPY } from './receptionist-copy.js';
 import { ORGANIZATION_COPY } from './organization-copy.js';
+import { CO_BRAND_COPY } from './co-brand-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -124,6 +125,8 @@ const SEEDED_COPY = {
   ...RECEPTIONIST_COPY,
   // P101b · `ADS-3`: a lead an organization's routing rules sent to somebody.
   ...ORGANIZATION_COPY,
+  // q1012 · `ADS-3`: an organization asks a listing to co-brand an advertisement.
+  ...CO_BRAND_COPY,
 };
 
 /**

@@ -239,6 +239,8 @@ export const AdCreativeVariantSchema = z.strictObject({
   id: IdSchema,
   campaignId: IdSchema,
   organizationId: IdSchema,
+  /** The asking brand, so a co-brand partner knows who asks (q1012); `null` once it is gone. */
+  organizationName: z.string().nullable(),
   kind: AdCreativeVariantKindSchema,
   status: AdCreativeVariantStatusSchema,
   headline: z.string(),

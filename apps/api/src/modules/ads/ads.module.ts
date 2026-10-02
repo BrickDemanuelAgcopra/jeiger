@@ -92,6 +92,7 @@ import { AudienceStore } from './audiences/audience.store.js';
 import { OrganizationAudiencesController } from './audiences/organization-audiences.controller.js';
 import { RetargetingService } from './audiences/retargeting.service.js';
 import { BusinessCoBrandingController } from './creatives/business-co-branding.controller.js';
+import { CoBrandNotifier } from './creatives/co-brand-notifier.js';
 import { CreativeVariantService } from './creatives/creative-variant.service.js';
 import { CreativeVariantStore } from './creatives/creative-variant.store.js';
 
@@ -174,6 +175,7 @@ export class AdsModule {
         AudienceService,
         CreativeVariantStore,
         CreativeVariantService,
+        CoBrandNotifier,
         AdsEventListener,
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),

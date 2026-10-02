@@ -52,6 +52,7 @@ import { AdsStore } from '../ads.store.js';
 import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
 import { EnterpriseAdsStore } from '../enterprise/enterprise-ads.store.js';
+import { CoBrandNotifier } from './co-brand-notifier.js';
 import {
   CreativeVariantStore,
   type CreativeVariantMove,
@@ -68,6 +69,8 @@ export const CREATIVE_AUDIT_ACTIONS = {
 /** A variant with what its readers are shown beside it. */
 export interface CreativeVariantView {
   readonly row: CreativeVariantRow;
+  /** The asking brand — what a co-brand partner is told (q1012). */
+  readonly organizationName: string | null;
   readonly partnerName: string | null;
   readonly previews: readonly AdCreativePreview[];
 }
@@ -82,6 +85,7 @@ export class CreativeVariantService {
     private readonly flags: FlagsService,
     private readonly config: ConfigStore,
     private readonly audit: AuditService,
+    private readonly coBrand: CoBrandNotifier,
   ) {}
 
   /* ------------------------------------------------------- the organization */
@@ -174,22 +178,26 @@ export class CreativeVariantService {
     if (current.partnerBusinessId !== null)
       await this.assertPartner(organizationId, current.partnerBusinessId);
     const auto = (await this.config.get('ads.review_mode')) === 'auto';
-    await this.store.transaction(async (manager) => {
+    const target = await this.store.transaction(async (manager) => {
       const locked = await this.lockOf(manager, campaign, variantId);
       if (locked.status !== 'draft') {
         throw new AdsRejectedError('invalid_transition', 'Only a draft creative can be submitted.');
       }
-      const target = variantSubmitTarget(locked.kind);
-      await this.move(manager, locked, target, 'advertiser');
-      if (target === 'in_review' && auto) {
+      const to = variantSubmitTarget(locked.kind);
+      await this.move(manager, locked, to, 'advertiser');
+      if (to === 'in_review' && auto) {
         await this.move(manager, { ...locked, status: 'in_review' }, 'approved', 'system', {
           reviewNote: 'auto review',
           reviewedBy: null,
           reviewedAt: new Date(),
         });
       }
+      return to;
     });
-    return this.get(organizationId, campaignId, variantId);
+    const view = await this.get(organizationId, campaignId, variantId);
+    // After the commit, so a partner is never told of a submit that rolled back.
+    if (target === 'awaiting_partner') await this.coBrand.requested(view.row);
+    return view;
   }
 
   /** Take a co-branded variant back from its partner before they decide. Never gated. */
@@ -438,13 +446,13 @@ export class CreativeVariantService {
     row: CreativeVariantRow,
     campaign: AdCampaignRow | null,
   ): Promise<CreativeVariantView> {
-    const partnerName =
-      row.partnerBusinessId === null
-        ? null
-        : await this.subjects.partnerName(row.partnerBusinessId);
+    const [organization, partnerName] = await Promise.all([
+      this.subjects.organizationOf(row.organizationId),
+      row.partnerBusinessId === null ? null : this.subjects.partnerName(row.partnerBusinessId),
+    ]);
     const previews =
       row.kind === 'dynamic' && campaign !== null ? await this.previewsOf(row, campaign) : [];
-    return { row, partnerName, previews };
+    return { row, organizationName: organization?.name ?? null, partnerName, previews };
   }
 
   /**

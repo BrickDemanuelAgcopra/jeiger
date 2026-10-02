@@ -191,7 +191,12 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   route can match the other's requests. Two database facts only the all-migrations suite showed:
   TypeORM answers a bare `UPDATE … RETURNING` with `[rows, count]` (wrap it in a CTE), and a CHECK
   written as `(a = x) = (b IS NOT NULL)` also fires for an unknown `a`, which hides the catalogue CHECK
-  beside it (write each implication on its own).
+  beside it (write each implication on its own). **Giving a vendor resource back is local first**
+  (TASK-101m, q1011): flip the row with a conditional `UPDATE` so it stops acting at once and only the
+  caller that flipped it calls the vendor; record the vendor's acceptance in its own column
+  (`provider_released_at`, a CHECK that it never precedes the local one) and let the existing sweep retry
+  every row released here and not there. Calling the vendor first let one malformed ref 500 the release
+  and keep a number ringing that its owner had stopped.
 - **A rule about one viewer, a list that forgets, and creatives with two approvers (`modules/ads/audiences`,
   `modules/ads/creatives`, TASK-101g).** When an advertiser's targeting needs facts other modules own,
   reuse the P100e shape **turned to face one viewer**: a closed rule vocabulary in contracts, a
@@ -211,4 +216,8 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   only `approved` rows ever reach the candidate cache. A card shape that draws only its subject needs the
   creative **on its tracking object** (`cardTrackingOf`), one function for every surface. A fixture typed
   as the whole row must gain a new nullable column as `null`, not leave it `undefined` — `!== null` then
-  reads every fixture as "names an audience" and the suite looks broken for the wrong reason.
+  reads every fixture as "names an audience" and the suite looks broken for the wrong reason. The third
+  party is **told who asks and that it is asked** (TASK-101m, q1012): the variant answer carries the
+  asking owner's **name**, not only its id, and the move into its queue notifies the people who may answer
+  (grants at the scope, then `can()` on each), after the commit, keyed by the row's `updatedAt` so a
+  resubmission asks again.

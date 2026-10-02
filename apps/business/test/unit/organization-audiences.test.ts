@@ -94,6 +94,7 @@ const VARIANT_ROW = {
   id: VARIANT,
   campaignId: CAMPAIGN,
   organizationId: ORG,
+  organizationName: 'Brand Co',
   kind: 'co_branded',
   status: 'draft',
   headline: 'Better together',

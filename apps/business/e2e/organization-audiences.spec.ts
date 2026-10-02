@@ -324,6 +324,10 @@ test('the partner approves the co-branded variant, then withdraws consent', asyn
   await useSession(page, partnerCookies);
   await page.goto(`/b/${partnerListing.id}/ads/co-branding`);
   await expect(visible(page, `co-brand-${coBrandedId ?? ''}`)).toContainText('Better together');
+  // q1012: the partner is told which brand is asking.
+  await expect(visible(page, `co-brand-asker-${coBrandedId ?? ''}`)).toHaveText(
+    `Asked by ${ORGANIZATION_NAME}`,
+  );
   await axe(page);
 
   await visible(page, `co-brand-approve-${coBrandedId ?? ''}`).click();

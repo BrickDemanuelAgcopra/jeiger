@@ -312,6 +312,7 @@ export class FakeTelephony implements TelephonyAdapter {
   configured = true;
   provisioned: ProvisionRequest[] = [];
   released: string[] = [];
+  failReleasing = new Set<string>();
   deletedRecordings: string[] = [];
   failDeleting = new Set<string>();
   fetched: string[] = [];
@@ -344,6 +345,7 @@ export class FakeTelephony implements TelephonyAdapter {
   }
 
   async releaseNumber(providerRef: string): Promise<void> {
+    if (this.failReleasing.has(providerRef)) throw new Error('provider refused');
     this.released.push(providerRef);
   }
 
