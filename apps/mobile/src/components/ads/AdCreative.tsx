@@ -12,6 +12,7 @@
  */
 
 import { Linking, Pressable, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { adCardPromotionOf, trackingPhoneHref, type AdCardCreative } from '@jeiger/contracts';
 import { Icon, useTheme } from '@jeiger/ui-native';
 
@@ -41,13 +42,25 @@ export function AdPromotion({ creative }: { readonly creative: AdCardCreative | 
         </Text>
       )}
       {promotion.partner === null ? null : (
-        <Text
-          numberOfLines={1}
-          style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
-          testID="ad-co-brand"
-        >
-          {AD_COPY.coBrand(promotion.partner)}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
+          {/* q998 · the partner's logo; decorative, the label names it. */}
+          {promotion.partnerLogo === null ? null : (
+            <Image
+              source={{ uri: promotion.partnerLogo.url }}
+              accessible={false}
+              contentFit="contain"
+              style={{ width: theme.space[4], height: theme.space[4] }}
+              testID="ad-co-brand-logo"
+            />
+          )}
+          <Text
+            numberOfLines={1}
+            style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
+            testID="ad-co-brand"
+          >
+            {AD_COPY.coBrand(promotion.partner)}
+          </Text>
+        </View>
       )}
     </View>
   );

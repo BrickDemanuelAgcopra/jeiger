@@ -6,9 +6,11 @@
  * listing, and nothing else would tell the listing so: every account holding
  * `permission.marketing.manage` there — the same people who may approve it —
  * is sent `business.co_brand_requested`, naming the asking brand and the
- * creative's headline. Recipients are found the way `BusinessInboxService`
- * finds a team: every grant at the listing, then `can()` on each, so a role's
- * permissions stay the catalogue's.
+ * creative's headline. Recipients are every grant at the listing **and at
+ * every scope that reaches it** (its organization and location groups — the
+ * grants `RbacService.can` walks, TASK-101o, q998), then `can()` on each, so a
+ * brand's own marketing members, who may answer in any of its locations'
+ * queues, are told too, and a role's permissions stay the catalogue's.
  *
  * Best-effort, like every announcer here: a notice that cannot be sent is
  * logged and never fails the submit that caused it.
@@ -16,6 +18,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 
+import { RbacScopeParentRegistry } from '../../config/rbac/rbac-scope-parent.registry.js';
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
@@ -31,6 +34,7 @@ export class CoBrandNotifier {
     private readonly notifications: NotificationsService,
     private readonly rbac: RbacService,
     private readonly subjects: AdSubjectsService,
+    private readonly parents: RbacScopeParentRegistry,
   ) {}
 
   /** A co-branded variant now waits for its partner. */
@@ -63,7 +67,10 @@ export class CoBrandNotifier {
   }
 
   private async marketingTeamOf(businessId: string): Promise<string[]> {
-    const assignments = await this.rbac.assignmentsAt(businessId);
+    const scopes = [businessId, ...(await this.parents.parentsOf(businessId))];
+    const assignments = (
+      await Promise.all(scopes.map(async (scope) => this.rbac.assignmentsAt(scope)))
+    ).flat();
     const candidates = [...new Set(assignments.map((assignment) => assignment.userId))];
     const allowed = await Promise.all(
       candidates.map(async (userId) => this.rbac.can(userId, MARKETING, businessId)),

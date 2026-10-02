@@ -147,7 +147,12 @@ describe('ProductCard', () => {
         product={{
           ...PRODUCT,
           sponsored: true,
-          promotion: { headline: 'Fresh at Leeds', body: null, coBrandLabel: 'With Corner Café' },
+          promotion: {
+            headline: 'Fresh at Leeds',
+            body: null,
+            coBrandLabel: 'With Corner Café',
+            coBrandLogoUrl: 'https://cdn.test/logo-thumb.webp',
+          },
           callHref: 'tel:+442071230000',
         }}
         width={180}
@@ -156,6 +161,9 @@ describe('ProductCard', () => {
     );
     expect(screen.getByText('Fresh at Leeds')).toBeOnTheScreen();
     expect(screen.getByText('With Corner Café')).toBeOnTheScreen();
+    expect(screen.getByTestId('card-co-brand-logo').props.source).toEqual({
+      uri: 'https://cdn.test/logo-thumb.webp',
+    });
     await fireEvent.press(screen.getByRole('button', { name: 'Call Kōya Izakaya' }));
     expect(openURL).toHaveBeenCalledWith('tel:+442071230000');
     openURL.mockRestore();
@@ -239,6 +247,19 @@ describe('MasonryFeed', () => {
     await renderThemed(<MasonryFeed products={products} testID="feed" />);
     expect(screen.getByText('Tonkotsu ramen set for two')).toBeOnTheScreen();
     expect(screen.getByText('Ceramic pour-over kit')).toBeOnTheScreen();
+  });
+
+  // TASK-101o · two copies of one product (organic and a sponsored copy) are two cells.
+  it('draws two copies of one product when the caller keys them apart', async () => {
+    const copies = [PRODUCT, { ...PRODUCT, sponsored: true }];
+    await renderThemed(
+      <MasonryFeed
+        products={copies}
+        keyOf={(product, index) => `${product.id}:${String(index)}`}
+        testID="feed"
+      />,
+    );
+    expect(screen.getAllByText('Tonkotsu ramen set for two')).toHaveLength(2);
   });
 
   it('defaults its column count to the shared masonry token', async () => {

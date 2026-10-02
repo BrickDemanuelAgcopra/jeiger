@@ -303,9 +303,28 @@ export function MasonryFeed({
     [startEvent],
   );
 
+  /** `MasonryCard` → the presentational shape `packages/ui` renders. */
+  const cards = useMemo(
+    () =>
+      items.map((card) => ({
+        card,
+        product: toFeedProduct(card, (name) => tAds('coBrand', { name })),
+      })),
+    [items, tAds],
+  );
+
   const onAction = useCallback(
     (action: ProductCardAction, product: FeedProduct): void => {
-      const card = items.find((item) => item.productId === product.id);
+      /*
+       * TASK-101o · the card that was pressed, by the object the grid drew —
+       * never by product id. The same product can be on the page twice (a
+       * sponsored card on every page the scroller loads, or organic on one page
+       * and sponsored on another), and finding the first copy by id reported
+       * another card's impression, or none at all for an organic first copy.
+       */
+      const card =
+        cards.find((entry) => entry.product === product)?.card ??
+        items.find((item) => item.productId === product.id);
       if (card === undefined) return;
 
       // An action the caller marked `upgrade` is rendered but must not be
@@ -370,17 +389,7 @@ export function MasonryFeed({
           break;
       }
     },
-    [availability, items, record, router, startDate, startEvent, t, toggle],
-  );
-
-  /** `MasonryCard` → the presentational shape `packages/ui` renders. */
-  const cards = useMemo(
-    () =>
-      items.map((card) => ({
-        card,
-        product: toFeedProduct(card, (name) => tAds('coBrand', { name })),
-      })),
-    [items, tAds],
+    [availability, cards, items, record, router, startDate, startEvent, t, toggle],
   );
 
   return (
@@ -395,7 +404,8 @@ export function MasonryFeed({
       >
         {cards.map(({ card, product }) => (
           <ProductCard
-            key={card.productId}
+            // A sponsored copy of a product is its own card (TASK-101o): keyed by its impression.
+            key={card.ad?.impressionId ?? card.productId}
             product={product}
             // The business page's products tab, anchored at this product. No
             // product detail page exists: `HOME-*` and `BIZ-*` name none, and
@@ -537,6 +547,10 @@ function toFeedProduct(card: MasonryCard, coBrandLabel: (partner: string) => str
             ...(promotion.partner === null
               ? {}
               : { coBrandLabel: coBrandLabel(promotion.partner) }),
+            // q998 · the partner's logo, beside its name.
+            ...(promotion.partner === null || promotion.partnerLogo === null
+              ? {}
+              : { coBrandLogoUrl: promotion.partnerLogo.url }),
           },
         }),
     // q987 · the campaign's call-tracking number, drawn as a call button.

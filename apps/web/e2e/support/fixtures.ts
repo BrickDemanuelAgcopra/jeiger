@@ -3349,6 +3349,8 @@ export async function cleanUpOrganizationSpotlights(prefix: string): Promise<voi
     if (ids.length === 0) return;
     for (const statement of [
       'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
+      // TASK-101o · variants have no children.
+      'DELETE FROM ad_creative_variants WHERE organization_id = ANY($1::uuid[])',
       `UPDATE ad_campaigns SET status = 'cancelled'
         WHERE organization_id = ANY($1::uuid[]) AND status NOT IN ('completed', 'cancelled')`,
       `UPDATE ad_contracts SET status = 'ended', ended_at = now(), end_note = 'e2e clean-up'
@@ -3359,6 +3361,65 @@ export async function cleanUpOrganizationSpotlights(prefix: string): Promise<voi
       // oxlint-disable-next-line no-await-in-loop -- children before parents.
       await client.query(statement, [ids]);
     }
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An approved **co-branded** variant on the planted Spotlight naming
+ * `partnerBusinessId` (TASK-101o, q998), and that partner listing made
+ * `ownerId`'s with its cover photo as its logo — so the partner's page carries
+ * a logo whenever the owner's plan carries `branding`. The partner's consent
+ * and review are TASK-101l/101j's specs; this one is about what is drawn.
+ */
+export async function plantCoBrandedVariant(options: {
+  readonly organizationId: string;
+  readonly campaignId: string;
+  readonly partnerBusinessId: string;
+  readonly ownerId: string;
+  readonly headline: string;
+}): Promise<{ readonly logoMediaId: string }> {
+  const client = await connect();
+  try {
+    const logo = await client.query<{ id: string }>(
+      `UPDATE businesses
+          SET owner_user_id = $2,
+              logo_media_id = (SELECT id FROM media
+                                WHERE owner_type = 'business' AND owner_id = $1 AND position = 0)
+        WHERE id = $1
+        RETURNING logo_media_id AS id`,
+      [options.partnerBusinessId, options.ownerId],
+    );
+    await client.query(
+      `INSERT INTO ad_creative_variants
+         (campaign_id, organization_id, kind, status, headline, cta, partner_business_id,
+          partner_decided_by, partner_decided_at, reviewed_at)
+       VALUES ($1, $2, 'co_branded', 'approved', $3, 'view', $4, $5, now(), now())`,
+      [
+        options.campaignId,
+        options.organizationId,
+        options.headline,
+        options.partnerBusinessId,
+        options.ownerId,
+      ],
+    );
+    return { logoMediaId: logo.rows[0]?.id ?? '' };
+  } finally {
+    await client.end();
+  }
+}
+
+/** What the business default plan holds for one key now (`null`: no cell), to restore it. */
+export async function businessPlanCellOf(featureKey: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = $1`,
+      [featureKey],
+    );
+    return found.rows[0]?.value_json ?? null;
   } finally {
     await client.end();
   }

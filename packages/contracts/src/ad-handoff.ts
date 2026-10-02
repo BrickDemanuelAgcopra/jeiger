@@ -16,7 +16,12 @@
  * links differently.
  */
 
-import { AdImpressionIdSchema, type AdCardCreative, type AdTracking } from './ad-tracking.js';
+import {
+  AdImpressionIdSchema,
+  type AdCardCreative,
+  type AdCoBrandLogo,
+  type AdTracking,
+} from './ad-tracking.js';
 import type { AdUnit } from './ads.js';
 
 /** The query parameter the unit id travels in — in-app and on the brand's own site. */
@@ -81,6 +86,8 @@ export interface AdCardPromotion {
   readonly body: string | null;
   /** The co-brand partner's name, or `null` for a creative with none. */
   readonly partner: string | null;
+  /** The partner's logo (q998), or `null` — none, or no partner. */
+  readonly partnerLogo: AdCoBrandLogo | null;
 }
 
 /** A card's creative as drawn, or `undefined` for a card that has none. */
@@ -92,5 +99,6 @@ export function adCardPromotionOf(
     headline: creative.headline,
     body: creative.body,
     partner: creative.coBrand?.name ?? null,
+    partnerLogo: creative.coBrand?.logo ?? null,
   };
 }

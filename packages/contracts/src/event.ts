@@ -163,6 +163,8 @@ export const feedProductSchema = z.object({
       headline: z.string().min(1),
       body: z.string().nullable(),
       coBrandLabel: z.string().min(1).optional(),
+      /** TASK-101o (q998) · the co-brand partner's logo, drawn beside the label. */
+      coBrandLogoUrl: z.url().optional(),
     })
     .optional(),
   /** q987 · a `tel:` link to a sponsored card's call-tracking number (`trackingPhoneHref`). */

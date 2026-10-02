@@ -61,7 +61,7 @@ import {
   selectAdWinners,
   targetingMatches,
   type AdCampaignOwner,
-  type AdCoBrand,
+  type MediaView,
   type AdCta,
   type AdPlacement,
   type AdPlacementInventory,
@@ -80,7 +80,9 @@ import {
 import { adKeys } from '../ads.constants.js';
 import { AudienceRuleRegistry, type AudienceViewer } from '../audiences/audience-rule.registry.js';
 import { RetargetingService } from '../audiences/retargeting.service.js';
-import { AdCandidateCache, type AdCandidate } from './ad-candidate.cache.js';
+import { MEDIA_CARDS, type MediaCardsPort } from '../../content/media/media-cards.port.js';
+import { AdCandidateCache, type AdCandidate, type ServingCoBrand } from './ad-candidate.cache.js';
+import { coBrandLogoOf } from './ad-image.js';
 import { AdCountersService, type CampaignClock } from './ad-counters.service.js';
 import type {
   ServedAdUnit,
@@ -133,7 +135,7 @@ interface ChosenCreative {
   readonly body: string | null;
   readonly cta: AdCta;
   readonly imageMediaId: string | null;
-  readonly coBrand: AdCoBrand | null;
+  readonly coBrand: ServingCoBrand | null;
 }
 
 /** What the serve decided once that every impression it records needs. */
@@ -169,6 +171,8 @@ export class AdServer implements SponsoredUnitsPort {
     // P101g. Optional so a hand-built server matches no audience and remembers nobody.
     @Optional() private readonly audienceRules?: AudienceRuleRegistry,
     @Optional() private readonly retargeting?: RetargetingService,
+    // TASK-101o. Optional so a hand-built server draws co-brands by name alone.
+    @Optional() @Inject(MEDIA_CARDS) private readonly media?: MediaCardsPort,
   ) {}
 
   async unitsFor(request: SponsoredUnitsRequest): Promise<SponsoredUnitsResult> {
@@ -305,6 +309,7 @@ export class AdServer implements SponsoredUnitsPort {
 
     // 6.
     const units: ServedAdUnit[] = [];
+    const partnerLogos: (string | null)[] = [];
     for (const { candidate, costMillis, taken: alreadyTaken } of winners) {
       const clock = clocks.get(candidate.campaignId);
       if (clock === undefined) continue;
@@ -321,7 +326,7 @@ export class AdServer implements SponsoredUnitsPort {
         if (!taken) continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- at most `slots` impressions, in rank order.
-      const unit = await this.recordImpression(
+      const { unit, partnerLogoMediaId } = await this.recordImpression(
         candidate,
         request.placement,
         clock,
@@ -331,6 +336,7 @@ export class AdServer implements SponsoredUnitsPort {
         context,
       );
       units.push(unit);
+      partnerLogos.push(partnerLogoMediaId);
     }
     const upgradePrompt =
       this.prompts === undefined
@@ -342,7 +348,11 @@ export class AdServer implements SponsoredUnitsPort {
             unitsServed: units.length,
             now,
           });
-    return { units, adFree: false, upgradePrompt };
+    return {
+      units: await this.withPartnerLogos(units, partnerLogos),
+      adFree: false,
+      upgradePrompt,
+    };
   }
 
   private async auction(
@@ -572,7 +582,7 @@ export class AdServer implements SponsoredUnitsPort {
     costMillis: number,
     now: Date,
     context: ServeContext,
-  ): Promise<ServedAdUnit> {
+  ): Promise<{ readonly unit: ServedAdUnit; readonly partnerLogoMediaId: string | null }> {
     const impressionId = randomBytes(16).toString('base64url');
     const destination = adDestinationOf(candidate.subject);
     const line = candidate.enterprise?.line ?? null;
@@ -630,21 +640,56 @@ export class AdServer implements SponsoredUnitsPort {
     if (retarget && candidate.owner.type === 'organization') {
       await this.retargeting?.remember(candidate.owner.id, viewerKey, ['seen'], now);
     }
+    const coBrand = creative.coBrand;
     return {
-      impressionId,
-      placement,
-      campaignId: candidate.campaignId,
-      owner: candidate.owner,
-      subject: candidate.subject,
-      headline: creative.headline,
-      body: creative.body,
-      cta: creative.cta,
-      imageMediaId: creative.imageMediaId,
-      destination,
-      ...(trackingPhone === undefined ? {} : { trackingPhone }),
-      ...(creative.coBrand === null ? {} : { coBrand: creative.coBrand }),
-      ...(locationId === null ? {} : { locationId }),
+      unit: {
+        impressionId,
+        placement,
+        campaignId: candidate.campaignId,
+        owner: candidate.owner,
+        subject: candidate.subject,
+        headline: creative.headline,
+        body: creative.body,
+        cta: creative.cta,
+        imageMediaId: creative.imageMediaId,
+        destination,
+        ...(trackingPhone === undefined ? {} : { trackingPhone }),
+        ...(coBrand === null
+          ? {}
+          : { coBrand: { businessId: coBrand.businessId, name: coBrand.name } }),
+        ...(locationId === null ? {} : { locationId }),
+      },
+      partnerLogoMediaId: coBrand?.logoMediaId ?? null,
     };
+  }
+
+  /**
+   * TASK-101o (q998) · each co-brand's logo, resolved for this serve: one
+   * signed rendition (`coBrandLogoOf`), or none when the media is gone, not
+   * approved or marked sensitive. A failed read draws every partner by name.
+   */
+  private async withPartnerLogos(
+    units: readonly ServedAdUnit[],
+    logoIds: readonly (string | null)[],
+  ): Promise<ServedAdUnit[]> {
+    const ids = [...new Set(logoIds.filter((id): id is string => id !== null))];
+    if (ids.length === 0 || this.media === undefined) return [...units];
+    let cards: ReadonlyMap<string, MediaView>;
+    try {
+      cards = await this.media.cardsFor(ids);
+    } catch (error) {
+      this.logger.warn(
+        `no co-brand logos this serve: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [...units];
+    }
+    return units.map((unit, index) => {
+      const id = logoIds[index] ?? null;
+      const logo = id === null ? undefined : coBrandLogoOf(cards.get(id));
+      return unit.coBrand === undefined || logo === undefined
+        ? unit
+        : { ...unit, coBrand: { ...unit.coBrand, logo } };
+    });
   }
 
   /** `ads.weights`, or `null` when nobody has set them: no auction (q500). */

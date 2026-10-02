@@ -172,13 +172,25 @@ function AdUnitCard({ unit }: { readonly unit: AdUnit }) {
           </Text>
         )}
         {unit.coBrand === undefined ? null : (
-          <Text
-            numberOfLines={1}
-            style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
-            testID="ad-unit-co-brand"
-          >
-            {AD_COPY.coBrand(unit.coBrand.name)}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
+            {/* q998 · the partner's logo; decorative, the label names it. */}
+            {unit.coBrand.logo === undefined ? null : (
+              <Image
+                source={{ uri: unit.coBrand.logo.url }}
+                accessible={false}
+                contentFit="contain"
+                style={{ width: theme.space[4], height: theme.space[4] }}
+                testID="ad-unit-co-brand-logo"
+              />
+            )}
+            <Text
+              numberOfLines={1}
+              style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
+              testID="ad-unit-co-brand"
+            >
+              {AD_COPY.coBrand(unit.coBrand.name)}
+            </Text>
+          </View>
         )}
         <Text
           style={{

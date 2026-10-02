@@ -407,7 +407,17 @@ export function ProductCard({
                     {product.promotion.headline}
                   </p>
                   {product.promotion.coBrandLabel === undefined ? null : (
-                    <p className="type-caption truncate text-regolith-800/80">
+                    <p className="type-caption flex items-center gap-1.5 truncate text-regolith-800/80">
+                      {/* q998 · the partner's logo; decorative, the label names it. */}
+                      {product.promotion.coBrandLogoUrl === undefined ? null : (
+                        <img
+                          src={product.promotion.coBrandLogoUrl}
+                          alt=""
+                          loading="lazy"
+                          data-slot="product-co-brand-logo"
+                          className="size-4 shrink-0 rounded-xs object-contain"
+                        />
+                      )}
                       {product.promotion.coBrandLabel}
                     </p>
                   )}

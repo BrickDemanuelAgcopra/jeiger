@@ -176,7 +176,12 @@ describe('ProductCard — an enterprise unit (q987, q996)', () => {
         product={{
           ...product,
           sponsored: true,
-          promotion: { headline: 'Fresh at Leeds', body: null, coBrandLabel: 'With Corner Café' },
+          promotion: {
+            headline: 'Fresh at Leeds',
+            body: null,
+            coBrandLabel: 'With Corner Café',
+            coBrandLogoUrl: 'https://cdn.test/logo-thumb.webp',
+          },
           callHref: 'tel:+442071230000',
         }}
         revealed
@@ -185,6 +190,10 @@ describe('ProductCard — an enterprise unit (q987, q996)', () => {
     );
     expect(screen.getByText('Fresh at Leeds')).toBeInTheDocument();
     expect(screen.getByText('With Corner Café')).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="product-co-brand-logo"]')).toHaveAttribute(
+      'src',
+      'https://cdn.test/logo-thumb.webp',
+    );
     expect(screen.getByRole('link', { name: 'Call Bramble & Oak' })).toHaveAttribute(
       'href',
       'tel:+442071230000',

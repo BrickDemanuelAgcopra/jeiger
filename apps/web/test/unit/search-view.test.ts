@@ -249,7 +249,11 @@ describe('an organization’s sponsored result (q987, q996)', () => {
     headline: 'Fresh at Leeds',
     body: 'Open late',
     cta: 'view' as const,
-    coBrand: { businessId: 'cccccccc-0000-4000-8000-000000000002', name: 'Corner Café' },
+    coBrand: {
+      businessId: 'cccccccc-0000-4000-8000-000000000002',
+      name: 'Corner Café',
+      logo: { url: 'https://cdn.test/logo-thumb.webp', width: 160, height: 160 },
+    },
   };
 
   it('carries its unit id to the listing; a business’s does not', () => {
@@ -270,6 +274,7 @@ describe('an organization’s sponsored result (q987, q996)', () => {
       headline: 'Fresh at Leeds',
       body: 'Open late',
       coBrandLabel: 'With Corner Café',
+      coBrandLogoUrl: 'https://cdn.test/logo-thumb.webp',
     });
     expect(toBusinessSummary(result(), OPTIONS).promotion).toBeUndefined();
   });

@@ -28,8 +28,29 @@ export const AD_CTA_KEYS = ['learn_more', 'view', 'book', 'message', 'shop'] as 
 export const AdCtaSchema = z.enum(AD_CTA_KEYS);
 export type AdCta = z.infer<typeof AdCtaSchema>;
 
-/** P101g · what a co-branded unit says about its partner listing, beside the brand (ADR-145). */
-export const AdCoBrandSchema = z.object({ businessId: z.uuid(), name: z.string().min(1) }).strict();
+/**
+ * TASK-101o · a co-brand partner's logo, as one small signed rendition (the
+ * media pipeline's `thumb`, else `small`): a card draws it at icon size beside
+ * the partner's name, so a ladder would be bytes nobody looks at.
+ */
+export const AdCoBrandLogoSchema = z
+  .object({ url: z.url(), width: z.int().positive(), height: z.int().positive() })
+  .strict();
+export type AdCoBrandLogo = z.infer<typeof AdCoBrandLogoSchema>;
+
+/**
+ * P101g · what a co-branded unit says about its partner listing, beside the
+ * brand (ADR-145). TASK-101o (q998) · `logo` is present only while the
+ * partner's own plan carries `branding` — the rule its listing page follows —
+ * and its logo is approved and not marked sensitive.
+ */
+export const AdCoBrandSchema = z
+  .object({
+    businessId: z.uuid(),
+    name: z.string().min(1),
+    logo: AdCoBrandLogoSchema.optional(),
+  })
+  .strict();
 export type AdCoBrand = z.infer<typeof AdCoBrandSchema>;
 
 /**

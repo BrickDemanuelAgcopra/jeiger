@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AD_UNIT_PARAM,
+  AdCoBrandSchema,
   adCardPromotionOf,
   adUnitParamOf,
   handoffUnitOf,
@@ -100,10 +101,41 @@ describe('a card’s creative', () => {
         cta: 'view',
         coBrand: { businessId: OWNER, name: 'Corner Café' },
       }),
-    ).toEqual({ headline: 'Better together', body: 'At Leeds', partner: 'Corner Café' });
+    ).toEqual({
+      headline: 'Better together',
+      body: 'At Leeds',
+      partner: 'Corner Café',
+      partnerLogo: null,
+    });
     expect(adCardPromotionOf({ headline: 'Solo', body: null, cta: 'shop', coBrand: null })).toEqual(
-      { headline: 'Solo', body: null, partner: null },
+      { headline: 'Solo', body: null, partner: null, partnerLogo: null },
     );
     expect(adCardPromotionOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('a co-brand partner’s logo (q998)', () => {
+  const LOGO = { url: 'https://cdn.example/logo-thumb.webp', width: 160, height: 160 };
+
+  it('rides the co-brand when there is one, and is read beside the name', () => {
+    const coBrand = { businessId: OWNER, name: 'Corner Café', logo: LOGO };
+    expect(AdCoBrandSchema.parse(coBrand)).toEqual(coBrand);
+    expect(AdCoBrandSchema.parse({ businessId: OWNER, name: 'Corner Café' })).toEqual({
+      businessId: OWNER,
+      name: 'Corner Café',
+    });
+    expect(
+      adCardPromotionOf({ headline: 'h', body: null, cta: 'view', coBrand })?.partnerLogo,
+    ).toEqual(LOGO);
+  });
+
+  it('refuses a logo that is not one signed rendition', () => {
+    for (const logo of [
+      { url: 'not a url', width: 1, height: 1 },
+      { ...LOGO, width: 0 },
+      { ...LOGO, mediaId: 'x' },
+    ]) {
+      expect(AdCoBrandSchema.safeParse({ businessId: OWNER, name: 'n', logo }).success).toBe(false);
+    }
   });
 });

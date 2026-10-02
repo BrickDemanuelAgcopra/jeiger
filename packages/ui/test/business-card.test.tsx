@@ -21,6 +21,7 @@ describe('BusinessCard — an enterprise unit’s creative (q996)', () => {
             headline: 'Fresh at Leeds',
             body: 'Open late',
             coBrandLabel: 'With Corner Café',
+            coBrandLogoUrl: 'https://cdn.test/logo-thumb.webp',
           },
         }}
         href="/biz/brand-leeds"
@@ -30,6 +31,10 @@ describe('BusinessCard — an enterprise unit’s creative (q996)', () => {
     expect(screen.getByText('Open late')).toBeInTheDocument();
     expect(screen.getByText('With Corner Café')).toBeInTheDocument();
     expect(screen.queryByText('matched words')).toBeNull();
+    // q998 · decorative: the label beside it names the partner.
+    const logo = document.querySelector('[data-slot="co-brand-logo"]');
+    expect(logo).toHaveAttribute('src', 'https://cdn.test/logo-thumb.webp');
+    expect(logo).toHaveAttribute('alt', '');
   });
 
   it('keeps the snippet for a card with no creative', () => {

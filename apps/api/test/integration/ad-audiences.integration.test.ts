@@ -73,6 +73,9 @@ const STRANGER = id(42);
 const AUTHOR = id(43);
 const PARTNER = id(61);
 const PARTNER_MEMBER = id(62);
+/** q998 · the partner listing's organization, and a marketing member granted there. */
+const PARTNER_BRAND = id(64);
+const BRAND_MEMBER = id(65);
 const ADMIN = id(63);
 const NOW = new Date();
 const DAY_MS = 86_400_000;
@@ -183,11 +186,20 @@ beforeEach(async () => {
   );
   variantStore = new CreativeVariantStore(dataSource);
   triggered = [];
-  // The partner's team: its marketing member is told, a member without the permission is not.
+  // The partner's team: its marketing member is told, a member without the permission is not,
+  // and so is a marketing member of the organization the listing belongs to (q998), whose grant
+  // reaches the listing — found through the scopes that reach it.
   const rbac = {
     assignmentsAt: async (scopeId: string) =>
-      scopeId === PARTNER ? [{ userId: PARTNER_MEMBER }, { userId: STRANGER }] : [],
-    can: async (userId: string) => userId === PARTNER_MEMBER,
+      scopeId === PARTNER
+        ? [{ userId: PARTNER_MEMBER }, { userId: STRANGER }]
+        : scopeId === PARTNER_BRAND
+          ? [{ userId: BRAND_MEMBER }]
+          : [],
+    can: async (userId: string) => userId === PARTNER_MEMBER || userId === BRAND_MEMBER,
+  };
+  const parents = {
+    parentsOf: async (scopeId: string) => (scopeId === PARTNER ? [PARTNER_BRAND] : []),
   };
   const notifications = {
     trigger: async (request: (typeof triggered)[number]) => {
@@ -202,7 +214,7 @@ beforeEach(async () => {
     flags as never,
     config as never,
     new AuditService(dataSource),
-    new CoBrandNotifier(notifications as never, rbac as never, subjects as never),
+    new CoBrandNotifier(notifications as never, rbac as never, subjects as never, parents as never),
   );
 });
 
@@ -497,7 +509,7 @@ describe('creative review gates every variant', () => {
     expect(triggered).toEqual([
       expect.objectContaining({
         templateKey: 'business.co_brand_requested',
-        recipients: [{ userId: PARTNER_MEMBER }],
+        recipients: [{ userId: PARTNER_MEMBER }, { userId: BRAND_MEMBER }],
         variables: {
           organizationName: 'Brand',
           businessName: 'Partner Café',

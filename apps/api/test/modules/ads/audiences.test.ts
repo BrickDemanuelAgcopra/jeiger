@@ -15,12 +15,14 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  AdCoBrandSchema,
   AdServeResponseSchema,
   AdTargetingSchema,
   CLOSED_AD_INVENTORY,
   type AdAudienceRule,
   type AdInventory,
   type BrandLocation,
+  type MediaView,
 } from '@jeiger/contracts';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
@@ -76,6 +78,7 @@ const LOC_B = id(12);
 const VIEWER = id(41);
 const STRANGER = id(42);
 const PARTNER = id(61);
+const LOGO_MEDIA = id(77);
 const CITY_A = id(52);
 const CITY_B = id(53);
 const LINE = id(701);
@@ -211,6 +214,9 @@ interface World {
   readonly locations: Map<string, string | null>;
   readonly facts: Facts;
   readonly partnerPublished: { value: boolean };
+  /** TASK-101o · the partner's logo media id by its page's `branding` rule, and the media read. */
+  readonly partnerLogo: { value: string | null };
+  readonly media: Map<string, MediaView>;
 }
 
 function world(campaigns: AdCampaignRow[], rules?: AdAudienceRule[]): World {
@@ -224,7 +230,19 @@ function world(campaigns: AdCampaignRow[], rules?: AdAudienceRule[]): World {
     ]),
     facts: emptyFacts(),
     partnerPublished: { value: true },
+    partnerLogo: { value: null },
+    media: new Map(),
   };
+}
+
+/** TASK-101o · the first co-branded unit a few serves draw, or `undefined`. */
+async function coBrandOf(h: ReturnType<typeof harness>) {
+  for (let i = 0; i < 40; i += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- serves are seeded per call; one is enough.
+    const found = (await h.servedDirect()).units.find((unit) => unit.coBrand !== undefined);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 function harness(state: World, configOverrides: Record<string, unknown> = {}) {
@@ -319,6 +337,8 @@ function harness(state: World, configOverrides: Record<string, unknown> = {}) {
       ),
     partnerName: async (business: string) =>
       business === PARTNER && state.partnerPublished.value ? 'Partner Café' : null,
+    partnerLogoOf: async (business: string) =>
+      business === PARTNER ? state.partnerLogo.value : null,
   };
   const enterprise = new EnterpriseServingService(
     { activeContracts: async () => [contract()] } as never,
@@ -359,6 +379,10 @@ function harness(state: World, configOverrides: Record<string, unknown> = {}) {
     undefined,
     registry,
     retargeting,
+    {
+      cardsFor: async (ids: readonly string[]) =>
+        new Map([...state.media].filter(([key]) => ids.includes(key))),
+    } as never,
   );
   const controller = new AdsController(
     server,
@@ -781,6 +805,49 @@ describe('creative variants at the serve', () => {
     for (let i = 0; i < 20; i += 1) {
       expect((await h.serve()).units.every((unit) => unit.coBrand === undefined)).toBe(true);
     }
+  });
+
+  it('draws the partner’s logo by its page’s branding rule, and never a sensitive one (q998)', async () => {
+    const state = world([campaign(1)]);
+    state.variants.push(
+      variant(1, { kind: 'co_branded', headline: 'Better together', partnerBusinessId: PARTNER }),
+    );
+    const logo = (over: Partial<MediaView> = {}): MediaView =>
+      ({
+        id: LOGO_MEDIA,
+        sensitive: false,
+        variants: {
+          thumb: { url: 'https://cdn.test/logo-thumb.webp', width: 160, height: 160 },
+          small: { url: 'https://cdn.test/logo-small.webp', width: 320, height: 320 },
+        },
+        ...over,
+      }) as unknown as MediaView;
+
+    // Branded: the smallest rendition rides the unit and the card's creative.
+    state.partnerLogo.value = LOGO_MEDIA;
+    state.media.set(LOGO_MEDIA, logo());
+    const branded = await coBrandOf(harness(state));
+    expect(branded?.coBrand).toEqual({
+      businessId: PARTNER,
+      name: 'Partner Café',
+      logo: { url: 'https://cdn.test/logo-thumb.webp', width: 160, height: 160 },
+    });
+    expect(cardTrackingOf(branded!).creative?.coBrand?.logo?.url).toBe(
+      'https://cdn.test/logo-thumb.webp',
+    );
+    expect(AdCoBrandSchema.parse(branded?.coBrand)).toEqual(branded?.coBrand);
+
+    // Sensitive, gone from the media read, or no `branding`: the name alone.
+    state.media.set(LOGO_MEDIA, logo({ sensitive: true }));
+    expect((await coBrandOf(harness(state)))?.coBrand).toEqual({
+      businessId: PARTNER,
+      name: 'Partner Café',
+    });
+    state.media.clear();
+    expect((await coBrandOf(harness(state)))?.coBrand?.logo).toBeUndefined();
+    state.media.set(LOGO_MEDIA, logo());
+    state.partnerLogo.value = null;
+    expect((await coBrandOf(harness(state)))?.coBrand?.logo).toBeUndefined();
   });
 
   it('carries no creative on a card for anybody but an organization', () => {

@@ -87,7 +87,23 @@ export function AdUnitCard({
           <p className="line-clamp-2 text-sm text-foreground-muted">{unit.body}</p>
         )}
         {coBrandLabel === undefined ? null : (
-          <p className="truncate text-xs text-foreground-muted" data-testid="ad-unit-co-brand">
+          <p
+            className="flex items-center gap-1.5 truncate text-xs text-foreground-muted"
+            data-testid="ad-unit-co-brand"
+          >
+            {/* q998 · the partner's logo, by its page's `branding` rule; the name says who. */}
+            {unit.coBrand?.logo === undefined ? null : (
+              // eslint-disable-next-line @next/next/no-img-element -- a signed CDN rendition, sized by the API
+              <img
+                src={unit.coBrand.logo.url}
+                width={unit.coBrand.logo.width}
+                height={unit.coBrand.logo.height}
+                alt=""
+                loading="lazy"
+                className="size-5 shrink-0 rounded-sm object-contain"
+                data-testid="ad-unit-co-brand-logo"
+              />
+            )}
             {coBrandLabel}
           </p>
         )}

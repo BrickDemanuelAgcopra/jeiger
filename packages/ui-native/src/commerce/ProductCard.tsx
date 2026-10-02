@@ -281,12 +281,26 @@ export function ProductCard({
                     {product.promotion.headline}
                   </Text>
                   {product.promotion.coBrandLabel === undefined ? null : (
-                    <Text
-                      numberOfLines={1}
-                      style={{ ...theme.type.caption, color: theme.palette.regolith800 }}
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}
                     >
-                      {product.promotion.coBrandLabel}
-                    </Text>
+                      {/* q998 · the partner's logo; decorative, the label names it. */}
+                      {product.promotion.coBrandLogoUrl === undefined ? null : (
+                        <Image
+                          source={{ uri: product.promotion.coBrandLogoUrl }}
+                          accessible={false}
+                          resizeMode="contain"
+                          style={{ width: theme.space[4], height: theme.space[4] }}
+                          testID="card-co-brand-logo"
+                        />
+                      )}
+                      <Text
+                        numberOfLines={1}
+                        style={{ ...theme.type.caption, color: theme.palette.regolith800 }}
+                      >
+                        {product.promotion.coBrandLabel}
+                      </Text>
+                    </View>
                   )}
                 </View>
               )}

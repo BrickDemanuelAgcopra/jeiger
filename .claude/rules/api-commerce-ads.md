@@ -220,4 +220,11 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   party is **told who asks and that it is asked** (TASK-101m, q1012): the variant answer carries the
   asking owner's **name**, not only its id, and the move into its queue notifies the people who may answer
   (grants at the scope, then `can()` on each), after the commit, keyed by the row's `updatedAt` so a
-  resubmission asks again.
+  resubmission asks again. **Notify everyone who may answer, not only the direct grants** (TASK-101o): a grant
+  at a parent scope reaches the child (`RbacService.can` walks `RbacScopeParentRegistry`), so recipients are
+  the assignments at the scope **and at every parent the registry names**, then `can()` at the scope — a
+  brand's own marketing members answer in their locations' queues and were never told. A **picture owned by
+  another module's upgrade** (a listing's logo, `branding`) is answered by **that module's own rule through a
+  narrow port** (`BUSINESS_BRANDING` → `PageUpgradesService`), and a signed URL is resolved **per serve**,
+  never stored with cached candidates whose lifetime it may not outlive; a sensitive picture is dropped on a
+  card, the name kept.

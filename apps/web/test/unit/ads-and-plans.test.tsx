@@ -102,7 +102,11 @@ describe('AdUnitCard — an organization’s unit (q987, q996)', () => {
   const ORG_UNIT = unit({
     owner: { type: 'organization', id: '1b4e28ba-2fa1-41d2-883f-0016d3cca427' },
     trackingPhone: '+442071230000',
-    coBrand: { businessId: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b', name: 'Corner Café' },
+    coBrand: {
+      businessId: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b',
+      name: 'Corner Café',
+      logo: { url: 'https://cdn.test/logo-thumb.webp', width: 160, height: 160 },
+    },
   });
 
   it('carries the unit id to the listing, draws the partner and dials the tracking number', () => {
@@ -121,6 +125,12 @@ describe('AdUnitCard — an organization’s unit (q987, q996)', () => {
       `${ORG_UNIT.destination}?jeiger_unit=${IMPRESSION}`,
     );
     expect(screen.getByTestId('ad-unit-co-brand')).toHaveTextContent('With Corner Café');
+    // q998 · the partner's logo beside its name, decorative.
+    expect(screen.getByTestId('ad-unit-co-brand-logo')).toHaveAttribute(
+      'src',
+      'https://cdn.test/logo-thumb.webp',
+    );
+    expect(screen.getByTestId('ad-unit-co-brand-logo')).toHaveAttribute('alt', '');
     expect(screen.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+442071230000');
   });
 
@@ -286,7 +296,7 @@ describe('the masonry’s sponsored card', () => {
     ad: { impressionId: IMPRESSION },
   } as const;
 
-  function feed(): void {
+  function feed(items: readonly unknown[] = [card]): void {
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -299,7 +309,7 @@ describe('the masonry’s sponsored card', () => {
         <MasonryFeed
           csrf="token"
           signedIn={false}
-          initialItems={[card as never]}
+          initialItems={items as never[]}
           initialCursor={null}
           initialHasMore={false}
           columns={{ sm: 1, md: 2, lg: 3, xl: 4, colMinPx: 200, gapPx: 16 }}
@@ -325,5 +335,24 @@ describe('the masonry’s sponsored card', () => {
 
     expect(sendBeacon).toHaveBeenCalledTimes(1);
     expect(sendBeacon.mock.calls[0]?.[0]).toBe(AD_CLICK_BEACON_PATH);
+  });
+
+  // TASK-101o · the same product twice on the page — organic first, then
+  // sponsored copies — reports the copy that was pressed, by its own impression.
+  it('reports the pressed copy’s impression when the product is on the page twice', async () => {
+    const sendBeacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
+    vi.stubGlobal('navigator', { ...navigator, sendBeacon });
+    const organic = { ...card, sponsored: false, ad: undefined };
+    const other = 'ZyXwVuTsRqPoNmLkJiHgFe';
+    feed([organic, card, { ...card, ad: { impressionId: other } }]);
+
+    const links = screen.getAllByRole('link', { name: /Croissant/u });
+    expect(links).toHaveLength(3);
+    fireEvent.click(links[0]!);
+    expect(sendBeacon).not.toHaveBeenCalled();
+    fireEvent.click(links[2]!);
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    const body = sendBeacon.mock.calls[0]?.[1] as Blob;
+    expect(JSON.parse(await body.text())).toEqual({ impressionId: other });
   });
 });

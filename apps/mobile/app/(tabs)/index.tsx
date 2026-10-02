@@ -37,7 +37,7 @@
  * would re-randomise; appending is what keeps a feed stable while it grows.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -63,6 +63,7 @@ import { reportAdClick } from '@/lib/api/ads';
 import { describeError } from '@/lib/api/describe';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
 import {
+  cardForProduct,
   FEED_DISABLED,
   cardAvailability,
   createEventDraft,
@@ -150,11 +151,23 @@ export default function HomeScreen() {
   const columns = ladder === null ? 2 : columnsFor(ladder, width);
   const columnWidth = columnWidthFor(ladder, width, columns);
 
-  const products = cards.map((card) => toFeedProduct(card, columnWidth));
+  // Memoized so a product held by the actions sheet is the same object the feed drew.
+  const products = useMemo(
+    () => cards.map((card) => toFeedProduct(card, columnWidth)),
+    [cards, columnWidth],
+  );
+  /*
+   * TASK-101o · which card a product came from, by the object the feed drew:
+   * the same product can be on the feed twice (a sponsored copy on each page,
+   * or organic and sponsored), and finding the first copy by id reported
+   * another card's impression, or none at all for an organic first copy.
+   */
+  const cardOf = (product: FeedProduct): MasonryCard | undefined =>
+    cardForProduct(cards, products, product);
 
   const act = async (action: ProductCardAction, product: FeedProduct): Promise<void> => {
     setSheetFor(null);
-    const card = cards.find((entry) => entry.productId === product.id);
+    const card = cardOf(product);
 
     try {
       switch (action) {
@@ -336,6 +349,8 @@ export default function HomeScreen() {
           {...(ladder === null ? {} : { gap: ladder.gapPx })}
           onAction={(action, product) => void act(action, product)}
           onMore={setSheetFor}
+          // A sponsored copy of a product is its own cell, keyed by its impression.
+          keyOf={(product) => cardOf(product)?.ad?.impressionId ?? product.id}
           // Position-0 bands above the grid, as on the web (q735).
           header={
             // The list already pads its content, so the header adds none.

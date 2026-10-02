@@ -126,6 +126,8 @@ import { BusinessDigestService } from './digest/business-digest.service.js';
 import { BusinessDigestStore } from './digest/business-digest.store.js';
 import { BUSINESS_QA } from './qa/business-qa.port.js';
 import { BUSINESS_OPEN_STATE } from './hours/business-open-state.port.js';
+import { BUSINESS_BRANDING } from './page/business-branding.port.js';
+import { BusinessBrandingSource } from './page/business-branding.source.js';
 import { BusinessOpenStateSource } from './hours/business-open-state.source.js';
 import { BusinessQaSource } from './qa/business-qa.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
@@ -422,6 +424,13 @@ export class BusinessModule {
         BusinessOpenStateSource,
         { provide: BUSINESS_OPEN_STATE, useExisting: BusinessOpenStateSource },
         /*
+         * TASK-101o · `ADS-3`. A co-branded advertisement draws its partner's
+         * logo by the listing page's own `branding` rule;
+         * `business-branding.port.ts` is the line.
+         */
+        BusinessBrandingSource,
+        { provide: BUSINESS_BRANDING, useExisting: BusinessBrandingSource },
+        /*
          * P84b · `AI-1`, `BIZ-6`. The digest is written by `api-worker` and read
          * by the listing page (in this module) and by `modules/search`, which
          * decorates a page of result cards from `BUSINESS_DIGESTS` in one batch
@@ -500,6 +509,8 @@ export class BusinessModule {
         BUSINESS_PUBLIC_API,
         BUSINESS_QA,
         BUSINESS_OPEN_STATE,
+        // TASK-101o · a co-brand partner's logo, by the page's `branding` rule.
+        BUSINESS_BRANDING,
         // P84b: the port `modules/search` decorates its cards from, and the
         // service `BusinessDigestJobsModule` drives — which imports nothing.
         BUSINESS_DIGESTS,

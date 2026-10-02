@@ -37,7 +37,6 @@ import {
   AdAudienceRulesSchema,
   contractLineCovers,
   type AdAudienceRule,
-  type AdCoBrand,
   type AdCreativeVariantKind,
   type AdDynamicCreativeFacts,
   type BrandLocation,
@@ -80,7 +79,18 @@ export interface CandidateCreative {
   readonly cta: AdCta;
   readonly imageMediaId: string | null;
   /** A co-branded variant's partner, by name; `null` for any other kind. */
-  readonly coBrand: AdCoBrand | null;
+  readonly coBrand: ServingCoBrand | null;
+}
+
+/**
+ * A co-brand partner as the cache holds it: its name, and its logo's media id
+ * (TASK-101o, q998) — resolved to a signed rendition per serve, never cached,
+ * because a signed URL may not outlive the cache.
+ */
+export interface ServingCoBrand {
+  readonly businessId: string;
+  readonly name: string;
+  readonly logoMediaId: string | null;
 }
 
 /** P101g · an enterprise campaign's audience, parsed. */
@@ -381,15 +391,28 @@ export class AdCandidateCache {
       );
       const partners = new Map(
         await Promise.all(
-          [...partnerIds].map(async (id) => [id, await this.subjects.partnerName(id)] as const),
+          [...partnerIds].map(
+            async (id) =>
+              [
+                id,
+                {
+                  name: await this.subjects.partnerName(id),
+                  logoMediaId: await this.subjects.partnerLogoOf(id),
+                },
+              ] as const,
+          ),
         ),
       );
       for (const row of rows) {
-        let coBrand: AdCoBrand | null = null;
+        let coBrand: ServingCoBrand | null = null;
         if (row.partnerBusinessId !== null) {
-          const name = partners.get(row.partnerBusinessId) ?? null;
-          if (name === null) continue;
-          coBrand = { businessId: row.partnerBusinessId, name };
+          const partner = partners.get(row.partnerBusinessId);
+          if (partner?.name === null || partner === undefined) continue;
+          coBrand = {
+            businessId: row.partnerBusinessId,
+            name: partner.name,
+            logoMediaId: partner.logoMediaId,
+          };
         }
         const list = byCampaign.get(row.campaignId) ?? [];
         list.push({

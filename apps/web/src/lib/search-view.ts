@@ -128,6 +128,9 @@ function promotionOf(
       headline: promotion.headline,
       body: promotion.body,
       ...(coBrand === undefined ? {} : { coBrandLabel: coBrand }),
+      ...(coBrand === undefined || promotion.partnerLogo === null
+        ? {}
+        : { coBrandLogoUrl: promotion.partnerLogo.url }),
     },
   };
 }

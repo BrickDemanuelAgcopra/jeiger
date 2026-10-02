@@ -788,4 +788,7 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   second link **above the stretched card link** (`z-10`, or an overlay action on the masonry tile). An e2e of
   a masonry Spotlight must remember that the masonry never shows a sponsored product already on the
   visitor's organic page: on a local database of a dozen products, shrink `feed.page_size` for the run and
-  retry over fresh visitors.
+  retry over fresh visitors. **A feed can hold the same product twice** (a sponsored copy on each loaded page, or organic and
+  sponsored), so a card's handler finds the pressed card **by the object the grid drew**, never by product
+  id, and keys a sponsored copy by its impression (TASK-101o: by id, a rotating creative's click reported
+  another copy's impression or none, and only a live run showed it).

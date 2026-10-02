@@ -115,6 +115,22 @@ export async function createEventDraft(input: EventDraftWrite): Promise<EventDra
 }
 
 /**
+ * TASK-101o · the card a drawn product came from, by the object the feed drew
+ * (`products[i]` is `cards[i]`'s), falling back to the first card with its id
+ * for a product held from an earlier render. The same product can be on the
+ * feed twice — a sponsored copy on each page, or organic and sponsored — and
+ * finding by id alone reported another copy's impression, or none at all.
+ */
+export function cardForProduct(
+  cards: readonly MasonryCard[],
+  products: readonly FeedProduct[],
+  product: FeedProduct,
+): MasonryCard | undefined {
+  const index = products.indexOf(product);
+  return index >= 0 ? cards[index] : cards.find((entry) => entry.productId === product.id);
+}
+
+/**
  * `MasonryCard` → the presentational `FeedProduct` the design system renders.
  *
  * Two shapes for one product, and neither is wrong: the card the API sends
@@ -154,6 +170,10 @@ export function toFeedProduct(card: MasonryCard, columnWidth: number): FeedProdu
             ...(promotion.partner === null
               ? {}
               : { coBrandLabel: AD_COPY.coBrand(promotion.partner) }),
+            // q998 · the partner's logo, beside its name.
+            ...(promotion.partner === null || promotion.partnerLogo === null
+              ? {}
+              : { coBrandLogoUrl: promotion.partnerLogo.url }),
           },
         }),
     // q987 · the campaign's call-tracking number, drawn as a call button.

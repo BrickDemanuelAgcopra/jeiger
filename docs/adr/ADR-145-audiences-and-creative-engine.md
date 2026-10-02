@@ -61,6 +61,10 @@ cache. A serve rotates the campaign's own creative and its approved variants eve
 masonry card carries the creative on its `ad` (q996). **Drawn (TASK-101n):** the search result shows the
 creative's headline and body in place of the snippet, the masonry card its headline under the product, and
 every surface a co-branded partner as "With <partner>" — through one reading, `adCardPromotionOf`.
+**Partner logo and who a partner is (TASK-101o, q998):** beside the name, the partner listing's logo while
+its own plan carries `branding` (`BUSINESS_BRANDING`, the listing page's rule), resolved to one small
+signed rendition per serve and never drawn when sensitive. A brand partners through one of its locations;
+its organization-level marketing members answer in that location's queue and are notified there.
 
 ## Consequences
 

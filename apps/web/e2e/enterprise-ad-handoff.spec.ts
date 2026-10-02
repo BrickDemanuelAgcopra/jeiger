@@ -15,6 +15,10 @@
  *    the same id to the brand's own site, and still do on another tab of the
  *    listing, whose link dropped the query.
  * 4. The pages pass axe (WCAG 2.1 AA).
+ * 5. TASK-101o (q998) · an approved co-branded variant names a partner listing
+ *    whose owner's plan carries `branding`: its card says "With <partner>"
+ *    beside the partner's logo — the listing's own logo, as one signed small
+ *    rendition — and with `branding` taken away, the name alone.
  *
  * Everything paid for is **planted** (`plantOrganizationSpotlight`): the
  * business console's flow and review are TASK-101i/101j's specs. The masonry
@@ -39,6 +43,8 @@ import {
   databaseIsLocal,
   disableFlag,
   enableFlag,
+  businessPlanCellOf,
+  plantCoBrandedVariant,
   plantOrganizationSpotlight,
   seedListing,
   setBusinessPlanCell,
@@ -49,6 +55,7 @@ import {
 
 const PREFIX = 'p101n';
 const HEADLINE = 'p101n Fresh at the corner';
+const CO_BRANDED = 'p101o Better together';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 /** The home masonry open, one slot, no frequency cap. */
@@ -80,6 +87,8 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
   let brand: SeededListing;
   let founderId = '';
   let trackingPhone = '';
+  let logoMediaId = '';
+  let brandingBefore: unknown = null;
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
@@ -87,8 +96,9 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
 
     await cleanUpOrganizationSpotlights(PREFIX);
-    await cleanUpAccounts(PREFIX);
+    // Listings first: a planted partner listing names an account as its owner.
     await cleanUp(PREFIX);
+    await cleanUpAccounts(PREFIX);
 
     host = await seedListing({ prefix: `${PREFIX}host`, open: true });
     brand = await seedListing({ prefix: `${PREFIX}brand`, open: true });
@@ -100,14 +110,25 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     founderId = await userIdByDisplayName(founder.displayName);
     await page.context().close();
 
-    ({ trackingPhone } = await plantOrganizationSpotlight({
+    const spotlight = await plantOrganizationSpotlight({
       prefix: PREFIX,
       ownerId: founderId,
       businessId: brand.businessId,
       productId: brand.productId,
       headline: HEADLINE,
+    });
+    trackingPhone = spotlight.trackingPhone;
+    ({ logoMediaId } = await plantCoBrandedVariant({
+      organizationId: spotlight.organizationId,
+      campaignId: spotlight.campaignId,
+      partnerBusinessId: host.businessId,
+      ownerId: founderId,
+      headline: CO_BRANDED,
     }));
     await setBusinessPlanCell('enterprise.ads', true, [founderId]);
+    // The shared default business plan: whatever was there goes back in `afterAll`.
+    brandingBefore = await businessPlanCellOf('branding');
+    await setBusinessPlanCell('branding', true, [founderId]);
 
     await setConfig('ads.inventory', INVENTORY);
     await setConfig('ads.cache_seconds', 1);
@@ -115,6 +136,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await enableFlag('ads');
     await enableFlag('enterprise_ads');
     await enableFlag('masonry_home_v2');
+    await enableFlag('ads_creative_engine');
     await clearFeedOrderCache();
   });
 
@@ -123,13 +145,15 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await disableFlag('ads');
     await disableFlag('enterprise_ads');
     await disableFlag('masonry_home_v2');
+    await disableFlag('ads_creative_engine');
     await clearConfig('ads.inventory');
     await clearConfig('ads.cache_seconds');
     await clearConfig('feed.page_size');
     await setBusinessPlanCell('enterprise.ads', null, [founderId]);
+    await setBusinessPlanCell('branding', brandingBefore, [founderId]);
     await cleanUpOrganizationSpotlights(PREFIX);
-    await cleanUpAccounts(PREFIX);
     await cleanUp(PREFIX);
+    await cleanUpAccounts(PREFIX);
     await clearFeedOrderCache();
   });
 
@@ -196,6 +220,46 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     const later = page.locator('a[data-ad-handoff]').filter({ visible: true }).first();
     await expect(later).toHaveAttribute('href', new RegExp(`jeiger_unit=${unit}$`, 'u'));
     await page.context().close();
+  });
+
+  test('a co-branded card draws its partner’s logo while the partner’s plan carries branding (q998)', async ({
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    /** A fresh visitor's home feed until the co-branded creative is drawn (the serve rotates it). */
+    const coBrandedCard = async (): Promise<Page> => {
+      let page: Page | undefined;
+      await expect(async () => {
+        await page?.context().close();
+        page = await (await browser.newContext()).newPage();
+        await page.goto('/');
+        await expect(page.getByRole('article').filter({ hasText: CO_BRANDED }).first()).toBeVisible(
+          { timeout: 3_000 },
+        );
+      }).toPass({ timeout: 60_000 });
+      if (page === undefined) throw new Error('No page');
+      return page;
+    };
+
+    const page = await coBrandedCard();
+    const card = page.getByRole('article').filter({ hasText: CO_BRANDED }).first();
+    await expect(card).toContainText(`With ${host.name}`);
+    const logo = card.locator('[data-slot="product-co-brand-logo"]');
+    await expect(logo).toHaveAttribute('alt', '');
+    // The partner's own logo — its cover photo, planted as the logo — as the small rendition.
+    await expect(logo).toHaveAttribute('src', /p101nhost-cover-thumb\.webp/u);
+    expect(logoMediaId).not.toBe('');
+    await axe(page);
+    await page.context().close();
+
+    // Without `branding` on the partner's plan its page shows no logo, and neither does the card.
+    await setBusinessPlanCell('branding', null, [founderId]);
+    const plain = await coBrandedCard();
+    const plainCard = plain.getByRole('article').filter({ hasText: CO_BRANDED }).first();
+    await expect(plainCard).toContainText(`With ${host.name}`);
+    await expect(plainCard.locator('[data-slot="product-co-brand-logo"]')).toHaveCount(0);
+    await plain.context().close();
+    await setBusinessPlanCell('branding', true, [founderId]);
   });
 
   test('a listing reached without a sponsored click hands nothing on', async ({ page }) => {

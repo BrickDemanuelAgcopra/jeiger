@@ -56,7 +56,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { forgetAdHandoffs, rememberAdHandoff, unitParams, websiteFor } from '@/lib/ad-handoff';
-import { toFeedProduct } from '@/lib/api/feed';
+import { cardForProduct, toFeedProduct } from '@/lib/api/feed';
 import { AD_COPY } from '@/lib/cms-copy';
 import SearchScreen from '../app/(tabs)/search';
 import BusinessById from '../app/businesses/[businessId]';
@@ -64,11 +64,12 @@ import BusinessById from '../app/businesses/[businessId]';
 const ID = (n: number): string => `9a999999-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const UNIT = 'AbCdEfGhIjKlMnOpQrStUv';
 const PHONE = '+442071230000';
+const LOGO = { url: 'https://cdn.test/logo-thumb.webp', width: 160, height: 160 };
 const CREATIVE = {
   headline: 'Fresh at Leeds',
   body: 'Open late tonight',
   cta: 'view' as const,
-  coBrand: { businessId: ID(7), name: 'Corner Café' },
+  coBrand: { businessId: ID(7), name: 'Corner Café', logo: LOGO },
 };
 
 function wrap(node: React.ReactElement) {
@@ -91,7 +92,10 @@ function served(owner: 'business' | 'organization'): AdServeResponse {
         image: null,
         destination: `/businesses/${ID(3)}`,
         ...(owner === 'organization'
-          ? { trackingPhone: PHONE, coBrand: { businessId: ID(7), name: 'Corner Café' } }
+          ? {
+              trackingPhone: PHONE,
+              coBrand: { businessId: ID(7), name: 'Corner Café', logo: LOGO },
+            }
           : {}),
       },
     ],
@@ -117,6 +121,8 @@ describe('AdSlot', () => {
     expect(await screen.findByTestId('ad-unit-co-brand')).toHaveTextContent(
       AD_COPY.coBrand('Corner Café'),
     );
+    // q998 · the partner's logo beside its name.
+    expect(screen.getByTestId('ad-unit-co-brand-logo').props.source).toEqual([{ uri: LOGO.url }]);
     await fireEvent.press(screen.getByLabelText(`${AD_COPY.sponsored}: Brand week`));
     expect(mockRouter.push).toHaveBeenCalledWith(`/businesses/${ID(3)}?jeiger_unit=${UNIT}`);
 
@@ -156,6 +162,7 @@ describe('search', () => {
     expect(await screen.findByText('Fresh at Leeds')).toBeTruthy();
     expect(screen.getByText('Open late tonight')).toBeTruthy();
     expect(screen.getByTestId('ad-co-brand')).toHaveTextContent(AD_COPY.coBrand('Corner Café'));
+    expect(screen.getByTestId('ad-co-brand-logo').props.source).toEqual([{ uri: LOGO.url }]);
     // The creative replaces the matched description.
     expect(screen.queryByText('Matched words')).toBeNull();
 
@@ -188,12 +195,39 @@ describe('the masonry card', () => {
         headline: 'Fresh at Leeds',
         body: 'Open late tonight',
         coBrandLabel: AD_COPY.coBrand('Corner Café'),
+        coBrandLogoUrl: LOGO.url,
       },
       callHref: `tel:${PHONE}`,
     });
     const plain = toFeedProduct({ ...card, ad: { impressionId: UNIT } } as MasonryCard, 180);
     expect(plain.promotion).toBeUndefined();
     expect(plain.callHref).toBeUndefined();
+  });
+});
+
+describe('the masonry card pressed (TASK-101o)', () => {
+  it('is the copy the feed drew, not the first card with its product id', () => {
+    const base = {
+      productId: ID(4),
+      name: 'Oat latte',
+      businessName: 'Brand Leeds',
+      priceMinor: 350,
+      currency: 'GBP',
+      featured: false,
+      image: { aspect: 1.25, variants: [] },
+    };
+    const cards = [
+      { ...base, sponsored: false },
+      { ...base, sponsored: true, ad: { impressionId: UNIT } },
+      { ...base, sponsored: true, ad: { impressionId: 'ZyXwVuTsRqPoNmLkJiHgFe' } },
+    ] as unknown as MasonryCard[];
+    const products = cards.map((card) => toFeedProduct(card, 180));
+    expect(cardForProduct(cards, products, products[2]!)?.ad?.impressionId).toBe(
+      'ZyXwVuTsRqPoNmLkJiHgFe',
+    );
+    expect(cardForProduct(cards, products, products[0]!)?.sponsored).toBe(false);
+    // A product from an earlier render falls back to its id.
+    expect(cardForProduct(cards, products, { ...products[1]! })).toBe(cards[0]);
   });
 });
 

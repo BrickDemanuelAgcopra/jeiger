@@ -27,6 +27,12 @@ export interface MasonryFeedProps extends Pick<
   onEndReached?: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /**
+   * TASK-101o · a cell's key. Defaults to the product id, which is not unique
+   * once the same product is on the feed twice (a sponsored copy on each page
+   * the feed loads); a caller that can tell copies apart passes their key.
+   */
+  keyOf?: (product: FeedProduct, index: number) => string;
 }
 
 /**
@@ -55,6 +61,7 @@ export function MasonryFeed({
   revealed,
   style,
   testID,
+  keyOf,
 }: MasonryFeedProps) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -69,7 +76,7 @@ export function MasonryFeed({
     <FlashList
       testID={testID}
       data={products as FeedProduct[]}
-      keyExtractor={(product) => product.id}
+      keyExtractor={(product, index) => keyOf?.(product, index) ?? product.id}
       numColumns={columnCount}
       masonry
       // Deals each card to the shortest column rather than round-robin, which

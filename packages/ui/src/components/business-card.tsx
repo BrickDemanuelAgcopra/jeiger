@@ -84,6 +84,8 @@ export interface BusinessSummary {
     readonly headline: string;
     readonly body?: string | null;
     readonly coBrandLabel?: string;
+    /** q998 · the partner's logo, drawn beside the label; decorative (the label names it). */
+    readonly coBrandLogoUrl?: string;
   };
 }
 
@@ -218,7 +220,19 @@ export function BusinessCard({
               <p className="type-caption line-clamp-2 text-foreground-muted">{promotion.body}</p>
             )}
             {promotion.coBrandLabel === undefined ? null : (
-              <p data-slot="co-brand" className="type-caption truncate text-foreground-subtle">
+              <p
+                data-slot="co-brand"
+                className="type-caption flex items-center gap-1.5 truncate text-foreground-subtle"
+              >
+                {promotion.coBrandLogoUrl === undefined ? null : (
+                  <img
+                    src={promotion.coBrandLogoUrl}
+                    alt=""
+                    loading="lazy"
+                    data-slot="co-brand-logo"
+                    className="size-4 shrink-0 rounded-xs object-contain"
+                  />
+                )}
                 {promotion.coBrandLabel}
               </p>
             )}

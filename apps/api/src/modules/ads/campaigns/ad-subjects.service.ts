@@ -21,6 +21,10 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { isOfficialEventType, type AdSubject, type BrandLocation } from '@jeiger/contracts';
 
 import { BusinessService } from '../../business/listing/business.service.js';
+import {
+  BUSINESS_BRANDING,
+  type BusinessBrandingPort,
+} from '../../business/page/business-branding.port.js';
 import { HoursService } from '../../business/hours/hours.service.js';
 import {
   ORGANIZATION_LOCATIONS,
@@ -60,6 +64,10 @@ export class AdSubjectsService {
     @Inject(ORGANIZATION_LOCATIONS)
     private readonly organizations?: OrganizationLocationsPort,
     @Optional() private readonly locations?: LocationService,
+    // TASK-101o. Optional so a root without the business page's upgrades draws no partner logo.
+    @Optional()
+    @Inject(BUSINESS_BRANDING)
+    private readonly branding?: BusinessBrandingPort,
   ) {}
 
   /* ------------------------------------------------- P101c · organizations */
@@ -178,6 +186,23 @@ export class AdSubjectsService {
   async partnerName(businessId: string): Promise<string | null> {
     const business = await this.businesses.get(businessId).catch(() => undefined);
     return business?.status === 'published' ? business.name : null;
+  }
+
+  /**
+   * TASK-101o (q998) · the partner listing's logo media id, by its page's own
+   * `branding` rule, or `null`. Never throws: a partner drawn without its logo
+   * is the advertisement that was approved, minus a picture.
+   */
+  async partnerLogoOf(businessId: string): Promise<string | null> {
+    if (this.branding === undefined) return null;
+    try {
+      return await this.branding.logoOf(businessId);
+    } catch (error) {
+      this.logger.warn(
+        `no logo for co-brand partner ${businessId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   /** The listing a subject belongs to (`null` for a brand or an unknown one). */
