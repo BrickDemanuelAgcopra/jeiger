@@ -236,3 +236,20 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   narrow port** (`BUSINESS_BRANDING` → `PageUpgradesService`), and a signed URL is resolved **per serve**,
   never stored with cached candidates whose lifetime it may not outlive; a sensitive picture is dropped on a
   card, the name kept.
+- **Money that buys another module's units, and every reversal that undoes it (`modules/commerce/coins`,
+  TASK-102b).** When money buys something another module keeps a ledger of (RPS coins), commerce keeps
+  **only the sale**: the catalogue, the charge (its own `type`/`stream`) and a **purchase row beside the
+  charge** fixing what was sold plus what reversals have since taken (`revoked`, `unrecovered`, CHECKed
+  to never exceed the sale); the units move only through the owner's port (`COIN_WALLET`), keyed on the
+  charge, and the owner's module goes `@Global()` for that one export rather than being imported twice.
+  **Every reversal door calls one reconcile** (console refund, decided dispute, store refund/revocation —
+  find them all: `lifetime.reconcile`'s call sites are the list) that derives a cumulative target from the
+  ledger row (a pure, property-tested `coinsToTakeBack`, rounded **against** the buyer only up to what the
+  money paid for), holds while the charge is `disputed`, and takes the delta **up to the balance**
+  (`takeBack` = `min(owed, balance)` under the owner's lock) — a fungible unit already spent is recorded
+  unrecovered, never driven negative. Key each take-back by **what was settled before it**
+  (`…:revoke:<settled>`), so a retried door replays and a later, larger reversal is a new step. Credit
+  for **any status that means the money arrived** and reconcile straight after, so a reversal that beat the
+  credit is not lost. A gate the buyer must pass (age) is asked **before the card** on the rail you
+  control, and **not** on a store rail that already took the money (record what was sold). Two catalogues
+  that both map store product ids refuse each other's ids at the write, or the decider has to choose.

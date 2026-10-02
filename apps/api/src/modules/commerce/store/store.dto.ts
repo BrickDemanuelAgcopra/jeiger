@@ -134,16 +134,24 @@ class StorePurchaseConsumableResponse {
   @ApiProperty() quantity!: number;
 }
 
+/** P102b · the coin pack a `coins` purchase was. */
+class StorePurchaseCoinsResponse {
+  @ApiProperty() pack!: string;
+  @ApiProperty() coins!: number;
+}
+
 export class StorePurchaseResponse {
   @ApiProperty({ enum: BILLING_STORES }) store!: BillingStore;
   @ApiProperty() productId!: string;
-  @ApiProperty({ enum: ['subscription', 'consumable'] }) kind!: string;
+  @ApiProperty({ enum: ['subscription', 'consumable', 'coins'] }) kind!: string;
   @ApiProperty({ enum: STORE_PURCHASE_OUTCOMES }) outcome!: string;
   @ApiProperty({ enum: STORE_ENVIRONMENTS }) environment!: string;
   @ApiProperty({ type: StorePurchaseSubscriptionResponse, nullable: true })
   subscription!: StorePurchaseSubscriptionResponse | null;
   @ApiProperty({ type: StorePurchaseConsumableResponse, nullable: true })
   consumable!: StorePurchaseConsumableResponse | null;
+  @ApiProperty({ type: StorePurchaseCoinsResponse, nullable: true })
+  coins!: StorePurchaseCoinsResponse | null;
   @ApiProperty({
     description:
       'Whether the phone may finish the transaction with the store now. False only for a pending purchase.',

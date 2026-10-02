@@ -215,6 +215,12 @@ beforeAll(async () => {
     announcer as never,
     announcer as never,
     lifetime,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
   disputes = new DisputeWebhookHandler(
     dataSource.getRepository(DisputeRow),
@@ -223,6 +229,12 @@ beforeAll(async () => {
     {} as never,
     announcer as never,
     lifetime,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
   dunning = new DunningService(
     rows,

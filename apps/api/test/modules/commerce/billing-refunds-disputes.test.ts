@@ -810,6 +810,12 @@ const disputeHarness = (parts: {
     { announce: async () => undefined } as never,
     // TASK-092b: the lifetime reconciler; a no-op for every other charge.
     { reconcile: async () => undefined } as never,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
 
   const logger = (handler as unknown as { logger: { warn: (m: string) => void } }).logger;

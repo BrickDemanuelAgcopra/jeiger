@@ -378,6 +378,12 @@ function disputes(charge: Partial<Transaction> | null, reversal: { id: string } 
     settlements as never,
     tickets as never,
     lifetime as never,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
   return { handler, inserted, ledger, gifts, settlements, tickets, lifetime };
 }

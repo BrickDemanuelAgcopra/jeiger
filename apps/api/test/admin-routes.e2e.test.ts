@@ -155,6 +155,8 @@ describe('the admin surface', () => {
         // catalogue and its regional prices, on the plan builder's
         // `permission.plan.read` / `permission.plan.edit`.
         'AdminConsumablesController',
+        // P102b · `RPS-8`, `MON-1`: the coin-pack catalogue.
+        'AdminCoinPacksController',
         // P76 · Money ▸ Gifts.
         'AdminGiftsController',
         // P77 · `CS-8`, `PAY-3`: Money ▸ Cost-Share Settlements.

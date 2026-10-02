@@ -44,7 +44,7 @@ export const CONSUMABLE_AUDIT_ACTIONS = {
 
 export class ConsumableCatalogError extends Error {
   constructor(
-    readonly reason: 'code_taken' | 'not_found',
+    readonly reason: 'code_taken' | 'not_found' | 'product_taken',
     message: string,
   ) {
     super(message);
@@ -151,6 +151,7 @@ export class ConsumableCatalogService {
   }
 
   async create(input: AdminCreateConsumableSku, actorId: string): Promise<ConsumableSku> {
+    await this.assertNotACoinPack(input.storeProducts);
     return this.dataSource.transaction(async (manager) => {
       const rows = await manager.query<SkuRecord[]>(
         `INSERT INTO consumable_skus (code, kind, quantity, expiry_days, store_products, boost_json)
@@ -195,6 +196,7 @@ export class ConsumableCatalogService {
     input: AdminUpdateConsumableSku,
     actorId: string,
   ): Promise<ConsumableSku> {
+    if (input.storeProducts !== undefined) await this.assertNotACoinPack(input.storeProducts);
     return this.dataSource.transaction(async (manager) => {
       const before = await this.lockSku(manager, id);
       const rows = await manager.query<SkuRecord[]>(
@@ -280,6 +282,33 @@ export class ConsumableCatalogService {
   }
 
   /* ---------------------------------------------------------------- private */
+
+  /**
+   * P102b · a store product a coin pack maps is that pack's: the store decider
+   * reads coin packs first, so a SKU mapped to the same product would never be
+   * credited. (The coin-pack catalogue asks the same of this one.)
+   */
+  private async assertNotACoinPack(products: ConsumableStoreProducts): Promise<void> {
+    const mapped = Object.entries(products).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    );
+    const hits = await Promise.all(
+      mapped.map(async ([store, productId]) => {
+        const rows = await this.dataSource.query<unknown[]>(
+          `SELECT 1 FROM coin_packs WHERE store_products ->> $1 = $2`,
+          [store, productId],
+        );
+        return rows.length > 0 ? `${store} product ${productId}` : null;
+      }),
+    );
+    const clash = hits.find((hit) => hit !== null);
+    if (clash !== undefined && clash !== null) {
+      throw new ConsumableCatalogError(
+        'product_taken',
+        `The ${clash} is already sold as a coin pack.`,
+      );
+    }
+  }
 
   private async lockSku(manager: EntityManager, id: string): Promise<SkuRecord> {
     const rows = await manager.query<SkuRecord[]>(

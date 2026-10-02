@@ -2299,6 +2299,76 @@
       }
     }
   },
+  "/api/v1/admin/coin-packs": {
+    "get": {
+      "operationId": "AdminCoinPacksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CoinPackListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminCoinPacksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateCoinPackDto!",
+      "responses": {
+        "201": "application/json:CoinPackResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/coin-packs/{id}": {
+    "patch": {
+      "operationId": "AdminCoinPacksController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": "application/json:UpdateCoinPackDto!",
+      "responses": {
+        "200": "application/json:CoinPackResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/coin-packs/{id}/prices": {
+    "put": {
+      "operationId": "AdminCoinPacksController_setPrices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": "application/json:SetConsumablePricesDto!",
+      "responses": {
+        "200": "application/json:CoinPackResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/collections/editorial": {
     "get": {
       "operationId": "AdminCollectionsController_list_v1",
@@ -16446,6 +16516,58 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/coins/packs": {
+    "get": {
+      "operationId": "MeCoinsController_packs_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PricedCoinPackListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/coins/purchases": {
+    "post": {
+      "operationId": "MeCoinsController_purchase_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:CoinPurchaseDto!",
+      "responses": {
+        "201": "application/json:CoinPurchaseResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/coins/store-packs": {
+    "get": {
+      "operationId": "MeCoinsController_storePacks_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:store!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CoinStorePackListResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

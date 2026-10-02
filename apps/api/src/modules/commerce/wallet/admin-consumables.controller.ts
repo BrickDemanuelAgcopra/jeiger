@@ -188,7 +188,7 @@ export class AdminConsumablesController {
 
 export function mapCatalogError(error: unknown): unknown {
   if (!(error instanceof ConsumableCatalogError)) return error;
-  return error.reason === 'code_taken'
-    ? new ConflictException(error.message)
-    : new NotFoundException(error.message);
+  return error.reason === 'not_found'
+    ? new NotFoundException(error.message)
+    : new ConflictException(error.message);
 }

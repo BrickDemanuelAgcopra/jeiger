@@ -27,6 +27,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { CurrencyCode, DisputeStatus } from '@jeiger/contracts';
 
+import { CoinPurchaseService } from '../../coins/coin-purchase.service.js';
 import { DisputeRow } from '../../entities/commerce-ops.entity.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
@@ -46,6 +47,7 @@ export class DisputeWebhookHandler {
     private readonly settlements: SettlementService,
     private readonly ticketPayments: TicketPaymentAnnouncer,
     private readonly lifetime: LifetimePurchaseService,
+    private readonly coins: CoinPurchaseService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -140,6 +142,9 @@ export class DisputeWebhookHandler {
       // TASK-092b: a lost dispute is a lifetime plan's money gone, which ends the
       // plan; a won one leaves it as it was. (`disputed` itself still entitles.)
       await this.lifetime.reconcile(charge.id);
+      // P102b: a lost dispute takes back the coins the money bought; a won one
+      // leaves them. (An open dispute holds them — `disputed` is undecided.)
+      await this.coins.reconcile(charge.id);
     }
   }
 }

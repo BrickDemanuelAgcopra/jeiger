@@ -173,6 +173,12 @@ const harness = (
     { announce: async () => undefined } as never,
     // TASK-092b: the lifetime fulfiller; it ignores every row that is not a lifetime sale.
     { fulfil: async () => null, isLifetimeSale: async () => false } as never,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
 
   const logger = (

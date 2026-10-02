@@ -374,6 +374,11 @@ export function harness(options: { apple?: boolean } = {}) {
     options.apple === false ? null : (apple as never),
     appStore as never,
     play as never,
+    // P102b · no coin packs in this catalogue: every consumable is the wallet's.
+    {
+      packForStoreProduct: async () => null,
+      revokeAll: async () => 0,
+    } as never,
     {
       recordStorePriceParity: (_store: string, value: string) => {
         parity.push(value);

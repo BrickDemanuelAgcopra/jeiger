@@ -68,6 +68,16 @@ import { WalletStore } from './wallet/wallet.store.js';
 /** Wallet rows an export carries, newest first (P68). Beyond this it is a dump, not a record. */
 const WALLET_EXPORT_LIMIT = 5_000;
 
+interface CoinPurchaseExportRecord {
+  transaction_id: string;
+  pack: string;
+  coins: number;
+  credited_at: Date | null;
+  revoked_coins: number;
+  unrecovered_coins: number;
+  created_at: Date;
+}
+
 @Injectable()
 export class CommerceDataRightsContributor implements OnModuleInit {
   private readonly logger = new Logger(CommerceDataRightsContributor.name);
@@ -121,6 +131,18 @@ export class CommerceDataRightsContributor implements OnModuleInit {
     retained['wallet_lots'] = wallet.lots;
     removed['wallet_balances'] = wallet.balances;
 
+    // P102b: a coin purchase row says what a retained charge bought; it stays
+    // beside the charge, detached. The coins are `modules/game`'s contributor's.
+    const coinPurchases = await this.dataSource.query<unknown[]>(
+      `WITH detached AS (
+         UPDATE coin_pack_purchases SET user_id = NULL, updated_at = now()
+          WHERE user_id = $1 RETURNING 1
+       )
+       SELECT 1 FROM detached`,
+      [userId],
+    );
+    retained['coin_pack_purchases'] = coinPurchases.length;
+
     return { removed, retained };
   }
 
@@ -171,16 +193,25 @@ export class CommerceDataRightsContributor implements OnModuleInit {
   }
 
   private async exportFor(userId: string): Promise<Record<string, unknown>> {
-    const [profile, methods, subscriptions, invoices, walletLots, walletLedger] = await Promise.all(
-      [
+    const [profile, methods, subscriptions, invoices, walletLots, walletLedger, coinPurchases] =
+      await Promise.all([
         this.billing.findProfile(userId),
         this.billing.listMethods(userId),
         this.subscriptions.listFor(userId),
         this.invoices.listFor(userId, 1_000),
         this.wallet.lotsForExport(userId, WALLET_EXPORT_LIMIT),
         this.wallet.recentLedger(userId, WALLET_EXPORT_LIMIT),
-      ],
-    );
+        // P102b: what each coin purchase bought, and what reversals took back.
+        this.dataSource.query<CoinPurchaseExportRecord[]>(
+          `SELECT p.transaction_id, k.code AS pack, p.coins, p.credited_at,
+                  p.revoked_coins, p.unrecovered_coins, p.created_at
+             FROM coin_pack_purchases p JOIN coin_packs k ON k.id = p.pack_id
+            WHERE p.user_id = $1
+            ORDER BY p.created_at DESC
+            LIMIT ${WALLET_EXPORT_LIMIT}`,
+          [userId],
+        ),
+      ]);
 
     const transactions = await this.dataSource
       .getRepository(TransactionRow)
@@ -224,6 +255,15 @@ export class CommerceDataRightsContributor implements OnModuleInit {
           createdAt: row.createdAt.toISOString(),
         })),
       },
+      coinPurchases: coinPurchases.map((row) => ({
+        transactionId: row.transaction_id,
+        pack: row.pack,
+        coins: row.coins,
+        creditedAt: row.credited_at?.toISOString() ?? null,
+        revokedCoins: row.revoked_coins,
+        unrecoveredCoins: row.unrecovered_coins,
+        createdAt: row.created_at.toISOString(),
+      })),
     };
   }
 }

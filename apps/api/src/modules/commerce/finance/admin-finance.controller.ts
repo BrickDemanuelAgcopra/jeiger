@@ -89,6 +89,7 @@ import { InvoiceStore, toInvoice } from '../invoices/invoice.store.js';
 import { minorUnits } from '../entities/transaction.entity.js';
 import { RefundRejectedError, RefundService } from '../refunds/refund.service.js';
 import { LifetimePurchaseService } from '../subscriptions/lifetime-purchase.service.js';
+import { CoinPurchaseService } from '../coins/coin-purchase.service.js';
 import { SubscriptionAttributionService } from '../subscriptions/subscription-attribution.service.js';
 import { FinanceAnalyticsService } from './finance-analytics.service.js';
 import { FinanceReadModelService } from './finance-read-model.service.js';
@@ -113,6 +114,7 @@ export class AdminFinanceController {
     private readonly lifetime: LifetimePurchaseService,
     private readonly checkouts: SubscriptionAttributionService,
     private readonly analytics: FinanceAnalyticsService,
+    private readonly coins: CoinPurchaseService,
   ) {}
 
   @Get('revenue')
@@ -365,6 +367,8 @@ export class AdminFinanceController {
       // TASK-092b: a refund of a lifetime purchase ends the plan per
       // `billing.lifetime_refund_policy`; a no-op for every other charge.
       await this.lifetime.reconcile(params.id);
+      // P102b: a refund of a coin purchase takes back the coins it paid for.
+      await this.coins.reconcile(params.id);
       return refund as unknown as TransactionResponse;
     } catch (error) {
       throw mapRefundError(error);

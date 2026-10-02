@@ -62,6 +62,12 @@ function build(options: { rows?: Transaction[]; byId?: Transaction | Error | nul
     ticketPayments as never,
     apiPayments as never,
     lifetime as never,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
   return {
     handler,

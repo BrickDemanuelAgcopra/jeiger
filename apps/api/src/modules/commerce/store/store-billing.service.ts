@@ -5,7 +5,8 @@
  * Four doors lead here — the phone's verify, a restore, Apple's Server
  * Notifications v2 and Play's RTDN — and all four end in the same two methods,
  * {@link StoreBillingService.applySubscription} and
- * {@link StoreBillingService.applyConsumable}. That is what makes the
+ * {@link StoreBillingService.applyConsumable} (which hands a coin pack, P102b,
+ * to `applyCoinPack`). That is what makes the
  * acceptance's three words true at once:
  *
  * - **replay-safe** — the store's own ids are unique keys: a subscription is one
@@ -63,6 +64,7 @@ import {
   subscriptionStreamOf,
   subscriptionEntitles,
   type BillingStore,
+  type CoinPack,
   type ConsumableSku,
   type CurrencyCode,
   type FeeStream,
@@ -83,6 +85,7 @@ import type {
 } from '@apple/app-store-server-library';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { CoinPurchaseService, coinPackTermsOf } from '../coins/coin-purchase.service.js';
 import {
   PLAN_PRICING,
   type PlanPricingPort,
@@ -211,6 +214,8 @@ export class StoreBillingService {
     @Inject(APPLE_SIGNED_DATA) private readonly apple: AppleSignedData | null,
     @Inject(APP_STORE_GATEWAY) private readonly appStore: AppStoreGatewayPort,
     @Inject(PLAY_GATEWAY) private readonly play: PlayGatewayPort,
+    // P102b · a store consumable may be a coin pack, credited through `COIN_WALLET`.
+    private readonly coins: CoinPurchaseService,
     @Optional() private readonly metrics: CommerceMetrics = new CommerceMetrics(),
   ) {}
 
@@ -552,7 +557,11 @@ export class StoreBillingService {
     purchaseToken: string,
     context: ApplyContext,
   ): Promise<StorePurchaseResult> {
-    if ((await this.catalog.byStoreProduct('google', productId)) !== null) {
+    // P102b · a coin pack is a Play one-time product too.
+    if (
+      (await this.catalog.byStoreProduct('google', productId)) !== null ||
+      (await this.coins.packForStoreProduct('google', productId)) !== null
+    ) {
       return this.fromGoogleProduct(productId, purchaseToken, context);
     }
     if (await this.isLifetimeProduct('google', productId)) {
@@ -705,7 +714,8 @@ export class StoreBillingService {
     const environment: StoreEnvironment = purchase.testPurchase ? 'sandbox' : 'production';
     await this.assertEnvironmentAccepted(environment);
     if (purchase.purchaseState === 2) {
-      return pendingResult('google', productId, 'consumable', environment);
+      const isCoins = (await this.coins.packForStoreProduct('google', productId)) !== null;
+      return pendingResult('google', productId, isCoins ? 'coins' : 'consumable', environment);
     }
 
     const result = await this.applyConsumable(
@@ -858,6 +868,7 @@ export class StoreBillingService {
         autoRenew: current.autoRenew,
       },
       consumable: null,
+      coins: null,
       finish: true,
     };
   }
@@ -866,6 +877,10 @@ export class StoreBillingService {
     event: ConsumableEvent,
     context: ApplyContext,
   ): Promise<StorePurchaseResult> {
+    // P102b · a coin pack is a store consumable too; the catalogues refuse to
+    // map one product twice, so at most one of the two answers.
+    const pack = await this.coins.packForStoreProduct(event.store, event.productId);
+    if (pack !== null) return this.applyCoinPack(event, pack, context);
     const sku = await this.catalog.byStoreProduct(event.store, event.productId);
     if (sku === null) {
       throw new StoreRejectedError('unknown_product', 'JEIGER does not sell that product.');
@@ -879,6 +894,7 @@ export class StoreBillingService {
       environment: event.environment,
       subscription: null,
       consumable: { sku: sku.code, kind: sku.kind, quantity: sku.quantity },
+      coins: null,
       finish: true,
     });
     // A refund needs no owner: it acts on a charge JEIGER recorded, or on nothing.
@@ -912,6 +928,63 @@ export class StoreBillingService {
       metadata: termsOf(sku),
     });
     const credited = await this.purchases.fulfil(transaction.id, context.now);
+    return describe(credited ? 'applied' : 'unchanged');
+  }
+
+  /**
+   * P102b · a coin pack bought at a store: the charge once (type and stream
+   * `virtual_goods`), the coins it bought fixed beside it, then credited once
+   * through `COIN_WALLET`. The store took the money, so neither the flag nor
+   * the age gate is asked here — what was sold is recorded and delivered
+   * (q1021); a revocation takes the whole pack back.
+   */
+  private async applyCoinPack(
+    event: ConsumableEvent,
+    pack: CoinPack,
+    context: ApplyContext,
+  ): Promise<StorePurchaseResult> {
+    const describe = (outcome: StorePurchaseResult['outcome']): StorePurchaseResult => ({
+      store: event.store,
+      productId: event.productId,
+      kind: 'coins',
+      outcome,
+      environment: event.environment,
+      subscription: null,
+      consumable: null,
+      coins: { pack: pack.code, coins: pack.coins },
+      finish: true,
+    });
+    if (event.revoked) {
+      await this.refundCharge(event.store, event.ref, context.now);
+      return describe('revoked');
+    }
+
+    const existing = await this.ledger.findByProviderRef(event.store, event.ref);
+    const tokenOwner =
+      event.accountToken === null ? null : await this.accounts.userFor(event.accountToken);
+    const owner = ownerOf({
+      existingOwner: existing?.payerId ?? null,
+      hasToken: event.accountToken !== null,
+      tokenOwner,
+      callerId: context.callerId,
+    });
+
+    const { transaction } = await this.recordCharge({
+      type: 'virtual_goods',
+      store: event.store,
+      ref: event.ref,
+      userId: owner,
+      productId: event.productId,
+      environment: event.environment,
+      charged: event.charged,
+      catalogue: priceFor(pack.prices, event.region ?? undefined),
+      stream: 'virtual_goods',
+      region: event.region,
+      planId: null,
+      metadata: coinPackTermsOf(pack),
+    });
+    await this.coins.recordPurchase(transaction.id, pack, owner);
+    const credited = await this.coins.fulfil(transaction.id, context.now);
     return describe(credited ? 'applied' : 'unchanged');
   }
 
@@ -953,6 +1026,7 @@ export class StoreBillingService {
               autoRenew: false,
             },
       consumable: null,
+      coins: null,
       finish: true,
     });
 
@@ -1033,7 +1107,7 @@ export class StoreBillingService {
    * the same instant resolve through the unique index, the loser re-reading.
    */
   private async recordCharge(args: {
-    readonly type: 'subscription' | 'consumable';
+    readonly type: 'subscription' | 'consumable' | 'virtual_goods';
     readonly store: BillingStore;
     readonly ref: string;
     readonly userId: string;
@@ -1149,6 +1223,12 @@ export class StoreBillingService {
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
       }
+    }
+    // P102b · a coin pack: the store's word is that the purchase is void, so the
+    // whole pack — up to the balance; what was spent is recorded unrecovered.
+    if (parent.type === 'virtual_goods') {
+      const taken = await this.coins.revokeAll(parent.id, now);
+      if (taken > 0) this.logger.log(`took back ${taken} coin(s) of refunded pack ${parent.id}`);
     }
     if (parent.type === 'consumable') {
       const taken = await this.wallet.revokePurchase(parent.id, now);
@@ -1314,7 +1394,7 @@ function termsOf(sku: ConsumableSku): Record<string, string> {
 function pendingResult(
   store: BillingStore,
   productId: string,
-  kind: 'subscription' | 'consumable',
+  kind: StorePurchaseResult['kind'],
   environment: StoreEnvironment,
 ): StorePurchaseResult {
   return {
@@ -1325,6 +1405,7 @@ function pendingResult(
     environment,
     subscription: null,
     consumable: null,
+    coins: null,
     finish: false,
   };
 }

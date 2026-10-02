@@ -31,6 +31,7 @@ import {
   SubscriptionStatusSchema,
   type SubscriptionStatus,
 } from './plans.js';
+import { CoinPackCodeSchema, CoinPackCoinsSchema } from './coin-packs.js';
 import { ConsumableKindSchema, ConsumableSkuCodeSchema } from './wallet.js';
 
 /** The two stores. `web` (Stripe) and `admin` are `SUBSCRIPTION_STORES`' other two. */
@@ -113,7 +114,8 @@ export const StorePurchaseResultSchema = z
   .object({
     store: BillingStoreSchema,
     productId: StoreProductIdSchema,
-    kind: z.enum(['subscription', 'consumable']),
+    /** P102b · `coins`: a coin pack (`RPS-8`), credited to the coin ledger, not the wallet. */
+    kind: z.enum(['subscription', 'consumable', 'coins']),
     outcome: StorePurchaseOutcomeSchema,
     environment: StoreEnvironmentSchema,
     subscription: z
@@ -131,6 +133,14 @@ export const StorePurchaseResultSchema = z
         sku: ConsumableSkuCodeSchema,
         kind: ConsumableKindSchema,
         quantity: z.int().min(1),
+      })
+      .strict()
+      .nullable(),
+    /** P102b · the coin pack a `coins` purchase was. */
+    coins: z
+      .object({
+        pack: CoinPackCodeSchema,
+        coins: CoinPackCoinsSchema,
       })
       .strict()
       .nullable(),

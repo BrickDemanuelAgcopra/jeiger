@@ -169,6 +169,10 @@ import {
 } from './settlements/settlements.controller.js';
 import { STORE_CONTROLLERS, STORE_PROVIDERS } from './store/store.providers.js';
 import { AdminConsumablesController } from './wallet/admin-consumables.controller.js';
+import { AdminCoinPacksController } from './coins/admin-coin-packs.controller.js';
+import { CoinPackCatalogService } from './coins/coin-pack-catalog.service.js';
+import { CoinPurchaseService } from './coins/coin-purchase.service.js';
+import { MeCoinsController } from './coins/me-coins.controller.js';
 import { ConsumableCatalogService } from './wallet/consumable-catalog.service.js';
 import { ConsumablePurchaseService } from './wallet/consumable-purchase.service.js';
 import { MeWalletController } from './wallet/me-wallet.controller.js';
@@ -257,6 +261,9 @@ export class CommerceModule {
         AdminCouponsController,
         MeWalletController,
         AdminConsumablesController,
+        // P102b · `RPS-8`: coin packs, bought with money and credited through `COIN_WALLET`.
+        MeCoinsController,
+        AdminCoinPacksController,
         // P76 · `HOME-5`, `COL-2`.
         GiftsController,
         MeGiftsController,
@@ -316,6 +323,8 @@ export class CommerceModule {
         { provide: WALLET, useExisting: WalletService },
         ConsumableCatalogService,
         ConsumablePurchaseService,
+        CoinPackCatalogService,
+        CoinPurchaseService,
 
         // P76 · `HOME-5`: gifts, their redemption, payout, refunds and breakage.
         GiftStore,

@@ -5,7 +5,7 @@
  * Subscription money arrives through `invoice.*`, which knows the plan and the
  * period; this handler exists for everything else that will move money through
  * Stripe — gifts (P76), settlements and the RPS-loser charge (P77), tickets
- * (P86), advertising invoices and promotions (P79), boosts (P87), virtual goods (P102). Each of those records its
+ * (P86), advertising invoices and promotions (P79), boosts (P87), coin packs (P102b). Each of those records its
  * `transactions` row as `pending` when it creates the PaymentIntent, and this
  * is what moves it to `succeeded` or `failed` when Stripe decides.
  *
@@ -37,6 +37,7 @@ import {
   TICKET_TRANSACTION_TYPE,
   TicketPaymentAnnouncer,
 } from '../../tickets/ticket-payment.announcer.js';
+import { CoinPurchaseService } from '../../coins/coin-purchase.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
@@ -57,6 +58,7 @@ export class PaymentIntentWebhookHandler {
     private readonly ticketPayments: TicketPaymentAnnouncer,
     private readonly apiPayments: ApiPaymentAnnouncer,
     private readonly lifetime: LifetimePurchaseService,
+    private readonly coins: CoinPurchaseService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -90,6 +92,9 @@ export class PaymentIntentWebhookHandler {
       // or an intent the checkout already fulfilled synchronously — credits
       // once.
       if (existing.type === 'consumable') await this.purchases.fulfil(existing.id);
+      // P102b: a coin pack, the same way — credited through `COIN_WALLET` once,
+      // keyed on the charge.
+      if (existing.type === 'virtual_goods') await this.coins.fulfil(existing.id);
       // P76: a gift is activated — its code minted and the recipient told —
       // when, and only when, the money has arrived. Idempotent on the gift's
       // status, so a redelivery or a synchronous success activates once.
@@ -201,6 +206,8 @@ export class PaymentIntentWebhookHandler {
         'boost',
         TICKET_TRANSACTION_TYPE,
         API_INVOICE_TRANSACTION_TYPE,
+        // P102b: and a coin pack's.
+        'virtual_goods',
       ].includes(row.type)
     ) {
       return null;

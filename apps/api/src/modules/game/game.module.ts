@@ -33,7 +33,7 @@
  */
 
 import { BullModule } from '@nestjs/bullmq';
-import { Module, type DynamicModule } from '@nestjs/common';
+import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { RpsChallengeListener } from './challenge/rps-challenge.listener.js';
@@ -80,6 +80,14 @@ export interface GameModuleOptions {
   readonly processors: boolean;
 }
 
+/*
+ * `@Global()` since P102b, for one export — the `CostShareModule` arrangement
+ * and its reason: `modules/commerce` credits and takes back the coins money
+ * bought through `COIN_WALLET`, and importing `GameModule.forRoot(...)` there
+ * would instantiate this module a second time (a second forfeit processor in
+ * the worker). Both composition roots that hold `CommerceModule` hold this one.
+ */
+@Global()
 @Module({})
 export class GameModule {
   static forRoot(options: GameModuleOptions): DynamicModule {

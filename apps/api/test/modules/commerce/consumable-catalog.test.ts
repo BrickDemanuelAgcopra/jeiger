@@ -73,6 +73,8 @@ class Tables {
         .toSorted((a, b) => (a.country === null ? -1 : b.country === null ? 1 : 0));
     }
     if (text.includes('FROM consumable_skus ORDER BY')) return [...this.skus];
+    // P102b · no coin pack maps any product here.
+    if (text.includes('FROM coin_packs')) return [];
     if (text.includes('WHERE code = $1 AND active')) {
       return this.skus.filter((sku) => sku.code === params[0] && sku.active);
     }

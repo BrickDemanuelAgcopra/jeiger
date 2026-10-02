@@ -55,7 +55,7 @@ import { ConfigValueUnavailableError } from '../../config/config-store.types.js'
 import { FlagsService } from '../../flags/flags.service.js';
 import { ProfileAgeService } from '../../profile/age/profile-age.service.js';
 import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph.port.js';
-import type { CoinCredit, CoinWalletPort } from './coin-wallet.port.js';
+import type { CoinCredit, CoinTakeBack, CoinWalletPort } from './coin-wallet.port.js';
 import {
   VirtualGoodsStore,
   type StoredCoinRow,
@@ -328,6 +328,39 @@ export class VirtualGoodsService implements CoinWalletPort {
 
   async balanceOf(userId: string): Promise<number> {
     return this.store.balanceOf(userId);
+  }
+
+  /** `COIN_WALLET` (P102b): a reversal takes what is left, never more than the balance. */
+  async takeBack(
+    request: CoinTakeBack,
+  ): Promise<{ readonly taken: number; readonly balance: number; readonly replayed: boolean }> {
+    if (!Number.isInteger(request.amount) || request.amount <= 0) {
+      throw new RangeError(`a coin take-back is a positive whole number, not ${request.amount}`);
+    }
+    const at = request.at ?? new Date();
+    return this.store.transaction(async (manager) => {
+      await this.store.lock(manager, request.userId);
+      const existing = await this.store.coinRowByKey(manager, request.idempotencyKey);
+      if (existing !== null) {
+        return {
+          taken: -existing.delta,
+          balance: await this.store.balanceOf(request.userId, manager),
+          replayed: true,
+        };
+      }
+      const balance = await this.store.balanceOf(request.userId, manager);
+      const taken = Math.min(request.amount, balance);
+      if (taken === 0) return { taken: 0, balance, replayed: false };
+      const { row } = await this.move(manager, {
+        userId: request.userId,
+        reason: 'revoke',
+        amount: taken,
+        reference: request.reference,
+        idempotencyKey: request.idempotencyKey,
+        at,
+      });
+      return { taken, balance: row.balanceAfter, replayed: false };
+    });
   }
 
   /* ------------------------------- buying ------------------------------- */

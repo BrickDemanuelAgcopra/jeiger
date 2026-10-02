@@ -361,6 +361,12 @@ beforeEach(async () => {
       { announce: async () => undefined } as never,
       // TASK-092b: the lifetime fulfiller; it ignores every row that is not a lifetime sale.
       { fulfil: async () => null, isLifetimeSale: async () => false } as never,
+      {
+        fulfil: async () => false,
+        reconcile: async () => 0,
+        revokeAll: async () => 0,
+        packForStoreProduct: async () => null,
+      } as never,
     ),
     new DisputeWebhookHandler(
       dataSource.getRepository(DisputeRow),
@@ -370,6 +376,12 @@ beforeEach(async () => {
       { announce: async () => undefined } as never,
       // TASK-092b: the lifetime reconciler; a no-op for every other charge.
       { reconcile: async () => undefined } as never,
+      {
+        fulfil: async () => false,
+        reconcile: async () => 0,
+        revokeAll: async () => 0,
+        packForStoreProduct: async () => null,
+      } as never,
     ),
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
   );

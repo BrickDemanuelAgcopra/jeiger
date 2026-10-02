@@ -91,6 +91,7 @@ const result = (overrides: Partial<StorePurchaseResult> = {}): StorePurchaseResu
     autoRenew: true,
   },
   consumable: null,
+  coins: null,
   finish: true,
   ...overrides,
 });

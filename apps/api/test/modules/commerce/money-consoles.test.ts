@@ -89,6 +89,12 @@ const controllerWith = (parts: {
     { conversions: async () => undefined, ...parts.checkouts } as never,
     // TASK-092h · ARPU/ARPPU, cohorts, the forecast.
     { unitEconomics: async () => undefined, ...parts.analytics } as never,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
 
 const payout = (over: Record<string, unknown>): Record<string, unknown> => ({

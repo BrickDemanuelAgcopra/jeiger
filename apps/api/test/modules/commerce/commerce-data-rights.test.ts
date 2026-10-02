@@ -152,6 +152,14 @@ const harness = (parts: {
         return updateBuilder();
       },
       getRepository: () => ({ createQueryBuilder: () => selectBuilder() }),
+      // P102b: coin purchases — one detached on erasure, none to export.
+      query: async (sql: string) => {
+        if (sql.includes('UPDATE coin_pack_purchases')) {
+          order.push('coin_pack_purchases');
+          return [{}];
+        }
+        return [];
+      },
     } as never,
     {
       isConfigured: () => parts.configured ?? true,
@@ -225,7 +233,13 @@ describe('erasure', () => {
       },
       // The financial record. Retained by law and detached from the person;
       // P68's wallet ledger and the lots it points at with it.
-      retained: { invoices: 4, transactions: 3, wallet_ledger: 7, wallet_lots: 2 },
+      retained: {
+        invoices: 4,
+        transactions: 3,
+        wallet_ledger: 7,
+        wallet_lots: 2,
+        coin_pack_purchases: 1,
+      },
     });
   });
 
@@ -355,6 +369,7 @@ describe('export', () => {
       invoices: [],
       transactions: [],
       wallet: { lots: [], ledger: [] },
+      coinPurchases: [],
     });
   });
 });

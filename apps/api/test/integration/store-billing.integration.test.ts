@@ -24,7 +24,7 @@ import { generateKeyPairSync, randomUUID, sign as signWith } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { subscriptionEntitles, walletViolations } from '@jeiger/contracts';
+import { coinLedgerViolations, subscriptionEntitles, walletViolations } from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
@@ -39,6 +39,12 @@ import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-Cr
 import { ConsumableBoostTerms1789008910000 } from '../../src/migrations/1789008910000-ConsumableBoostTerms.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
+import { CreateVirtualGoods1789010430000 } from '../../src/migrations/1789010430000-CreateVirtualGoods.js';
+import { CreateCoinPacks1789010440000 } from '../../src/migrations/1789010440000-CreateCoinPacks.js';
+import { CoinPackCatalogService } from '../../src/modules/commerce/coins/coin-pack-catalog.service.js';
+import { CoinPurchaseService } from '../../src/modules/commerce/coins/coin-purchase.service.js';
+import { VirtualGoodsService } from '../../src/modules/game/economy/virtual-goods.service.js';
+import { VirtualGoodsStore } from '../../src/modules/game/economy/virtual-goods.store.js';
 import { BillingSubscriptionRow } from '../../src/modules/commerce/entities/billing.entity.js';
 import { WebhookEventRow } from '../../src/modules/commerce/entities/commerce-ops.entity.js';
 import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
@@ -114,6 +120,7 @@ const PACKAGE = 'app.jeiger.test';
 const PLUS = 'jeiger.plus.monthly';
 const NOTES = 'jeiger.notes.5';
 const LIFE = 'jeiger.plus.lifetime';
+const COINS = 'jeiger.coins.500';
 const PUSH_AUDIENCE = 'https://api.jeiger.test/api/v1/webhooks/google';
 const PUSH_ACCOUNT = 'rtdn@jeiger-test.iam.gserviceaccount.com';
 const T0 = Date.parse('2026-09-19T10:00:00Z');
@@ -160,6 +167,7 @@ let store: StoreBillingService;
 let subscriptions: SubscriptionService;
 let walletStore: WalletStore;
 let ledgerStore: LedgerStore;
+let coinStore: VirtualGoodsStore;
 let webhooks: StoreWebhookController;
 let publishes: { name: string; subject: { id: string } }[];
 let plusPlanId: string;
@@ -189,6 +197,9 @@ beforeAll(async () => {
     PriceBooks1789008700000,
     OrganizerPlanPricing1789008800000,
     OrganizerSubscriptionQuantity1789008810000,
+    // P102b · coin packs, and the coin ledger they credit.
+    CreateVirtualGoods1789010430000,
+    CreateCoinPacks1789010440000,
   ]) {
     await new Migration().up(runner);
   }
@@ -236,6 +247,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await dataSource.query('ALTER TABLE coin_ledger DISABLE TRIGGER USER');
+  await dataSource.query('TRUNCATE coin_ledger, coin_balances, user_inventory CASCADE');
+  await dataSource.query('ALTER TABLE coin_ledger ENABLE TRIGGER USER');
+  await dataSource.query('DELETE FROM coin_pack_purchases');
+  await dataSource.query('DELETE FROM coin_pack_prices');
+  await dataSource.query('DELETE FROM coin_packs');
   await dataSource.query('ALTER TABLE wallet_ledger DISABLE TRIGGER USER');
   await dataSource.query('DELETE FROM wallet_ledger');
   await dataSource.query('ALTER TABLE wallet_ledger ENABLE TRIGGER USER');
@@ -264,6 +281,17 @@ beforeEach(async () => {
   await dataSource.query(
     `INSERT INTO consumable_sku_prices (sku_id, country, currency, amount) VALUES ($1, 'GB', 'GBP', 399)`,
     [sku?.id],
+  );
+
+  // P102b · five hundred coins, £4.99 in GB, mapped at both stores.
+  const [coinPack] = await dataSource.query<{ id: string }[]>(
+    `INSERT INTO coin_packs (code, coins, active, store_products)
+     VALUES ('coins-500', 500, true, $1::jsonb) RETURNING id`,
+    [JSON.stringify({ apple: COINS, google: COINS })],
+  );
+  await dataSource.query(
+    `INSERT INTO coin_pack_prices (pack_id, country, currency, amount) VALUES ($1, 'GB', 'GBP', 499)`,
+    [coinPack?.id],
   );
 
   config = fakeConfig();
@@ -318,6 +346,17 @@ beforeEach(async () => {
   );
   appStore = new FakeAppStore();
   play = new FakePlay();
+  // P102b · the real coin purchases over the real `COIN_WALLET`. The store path
+  // asks neither billing nor Stripe, nor the flag or the age gate (q1021).
+  coinStore = new VirtualGoodsStore(dataSource);
+  const coinPurchases = new CoinPurchaseService(
+    new CoinPackCatalogService(dataSource, new AuditService(dataSource), pricing),
+    {} as never,
+    ledger,
+    dataSource,
+    new VirtualGoodsService(coinStore, config, {} as never, {} as never),
+    new FakeStripeGateway(),
+  );
   const apple = new AppleSignedData({
     rootCertificates: [chain.rootDer],
     bundleId: BUNDLE,
@@ -351,6 +390,7 @@ beforeEach(async () => {
     apple,
     appStore,
     play,
+    coinPurchases,
   );
   webhooks = new StoreWebhookController(
     store,
@@ -990,6 +1030,188 @@ describe('Google Play', () => {
       status: 'processed',
     });
     expect((await walletStore.balances(ALICE)).get('note')).toBe(0);
+  });
+});
+
+/* ========================================================================== */
+
+describe('coin packs (P102b)', () => {
+  const coinInvariants = async (userId = ALICE) =>
+    expect(
+      coinLedgerViolations({
+        balance: await coinStore.balanceOf(userId),
+        ledger: await coinStore.ledgerOf(userId),
+      }),
+    ).toEqual([]);
+
+  const coinPack = (transactionId: string, token: string, extra: Record<string, unknown> = {}) =>
+    appleTransaction({
+      appAccountToken: token,
+      transactionId,
+      originalTransactionId: transactionId,
+      productId: COINS,
+      type: 'Consumable',
+      expiresDate: undefined,
+      subscriptionGroupIdentifier: undefined,
+      environment: 'Production',
+      price: 4_990,
+      currency: 'GBP',
+      ...extra,
+    });
+
+  it('credits an App Store coin pack once, and Apple’s refund takes the pack back once', async () => {
+    const pack = coinPack('5000000000000001', await store.accountToken(ALICE));
+    const signed = () => ({ store: 'apple' as const, signedTransaction: chain.sign(pack) });
+
+    const bought = await store.purchase(ALICE, signed(), 'GB', NOW);
+    const replay = await store.purchase(ALICE, signed(), 'GB', NOW);
+    expect(bought).toMatchObject({
+      kind: 'coins',
+      outcome: 'applied',
+      consumable: null,
+      coins: { pack: 'coins-500', coins: 500 },
+    });
+    expect(replay.outcome).toBe('unchanged');
+    expect(await coinStore.balanceOf(ALICE)).toBe(500);
+    const [charge] = await ledgerRows('apple');
+    expect(charge).toMatchObject({
+      type: 'virtual_goods',
+      stream: 'virtual_goods',
+      amount: 499,
+      currency: 'GBP',
+    });
+    expect(charge?.metadata).toMatchObject({ coin_pack: 'coins-500', price_parity: 'match' });
+    // The consumables wallet is not involved.
+    expect((await walletStore.balances(ALICE)).get('note') ?? 0).toBe(0);
+    await coinInvariants();
+
+    // Apple refunds it: a refund row, and the 500 coins go — once, however delivered.
+    const revoked = { ...pack, revocationDate: T0 + 49_000, revocationReason: 0 };
+    const refund = appleNotification({
+      type: 'REFUND',
+      environment: 'Production',
+      signedDate: T0 + 50_000,
+      transaction: revoked,
+    });
+    expect(await webhooks.appleNotification(refund)).toMatchObject({ status: 'processed' });
+    expect(await webhooks.appleNotification(refund)).toMatchObject({ status: 'duplicate' });
+    expect(
+      await store.purchase(
+        ALICE,
+        { store: 'apple', signedTransaction: chain.sign(revoked) },
+        'GB',
+        NOW,
+      ),
+    ).toMatchObject({ kind: 'coins', outcome: 'revoked' });
+
+    expect(await coinStore.balanceOf(ALICE)).toBe(0);
+    expect((await ledgerRows('apple')).map((row) => [row.type, row.amount])).toEqual([
+      ['virtual_goods', 499],
+      ['refund', 499],
+    ]);
+    expect((await coinStore.ledgerOf(ALICE)).map((row) => [row.reason, row.delta])).toEqual([
+      ['purchase', 500],
+      ['revoke', -500],
+    ]);
+    await coinInvariants();
+  });
+
+  it('credits a Play coin pack, consumes it, calls a pending one coins, and a void takes it back', async () => {
+    const token = await store.accountToken(ALICE);
+    play.products.set('coins-token', {
+      productId: COINS,
+      orderId: 'GPA.5000-0000-1111-22222',
+      purchaseState: 0,
+      consumptionState: 0,
+      acknowledged: false,
+      obfuscatedAccountId: token,
+      regionCode: 'GB',
+      testPurchase: false,
+      purchasedAt: new Date(T0),
+    });
+    play.products.set('coins-pending', {
+      productId: COINS,
+      orderId: null,
+      purchaseState: 2,
+      consumptionState: 0,
+      acknowledged: false,
+      obfuscatedAccountId: token,
+      regionCode: 'GB',
+      testPurchase: false,
+      purchasedAt: null,
+    });
+
+    expect(
+      await store.purchase(
+        ALICE,
+        { store: 'google', productId: COINS, purchaseToken: 'coins-pending' },
+        'GB',
+        NOW,
+      ),
+    ).toMatchObject({ kind: 'coins', outcome: 'pending', finish: false });
+    expect(await coinStore.balanceOf(ALICE)).toBe(0);
+
+    const bought = await store.purchase(
+      ALICE,
+      { store: 'google', productId: COINS, purchaseToken: 'coins-token' },
+      'GB',
+      NOW,
+    );
+    expect(bought).toMatchObject({ kind: 'coins', outcome: 'applied', coins: { coins: 500 } });
+    expect(play.consumed).toEqual(['coins-token']);
+    expect(await coinStore.balanceOf(ALICE)).toBe(500);
+    await coinInvariants();
+
+    const voided = googlePush({
+      voidedPurchaseNotification: {
+        purchaseToken: 'coins-token',
+        orderId: 'GPA.5000-0000-1111-22222',
+        productType: 2,
+        refundType: 1,
+      },
+    });
+    expect(await webhooks.googleNotification(voided.authorization, voided.body)).toMatchObject({
+      status: 'processed',
+    });
+    expect(await coinStore.balanceOf(ALICE)).toBe(0);
+    await coinInvariants();
+  });
+
+  it('takes back only what is left when the coins were spent, and records the rest', async () => {
+    const pack = coinPack('5000000000000003', await store.accountToken(ALICE));
+    await store.purchase(ALICE, { store: 'apple', signedTransaction: chain.sign(pack) }, 'GB', NOW);
+    // 450 of the 500 spent (as a purchase in the shop would).
+    await dataSource.query(
+      `INSERT INTO coin_ledger (user_id, reason, delta, balance_after, reference, idempotency_key)
+       VALUES ($1, 'spend', -450, 50, 'shop', 'spent-450')`,
+      [ALICE],
+    );
+    await dataSource.query('UPDATE coin_balances SET balance = 50 WHERE user_id = $1', [ALICE]);
+
+    const refund = appleNotification({
+      type: 'REFUND',
+      environment: 'Production',
+      signedDate: T0 + 50_000,
+      transaction: { ...pack, revocationDate: T0 + 49_000, revocationReason: 0 },
+    });
+    await webhooks.appleNotification(refund);
+    expect(await coinStore.balanceOf(ALICE)).toBe(0);
+    const [charge] = await ledgerRows('apple');
+    expect(
+      await dataSource.query(
+        'SELECT revoked_coins, unrecovered_coins FROM coin_pack_purchases WHERE transaction_id = $1',
+        [charge?.id],
+      ),
+    ).toEqual([{ revoked_coins: 50, unrecovered_coins: 450 }]);
+    await coinInvariants();
+  });
+
+  it("refuses somebody else's coin receipt", async () => {
+    const pack = coinPack('5000000000000002', await store.accountToken(ALICE));
+    await expect(
+      store.purchase(BEN, { store: 'apple', signedTransaction: chain.sign(pack) }, 'GB', NOW),
+    ).rejects.toMatchObject({ code: 'owned_elsewhere' });
+    expect(await coinStore.balanceOf(BEN)).toBe(0);
   });
 });
 

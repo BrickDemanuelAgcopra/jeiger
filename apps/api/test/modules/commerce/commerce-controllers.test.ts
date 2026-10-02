@@ -309,6 +309,12 @@ function finance() {
     {} as never,
     checkouts as never,
     analytics as never,
+    {
+      fulfil: async () => false,
+      reconcile: async () => 0,
+      revokeAll: async () => 0,
+      packForStoreProduct: async () => null,
+    } as never,
   );
   return { controller, analytics, read, checkouts, connect };
 }

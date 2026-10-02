@@ -12,7 +12,7 @@ PDD §4 files six things here. Two are built:
 | Built (P26)                            | Not yet                                                                               |
 | -------------------------------------- | ------------------------------------------------------------------------------------- |
 | Stripe web billing (`PAY-1`)           | ~~App-store billing (`PAY-1` mobile)~~ — built by **P78** (`store/`, ADR-086)         |
-| The subscription lifecycle (`PLAN-3`)  | Coins (`RPS-8`) — **P102**                                                            |
+| The subscription lifecycle (`PLAN-3`)  | ~~Coins (`RPS-8`)~~ — coin packs built by **P102b** (`coins/`, ADR-147)               |
 | The ledger, refunds, disputes, payouts | ~~Gifts (`HOME-5`)~~ — built by **P76** (`gifts/`, ADR-084)                           |
 | Connect Express onboarding             | ~~Settlements and the RPS-loser charge~~ — built by **P77** (`settlements/`, ADR-085) |
 
