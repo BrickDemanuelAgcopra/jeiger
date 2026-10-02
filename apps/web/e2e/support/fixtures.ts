@@ -3505,3 +3505,223 @@ export async function conversionMemoExists(impressionId: string): Promise<boolea
     redis.disconnect();
   }
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * P102c · the RPS economy (`RPS-8`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A birthdate on the profile, and the age service's Redis entry dropped —
+ * `ProfileAgeService` caches each account's birthdate (and its absence), so a
+ * row written here would otherwise be read as "unknown" for the cache's life.
+ */
+export async function setBirthdate(userId: string, isoDate: string): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM profile_fields WHERE key = 'birthdate'`,
+    );
+    const fieldId = rows[0]?.id;
+    if (fieldId === undefined) throw new Error('No profile field birthdate; run db:seed.');
+    await client.query(
+      `INSERT INTO profiles (user_id, display_name)
+       SELECT id, display_name FROM users WHERE id = $1
+       ON CONFLICT (user_id) DO NOTHING`,
+      [userId],
+    );
+    await client.query(
+      `INSERT INTO profile_field_values (user_id, field_id, value_json, visibility)
+       VALUES ($1, $2, $3::jsonb, 'hidden')
+       ON CONFLICT (user_id, field_id) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [userId, fieldId, JSON.stringify(isoDate)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`profile:birthdate:${userId}`]);
+}
+
+/**
+ * One active catalogue item, as an administrator's write through
+ * `/admin/virtual-goods/items` would have stored it (that console is
+ * TASK-102d). The seed sells nothing (PRD §12 q1015).
+ */
+export async function plantVirtualGood(options: {
+  readonly sku: string;
+  readonly kind: 'arena_theme' | 'skin' | 'animation' | 'emote' | 'badge';
+  readonly name: string;
+  readonly priceCoins: number;
+  readonly assets: Record<string, string>;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO virtual_goods (sku, kind, name, price_coins, active, assets)
+       VALUES ($1, $2, $3, $4, true, $5::jsonb)
+       ON CONFLICT (sku) DO UPDATE SET active = true, price_coins = EXCLUDED.price_coins
+       RETURNING id`,
+      [options.sku, options.kind, options.name, options.priceCoins, JSON.stringify(options.assets)],
+    );
+    return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Coins for an account: an `adjustment` row on the append-only ledger and the
+ * balance snapshot moved with it, keeping `coinLedgerViolations`' chain.
+ */
+export async function grantCoins(userId: string, coins: number): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<{ balance: number }>(
+      `SELECT balance FROM coin_balances WHERE user_id = $1 FOR UPDATE`,
+      [userId],
+    );
+    const after = (rows[0]?.balance ?? 0) + coins;
+    await client.query(
+      `INSERT INTO coin_ledger (user_id, reason, delta, balance_after, reference)
+       VALUES ($1, 'adjustment', $2, $3, 'e2e')`,
+      [userId, coins, after],
+    );
+    await client.query(
+      `INSERT INTO coin_balances (user_id, balance) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET balance = EXCLUDED.balance, updated_at = now()`,
+      [userId, after],
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+/** What the server stored for an account: balance, inventory (sku → source) and equips (slot → sku). */
+export async function economyOf(userId: string): Promise<{
+  balance: number;
+  inventory: Record<string, string>;
+  equips: Record<string, string>;
+  ledger: { reason: string; delta: number }[];
+}> {
+  const client = await connect();
+  try {
+    const balance = await client.query<{ balance: number }>(
+      `SELECT balance FROM coin_balances WHERE user_id = $1`,
+      [userId],
+    );
+    const inventory = await client.query<{ sku: string; source: string }>(
+      `SELECT g.sku, i.source FROM user_inventory i JOIN virtual_goods g ON g.id = i.item_id
+        WHERE i.user_id = $1`,
+      [userId],
+    );
+    const equips = await client.query<{ slot: string; sku: string }>(
+      `SELECT e.slot, g.sku FROM user_cosmetic_equips e JOIN virtual_goods g ON g.id = e.item_id
+        WHERE e.user_id = $1`,
+      [userId],
+    );
+    const ledger = await client.query<{ reason: string; delta: number }>(
+      `SELECT reason, delta FROM coin_ledger WHERE user_id = $1 ORDER BY id`,
+      [userId],
+    );
+    return {
+      balance: balance.rows[0]?.balance ?? 0,
+      inventory: Object.fromEntries(inventory.rows.map((row) => [row.sku, row.source])),
+      equips: Object.fromEntries(equips.rows.map((row) => [row.slot, row.sku])),
+      ledger: ledger.rows,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** One active coin pack priced everywhere, as `/admin/coin-packs` would have stored it. */
+export async function plantCoinPack(options: {
+  readonly code: string;
+  readonly coins: number;
+  readonly amountMinor: number;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO coin_packs (code, coins, active) VALUES ($1, $2, true)
+       ON CONFLICT (code) DO UPDATE SET active = true
+       RETURNING id`,
+      [options.code, options.coins],
+    );
+    const packId = rows[0]?.id ?? '';
+    await client.query(`DELETE FROM coin_pack_prices WHERE pack_id = $1`, [packId]);
+    await client.query(
+      `INSERT INTO coin_pack_prices (pack_id, country, currency, amount)
+       VALUES ($1, NULL, 'GBP', $2)`,
+      [packId, options.amountMinor],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** An accepted friendship, stored in the table's own order. */
+export async function befriend(a: string, b: string): Promise<void> {
+  const [low, high] = a < b ? [a, b] : [b, a];
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO friendships (user_low_id, user_high_id, state, requested_by, responded_at)
+       VALUES ($1, $2, 'accepted', $1, now())
+       ON CONFLICT (user_low_id, user_high_id) DO UPDATE SET state = 'accepted'`,
+      [low, high],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Take the planted economy away: the accounts' inventories, equips, balances
+ * and friendships, the items and packs by prefix. The coin ledger is
+ * append-only, so the accounts' rows are **detached** (`user_id` NULL) — the
+ * one write its trigger allows, the erasure path's.
+ */
+export async function cleanUpEconomy(
+  userIds: readonly string[],
+  skuPrefix: string,
+  packPrefix: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM user_cosmetic_equips WHERE user_id = ANY($1::uuid[])`, [
+      userIds,
+    ]);
+    await client.query(
+      `DELETE FROM user_cosmetic_equips
+        WHERE item_id IN (SELECT id FROM virtual_goods WHERE sku LIKE $1)`,
+      [`${skuPrefix}%`],
+    );
+    await client.query(
+      `DELETE FROM user_inventory
+        WHERE user_id = ANY($1::uuid[])
+           OR item_id IN (SELECT id FROM virtual_goods WHERE sku LIKE $2)`,
+      [userIds, `${skuPrefix}%`],
+    );
+    await client.query(`DELETE FROM coin_balances WHERE user_id = ANY($1::uuid[])`, [userIds]);
+    await client.query(`UPDATE coin_ledger SET user_id = NULL WHERE user_id = ANY($1::uuid[])`, [
+      userIds,
+    ]);
+    await client.query(
+      `DELETE FROM friendships WHERE user_low_id = ANY($1::uuid[]) OR user_high_id = ANY($1::uuid[])`,
+      [userIds],
+    );
+    await client.query(`DELETE FROM virtual_goods WHERE sku LIKE $1`, [`${skuPrefix}%`]);
+    await client
+      .query(`DELETE FROM coin_packs WHERE code LIKE $1`, [`${packPrefix}%`])
+      .catch(() => undefined);
+  } finally {
+    await client.end();
+  }
+}

@@ -131,3 +131,17 @@ Loaded only when Claude works with files matching the paths above.
   (`promotion`, `callHref`) the shared `ProductCard` draws, never a second card. A screen that has no Jest harness (the home
   feed) gets its rule as a **pure helper in `lib/`** (`visitUrlFor`, TASK-101p) the test can call; in RNTL
   14 `fireEvent.press` is awaited like `render`, or a press that sets state after a promise logs `act(...)`.
+- **A store product outside the session's catalogue, and data colours under ADR-012 (`apps/mobile` RPS economy,
+  TASK-102c).** The one store session (ADR-086 §7) owns every product the phone can buy; a product listed by a
+  **flag-gated** route (`GET /me/coins/store-packs`) is not in its plans-and-packs catalogue, so the session gains
+  a method that **asks the store for those products itself** (`coinPacks`) — Play opens no sheet for a product it
+  has not returned — and remembers them so `buy` finds them. **Every new `StorePurchaseResult.kind` needs the
+  settle path checked**: `settlePurchase` finished only `consumable` as a consumable, so an Android coin pack
+  would have stayed unconsumed (the next purchase of it refused) and its sentence read "Your plan is active.".
+  ADR-012's no-literal-colour rule is about **source**: a catalogue item's `#rrggbb` is data an administrator
+  chose and a schema checked, so it may be painted, while the **free default** stays theme tokens so the arena
+  everybody sees follows light and dark (PRD §12 q1023). Wording is total by type —
+  `as const satisfies Record<VirtualGoodsRefusal, string>` makes a new refusal a compile error. RNTL's
+  `toHaveTextContent('x')` matches the **whole** string — use a regex for a sentence's start. A new route file is
+  invisible to `tsc` until the typed routes regenerate: a throwaway `expo start --port 8199` writes
+  `.expo/types/router.d.ts` in ~2–4 minutes (poll for the route, then stop the process tree).

@@ -123,6 +123,7 @@ export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/RpsAr
 export { RpsPickPanel, type RpsPickPanelProps } from './game/RpsPickPanel';
 export { RpsChallengeCard, type RpsChallengeCardProps } from './game/RpsChallengeCard';
 export { RpsResultSheet, type RpsResultSheetProps } from './game/RpsResultSheet';
+export { RpsVictoryBurst, type RpsVictoryBurstProps } from './game/RpsVictoryBurst';
 export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/RpsFallbackNotice';
 export { RpsHistoryRow, type RpsHistoryRowProps } from './game/RpsHistoryRow';
 export {

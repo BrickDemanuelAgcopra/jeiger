@@ -41,7 +41,7 @@ import {
   type RpsMessageComposer,
 } from '@jeiger/ui-native';
 
-import type { ArenaPalette } from '@/lib/game/virtual-goods-stub';
+import type { ArenaPalette } from '@/lib/game/cosmetics';
 
 interface SceneModules {
   readonly Canvas: ComponentType<Record<string, unknown>>;

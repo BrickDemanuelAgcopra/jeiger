@@ -109,14 +109,24 @@ export function PackCheckout(props: PackCheckoutProps): React.JSX.Element {
   );
 }
 
-function ConfirmPack({ price }: { readonly price: string }): React.JSX.Element {
+/**
+ * Stripe Elements confirming a PaymentIntent the API created. Also the coin
+ * pack checkout's step (P102c), which lands on its own page.
+ */
+export function ConfirmPack({
+  price,
+  donePath = walletPath('pending'),
+}: {
+  readonly price: string;
+  /** Where a confirmed payment lands; the purchase arrives with Stripe's webhook. */
+  readonly donePath?: string;
+}): React.JSX.Element {
   const t = useTranslations('wallet');
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
   const [error, setError] = useState<string | undefined>(undefined);
   const [confirming, startConfirming] = useTransition();
-  const donePath = walletPath('pending') as Route;
 
   return (
     <div className="flex flex-col gap-3" data-testid="wallet-pay-step">
@@ -144,7 +154,7 @@ function ConfirmPack({ price }: { readonly price: string }): React.JSX.Element {
                 setError(paid.error.message ?? t('card.failed'));
                 return;
               }
-              router.push(donePath);
+              router.push(donePath as Route);
               router.refresh();
             } catch {
               setError(t('card.failed'));

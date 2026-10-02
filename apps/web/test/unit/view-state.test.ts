@@ -13,7 +13,12 @@ import type {
   RpsRoomStateSnapshot,
   RpsSeat,
 } from '@jeiger/contracts';
-import { RPS_LOSER_PERCENT, RPS_WINNER_PERCENT, RpsViewStateSchema } from '@jeiger/contracts';
+import {
+  cosmeticsLookup,
+  RPS_LOSER_PERCENT,
+  RPS_WINNER_PERCENT,
+  RpsViewStateSchema,
+} from '@jeiger/contracts';
 
 import { toResolution, toViewState, type ArenaPresentation } from '@/lib/game/view-state';
 
@@ -90,20 +95,34 @@ const CYCLE_1: RpsRoomResolvedCycle = {
   banter: null,
 };
 
+const LOOKUP = cosmeticsLookup([
+  {
+    sku: 'phobos',
+    kind: 'arena_theme',
+    name: 'Phobos',
+    assets: { floor: '#140b0b', grid: '#3d1f1f', accent: '#f59e0b' },
+  },
+  { sku: 'ember', kind: 'skin', name: 'Ember', assets: { glow: '#ff3d5a' } },
+  { sku: 'crown', kind: 'badge', name: 'Crown', assets: { glyph: '👑' } },
+]);
+
 function project(
   seat: RpsSeat,
   input: Partial<Parameters<typeof toViewState>[0]> = {},
 ): ReturnType<typeof toViewState> {
-  const view = toViewState({
-    game: game({ seat }),
-    snapshot: snapshot(),
-    presentation: presentation(seat),
-    renderMode: '2d',
-    announced: null,
-    decided: null,
-    localPick: null,
-    ...input,
-  });
+  const view = toViewState(
+    {
+      game: game({ seat }),
+      snapshot: snapshot(),
+      presentation: presentation(seat),
+      renderMode: '2d',
+      announced: null,
+      decided: null,
+      localPick: null,
+      ...input,
+    },
+    LOOKUP,
+  );
   // Whatever the phase, the result is a valid design-layer state.
   expect(RpsViewStateSchema.safeParse(view).success).toBe(true);
   return view;
@@ -314,6 +333,18 @@ describe('toViewState — presentation', () => {
       snapshot: snapshot({ challenger: { ...seatState, arenaSkin: 'ultra_rare_2099' } }),
     });
     expect(view.skins.arena).toBe('default');
+  });
+
+  it('resolves both seats’ glow and badge against the catalogue, unknown ones as none (P102c)', () => {
+    const view = project('challengee', {
+      snapshot: snapshot({
+        challenger: { ...seatState, skin: 'ember', badge: 'crown' },
+        challengee: { ...seatState, skin: 'retired', badge: 'retired' },
+      }),
+    });
+    expect(view.skins.glow).toStrictEqual({ me: null, opponent: 'ember' });
+    expect(view.opponent.badge).toStrictEqual({ glyph: '👑', label: 'Crown' });
+    expect(view.me.badge).toBeUndefined();
   });
 });
 

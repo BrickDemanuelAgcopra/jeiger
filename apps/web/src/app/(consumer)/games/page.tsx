@@ -17,8 +17,10 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, RpsHistoryRow, RpsStatsGrid } from '@jeiger/ui';
 import { historyEntryToViewState, RPS_BADGE_KEYS } from '@jeiger/contracts';
 
+import { myFlagsOf } from '@/lib/server/flags';
 import { gameHistory, myGameStats } from '@/lib/server/games';
 import { myProfile } from '@/lib/server/profile';
+import { COINS_PATH, INVENTORY_PATH, SHOP_PATH } from '@/lib/virtual-goods-view';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('games');
@@ -36,12 +38,15 @@ export default async function GamesPage({
   const rawCursor = params['cursor'];
   const cursor = typeof rawCursor === 'string' && rawCursor.length > 0 ? rawCursor : undefined;
 
-  const [t, locale, profile, stats, history] = await Promise.all([
+  const [t, locale, profile, stats, history, flags] = await Promise.all([
     getTranslations('games'),
     getLocale(),
     myProfile(),
     myGameStats(),
     gameHistory(cursor),
+    // P102c: the shop is linked only where the economy is on for this viewer;
+    // its pages still say so themselves when `can()` refuses.
+    myFlagsOf(['virtual_goods']),
   ]);
 
   if (profile === null || stats === null || history === null) {
@@ -71,9 +76,24 @@ export default async function GamesPage({
           <h1 className="type-h1">{t('title')}</h1>
           <p className="type-body-sm text-foreground-muted">{t('description')}</p>
         </div>
-        <Button asChild variant="secondary" size="sm">
-          <Link href="/games/leaderboard">{t('leaderboardLink')}</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/games/leaderboard">{t('leaderboardLink')}</Link>
+          </Button>
+          {flags.virtual_goods ? (
+            <>
+              <Button asChild variant="secondary" size="sm">
+                <Link href={SHOP_PATH}>{t('shopLink')}</Link>
+              </Button>
+              <Button asChild variant="secondary" size="sm">
+                <Link href={INVENTORY_PATH}>{t('inventoryLink')}</Link>
+              </Button>
+              <Button asChild variant="secondary" size="sm">
+                <Link href={COINS_PATH}>{t('coinsLink')}</Link>
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <section aria-labelledby="games-stats" className="flex flex-col gap-3">

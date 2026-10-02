@@ -23,6 +23,10 @@ const mockProfile = { myProfile: jest.fn() };
 jest.mock('@/lib/api/profile', () => ({
   myProfile: (...args: unknown[]) => mockProfile.myProfile(...args),
 }));
+const mockFlags = { virtual_goods: false };
+jest.mock('@/lib/api/flags', () => ({
+  myFlagsOf: async () => ({ ...mockFlags }),
+}));
 jest.mock('@/lib/session/use-session', () => ({
   useSession: () => ({ status: 'signed-in', user: { id: 'u-me' }, tokens: null }),
 }));
@@ -33,7 +37,11 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
 jest.mock('expo-router', () => ({
-  router: mockRouter,
+  // Delegated: a factory runs before this file's `const`s, so `router: mockRouter` would be undefined.
+  router: {
+    push: (...args: unknown[]) => mockRouter.push(...args),
+    replace: (...args: unknown[]) => mockRouter.replace(...args),
+  },
   // The screens read on focus; in a test there is no navigator, so focus is "mounted".
   useFocusEffect: (effect: () => void | (() => void)) => {
     const React = jest.requireActual<typeof import('react')>('react');
@@ -130,6 +138,21 @@ beforeEach(() => {
 });
 
 describe('GamesScreen', () => {
+  it('links the shop only where the economy is on for this viewer (P102c)', async () => {
+    mockFlags.virtual_goods = false;
+    const off = await render(wrap(<GamesScreen />));
+    await waitFor(() => expect(screen.getByTestId('stats-wins')).toBeTruthy());
+    expect(screen.queryByTestId('games-shop-link')).toBeNull();
+    await off.unmount();
+
+    mockFlags.virtual_goods = true;
+    const on = await render(wrap(<GamesScreen />));
+    await fireEvent.press(await screen.findByTestId('games-shop-link'));
+    expect(mockRouter.push).toHaveBeenCalledWith('/games/shop');
+    await on.unmount();
+    mockFlags.virtual_goods = false;
+  });
+
   it('draws the record, only the active RPS badges, and the history through the projection', async () => {
     await render(wrap(<GamesScreen />));
     await waitFor(() => expect(screen.getByTestId('stats-wins')).toBeTruthy());

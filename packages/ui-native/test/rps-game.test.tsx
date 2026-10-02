@@ -30,6 +30,7 @@ import { RpsFallbackNotice } from '../src/game/RpsFallbackNotice';
 import { RpsHistoryRow } from '../src/game/RpsHistoryRow';
 import { RpsHud } from '../src/game/RpsHud';
 import { RpsResultSheet } from '../src/game/RpsResultSheet';
+import { RpsVictoryBurst } from '../src/game/RpsVictoryBurst';
 import { THEMES, effectiveTarget, MIN_TARGET, renderThemed } from './helpers';
 
 /**
@@ -102,6 +103,17 @@ describe('ArenaFloor', () => {
 });
 
 describe('RpsHud', () => {
+  it('draws an equipped badge’s glyph and says its name (P102c)', async () => {
+    const state = {
+      ...committedWaiting,
+      me: { ...committedWaiting.me, badge: { glyph: '👑', label: 'Crown' } },
+    };
+    expect(RpsViewStateSchema.safeParse(state).success).toBe(true);
+    await renderThemed(<RpsHud state={state} />);
+    expect(screen.getByLabelText('Ava Reyes, you, badge: Crown: committed')).toBeOnTheScreen();
+    expect(screen.getByText('Ava Reyes · you 👑', { includeHiddenElements: true })).toBeTruthy();
+  });
+
   it('reads the score, the cycle and bestOf off the view-state', async () => {
     await renderThemed(<RpsHud state={cycleOpen} testID="hud" />);
     expect(screen.getByText('1 – 0', { includeHiddenElements: true })).toBeOnTheScreen();
@@ -609,5 +621,23 @@ describe('every game component renders under both themes', () => {
       await view.unmount();
     }
     expect(cases).toHaveLength(3);
+  });
+});
+
+describe('RpsVictoryBurst', () => {
+  it.each(['confetti', 'fireworks', 'spotlight', 'shockwave'] as const)(
+    'draws %s hidden from a reader and taking no touches',
+    async (animation) => {
+      await renderThemed(<RpsVictoryBurst animation={animation} testID="burst" />);
+      const burst = screen.getByTestId('burst', { includeHiddenElements: true });
+      expect(burst.props.pointerEvents).toBe('none');
+      expect(burst.props.importantForAccessibility).toBe('no-hide-descendants');
+      expect(burst.props.accessibilityElementsHidden).toBe(true);
+    },
+  );
+
+  it('plays nothing under reduced motion (WCAG 2.3.3)', async () => {
+    await renderThemed(<RpsVictoryBurst animation="confetti" reducedMotion testID="burst" />);
+    expect(screen.queryByTestId('burst', { includeHiddenElements: true })).toBeNull();
   });
 });

@@ -225,6 +225,7 @@ export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/rps-a
 export { RpsPickPanel, type RpsPickPanelProps } from './game/rps-pick-panel.js';
 export { RpsChallengeCard, type RpsChallengeCardProps } from './game/rps-challenge-card.js';
 export { RpsResultSheet, type RpsResultSheetProps } from './game/rps-result-sheet.js';
+export { RpsVictoryBurst, type RpsVictoryBurstProps } from './game/rps-victory-burst.js';
 export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/rps-fallback-notice.js';
 export { RpsHistoryRow, type RpsHistoryRowProps } from './game/rps-history-row.js';
 export {

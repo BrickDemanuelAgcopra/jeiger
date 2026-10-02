@@ -43,6 +43,7 @@ import { Text, View } from 'react-native';
 import {
   chooseRenderMode,
   CommitAcceptedSchema,
+  DEFAULT_ARENA_SKIN_ID,
   cycleResultFor,
   poseFor,
   RevealAcceptedSchema,
@@ -52,6 +53,7 @@ import {
   toResolution,
   toViewState,
   type ArenaPresentation,
+  type CosmeticItem,
   type GameView,
   type RpsClientMessage,
   type RpsRoomMatchDecided,
@@ -66,6 +68,7 @@ import {
   RpsFallbackNotice,
   RpsHud,
   RpsResultSheet,
+  RpsVictoryBurst,
   useReducedMotion,
   useTheme,
   type RpsIntent,
@@ -86,7 +89,7 @@ import {
   type SealedPick,
 } from '@/lib/game/nonce-store';
 import { definePreference } from '@/lib/game/preferences';
-import { arenaPalette, arenaSkinOf, EMOTES, emoteOf } from '@/lib/game/virtual-goods-stub';
+import { arenaCosmeticsOf, arenaPalette } from '@/lib/game/cosmetics';
 
 export interface PlayArenaProps {
   readonly game: GameView;
@@ -98,6 +101,13 @@ export interface PlayArenaProps {
   readonly now: number;
   /** Re-read `GET /games/:gameId` — called while the room is unreachable. */
   readonly onRefresh: () => void;
+  /**
+   * The viewer's catalogue (`GET /me/virtual-goods`, P102c): the items the
+   * room's SKUs are drawn with, and the emote ids this viewer may send.
+   * `null` without a read — the defaults.
+   */
+  readonly catalogue?: readonly CosmeticItem[] | null;
+  readonly emoteIds?: readonly string[] | null;
   /** Test seams; the screen passes nothing. */
   readonly createClient?: UseRpsRoomOptions['createClient'];
   readonly retryDelaysMs?: UseRpsRoomOptions['retryDelaysMs'];
@@ -158,6 +168,8 @@ export function PlayArena({
   colyseusUrl,
   now: readAt,
   onRefresh,
+  catalogue = null,
+  emoteIds = null,
   createClient,
   retryDelaysMs,
   feedback,
@@ -166,6 +178,8 @@ export function PlayArena({
   const theme = useTheme();
   const gameId = game.id;
   const { seat } = presentation;
+  const cosmetics = useMemo(() => arenaCosmeticsOf(catalogue, emoteIds), [catalogue, emoteIds]);
+  const { lookup } = cosmetics;
 
   /* ------------------------------------------------------------ the clock */
   const [now, setNow] = useState(readAt);
@@ -227,7 +241,7 @@ export function PlayArena({
           if (
             !relay.success ||
             relay.data.seat === seat ||
-            emoteOf(relay.data.emote) === undefined
+            lookup.emote(relay.data.emote) === undefined
           ) {
             return;
           }
@@ -239,7 +253,7 @@ export function PlayArena({
         // `cancelled` and `fallback` arrive with the state that says so.
       }
     },
-    [seat, play],
+    [seat, play, lookup],
   );
 
   useEffect(() => {
@@ -310,7 +324,7 @@ export function PlayArena({
   const localPick = held?.pick ?? null;
 
   /* --------------------------------------------------------- the view */
-  const skinOf = useCallback((reported: string | null) => arenaSkinOf(reported).id, []);
+  // An arena, glow or badge the catalogue does not know draws as the default (P102c).
   const view = useMemo(
     () =>
       toViewState({
@@ -321,9 +335,11 @@ export function PlayArena({
         announced,
         decided,
         localPick,
-        arenaSkinOf: skinOf,
+        arenaSkinOf: (reported) => lookup.arena(reported)?.sku ?? DEFAULT_ARENA_SKIN_ID,
+        glowOf: (reported) => (lookup.glow(reported) === undefined ? null : reported),
+        badgeOf: (reported) => lookup.badge(reported),
       }),
-    [game, room.snapshot, presentation, renderMode, announced, decided, localPick, skinOf],
+    [game, room.snapshot, presentation, renderMode, announced, decided, localPick, lookup],
   );
 
   const cycleSeconds = useMemo(() => {
@@ -338,8 +354,8 @@ export function PlayArena({
     [view, cycleSeconds, now, localPick],
   );
   const palette = useMemo(
-    () => arenaPalette(arenaSkinOf(view.skins.arena), theme),
-    [view.skins.arena, theme],
+    () => arenaPalette(lookup, view.skins, theme),
+    [lookup, view.skins, theme],
   );
 
   /* --------------------------------------------------------- the moves */
@@ -414,7 +430,11 @@ export function PlayArena({
   }, [view.phase, view.myCommit, cycleNo, held, compose, onMessage, play]);
 
   /* --------------------------------------------------------- rendering */
-  const emotes = useMemo(() => EMOTES.map(({ id, label }) => ({ id, label })), []);
+  const emotes = useMemo(
+    () => cosmetics.emotes.map(({ id, label }) => ({ id, label })),
+    [cosmetics.emotes],
+  );
+  const emoteLook = emoteShown === null ? undefined : lookup.emote(emoteShown.id);
   const openEvent = (): void => router.push(`/events/${encodeURIComponent(game.eventId)}`);
   const connectionLine = room.status === 'connected' ? null : COPY.connection[room.status];
 
@@ -540,8 +560,16 @@ export function PlayArena({
             top: theme.space[10],
           }}
         >
-          {`${emoteOf(emoteShown.id)?.glyph ?? ''} ${view.opponent.name}: ${emoteOf(emoteShown.id)?.label ?? ''}`}
+          {`${emoteLook?.glyph ?? ''} ${view.opponent.name}: ${emoteLook?.label ?? ''}`}
         </Text>
+      ) : null}
+
+      {view.phase === 'match_result' && view.victory !== undefined ? (
+        <RpsVictoryBurst
+          animation={view.victory}
+          reducedMotion={reducedMotion}
+          testID="rps-victory"
+        />
       ) : null}
 
       {sheetPhase ? (

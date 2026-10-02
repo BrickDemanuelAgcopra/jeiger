@@ -20,6 +20,7 @@ import { Badge, Button, Card, RpsHistoryRow, RpsStatsGrid, useTheme } from '@jei
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { gameHistory, myGameStats } from '@/lib/api/games';
+import { myFlagsOf } from '@/lib/api/flags';
 import { myProfile } from '@/lib/api/profile';
 
 export const STAT_LABELS = {
@@ -46,10 +47,18 @@ export default function GamesScreen() {
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  // P102c: the shop is linked only where the economy is on for this viewer.
+  const [economy, setEconomy] = useState(false);
 
   const read = useCallback(async (): Promise<void> => {
     try {
-      const [me, record, page] = await Promise.all([myProfile(), myGameStats(), gameHistory()]);
+      const [me, record, page, flags] = await Promise.all([
+        myProfile(),
+        myGameStats(),
+        gameHistory(),
+        myFlagsOf(['virtual_goods']),
+      ]);
+      setEconomy(flags.virtual_goods);
       setProfile(me);
       setStats(record);
       setItems(page.items);
@@ -92,9 +101,21 @@ export default function GamesScreen() {
       <ScreenHeader
         title="Your games"
         right={
-          <Button size="sm" variant="secondary" onPress={() => router.push('/games/leaderboard')}>
-            Leaderboard
-          </Button>
+          <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+            <Button size="sm" variant="secondary" onPress={() => router.push('/games/leaderboard')}>
+              Leaderboard
+            </Button>
+            {economy ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => router.push('/games/shop')}
+                testID="games-shop-link"
+              >
+                Shop
+              </Button>
+            ) : null}
+          </View>
         }
       />
 

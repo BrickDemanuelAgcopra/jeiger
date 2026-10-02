@@ -33,7 +33,7 @@ import { useEffect, useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import type { HandPose, RpsHandKind, ScenePose } from '@jeiger/contracts';
 
-import type { ArenaPalette } from '@/lib/game/virtual-goods-stub';
+import type { ArenaPalette } from '@/lib/game/cosmetics';
 
 export interface RpsSceneProps {
   readonly pose: ScenePose;
@@ -73,10 +73,12 @@ export function handTarget(pose: HandPose): { y: number; scale: number } {
 export function handPaint(
   pose: HandPose,
   palette: ArenaPalette,
+  /** This hand's seat's glow (P102c); the arena's own by default. */
+  glow: string = palette.glow,
 ): { readonly color: string; readonly emissive: string; readonly emissiveIntensity: number } {
   switch (pose.lit) {
     case 'win':
-      return { color: palette.glow, emissive: palette.glow, emissiveIntensity: 0.6 };
+      return { color: glow, emissive: glow, emissiveIntensity: 0.6 };
     case 'loss':
       return { color: palette.dim, emissive: palette.floor, emissiveIntensity: 0 };
     default:
@@ -115,10 +117,13 @@ function Hand({
   x,
   facing,
   palette,
+  glow,
   reducedMotion,
   seed,
 }: {
   pose: HandPose;
+  /** The lit colour: this seat's skin. */
+  glow: string;
   x: number;
   /** `1` faces the camera; `-1` faces the opponent. */
   facing: 1 | -1;
@@ -131,7 +136,7 @@ function Hand({
   const seal = useRef<Mesh>(null);
   const shape = shapeFor(pose);
   const target = handTarget(pose);
-  const paint = handPaint(pose, palette);
+  const paint = handPaint(pose, palette, glow);
 
   // Under reduced motion the pose is applied at once: no tween, no idle.
   useEffect(() => {
@@ -227,6 +232,7 @@ export function RpsScene({ pose, palette, reducedMotion }: RpsSceneProps) {
         x={-1.7}
         facing={1}
         palette={palette}
+        glow={palette.hands.me}
         reducedMotion={reducedMotion}
         seed={0}
       />
@@ -235,6 +241,7 @@ export function RpsScene({ pose, palette, reducedMotion }: RpsSceneProps) {
         x={1.7}
         facing={-1}
         palette={palette}
+        glow={palette.hands.opponent}
         reducedMotion={reducedMotion}
         seed={1.3}
       />

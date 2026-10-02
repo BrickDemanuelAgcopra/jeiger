@@ -2600,7 +2600,10 @@
         "you": "Tú"
       },
       "backLabel": "Tus partidas"
-    }
+    },
+    "shopLink": "Tienda",
+    "inventoryLink": "Inventario",
+    "coinsLink": "Monedas"
   },
   "shareDate": {
     "heading": "Una cita compartida",
@@ -4143,6 +4146,128 @@
       "signIn": "Inicia sesión para pedir presupuesto",
       "start": "Empezar una solicitud",
       "orSend": "O envía una solicitud que ya hayas escrito"
+    }
+  },
+  "virtualGoods": {
+    "cosmeticsOnly": "Las monedas compran cosméticos para Piedra, papel o tijera y nada más. No tienen valor en efectivo, no se pueden canjear por dinero ni enviar a nadie.",
+    "closed": "La tienda aún no está abierta aquí.",
+    "unreadable": "No se pudo cargar. Inténtalo de nuevo en un momento.",
+    "balance": "Saldo: {coins, plural, one {# moneda} other {# monedas}}",
+    "nav": {
+      "label": "Secciones de la tienda",
+      "inventory": "Inventario",
+      "coins": "Monedas",
+      "shop": "Tienda",
+      "back": "Tus partidas"
+    },
+    "eligibility": {
+      "age": "La tienda es solo para adultos. Puedes ver lo que hay, pero no comprar, regalar ni equipar nada.",
+      "age_unknown": "Añade tu fecha de nacimiento a tu perfil para usar la tienda: es solo para adultos."
+    },
+    "kinds": {
+      "arena_theme": "Arenas",
+      "skin": "Aspectos",
+      "animation": "Animaciones de victoria",
+      "emote": "Emotes",
+      "badge": "Insignias"
+    },
+    "rarity": {
+      "common": "Común",
+      "rare": "Rara",
+      "epic": "Épica",
+      "legendary": "Legendaria"
+    },
+    "status": {
+      "equipped": "Equipado",
+      "owned": "Tuyo",
+      "notForSale": "No está a la venta",
+      "price": "{coins, plural, one {# moneda} other {# monedas}}"
+    },
+    "shop": {
+      "title": "Tienda",
+      "buy": "Comprar {name} por {coins, plural, one {# moneda} other {# monedas}}",
+      "short": "Todavía no tienes monedas suficientes para esto.",
+      "getCoins": "Conseguir monedas",
+      "gift": "Regalar {name} a un amigo",
+      "outcome": {
+        "bought": "Comprado. Ya está en tu inventario.",
+        "gifted": "Enviado. Ahora es de tu amigo."
+      }
+    },
+    "inventory": {
+      "title": "Inventario",
+      "intro": "Lo que tienes y lo que llevas a una partida. Los cambios se ven desde tu próxima partida.",
+      "emote": "Puedes enviarlo en cualquier partida.",
+      "equip": "Equipar {name}",
+      "unequip": "Quitar {name}",
+      "outcome": {
+        "equipped": "Guardado. Se verá desde tu próxima partida."
+      }
+    },
+    "coins": {
+      "title": "Monedas",
+      "buy": "Comprar {coins, plural, one {# moneda} other {# monedas}} por {price}",
+      "declined": "El pago no se completó; no se añadieron monedas.",
+      "packsHeading": "Conseguir monedas",
+      "packsUnreadable": "No se pudieron cargar los paquetes de monedas.",
+      "noPacks": "No hay paquetes de monedas a la venta donde estás.",
+      "pack": "{coins, plural, one {# moneda} other {# monedas}}",
+      "noRefund": "Las monedas no se pueden reembolsar desde aquí. Si se reembolsa un pago, se retiran las monedas que compró.",
+      "historyHeading": "Historial",
+      "historyEmpty": "Todavía no se han movido monedas.",
+      "historyCaption": "Tu historial de monedas, de la más reciente a la más antigua",
+      "when": "Cuándo",
+      "what": "Qué",
+      "change": "Cambio",
+      "after": "Saldo",
+      "older": "Anteriores",
+      "reason": {
+        "earn": "Ganadas en una partida",
+        "purchase": "Compradas",
+        "spend": "Gastadas en la tienda",
+        "refund": "Devueltas",
+        "adjustment": "Añadidas por JEIGER",
+        "revoke": "Retiradas tras un reembolso"
+      },
+      "outcome": {
+        "purchased": "Ya tienes tus monedas.",
+        "pending": "Estamos confirmando tu pago. Las monedas llegarán en cuanto se confirme."
+      }
+    },
+    "gift": {
+      "title": "Enviar un regalo",
+      "recipient": "Amigo",
+      "chooseRecipient": "Elige a qué amigo enviarlo.",
+      "unknown": "Este artículo ya no está en la tienda.",
+      "notGiftable": "Este artículo no se puede comprar como regalo.",
+      "friendsOff": "Los regalos son para amigos, y los amigos aún no están disponibles aquí.",
+      "noFriends": "Los regalos son para amigos, y aún no has añadido ninguno.",
+      "findFriends": "Buscar amigos",
+      "unnamed": "Un amigo",
+      "send": "Enviar {name} por {coins, plural, one {# moneda} other {# monedas}}",
+      "rule": "Tus monedas compran el artículo para tu amigo. Las monedas nunca se envían."
+    },
+    "failed": {
+      "buy": "No se pudo comprar este artículo.",
+      "gift": "No se pudo enviar este regalo.",
+      "equip": "No se pudo equipar.",
+      "coins": "No se pudieron comprar estas monedas.",
+      "unavailable": "La tienda no está disponible ahora mismo. No se gastó nada."
+    },
+    "refusal": {
+      "unknown_item": "Este artículo ya no está en la tienda.",
+      "not_for_sale": "Este artículo no está a la venta.",
+      "already_owned": "Ya es tuyo.",
+      "not_owned": "Este artículo no es tuyo.",
+      "wrong_slot": "Ese artículo no va en este espacio.",
+      "insufficient_coins": "No tienes monedas suficientes.",
+      "age": "La tienda es solo para adultos.",
+      "age_unknown": "Añade tu fecha de nacimiento a tu perfil para usar la tienda.",
+      "recipient_ineligible": "Este amigo no puede recibir este regalo. No se gastó nada.",
+      "self_gift": "Un regalo tiene que ser para otra persona.",
+      "compliance": "Este artículo no se puede vender ahora mismo.",
+      "sku_taken": "Este artículo no se puede vender ahora mismo.",
+      "flag": "La tienda aún no está abierta aquí."
     }
   }
 }

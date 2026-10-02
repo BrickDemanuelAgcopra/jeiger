@@ -39,6 +39,7 @@ import { RpsFallbackNotice } from '../src/game/rps-fallback-notice.js';
 import { RpsHistoryRow } from '../src/game/rps-history-row.js';
 import { RpsHud } from '../src/game/rps-hud.js';
 import { RpsResultSheet } from '../src/game/rps-result-sheet.js';
+import { RpsVictoryBurst } from '../src/game/rps-victory-burst.js';
 import type { RpsMessageComposer } from '../src/game/messages.js';
 
 /**
@@ -169,6 +170,19 @@ describe('RpsHud', () => {
 
     render(<RpsHud state={revealed} />);
     expect(screen.getByText('revealed')).toBeInTheDocument();
+  });
+
+  it('draws an equipped badge as a glyph and names it for a reader (P102c)', () => {
+    const state = {
+      ...cycleOpen,
+      opponent: { ...cycleOpen.opponent, badge: { glyph: '👑', label: 'Crown' } },
+    };
+    expect(RpsViewStateSchema.safeParse(state).success).toBe(true);
+    const { container } = render(<RpsHud state={state} />);
+    const badges = container.querySelectorAll('[data-slot="rps-badge"]');
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent('👑');
+    expect(screen.getByText(', badge: Crown')).toHaveClass('sr-only');
   });
 
   it('lets clicks through, so it can sit over a canvas', () => {
@@ -517,5 +531,24 @@ describe('RpsHistoryRow (RPS-7)', () => {
     render(<RpsHistoryRow state={matchWon} when="18 Sep" />);
     const row = screen.getByRole('article');
     expect(row).toHaveAccessibleName(/Ravi Menon.*2 to 1.*win/u);
+  });
+});
+
+describe('RpsVictoryBurst', () => {
+  it('draws each of the four animations as decoration that takes no clicks', () => {
+    for (const animation of ['confetti', 'fireworks', 'spotlight', 'shockwave'] as const) {
+      const { container, unmount } = render(<RpsVictoryBurst animation={animation} />);
+      const burst = container.querySelector('[data-slot="rps-victory"]');
+      expect(burst).toHaveAttribute('data-animation', animation);
+      expect(burst).toHaveAttribute('aria-hidden', 'true');
+      expect(burst).toHaveClass('pointer-events-none');
+      expect(burst?.childElementCount).toBeGreaterThan(0);
+      unmount();
+    }
+  });
+
+  it('plays nothing under reduced motion (WCAG 2.3.3)', () => {
+    const { container } = render(<RpsVictoryBurst animation="confetti" reducedMotion />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

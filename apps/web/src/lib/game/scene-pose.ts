@@ -2,14 +2,16 @@
  * What the 3D scene should look like for a view state (P62 · TASK-062).
  *
  * The pose is `poseFor` in `@jeiger/contracts` (`rps-projection.ts`), shared
- * with the phone since P63 · TASK-063; what the contracts answer is a skin
- * **id**, and this wrapper resolves it against the web's palette so
- * `use-three-scene.ts` can read colours off the pose as before. Pure, so the
- * scene's every state is a unit test without a WebGL context.
+ * with the phone since P63 · TASK-063; what the contracts answer is SKUs —
+ * the arena, and since P102c each hand's glow — and this wrapper resolves
+ * them against the catalogue (`lib/game/cosmetics.ts`) so
+ * `use-three-scene.ts` can read colours off the pose. Pure, so the scene's
+ * every state is a unit test without a WebGL context.
  */
 
 import {
   poseFor as basePoseFor,
+  type CosmeticsLookup,
   type HandPose,
   type RpsHandKind,
   type RpsViewState,
@@ -17,12 +19,14 @@ import {
   type ScenePose as BaseScenePose,
 } from '@jeiger/contracts';
 
-import { arenaSkinOf, type ArenaSkin } from '@/lib/game/virtual-goods-stub';
+import { arenaSkinFor, glowOf, type ArenaSkin } from '@/lib/game/cosmetics';
 
 export type { HandPose, SceneMood };
 
-export interface ScenePose extends Omit<BaseScenePose, 'skin'> {
+export interface ScenePose extends Omit<BaseScenePose, 'skin' | 'glow'> {
   readonly skin: ArenaSkin;
+  /** Each hand's lit colour: its seat's skin, or the arena's own glow. */
+  readonly hands: { readonly me: string; readonly opponent: string };
 }
 
 export function poseFor(
@@ -30,7 +34,12 @@ export function poseFor(
   cycleSeconds: number,
   now: number,
   localPick: RpsHandKind | null,
+  lookup: CosmeticsLookup,
 ): ScenePose {
-  const pose = basePoseFor(state, cycleSeconds, now, localPick);
-  return { ...pose, skin: arenaSkinOf(pose.skin) };
+  const { skin, glow, ...pose } = basePoseFor(state, cycleSeconds, now, localPick);
+  return {
+    ...pose,
+    skin: arenaSkinFor(lookup, skin, glow.me),
+    hands: { me: glowOf(lookup, glow.me), opponent: glowOf(lookup, glow.opponent) },
+  };
 }

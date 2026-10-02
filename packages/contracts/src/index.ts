@@ -122,6 +122,8 @@ export * from './wallet.js';
 export * from './virtual-goods.js';
 /* P102b · `RPS-8`, `MON-1`: coin packs — what money buys, and what a reversal takes back. */
 export * from './coin-packs.js';
+/* P102c · `RPS-8`: what the shop, the inventory and the arena draw from the catalogue. */
+export * from './virtual-goods-shop.js';
 export * from './store-billing.js';
 /* TASK-094i · the plan and wallet screens' rules, shared by the web and the phone. */
 export * from './billing-presentation.js';

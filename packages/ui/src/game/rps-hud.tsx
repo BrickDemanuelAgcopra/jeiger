@@ -115,6 +115,12 @@ function PlayerTag({
       <div className={cn('flex min-w-0 flex-col', align === 'end' ? 'items-end' : 'items-start')}>
         <span className="truncate type-body-sm font-semibold text-foreground">
           {you ? `${player.name} · you` : player.name}
+          {player.badge === undefined ? null : (
+            <span data-slot="rps-badge" className="ml-1">
+              <span aria-hidden>{player.badge.glyph}</span>
+              <span className="sr-only">{`, badge: ${player.badge.label}`}</span>
+            </span>
+          )}
         </span>
         <span className="type-label text-foreground-subtle">{status}</span>
       </div>

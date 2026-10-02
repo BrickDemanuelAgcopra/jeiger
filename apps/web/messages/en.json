@@ -2600,7 +2600,10 @@
         "you": "You"
       },
       "backLabel": "Your games"
-    }
+    },
+    "shopLink": "Shop",
+    "inventoryLink": "Inventory",
+    "coinsLink": "Coins"
   },
   "shareDate": {
     "heading": "A shared date",
@@ -4143,6 +4146,128 @@
       "signIn": "Sign in to request a quote",
       "start": "Start a new request",
       "orSend": "Or send a request you have already written"
+    }
+  },
+  "virtualGoods": {
+    "cosmeticsOnly": "Coins buy cosmetics for Rock-Paper-Scissors and nothing else. They have no cash value, can’t be cashed out and can’t be sent to anybody.",
+    "closed": "The shop isn’t open here yet.",
+    "unreadable": "This could not be loaded. Try again in a moment.",
+    "balance": "Balance: {coins, plural, one {# coin} other {# coins}}",
+    "nav": {
+      "label": "Shop sections",
+      "inventory": "Inventory",
+      "coins": "Coins",
+      "shop": "Shop",
+      "back": "Your games"
+    },
+    "eligibility": {
+      "age": "The shop is for adults only. You can see what is in it, but not buy, gift or equip anything.",
+      "age_unknown": "Add your date of birth to your profile to use the shop — it is for adults only."
+    },
+    "kinds": {
+      "arena_theme": "Arenas",
+      "skin": "Skins",
+      "animation": "Victory animations",
+      "emote": "Emotes",
+      "badge": "Badges"
+    },
+    "rarity": {
+      "common": "Common",
+      "rare": "Rare",
+      "epic": "Epic",
+      "legendary": "Legendary"
+    },
+    "status": {
+      "equipped": "Equipped",
+      "owned": "Owned",
+      "notForSale": "Not for sale",
+      "price": "{coins, plural, one {# coin} other {# coins}}"
+    },
+    "shop": {
+      "title": "Shop",
+      "buy": "Buy {name} for {coins, plural, one {# coin} other {# coins}}",
+      "short": "You don’t have enough coins for this yet.",
+      "getCoins": "Get coins",
+      "gift": "Gift {name} to a friend",
+      "outcome": {
+        "bought": "Bought. It’s in your inventory.",
+        "gifted": "Sent. Your friend owns it now."
+      }
+    },
+    "inventory": {
+      "title": "Inventory",
+      "intro": "What you own, and what you take into a match. A change shows from your next match.",
+      "emote": "Yours to send in any match.",
+      "equip": "Equip {name}",
+      "unequip": "Take off {name}",
+      "outcome": {
+        "equipped": "Saved. It shows from your next match."
+      }
+    },
+    "coins": {
+      "title": "Coins",
+      "buy": "Buy {coins, plural, one {# coin} other {# coins}} for {price}",
+      "declined": "The payment did not go through; no coins were added.",
+      "packsHeading": "Get coins",
+      "packsUnreadable": "The coin packs could not be loaded.",
+      "noPacks": "No coin packs are on sale where you are.",
+      "pack": "{coins, plural, one {# coin} other {# coins}}",
+      "noRefund": "Coins can’t be refunded from here. If a payment is refunded, the coins it bought are taken back.",
+      "historyHeading": "History",
+      "historyEmpty": "No coins have moved yet.",
+      "historyCaption": "Your coin history, newest first",
+      "when": "When",
+      "what": "What",
+      "change": "Change",
+      "after": "Balance",
+      "older": "Older",
+      "reason": {
+        "earn": "Earned in a match",
+        "purchase": "Bought",
+        "spend": "Spent in the shop",
+        "refund": "Given back",
+        "adjustment": "Added by JEIGER",
+        "revoke": "Taken back after a refund"
+      },
+      "outcome": {
+        "purchased": "Your coins are in.",
+        "pending": "Your payment is being confirmed. The coins arrive as soon as it is."
+      }
+    },
+    "gift": {
+      "title": "Send a gift",
+      "recipient": "Friend",
+      "chooseRecipient": "Choose a friend to send it to.",
+      "unknown": "This item isn’t in the shop any more.",
+      "notGiftable": "This item can’t be bought as a gift.",
+      "friendsOff": "Gifts go to friends, and friends aren’t available here yet.",
+      "noFriends": "Gifts go to friends, and you haven’t added any yet.",
+      "findFriends": "Find friends",
+      "unnamed": "A friend",
+      "send": "Send {name} for {coins, plural, one {# coin} other {# coins}}",
+      "rule": "Your coins buy the item for your friend. Coins themselves are never sent."
+    },
+    "failed": {
+      "buy": "This item could not be bought.",
+      "gift": "This gift could not be sent.",
+      "equip": "This could not be equipped.",
+      "coins": "These coins could not be bought.",
+      "unavailable": "The shop isn’t available right now. Nothing was spent."
+    },
+    "refusal": {
+      "unknown_item": "This item isn’t in the shop any more.",
+      "not_for_sale": "This item isn’t for sale.",
+      "already_owned": "Already owned.",
+      "not_owned": "You don’t own this item.",
+      "wrong_slot": "That item doesn’t go in this slot.",
+      "insufficient_coins": "You don’t have enough coins.",
+      "age": "The shop is for adults only.",
+      "age_unknown": "Add your date of birth to your profile to use the shop.",
+      "recipient_ineligible": "This friend can’t receive this gift. Nothing was spent.",
+      "self_gift": "A gift has to go to somebody else.",
+      "compliance": "This item can’t be sold right now.",
+      "sku_taken": "This item can’t be sold right now.",
+      "flag": "The shop isn’t open here yet."
     }
   }
 }

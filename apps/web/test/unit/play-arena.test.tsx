@@ -11,7 +11,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameView, RpsClientMessage } from '@jeiger/contracts';
+import type { CosmeticItem, GameView, RpsClientMessage } from '@jeiger/contracts';
 import { RpsCommitHashSchema } from '@jeiger/contracts';
 import { verifyRpsReveal } from '@jeiger/contracts/crypto';
 
@@ -139,7 +139,14 @@ function setReducedMotion(matches: boolean): void {
   }));
 }
 
-function renderArena(room: FakeRoom, options: { game?: GameView } = {}) {
+function renderArena(
+  room: FakeRoom,
+  options: {
+    game?: GameView;
+    catalogue?: readonly CosmeticItem[] | null;
+    emoteIds?: readonly string[] | null;
+  } = {},
+) {
   const client: RoomClientLike = { http: {}, joinOrCreate: async () => room };
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -152,6 +159,8 @@ function renderArena(room: FakeRoom, options: { game?: GameView } = {}) {
         createClient={async () => client}
         retryDelaysMs={[1]}
         soundboard={{ play: () => undefined }}
+        catalogue={options.catalogue ?? null}
+        emoteIds={options.emoteIds ?? null}
       />
     </NextIntlClientProvider>,
   );
@@ -404,5 +413,87 @@ describe('PlayArena — a move', () => {
     );
     const message: RpsClientMessage = { type: 'emote', emote: 'gg' };
     expect(message.emote).toBe('gg');
+  });
+
+  it('offers the viewer’s own emotes from the catalogue, and shows one an opponent owns (P102c)', async () => {
+    const room = new FakeRoom();
+    const party: CosmeticItem = {
+      sku: 'party',
+      kind: 'emote',
+      name: 'Party',
+      assets: { glyph: '🎉' },
+    };
+    renderArena(room, { catalogue: [party], emoteIds: ['wave', 'party'] });
+    await waitFor(() =>
+      expect(screen.getByTestId('play-arena')).toHaveAttribute('data-room-status', 'connected'),
+    );
+    act(() => room.patch(snapshot()));
+    expect(await screen.findByRole('button', { name: 'Send Party' })).toBeInTheDocument();
+    // A default the viewer's list does not name is not offered.
+    expect(screen.queryByRole('button', { name: 'Send GG' })).toBeNull();
+    act(() => room.message('emote', { seat: 'challengee', emote: 'party' }));
+    expect(await screen.findByTestId('rps-emote')).toHaveTextContent('Ravi sent Party');
+  });
+
+  it('draws both badges and plays the winner’s victory animation at the end (P102c)', async () => {
+    // Motion allowed; jsdom has no WebGL 2, so this is still the 2D arena.
+    setReducedMotion(false);
+    const room = new FakeRoom();
+    const crown: CosmeticItem = {
+      sku: 'crown',
+      kind: 'badge',
+      name: 'Crown',
+      assets: { glyph: '👑' },
+    };
+    const { container } = renderArena(room, { catalogue: [crown] });
+    await waitFor(() =>
+      expect(screen.getByTestId('play-arena')).toHaveAttribute('data-room-status', 'connected'),
+    );
+    act(() =>
+      room.patch(
+        snapshot({
+          challengee: { ...SEAT, badge: 'crown', victoryAnimation: 'fireworks' },
+        }),
+      ),
+    );
+    expect(await screen.findByText(', badge: Crown')).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="rps-victory"]')).toBeNull();
+
+    act(() =>
+      room.patch(
+        snapshot({
+          gameState: 'Finished',
+          winner: 'challengee',
+          challengee: { ...SEAT, badge: 'crown', victoryAnimation: 'fireworks' },
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(container.querySelector('[data-slot="rps-victory"]')).toHaveAttribute(
+        'data-animation',
+        'fireworks',
+      ),
+    );
+  });
+
+  it('plays no victory animation under reduced motion', async () => {
+    setReducedMotion(true);
+    const room = new FakeRoom();
+    const { container } = renderArena(room);
+    await waitFor(() =>
+      expect(screen.getByTestId('play-arena')).toHaveAttribute('data-room-status', 'connected'),
+    );
+    act(() =>
+      room.patch(
+        snapshot({
+          gameState: 'Finished',
+          winner: 'challenger',
+          challenger: { ...SEAT, victoryAnimation: 'confetti' },
+        }),
+      ),
+    );
+    act(() => room.message('match_decided', { winner: 'challenger', forfeitedBy: null }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="rps-victory"]')).toBeNull();
   });
 });

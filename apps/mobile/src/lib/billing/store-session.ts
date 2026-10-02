@@ -26,6 +26,7 @@ import { Platform } from 'react-native';
 import * as Application from 'expo-application';
 import type {
   BillingStore,
+  CoinStorePackList,
   StoreCatalog,
   StorePurchaseResult,
   StoreRestoreResult,
@@ -44,8 +45,10 @@ import { openStore, type StoreAdapter } from './store-adapter';
 import {
   androidOfferToken,
   purchasable,
+  purchasableCoins,
   storeForPlatform,
   storeProductType,
+  type PurchasableCoinPack,
   type PurchasablePack,
   type PurchasablePlan,
   type StoreProductLike,
@@ -61,6 +64,14 @@ export interface StoreSession {
   readonly plans: readonly PurchasablePlan[];
   readonly packs: readonly PurchasablePack[];
   subscribe(listener: (event: StoreEvent) => void): () => void;
+  /**
+   * The coin packs (P102c) this store returned prices for. They are not in the
+   * plans-and-packs catalogue — `GET /me/coins/store-packs` is behind the
+   * `virtual_goods` flag and is read by the screen that sells them — so the
+   * session asks the store for their products here, which is also what lets
+   * `buy` open their sheet (Play needs the product details first).
+   */
+  coinPacks(packs: CoinStorePackList['items']): Promise<PurchasableCoinPack[]>;
   /** Opens the store's sheet for one product; whether it is a subscription is the catalogue's. */
   buy(productId: string): Promise<void>;
   restore(key: string): Promise<StoreRestoreResult>;
@@ -180,6 +191,17 @@ export async function openSession(deps: SessionDeps = DEFAULT_DEPS): Promise<Sto
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    async coinPacks(listed) {
+      const known = new Set(products.map((product) => product.id));
+      const wanted = listed.map((entry) => entry.productId).filter((id) => !known.has(id));
+      if (wanted.length > 0) {
+        const fetched = await adapter
+          .products(wanted, 'in-app')
+          .catch((): StoreProductLike[] => []);
+        products.push(...fetched);
+      }
+      return purchasableCoins(listed, products);
     },
     async buy(productId) {
       const product = products.find((entry) => entry.id === productId);

@@ -295,8 +295,9 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle | null {
       ringMaterial.emissive.set(ringColor);
       ring.visible = fraction > 0;
 
-      applyHand(me, pose.me, skin.glow);
-      applyHand(opponent, pose.opponent, skin.glow);
+      // Each hand is lit by its own seat's skin (P102c); the ring by the viewer's.
+      applyHand(me, pose.me, pose.hands.me);
+      applyHand(opponent, pose.opponent, pose.hands.opponent);
       wake();
     },
     dispose() {

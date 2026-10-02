@@ -272,6 +272,8 @@ describe('the deck', () => {
         environment: 'production',
         subscription: null,
         consumable: { sku: 'superswipes-3', kind: 'superswipe', quantity: 3 },
+        // P102b's field: every parsed store result carries it.
+        coins: null,
         finish: true,
       },
     });

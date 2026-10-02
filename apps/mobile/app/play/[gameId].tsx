@@ -26,13 +26,14 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ArenaPresentation, GameView } from '@jeiger/contracts';
+import type { ArenaPresentation, CosmeticItem, GameView } from '@jeiger/contracts';
 import { Button, useTheme } from '@jeiger/ui-native';
 
 import { PlayArena } from '@/components/play/PlayArena';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { gameView, roomToken } from '@/lib/api/games';
+import { arenaCatalogue } from '@/lib/api/virtual-goods';
 import { gameBaseUrl } from '@/lib/env';
 import { presentationFor } from '@/lib/game/presentation';
 import { useSession } from '@/lib/session/use-session';
@@ -42,6 +43,9 @@ interface Loaded {
   readonly presentation: ArenaPresentation;
   readonly token: string | null;
   readonly readAt: number;
+  /** P102c: the catalogue the room's SKUs are drawn with; `null` without one. */
+  readonly catalogue: readonly CosmeticItem[] | null;
+  readonly emoteIds: readonly string[] | null;
 }
 
 export default function PlayScreen() {
@@ -62,11 +66,20 @@ export default function PlayScreen() {
         setFailure(null);
         return;
       }
-      const [token, presentation] = await Promise.all([
+      const [token, presentation, economy] = await Promise.all([
         roomToken(gameId).catch(() => null),
         presentationFor(game),
+        // Never fails the screen: without it the arena draws the defaults.
+        arenaCatalogue(),
       ]);
-      setLoaded({ game, presentation, token: token?.token ?? null, readAt: Date.now() });
+      setLoaded({
+        game,
+        presentation,
+        token: token?.token ?? null,
+        readAt: Date.now(),
+        catalogue: economy?.catalogue ?? null,
+        emoteIds: economy?.cosmetics.emotes ?? null,
+      });
       setMissing(false);
       setFailure(null);
     } catch (caught) {
@@ -180,6 +193,8 @@ export default function PlayScreen() {
           colyseusUrl={gameBaseUrl()}
           now={loaded.readAt}
           onRefresh={refreshGame}
+          catalogue={loaded.catalogue}
+          emoteIds={loaded.emoteIds}
         />
       </View>
     </Screen>

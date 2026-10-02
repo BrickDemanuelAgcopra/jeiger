@@ -34,6 +34,14 @@
  * prefers reduced motion (WCAG 2.3.3 — a scene that idles and tweens is
  * motion), when WebGL 2 is missing, or when the viewer chose it (a remembered
  * preference, not a rule). PRD §12 q353.
+ *
+ * ## Each seat's cosmetics
+ *
+ * The room reports what each seat has equipped (P102a); the page hands this
+ * component the catalogue it read, and `lib/game/cosmetics.ts` turns each SKU
+ * into a colour or a glyph — the viewer's arena, each hand's glow, both
+ * badges, the emotes this viewer may send, and the winner's victory animation
+ * (P102c). Anything the catalogue does not know draws as the default.
  */
 
 import Link from 'next/link';
@@ -43,6 +51,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   chooseRenderMode,
   cycleResultFor,
+  type CosmeticItem,
   RpsRoomEmoteRelaySchema,
   RpsRoomMatchDecidedSchema,
   RpsRoomResolvedCycleSchema,
@@ -63,6 +72,7 @@ import {
   RpsFallbackNotice,
   RpsHud,
   RpsResultSheet,
+  RpsVictoryBurst,
   type RpsIntent,
   type RpsMessageComposer,
 } from '@jeiger/ui';
@@ -79,8 +89,8 @@ import {
   type Soundboard,
   type SoundCue,
 } from '@/lib/game/sound';
+import { arenaCosmeticsOf } from '@/lib/game/cosmetics';
 import { toResolution, toViewState, type ArenaPresentation } from '@/lib/game/view-state';
-import { EMOTES, emoteOf } from '@/lib/game/virtual-goods-stub';
 import { RpsArena3D } from '@/components/play/rps-arena-3d';
 import { useRpsRoom, type UseRpsRoomOptions } from '@/components/play/use-rps-room';
 
@@ -91,6 +101,13 @@ export interface PlayArenaProps {
   readonly colyseusUrl: string;
   /** Server render time, so the first paint hydrates identically (P53). */
   readonly now: number;
+  /**
+   * The viewer's catalogue read (`GET /me/virtual-goods`): the items to draw
+   * the room's SKUs with, and the emote ids this viewer may send. `null`
+   * without one — the defaults (P102c).
+   */
+  readonly catalogue?: readonly CosmeticItem[] | null;
+  readonly emoteIds?: readonly string[] | null;
   /** Test seams; the page passes nothing. */
   readonly createClient?: UseRpsRoomOptions['createClient'];
   readonly retryDelaysMs?: UseRpsRoomOptions['retryDelaysMs'];
@@ -118,6 +135,8 @@ export function PlayArena({
   roomToken,
   colyseusUrl,
   now: serverNow,
+  catalogue = null,
+  emoteIds = null,
   createClient,
   retryDelaysMs,
   soundboard,
@@ -126,6 +145,8 @@ export function PlayArena({
   const router = useRouter();
   const gameId = game.id;
   const { seat } = presentation;
+  const cosmetics = useMemo(() => arenaCosmeticsOf(catalogue, emoteIds), [catalogue, emoteIds]);
+  const { lookup } = cosmetics;
 
   /* ------------------------------------------------------------ the clock */
   const [now, setNow] = useState(serverNow);
@@ -183,7 +204,7 @@ export function PlayArena({
           if (
             !relay.success ||
             relay.data.seat === seat ||
-            emoteOf(relay.data.emote) === undefined
+            lookup.emote(relay.data.emote) === undefined
           ) {
             return;
           }
@@ -195,7 +216,7 @@ export function PlayArena({
         // `cancelled` and `fallback` arrive with the state that says so.
       }
     },
-    [seat, play],
+    [seat, play, lookup],
   );
 
   useEffect(() => {
@@ -250,16 +271,19 @@ export function PlayArena({
 
   const view = useMemo(
     () =>
-      toViewState({
-        game,
-        snapshot: room.snapshot,
-        presentation,
-        renderMode,
-        announced,
-        decided,
-        localPick,
-      }),
-    [game, room.snapshot, presentation, renderMode, announced, decided, localPick],
+      toViewState(
+        {
+          game,
+          snapshot: room.snapshot,
+          presentation,
+          renderMode,
+          announced,
+          decided,
+          localPick,
+        },
+        lookup,
+      ),
+    [game, room.snapshot, presentation, renderMode, announced, decided, localPick, lookup],
   );
 
   const cycleSeconds = useMemo(() => {
@@ -270,8 +294,8 @@ export function PlayArena({
   }, [room.snapshot, game.currentCycle]);
 
   const pose = useMemo(
-    () => poseFor(view, cycleSeconds, now, localPick),
-    [view, cycleSeconds, now, localPick],
+    () => poseFor(view, cycleSeconds, now, localPick, lookup),
+    [view, cycleSeconds, now, localPick, lookup],
   );
 
   /* --------------------------------------------------------- the moves */
@@ -349,7 +373,11 @@ export function PlayArena({
   }, [view.phase, view.myCommit, cycleNo, gameId, compose, onMessage, play]);
 
   /* --------------------------------------------------------- rendering */
-  const emotes = useMemo(() => EMOTES.map(({ id, label }) => ({ id, label })), []);
+  const emotes = useMemo(
+    () => cosmetics.emotes.map(({ id, label }) => ({ id, label })),
+    [cosmetics.emotes],
+  );
+  const emoteLook = emoteShown === null ? undefined : lookup.emote(emoteShown.id);
   const eventHref = `/events/${encodeURIComponent(game.eventId)}` as const;
   const connectionLine =
     room.status === 'connected' ? null : t(`connection.${room.status}` as const);
@@ -457,12 +485,16 @@ export function PlayArena({
           className="absolute right-4 top-20 block rounded-pill bg-surface px-3 py-1 type-body-sm shadow-md"
           data-testid="rps-emote"
         >
-          <span aria-hidden>{emoteOf(emoteShown.id)?.glyph} </span>
+          <span aria-hidden>{emoteLook?.glyph} </span>
           {t('emote.received', {
             name: view.opponent.name,
-            emote: emoteOf(emoteShown.id)?.label ?? '',
+            emote: emoteLook?.label ?? '',
           })}
         </output>
+      ) : null}
+
+      {view.phase === 'match_result' && view.victory !== undefined ? (
+        <RpsVictoryBurst animation={view.victory} reducedMotion={reducedMotion} />
       ) : null}
 
       {sheetPhase ? (

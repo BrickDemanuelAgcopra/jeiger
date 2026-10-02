@@ -48,7 +48,10 @@ export async function settlePurchase(
   if (request === null) return null;
   const result = await deps.record(request, purchaseIdempotencyKey(deps.store, purchase));
   if (result.finish) {
-    await deps.adapter.finish(purchase, result.kind === 'consumable').catch(() => undefined);
+    // A coin pack (P102c) is a consumable at the store too: unconsumed, Play
+    // would refuse the next purchase of the same pack.
+    const consumable = result.kind === 'consumable' || result.kind === 'coins';
+    await deps.adapter.finish(purchase, consumable).catch(() => undefined);
   }
   return result;
 }
@@ -71,6 +74,11 @@ export function purchaseSentence(result: StorePurchaseResult, planName?: string)
     return 'Your purchase is waiting for the store to confirm payment.';
   }
   if (result.outcome === 'revoked') return 'The store has refunded this purchase.';
+  if (result.coins !== null) {
+    return result.outcome === 'applied'
+      ? `Added ${String(result.coins.coins)} coins.`
+      : 'Those coins are already in your balance.';
+  }
   if (result.consumable !== null) {
     const noun = CREDIT_NOUNS[result.consumable.kind];
     return result.outcome === 'applied'

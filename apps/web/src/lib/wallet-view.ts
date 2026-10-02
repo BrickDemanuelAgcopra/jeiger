@@ -47,7 +47,10 @@ export type PurchaseNext =
   | { readonly next: 'confirm'; readonly clientSecret: string }
   | { readonly next: 'refused' };
 
-export function purchaseNextOf(result: WalletPurchaseResult): PurchaseNext {
+export function purchaseNextOf(
+  // Structural, so a coin-pack purchase (P102c), which answers the same statuses, reads the same way.
+  result: Pick<WalletPurchaseResult, 'status' | 'clientSecret'>,
+): PurchaseNext {
   if (result.status === 'succeeded') return { next: 'done', outcome: 'purchased' };
   if (result.status === 'failed' || result.status === 'cancelled') return { next: 'refused' };
   if (result.clientSecret !== null) return { next: 'confirm', clientSecret: result.clientSecret };

@@ -29,6 +29,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_EMOTE_IDS,
   DEFAULT_SEAT_COSMETICS,
+  SEEDED_DEFAULT_COSMETICS,
   coinLedgerViolations,
   type AdminVirtualGoodCreate,
   type ConfigKey,
@@ -205,6 +206,15 @@ describe('the migration', () => {
         priceCoins: null,
       });
     }
+  });
+
+  it('seeds exactly the defaults a client draws without a catalogue (P102c)', async () => {
+    const seeded = (await store.items())
+      .filter((entry) => entry.defaultOwned)
+      .map(({ sku, kind, name, assets }) => ({ sku, kind, name, assets }));
+    expect(seeded.toSorted((a, b) => a.sku.localeCompare(b.sku))).toEqual(
+      SEEDED_DEFAULT_COSMETICS.toSorted((a, b) => a.sku.localeCompare(b.sku)),
+    );
   });
 
   it('keeps the coin ledger append-only, allowing only the erasure detach', async () => {

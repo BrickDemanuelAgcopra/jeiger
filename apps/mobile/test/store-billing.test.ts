@@ -36,6 +36,7 @@ import type { StoreAdapter } from '@/lib/billing/store-adapter';
 import {
   androidOfferToken,
   purchasable,
+  purchasableCoins,
   purchaseIdempotencyKey,
   purchaseRequestOf,
   restoreRequestOf,
@@ -208,6 +209,24 @@ describe('what a purchase becomes', () => {
   });
 });
 
+describe('purchasableCoins', () => {
+  it('keeps the API’s order and drops a pack the store did not price', () => {
+    expect(
+      purchasableCoins(
+        [
+          { pack: 'b', coins: 2, productId: 'p.b' },
+          { pack: 'a', coins: 1, productId: 'p.a' },
+          { pack: 'c', coins: 3, productId: 'p.c' },
+        ],
+        [
+          { id: 'p.a', displayPrice: '$1' },
+          { id: 'p.b', displayPrice: '$2' },
+        ],
+      ).map((pack) => pack.pack),
+    ).toEqual(['b', 'a']);
+  });
+});
+
 describe('settling a purchase', () => {
   it('asks the server first, then finishes — a pack as a consumable', async () => {
     const adapter = new FakeAdapter();
@@ -226,6 +245,34 @@ describe('settling a purchase', () => {
       'store-apple-purchased-2000000000000001',
     );
     expect(adapter.finished).toEqual([['2000000000000001', true]]);
+  });
+
+  it('finishes a coin pack as a consumable too, so the same pack can be bought again (P102c)', async () => {
+    const adapter = new FakeAdapter();
+    const record = jest.fn(async () =>
+      result({
+        productId: 'jeiger.coins.500',
+        kind: 'coins',
+        subscription: null,
+        coins: { pack: 'coins_500', coins: 500 },
+      }),
+    );
+    const settled = await settlePurchase(
+      { store: 'google', adapter, record, restore: jest.fn() },
+      purchase({ productId: 'jeiger.coins.500', purchaseToken: 'play-token' }),
+    );
+    expect(adapter.finished).toEqual([['2000000000000001', true]]);
+    expect(settled === null ? '' : purchaseSentence(settled)).toBe('Added 500 coins.');
+    expect(
+      purchaseSentence(
+        result({
+          kind: 'coins',
+          outcome: 'unchanged',
+          subscription: null,
+          coins: { pack: 'coins_500', coins: 500 },
+        }),
+      ),
+    ).toBe('Those coins are already in your balance.');
   });
 
   it('never finishes a purchase the store has not been paid for', async () => {
@@ -308,6 +355,29 @@ describe('the session', () => {
 
     adapter.errorListener?.({ code: 'user-cancelled', message: 'Cancelled' });
     expect(events.at(-1)).toEqual({ type: 'cancelled' });
+  });
+
+  it('asks the store for coin packs once, offers only the priced ones, and buys them one-time (P102c)', async () => {
+    const adapter = new FakeAdapter([
+      { id: 'jeiger.plus.m', displayPrice: '£9.99' },
+      { id: 'jeiger.coins.500', displayPrice: '£4.99' },
+    ]);
+    const session = await openSession(deps(adapter));
+    const listed = [
+      { pack: 'coins_500', coins: 500, productId: 'jeiger.coins.500' },
+      { pack: 'coins_unapproved', coins: 9000, productId: 'jeiger.coins.9000' },
+    ];
+    const offered = await session?.coinPacks(listed);
+    expect(offered).toEqual([
+      { pack: 'coins_500', coins: 500, productId: 'jeiger.coins.500', displayPrice: '£4.99' },
+    ]);
+    expect(adapter.asked.at(-1)).toEqual([['jeiger.coins.500', 'jeiger.coins.9000'], 'in-app']);
+    await session?.coinPacks(listed);
+    // Once the store has answered for a product it is not asked again.
+    expect(adapter.asked.at(-1)).toEqual([['jeiger.coins.9000'], 'in-app']);
+
+    await session?.buy('jeiger.coins.500');
+    expect(adapter.bought.at(-1)).toMatchObject({ productId: 'jeiger.coins.500', type: 'in-app' });
   });
 
   it('asks for and buys a lifetime plan as a one-time product, not a subscription (TASK-094i)', async () => {

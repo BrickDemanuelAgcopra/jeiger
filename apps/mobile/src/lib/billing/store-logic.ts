@@ -11,6 +11,7 @@
 
 import type {
   BillingStore,
+  CoinStorePackList,
   StoreCatalog,
   StorePurchaseRequest,
   StoreRestoreRequest,
@@ -135,6 +136,31 @@ export function purchasable(
       return displayPrice === undefined ? [] : [{ ...pack, displayPrice }];
     }),
   };
+}
+
+export interface PurchasableCoinPack {
+  readonly pack: string;
+  readonly coins: number;
+  readonly productId: string;
+  /** The store's own localised price — the only price the phone shows. */
+  readonly displayPrice: string;
+}
+
+/**
+ * The coin packs (P102c) that can actually be bought: `GET /me/coins/store-packs`
+ * joined to what the store returned, in the API's order. Like a plan or a
+ * consumable, a product the store did not return is left out rather than
+ * shown without a price.
+ */
+export function purchasableCoins(
+  packs: CoinStorePackList['items'],
+  products: readonly StoreProductLike[],
+): PurchasableCoinPack[] {
+  const priced = new Map(products.map((product) => [product.id, product.displayPrice]));
+  return packs.flatMap((entry) => {
+    const displayPrice = priced.get(entry.productId);
+    return displayPrice === undefined ? [] : [{ ...entry, displayPrice }];
+  });
 }
 
 /**

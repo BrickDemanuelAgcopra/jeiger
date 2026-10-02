@@ -5,25 +5,33 @@
  * (`rps-projection.ts`), shared with the phone since P63 · TASK-063 — a rule
  * that decides which phase a screen shows must not be able to decide
  * differently on two surfaces. What stays here is the web's own answer to
- * "which arena skins can this build draw?", bound in so callers keep the
- * P62 signature.
+ * "which cosmetics can this build draw?", bound in from the catalogue the
+ * page read (P102c): an arena, a glow or a badge the catalogue does not know
+ * is drawn as the default (PRD §12 q337, q1016).
  */
 
 import {
+  DEFAULT_ARENA_SKIN_ID,
   toViewState as project,
   type ArenaPresentation,
+  type CosmeticsLookup,
   type ProjectionInput,
   type RpsViewState,
 } from '@jeiger/contracts';
 
-import { arenaSkinOf } from '@/lib/game/virtual-goods-stub';
-
 export type { ArenaPresentation, ProjectionInput };
 export { toResolution } from '@jeiger/contracts';
 
-/** A skin this build cannot draw becomes the default (PRD §12 q337). */
-const skinOf = (reported: string | null): string => arenaSkinOf(reported).id;
+type Resolvers = 'arenaSkinOf' | 'glowOf' | 'badgeOf';
 
-export function toViewState(input: Omit<ProjectionInput, 'arenaSkinOf'>): RpsViewState {
-  return project({ ...input, arenaSkinOf: skinOf });
+export function toViewState(
+  input: Omit<ProjectionInput, Resolvers>,
+  lookup: CosmeticsLookup,
+): RpsViewState {
+  return project({
+    ...input,
+    arenaSkinOf: (reported) => lookup.arena(reported)?.sku ?? DEFAULT_ARENA_SKIN_ID,
+    glowOf: (reported) => (lookup.glow(reported) === undefined ? null : reported),
+    badgeOf: (reported) => lookup.badge(reported),
+  });
 }

@@ -18,6 +18,11 @@
  * share and its participant list; the invitee sees their invitation, which
  * names the organizer. Neither read tells the client anything it decides by.
  *
+ * The viewer's economy read (`GET /me/virtual-goods`, P102c) is the
+ * catalogue the arena resolves each seat's equipped SKUs against, and the
+ * emotes this viewer may send. It never fails the page: without it the arena
+ * draws the defaults, which is what the room shows for such a seat anyway.
+ *
  * `now` is the server's clock, so the first countdown paints identically on
  * both sides (P53); the client ticks from there.
  */
@@ -36,6 +41,7 @@ import { gameView, roomToken } from '@/lib/server/games';
 import { myInvitation } from '@/lib/server/invitations';
 import { myProfile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
+import { arenaCatalogue } from '@/lib/server/virtual-goods';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('play');
@@ -80,10 +86,14 @@ export default async function PlayPage({
     );
   }
 
-  const [token, presentation] = await Promise.all([
+  const [token, presentation, economy] = await Promise.all([
     roomToken(gameId),
     presentationFor(game, t('you'), t('untitledEvent'), t('opponent')),
+    arenaCatalogue(),
   ]);
+  // Only what the scene draws by crosses to the client: SKU, kind, name, assets.
+  const catalogue =
+    economy?.catalogue.map(({ sku, kind, name, assets }) => ({ sku, kind, name, assets })) ?? null;
   // The server's clock, so the first countdown hydrates identically (P53).
   const now = new Date().getTime();
 
@@ -101,6 +111,8 @@ export default async function PlayPage({
         roomToken={token?.token ?? null}
         colyseusUrl={publicEnv().colyseusUrl}
         now={now}
+        catalogue={catalogue}
+        emoteIds={economy?.cosmetics.emotes ?? null}
       />
     </div>
   );

@@ -411,6 +411,15 @@ const keyframes = {
   'jg-scan': 'from { transform: translateY(-100%); } to { transform: translateY(100%); }',
   'jg-shake':
     '0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg) translateY(-0.375rem); } 75% { transform: rotate(6deg); }',
+  /* P102c · the four RPS victory animations (`RPS_VICTORY_ANIMATIONS`), played once. */
+  'jg-victory-fall':
+    'from { opacity: 0; transform: translateY(-2rem) rotate(0); } 15% { opacity: 1; } to { opacity: 0; transform: translateY(70dvh) rotate(540deg); }',
+  'jg-victory-pop':
+    'from { opacity: 0; transform: scale(0.2); } 40% { opacity: 1; } to { opacity: 0; transform: scale(1.6); }',
+  'jg-victory-sweep':
+    'from { opacity: 0; transform: translateX(-30%); } 50% { opacity: 0.8; } to { opacity: 0; transform: translateX(30%); }',
+  'jg-victory-ring':
+    'from { opacity: 0.9; transform: scale(0.1); } to { opacity: 0; transform: scale(2.4); }',
 } as const;
 
 const animation = {
@@ -421,6 +430,10 @@ const animation = {
   spin: 'jg-spin 0.9s linear infinite',
   scan: 'jg-scan var(--dur-cinematic) var(--ease-in-out) infinite',
   shake: 'jg-shake var(--dur-slow) var(--ease-in-out)',
+  'victory-fall': 'jg-victory-fall 2.4s var(--ease-in-out) both',
+  'victory-pop': 'jg-victory-pop 1.2s var(--ease-out) both',
+  'victory-sweep': 'jg-victory-sweep 2.4s var(--ease-in-out) both',
+  'victory-ring': 'jg-victory-ring 1.6s var(--ease-out) both',
 } as const;
 
 /* -------------------------------------------------------------------------

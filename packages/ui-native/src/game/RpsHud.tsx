@@ -91,6 +91,7 @@ export function RpsHud({ state, reminders, actions, style, testID }: RpsHudProps
             name={state.me.name}
             avatarUrl={state.me.avatarUrl}
             verified={state.me.verified}
+            badge={state.me.badge}
             status={myStatus(state)}
             you
           />
@@ -121,6 +122,7 @@ export function RpsHud({ state, reminders, actions, style, testID }: RpsHudProps
             name={state.opponent.name}
             avatarUrl={state.opponent.avatarUrl}
             verified={state.opponent.verified}
+            badge={state.opponent.badge}
             status={opponentStatus(state)}
             align="end"
           />
@@ -144,6 +146,7 @@ function PlayerTag({
   name,
   avatarUrl,
   verified,
+  badge,
   status,
   you,
   align = 'start',
@@ -152,6 +155,8 @@ function PlayerTag({
   name: string;
   avatarUrl?: string;
   verified?: boolean;
+  /** An equipped badge (P102c): its glyph drawn, its name spoken. */
+  badge?: { readonly glyph: string; readonly label: string };
   status: string;
   you?: boolean;
   align?: 'start' | 'end';
@@ -168,6 +173,7 @@ function PlayerTag({
         }}
       >
         {you ? `${name} · you` : name}
+        {badge === undefined ? '' : ` ${badge.glyph}`}
       </Text>
       <Text style={{ ...theme.type.label, color: theme.colors.foregroundSubtle }}>{status}</Text>
     </View>
@@ -176,7 +182,9 @@ function PlayerTag({
   return (
     <View
       accessible
-      accessibilityLabel={`${you ? `${name}, you` : name}: ${status}`}
+      accessibilityLabel={`${you ? `${name}, you` : name}${
+        badge === undefined ? '' : `, badge: ${badge.label}`
+      }: ${status}`}
       style={{
         flexDirection: align === 'end' ? 'row-reverse' : 'row',
         alignItems: 'center',

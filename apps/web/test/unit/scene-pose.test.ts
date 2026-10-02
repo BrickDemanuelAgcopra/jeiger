@@ -4,8 +4,33 @@
 
 import { describe, expect, it } from 'vitest';
 import { RPS_FIXTURES, RPS_NOW } from '@jeiger/ui/fixtures/rps';
+import { cosmeticsLookup, type CosmeticItem } from '@jeiger/contracts';
 
-import { poseFor } from '@/lib/game/scene-pose';
+import { DEFAULT_GLOW } from '@/lib/game/cosmetics';
+import { poseFor as posed } from '@/lib/game/scene-pose';
+
+const EMBER: CosmeticItem = {
+  sku: 'ember',
+  kind: 'skin',
+  name: 'Ember',
+  assets: { glow: '#ff3d5a' },
+};
+const TYCHO: CosmeticItem = {
+  sku: 'tycho',
+  kind: 'arena_theme',
+  name: 'Tycho',
+  assets: { floor: '#070d14', grid: '#173042', accent: '#a78bfa' },
+};
+const PHOBOS: CosmeticItem = {
+  sku: 'phobos',
+  kind: 'arena_theme',
+  name: 'Phobos',
+  assets: { floor: '#140b0b', grid: '#3d1f1f', accent: '#f59e0b' },
+};
+const LOOKUP = cosmeticsLookup([EMBER, TYCHO, PHOBOS]);
+const poseFor = (
+  ...args: [Parameters<typeof posed>[0], number, number, Parameters<typeof posed>[3]]
+) => posed(...args, LOOKUP);
 
 const CYCLE_SECONDS = 30 * 60;
 
@@ -81,5 +106,46 @@ describe('poseFor', () => {
   it('carries the skin palette for the state’s arena', () => {
     const pose = poseFor(RPS_FIXTURES.cycleOpen, CYCLE_SECONDS, RPS_NOW, null);
     expect(pose.skin.id).toBe(RPS_FIXTURES.cycleOpen.skins.arena);
+  });
+
+  it('paints the catalogue’s arena, the viewer’s glow on the ring and each seat’s on its hand (P102c)', () => {
+    const state = {
+      ...RPS_FIXTURES.cycleOpen,
+      skins: { arena: 'tycho', glow: { me: null, opponent: 'ember' } },
+    };
+    const pose = poseFor(state, CYCLE_SECONDS, RPS_NOW, null);
+    expect(pose.skin).toStrictEqual({
+      id: 'tycho',
+      floor: '#070d14',
+      grid: '#173042',
+      accent: '#a78bfa',
+      glow: DEFAULT_GLOW,
+    });
+    expect(pose.hands).toStrictEqual({ me: DEFAULT_GLOW, opponent: '#ff3d5a' });
+
+    const mine = poseFor(
+      { ...state, skins: { arena: 'tycho', glow: { me: 'ember', opponent: null } } },
+      CYCLE_SECONDS,
+      RPS_NOW,
+      null,
+    );
+    expect(mine.skin.glow).toBe('#ff3d5a');
+    expect(mine.hands).toStrictEqual({ me: '#ff3d5a', opponent: DEFAULT_GLOW });
+  });
+
+  it('draws the default night arena and glow for SKUs no catalogue knows', () => {
+    const pose = posed(
+      {
+        ...RPS_FIXTURES.cycleOpen,
+        skins: { arena: 'retired', glow: { me: 'gone', opponent: 'gone' } },
+      },
+      CYCLE_SECONDS,
+      RPS_NOW,
+      null,
+      cosmeticsLookup(),
+    );
+    expect(pose.skin.id).toBe('default');
+    expect(pose.skin.floor).toBe('#0f1117');
+    expect(pose.hands).toStrictEqual({ me: DEFAULT_GLOW, opponent: DEFAULT_GLOW });
   });
 });

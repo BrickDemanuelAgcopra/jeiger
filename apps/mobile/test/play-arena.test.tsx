@@ -10,7 +10,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import type { ArenaPresentation, GameView } from '@jeiger/contracts';
+import type { ArenaPresentation, CosmeticItem, GameView } from '@jeiger/contracts';
 import { RpsCommitHashSchema } from '@jeiger/contracts';
 import { verifyRpsReveal } from '@jeiger/contracts/crypto';
 import { ThemeProvider } from '@jeiger/ui-native';
@@ -195,7 +195,11 @@ function fakeFeedback(): Feedback & { cues: SoundCue[] } {
   };
 }
 
-async function arena(overrides: Partial<GameView> = {}, room = new FakeRoom()) {
+async function arena(
+  overrides: Partial<GameView> = {},
+  room = new FakeRoom(),
+  cosmetics: { catalogue?: readonly CosmeticItem[]; emoteIds?: readonly string[] } = {},
+) {
   const feedback = fakeFeedback();
   const view = await render(
     <ThemeProvider initial="dark">
@@ -209,6 +213,8 @@ async function arena(overrides: Partial<GameView> = {}, room = new FakeRoom()) {
         createClient={async () => new FakeClient(room)}
         retryDelaysMs={[1]}
         feedback={feedback}
+        catalogue={cosmetics.catalogue ?? null}
+        emoteIds={cosmetics.emoteIds ?? null}
       />
     </ThemeProvider>,
   );
@@ -331,6 +337,36 @@ describe('PlayArena', () => {
     expect(recallSealed(GAME, 1)).toBeUndefined();
     expect(mockKeychain.size).toBe(0);
     expect(room.sent).toStrictEqual([]);
+  });
+
+  it('offers the viewer’s own emotes and plays the winner’s victory animation (P102c)', async () => {
+    const party: CosmeticItem = {
+      sku: 'party',
+      kind: 'emote',
+      name: 'Party',
+      assets: { glyph: '🎉' },
+    };
+    const { room } = await arena({}, new FakeRoom(), {
+      catalogue: [party],
+      emoteIds: ['party', 'wave'],
+    });
+    await act(async () => room.message('emote', { seat: 'challengee', emote: 'party' }));
+    await waitFor(() => expect(screen.getByText(/Ravi: Party/u)).toBeTruthy());
+    expect(screen.queryByTestId('rps-victory', { includeHiddenElements: true })).toBeNull();
+
+    await act(async () => {
+      room.patch(
+        snapshot({
+          gameState: 'Finished',
+          phase: 'resolved',
+          winner: 'challengee',
+          challengee: { ...SEAT, victoryAnimation: 'shockwave' },
+        }),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('rps-victory', { includeHiddenElements: true })).toBeTruthy(),
+    );
   });
 
   it('relays an opponent’s emote by id and ignores one it does not know', async () => {

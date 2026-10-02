@@ -45,7 +45,9 @@ import type {
   RpsRoomResolvedCycle,
   RpsRoomStateSnapshot,
 } from './rps-room.js';
+import { RpsVictoryAnimationSchema } from './rps-view-state.js';
 import type {
+  RpsBadgeLook,
   RpsCycleResult,
   RpsHandKind,
   RpsPhase,
@@ -96,6 +98,26 @@ export interface ProjectionInput {
    * and an empty one is the default.
    */
   readonly arenaSkinOf?: (reported: string | null) => string;
+  /**
+   * P102c: resolve a seat's `skin` SKU to one this build can draw, or `null`
+   * for the arena's own glow. Absent, no seat's glow is projected.
+   */
+  readonly glowOf?: (reported: string | null) => string | null;
+  /**
+   * P102c: a seat's `badge` SKU as a screen draws it, or `undefined` for one
+   * the catalogue does not know. Absent, no badge is projected.
+   */
+  readonly badgeOf?: (reported: string | null) => RpsBadgeLook | undefined;
+}
+
+/** A player with the badge the room reports for their seat, when the catalogue knows it. */
+function withBadge(
+  player: RpsPlayer,
+  reported: string | null | undefined,
+  badgeOf: ProjectionInput['badgeOf'],
+): RpsPlayer {
+  const badge = badgeOf === undefined ? undefined : badgeOf(reported ?? null);
+  return badge === undefined ? player : { ...player, badge };
 }
 
 /** The row's three columns back into the contracts' discriminated shape. */
@@ -248,8 +270,8 @@ export function toViewState(input: ProjectionInput): RpsViewState {
     myCommit: myRevealed ? 'revealed' : myCommitted ? 'committed' : 'none',
     opponentConnected: theirs?.connected ?? false,
     opponentCommitted: theirs?.committed ?? false,
-    me: presentation.me,
-    opponent: presentation.opponent,
+    me: withBadge(presentation.me, mine?.badge, input.badgeOf),
+    opponent: withBadge(presentation.opponent, theirs?.badge, input.badgeOf),
     ...(presentation.stake === undefined ? {} : { stake: presentation.stake }),
     ...(lastCycleResult === undefined ? {} : { lastCycleResult }),
     cycles,
@@ -260,8 +282,35 @@ export function toViewState(input: ProjectionInput): RpsViewState {
       ? { fallbackReason: snapshot.fallbackReason }
       : {}),
     renderMode: input.renderMode,
-    skins: { arena: skinOf(mine?.arenaSkin ?? null) },
+    skins: {
+      arena: skinOf(mine?.arenaSkin ?? null),
+      ...(input.glowOf === undefined
+        ? {}
+        : {
+            glow: {
+              me: input.glowOf(mine?.skin ?? null),
+              opponent: input.glowOf(theirs?.skin ?? null),
+            },
+          }),
+    },
+    ...(phase === 'match_result'
+      ? victoryOf(live ? snapshot : null, winner ?? outcomeFromApi)
+      : {}),
   };
+}
+
+/**
+ * The match winner's equipped animation. Only the room knows what a seat has
+ * equipped, so a page drawn from the API alone plays none; an id this build
+ * does not know plays none either.
+ */
+function victoryOf(
+  snapshot: RpsRoomStateSnapshot | null,
+  winner: RpsSeat | null,
+): { victory?: RpsViewState['victory'] } {
+  if (snapshot === null || winner === null) return {};
+  const parsed = RpsVictoryAnimationSchema.safeParse(snapshot[winner].victoryAnimation);
+  return parsed.success ? { victory: parsed.data } : {};
 }
 
 /*
@@ -293,12 +342,18 @@ export interface ScenePose {
   readonly mood: SceneMood;
   /** The arena skin **id**; each client resolves it against its own palette. */
   readonly skin: string;
+  /**
+   * Each hand's `skin` SKU (P102c), `null` for the arena's own glow. The ring
+   * is lit by the viewer's.
+   */
+  readonly glow: { readonly me: string | null; readonly opponent: string | null };
 }
 
 /** Below this fraction the ring is urgent — the same tenth `CountdownRing` uses. */
 export const RPS_RING_URGENT_FRACTION = 0.1;
 
 const IDLE: HandPose = { kind: null, sealed: false, shown: false, lit: 'none' };
+const NO_GLOW: ScenePose['glow'] = { me: null, opponent: null };
 
 /**
  * What the 3D scene should look like for a view state.
@@ -315,6 +370,7 @@ export function poseFor(
   localPick: RpsHandKind | null,
 ): ScenePose {
   const skin = state.skins.arena;
+  const glow = state.skins.glow ?? NO_GLOW;
   const ring = ringFraction(state.closesAt, cycleSeconds, now);
   const urgent = ring !== null && ring < RPS_RING_URGENT_FRACTION;
 
@@ -332,6 +388,7 @@ export function poseFor(
         urgent,
         mood: 'commit',
         skin,
+        glow,
       };
     case 'reveal':
       return {
@@ -346,6 +403,7 @@ export function poseFor(
         urgent: false,
         mood: 'reveal',
         skin,
+        glow,
       };
     case 'cycle_result':
     case 'match_result': {
@@ -371,12 +429,13 @@ export function poseFor(
         urgent: false,
         mood: state.phase === 'match_result' ? 'over' : 'result',
         skin,
+        glow,
       };
     }
     case 'waiting':
-      return { me: IDLE, opponent: IDLE, ring: null, urgent: false, mood: 'waiting', skin };
+      return { me: IDLE, opponent: IDLE, ring: null, urgent: false, mood: 'waiting', skin, glow };
     default:
-      return { me: IDLE, opponent: IDLE, ring: null, urgent: false, mood: 'over', skin };
+      return { me: IDLE, opponent: IDLE, ring: null, urgent: false, mood: 'over', skin, glow };
   }
 }
 

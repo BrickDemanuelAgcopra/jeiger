@@ -409,6 +409,70 @@ describe('toViewState — presentation', () => {
   });
 });
 
+describe('toViewState — each seat’s cosmetics (RPS-8, P102c)', () => {
+  const badges: Record<string, { glyph: string; label: string }> = {
+    crown: { glyph: '👑', label: 'Crown' },
+  };
+  const resolvers = {
+    glowOf: (sku: string | null): string | null => (sku === 'ember' ? 'ember' : null),
+    badgeOf: (sku: string | null) => (sku === null ? undefined : badges[sku]),
+  };
+  const dressed = snapshot({
+    challenger: { ...seatState, skin: 'ember', badge: 'crown', victoryAnimation: 'fireworks' },
+    challengee: { ...seatState, skin: 'retired_glow', badge: 'nope', victoryAnimation: 'confetti' },
+  });
+
+  it('projects both seats’ glow and badge from the viewer’s side, unknown ones as none', () => {
+    const challenger = project('challenger', { ...resolvers, snapshot: dressed });
+    expect(challenger.skins.glow).toStrictEqual({ me: 'ember', opponent: null });
+    expect(challenger.me.badge).toStrictEqual(badges['crown']);
+    expect(challenger.opponent.badge).toBeUndefined();
+
+    const challengee = project('challengee', { ...resolvers, snapshot: dressed });
+    expect(challengee.skins.glow).toStrictEqual({ me: null, opponent: 'ember' });
+    expect(challengee.opponent.badge).toStrictEqual(badges['crown']);
+    expect(challengee.me.badge).toBeUndefined();
+  });
+
+  it('projects no glow and no badge when the client resolves none', () => {
+    const view = project('challenger', { snapshot: dressed });
+    expect(view.skins.glow).toBeUndefined();
+    expect(view.me.badge).toBeUndefined();
+    expect(view.me).toStrictEqual({ name: 'Ava' });
+  });
+
+  it('plays the winner’s animation to both seats, at the end of the match only', () => {
+    const finished = { ...dressed, gameState: 'Finished' as const, winner: 'challengee' as const };
+    expect(project('challenger', { snapshot: finished }).victory).toBe('confetti');
+    expect(project('challengee', { snapshot: finished }).victory).toBe('confetti');
+    expect(project('challenger', { snapshot: dressed }).victory).toBeUndefined();
+    // A match_decided message names the winner before the snapshot catches up.
+    expect(
+      project('challengee', {
+        snapshot: dressed,
+        decided: { winner: 'challenger', forfeitedBy: null },
+      }).victory,
+    ).toBe('fireworks');
+  });
+
+  it('plays nothing for an animation this build does not know, none equipped, or no room', () => {
+    const finished = (victoryAnimation: string | null) =>
+      snapshot({
+        gameState: 'Finished',
+        winner: 'challenger',
+        challenger: { ...seatState, victoryAnimation },
+      });
+    expect(project('challenger', { snapshot: finished('moonwalk') }).victory).toBeUndefined();
+    expect(project('challenger', { snapshot: finished(null) }).victory).toBeUndefined();
+    expect(
+      project('challenger', {
+        snapshot: null,
+        game: game({ state: 'Finished', outcome: 'win', currentCycle: undefined }),
+      }).victory,
+    ).toBeUndefined();
+  });
+});
+
 describe('toResolution', () => {
   it('restores each of the five kinds', () => {
     expect(toResolution({ kind: 'played', winner: null, reason: 'played' })).toStrictEqual({
@@ -472,6 +536,21 @@ describe('poseFor', () => {
     expect(pose.opponent).toStrictEqual(pose.me);
     expect(pose.ring).toBeNull();
     expect(pose.skin).toBe('default');
+    expect(pose.glow).toStrictEqual({ me: null, opponent: null });
+  });
+
+  it('carries each hand’s glow through every phase (P102c)', () => {
+    const glow = { me: 'ember', opponent: null };
+    for (const phase of ['waiting', 'commit', 'reveal', 'cycle_result', 'match_result'] as const) {
+      const pose = poseFor(
+        viewState({ phase, skins: { arena: 'tycho', glow } }),
+        CYCLE_SECONDS,
+        NOW,
+        null,
+      );
+      expect(pose.glow).toStrictEqual(glow);
+      expect(pose.skin).toBe('tycho');
+    }
   });
 
   it('commit: the ring is the fraction of the server’s window left, from `now`', () => {

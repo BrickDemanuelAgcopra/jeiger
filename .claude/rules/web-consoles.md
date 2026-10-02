@@ -796,3 +796,23 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   impression — and rewrites its URL with the same contracts helper. A client component that **draws from the
   remembered id** (the counter code) reads it with `useSyncExternalStore` (a no-op subscribe, a pure read,
   `undefined` on the server), never `setState` in an effect — oxlint's `set-state-in-effect` refuses that.
+- **A shop two clients draw, and a catalogue a scene must draw without (`apps/web`/`apps/mobile` RPS economy,
+  TASK-102c).** What an item **is** to a viewer — owned (a row, or a free default), equipped (the slot names it,
+  or the arena slot is empty and this is the default, because that is what the room shows), buyable/affordable/
+  giftable — is one contracts function (`shopEntryOf`), never a page's arithmetic. A **SKU becomes a colour
+  through the catalogue parsed by kind** (`cosmeticsLookup`), so an item whose assets changed shape is "unknown"
+  and drawn as the default rather than a broken scene; and a surface that must draw **whatever the read
+  answered** (the arena, for a viewer the flag or the age gate shuts out) falls back to the rows the migration
+  seeds — written once in contracts (`SEEDED_DEFAULT_COSMETICS`) and **held equal to the seed by the API's
+  integration suite**, because a second copy of seed data drifts silently. The page passes the client only
+  what it draws by (SKU, kind, name, assets), never the whole economy read. A **projection grows by resolver**,
+  not by a client re-deriving the room: `glowOf`/`badgeOf` sit beside `arenaSkinOf`, and the view state carries
+  each seat's look so the HUD (a design-layer component) can draw a badge it never looked up. Decoration a
+  winner equipped (`RpsVictoryBurst`) is `aria-hidden`, `pointer-events-none` and **absent** under reduced
+  motion — the result sheet already says who won. A **reason the API refuses with is worded by reason**
+  (`virtualGoods.refusal.*`, a sweep over `VIRTUAL_GOODS_REFUSALS` in both languages), `can()`'s `flag` step is
+  "not open here", a 5xx is "nothing was spent", and anything else is the API's own sentence (`card_declined`).
+  A gift form's key is keyed by **item and recipient**: choosing another friend is another decision. Two harness
+  facts: a test written after the last `tsc` is first type-checked by Playwright's `next build` (which fails the
+  whole web server, not the spec), and the envelope `code` is a closed enum — a fixture `ApiError` with
+  `'unprocessable_entity'` does not compile; use `'conflict'`.

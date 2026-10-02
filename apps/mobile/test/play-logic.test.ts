@@ -17,7 +17,7 @@ import { handPaint, handTarget, ringFor, shapeFor } from '@/components/play/RpsS
 import { APP_SCHEME, pathFromDeepLink } from '@/lib/deep-links';
 import { createFeedback, SOUND_ASSETS, type PlayerLike, type SoundCue } from '@/lib/game/feedback';
 import { presentationFor, stakeOf } from '@/lib/game/presentation';
-import { arenaPalette, arenaSkinOf, EMOTES, emoteOf } from '@/lib/game/virtual-goods-stub';
+import { arenaCosmeticsOf, arenaPalette } from '@/lib/game/cosmetics';
 import { pathFromNotification } from '@/lib/push/handlers';
 import { HOME_PATH, returnPath } from '@/lib/return-path';
 import { makeTheme } from '@jeiger/ui-native';
@@ -101,7 +101,15 @@ describe('returnPath', () => {
 /* ---------------------------------------------------------- the scene */
 
 const theme = makeTheme('dark');
-const palette = arenaPalette(arenaSkinOf('default'), theme);
+const PHOBOS = {
+  sku: 'phobos',
+  kind: 'arena_theme',
+  name: 'Phobos',
+  assets: { floor: '#140b0b', grid: '#3d1f1f', accent: '#f59e0b' },
+} as const;
+const EMBER = { sku: 'ember', kind: 'skin', name: 'Ember', assets: { glow: '#ff3d5a' } } as const;
+const { lookup } = arenaCosmeticsOf([PHOBOS, EMBER], null);
+const palette = arenaPalette(lookup, { arena: 'default' }, theme);
 
 describe('the scene’s pure parts', () => {
   const idle: HandPose = { kind: null, sealed: false, shown: false, lit: 'none' };
@@ -118,6 +126,7 @@ describe('the scene’s pure parts', () => {
     expect(handTarget({ ...idle, lit: 'win' }).y).toBeGreaterThan(handTarget(idle).y);
     expect(handTarget({ ...idle, lit: 'loss' }).y).toBeLessThan(handTarget(idle).y);
     expect(handPaint({ ...idle, lit: 'win' }, palette).color).toBe(palette.glow);
+    expect(handPaint({ ...idle, lit: 'win' }, palette, '#ff3d5a').color).toBe('#ff3d5a');
     expect(handPaint({ ...idle, lit: 'loss' }, palette).color).toBe(palette.dim);
     expect(handPaint(idle, palette).color).toBe(palette.hand);
   });
@@ -130,6 +139,7 @@ describe('the scene’s pure parts', () => {
       urgent: false,
       mood: 'commit',
       skin: 'default',
+      glow: { me: null, opponent: null },
     };
     expect(ringFor(base, palette)).toStrictEqual({
       arc: Math.PI,
@@ -144,19 +154,42 @@ describe('the scene’s pure parts', () => {
     expect(ringFor({ ...base, ring: null, mood: 'over' }, palette).visible).toBe(false);
   });
 
-  it('resolves every skin to theme tokens, and an unknown id to the default', () => {
-    for (const id of ['default', 'phobos', 'tycho']) {
-      const p = arenaPalette(arenaSkinOf(id), theme);
-      for (const value of Object.values(p)) expect(Object.values(theme.colors)).toContain(value);
+  it('draws the default arena and glow in theme tokens, and an unknown SKU as the default (P102c)', () => {
+    const colours = Object.values(theme.colors);
+    for (const skins of [
+      { arena: 'default' },
+      { arena: 'ultra_rare_2099', glow: { me: 'gone', opponent: null } },
+    ]) {
+      const p = arenaPalette(lookup, skins, theme);
+      const { hands, ...flat } = p;
+      for (const value of [...Object.values(flat), hands.me, hands.opponent]) {
+        expect(colours).toContain(value);
+      }
     }
-    expect(arenaSkinOf('ultra_rare_2099').id).toBe('default');
-    expect(arenaSkinOf(null).id).toBe('default');
   });
 
-  it('knows the same emote ids as the web, and renders nothing for one it does not', () => {
-    expect(EMOTES.map((e) => e.id)).toStrictEqual(['wave', 'gg', 'nice', 'hurry']);
-    expect(emoteOf('wave')?.glyph).toBeDefined();
-    expect(emoteOf('taunt_2099')).toBeUndefined();
+  it('paints an equipped arena and each seat’s skin in the catalogue’s colours (PRD §12 q1023)', () => {
+    const p = arenaPalette(
+      lookup,
+      { arena: 'phobos', glow: { me: null, opponent: 'ember' } },
+      theme,
+    );
+    expect(p).toMatchObject({ floor: '#140b0b', grid: '#3d1f1f', accent: '#f59e0b' });
+    expect(p.glow).toBe(theme.colors.brand);
+    expect(p.hands).toStrictEqual({ me: theme.colors.brand, opponent: '#ff3d5a' });
+  });
+
+  it('offers the four free emotes without a catalogue, the viewer’s own with one', () => {
+    expect(arenaCosmeticsOf(null, null).emotes.map((e) => e.id)).toStrictEqual([
+      'wave',
+      'gg',
+      'nice',
+      'hurry',
+    ]);
+    const party = { sku: 'party', kind: 'emote', name: 'Party', assets: { glyph: '🎉' } } as const;
+    const mine = arenaCosmeticsOf([party], ['party', 'wave', 'taunt_2099']);
+    expect(mine.emotes.map((e) => e.id)).toStrictEqual(['party', 'wave']);
+    expect(mine.lookup.emote('taunt_2099')).toBeUndefined();
   });
 });
 

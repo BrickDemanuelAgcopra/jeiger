@@ -30,7 +30,12 @@
 import { z } from 'zod';
 
 import { EntityIdSchema, IsoDateTimeSchema } from './primitives.js';
-import { RpsEmoteIdSchema } from './rps-view-state.js';
+import {
+  RPS_VICTORY_ANIMATIONS,
+  RpsEmoteIdSchema,
+  RpsVictoryAnimationSchema,
+  type RpsVictoryAnimation,
+} from './rps-view-state.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -66,10 +71,13 @@ export const EQUIP_SLOTS = ['arena_theme', 'skin', 'animation', 'badge'] as cons
 export const EquipSlotSchema = z.enum(EQUIP_SLOTS);
 export type EquipSlot = z.infer<typeof EquipSlotSchema>;
 
-/** The victory animations a client knows how to draw; an asset names one of these. */
-export const VICTORY_ANIMATIONS = ['confetti', 'fireworks', 'spotlight', 'shockwave'] as const;
-export const VictoryAnimationSchema = z.enum(VICTORY_ANIMATIONS);
-export type VictoryAnimation = z.infer<typeof VictoryAnimationSchema>;
+/**
+ * The victory animations a client knows how to draw; an asset names one of
+ * these. The list is `rps-view-state.ts`'s, which the view state also names.
+ */
+export const VICTORY_ANIMATIONS = RPS_VICTORY_ANIMATIONS;
+export const VictoryAnimationSchema = RpsVictoryAnimationSchema;
+export type VictoryAnimation = RpsVictoryAnimation;
 
 /**
  * A SKU is also the id the room and the clients use for the item, so it obeys

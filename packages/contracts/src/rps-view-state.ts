@@ -245,6 +245,31 @@ export type RpsFallbackReason = z.infer<typeof RpsFallbackReasonSchema>;
  */
 
 /**
+ * The shape of an emote id, shared with `RpsRoomEmoteSchema` — and, since
+ * P102a, of every virtual good's SKU (`VirtualGoodSkuSchema`).
+ */
+export const RpsEmoteIdSchema = z.string().regex(/^[a-z0-9_]{1,32}$/u, 'Expected an emote id');
+
+/**
+ * The victory animations a client knows how to draw (P102a; PRD §12 q1013).
+ * Defined here rather than in `virtual-goods.ts` because that file imports
+ * this one: the view state names the winner's animation, the catalogue names
+ * the same list as an asset.
+ */
+export const RPS_VICTORY_ANIMATIONS = ['confetti', 'fireworks', 'spotlight', 'shockwave'] as const;
+export const RpsVictoryAnimationSchema = z.enum(RPS_VICTORY_ANIMATIONS);
+export type RpsVictoryAnimation = z.infer<typeof RpsVictoryAnimationSchema>;
+
+/**
+ * An equipped badge as a screen draws it (P102c): the catalogue's glyph and
+ * the item's name, which is what a screen reader says for the glyph.
+ */
+export const RpsBadgeLookSchema = z
+  .object({ glyph: z.string().min(1).max(8), label: z.string().min(1).max(60) })
+  .strict();
+export type RpsBadgeLook = z.infer<typeof RpsBadgeLookSchema>;
+
+/**
  * A player as a screen shows one.
  *
  * Not a user id: this package is the boundary the design system renders, and a
@@ -256,6 +281,8 @@ export const RpsPlayerSchema = z
     name: z.string().min(1).max(120),
     avatarUrl: z.url().optional(),
     verified: z.boolean().optional(),
+    /** The badge this player has equipped (P102c), resolved by the client's catalogue. */
+    badge: RpsBadgeLookSchema.optional(),
   })
   .strict();
 export type RpsPlayer = z.infer<typeof RpsPlayerSchema>;
@@ -294,7 +321,17 @@ export type RpsRenderMode = z.infer<typeof RpsRenderModeSchema>;
  */
 export const RpsSkinsSchema = z
   .object({
+    /** The viewer's own `arena_theme` SKU: the floor, the grid and the accent. */
     arena: z.string().min(1).max(64),
+    /**
+     * Each seat's `skin` SKU (P102c) — the glow its hand is lit by — or `null`
+     * for the arena's own glow. The ring is the viewer's. Absent where no
+     * catalogue was read, which draws the arena's glow for both.
+     */
+    glow: z
+      .object({ me: RpsEmoteIdSchema.nullable(), opponent: RpsEmoteIdSchema.nullable() })
+      .strict()
+      .optional(),
   })
   .strict();
 export type RpsSkins = z.infer<typeof RpsSkinsSchema>;
@@ -377,6 +414,12 @@ export const RpsViewStateSchema = z
 
     renderMode: RpsRenderModeSchema,
     skins: RpsSkinsSchema,
+    /**
+     * The match winner's equipped victory animation (P102c), in `match_result`
+     * only — whoever won, both screens play it. Absent when the winner has
+     * none equipped, or the result was not decided by a winner.
+     */
+    victory: RpsVictoryAnimationSchema.optional(),
   })
   .strict();
 export type RpsViewState = z.infer<typeof RpsViewStateSchema>;
@@ -409,9 +452,6 @@ export const RpsNonceSchema = z
   .min(32)
   .max(128)
   .regex(/^[0-9a-f]+$/u, 'Expected a lower-case hex nonce');
-
-/** The shape of an emote id, shared with `RpsRoomEmoteSchema`. */
-export const RpsEmoteIdSchema = z.string().regex(/^[a-z0-9_]{1,32}$/u, 'Expected an emote id');
 
 /**
  * Everything a game component is allowed to emit.
