@@ -41,6 +41,8 @@ import { AdInvoiceSplit1789008940000 } from '../../src/migrations/1789008940000-
 import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
 import { OrganizerEventBoost1789007300000 } from '../../src/migrations/1789007300000-OrganizerEventBoost.js';
 import { EnterpriseAds1789010100000 } from '../../src/migrations/1789010100000-EnterpriseAds.js';
+import { AdsOfflineAttribution1789010200000 } from '../../src/migrations/1789010200000-AdsOfflineAttribution.js';
+import { AdAudiencesAndCreatives1789010300000 } from '../../src/migrations/1789010300000-AdAudiencesAndCreatives.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
 import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
@@ -231,6 +233,10 @@ beforeAll(async () => {
     OrganizerEventBoost1789007300000,
     // P101c · the third owner and the invoice's organization columns the stores now read.
     EnterpriseAds1789010100000,
+    // TASK-101d, TASK-101g · the columns `AdsStore` has written since (`audience_id`…);
+    // this list had drifted from them (found at TASK-102b).
+    AdsOfflineAttribution1789010200000,
+    AdAudiencesAndCreatives1789010300000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,
     // TASK-092b · `auto_renew`, which the perpetual CHECK names.
@@ -403,6 +409,12 @@ beforeEach(async () => {
       { announce: async () => undefined } as never,
       // TASK-092b: the lifetime fulfiller; it ignores every row that is not a lifetime sale.
       { fulfil: async () => null, isLifetimeSale: async () => false } as never,
+      {
+        fulfil: async () => false,
+        reconcile: async () => 0,
+        revokeAll: async () => 0,
+        packForStoreProduct: async () => null,
+      } as never,
     ),
     noop as never,
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
