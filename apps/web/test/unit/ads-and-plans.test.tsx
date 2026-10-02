@@ -33,6 +33,7 @@ vi.mock('@/actions/product.actions', () => ({
   dateInvitees: vi.fn(async () => []),
   recordProductAction: vi.fn(),
 }));
+const { recordProductAction } = await import('@/actions/product.actions');
 
 const { MasonryFeed } = await import('@/components/feed/masonry-feed');
 import { AdUnitCard } from '@/components/ads/ad-unit-card';
@@ -354,5 +355,74 @@ describe('the masonry’s sponsored card', () => {
     expect(sendBeacon).toHaveBeenCalledTimes(1);
     const body = sendBeacon.mock.calls[0]?.[1] as Blob;
     expect(JSON.parse(await body.text())).toEqual({ impressionId: other });
+  });
+
+  // TASK-101p (q987) · Visit on a sponsored card is the advertiser's click, and
+  // an organization's unit hands its id to the site it opens.
+  it('reports a Visit as the card’s click and hands an organization’s unit id to the product’s site', async () => {
+    const sendBeacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
+    vi.stubGlobal('navigator', { ...navigator, sendBeacon });
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.mocked(recordProductAction).mockResolvedValue({
+      ok: true,
+      data: { url: 'https://brand.example/croissant?ref=feed#buy' },
+    } as never);
+    const creative = { headline: 'Fresh at eight', body: null, cta: 'shop', coBrand: null };
+    feed([{ ...card, ad: { impressionId: IMPRESSION, creative } }]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Visit Corner Bakery/u }));
+
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(open).toHaveBeenCalledWith(
+      `https://brand.example/croissant?ref=feed&jeiger_unit=${IMPRESSION}#buy`,
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
+
+  it('opens the card’s own site for a visitor whose visit could not be recorded', async () => {
+    vi.stubGlobal('navigator', { ...navigator, sendBeacon: vi.fn(() => true) });
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.mocked(recordProductAction).mockResolvedValue({
+      ok: false,
+      message: 'Sign in first.',
+      fieldErrors: [],
+      code: 'unauthenticated',
+    });
+    const creative = { headline: 'Fresh at eight', body: null, cta: 'shop', coBrand: null };
+    feed([
+      { ...card, visitUrl: 'https://brand.example/', ad: { impressionId: IMPRESSION, creative } },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Visit Corner Bakery/u }));
+
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(open.mock.calls[0]?.[0]).toBe(`https://brand.example/?jeiger_unit=${IMPRESSION}`);
+    expect(screen.queryByText('Sign in first.')).toBeNull();
+  });
+
+  it('hands nothing on from a business’s sponsored card, and reports no click for an organic one', async () => {
+    const sendBeacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
+    vi.stubGlobal('navigator', { ...navigator, sendBeacon });
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.mocked(recordProductAction).mockResolvedValue({
+      ok: true,
+      data: { url: 'https://bakery.example/' },
+    } as never);
+    feed([card, { ...card, sponsored: false, ad: undefined }]);
+
+    const [sponsored, organic] = screen.getAllByRole('button', { name: /Visit Corner Bakery/u });
+    fireEvent.click(sponsored!);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(open.mock.calls[0]?.[0]).toBe('https://bakery.example/');
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(organic!);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
   });
 });

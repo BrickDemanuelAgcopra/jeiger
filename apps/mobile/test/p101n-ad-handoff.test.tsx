@@ -7,17 +7,20 @@
  *   listing's Website hands it to the brand's own site.
  * - Each surface draws the creative's words, the co-brand partner and a call
  *   button to the campaign's tracking number.
+ * - TASK-101p (q987): a masonry Visit hands an organization's unit id to the
+ *   product's site, and a sponsored visit's listing offers a counter code.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { ThemeProvider } from '@jeiger/ui-native';
 import type { AdServeResponse, MasonryCard } from '@jeiger/contracts';
 
-const mockAds = { adSlot: jest.fn(), reportAdClick: jest.fn() };
+const mockAds = { adSlot: jest.fn(), reportAdClick: jest.fn(), counterCode: jest.fn() };
 jest.mock('@/lib/api/ads', () => ({
   adSlot: (...a: unknown[]) => mockAds.adSlot(...a),
   reportAdClick: (...a: unknown[]) => mockAds.reportAdClick(...a),
+  counterCode: (...a: unknown[]) => mockAds.counterCode(...a),
 }));
 const mockDiscovery = {
   search: jest.fn(),
@@ -55,7 +58,15 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 import { AdSlot } from '@/components/ads/AdSlot';
-import { forgetAdHandoffs, rememberAdHandoff, unitParams, websiteFor } from '@/lib/ad-handoff';
+import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
+import {
+  forgetAdHandoffs,
+  rememberAdHandoff,
+  unitParams,
+  visitUrlFor,
+  websiteFor,
+} from '@/lib/ad-handoff';
+import { ApiError } from '@/lib/api/client';
 import { cardForProduct, toFeedProduct } from '@/lib/api/feed';
 import { AD_COPY } from '@/lib/cms-copy';
 import SearchScreen from '../app/(tabs)/search';
@@ -252,5 +263,60 @@ describe('the hand-off', () => {
     expect(websiteFor(ID(5), 'https://other.example')).toBe('https://other.example');
     expect(unitParams(undefined)).toEqual({});
     expect(unitParams(UNIT)).toEqual({ jeiger_unit: UNIT });
+  });
+});
+
+describe('a masonry Visit (TASK-101p)', () => {
+  it('hands an organization’s unit id to the product’s site, and nothing else’s', () => {
+    const site = 'https://brand.example/croissant?ref=feed#buy';
+    expect(visitUrlFor({ visitUrl: site, ad: { impressionId: UNIT, creative: CREATIVE } })).toBe(
+      `https://brand.example/croissant?ref=feed&jeiger_unit=${UNIT}#buy`,
+    );
+    expect(visitUrlFor({ visitUrl: site, ad: { impressionId: UNIT } })).toBe(site);
+    expect(visitUrlFor({ visitUrl: site, ad: undefined })).toBe(site);
+    expect(visitUrlFor({ visitUrl: null, ad: { impressionId: UNIT, creative: CREATIVE } })).toBe(
+      null,
+    );
+  });
+});
+
+describe('the counter code (TASK-101p)', () => {
+  it('draws nothing on a listing no sponsored press opened', async () => {
+    await wrap(<CounterCodeCard businessId={ID(3)} />);
+    expect(screen.queryByTestId('counter-code')).toBeNull();
+  });
+
+  it('asks for the remembered unit’s code on press and shows it grouped for a till', async () => {
+    mockAds.counterCode.mockResolvedValue({
+      code: 'ABCD2345',
+      expiresAt: '2026-11-11T12:00:05.000Z',
+    });
+    rememberAdHandoff(ID(3), UNIT);
+    await wrap(<CounterCodeCard businessId={ID(3)} />);
+    expect(mockAds.counterCode).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('counter-code-show'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('counter-code-value')).toHaveTextContent('ABCD-2345'),
+    );
+    expect(mockAds.counterCode).toHaveBeenCalledWith(UNIT);
+  });
+
+  it('says the offer has ended when the API no longer knows the unit', async () => {
+    mockAds.counterCode.mockRejectedValue(
+      new ApiError(422, {
+        code: 'unprocessable_entity',
+        message: 'No clicked unit has that id.',
+        fieldErrors: [],
+        details: { reason: 'unknown_unit' },
+      } as never),
+    );
+    rememberAdHandoff(ID(3), UNIT);
+    await wrap(<CounterCodeCard businessId={ID(3)} />);
+    await fireEvent.press(screen.getByTestId('counter-code-show'));
+    await waitFor(() =>
+      expect(screen.getByTestId('counter-code-error')).toHaveTextContent(AD_COPY.counter.expired),
+    );
   });
 });

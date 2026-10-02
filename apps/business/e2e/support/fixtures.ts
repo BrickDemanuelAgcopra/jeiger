@@ -2539,6 +2539,8 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
       // Its advertising (P101i). A campaign's transitions are append-only and RESTRICT, so a
       // campaign — and the contract line it names — can never be deleted: stop them instead.
       'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
+      // P101p · credited conversions name the campaign but nothing names them.
+      'DELETE FROM ad_offline_conversions WHERE organization_id = ANY($1::uuid[])',
       'DELETE FROM ad_conversion_keys WHERE organization_id = ANY($1::uuid[])',
       // P101l · variants have no children; an audience is unhooked from its campaigns first.
       'DELETE FROM ad_creative_variants WHERE organization_id = ANY($1::uuid[])',
@@ -2778,6 +2780,65 @@ export async function plantTrackingNumber(options: {
       [options.organizationId, options.campaignId, options.businessId, number],
     );
     return { id: inserted.rows[0]?.id ?? '', number };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The counter code's alphabet (`@jeiger/contracts` `AD_COUNTER_CODE_ALPHABET`). */
+const COUNTER_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/**
+ * A sponsored click on an organization's unit drawn at `businessId`, and the
+ * counter code its visitor asked for (q987 · TASK-101p) — what `ClickService`
+ * and `POST /ads/counter-codes` write: the unit's memo (`ads:cv:<unit>`) and
+ * the code both ways (`ads:cc:<code>`, `ads:ccu:<unit>`), for an hour.
+ */
+export async function plantCounterCode(options: {
+  readonly organizationId: string;
+  readonly campaignId: string;
+  readonly businessId: string;
+}): Promise<{ readonly unitId: string; readonly code: string }> {
+  const url = process.env['REDIS_URL'];
+  if (url === undefined || url.length === 0) throw new Error('REDIS_URL is required');
+  const unitId = randomBytes(16).toString('base64url');
+  const code = Array.from(randomBytes(8), (byte) =>
+    COUNTER_CODE_ALPHABET.charAt(byte % COUNTER_CODE_ALPHABET.length),
+  ).join('');
+  const clickedAt = new Date(Date.now() - 60_000);
+  // The campaign's own local day (`campaignDayOf` for the planted campaign's Europe/London).
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(clickedAt);
+  const month = day.slice(0, 7);
+  const memo = {
+    campaignId: options.campaignId,
+    organizationId: options.organizationId,
+    placement: 'search',
+    day,
+    month,
+    locationId: options.businessId,
+    clickedAt: clickedAt.toISOString(),
+  };
+  const redis = new Redis(url, { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    await redis.set(`ads:cv:${unitId}`, JSON.stringify(memo), 'EX', 3600);
+    await redis.set(`ads:cc:${code}`, unitId, 'EX', 3600);
+    await redis.set(`ads:ccu:${unitId}`, code, 'EX', 3600);
+  } finally {
+    redis.disconnect();
+  }
+  return { unitId, code };
+}
+
+/** The sources a unit's offline conversions were credited from, as stored. */
+export async function offlineConversionSources(unitId: string): Promise<string[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ source: string }>(
+      'SELECT source FROM ad_offline_conversions WHERE impression_id = $1',
+      [unitId],
+    );
+    return found.rows.map((row) => row.source);
   } finally {
     await client.end();
   }

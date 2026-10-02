@@ -128,4 +128,6 @@ Loaded only when Claude works with files matching the paths above.
   (or a product screen, keyed by the product's `businessId`) remembers it in `lib/ad-handoff.ts` so the
   Website button opens `websiteFor(listing.id, website)`. Contracts helpers the phone reaches avoid
   `URL#searchParams` (Hermes), and a native card gains extras through `FeedProduct` fields
-  (`promotion`, `callHref`) the shared `ProductCard` draws, never a second card.
+  (`promotion`, `callHref`) the shared `ProductCard` draws, never a second card. A screen that has no Jest harness (the home
+  feed) gets its rule as a **pure helper in `lib/`** (`visitUrlFor`, TASK-101p) the test can call; in RNTL
+  14 `fireEvent.press` is awaited like `render`, or a press that sets state after a promise logs `act(...)`.

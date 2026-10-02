@@ -6932,6 +6932,18 @@
       }
     }
   },
+  "/api/v1/ads/counter-codes": {
+    "post": {
+      "operationId": "CounterCodesController_issue_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:CounterCodeRequestDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/ads/packages": {
     "get": {
       "operationId": "AdsController_packages_v1",
@@ -7965,6 +7977,24 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/counter-codes/redeem": {
+    "post": {
+      "operationId": "BusinessCounterCodesController_redeem_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:CounterCodeRedeemDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

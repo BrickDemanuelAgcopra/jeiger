@@ -3712,6 +3712,15 @@
         "message": "Message",
         "shop": "Shop"
       }
+    },
+    "counter": {
+      "heading": "Buying in store?",
+      "explain": "Show a code at the counter so the store knows this ad brought you.",
+      "show": "Show my code",
+      "codeLabel": "Counter code {code}",
+      "validUntil": "Valid until {when}.",
+      "expired": "This offer has ended for this visit.",
+      "unavailable": "A counter code cannot be shown right now."
     }
   },
   "plans": {

@@ -49,6 +49,15 @@ export const AD_COPY = {
   // q987 · the call button to a unit's call-tracking number.
   call: 'Call',
   callNamed: (name: string): string => `Call ${name}`,
+  // q987 · TASK-101p: a sponsored visit's code to show at the till.
+  counter: {
+    heading: 'Buying in store?',
+    explain: 'Show a code at the counter so the store knows this ad brought you.',
+    show: 'Show my code',
+    codeLabel: (spelled: string): string => `Counter code ${spelled}`,
+    validUntil: (when: string): string => `Valid until ${when}.`,
+    expired: 'This offer has ended for this visit.',
+  },
   cta: {
     learn_more: 'Learn more',
     view: 'View',

@@ -10,7 +10,13 @@
  * and a cold start is a new visit.
  */
 
-import { AD_UNIT_PARAM, adUnitParamOf, websiteWithAdUnit } from '@jeiger/contracts';
+import {
+  AD_UNIT_PARAM,
+  adUnitParamOf,
+  handoffUnitOf,
+  websiteWithAdUnit,
+  type MasonryCard,
+} from '@jeiger/contracts';
 
 const remembered = new Map<string, string>();
 
@@ -20,9 +26,23 @@ export function rememberAdHandoff(businessId: string, param: unknown): void {
   if (unit !== undefined) remembered.set(businessId, unit);
 }
 
+/** The unit id this listing's visit came from, if any (TASK-101p's counter code). */
+export function adHandoffOf(businessId: string): string | undefined {
+  return remembered.get(businessId);
+}
+
 /** The listing's website, carrying the unit id its visit came from, if any. */
 export function websiteFor(businessId: string, website: string): string {
   return websiteWithAdUnit(website, remembered.get(businessId));
+}
+
+/**
+ * A masonry card's Visit target (TASK-101p, q987): the product's site, carrying
+ * an organization's unit id the way the listing's Website does; `null` when the
+ * card has no site.
+ */
+export function visitUrlFor(card: Pick<MasonryCard, 'visitUrl' | 'ad'>): string | null {
+  return card.visitUrl == null ? null : websiteWithAdUnit(card.visitUrl, handoffUnitOf(card.ad));
 }
 
 /** Tests only: forget every listing. */

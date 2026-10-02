@@ -1297,12 +1297,14 @@ const businessPermissions = [
    * P76 · `HOME-5` ("business fulfils/redeems"). Its own permission rather than
    * `permission.product.manage`: redeeming happens at the counter, and the
    * Customer Service and Restaurant Host roles that stand there do not edit
-   * the catalogue (PRD §12 q466).
+   * the catalogue (PRD §12 q466). P101p (q987) gave the same people a sponsored
+   * offer's counter code to redeem: one till, one permission.
    */
   permission({
     key: 'permission.gift.redeem',
     label: 'Redeem gifts',
-    description: 'See the gifts bought for this business’s products and redeem a gift’s code.',
+    description:
+      'See the gifts bought for this business’s products, redeem a gift’s code and a sponsored offer’s counter code.',
     mutating: true,
     scopes: BUSINESS,
     gates: [],

@@ -17,8 +17,11 @@
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  AD_COUNTER_CODE_ALPHABET,
   AdConversionReceiptSchema,
+  AdCounterCodeSchema,
   AdServeResponseSchema,
+  formatCounterCode,
   AdTargetingSchema,
   CLOSED_AD_INVENTORY,
   campaignDayOf,
@@ -49,6 +52,11 @@ import { CallTrackingWebhookController } from '../../../src/modules/ads/attribut
 import { CallTrackingService } from '../../../src/modules/ads/attribution/call-tracking.service.js';
 import { ConversionKeysService } from '../../../src/modules/ads/attribution/conversion-keys.service.js';
 import { ConversionsController } from '../../../src/modules/ads/attribution/conversions.controller.js';
+import { CounterCodeRequestDto } from '../../../src/modules/ads/attribution/attribution.dto.js';
+import {
+  BusinessCounterCodesController,
+  CounterCodesController,
+} from '../../../src/modules/ads/attribution/counter-codes.controller.js';
 import { OfflineConversionService } from '../../../src/modules/ads/attribution/offline-conversion.service.js';
 import type {
   AdCampaignRow,
@@ -447,6 +455,8 @@ function harness(state: World = { campaigns: [BRAND, SPOTLIGHT], locations: defa
   );
   const keys = new ConversionKeysService(store as never, config as never, flags as never, vault);
   const conversions = new ConversionsController(offline);
+  const counterCodes = new CounterCodesController(offline);
+  const tills = new BusinessCounterCodesController(offline);
   const listener = new AdsEventListener(
     {} as never,
     {} as never,
@@ -542,6 +552,29 @@ function harness(state: World = { campaigns: [BRAND, SPOTLIGHT], locations: defa
       vi.setSystemTime(NOW);
     }
   };
+  /** `POST /ads/counter-codes` at `when`, its answer parsed. */
+  const counterCode = async (unitId: string, when = at(1)) => {
+    vi.setSystemTime(new Date(when));
+    try {
+      return { http: 200, ...AdCounterCodeSchema.parse(await counterCodes.issue({ unitId })) };
+    } catch (error) {
+      return refusalOf(error);
+    } finally {
+      vi.setSystemTime(NOW);
+    }
+  };
+  /** `POST /businesses/:id/ads/counter-codes/redeem` at `when`. */
+  const redeem = async (businessId: string, code: string, when = at(2)) => {
+    vi.setSystemTime(new Date(when));
+    try {
+      const receipt = await tills.redeem({ businessId }, { code });
+      return { http: 200, outcome: AdConversionReceiptSchema.parse(receipt).status };
+    } catch (error) {
+      return refusalOf(error);
+    } finally {
+      vi.setSystemTime(NOW);
+    }
+  };
   const newKey = async (organizationId = ORG) => {
     const created = await keys.create(organizationId);
     return { id: created.key.id, secret: created.secret };
@@ -565,6 +598,8 @@ function harness(state: World = { campaigns: [BRAND, SPOTLIGHT], locations: defa
     servedAndClicked,
     conversionsOf,
     report,
+    counterCode,
+    redeem,
     newKey,
     keys,
     listener,
@@ -590,6 +625,24 @@ function defaultLocations(): Map<string, string> {
 function openEverywhere(): AdInventory {
   const open = { enabled: true, slots: 3, frequencyCapPerDay: null, bidModels: ['cpc', 'cpm'] };
   return { ...CLOSED_AD_INVENTORY, search: open, home_masonry: open } as AdInventory;
+}
+
+/** Status and reason of a refusal, or rethrow anything else. */
+function refusalOf(error: unknown) {
+  if (!(error instanceof HttpException)) throw error;
+  const response = error.getResponse() as { reason?: string };
+  return { http: error.getStatus(), reason: response.reason };
+}
+
+/** The code an ask answered, or a failure naming the refusal (TASK-101p). */
+function codeOf(answer: { code?: string } & Record<string, unknown>): string {
+  if (answer.code === undefined) throw new Error(`refused: ${JSON.stringify(answer)}`);
+  return answer.code;
+}
+
+/** `CounterCodeRequestDto`'s validation errors for a unit id. */
+function errorsOf(unitId: unknown) {
+  return validateSync(plainToInstance(CounterCodeRequestDto, { unitId }));
 }
 
 /** A refusal by the window, naming the `conversionTiming` verdict. */
@@ -719,6 +772,100 @@ describe('Conversion API — attributed once, inside the window, to the unit tha
       await report(at(WINDOW_HOURS - 0.5), 'inside', at(WINDOW_HOURS + LAG_HOURS - 1)),
     ).toEqual({ http: 200, outcome: 'attributed' });
     expect(h.store.conversions).toHaveLength(1);
+  });
+});
+
+/* ------------------------------------------------------------ counter codes */
+describe('Counter codes — shown by the clicker, redeemed once at the drawn location (q987)', () => {
+  it('answers one code per clicked unit until its window closes, and credits it once as counter', async () => {
+    const h = harness();
+    const unit = await h.servedAndClicked();
+    const first = await h.counterCode(unit.impressionId);
+    const code = codeOf(first);
+    expect(code).toMatch(new RegExp(`^[${AD_COUNTER_CODE_ALPHABET}]{8}$`, 'u'));
+    // The window runs from the click, five seconds after the serve.
+    expect(first).toMatchObject({
+      expiresAt: new Date(NOW.getTime() + 5000 + WINDOW_HOURS * HOUR).toISOString(),
+    });
+    expect(await h.counterCode(unit.impressionId, at(5))).toEqual(first);
+    // Asked an hour after the serve: it lives for what is left of the window.
+    expect(h.redis.ttls.get(adKeys.counterCode(code))).toBe(WINDOW_HOURS * 3600 - 3600 + 5);
+
+    // Typed at the till as read off the screen, in lower case.
+    expect(await h.redeem(LOC_A, formatCounterCode(code).toLowerCase())).toEqual({
+      http: 200,
+      outcome: 'attributed',
+    });
+    expect(h.store.conversions).toEqual([
+      expect.objectContaining({
+        campaignId: BRAND.id,
+        impressionId: unit.impressionId,
+        source: 'counter',
+        placement: 'search',
+        campaignDay: DAY,
+        locationId: LOC_A,
+        externalId: null,
+      }),
+    ]);
+    expect(h.conversionsOf(BRAND.id)).toBe(1);
+    // Spent: the same code again is unknown, and nothing more is counted.
+    expect(await h.redeem(LOC_A, code)).toEqual({ http: 422, reason: 'unknown_code' });
+    expect(h.conversionsOf(BRAND.id)).toBe(1);
+  });
+
+  it('refuses another location’s till, a mistyped or invented code, and leaves the code redeemable', async () => {
+    const h = harness();
+    const unit = await h.servedAndClicked();
+    const code = codeOf(await h.counterCode(unit.impressionId));
+    const unknown = { http: 422, reason: 'unknown_code' };
+    expect(await h.redeem(LOC_B, code)).toEqual(unknown);
+    expect(await h.redeem(LOC_A, code.slice(0, 7))).toEqual(unknown);
+    expect(await h.redeem(LOC_A, code === 'ZZZZZZZZ' ? 'YYYYYYYY' : 'ZZZZZZZZ')).toEqual(unknown);
+    // `O` is not in the alphabet: not read as a zero, not a code.
+    expect(await h.redeem(LOC_A, 'ABCD-OOOO')).toEqual(unknown);
+    expect(h.store.conversions).toEqual([]);
+    expect(await h.redeem(LOC_A, code)).toEqual({ http: 200, outcome: 'attributed' });
+  });
+
+  it('answers a unit that already converted another way as a duplicate that counts nothing', async () => {
+    const h = harness();
+    const key = await h.newKey();
+    const unit = await h.servedAndClicked();
+    const code = codeOf(await h.counterCode(unit.impressionId));
+    await h.report(key, { unitId: unit.impressionId, conversionId: 'order-1', occurredAt: at(2) });
+    expect(await h.redeem(LOC_A, code, at(4))).toEqual({ http: 200, outcome: 'duplicate' });
+    expect(h.store.conversions.map((row) => row.source)).toEqual(['api']);
+    expect(h.conversionsOf(BRAND.id)).toBe(1);
+  });
+
+  it('gives no code to a unit nobody clicked or an invented id, nor after the window', async () => {
+    const h = harness();
+    const [served] = (await h.serve({ placement: 'search', locationId: CITY_A })).units;
+    const unknownUnit = { http: 422, reason: 'unknown_unit' };
+    expect(await h.counterCode(served!.impressionId)).toEqual(unknownUnit);
+    expect(await h.counterCode('AAAAAAAAAAAAAAAAAAAAAA')).toEqual(unknownUnit);
+    const unit = await h.servedAndClicked();
+    const closed = { http: 422, reason: 'outside_window' };
+    expect(await h.counterCode(unit.impressionId, at(WINDOW_HOURS + 1))).toEqual(closed);
+    // A code minted inside the window and typed after it is the window's refusal.
+    const code = codeOf(await h.counterCode(unit.impressionId));
+    expect(await h.redeem(LOC_A, code, at(WINDOW_HOURS + 1))).toEqual(closed);
+    expect(h.store.conversions).toEqual([]);
+  });
+
+  it('answers both routes 404 with the flag off, and validates the unit id it is asked for', async () => {
+    const h = harness();
+    const unit = await h.servedAndClicked();
+    const code = codeOf(await h.counterCode(unit.impressionId));
+    h.flags.off.add('ads_offline_attribution');
+    const off = { http: 404, reason: 'attribution_unavailable' };
+    expect(await h.counterCode(unit.impressionId)).toEqual(off);
+    expect(await h.redeem(LOC_A, code)).toEqual(off);
+    expect(h.store.conversions).toEqual([]);
+
+    expect(errorsOf(unit.impressionId)).toEqual([]);
+    expect(errorsOf('not-an-id')).not.toEqual([]);
+    expect(errorsOf(undefined)).not.toEqual([]);
   });
 });
 

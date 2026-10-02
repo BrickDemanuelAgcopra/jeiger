@@ -58,7 +58,7 @@ import { AnnouncementBanners } from '@/components/cms/AnnouncementBanners';
 import { FeedBands } from '@/components/cms/FeedBands';
 import { LegalConsent } from '@/components/cms/LegalConsent';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
-import { unitParams } from '@/lib/ad-handoff';
+import { unitParams, visitUrlFor } from '@/lib/ad-handoff';
 import { reportAdClick } from '@/lib/api/ads';
 import { describeError } from '@/lib/api/describe';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
@@ -191,13 +191,18 @@ export default function HomeScreen() {
           });
           return;
 
-        case 'visit':
+        case 'visit': {
           // Recorded rather than merely opened: `POST .../actions` counts the
           // visit and answers with the *moderated* URL, so this screen never
           // becomes an open redirector.
+          // TASK-101p (q987) · a sponsored card's Visit is the advertiser's
+          // click too, and an organization's unit hands its id to the site.
+          if (card?.sponsored === true) reportAdClick(card.ad?.impressionId);
           await recordProductAction(product.id, { type: 'visit' });
-          if (card?.visitUrl != null) setNotice(`Opens ${card.visitUrl}`);
+          const target = card === undefined ? null : visitUrlFor(card);
+          if (target !== null) setNotice(`Opens ${target}`);
           return;
+        }
 
         case 'share': {
           // The share URL travels on the card because the origins are `config`

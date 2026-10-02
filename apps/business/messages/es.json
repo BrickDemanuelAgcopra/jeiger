@@ -882,7 +882,7 @@
   },
   "gifts": {
     "title": "Regalos",
-    "subtitle": "Canjea los códigos que te muestran tus clientes y consulta los regalos comprados para tus productos y lo que cobras por cada uno.",
+    "subtitle": "Canjea los códigos que te muestran los clientes —de un regalo o de una oferta patrocinada— y consulta los regalos comprados para tus productos y lo que cobras por cada uno.",
     "redeemTitle": "Canjear un regalo",
     "redeemHint": "Pide el código al cliente. Entrega el producto cuando indique que está canjeado.",
     "codeLabel": "Código del regalo",
@@ -916,6 +916,15 @@
       "pending": "Enviando",
       "paid": "Cobrado",
       "failed": "Reintentando"
+    },
+    "counter": {
+      "title": "Canjear el código de una oferta patrocinada",
+      "hint": "Un cliente que te encontró por un anuncio de tu marca puede mostrar un código de 8 caracteres. Al canjearlo, tu marca sabe que el anuncio lo trajo; no se entrega ni se paga nada por ello.",
+      "codeLabel": "Código de la oferta",
+      "codeHint": "8 letras y números, como ABCD-2345. Los espacios y guiones no importan.",
+      "redeem": "Canjear código",
+      "attributed": "Contado: se ha acreditado el anuncio que trajo a este cliente.",
+      "duplicate": "Ya contado: la visita de este cliente por el anuncio ya se había acreditado."
     }
   },
   "money": {
@@ -2308,7 +2317,8 @@
       "plan": "La publicidad forma parte de un plan de empresa que este negocio no tiene.",
       "role": "Tu función aquí no incluye la publicidad.",
       "quota": "Este negocio ha agotado por ahora su asignación de publicidad.",
-      "service_unavailable": "La publicidad no está totalmente configurada en esta instalación, así que no se ha podido hacer. No se ha cobrado nada."
+      "service_unavailable": "La publicidad no está totalmente configurada en esta instalación, así que no se ha podido hacer. No se ha cobrado nada.",
+      "unknown_code": "Ese código no es de una oferta patrocinada de este local, o ha caducado o ya se usó. Compruébalo con el cliente."
     },
     "coBranding": {
       "title": "Solicitudes de marca compartida",
@@ -4002,7 +4012,8 @@
         "day": "Día",
         "apiConversions": "Conversiones informadas",
         "storeVisits": "Visitas a tienda",
-        "calls": "Llamadas"
+        "calls": "Llamadas",
+        "counterRedemptions": "Códigos de mostrador"
       },
       "audiences": {
         "title": "Audiencias",

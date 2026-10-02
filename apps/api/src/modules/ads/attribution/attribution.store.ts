@@ -60,6 +60,7 @@ export interface AttributionDayRow {
   readonly day: string;
   readonly apiConversions: number;
   readonly storeVisits: number;
+  readonly counterRedemptions: number;
   readonly calls: number;
 }
 
@@ -318,7 +319,8 @@ export class AttributionStore {
       `WITH conversions AS (
          SELECT campaign_day AS day,
                 count(*) FILTER (WHERE source = 'api')::int         AS api,
-                count(*) FILTER (WHERE source = 'store_visit')::int AS visits
+                count(*) FILTER (WHERE source = 'store_visit')::int AS visits,
+                count(*) FILTER (WHERE source = 'counter')::int     AS counter
            FROM ad_offline_conversions
           WHERE campaign_id = $1 AND campaign_day BETWEEN $2::date AND $3::date
           GROUP BY campaign_day
@@ -330,15 +332,16 @@ export class AttributionStore {
        )
        SELECT to_char(coalesce(v.day, c.day), 'YYYY-MM-DD') AS day,
               coalesce(v.api, 0) AS api, coalesce(v.visits, 0) AS visits,
-              coalesce(c.calls, 0) AS calls
+              coalesce(v.counter, 0) AS counter, coalesce(c.calls, 0) AS calls
          FROM conversions v FULL JOIN calls c ON c.day = v.day
         ORDER BY 1`,
       [campaignId, from, to],
-    )) as { day: string; api: number; visits: number; calls: number }[];
+    )) as { day: string; api: number; visits: number; counter: number; calls: number }[];
     return rows.map((row) => ({
       day: row.day,
       apiConversions: Number(row.api),
       storeVisits: Number(row.visits),
+      counterRedemptions: Number(row.counter),
       calls: Number(row.calls),
     }));
   }

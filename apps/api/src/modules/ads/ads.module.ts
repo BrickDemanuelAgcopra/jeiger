@@ -47,6 +47,10 @@ import { CallTrackingWebhookController } from './attribution/call-tracking-webho
 import { CallTrackingService } from './attribution/call-tracking.service.js';
 import { ConversionKeysService } from './attribution/conversion-keys.service.js';
 import { ConversionsController } from './attribution/conversions.controller.js';
+import {
+  BusinessCounterCodesController,
+  CounterCodesController,
+} from './attribution/counter-codes.controller.js';
 import { OfflineConversionService } from './attribution/offline-conversion.service.js';
 import { OrganizationAttributionController } from './attribution/organization-attribution.controller.js';
 import { AdsAnnouncer } from './ads.announcer.js';
@@ -126,6 +130,9 @@ export class AdsModule {
         ConversionsController,
         CallTrackingWebhookController,
         AdminAttributionController,
+        // P101p · counter codes: asked by the clicker, redeemed at the location's till (q987).
+        CounterCodesController,
+        BusinessCounterCodesController,
         // P101g · audiences, retargeting and the creative engine (ADR-145).
         OrganizationAudiencesController,
         BusinessCoBrandingController,

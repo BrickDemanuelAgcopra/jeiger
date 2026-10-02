@@ -74,7 +74,7 @@ export default async function CampaignAttributionPage({
       ) : (
         <>
           <Panel title="Totals">
-            <dl className="grid gap-3 text-sm sm:grid-cols-3" data-testid="attribution-totals">
+            <dl className="grid gap-3 text-sm sm:grid-cols-4" data-testid="attribution-totals">
               <div>
                 <dt className="text-foreground-muted">API conversions</dt>
                 <dd className="tabular-nums">{report.data.totals.apiConversions}</dd>
@@ -82,6 +82,10 @@ export default async function CampaignAttributionPage({
               <div>
                 <dt className="text-foreground-muted">Store Visits</dt>
                 <dd className="tabular-nums">{report.data.totals.storeVisits}</dd>
+              </div>
+              <div>
+                <dt className="text-foreground-muted">Counter codes</dt>
+                <dd className="tabular-nums">{report.data.totals.counterRedemptions}</dd>
               </div>
               <div>
                 <dt className="text-foreground-muted">Calls</dt>
@@ -96,6 +100,7 @@ export default async function CampaignAttributionPage({
                 { key: 'day', header: 'Day' },
                 { key: 'api', header: 'API conversions', numeric: true },
                 { key: 'visits', header: 'Store Visits', numeric: true },
+                { key: 'counter', header: 'Counter codes', numeric: true },
                 { key: 'calls', header: 'Calls', numeric: true },
               ]}
               rows={report.data.days.map((day) => ({
@@ -104,6 +109,7 @@ export default async function CampaignAttributionPage({
                   day: day.day,
                   api: day.apiConversions,
                   visits: day.storeVisits,
+                  counter: day.counterRedemptions,
                   calls: day.calls,
                 },
               }))}

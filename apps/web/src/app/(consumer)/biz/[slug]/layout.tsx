@@ -23,6 +23,7 @@ import { getTranslations } from 'next-intl/server';
 import { withTrafficSource } from '@jeiger/contracts';
 
 import { AdHandoff } from '@/components/ads/ad-handoff';
+import { CounterCode } from '@/components/ads/counter-code';
 import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
 import { BusinessActions } from '@/components/business/business-actions';
 import { BusinessHeader } from '@/components/business/business-header';
@@ -112,6 +113,9 @@ export default async function BusinessLayout({
         saved={saved}
         {...(data.customCta === null ? {} : { customCta: data.customCta })}
       />
+
+      {/* q987 · TASK-101p: a sponsored visit's code to show at the till; nothing otherwise. */}
+      <CounterCode businessId={business.id} csrf={csrf} />
 
       <BusinessTabs
         basePath={listingPath}

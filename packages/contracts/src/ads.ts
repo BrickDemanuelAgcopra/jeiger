@@ -863,6 +863,9 @@ export const AD_REJECT_REASONS = [
   'audience_in_use',
   /* P101g. The co-brand partner is not a published listing, or is one of the organization's own. */
   'partner_not_allowed',
+  /* P101p. No clicked unit drawn at this location has that counter code (mistyped,
+     spent, expired, or another location's); a 422 (q987). */
+  'unknown_code',
 ] as const;
 export type AdRejectReason = (typeof AD_REJECT_REASONS)[number];
 

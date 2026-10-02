@@ -19,6 +19,11 @@
  *    whose owner's plan carries `branding`: its card says "With <partner>"
  *    beside the partner's logo — the listing's own logo, as one signed small
  *    rendition — and with `branding` taken away, the name alone.
+ * 6. TASK-101p (q987) · the listing a sponsored press opened shows a **counter
+ *    code** on request; a till account at that location redeems it through
+ *    the API and the unit is credited once as `counter`. **Visit** on the
+ *    sponsored card reports its click (the API keeps the memo) and opens the
+ *    product's site carrying the unit's id.
  *
  * Everything paid for is **planted** (`plantOrganizationSpotlight`): the
  * business console's flow and review are TASK-101i/101j's specs. The masonry
@@ -32,6 +37,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { AD_PLACEMENTS } from '@jeiger/contracts';
 
 import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
+import { apiLogin } from './support/cms';
 import {
   cleanUp,
   cleanUpAccounts,
@@ -44,6 +50,8 @@ import {
   disableFlag,
   enableFlag,
   businessPlanCellOf,
+  grantListingRole,
+  offlineConversionSources,
   plantCoBrandedVariant,
   plantOrganizationSpotlight,
   seedListing,
@@ -89,6 +97,8 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
   let trackingPhone = '';
   let logoMediaId = '';
   let brandingBefore: unknown = null;
+  /** TASK-101p · Customer Service at the brand's location: the till. */
+  let till = freshAccount();
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
@@ -109,6 +119,17 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await registerThroughForm(page, founder);
     founderId = await userIdByDisplayName(founder.displayName);
     await page.context().close();
+
+    const tillPage = await (await browser.newContext()).newPage();
+    till = freshAccount();
+    till.displayName = `${PREFIX} till ${till.displayName}`;
+    await registerThroughForm(tillPage, till);
+    await grantListingRole(
+      await userIdByDisplayName(till.displayName),
+      brand.businessId,
+      'business.customer_service',
+    );
+    await tillPage.context().close();
 
     const spotlight = await plantOrganizationSpotlight({
       prefix: PREFIX,
@@ -137,6 +158,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await enableFlag('enterprise_ads');
     await enableFlag('masonry_home_v2');
     await enableFlag('ads_creative_engine');
+    await enableFlag('ads_offline_attribution');
     await clearFeedOrderCache();
   });
 
@@ -146,6 +168,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await disableFlag('enterprise_ads');
     await disableFlag('masonry_home_v2');
     await disableFlag('ads_creative_engine');
+    await disableFlag('ads_offline_attribution');
     await clearConfig('ads.inventory');
     await clearConfig('ads.cache_seconds');
     await clearConfig('feed.page_size');
@@ -219,6 +242,89 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     expect(page.url()).not.toContain('jeiger_unit');
     const later = page.locator('a[data-ad-handoff]').filter({ visible: true }).first();
     await expect(later).toHaveAttribute('href', new RegExp(`jeiger_unit=${unit}$`, 'u'));
+
+    // TASK-101p · the counter code: minted on press, shown grouped for a till.
+    const panel = page.getByTestId('counter-code');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('Buying in store?');
+    await panel.getByRole('button', { name: 'Show my code' }).click();
+    const shown = page.getByTestId('counter-code-value');
+    await expect(shown).toHaveText(/^[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}$/u, {
+      timeout: 15_000,
+    });
+    await axe(page);
+    const code = (await shown.textContent()) ?? '';
+    await page.context().close();
+
+    // The till at the brand's location redeems it — once — and the unit is credited as `counter`.
+    const token = await apiLogin(till.email, till.password);
+    const redeem = async (): Promise<{ status: number; body: unknown }> => {
+      const response = await fetch(
+        `${process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001'}/api/v1/businesses/${brand.businessId}/ads/counter-codes/redeem`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: code.toLowerCase() }),
+        },
+      );
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await redeem()).toEqual({ status: 200, body: { status: 'attributed' } });
+    expect(await offlineConversionSources(unit)).toEqual(['counter']);
+    expect(await redeem()).toMatchObject({
+      status: 422,
+      body: { details: { reason: 'unknown_code' } },
+    });
+    expect(await offlineConversionSources(unit)).toEqual(['counter']);
+  });
+
+  test('Visit on the sponsored card reports its click and hands the id to the product’s site (TASK-101p)', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    let page: Page | undefined;
+    await expect(async () => {
+      await page?.context().close();
+      page = await (await browser.newContext()).newPage();
+      await page.goto('/');
+      await expect(
+        page
+          .getByRole('article')
+          .filter({ hasText: brand.productName })
+          .filter({ hasText: HEADLINE })
+          .first(),
+      ).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 90_000 });
+    if (page === undefined) throw new Error('No page');
+    // The listing's own site, `https://example.test`, is not on the network: answer it here.
+    await page.context().route(
+      (url) => url.hostname === 'example.test',
+      (route) =>
+        route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Brand</title>' }),
+    );
+
+    const card = page
+      .getByRole('article')
+      .filter({ hasText: brand.productName })
+      .filter({ hasText: HEADLINE })
+      .first();
+    const href =
+      (await card.getByRole('link', { name: brand.productName }).getAttribute('href')) ?? '';
+    const unit = new URL(href, 'http://x').searchParams.get('jeiger_unit') ?? '';
+    expect(unit).toMatch(/^[A-Za-z0-9_-]{22}$/u);
+    // A fresh visitor's fresh impression: nothing has clicked it yet.
+    expect(await conversionMemoExists(unit)).toBe(false);
+
+    await card.hover();
+    const opened = page.context().waitForEvent('page');
+    await card.getByRole('button', { name: `Visit ${brand.name}'s site` }).click();
+    const site = await opened;
+    await site.waitForLoadState();
+    const visited = new URL(site.url());
+    expect(visited.hostname).toBe('example.test');
+    expect(visited.searchParams.get('jeiger_unit')).toBe(unit);
+    // The Visit was the advertiser's click: the API kept the unit's memo.
+    await expect.poll(() => conversionMemoExists(unit), { timeout: 10_000 }).toBe(true);
     await page.context().close();
   });
 

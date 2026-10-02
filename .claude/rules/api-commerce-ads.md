@@ -197,6 +197,14 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   (`provider_released_at`, a CHECK that it never precedes the local one) and let the existing sweep retry
   every row released here and not there. Calling the vendor first let one malformed ref 500 the release
   and keep a number ringing that its owner had stopped.
+  **A code a person types for a bearer id** (TASK-101p, q987's counter code): mint it **on request, not on
+  arrival**, from a CSPRNG over an alphabet without look-alikes, hold it in Redis **both ways** (`code → id`,
+  `id → code`, each `SET NX` with the window's remaining TTL) so asking again answers the same code and two
+  racing asks keep the first; redeem it only by people **at the scope the id was drawn for**, credit through
+  the existing unique key, spend it after, and make every miss (typo, spent, expired, another scope's) **one
+  reason**. Reuse the permission the people at that desk already hold rather than minting a role change.
+  A widened CHECK catalogue goes through a new migration with `list(CATALOGUE)` interpolated and a
+  hand-written `PRE_…` list for `down`, which deletes the new rows first.
 - **A rule about one viewer, a list that forgets, and creatives with two approvers (`modules/ads/audiences`,
   `modules/ads/creatives`, TASK-101g).** When an advertiser's targeting needs facts other modules own,
   reuse the P100e shape **turned to face one viewer**: a closed rule vocabulary in contracts, a

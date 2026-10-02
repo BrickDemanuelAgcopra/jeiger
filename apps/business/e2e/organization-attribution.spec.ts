@@ -17,6 +17,11 @@
  * the flags — and what another surface writes: the running campaign under its
  * accepted contract (review is the Super Admin's), and the tracking number (a
  * telephony purchase). Ads rows are ended, cancelled or removed afterwards.
+ *
+ * TASK-101p (q987) · a sponsored visit's counter code, planted as the click and
+ * the visitor's ask would write it, is redeemed at the till of the location its
+ * unit was drawn at — counted once, refused a second time and at the other
+ * location's till — and the campaign's offline figures count it.
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
@@ -31,6 +36,8 @@ import {
   databaseIsLocal,
   defaultPlanCell,
   grantBusinessRole,
+  offlineConversionSources,
+  plantCounterCode,
   plantRunningCampaign,
   plantTrackingNumber,
   promoteToBusiness,
@@ -55,6 +62,7 @@ interface Fixtures {
   readonly organizationId: string;
   readonly campaignId: string;
   readonly shopId: string;
+  readonly otherShopId: string;
 }
 
 let fixtures: Fixtures | undefined;
@@ -123,7 +131,13 @@ test.beforeAll(async ({ browser }) => {
   });
 
   founderCookies = await sessionCookies(browser, founder);
-  fixtures = { founder, organizationId, campaignId: running.campaignId, shopId: shops[0] ?? '' };
+  fixtures = {
+    founder,
+    organizationId,
+    campaignId: running.campaignId,
+    shopId: shops[0] ?? '',
+    otherShopId: shops[1] ?? '',
+  };
 });
 
 test.afterAll(async () => {
@@ -227,5 +241,49 @@ test('a campaign’s number is refused in words, a bought one is released, its f
   await visible(page, `tracking-release-${bought.id}`).click();
   await expect(visible(page, 'ads-done')).toHaveAttribute('data-outcome', 'number_released');
   expect(await trackingNumberReleased(bought.id)).toBe(true);
+  await axe(page);
+});
+
+test('a sponsored visit’s counter code is counted once at its own location’s till, and in the figures', async ({
+  page,
+}) => {
+  const { organizationId, campaignId, shopId, otherShopId } = need();
+  await useSession(page, founderCookies);
+  await setFlagState('ads_offline_attribution', 'enabled');
+  const planted = await plantCounterCode({ organizationId, campaignId, businessId: shopId });
+  const typed = `${planted.code.slice(0, 4)}-${planted.code.slice(4)}`.toLowerCase();
+
+  /** Type a code into the till's second form and press Redeem. */
+  const redeem = async (businessId: string, code: string): Promise<void> => {
+    await page.goto(`/b/${businessId}/gifts`);
+    const form = visible(page, 'counter-redeem-form');
+    await form.getByLabel('Offer code').fill(code);
+    await form.getByRole('button', { name: 'Redeem code' }).click();
+  };
+
+  // Another location's till: the unit was not drawn there, so the code is not its.
+  await redeem(otherShopId, typed);
+  await expect(visible(page, 'counter-refusal')).toHaveAttribute('data-code', 'unknown_code', {
+    timeout: 30_000,
+  });
+  expect(await offlineConversionSources(planted.unitId)).toEqual([]);
+
+  await redeem(shopId, typed);
+  await expect(visible(page, 'counter-redeemed')).toContainText('Counted', { timeout: 30_000 });
+  expect(await offlineConversionSources(planted.unitId)).toEqual(['counter']);
+  await axe(page);
+
+  // Spent: the same code again is refused in the console's own words.
+  await redeem(shopId, typed);
+  await expect(visible(page, 'counter-refusal')).toHaveAttribute('data-code', 'unknown_code', {
+    timeout: 30_000,
+  });
+  await expect(visible(page, 'counter-refusal')).toContainText('expired or been used');
+  expect(await offlineConversionSources(planted.unitId)).toEqual(['counter']);
+
+  await page.goto(`/o/${organizationId}/ads/${campaignId}`);
+  const totals = visible(page, 'offline-totals');
+  await expect(totals).toContainText('Counter codes');
+  await expect(totals.locator('div').filter({ hasText: 'Counter codes' })).toContainText('1');
   await axe(page);
 });

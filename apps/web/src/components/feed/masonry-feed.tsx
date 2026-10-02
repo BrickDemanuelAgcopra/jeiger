@@ -60,6 +60,7 @@ import {
   adCardPromotionOf,
   handoffUnitOf,
   trackingPhoneHref,
+  websiteWithAdUnit,
   withAdUnit,
   withTrafficSource,
   type FeedProduct,
@@ -201,6 +202,13 @@ export function MasonryFeed({
         const outcome = await recordProductAction(undefined, form);
         if (outcome.ok) {
           onDone?.(outcome.data.url);
+          return;
+        }
+        // TASK-101p · an action that goes on (Visit) goes on without its counter:
+        // a visitor has no session to record with, and a dead counter never costs
+        // the click — the card's own URL stands in for the moderated one.
+        if (onDone !== undefined) {
+          onDone(undefined);
           return;
         }
         setStatus({
@@ -358,11 +366,21 @@ export function MasonryFeed({
            * becomes an open redirector". A new tab with `noopener` is that
            * choice; `card.visitUrl` is the same value and is used when the
            * counter write fails, so a dead counter never costs a click.
+           *
+           * TASK-101p (q987) · a sponsored card's Visit is the advertiser's
+           * click as much as its open (the beacon counts one per impression),
+           * and an organization's unit hands its id to the site it opens, the
+           * listing's Website link's way, so the brand can report it.
            */
+          if (card.sponsored) reportAdClick(card.ad?.impressionId);
           record(card.productId, 'visit', (url) => {
             const target = url ?? card.visitUrl;
             if (target !== null && target !== undefined) {
-              globalThis.open(target, '_blank', 'noopener,noreferrer');
+              globalThis.open(
+                websiteWithAdUnit(target, handoffUnitOf(card.ad)),
+                '_blank',
+                'noopener,noreferrer',
+              );
             }
           });
           break;

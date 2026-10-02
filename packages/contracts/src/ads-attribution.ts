@@ -14,7 +14,8 @@
  * Visit**; and a call to the **tracking number** a unit showed is counted
  * against the campaign that bought the number. A unit converts at most once,
  * whatever the source, and nothing stored names who converted, where they
- * were, or who called.
+ * were, or who called. A clicker may also ask for a **counter code** for the
+ * unit, which the location's staff redeem at the till (q987, TASK-101p).
  */
 
 import { z } from 'zod';
@@ -32,9 +33,10 @@ import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 /**
  * Where an offline conversion came from. A call is not one: it is counted
  * against the number's campaign, not credited to a unit (nobody's click is
- * known when a phone rings).
+ * known when a phone rings). `counter` is a counter code redeemed by the
+ * location's staff (q987, TASK-101p).
  */
-export const AD_CONVERSION_SOURCES = ['api', 'store_visit'] as const;
+export const AD_CONVERSION_SOURCES = ['api', 'store_visit', 'counter'] as const;
 export const AdConversionSourceSchema = z.enum(AD_CONVERSION_SOURCES);
 export type AdConversionSource = z.infer<typeof AdConversionSourceSchema>;
 
@@ -175,6 +177,61 @@ export type AdConversionKeyCreated = z.infer<typeof AdConversionKeyCreatedSchema
 
 /*
  * ---------------------------------------------------------------------------
+ * Counter codes (q987, TASK-101p)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The letters a counter code is drawn from: digits and capitals without the
+ * ones a person reads aloud or types wrongly (`0 O 1 I L U`). Eight of them
+ * are ~39 bits, minted at random and redeemable only at one location, inside
+ * one unit's attribution window, by staff signed in to it.
+ */
+export const AD_COUNTER_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const AD_COUNTER_CODE_LENGTH = 8;
+
+/** A counter code as stored and sent: eight letters of the alphabet, no separator. */
+export const AdCounterCodeValueSchema = z
+  .string()
+  .regex(
+    new RegExp(`^[${AD_COUNTER_CODE_ALPHABET}]{${AD_COUNTER_CODE_LENGTH}}$`, 'u'),
+    'A counter code is eight letters and digits',
+  );
+
+/**
+ * What a person typed at the till, as a code: upper-cased, spaces and dashes
+ * dropped. A letter the alphabet leaves out is not guessed at — it is not a
+ * code, `undefined`, and the till is told so.
+ */
+export function counterCodeOf(typed: string): string | undefined {
+  const code = typed.toUpperCase().replace(/[\s-]/gu, '');
+  return AdCounterCodeValueSchema.safeParse(code).success ? code : undefined;
+}
+
+/** A code as a person reads it: two groups of four (`ABCD-2345`). */
+export function formatCounterCode(code: string): string {
+  return code.length === AD_COUNTER_CODE_LENGTH ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+}
+
+/** `POST /ads/counter-codes` — a clicker asks for the code of the unit it clicked. */
+export const AdCounterCodeRequestSchema = z.object({ unitId: AdImpressionIdSchema }).strict();
+export type AdCounterCodeRequest = z.infer<typeof AdCounterCodeRequestSchema>;
+
+/**
+ * The code and when it stops being redeemable — the end of the unit's
+ * attribution window. Asking again for the same unit answers the same code.
+ */
+export const AdCounterCodeSchema = z
+  .object({ code: AdCounterCodeValueSchema, expiresAt: IsoDateTimeSchema })
+  .strict();
+export type AdCounterCode = z.infer<typeof AdCounterCodeSchema>;
+
+/** `POST /businesses/:id/ads/counter-codes/redeem` — what the staff typed. */
+export const AdCounterRedeemSchema = z.object({ code: z.string().min(1).max(32) }).strict();
+export type AdCounterRedeem = z.infer<typeof AdCounterRedeemSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
  * Call tracking
  * ---------------------------------------------------------------------------
  */
@@ -214,6 +271,8 @@ export const AdAttributionFiguresSchema = z
   .object({
     apiConversions: z.int().nonnegative(),
     storeVisits: z.int().nonnegative(),
+    /** Counter codes redeemed by the location's staff (q987, TASK-101p). */
+    counterRedemptions: z.int().nonnegative(),
     calls: z.int().nonnegative(),
   })
   .strict();

@@ -141,7 +141,7 @@ export async function CampaignAttribution({
           <ReadNotice reason={figures.reason} />
         ) : (
           <div className="flex flex-col gap-3">
-            <dl className="grid gap-3 text-sm sm:grid-cols-3" data-testid="offline-totals">
+            <dl className="grid gap-3 text-sm sm:grid-cols-4" data-testid="offline-totals">
               <div>
                 <dt className="text-foreground-muted">{t('apiConversions')}</dt>
                 <dd className="tabular-nums">{figures.data.totals.apiConversions}</dd>
@@ -149,6 +149,10 @@ export async function CampaignAttribution({
               <div>
                 <dt className="text-foreground-muted">{t('storeVisits')}</dt>
                 <dd className="tabular-nums">{figures.data.totals.storeVisits}</dd>
+              </div>
+              <div>
+                <dt className="text-foreground-muted">{t('counterRedemptions')}</dt>
+                <dd className="tabular-nums">{figures.data.totals.counterRedemptions}</dd>
               </div>
               <div>
                 <dt className="text-foreground-muted">{t('calls')}</dt>
@@ -162,6 +166,7 @@ export async function CampaignAttribution({
                 { key: 'day', header: t('day') },
                 { key: 'api', header: t('apiConversions'), numeric: true },
                 { key: 'visits', header: t('storeVisits'), numeric: true },
+                { key: 'counter', header: t('counterRedemptions'), numeric: true },
                 { key: 'calls', header: t('calls'), numeric: true },
               ]}
               rows={figures.data.days.map((day) => ({
@@ -170,6 +175,7 @@ export async function CampaignAttribution({
                   day: day.day,
                   api: String(day.apiConversions),
                   visits: String(day.storeVisits),
+                  counter: String(day.counterRedemptions),
                   calls: String(day.calls),
                 },
               }))}

@@ -31,14 +31,30 @@
  * campaign's `conv` counter for the click's placement and day — the same
  * `ad_daily_stats.conversions` an RSVP raises — so a report and a replay can
  * never count twice.
+ *
+ * ## Counter codes (q987, TASK-101p)
+ *
+ * A clicker may ask for a **counter code** for the unit it clicked: eight
+ * random letters (`AD_COUNTER_CODE_ALPHABET`) held in Redis, both ways, until
+ * the unit's attribution window closes — asking again answers the same code.
+ * Staff signed in to **the location the unit was drawn as** redeem it at the
+ * till, which credits the unit as `counter` and spends the code. A code that
+ * is mistyped, spent, expired or another location's is one refusal
+ * (`unknown_code`), so a till cannot tell which.
  */
+
+import { randomInt } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  AD_COUNTER_CODE_ALPHABET,
+  AD_COUNTER_CODE_LENGTH,
   AdConversionReportSchema,
   AD_CONVERSION_SIGNATURE_TOLERANCE_SECONDS,
   conversionTiming,
+  counterCodeOf,
   type AdConversionReceipt,
+  type AdCounterCode,
   type AdConversionSource,
   type AdPlacement,
 } from '@jeiger/contracts';
@@ -121,12 +137,7 @@ export class OfflineConversionService {
     raw: Buffer,
     now = new Date(),
   ): Promise<AdConversionReceipt> {
-    if (!(await this.flags.isOn('ads_offline_attribution'))) {
-      throw new AdsRejectedError(
-        'attribution_unavailable',
-        'Offline attribution is not available.',
-      );
-    }
+    await this.attributionOn();
     const key = await this.verifiedKey(keyId, signature, raw, now);
     const report = parseReport(raw);
 
@@ -144,6 +155,62 @@ export class OfflineConversionService {
       report.conversionId,
       new Date(report.occurredAt),
     );
+    return { status: credited ? 'attributed' : 'duplicate' };
+  }
+
+  /* ------------------------------------------------------------ counter codes */
+
+  /**
+   * The counter code of a clicked organization unit, minted on the first ask
+   * and the same one after. Its id is the clicker's only credential, as for a
+   * click beacon; nothing is credited until the location redeems it.
+   */
+  async counterCode(unitId: string, now = new Date()): Promise<AdCounterCode> {
+    await this.attributionOn();
+    const memo = await this.memoOf(unitId);
+    if (memo === null || memo.locationId === null) {
+      throw new AdsRejectedError('unknown_unit', 'No clicked unit has that id.');
+    }
+    const windowHours = await this.config.get('ads.attribution_window_hours');
+    const expires = new Date(new Date(memo.clickedAt).getTime() + windowHours * 3_600_000);
+    const seconds = Math.floor((expires.getTime() - now.getTime()) / 1000);
+    if (seconds <= 0) {
+      throw new AdsRejectedError('outside_window', 'The unit’s attribution window has closed.', {
+        timing: 'outside_window',
+      });
+    }
+    const answer = (code: string): AdCounterCode => ({ code, expiresAt: expires.toISOString() });
+
+    const held = await this.counters.client.get(adKeys.unitCounterCode(unitId));
+    return answer(held ?? (await this.claimCounterCode(unitId, seconds, MINT_ATTEMPTS)));
+  }
+
+  /**
+   * A code typed at `businessId`'s till. Credits the unit once as `counter`
+   * and spends the code — `duplicate` when the unit had already converted
+   * another way, which is still a success the till need not repeat.
+   */
+  async redeemCounterCode(
+    businessId: string,
+    typed: string,
+    now = new Date(),
+  ): Promise<AdConversionReceipt> {
+    await this.attributionOn();
+    const refused = new AdsRejectedError(
+      'unknown_code',
+      'No sponsored offer at this location has that code.',
+    );
+    const code = counterCodeOf(typed);
+    if (code === undefined) throw refused;
+    const redis = this.counters.client;
+    const unitId = await redis.get(adKeys.counterCode(code));
+    if (unitId === null) throw refused;
+    const memo = await this.memoOf(unitId);
+    // Another location's code is the same answer as none: a till learns nothing.
+    if (memo === null || memo.locationId !== businessId) throw refused;
+    await this.inWindow(new Date(memo.clickedAt), now, now);
+    const credited = await this.credit(memo, unitId, 'counter', null, now);
+    await redis.del(adKeys.counterCode(code), adKeys.unitCounterCode(unitId));
     return { status: credited ? 'attributed' : 'duplicate' };
   }
 
@@ -183,6 +250,42 @@ export class OfflineConversionService {
   }
 
   /* --------------------------------------------------------------- private */
+
+  /**
+   * Mint a code for the unit and hold it both ways for `seconds`. A code
+   * another unit holds is drawn again (~39 bits make that rare); when two asks
+   * for one unit race, the first to claim the unit keeps its code and the
+   * other gives its own back.
+   */
+  private async claimCounterCode(
+    unitId: string,
+    seconds: number,
+    attemptsLeft: number,
+  ): Promise<string> {
+    if (attemptsLeft === 0) throw new Error('could not mint a counter code');
+    const redis = this.counters.client;
+    const code = mintCounterCode();
+    if ((await redis.set(adKeys.counterCode(code), unitId, 'EX', seconds, 'NX')) !== 'OK') {
+      return this.claimCounterCode(unitId, seconds, attemptsLeft - 1);
+    }
+    if ((await redis.set(adKeys.unitCounterCode(unitId), code, 'EX', seconds, 'NX')) === 'OK') {
+      return code;
+    }
+    await redis.del(adKeys.counterCode(code));
+    return (
+      (await redis.get(adKeys.unitCounterCode(unitId))) ??
+      this.claimCounterCode(unitId, seconds, attemptsLeft - 1)
+    );
+  }
+
+  private async attributionOn(): Promise<void> {
+    if (!(await this.flags.isOn('ads_offline_attribution'))) {
+      throw new AdsRejectedError(
+        'attribution_unavailable',
+        'Offline attribution is not available.',
+      );
+    }
+  }
 
   private async credit(
     memo: UnitClickMemo,
@@ -270,6 +373,18 @@ export class OfflineConversionService {
     const rules = await this.config.get('ads.offline_attribution');
     return (hours + rules.reportLagHours) * 3600;
   }
+}
+
+/** How many fresh codes to draw before a collision streak is a fault. */
+const MINT_ATTEMPTS = 5;
+
+/** Eight letters of the counter alphabet, from the CSPRNG. */
+function mintCounterCode(): string {
+  let code = '';
+  for (let index = 0; index < AD_COUNTER_CODE_LENGTH; index += 1) {
+    code += AD_COUNTER_CODE_ALPHABET.charAt(randomInt(0, AD_COUNTER_CODE_ALPHABET.length));
+  }
+  return code;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;

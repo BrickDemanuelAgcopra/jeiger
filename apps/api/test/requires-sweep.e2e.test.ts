@@ -133,6 +133,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'AdsController', handlers: ['click'], reason: 'beacon' },
   // P89 · `ANA-1`. Page views and clicks a surface reports. See `beacon` above.
   { controller: 'AnalyticsIngestController', handlers: ['events'], reason: 'beacon' },
+  // P101p · a clicker asks for its unit's counter code; the unit id is the credential (q987).
+  { controller: 'CounterCodesController', handlers: ['issue'], reason: 'beacon' },
   // Authentication. No principal exists until these answer.
   { controller: 'AuthController', handlers: 'all', reason: 'no-principal' },
   { controller: 'MfaController', handlers: 'all', reason: 'no-principal' },

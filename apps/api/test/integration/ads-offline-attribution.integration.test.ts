@@ -188,7 +188,7 @@ describe('ad_offline_conversions', () => {
     ).toBe(true);
   });
 
-  it('refuses an external id on a store visit, none on a report, and an unknown source or placement', async () => {
+  it('refuses an external id on a store visit or a counter code, none on a report, and an unknown source or placement', async () => {
     const campaignId = await enterpriseCampaign();
     const insert = (over: Record<string, unknown>) =>
       refusal(() =>
@@ -207,6 +207,11 @@ describe('ad_offline_conversions', () => {
         ),
       );
     expect(await insert({ source: 'store_visit' })).toBe('ad_offline_conversions_external_check');
+    // P101p · a counter code carries no advertiser id either (q987).
+    expect(await insert({ source: 'counter' })).toBe('ad_offline_conversions_external_check');
+    expect(await insert({ impressionId: 'u2', source: 'counter', externalId: null })).toBe(
+      'accepted',
+    );
     expect(await insert({ externalId: null })).toBe('ad_offline_conversions_external_check');
     expect(await insert({ source: 'call', externalId: null })).toBe(
       'ad_offline_conversions_source_check',
@@ -320,15 +325,23 @@ describe('tracking numbers and calls', () => {
     );
     await store.insertConversion(
       conversion(campaignId, {
+        impressionId: 'DDDDDDDDDDDDDDDDDDDDDD',
+        source: 'counter',
+        externalId: null,
+        campaignDay: '2026-11-12',
+      }),
+    );
+    await store.insertConversion(
+      conversion(campaignId, {
         impressionId: 'CCCCCCCCCCCCCCCCCCCCCC',
         externalId: 'outside',
         campaignDay: '2026-11-20',
       }),
     );
     expect(await store.figuresBetween(campaignId, '2026-11-10', '2026-11-12')).toEqual([
-      { day: '2026-11-10', apiConversions: 1, storeVisits: 0, calls: 1 },
-      { day: '2026-11-11', apiConversions: 0, storeVisits: 0, calls: 1 },
-      { day: '2026-11-12', apiConversions: 0, storeVisits: 1, calls: 0 },
+      { day: '2026-11-10', apiConversions: 1, storeVisits: 0, counterRedemptions: 0, calls: 1 },
+      { day: '2026-11-11', apiConversions: 0, storeVisits: 0, counterRedemptions: 0, calls: 1 },
+      { day: '2026-11-12', apiConversions: 0, storeVisits: 1, counterRedemptions: 1, calls: 0 },
     ]);
   });
 });

@@ -31,11 +31,13 @@ import {
   AdCampaignListSchema,
   AdCampaignSchema,
   AdClickResponseSchema,
+  AdCounterCodeSchema,
   AdImpressionIdSchema,
   AdPackageListSchema,
   AdServeResponseSchema,
   EMPTY_AD_SLOT,
   type AdCampaign,
+  type AdCounterCode,
   type AdPackage,
   type AdPlacement,
   type AdServeResponse,
@@ -174,4 +176,22 @@ export function reportAdClick(impressionId: string | undefined): void {
     },
     AdClickResponseSchema,
   ).catch(() => undefined);
+}
+
+/**
+ * The counter code of a clicked organization unit (`POST /ads/counter-codes`,
+ * q987 · TASK-101p): minted on the first ask, the same code after. A visitor
+ * may ask, so the session is sent only when there is one; a refusal throws
+ * for the caller to word (`unknown_unit`, `outside_window` — the offer is over).
+ */
+export async function counterCode(unitId: string): Promise<AdCounterCode> {
+  return api(
+    {
+      method: 'POST',
+      path: '/ads/counter-codes',
+      body: { unitId },
+      platform: clientPlatform(),
+    },
+    AdCounterCodeSchema,
+  );
 }

@@ -50,6 +50,7 @@ export function toAttributionReport(
     totals: {
       apiConversions: sum((day) => day.apiConversions),
       storeVisits: sum((day) => day.storeVisits),
+      counterRedemptions: sum((day) => day.counterRedemptions),
       calls: sum((day) => day.calls),
     },
     days: days.map((day) => ({ ...day })),

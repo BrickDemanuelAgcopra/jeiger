@@ -791,4 +791,8 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   retry over fresh visitors. **A feed can hold the same product twice** (a sponsored copy on each loaded page, or organic and
   sponsored), so a card's handler finds the pressed card **by the object the grid drew**, never by product
   id, and keys a sponsored copy by its impression (TASK-101o: by id, a rotating creative's click reported
-  another copy's impression or none, and only a live run showed it).
+  another copy's impression or none, and only a live run showed it). **A second outbound action on a
+  sponsored card** (TASK-101p: the masonry's Visit) reports the card's click too — the beacon dedupes per
+  impression — and rewrites its URL with the same contracts helper. A client component that **draws from the
+  remembered id** (the counter code) reads it with `useSyncExternalStore` (a no-op subscribe, a pure read,
+  `undefined` on the server), never `setState` in an effect — oxlint's `set-state-in-effect` refuses that.

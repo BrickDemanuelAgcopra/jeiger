@@ -3349,6 +3349,8 @@ export async function cleanUpOrganizationSpotlights(prefix: string): Promise<voi
     if (ids.length === 0) return;
     for (const statement of [
       'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
+      // TASK-101p · credited conversions name the campaign, and nothing names them.
+      'DELETE FROM ad_offline_conversions WHERE organization_id = ANY($1::uuid[])',
       // TASK-101o · variants have no children.
       'DELETE FROM ad_creative_variants WHERE organization_id = ANY($1::uuid[])',
       `UPDATE ad_campaigns SET status = 'cancelled'
@@ -3458,6 +3460,42 @@ export async function setBusinessPlanCell(
  * Whether a click left the memo the Conversion API credits (`ads:cv:<id>`,
  * ADR-144 §1) — what makes the unit id the listing hands on reportable.
  */
+/**
+ * A business role at one listing for an account — what an owner's invitation
+ * writes (TASK-101p: a till account holding `permission.gift.redeem`).
+ */
+export async function grantListingRole(
+  userId: string,
+  businessId: string,
+  role: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = $3
+       ON CONFLICT DO NOTHING`,
+      [userId, businessId, role],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** The sources a unit's offline conversions were credited from, as stored (TASK-101p). */
+export async function offlineConversionSources(impressionId: string): Promise<string[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ source: string }>(
+      'SELECT source FROM ad_offline_conversions WHERE impression_id = $1',
+      [impressionId],
+    );
+    return found.rows.map((row) => row.source);
+  } finally {
+    await client.end();
+  }
+}
+
 export async function conversionMemoExists(impressionId: string): Promise<boolean> {
   const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
   try {

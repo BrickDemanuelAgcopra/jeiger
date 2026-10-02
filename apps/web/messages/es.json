@@ -3712,6 +3712,15 @@
         "message": "Enviar mensaje",
         "shop": "Comprar"
       }
+    },
+    "counter": {
+      "heading": "¿Compras en la tienda?",
+      "explain": "Muestra un código en el mostrador para que la tienda sepa que llegaste por este anuncio.",
+      "show": "Mostrar mi código",
+      "codeLabel": "Código de mostrador {code}",
+      "validUntil": "Válido hasta {when}.",
+      "expired": "Esta oferta ha terminado para esta visita.",
+      "unavailable": "Ahora no se puede mostrar un código de mostrador."
     }
   },
   "plans": {

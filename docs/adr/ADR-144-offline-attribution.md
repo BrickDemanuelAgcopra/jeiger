@@ -85,6 +85,21 @@ brand's own site under the same name, which the brand reports back as `unitId`. 
 organizer's unit hands nothing on. `trackingPhone` is a Call button on every card that carries it. The
 helpers are `packages/contracts/src/ad-handoff.ts`, shared by the web and the phone.
 
+**Built (TASK-101p, q987):** the two hand-offs 101n left.
+
+- **A product's Visit link.** Visit on a sponsored masonry card is the advertiser's click as much as
+  opening it — it sends the same click beacon (counted once per impression) — and an organization's
+  unit opens the product's site with `jeiger_unit`, so the brand can report a conversion that started
+  there.
+- **A counter code**, a fourth source beside the API, Store Visits and calls. The listing a sponsored
+  press opened offers a code on request (`POST /ads/counter-codes`, `@Public()`, the unit id as the
+  credential, like the click). Eight random letters from an alphabet without look-alikes, held in
+  Redis under `ads:cc:<code>` and `ads:ccu:<unit>` until the unit's window closes; asking again answers
+  the same code. The location's staff redeem it (`permission.gift.redeem`, the counter's permission)
+  and it credits the unit as `counter`, through the same unique key, **only at the location the unit
+  was drawn as**. Every reason a code does not redeem there is one `unknown_code`, so a till learns
+  nothing about other locations' codes. No column stores the code or who redeemed it.
+
 ## Consequences
 
 - `GET /organizations/:id/ads/campaigns/:campaignId/attribution` and its admin twin report API

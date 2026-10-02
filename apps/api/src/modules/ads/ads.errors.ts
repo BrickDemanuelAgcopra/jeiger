@@ -58,6 +58,8 @@ export function mapAdsError(error: unknown): unknown {
       return new UnauthorizedException(body);
     case 'unknown_unit':
     case 'outside_window':
+    // P101p · a counter code no clicked unit at this location holds (q987).
+    case 'unknown_code':
       return new UnprocessableEntityException(body);
     case 'subject_not_owned':
     case 'image_not_owned':

@@ -64,6 +64,10 @@ export const adKeys = {
     `${P}:attr:done:${kind}:${userId}:${cid}:${day}`,
   /** P101d · a clicked enterprise unit, for offline attribution: no viewer, only the unit. */
   unitClick: (impressionId: string) => `${P}:cv:${impressionId}`,
+  /** TASK-101p · a counter code → the clicked unit it credits (q987). */
+  counterCode: (code: string) => `${P}:cc:${code}`,
+  /** TASK-101p · a clicked unit → its counter code, so asking twice answers one code. */
+  unitCounterCode: (impressionId: string) => `${P}:ccu:${impressionId}`,
   /**
    * P101g · an organization's retargeting list: salted viewer keys scored by
    * the instant they last saw (or clicked) one of its units. Redis only.

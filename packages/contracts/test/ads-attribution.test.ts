@@ -141,3 +141,45 @@ describe('the conversion key list (P101k)', () => {
     );
   });
 });
+
+describe('counter codes (q987, TASK-101p)', () => {
+  it('reads what a till typed as a code, never guessing a letter the alphabet leaves out', async () => {
+    const { counterCodeOf, formatCounterCode } = await import('../src/index.js');
+    expect(counterCodeOf('abcd-2345')).toBe('ABCD2345');
+    expect(counterCodeOf(' AB CD 23 45 ')).toBe('ABCD2345');
+    expect(counterCodeOf('ABCD-234')).toBeUndefined();
+    expect(counterCodeOf('ABCD23456')).toBeUndefined();
+    // O, 0, I, 1, L and U are not in the alphabet: wrong, not corrected.
+    for (const lookAlike of ['O', '0', 'I', '1', 'L', 'U']) {
+      expect(counterCodeOf(`ABC${lookAlike}2345`)).toBeUndefined();
+    }
+    expect(formatCounterCode('ABCD2345')).toBe('ABCD-2345');
+  });
+
+  it('round-trips every code through its display form', async () => {
+    const { AD_COUNTER_CODE_ALPHABET, counterCodeOf, formatCounterCode } =
+      await import('../src/index.js');
+    const letter = fc.constantFrom(...AD_COUNTER_CODE_ALPHABET.split(''));
+    fc.assert(
+      fc.property(fc.array(letter, { minLength: 8, maxLength: 8 }), (letters) => {
+        const code = letters.join('');
+        expect(counterCodeOf(formatCounterCode(code).toLowerCase())).toBe(code);
+      }),
+    );
+  });
+
+  it('answers a code and its expiry, nothing else', async () => {
+    const { AdCounterCodeSchema, AdAttributionFiguresSchema } = await import('../src/index.js');
+    const code = { code: 'ABCD2345', expiresAt: '2026-11-11T12:00:00.000Z' };
+    expect(AdCounterCodeSchema.safeParse(code).success).toBe(true);
+    expect(AdCounterCodeSchema.safeParse({ ...code, unitId: 'x' }).success).toBe(false);
+    expect(
+      AdAttributionFiguresSchema.safeParse({
+        apiConversions: 1,
+        storeVisits: 0,
+        counterRedemptions: 2,
+        calls: 0,
+      }).success,
+    ).toBe(true);
+  });
+});

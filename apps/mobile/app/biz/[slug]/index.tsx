@@ -38,6 +38,7 @@ import {
 import { Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
+import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import {
@@ -367,6 +368,9 @@ export default function BusinessScreen() {
             testID="biz-share"
           />
         </View>
+
+        {/* q987 · TASK-101p: a sponsored visit's code to show at the till; nothing otherwise. */}
+        <CounterCodeCard businessId={listing.id} />
 
         {notice === null ? null : (
           <Text

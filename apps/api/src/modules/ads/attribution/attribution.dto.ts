@@ -6,7 +6,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
 
 import { OrganizationAdsParamDto } from '../enterprise/enterprise-ads.dto.js';
 
@@ -44,4 +44,26 @@ export class AdminTrackingNumbersQueryDto {
   @IsOptional()
   @IsUUID()
   campaignId?: string;
+}
+
+/** `POST /ads/counter-codes` (q987, TASK-101p): the unit a clicker asks a code for. */
+export class CounterCodeRequestDto {
+  @ApiProperty({ description: 'The clicked unit’s impressionId (`jeiger_unit`).' })
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{22}$/u)
+  unitId!: string;
+}
+
+export class BusinessCounterCodesParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  businessId!: string;
+}
+
+/** What the till typed; read by `counterCodeOf`, so dashes, spaces and lower case pass. */
+export class CounterCodeRedeemDto {
+  @ApiProperty({ description: 'The code the customer shows, e.g. `ABCD-2345`.' })
+  @IsString()
+  @Length(1, 32)
+  code!: string;
 }

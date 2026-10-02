@@ -882,7 +882,7 @@
   },
   "gifts": {
     "title": "Gifts",
-    "subtitle": "Redeem the codes customers show you, and see the gifts bought for your products and what you are paid for each.",
+    "subtitle": "Redeem the codes customers show you — a gift’s, or a sponsored offer’s — and see the gifts bought for your products and what you are paid for each.",
     "redeemTitle": "Redeem a gift",
     "redeemHint": "Ask the customer for their code. Hand the product over once it says redeemed.",
     "codeLabel": "Gift code",
@@ -916,6 +916,15 @@
       "pending": "Sending",
       "paid": "Paid",
       "failed": "Retrying"
+    },
+    "counter": {
+      "title": "Redeem a sponsored offer’s code",
+      "hint": "A customer who found you through one of your brand’s ads may show an 8-character code. Redeeming it tells your brand the ad brought them in; nothing is handed over or paid for it.",
+      "codeLabel": "Offer code",
+      "codeHint": "8 letters and numbers, like ABCD-2345. Spaces and dashes don’t matter.",
+      "redeem": "Redeem code",
+      "attributed": "Counted: the ad that brought this customer in has been credited.",
+      "duplicate": "Already counted: this customer’s ad visit had been credited before."
     }
   },
   "money": {
@@ -2308,7 +2317,8 @@
       "plan": "Advertising is part of a business plan this listing is not on.",
       "role": "Your role here does not include advertising.",
       "quota": "This listing has used its advertising allowance for now.",
-      "service_unavailable": "Advertising is not fully set up on this deployment, so this could not be done. Nothing was charged."
+      "service_unavailable": "Advertising is not fully set up on this deployment, so this could not be done. Nothing was charged.",
+      "unknown_code": "That code isn’t a sponsored offer’s code for this location, or it has expired or been used. Check it with the customer."
     },
     "coBranding": {
       "title": "Co-branding requests",
@@ -4002,7 +4012,8 @@
         "day": "Day",
         "apiConversions": "Reported conversions",
         "storeVisits": "Store Visits",
-        "calls": "Calls"
+        "calls": "Calls",
+        "counterRedemptions": "Counter codes"
       },
       "audiences": {
         "title": "Audiences",

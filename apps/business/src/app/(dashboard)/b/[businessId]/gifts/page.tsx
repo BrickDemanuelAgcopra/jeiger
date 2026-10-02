@@ -11,6 +11,10 @@
  * commission fixed when it was bought — and whether it has been paid. No
  * sender and no recipient: the API does not send them and this screen would
  * not show them.
+ *
+ * The same till redeems a **sponsored offer's counter code** (q987 ·
+ * TASK-101p): one permission, because the people at the counter are the ones
+ * a customer shows it to.
  */
 
 import type { Metadata } from 'next';
@@ -19,6 +23,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
+import { CounterRedeemForm } from '@/components/gifts/counter-redeem-form';
 import { RedeemForm } from '@/components/gifts/redeem-form';
 import { EmptyNotice, PageHeader, Panel, ReadNotice, TableScroll } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
@@ -61,6 +66,10 @@ export default async function GiftsPage({
 
       <Panel title={t('redeemTitle')} description={t('redeemHint')}>
         <RedeemForm businessId={businessId} csrfField={<CsrfField />} />
+      </Panel>
+
+      <Panel title={t('counter.title')} description={t('counter.hint')}>
+        <CounterRedeemForm businessId={businessId} csrfField={<CsrfField />} />
       </Panel>
 
       <Panel title={t('listTitle')} description={t('listHint')}>

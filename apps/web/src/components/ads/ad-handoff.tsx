@@ -38,6 +38,21 @@ export function adHandoffFor(businessId: string): string | undefined {
   }
 }
 
+/**
+ * The same unit, read without recording it — for a render-time read
+ * (`useSyncExternalStore`) that must not write (TASK-101p's counter code).
+ */
+export function readAdHandoff(businessId: string): string | undefined {
+  try {
+    return (
+      adUnitParamOf(new URLSearchParams(window.location.search).get(AD_UNIT_PARAM) ?? undefined) ??
+      adUnitParamOf(window.sessionStorage.getItem(storageKey(businessId)) ?? undefined)
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 function handOn(anchor: HTMLAnchorElement): void {
   const businessId = anchor.dataset['adHandoff'];
   const href = anchor.getAttribute('href');
