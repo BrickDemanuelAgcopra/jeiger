@@ -28,7 +28,7 @@ describe('FEATURE_KEYS', () => {
     // feature map §22 "Entitlement (Guest Manager plan)"; PRD §12 q867).
     // P101b · `ADS-3` added `enterprise.routing` and `enterprise.feeds` (§27 row 1).
     // P101c · `ADS-3` added `enterprise.ads` (§26 row 4).
-    expect(FEATURE_KEYS).toHaveLength(67);
+    expect(FEATURE_KEYS).toHaveLength(68);
     expect(FEATURE_KEY_META.guest_manager).toEqual({ kind: 'boolean', audience: ['business'] });
     expect(FEATURE_KEY_META.early_access).toEqual({
       kind: 'boolean',

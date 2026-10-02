@@ -252,6 +252,13 @@ export const RpsRoomSeatSnapshotSchema = z.object({
   committed: z.boolean(),
   revealed: z.boolean(),
   arenaSkin: z.string(),
+  /*
+   * P102a's equipped cosmetics, `''` for none. Optional for the rolling deploy
+   * `banter` describes below: a client newer than its room still draws.
+   */
+  skin: emptyOr(z.string()).optional(),
+  victoryAnimation: emptyOr(z.string()).optional(),
+  badge: emptyOr(z.string()).optional(),
 });
 export type RpsRoomSeatSnapshot = z.infer<typeof RpsRoomSeatSnapshotSchema>;
 

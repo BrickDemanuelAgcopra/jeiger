@@ -36,6 +36,7 @@ import {
   RpsBadgeThresholdsSchema,
   RpsCheatRulesSchema,
 } from './rps-standings.js';
+import { VIRTUAL_GOODS_MIN_AGE_FLOOR, VirtualGoodsEarnRulesSchema } from './virtual-goods.js';
 import {
   CAPTCHA_ACTIONS,
   CaptchaActionSchema,
@@ -7082,6 +7083,25 @@ const rpsStandingsKeys = [
     source: 'Feature map §16 ("RPS badges", "thresholds"); PRD §12 q360 — ADR-072 working default',
     description:
       'Consecutive wins that earn rps_hot_streak and decided games that earn rps_veteran; rps_first_win needs one win.',
+  }),
+  define({
+    key: 'virtual_goods.min_age_years',
+    schema: z.int().min(VIRTUAL_GOODS_MIN_AGE_FLOOR).max(99),
+    default: VIRTUAL_GOODS_MIN_AGE_FLOOR,
+    scope: 'region',
+    source: 'PRD §12.1 #6 (18), legal checklist C1; P102a',
+    description:
+      'The youngest age that may hold coins, buy, receive, equip or earn virtual goods. A region may raise it, never below 18; an unknown age is refused.',
+  }),
+  define({
+    key: 'virtual_goods.earn_rules',
+    schema: VirtualGoodsEarnRulesSchema,
+    // No default: what a game is worth in coins is a product decision (PRD §12 q1014).
+    // Global: a result reaches the listener with no request, so no region to resolve by.
+    scope: 'global',
+    source: 'PRD RPS-8 ("earn or buy with coins"); PRD §12 q1014 — no default',
+    description:
+      'Coins each player of a game decided by play earns (winner and loser alike) and the most one account earns per UTC day. Unset: games earn nothing.',
   }),
   define({
     key: 'rps.cheat_rules',

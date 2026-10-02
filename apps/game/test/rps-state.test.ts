@@ -9,7 +9,12 @@
 import type { RpsRoomView } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { applyView, DEFAULT_ARENA_SKIN, RpsRoomState } from '../src/rooms/rps-state.js';
+import {
+  applyCosmetics,
+  applyView,
+  DEFAULT_ARENA_SKIN,
+  RpsRoomState,
+} from '../src/rooms/rps-state.js';
 
 const T0 = '2026-09-17T10:00:00.000Z';
 
@@ -98,6 +103,41 @@ describe('RpsRoomState', () => {
     applyView(state, view(), new Date(T0));
     expect(state.cycles).toHaveLength(1);
     expect(state.challengee.connected).toBe(true);
+  });
+
+  it('copies each seat’s equipped cosmetics, absent ones as the empty string (P102a)', () => {
+    const state = new RpsRoomState();
+    expect(state.challenger).toMatchObject({ arenaSkin: DEFAULT_ARENA_SKIN, skin: '', badge: '' });
+    applyCosmetics(state, {
+      challenger: {
+        arenaSkin: 'tycho',
+        skin: 'ember',
+        victoryAnimation: 'fireworks',
+        badge: 'founder',
+        emotes: ['wave'],
+      },
+      challengee: {
+        arenaSkin: 'default',
+        skin: null,
+        victoryAnimation: null,
+        badge: null,
+        emotes: [],
+      },
+    });
+    expect(state.challenger).toMatchObject({
+      arenaSkin: 'tycho',
+      skin: 'ember',
+      victoryAnimation: 'fireworks',
+      badge: 'founder',
+    });
+    expect(state.challengee).toMatchObject({
+      arenaSkin: 'default',
+      skin: '',
+      victoryAnimation: '',
+      badge: '',
+    });
+    // The emote list is the room's to enforce, never synced to the opponent.
+    expect(Object.keys(state.challenger.toJSON())).not.toContain('emotes');
   });
 
   describe('the trash-talk line (P84c)', () => {

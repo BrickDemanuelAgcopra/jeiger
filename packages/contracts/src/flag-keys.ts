@@ -448,7 +448,8 @@ const sectionGatedKeys = [
       'The RPS virtual-goods catalogue and coin economy. PDD §19 step 3 requires legal sign-off ' +
       'before coins go live, which is what keeping this off until then means.',
     source: 'PDD §9.4, §19 step 3; PRD RPS-8',
-    gates: [],
+    // P102a: the economy's one key. Earning asks the flag in the service.
+    gates: ['rps.cosmetics'],
   }),
   define({
     key: 'talk_forum',

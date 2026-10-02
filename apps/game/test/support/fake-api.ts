@@ -42,6 +42,7 @@ import {
   type RpsCycleResolution,
   type RpsGameState,
   type RpsHandKind,
+  type RpsRoomCosmetics,
   type RpsRoomView,
   type RpsScore,
   type RpsSeat,
@@ -75,12 +76,15 @@ interface Game {
   winner: RpsSeat | null;
   forfeitedBy: RpsSeat | null;
   decidedAt: Date | null;
+  /** P102a: what `GET …/cosmetics` answers; unset answers 404 (an API from before P102a). */
+  cosmetics?: RpsRoomCosmetics;
 }
 
 export interface FakeApiCounters {
   join: number;
   start: number;
   state: number;
+  cosmetics: number;
   heartbeat: number;
   commit: number;
   reveal: number;
@@ -93,6 +97,7 @@ export class FakeGameApi {
     join: 0,
     start: 0,
     state: 0,
+    cosmetics: 0,
     heartbeat: 0,
     commit: 0,
     reveal: 0,
@@ -289,7 +294,7 @@ export class FakeGameApi {
       this.counters.heartbeat += 1;
       return send(204);
     }
-    const match = path.match(/^rooms\/([^/]+)\/(join|start|state)$/u);
+    const match = path.match(/^rooms\/([^/]+)\/(join|start|state|cosmetics)$/u);
     if (match === null) return send(404);
     const [, gameId = '', action] = match;
     const game = this.games.get(gameId);
@@ -298,6 +303,10 @@ export class FakeGameApi {
       this.counters.state += 1;
       const view = this.view(gameId);
       return view === undefined ? send(404) : send(200, view);
+    }
+    if (action === 'cosmetics' && method === 'GET') {
+      this.counters.cosmetics += 1;
+      return game?.cosmetics === undefined ? send(404) : send(200, game.cosmetics);
     }
     if (action === 'join' && method === 'POST') {
       this.counters.join += 1;

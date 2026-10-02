@@ -98,3 +98,18 @@ inTransaction`) so they run after commit, and a rolled-back decision announces n
   a finding that vanished. A worker-only module that needs a non-global module's services **imports that
   module with the same options the worker does** (Nest keys a dynamic module on its metadata), and
   `test/composition-roots.test.ts` is what proves it.
+- **An economy that must not be a gamble, and a ledger read as text (`modules/game/economy`, TASK-102a).**
+  A promise like "no cash-out, no transfer, no paid randomness" is kept by **shapes, not sentences**:
+  the ledger's reasons have no `transfer`, no port method names two accounts, the one cross-account write
+  (a gift) moves an **item** under the payer's lock with the recipient's `UNIQUE` rolling the spend back,
+  and the compliance guard is a pure contracts function run at the administrator's write **and again at the
+  till** (a row edited by SQL is still refused) — the integration suite edits a row by hand to prove it. A
+  refusal about a _second_ person is **one answer whatever the reason** (`recipient_ineligible` for age,
+  flag, block or an unknown birthday), so the caller learns nothing. An age floor that an empty
+  `eligibility_rules` table could silently drop is a **hard service check** with the floor restated in code
+  (`max(config, 18)`), an unknown age refused. A product amount nobody has decided ships **with no
+  default** and the code treats `ConfigValueUnavailableError` as "nothing happens". A per-poll read stays
+  at its budget: data that changes between matches (cosmetics) gets **its own route read at join**,
+  single-flight, failing to the defaults. And a `bigint` id selected as `id::text AS id` makes a bare
+  `ORDER BY id` **sort the text alias** ("10" before "9") — name the table column; it surfaced only when a
+  mutation run inserted enough rows to cross a digit boundary, so the regression test crosses one on purpose.

@@ -291,6 +291,10 @@ describe('CONFIG_KEYS', () => {
       // is sent to a model at all.
       'trust.detector_flag_thresholds',
       'trust.detector_thresholds',
+      // P102a. `RPS-8` says "earn or buy with coins" and names no amount; what
+      // a game is worth is a product decision, and unset a game earns nothing
+      // (PRD §12 q1014).
+      'virtual_goods.earn_rules',
     ]);
   });
 

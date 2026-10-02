@@ -230,6 +230,8 @@ describe('the admin surface', () => {
         // `permission.games.read`; the one write, the leaderboard rebuild,
         // names `permission.games.manage` and is an audited enqueue.
         'AdminGamesController',
+        // P102a · `RPS-8`: the virtual-goods catalogue (`permission.games.*`).
+        'AdminVirtualGoodsController',
         // P66 · `DATE-1`: §40's Dating ▸ People Feed, read-only, on
         // `permission.dating.read`.
         'AdminDatingController',

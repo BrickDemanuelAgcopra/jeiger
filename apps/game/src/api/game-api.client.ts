@@ -22,8 +22,10 @@ import { z } from 'zod';
 import {
   GAME_SERVICE_TOKEN_HEADER,
   RpsGameStateSchema,
+  RpsRoomCosmeticsSchema,
   RpsRoomViewSchema,
   RpsSeatSchema,
+  type RpsRoomCosmetics,
   type RpsRoomView,
   type RpsSeat,
 } from '@jeiger/contracts';
@@ -41,6 +43,12 @@ export interface GameApi {
   start(gameId: string): Promise<void>;
   /** `undefined` for a game that does not exist. */
   state(gameId: string): Promise<RpsRoomView | undefined>;
+  /**
+   * P102a: each seat's equipped cosmetics, read at join. `undefined` for a
+   * game that does not exist **or an API from before P102a** (both 404): the
+   * room draws the defaults.
+   */
+  cosmetics(gameId: string): Promise<RpsRoomCosmetics | undefined>;
   heartbeat(): Promise<void>;
 }
 
@@ -146,6 +154,15 @@ export class HttpGameApi implements GameApi {
     if (answer.status === 404) return undefined;
     const body = RpsRoomViewSchema.safeParse(bodyOf(answer));
     if (!body.success) throw new GameApiError('state: unexpected response shape', answer.status);
+    return body.data;
+  }
+
+  async cosmetics(gameId: string): Promise<RpsRoomCosmetics | undefined> {
+    const answer = await this.call('GET', `/rooms/${encodeURIComponent(gameId)}/cosmetics`);
+    if (answer.status === 404) return undefined;
+    const body = RpsRoomCosmeticsSchema.safeParse(bodyOf(answer));
+    if (!body.success)
+      throw new GameApiError('cosmetics: unexpected response shape', answer.status);
     return body.data;
   }
 

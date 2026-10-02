@@ -221,6 +221,10 @@ describe('FLAG_KEYS', () => {
     expect(flagsGating('gift.send')).toEqual(['gift_this']);
   });
 
+  it('gates the coin economy behind virtual_goods (P102a, PDD §19 step 3)', () => {
+    expect(flagsGating('rps.cosmetics')).toEqual(['virtual_goods']);
+  });
+
   it('returns no flags for a feature key nothing gates', () => {
     // Most capabilities are governed by a plan alone; PDD §6 step 1 must not
     // invent a flag for them.

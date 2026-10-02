@@ -40,6 +40,7 @@ beforeAll(async () => {
         resolveSeat: async () => undefined,
         start: async () => undefined,
         state: async () => undefined,
+        cosmetics: async () => undefined,
         heartbeat: async () => undefined,
       },
       verifier: { verify: async () => ({ userId: 'u', gameId: 'g' }) },

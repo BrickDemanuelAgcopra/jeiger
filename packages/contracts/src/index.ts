@@ -118,6 +118,8 @@ export * from './price-books.js';
 export * from './revenue-streams.js';
 export * from './organizer-pricing.js';
 export * from './wallet.js';
+/* P102a · `RPS-8`: the virtual-goods catalogue, its compliance guard and the coin ledger. */
+export * from './virtual-goods.js';
 export * from './store-billing.js';
 /* TASK-094i · the plan and wallet screens' rules, shared by the web and the phone. */
 export * from './billing-presentation.js';

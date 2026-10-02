@@ -6888,6 +6888,53 @@
       }
     }
   },
+  "/api/v1/admin/virtual-goods/items": {
+    "get": {
+      "operationId": "AdminVirtualGoodsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminVirtualGoodsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AdminVirtualGoodCreateDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/virtual-goods/items/{id}": {
+    "patch": {
+      "operationId": "AdminVirtualGoodsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": "application/json:AdminVirtualGoodUpdateDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/waitlists": {
     "get": {
       "operationId": "AdminWaitlistsController_list_v1",
@@ -16386,6 +16433,24 @@
       }
     }
   },
+  "/api/v1/me/coins/ledger": {
+    "get": {
+      "operationId": "CoinLedgerController_ledger_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:before?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/dating/candidates": {
     "get": {
       "operationId": "MeDatingCandidatesController_page_v1",
@@ -18469,6 +18534,73 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/virtual-goods": {
+    "get": {
+      "operationId": "VirtualGoodsController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/virtual-goods/equipped": {
+    "put": {
+      "operationId": "VirtualGoodsController_equip_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:VirtualGoodEquipDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/virtual-goods/gifts": {
+    "post": {
+      "operationId": "VirtualGoodsController_gift_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:VirtualGoodGiftDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/virtual-goods/purchases": {
+    "post": {
+      "operationId": "VirtualGoodsController_purchase_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:VirtualGoodPurchaseDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },

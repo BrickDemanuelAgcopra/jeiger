@@ -35,6 +35,7 @@
 
 import { ErrorCode, matchMaker, Room, ServerError, type Client } from '@colyseus/core';
 import {
+  DEFAULT_EMOTE_IDS,
   RPS_ROOM_NAME,
   RpsRoomEmoteSchema,
   RpsRoomNudgeSchema,
@@ -48,7 +49,7 @@ import { RoomTokenRejected, type RoomTokenVerifier } from '../auth/room-token-ve
 import { messageOf, type Logger } from '../logger.js';
 import type { GameMetrics } from '../telemetry/metrics.js';
 import { closesAtWhenOpen, RoomSync, type RoomEvent, type SyncTimers } from './room-sync.js';
-import { applyView, RpsRoomState, seatStateOf } from './rps-state.js';
+import { applyCosmetics, applyView, RpsRoomState, seatStateOf } from './rps-state.js';
 
 export interface RpsRoomDependencies {
   readonly api: GameApi;
@@ -92,6 +93,9 @@ const EMOTE_REFILL_MS = 2_000;
  */
 const PATCH_RATE_MS = 100;
 
+/** What a seat may send before the room has read its cosmetics (P102a): the free defaults. */
+const DEFAULT_EMOTES: ReadonlySet<string> = new Set(DEFAULT_EMOTE_IDS);
+
 /** The one refusal a joining client sees, whatever the reason. */
 const refused = (): ServerError =>
   new ServerError(ErrorCode.AUTH_FAILED, 'Not a seat in this game.');
@@ -113,6 +117,10 @@ export function createRpsRoom(deps: RpsRoomDependencies): new () => Room<{ state
     private readonly emoteBuckets = new Map<string, { tokens: number; at: number }>();
     private startRequested = false;
     private disposed = false;
+    /** P102a: each seat's sendable emotes, from the last cosmetics read. */
+    private readonly emotes = new Map<RpsSeat, ReadonlySet<string>>();
+    private cosmeticsReading = false;
+    private cosmeticsAgain = false;
 
     static override async onAuth(token: string, options: unknown): Promise<RpsSeatAuth> {
       const parsed = JoinOptionsSchema.safeParse(options);
@@ -209,6 +217,7 @@ export function createRpsRoom(deps: RpsRoomDependencies): new () => Room<{ state
 
       this.maybeStart();
       void this.sync?.refresh('join');
+      this.readCosmetics();
     }
 
     override onDrop(client: Client): void {
@@ -235,6 +244,7 @@ export function createRpsRoom(deps: RpsRoomDependencies): new () => Room<{ state
       seatStateOf(this.state, auth.seat).connected = true;
       deps.metrics.reconnect('resumed');
       void this.sync?.refresh('reconnect');
+      this.readCosmetics();
     }
 
     override onLeave(client: Client): void {
@@ -280,6 +290,8 @@ export function createRpsRoom(deps: RpsRoomDependencies): new () => Room<{ state
         const auth = client.auth as RpsSeatAuth | undefined;
         const parsed = RpsRoomEmoteSchema.safeParse(message);
         if (auth === undefined || !parsed.success || !this.takeEmoteToken(client.sessionId)) return;
+        // P102a: only an emote this seat owns (or a free default) is relayed.
+        if (!(this.emotes.get(auth.seat) ?? DEFAULT_EMOTES).has(parsed.data.emote)) return;
         for (const other of this.clients) {
           if (other.sessionId !== client.sessionId) {
             other.send('emote', { seat: auth.seat, emote: parsed.data.emote });
@@ -290,6 +302,46 @@ export function createRpsRoom(deps: RpsRoomDependencies): new () => Room<{ state
       // Anything else is ignored rather than answered: a client that sends it is
       // not one of ours.
       this.onMessage('*', () => undefined);
+    }
+
+    /**
+     * P102a: what each seat has equipped, read when a seat joins or returns —
+     * cosmetics change between games, not between cycles, so the per-poll read
+     * stays as it was (PRD §12 q1016). Single-flight: a join during a read asks
+     * for one more. A failure keeps what the seats showed (the defaults at
+     * first): decoration never holds up a match.
+     */
+    private readCosmetics(): void {
+      if (this.cosmeticsReading) {
+        this.cosmeticsAgain = true;
+        return;
+      }
+      this.cosmeticsReading = true;
+      deps.api
+        .cosmetics(this.gameId)
+        .then(
+          (cosmetics) => {
+            if (cosmetics === undefined || this.disposed) return undefined;
+            applyCosmetics(this.state, cosmetics);
+            this.emotes.set('challenger', new Set(cosmetics.challenger.emotes));
+            this.emotes.set('challengee', new Set(cosmetics.challengee.emotes));
+            return undefined;
+          },
+          (error: unknown) => {
+            deps.metrics.apiError('cosmetics');
+            deps.logger.warn('could not read the seats’ cosmetics', {
+              gameId: this.gameId,
+              error: messageOf(error),
+            });
+          },
+        )
+        .finally(() => {
+          this.cosmeticsReading = false;
+          if (this.cosmeticsAgain && !this.disposed) {
+            this.cosmeticsAgain = false;
+            this.readCosmetics();
+          }
+        });
     }
 
     /** Open the first window once both players have arrived (idempotent in the API). */

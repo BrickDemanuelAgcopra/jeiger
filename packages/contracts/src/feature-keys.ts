@@ -35,6 +35,8 @@ export const FEATURE_KEYS = [
   'event.create.community',
   'event.create.elite_only',
   'rps.challenge',
+  // P102a · `RPS-8`: buy, gift and equip cosmetics; behind `virtual_goods`.
+  'rps.cosmetics',
   'gift.send',
   'venue.book',
   'masonry.featured.buy',
@@ -170,6 +172,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.create.community': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.create.elite_only': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
+  'rps.cosmetics': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },
   /*
    * All three audiences, and `business` is the one that was missing.

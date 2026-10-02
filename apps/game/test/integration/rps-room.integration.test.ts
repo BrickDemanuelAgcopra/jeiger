@@ -135,6 +135,10 @@ async function twoPlayers(options: { bestOf?: number; openedAtAccept?: boolean }
   return { game, challenger, challengee };
 }
 
+/** A seat's synced state as one client sees it. */
+const seatSnapshot = (who: Player, which: 'challenger' | 'challengee') =>
+  who.state[which] as Record<string, unknown> | undefined;
+
 /** Everything a client received, to prove nothing secret was ever in it. */
 function wiretap(room: Room): unknown[] {
   const seen: unknown[] = [];
@@ -404,6 +408,60 @@ describe('RpsRoom (P59)', () => {
     expect(toSender).toEqual([]);
     // A refused message is ignored, not a reason to drop the player.
     expect((challengee.state['challenger'] as { connected: boolean }).connected).toBe(true);
+  });
+
+  it('shows each seat’s equipped cosmetics read at join, and relays only an owned emote (P102a)', async () => {
+    const game = api.createGame();
+    api.games.get(game.gameId)!.cosmetics = {
+      challenger: {
+        arenaSkin: 'phobos',
+        skin: 'ember',
+        victoryAnimation: 'confetti',
+        badge: 'founder',
+        emotes: ['blaze', 'wave'],
+      },
+      challengee: {
+        arenaSkin: 'default',
+        skin: null,
+        victoryAnimation: null,
+        badge: null,
+        emotes: ['wave', 'gg', 'nice', 'hurry'],
+      },
+    };
+    const challenger = await seat(game.gameId, game.challenger);
+    const challengee = await seat(game.gameId, game.challengee);
+
+    await eventually(
+      () => seatSnapshot(challengee, 'challenger')?.['arenaSkin'],
+      (skin) => skin === 'phobos',
+      { what: 'the challenger’s arena in the opponent’s state' },
+    );
+    expect(seatSnapshot(challengee, 'challenger')).toMatchObject({
+      arenaSkin: 'phobos',
+      skin: 'ember',
+      victoryAnimation: 'confetti',
+      badge: 'founder',
+    });
+    expect(seatSnapshot(challenger, 'challengee')).toMatchObject({
+      arenaSkin: 'default',
+      skin: '',
+      victoryAnimation: '',
+      badge: '',
+    });
+    expect(api.counters.cosmetics).toBeGreaterThanOrEqual(1);
+
+    const toOpponent: unknown[] = [];
+    challengee.room?.onMessage('emote', (message) => toOpponent.push(message));
+    // `hurry` is a free default, but not in this seat's list; `blaze` is owned.
+    challenger.room?.send('emote', { emote: 'hurry' });
+    challenger.room?.send('emote', { emote: 'blaze' });
+    await eventually(
+      () => toOpponent.length,
+      (count) => count >= 1,
+      { what: 'the owned emote' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(toOpponent).toEqual([{ seat: 'challenger', emote: 'blaze' }]);
   });
 
   describe('refused joins', () => {

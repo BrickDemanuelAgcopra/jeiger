@@ -14,7 +14,7 @@ import { metrics, type Meter } from '@opentelemetry/api';
 
 import { GAME_METER, GAME_METRICS } from './metrics.constants.js';
 
-export type ApiOperation = 'join' | 'start' | 'state' | 'heartbeat';
+export type ApiOperation = 'join' | 'start' | 'state' | 'cosmetics' | 'heartbeat';
 export type ResolutionStage = 'deadline' | 'observe';
 export type ForfeitKind = 'forfeit' | 'match_forfeit';
 

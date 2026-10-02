@@ -64,6 +64,16 @@ import { RpsResultListener } from './standings/rps-result.listener.js';
 import { RpsStandingsService } from './standings/rps-standings.service.js';
 import { RpsStandingsStore } from './standings/rps-standings.store.js';
 import { GameAnalyticsSource } from './analytics/game-analytics.source.js';
+import { AdminVirtualGoodsController } from './economy/admin-virtual-goods.controller.js';
+import { COIN_WALLET } from './economy/coin-wallet.port.js';
+import { RpsEarnListener } from './economy/earn.listener.js';
+import { EconomyDataRightsContributor } from './economy/economy-data-rights.js';
+import {
+  CoinLedgerController,
+  VirtualGoodsController,
+} from './economy/virtual-goods.controller.js';
+import { VirtualGoodsService } from './economy/virtual-goods.service.js';
+import { VirtualGoodsStore } from './economy/virtual-goods.store.js';
 
 export interface GameModuleOptions {
   /** Whether this process drains `game-forfeit`. `true` only in `api-worker`. */
@@ -94,7 +104,15 @@ export class GameModule {
          */
         BullModule.registerQueue({ name: GAME_BANTER_QUEUE }),
       ],
-      controllers: [GamesController, GameInternalController, AdminGamesController],
+      controllers: [
+        GamesController,
+        GameInternalController,
+        AdminGamesController,
+        // P102a · `RPS-8`: the virtual-goods economy.
+        VirtualGoodsController,
+        CoinLedgerController,
+        AdminVirtualGoodsController,
+      ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
         GameAnalyticsSource,
@@ -126,6 +144,17 @@ export class GameModule {
          * `GameJobsModule` and resolves this same instance.
          */
         RpsBanterService,
+        /*
+         * P102a · `RPS-8`. In every process: `api-core` serves the routes and
+         * the room's cosmetics read, the bus's one consumer group may hand
+         * `rps.result` to either, and `api-worker` is where the erasure sweep
+         * finds `EconomyDataRightsContributor`.
+         */
+        VirtualGoodsStore,
+        VirtualGoodsService,
+        { provide: COIN_WALLET, useExisting: VirtualGoodsService },
+        RpsEarnListener,
+        EconomyDataRightsContributor,
         ...(options.processors ? [GameForfeitProcessor, OutageSweepScheduler] : []),
       ],
       /*
@@ -133,7 +162,14 @@ export class GameModule {
        * the `RpsStandingsService` arrangement. No other module injects it: the
        * read side is `GameService.roomView`, which asks it here.
        */
-      exports: [GameService, RpsStandingsService, RpsCheatScanService, RpsBanterService],
+      // `COIN_WALLET` (P102a) is for P102b's commerce crediting: coins, never a transfer.
+      exports: [
+        GameService,
+        RpsStandingsService,
+        RpsCheatScanService,
+        RpsBanterService,
+        COIN_WALLET,
+      ],
     };
   }
 }

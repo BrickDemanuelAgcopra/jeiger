@@ -27,7 +27,7 @@
  */
 
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
-import type { RpsRoomView } from '@jeiger/contracts';
+import type { RpsRoomCosmetics, RpsRoomView } from '@jeiger/contracts';
 import { ApiExcludeController, ApiOperation } from '@nestjs/swagger';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
@@ -38,6 +38,7 @@ import { GameIdParamDto } from '../dto/game.dto.js';
 import { GameService } from '../game.service.js';
 import { GameHeartbeatService } from '../outage/game-heartbeat.service.js';
 import { RpsGameStore } from '../rps-game.store.js';
+import { VirtualGoodsService } from '../economy/virtual-goods.service.js';
 import { RoomJoinDto, RoomJoinResponse } from './game-internal.dto.js';
 
 /**
@@ -56,6 +57,7 @@ export class GameInternalController {
     private readonly games: GameService,
     private readonly heartbeat: GameHeartbeatService,
     @Inject(ROOM_TOKENS) private readonly roomTokens: RoomTokenPort,
+    private readonly goods: VirtualGoodsService,
   ) {}
 
   /**
@@ -139,5 +141,22 @@ export class GameInternalController {
     const view = await this.games.roomView(params.gameId);
     if (view === undefined) throw new NotFoundException('No such game.');
     return view;
+  }
+
+  /**
+   * P102a · `RPS-8`: what each seat has equipped and may send, read **when a
+   * seat joins** rather than on every poll (PRD §12 q337, q1016). The defaults
+   * for a player the `virtual_goods` flag is off for or the age gate refuses.
+   */
+  @Get('rooms/:gameId/cosmetics')
+  @ApiOperation({ summary: 'Each seat’s equipped cosmetics and the emotes it may send.' })
+  async cosmetics(@Param() params: GameIdParamDto): Promise<RpsRoomCosmetics> {
+    const game = await this.games.byId(params.gameId);
+    if (game === null) throw new NotFoundException('No such game.');
+    const seats = await this.goods.cosmeticsOf([game.challengerId, game.challengeeId]);
+    return {
+      challenger: seats.get(game.challengerId)!,
+      challengee: seats.get(game.challengeeId)!,
+    };
   }
 }

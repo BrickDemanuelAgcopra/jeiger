@@ -191,6 +191,8 @@ const EXCLUDED = new Set([
   'GameInternalController.start',
   // P59: what the room shows. Same door, same token, same reason.
   'GameInternalController.state',
+  // P102a: each seat's cosmetics, read at join. Same door, same token, same reason.
+  'GameInternalController.cosmetics',
 ]);
 
 /** `Controller.handler` from a generated operation id. */

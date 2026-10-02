@@ -563,5 +563,10 @@
     "rejected",
     "declined",
     "retired"
-  ]
+  ],
+  "COIN_LEDGER_REASONS": ["earn", "purchase", "spend", "refund", "adjustment", "revoke"],
+  "EQUIP_SLOTS": ["arena_theme", "skin", "animation", "badge"],
+  "VIRTUAL_GOOD_KINDS": ["arena_theme", "skin", "animation", "emote", "badge"],
+  "VIRTUAL_GOOD_RARITIES": ["common", "rare", "epic", "legendary"],
+  "VIRTUAL_GOOD_SOURCES": ["purchase", "gift", "drop", "grant"]
 }

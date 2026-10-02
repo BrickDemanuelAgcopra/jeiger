@@ -17,13 +17,16 @@
  */
 
 import { schema, t, type SchemaType } from '@colyseus/schema';
-import { rpsRoomPhase, type RpsRoomView, type RpsSeat } from '@jeiger/contracts';
+import {
+  rpsRoomPhase,
+  type RpsRoomCosmetics,
+  type RpsRoomView,
+  type RpsSeat,
+} from '@jeiger/contracts';
 
 /**
- * The arena skin a seat shows until the virtual-goods inventory exists.
- *
- * PDD §9.4's catalogue is P102; until then every player has the default arena
- * (PRD §12 q336). Written once so P102 replaces a constant, not a guess.
+ * The arena skin a seat shows until the room has read its cosmetics (P102a),
+ * and for a player the economy is off for. The catalogue's free default.
  */
 export const DEFAULT_ARENA_SKIN = 'default';
 
@@ -36,6 +39,12 @@ export const RpsSeatState = schema(
     /** The seat has revealed in the open cycle. Never what. */
     revealed: t.boolean().default(false),
     arenaSkin: t.string().default(DEFAULT_ARENA_SKIN),
+    /** P102a: the equipped `skin` SKU (the glow), `''` for the arena's own. */
+    skin: t.string().default(''),
+    /** P102a: the equipped victory animation's key, `''` for none. */
+    victoryAnimation: t.string().default(''),
+    /** P102a: the equipped badge's SKU, `''` for none. */
+    badge: t.string().default(''),
   },
   'RpsSeatState',
 );
@@ -102,6 +111,22 @@ export type RpsRoomState = SchemaType<typeof RpsRoomState>;
 
 export function seatStateOf(state: RpsRoomState, seat: RpsSeat): RpsSeatState {
   return seat === 'challenger' ? state.challenger : state.challengee;
+}
+
+/**
+ * Copy what each seat has equipped onto the synced state (P102a, read at
+ * join). Presentation only: nothing here decides anything, and a client that
+ * does not know a SKU draws the default.
+ */
+export function applyCosmetics(state: RpsRoomState, cosmetics: RpsRoomCosmetics): void {
+  for (const seat of ['challenger', 'challengee'] as const) {
+    const target = seatStateOf(state, seat);
+    const source = cosmetics[seat];
+    target.arenaSkin = source.arenaSkin;
+    target.skin = source.skin ?? '';
+    target.victoryAnimation = source.victoryAnimation ?? '';
+    target.badge = source.badge ?? '';
+  }
 }
 
 /**
