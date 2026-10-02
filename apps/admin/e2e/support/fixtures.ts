@@ -2677,6 +2677,16 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
     if (ids.length > 0) {
       for (const statement of [
         'DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])',
+        // P101j · its advertising. Campaign transitions are append-only and RESTRICT, so a
+        // campaign (and the contract line it names) is stopped rather than deleted.
+        'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM ad_creative_variants WHERE organization_id = ANY($1::uuid[])',
+        `UPDATE ad_campaigns SET status = 'cancelled'
+          WHERE organization_id = ANY($1::uuid[]) AND status NOT IN ('completed', 'cancelled')`,
+        'UPDATE ad_campaigns SET audience_id = NULL WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM ad_audiences WHERE organization_id = ANY($1::uuid[])',
+        `UPDATE ad_contracts SET status = 'ended', ended_at = now(), end_note = 'e2e clean-up'
+          WHERE organization_id = ANY($1::uuid[]) AND status <> 'ended'`,
         'DELETE FROM organization_lead_routes WHERE organization_id = ANY($1::uuid[])',
         'DELETE FROM organization_lead_routing WHERE organization_id = ANY($1::uuid[])',
         'DELETE FROM organization_imports WHERE organization_id = ANY($1::uuid[])',
@@ -2689,6 +2699,165 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
       }
     }
     await client.query(`DELETE FROM businesses WHERE name LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An organization's running enterprise advertising, as P101c, P101d and P101g
+ * would have left it (P101j): an accepted contract selling a metered Showcase,
+ * a brand Showcase campaign under it, a standard variant waiting for review, an
+ * audience of two rules, and a tracking number ringing one location. By SQL,
+ * because reaching each through the API takes a saved card, a review, a
+ * telephony purchase and four flags — and the console under test only reads
+ * them and decides the variant. Every row obeys its CHECKs.
+ */
+export async function plantEnterpriseAds(options: {
+  readonly organizationId: string;
+  readonly businessId: string;
+  readonly ownerId: string;
+  readonly name: string;
+}): Promise<{
+  readonly contractId: string;
+  readonly campaignId: string;
+  readonly variantId: string;
+  readonly audienceId: string;
+  readonly number: string;
+}> {
+  const client = await connect();
+  try {
+    const contract = await client.query<{ id: string }>(
+      `INSERT INTO ad_contracts
+         (organization_id, status, currency, timezone, invoice_period, net_days, starts_on,
+          billing_user_id, accepted_by, accepted_at)
+       VALUES ($1, 'active', 'GBP', 'Europe/London', 'monthly', 30,
+               date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, $2, $2, now())
+       RETURNING id`,
+      [options.organizationId, options.ownerId],
+    );
+    const contractId = contract.rows[0]?.id ?? '';
+    const line = await client.query<{ id: string }>(
+      `INSERT INTO ad_contract_lines (contract_id, product, pricing, price_minor, daily_cap_minor)
+       VALUES ($1, 'showcase', 'cpc', 45, 5000) RETURNING id`,
+      [contractId],
+    );
+    const audience = await client.query<{ id: string }>(
+      `INSERT INTO ad_audiences (organization_id, name, rules, created_by)
+       VALUES ($1, $2, $3::jsonb, $4) RETURNING id`,
+      [
+        options.organizationId,
+        `${options.name} regulars`,
+        JSON.stringify([
+          { kind: 'retargeting', event: 'clicked', withinDays: 7 },
+          { kind: 'diners', withinDays: 90, locationIds: [options.businessId] },
+        ]),
+        options.ownerId,
+      ],
+    );
+    const audienceId = audience.rows[0]?.id ?? '';
+    const campaign = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (organization_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, currency, timezone, headline, cta, contract_line_id, enterprise_product,
+          audience_id)
+       VALUES ($1, 'enterprise', 'active', $2, 'awareness', 'organization', $1, ARRAY['search'],
+               '{}'::jsonb, 'GBP', 'Europe/London', $2, 'learn_more', $3, 'showcase', $4)
+       RETURNING id`,
+      [options.organizationId, `${options.name} brand`, line.rows[0]?.id ?? '', audienceId],
+    );
+    const campaignId = campaign.rows[0]?.id ?? '';
+    const variant = await client.query<{ id: string }>(
+      `INSERT INTO ad_creative_variants
+         (campaign_id, organization_id, kind, status, headline, body, cta, created_by)
+       VALUES ($1, $2, 'standard', 'in_review', $3, 'Fresh every morning.', 'view', $4)
+       RETURNING id`,
+      [campaignId, options.organizationId, `${options.name} variant`, options.ownerId],
+    );
+    // A number nobody else holds live: the unique index is on live numbers.
+    const number = `+4470${String(Date.now()).slice(-8)}`;
+    await client.query(
+      `INSERT INTO ad_tracking_numbers
+         (organization_id, campaign_id, business_id, number, provider, provider_ref)
+       VALUES ($1, $2, $3, $4, 'twilio', 'PN-e2e')`,
+      [options.organizationId, campaignId, options.businessId, number],
+    );
+    return { contractId, campaignId, variantId: variant.rows[0]?.id ?? '', audienceId, number };
+  } finally {
+    await client.end();
+  }
+}
+
+export interface StoredContract {
+  readonly id: string;
+  readonly status: string;
+  readonly note: string | null;
+  readonly endNote: string | null;
+  readonly lines: readonly {
+    readonly product: string;
+    readonly pricing: string;
+    readonly priceMinor: number;
+    readonly capMinor: number | null;
+  }[];
+}
+
+/** The organization's newest contract as stored, with its lines (P101j). */
+export async function latestContractOf(
+  organizationId: string,
+): Promise<StoredContract | undefined> {
+  const client = await connect();
+  try {
+    const contract = await client.query<{
+      id: string;
+      status: string;
+      note: string | null;
+      end_note: string | null;
+    }>(
+      `SELECT id, status, note, end_note FROM ad_contracts
+        WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [organizationId],
+    );
+    const row = contract.rows[0];
+    if (row === undefined) return undefined;
+    const lines = await client.query<{
+      product: string;
+      pricing: string;
+      price_minor: string;
+      daily_cap_minor: string | null;
+    }>(
+      `SELECT product, pricing, price_minor, daily_cap_minor FROM ad_contract_lines
+        WHERE contract_id = $1 ORDER BY product`,
+      [row.id],
+    );
+    return {
+      id: row.id,
+      status: row.status,
+      note: row.note,
+      endNote: row.end_note,
+      lines: lines.rows.map((line) => ({
+        product: line.product,
+        pricing: line.pricing,
+        priceMinor: Number(line.price_minor),
+        capMinor: line.daily_cap_minor === null ? null : Number(line.daily_cap_minor),
+      })),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** A creative variant's stored status and review note (P101j). */
+export async function variantRow(
+  variantId: string,
+): Promise<{ readonly status: string; readonly reviewNote: string | null } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string; review_note: string | null }>(
+      'SELECT status, review_note FROM ad_creative_variants WHERE id = $1',
+      [variantId],
+    );
+    const row = found.rows[0];
+    return row === undefined ? undefined : { status: row.status, reviewNote: row.review_note };
   } finally {
     await client.end();
   }

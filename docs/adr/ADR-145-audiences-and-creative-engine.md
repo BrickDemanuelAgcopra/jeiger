@@ -73,4 +73,4 @@ masonry card carries the creative on its `ad` (q996).
   optimisation.
 - The masonry had been dropping every organization's Spotlight; it now draws one (q999).
 - The organization's screens are TASK-101l's (q1000, q1008); the console's (audience rules, the review queue)
-  TASK-101j's (q1003).
+  TASK-101j's (q1003; built: `/advertising/audiences`, q1010).

@@ -115,3 +115,11 @@ describe('a unit’s tracking number', () => {
     expect(AdUnitSchema.shape.trackingPhone.safeParse(undefined).success).toBe(true);
   });
 });
+
+describe('the tracking number list (P101j)', () => {
+  it('is the items alone', async () => {
+    const { AdTrackingNumberListSchema } = await import('../src/index.js');
+    expect(AdTrackingNumberListSchema.safeParse({ items: [] }).success).toBe(true);
+    expect(AdTrackingNumberListSchema.safeParse({ items: [], total: 0 }).success).toBe(false);
+  });
+});

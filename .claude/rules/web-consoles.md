@@ -741,3 +741,18 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   and gated again under the write, with a sentence naming the second key. When a spec's rows have an
   **append-only child with `RESTRICT`** (a campaign's transitions), cleanup **ends or cancels** them rather than
   deleting, and deletes only the rows nothing references.
+- **A §40 contract manager with a line editor, and a schema for a response nobody had parsed (`apps/admin`
+  Advertising ▸ Enterprise Ads, Audiences, Attribution, TASK-101j).** When a console is the **first reader** of
+  an admin list, check the contracts has a schema for its exact shape before drawing it — `GET
+/admin/ads/contracts` answers `{ items, total }` and only the organization's strict `{ items }` existed — and
+  add the narrow one (`AdContractPageSchema`, `AdTrackingNumberListSchema`) with an API **wire-shape test**
+  parsing the mapper's output, in the same task. A line editor over a document holds rows in state and posts
+  them as one JSON field of **boxes as typed**; the action converts amounts in the **document's own currency
+  exponent** (`minorUnitsOf`, `amountText` round-tripped in a zero-, two- and three-decimal currency) and month
+  boxes to whole-month dates, then parses with the contracts' write schema, so a refusal lands on its row
+  (`lines.N.priceMinor`, a `superRefine` code at `lines.N` worded by a table). An option list that differs by
+  runtime (`Intl.supportedValuesOf`) is read on the **server** and passed in, so both renders draw the same
+  options. Edit-in-place exists only where the service allows it (an offer), ending is the transition table's,
+  and both re-check a hidden `from` status. A config row a new console explains goes into the **existing**
+  one-home-per-key table (`AD_CONSOLES`), never a second list. Rows another surface owns (an organization's
+  audiences) are drawn by **kind and bounds**, with a test that the summary never contains the ids.

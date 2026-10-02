@@ -221,6 +221,7 @@ describe("'use server' modules", () => {
          * here by the file boundary.
          */
         'actions/detections.actions.ts',
+        'actions/enterprise-ads.actions.ts',
         'actions/feed.actions.ts',
         'actions/flags.actions.ts',
         // P64 · the Games console's one write, the leaderboard rebuild.

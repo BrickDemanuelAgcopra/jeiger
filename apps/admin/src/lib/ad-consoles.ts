@@ -17,7 +17,8 @@
  *
  * `GET /admin/ads/rules` resolves ten keys. Each is edited on exactly one
  * screen here; `ads.organizer_boosts_max` stays explained on Boosts/Spotlights
- * (P87e) and edited in Global Settings, as before.
+ * (P87e) and edited in Global Settings, as before. P101j added the two
+ * enterprise rows, each on the page that explains it.
  *
  * Pure: no `server-only`, so the test imports it directly.
  */
@@ -34,6 +35,10 @@ export const AD_CONSOLES = {
   auction: {
     keys: ['ads.weights', 'ads.invalid_click_rules', 'ads.flush_cron', 'ads.billing_cron'],
   },
+  /** P101j · ▸ Audiences: how many audiences, how long retargeting remembers, how many variants. */
+  audiences: { keys: ['ads.audiences'] },
+  /** P101j · ▸ Attribution: the reporting window's grace, keys an organization holds, ring time. */
+  attribution: { keys: ['ads.offline_attribution'] },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
 
 export const AD_DECISIONS = ['approve', 'reject', 'suspend', 'reinstate'] as const;

@@ -336,3 +336,12 @@ describe('an organization’s campaign', () => {
     ).toBe(false);
   });
 });
+
+describe('the admin contract page (P101j)', () => {
+  it('carries a total beside the items, and refuses anything else', async () => {
+    const { AdContractPageSchema } = await import('../src/index.js');
+    expect(AdContractPageSchema.safeParse({ items: [], total: 0 }).success).toBe(true);
+    expect(AdContractPageSchema.safeParse({ items: [] }).success).toBe(false);
+    expect(AdContractPageSchema.safeParse({ items: [], total: 0, next: null }).success).toBe(false);
+  });
+});

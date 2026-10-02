@@ -205,9 +205,8 @@ describe('the §40 catalogue', () => {
       // `/restaurants/guest-manager` and `/restaurants/tables-floor-plans` left this map at P97d:
       // each explains the `guest_manager` grant and edits its `guest_manager.*` rows.
       // `/restaurants/menus-ordering` left it at P98c: the registry and Menu Vision's rows.
-      '/advertising/enterprise-ads': 'TASK-101j',
-      '/advertising/audiences': 'TASK-101j',
-      '/advertising/attribution': 'TASK-101j',
+      // `/advertising/enterprise-ads`, `/audiences` and `/attribution` left this map at P101j:
+      // the contract manager, the audience rules and creative queue, and the offline figures.
       // `/subscriptions/lifetime-plans` left this map at P92e: TASK-092b's
       // lifetime plans exist, and the node is a view of the plan builder.
       /*

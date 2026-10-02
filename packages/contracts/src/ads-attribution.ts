@@ -192,6 +192,12 @@ export const AdTrackingNumberSchema = z
   .strict();
 export type AdTrackingNumber = z.infer<typeof AdTrackingNumberSchema>;
 
+/** `GET …/ads/campaigns/:id/tracking-numbers` and `GET /admin/ads/tracking-numbers` (P101j). */
+export const AdTrackingNumberListSchema = z
+  .object({ items: z.array(AdTrackingNumberSchema) })
+  .strict();
+export type AdTrackingNumberList = z.infer<typeof AdTrackingNumberListSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * The report

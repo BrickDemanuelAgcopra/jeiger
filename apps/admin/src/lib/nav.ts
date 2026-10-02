@@ -164,6 +164,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * shipped early keep their own tasks.
    */
   'TASK-101f',
+  /*
+   * P101j · Advertising ▸ Enterprise Ads (the contract manager over P101c),
+   * ▸ Audiences (P101g's audience rules and the creative review queue) and
+   * ▸ Attribution (P101d's tracking numbers and a campaign's offline figures).
+   * Advertising stays TASK-095's; these three children name their own task.
+   */
+  'TASK-101j',
 ];
 
 /** This task, for the sections it introduces. */
@@ -558,7 +565,9 @@ const SECTIONS: readonly SectionSource[] = [
       { label: 'Boosts/Spotlights', task: 'TASK-087' },
       /*
        * §26's enterprise row — network integrations, audience rules, offline
-       * attribution and tracking numbers — is `ADS-3`, TASK-101j's console (101c–d and 101g the API; split from 101f, q1003). Revenue
+       * attribution and tracking numbers — is `ADS-3`, TASK-101j's console
+       * (101c–d and 101g the API; split from 101f, q1003), built at P101j;
+       * every one of their routes asks `permission.ad.read`, the section's. Revenue
        * attribution (which stream, region and plan earned a charge) is a
        * different thing and is built: Monetization ▸ Revenue Streams.
        */

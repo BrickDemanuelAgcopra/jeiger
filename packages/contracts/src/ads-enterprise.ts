@@ -357,6 +357,16 @@ export const AdContractInvoiceListSchema = z
 export const AdContractListSchema = z.object({ items: z.array(AdContractSchema) }).strict();
 export type AdContractList = z.infer<typeof AdContractListSchema>;
 
+/**
+ * `GET /admin/ads/contracts` — every organization's, a page at a time (P101j).
+ * Its own schema: the organization's list is `.strict()` and would refuse
+ * `total` (P51 — a strict schema nothing parses with has already drifted).
+ */
+export const AdContractPageSchema = z
+  .object({ items: z.array(AdContractSchema), total: z.int().nonnegative() })
+  .strict();
+export type AdContractPage = z.infer<typeof AdContractPageSchema>;
+
 export const EnterpriseAdProductCatalogueSchema = z
   .object({
     items: z.array(
