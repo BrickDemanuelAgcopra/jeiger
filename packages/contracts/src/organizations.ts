@@ -120,6 +120,14 @@ export const MyOrganizationSchema = z
     roles: z.array(z.string()),
     /** Location groups this account holds a grant at, when it holds none at the organization. */
     locationGroupIds: z.array(IdSchema),
+    /**
+     * P101e · the permissions those roles confer **at the organization**, module
+     * narrowing applied — what the console's navigation is drawn from, so it
+     * names what the routes will ask rather than guessing from role names (the
+     * `/me/networks` arrangement). Empty for an account that holds grants only at
+     * location groups: a group grant reaches its locations, not the organization.
+     */
+    permissions: z.array(z.string()),
   })
   .strict();
 export type MyOrganization = z.infer<typeof MyOrganizationSchema>;

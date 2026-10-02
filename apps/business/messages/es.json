@@ -3523,5 +3523,193 @@
       "topics": "Muestran interés en {interests}",
       "otherInterests": "{n, plural, one {# interés que ya no está en el catálogo} other {# intereses que ya no están en el catálogo}}"
     }
+  },
+  "organizations": {
+    "nav": {
+      "label": "Organización",
+      "overview": "Resumen",
+      "profile": "Perfil",
+      "locations": "Locales",
+      "groups": "Grupos de locales",
+      "team": "Equipo",
+      "bulk": "Actualizaciones masivas",
+      "manage": "Gestionar"
+    },
+    "picker": {
+      "title": "Tus organizaciones",
+      "create": "Fundar una organización",
+      "empty": "No formas parte de ninguna organización. Una marca con varios negocios puede fundar una para gestionarlos juntos.",
+      "locationCount": "{count, plural, one {# local} other {# locales}}",
+      "groupOnly": "A través de un grupo de locales"
+    },
+    "status": {
+      "active": "Activa",
+      "suspended": "Suspendida",
+      "closed": "Cerrada"
+    },
+    "statusExplained": {
+      "active": "En marcha. Se pueden cambiar los locales, los grupos, el equipo y las actualizaciones masivas.",
+      "suspended": "Suspendida por JEIGER. Todo se puede consultar y nada se puede cambiar hasta que se restablezca.",
+      "closed": "Cerrada. Sus negocios vuelven a funcionar por su cuenta."
+    },
+    "permissionRequired": "Esta sección requiere {permission} en esta organización",
+    "askAdmin": "Pide a un Propietario o Administrador de la organización que te lo conceda.",
+    "create": {
+      "title": "Fundar una organización",
+      "subtitle": "Una cuenta de marca sobre varios de tus negocios. Serás su Propietario; los negocios que gestionas se unen cuando los añadas.",
+      "submit": "Fundarla"
+    },
+    "fields": {
+      "name": "Nombre",
+      "description": "Descripción"
+    },
+    "saved": "Guardado.",
+    "profile": {
+      "title": "Perfil",
+      "subtitle": "Cómo se llama la organización. Cada local conserva su propia ficha.",
+      "save": "Guardar"
+    },
+    "overview": {
+      "title": "Resumen",
+      "locations": "Locales activos",
+      "groups": "Grupos de locales",
+      "yourAccess": "Tu acceso",
+      "roles": "Funciones en la organización",
+      "groupOnly": "Solo tienes permisos en grupos de locales. Alcanzan los locales de esos grupos, que gestionas desde la consola de cada negocio.",
+      "noRoles": "Ninguna"
+    },
+    "locations": {
+      "title": "Locales",
+      "subtitle": "Los negocios que gestiona la organización. Un negocio pertenece a una sola organización a la vez.",
+      "empty": "Aún no hay locales.",
+      "storeCode": "Código de tienda",
+      "storeCodeHint": "Letras, dígitos, «.», «_» y «-»; hasta 64. Las actualizaciones masivas pueden nombrar un local por él.",
+      "saveCode": "Guardar código",
+      "codeSaved": "Código de tienda guardado.",
+      "remove": "Quitar {name}",
+      "addTitle": "Añadir un negocio",
+      "addHint": "Solo se ofrecen los negocios cuyo equipo gestionas. El negocio no puede estar en otra organización.",
+      "listing": "Negocio",
+      "add": "Añadir local",
+      "added": "Local añadido.",
+      "noneToAdd": "Todos los negocios cuyo equipo gestionas ya son locales, o no gestionas ninguno.",
+      "gone": "Un negocio que ya no existe",
+      "groupsLabel": "Grupos",
+      "joined": "Se unió el {date}",
+      "ended": "Terminó el {date}",
+      "status": {
+        "active": "Activo",
+        "removed": "Quitado",
+        "left": "Se fue"
+      },
+      "history": "Locales anteriores",
+      "needEdit": "Cambiar un código de tienda requiere {permission} en esta organización.",
+      "needTeam": "Añadir y quitar locales requiere {permission} en esta organización.",
+      "readOnly": "La organización no está activa; aquí no se puede cambiar nada."
+    },
+    "groups": {
+      "title": "Grupos de locales",
+      "subtitle": "Agrupa algunos locales —una región, un franquiciado— y concede funciones en un grupo para alcanzar solo esos.",
+      "empty": "Aún no hay grupos.",
+      "createTitle": "Nuevo grupo",
+      "name": "Nombre",
+      "create": "Crear grupo",
+      "rename": "Renombrar",
+      "members": "Locales de {name}",
+      "membersHint": "Marca los locales de este grupo. Un local sin marcar sale de él.",
+      "saveMembers": "Guardar locales",
+      "delete": "Eliminar grupo",
+      "noLocations": "Primero añade locales a la organización.",
+      "count": "{count, plural, one {# local} other {# locales}}",
+      "needTeam": "Cambiar los grupos requiere {permission} en esta organización."
+    },
+    "team": {
+      "title": "Equipo",
+      "subtitle": "Concede las funciones de negocio en toda la organización o en un grupo de locales. Un permiso alcanza todos los locales que cubre.",
+      "empty": "No hay permisos.",
+      "grantTitle": "Conceder una función",
+      "userId": "Id de cuenta",
+      "userIdHint": "Su id de cuenta de JEIGER. Necesita tener ya una cuenta.",
+      "role": "Función",
+      "scope": "Dónde",
+      "scopeOrganization": "Toda la organización",
+      "scopeGroup": "Grupo: {name}",
+      "modules": "Solo estas secciones",
+      "modulesHint": "Déjalas sin marcar para todo lo que permite la función.",
+      "grant": "Conceder",
+      "granted": "Concedido.",
+      "revoke": "Retirar {role} a {user}",
+      "lastOwner": "Una organización conserva al menos un Propietario; concede otro antes de retirar este.",
+      "unknownGroup": "Un grupo eliminado",
+      "since": "Desde el {date}"
+    },
+    "bulk": {
+      "title": "Actualizaciones masivas",
+      "subtitle": "Actualiza muchos locales con un CSV. Cada subida es primero una prueba: nada cambia hasta que la apliques.",
+      "columnsTitle": "Columnas",
+      "columnsHint": "Una fila de cabecera con estas columnas. «location» es obligatoria —un código de tienda o el id del negocio—; una celda vacía deja ese campo como está.",
+      "file": "Archivo CSV",
+      "paste": "O pega el CSV",
+      "dryRun": "Comprobar el archivo",
+      "history": "Subidas",
+      "historyEmpty": "Aún no hay subidas.",
+      "counts": "{rows, plural, one {# fila lista} other {# filas listas}}, {problems, plural, one {# problema} other {# problemas}}",
+      "open": "Abrir la subida del {date}",
+      "status": {
+        "validated": "Comprobada",
+        "applied": "Aplicada",
+        "discarded": "Descartada"
+      }
+    },
+    "upload": {
+      "title": "Subida del {date}",
+      "back": "Todas las subidas",
+      "problemsTitle": "Problemas",
+      "problemsNone": "Sin problemas: todas las filas se pueden aplicar.",
+      "problemsHint": "Una fila con un problema no se aplica. Corrige el archivo y vuelve a subirlo.",
+      "record": "Registro",
+      "column": "Columna",
+      "problem": "Problema",
+      "wholeFile": "El archivo",
+      "rowsTitle": "Filas listas para aplicar",
+      "rowsNone": "No se puede aplicar ninguna fila.",
+      "location": "Local",
+      "sections": "Cambios",
+      "apply": "Aplicar {count, plural, one {# fila} other {# filas}}",
+      "applyHint": "Cada fila se vuelve a comprobar en su negocio al aplicarla, y una fila rechazada nunca detiene a las demás.",
+      "discard": "Descartar",
+      "resultsTitle": "Resultados",
+      "applied": "Aplicado: {sections}",
+      "refusedSection": "{section}: {message}",
+      "outcome": {
+        "applied": "Aplicada",
+        "partial": "Aplicada en parte",
+        "refused": "Rechazada"
+      },
+      "closed": "Esta subida está {status}; ya no se puede aplicar."
+    },
+    "section": {
+      "profile": "Perfil",
+      "hours": "Horario",
+      "special_hours": "Horario especial",
+      "highlights": "Destacados",
+      "cta": "Llamada a la acción"
+    },
+    "manage": {
+      "title": "Gestionar",
+      "closeTitle": "Cerrar la organización",
+      "closeHint": "Todos los locales salen, terminan todos los permisos en la organización y sus grupos, y los negocios siguen por su cuenta. No se puede deshacer.",
+      "confirmClose": "Entiendo que cerrar no se puede deshacer",
+      "close": "Cerrar la organización"
+    },
+    "listing": {
+      "title": "Organización",
+      "none": "Este negocio no pertenece a ninguna organización. El equipo de una organización lo añade desde su consola.",
+      "in": "Un local de {name}",
+      "storeCode": "Código de tienda {code}",
+      "leaveHint": "El negocio sale de la organización: los permisos concedidos en la organización dejan de alcanzarlo. Para volver, la organización debe añadirlo.",
+      "confirm": "Sacar este negocio de la organización",
+      "leave": "Salir de la organización"
+    }
   }
 }

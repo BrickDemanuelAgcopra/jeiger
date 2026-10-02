@@ -38,6 +38,7 @@ import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/serve
 import { requireMembership } from '@/lib/server/memberships';
 import { requireGroupPermission } from '@/lib/server/groups';
 import { requireNetworkPermission } from '@/lib/server/networks';
+import { requireOrganizationPermission } from '@/lib/server/organizations';
 import { accessToken } from '@/lib/server/session';
 
 export interface Authorised {
@@ -174,6 +175,42 @@ export async function authoriseNetwork(
     return failure(`You do not hold ${permission} at this network, which this action requires.`, {
       code: 'forbidden',
     });
+  }
+
+  return { ok: true, token: allowed.token };
+}
+
+/**
+ * P101e · the organization console's guard: same origin, the CSRF token, then
+ * the permission **at the organization** re-read from `/me/organizations` —
+ * the organization in the form the action was bound to, never one the page
+ * assumed.
+ */
+export async function authoriseOrganization(
+  form: FormData,
+  organizationId: string,
+  permission: PermissionKey,
+): Promise<{ readonly ok: true; readonly token: string } | ActionFailure> {
+  try {
+    await assertSameOrigin();
+    await assertCsrf(form.get(CSRF_FIELD));
+  } catch (error) {
+    if (error instanceof CsrfError) return failure(error.message, { code: 'forbidden' });
+    throw error;
+  }
+
+  const allowed = await requireOrganizationPermission(organizationId, permission);
+  if (!allowed.ok) {
+    if (allowed.reason === 'unauthenticated') {
+      return failure('Your session has ended. Sign in again.', { code: 'unauthenticated' });
+    }
+    if (allowed.reason === 'not_a_member') {
+      return failure('You hold nothing at that organization.', { code: 'forbidden' });
+    }
+    return failure(
+      `You do not hold ${permission} at this organization, which this action requires.`,
+      { code: 'forbidden' },
+    );
   }
 
   return { ok: true, token: allowed.token };

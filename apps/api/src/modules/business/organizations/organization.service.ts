@@ -32,6 +32,7 @@ import {
   ORGANIZATION_DECISION_SOURCES,
   ORGANIZATION_DECISION_TARGETS,
   canTransitionOrganization,
+  permissionsForGrants,
   roleDefinition,
   type AdminOrganizationList,
   type AdminOrganizationListItem,
@@ -166,6 +167,10 @@ export class OrganizationService {
         roles: businessGrants
           .filter((grant) => grant.scopeId === row.id)
           .map((grant) => grant.role),
+        // P101e · what the grants at the organization confer there, modules narrowed.
+        permissions: [
+          ...permissionsForGrants(businessGrants.filter((grant) => grant.scopeId === row.id)),
+        ].toSorted(),
         locationGroupIds: owners
           .filter((owner) => owner.organizationId === row.id && owner.groupId !== null)
           .map((owner) => owner.groupId as string),

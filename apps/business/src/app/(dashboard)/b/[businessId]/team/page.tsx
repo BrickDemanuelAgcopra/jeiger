@@ -12,11 +12,13 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { CsrfField } from '@/components/csrf-field';
+import { LeaveOrganizationForm } from '@/components/organizations/organization-forms';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { InviteForm, TeamRoster } from '@/components/team/team-forms';
 import { can } from '@/lib/membership';
 import { membership } from '@/lib/server/memberships';
+import { businessOrganization } from '@/lib/server/organizations';
 import { team } from '@/lib/server/team';
 
 const MANAGE = 'permission.team.manage';
@@ -36,7 +38,11 @@ export default async function TeamPage({
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const roster = await team(businessId);
+  const [roster, organization, tOrganization] = await Promise.all([
+    team(businessId),
+    businessOrganization(businessId),
+    getTranslations('organizations.listing'),
+  ]);
 
   return (
     <>
@@ -50,6 +56,24 @@ export default async function TeamPage({
       </Panel>
       <Panel title={t('invite')}>
         <InviteForm businessId={businessId} csrfField={<CsrfField />} />
+      </Panel>
+      {/* P101e · the organization this listing is a location of, and leaving it. */}
+      <Panel title={tOrganization('title')}>
+        {organization.ok ? (
+          <div className="space-y-3">
+            <p className="text-sm" data-testid="listing-organization">
+              {tOrganization('in', { name: organization.data.name })}
+              {organization.data.storeCode === null
+                ? ''
+                : ` · ${tOrganization('storeCode', { code: organization.data.storeCode })}`}
+            </p>
+            <LeaveOrganizationForm businessId={businessId} csrfField={<CsrfField />} />
+          </div>
+        ) : organization.reason === 'not_found' ? (
+          <p className="text-sm text-foreground-muted">{tOrganization('none')}</p>
+        ) : (
+          <ReadNotice reason={organization.reason} />
+        )}
       </Panel>
     </>
   );

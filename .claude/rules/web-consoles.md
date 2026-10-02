@@ -682,3 +682,15 @@ Loaded only when Claude works with files matching the paths above.
   is no "previous". A list of rules (segments) shows **kinds and bounds, never the ids a rule picks**. A Super Admin
   column §40 gives no node (the form builder's rows) goes on **the page that lists what those rows govern**
   (RSVPs), and a test sweeps the catalogue so every row of that §27 row has a home (`network-consoles.test.ts`).
+- **A console over a subject whose `/me` read named roles only, and a form whose success removes it
+  (`apps/business` organizations, TASK-101e).** When the `/me/<subjects>` read a new console stands on answers
+  **roles but no permissions**, add the permissions to the API read (`permissionsForGrants` over the grants
+  **at that subject**, modules narrowed) rather than deriving them in the app — a role table copied into a
+  dashboard drifts from the guard. An account whose grants sit **below** the subject (a location group) gets
+  an empty list and the console's read-only sections, which is exactly what the API's "any grant reads" routes
+  allow. A form that adds a thing the API authorises **at both ends** (a listing joining an organization asks
+  `permission.team.manage` at each) offers only what the viewer can vouch for on the other end too. A file
+  upload never reads a `File` larger than the largest payload the schema would accept. In a spec, use
+  `getByLabel(…, { exact: true })` everywhere: a form's own `aria-label` ("Add a listing") is a substring match
+  for its field ("Listing"). And when a write **removes the form that made it** (a listing leaving shows "in no
+  organization" instead), assert the page's new sentence and delete the success copy that can never render.

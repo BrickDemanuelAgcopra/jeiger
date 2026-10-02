@@ -111,7 +111,7 @@ export class AdsAnnouncer {
             : '',
         this.config.get('notification.web_base_url'),
       ]);
-      // P101c · an organization's campaign is read on its central dashboard (TASK-101e).
+      // P101c · an organization's campaign is read on its central dashboard (TASK-101i).
       const campaignPath =
         campaign.businessId !== null
           ? `/businesses/${campaign.businessId}/ads/campaigns/${campaign.id}`

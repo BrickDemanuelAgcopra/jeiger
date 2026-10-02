@@ -2510,3 +2510,57 @@ export async function cleanUpSegments(subjectIds: readonly string[]): Promise<vo
     await client.end();
   }
 }
+
+/* --------------------------------------------------- P101e · organizations */
+
+/**
+ * Remove the organizations a run founded, by name prefix, children first:
+ * grants at the organization and its location groups, the groups (members
+ * cascade), locations, uploads and any routing rows. `admin_audit` stays.
+ */
+export async function cleanUpOrganizations(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM business_organizations WHERE name LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = found.rows.map((row) => row.id);
+    if (ids.length === 0) return;
+    const groups = await client.query<{ id: string }>(
+      `SELECT id FROM organization_location_groups WHERE organization_id = ANY($1::uuid[])`,
+      [ids],
+    );
+    const scopes = [...ids, ...groups.rows.map((row) => row.id)];
+    await client.query('DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])', [scopes]);
+    for (const statement of [
+      'DELETE FROM organization_lead_routes WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM organization_lead_routing WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM organization_imports WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM organization_location_groups WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM organization_locations WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM business_organizations WHERE id = ANY($1::uuid[])',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- children before parents.
+      await client.query(statement, [ids]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/** One organization's stored row, as the spec's assertions read it. */
+export async function organizationRow(
+  name: string,
+): Promise<{ readonly id: string; readonly status: string } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; status: string }>(
+      `SELECT id, status FROM business_organizations WHERE name = $1`,
+      [name],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}

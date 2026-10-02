@@ -214,6 +214,8 @@ describe("'use server' modules", () => {
         'actions/menu.actions.ts',
         // P100f · the Pro Network console and the group console's answers to a network.
         'actions/network.actions.ts',
+        // P101e · the organization console, and a listing leaving its organization.
+        'actions/organization.actions.ts',
         'actions/product.actions.ts',
         /*
          * P83d's. The second module here that does not call `authorise`, and

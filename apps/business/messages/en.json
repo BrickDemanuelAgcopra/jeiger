@@ -3523,5 +3523,193 @@
       "topics": "Shows an interest in {interests}",
       "otherInterests": "{n, plural, one {# interest no longer catalogued} other {# interests no longer catalogued}}"
     }
+  },
+  "organizations": {
+    "nav": {
+      "label": "Organization",
+      "overview": "Overview",
+      "profile": "Profile",
+      "locations": "Locations",
+      "groups": "Location groups",
+      "team": "Team",
+      "bulk": "Bulk updates",
+      "manage": "Manage"
+    },
+    "picker": {
+      "title": "Your organizations",
+      "create": "Found an organization",
+      "empty": "You are not part of an organization. A brand with several listings can found one to run them together.",
+      "locationCount": "{count, plural, one {# location} other {# locations}}",
+      "groupOnly": "Through a location group"
+    },
+    "status": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "closed": "Closed"
+    },
+    "statusExplained": {
+      "active": "Running. Locations, groups, the team and bulk updates can all be changed.",
+      "suspended": "Suspended by JEIGER. Everything here can be read, and nothing can be changed until it is reinstated.",
+      "closed": "Closed. Its listings are on their own again."
+    },
+    "permissionRequired": "This section asks {permission} at this organization",
+    "askAdmin": "Ask an Owner or Administrator of the organization to grant it to you.",
+    "create": {
+      "title": "Found an organization",
+      "subtitle": "One brand account over several of your listings. You become its Owner; listings you manage join it once you add them.",
+      "submit": "Found it"
+    },
+    "fields": {
+      "name": "Name",
+      "description": "Description"
+    },
+    "saved": "Saved.",
+    "profile": {
+      "title": "Profile",
+      "subtitle": "What the organization is called. Each location keeps its own listing.",
+      "save": "Save"
+    },
+    "overview": {
+      "title": "Overview",
+      "locations": "Active locations",
+      "groups": "Location groups",
+      "yourAccess": "Your access",
+      "roles": "Roles at the organization",
+      "groupOnly": "You hold grants only at location groups. They reach those groups' locations, which you manage from each listing's own console.",
+      "noRoles": "None"
+    },
+    "locations": {
+      "title": "Locations",
+      "subtitle": "The listings the organization runs. A listing is in one organization at a time.",
+      "empty": "No locations yet.",
+      "storeCode": "Store code",
+      "storeCodeHint": "Letters, digits, “.”, “_” and “-”; up to 64. Bulk updates can name a location by it.",
+      "saveCode": "Save code",
+      "codeSaved": "Store code saved.",
+      "remove": "Remove {name}",
+      "addTitle": "Add a listing",
+      "addHint": "Only listings whose team you manage are offered. The listing must not be in another organization.",
+      "listing": "Listing",
+      "add": "Add location",
+      "added": "Location added.",
+      "noneToAdd": "Every listing whose team you manage is already a location, or you manage none.",
+      "gone": "A listing that no longer exists",
+      "groupsLabel": "Groups",
+      "joined": "Joined {date}",
+      "ended": "Ended {date}",
+      "status": {
+        "active": "Active",
+        "removed": "Removed",
+        "left": "Left"
+      },
+      "history": "Former locations",
+      "needEdit": "Changing a store code asks {permission} at this organization.",
+      "needTeam": "Adding and removing locations asks {permission} at this organization.",
+      "readOnly": "The organization is not active; nothing here can be changed."
+    },
+    "groups": {
+      "title": "Location groups",
+      "subtitle": "Name some of the locations together — a region, a franchisee — and grant the team at a group to reach just those.",
+      "empty": "No groups yet.",
+      "createTitle": "New group",
+      "name": "Name",
+      "create": "Create group",
+      "rename": "Rename",
+      "members": "Locations in {name}",
+      "membersHint": "Tick the locations in this group. An unticked location leaves it.",
+      "saveMembers": "Save locations",
+      "delete": "Delete group",
+      "noLocations": "Add locations to the organization first.",
+      "count": "{count, plural, one {# location} other {# locations}}",
+      "needTeam": "Changing groups asks {permission} at this organization."
+    },
+    "team": {
+      "title": "Team",
+      "subtitle": "Grant business roles at the whole organization or at one location group. A grant reaches every location it covers.",
+      "empty": "No grants.",
+      "grantTitle": "Grant a role",
+      "userId": "Account id",
+      "userIdHint": "Their JEIGER account id. They need an account already.",
+      "role": "Role",
+      "scope": "Where",
+      "scopeOrganization": "The whole organization",
+      "scopeGroup": "Group: {name}",
+      "modules": "Only these sections",
+      "modulesHint": "Leave all unticked for everything the role allows.",
+      "grant": "Grant",
+      "granted": "Granted.",
+      "revoke": "Revoke {role} from {user}",
+      "lastOwner": "An organization keeps at least one Owner; grant another before revoking this one.",
+      "unknownGroup": "A deleted group",
+      "since": "Since {date}"
+    },
+    "bulk": {
+      "title": "Bulk updates",
+      "subtitle": "Update many locations from one CSV. Every upload is a dry run first: nothing changes until you apply it.",
+      "columnsTitle": "Columns",
+      "columnsHint": "A header row naming these columns. “location” is required — a store code or the listing’s id; an empty cell leaves that field as it is.",
+      "file": "CSV file",
+      "paste": "Or paste the CSV",
+      "dryRun": "Check the file",
+      "history": "Uploads",
+      "historyEmpty": "No uploads yet.",
+      "counts": "{rows, plural, one {# row} other {# rows}} ready, {problems, plural, one {# problem} other {# problems}}",
+      "open": "Open upload from {date}",
+      "status": {
+        "validated": "Checked",
+        "applied": "Applied",
+        "discarded": "Discarded"
+      }
+    },
+    "upload": {
+      "title": "Upload from {date}",
+      "back": "All uploads",
+      "problemsTitle": "Problems",
+      "problemsNone": "No problems: every row can be applied.",
+      "problemsHint": "A row with a problem is not applied. Fix the file and upload it again.",
+      "record": "Record",
+      "column": "Column",
+      "problem": "Problem",
+      "wholeFile": "The file",
+      "rowsTitle": "Rows ready to apply",
+      "rowsNone": "No row can be applied.",
+      "location": "Location",
+      "sections": "Changes",
+      "apply": "Apply {count, plural, one {# row} other {# rows}}",
+      "applyHint": "Each row is checked again at its listing as it is applied, and one row refused never stops the others.",
+      "discard": "Discard",
+      "resultsTitle": "Results",
+      "applied": "Applied: {sections}",
+      "refusedSection": "{section}: {message}",
+      "outcome": {
+        "applied": "Applied",
+        "partial": "Partly applied",
+        "refused": "Refused"
+      },
+      "closed": "This upload is {status}; it can no longer be applied."
+    },
+    "section": {
+      "profile": "Profile",
+      "hours": "Hours",
+      "special_hours": "Special hours",
+      "highlights": "Highlights",
+      "cta": "Call to action"
+    },
+    "manage": {
+      "title": "Manage",
+      "closeTitle": "Close the organization",
+      "closeHint": "Every location leaves, every grant at the organization and its groups ends, and the listings carry on on their own. This cannot be undone.",
+      "confirmClose": "I understand that closing cannot be undone",
+      "close": "Close organization"
+    },
+    "listing": {
+      "title": "Organization",
+      "none": "This listing is in no organization. An organization's team adds it from their console.",
+      "in": "A location of {name}",
+      "storeCode": "Store code {code}",
+      "leaveHint": "The listing leaves the organization: grants made at the organization no longer reach it. Joining again needs the organization to add it.",
+      "confirm": "Take this listing out of the organization",
+      "leave": "Leave the organization"
+    }
   }
 }

@@ -244,8 +244,32 @@ describe('OrganizationService (TASK-101a)', () => {
     );
     expect((await service.read(ORG, STRANGER)).id).toBe(ORG);
     expect(await service.mine(STRANGER)).toEqual({
-      items: [expect.objectContaining({ roles: [], locationGroupIds: [group.id] })],
+      // A group grant reaches its locations, never the organization itself (P101e).
+      items: [
+        expect.objectContaining({ roles: [], locationGroupIds: [group.id], permissions: [] }),
+      ],
     });
+  });
+
+  it('answers the permissions an organization grant confers there, modules narrowed (P101e)', async () => {
+    const { service } = build();
+    const [owner] = (await service.mine(FOUNDER)).items;
+    expect(owner?.permissions).toEqual(
+      expect.arrayContaining([
+        'permission.team.manage',
+        'permission.business.edit',
+        'permission.marketing.manage',
+      ]),
+    );
+    await service.grant(
+      ORG,
+      { userId: STRANGER, role: 'business.manager', modules: ['listing'] },
+      FOUNDER,
+    );
+    const [narrowed] = (await service.mine(STRANGER)).items;
+    expect(narrowed?.permissions).toContain('permission.business.edit');
+    expect(narrowed?.permissions).not.toContain('permission.marketing.manage');
+    expect(narrowed?.permissions).toEqual([...(narrowed?.permissions ?? [])].toSorted());
   });
 
   it('lets a listing leave on its own, and names the organization it is in', async () => {

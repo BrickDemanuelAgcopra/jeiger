@@ -22,11 +22,13 @@ import { Badge, Button, Card, CardContent } from '@jeiger/ui';
 
 import { GroupList } from '@/components/groups/group-list';
 import { NetworkList } from '@/components/networks/network-list';
+import { OrganizationList } from '@/components/organizations/organization-list';
 import { badgeKeysOf, placeLabel } from '@/lib/membership';
 import { ONBOARDING_PATH } from '@/lib/routes';
 import { myGroups } from '@/lib/server/groups';
 import { memberships } from '@/lib/server/memberships';
 import { myNetworks } from '@/lib/server/networks';
+import { myOrganizations } from '@/lib/server/organizations';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('picker');
@@ -34,17 +36,24 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PickerPage(): Promise<React.JSX.Element> {
-  const [mine, groups, networks, t] = await Promise.all([
+  const [mine, groups, networks, organizations, t] = await Promise.all([
     memberships(),
     myGroups(),
     myNetworks(),
+    myOrganizations(),
     getTranslations(),
   ]);
 
   // One listing and no group is not a choice. `redirect` throws, so nothing
   // below runs. An organizer who also runs a group has two places to go (P51),
-  // and so does a Network Admin (P100f).
-  if (mine.length === 1 && mine[0] !== undefined && groups.length === 0 && networks.length === 0) {
+  // and so does a Network Admin (P100f), and anybody in an organization (P101e).
+  if (
+    mine.length === 1 &&
+    mine[0] !== undefined &&
+    groups.length === 0 &&
+    networks.length === 0 &&
+    organizations.length === 0
+  ) {
     redirect(`/b/${mine[0].id}`);
   }
 
@@ -68,6 +77,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
         </div>
         <GroupList groups={groups} />
         <NetworkList networks={networks} />
+        <OrganizationList organizations={organizations} />
       </main>
     );
   }
@@ -127,6 +137,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
 
       <GroupList groups={groups} />
       <NetworkList networks={networks} />
+      <OrganizationList organizations={organizations} />
 
       <div className="flex flex-wrap gap-3 border-t border-border pt-6">
         <Button asChild variant="secondary">

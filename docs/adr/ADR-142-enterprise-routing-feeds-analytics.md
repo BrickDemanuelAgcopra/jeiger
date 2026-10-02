@@ -153,7 +153,7 @@ cross-location paragraph (q969).
 - **Deferred:**
   - TASK-101c: enterprise ads.
   - TASK-101d: offline attribution.
-  - TASK-101e: the dashboard screens for routing, feeds, analytics and surveys.
+  - TASK-101h (split from 101e, q1000): the dashboard screens for routing, feeds, analytics and surveys.
   - TASK-101f: the consoles over `/admin/organizations/:id/lead-routing`, `…/lead-routes` and
     `/admin/integrations/webhooks?ownerType=organization`.
 

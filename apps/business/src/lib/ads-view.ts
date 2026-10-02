@@ -78,7 +78,7 @@ export function campaignEditMode(campaign: CampaignFacts): CampaignEditMode {
 /**
  * Auctions and prepaid promotions, split the way the console lists them. An
  * organization's `enterprise` campaign (P101c) is postpaid too, but it is the
- * organization's and is drawn on its central dashboard (TASK-101e), never here.
+ * organization's and is drawn on its central dashboard (TASK-101i), never here.
  */
 export function splitCampaigns(items: readonly AdCampaign[]): {
   readonly auctions: readonly AdCampaign[];
