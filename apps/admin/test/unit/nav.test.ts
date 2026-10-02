@@ -148,6 +148,8 @@ describe('the §40 catalogue', () => {
         'Services Marketplace',
         'Restaurants',
         'Advertising',
+        // P101f · built around the three children P82b and P100g shipped early.
+        'Enterprise & Networks',
         'Subscriptions',
         // P92e · §40's Monetization section, over TASK-092a–d's routes.
         'Monetization',
@@ -203,9 +205,9 @@ describe('the §40 catalogue', () => {
       // `/restaurants/guest-manager` and `/restaurants/tables-floor-plans` left this map at P97d:
       // each explains the `guest_manager` grant and edits its `guest_manager.*` rows.
       // `/restaurants/menus-ordering` left it at P98c: the registry and Menu Vision's rows.
-      '/advertising/enterprise-ads': 'TASK-101f',
-      '/advertising/audiences': 'TASK-101f',
-      '/advertising/attribution': 'TASK-101f',
+      '/advertising/enterprise-ads': 'TASK-101j',
+      '/advertising/audiences': 'TASK-101j',
+      '/advertising/attribution': 'TASK-101j',
       // `/subscriptions/lifetime-plans` left this map at P92e: TASK-092b's
       // lifetime plans exist, and the node is a view of the plan builder.
       /*
@@ -251,11 +253,11 @@ describe('the §40 catalogue', () => {
     );
 
     expect(Object.fromEntries(builtOrphans)).toEqual({
-      // P82b · sponsors, ahead of Enterprise & Networks (TASK-101).
-      '/enterprise-networks/sponsors': 'TASK-082',
-      // P100g · `NET-1`'s two consoles, ahead of the rest of the section (TASK-101).
-      '/enterprise-networks/pro-networks': 'TASK-100g',
-      '/enterprise-networks/segments': 'TASK-100g',
+      /*
+       * P101f built Enterprise & Networks around Sponsors (P82b) and Pro
+       * Networks and Segments (P100g), which keep the tasks that built them and
+       * are no longer orphans.
+       */
       /*
        * P95 left this map with one entry. Money's five (P76, P77), Restaurants ▸
        * Surveys (P85e) and Advertising ▸ Boosts/Spotlights (P87e) each shipped

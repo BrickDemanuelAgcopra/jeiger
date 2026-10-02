@@ -12,6 +12,8 @@ import type {
   AdminOrganizationList,
   AdminOrganizationListItem,
   LeadRouteList,
+  OrganizationImportList,
+  OrganizationLocationList,
   LeadRouting,
 } from '@jeiger/contracts';
 
@@ -24,6 +26,7 @@ import {
   OrganizationParamDto,
 } from './organization.dto.js';
 import { translateOrganizationError } from './organization.errors.js';
+import { OrganizationImportService } from './organization-import.service.js';
 import { OrganizationService } from './organization.service.js';
 import { LeadRoutesQueryDto } from './routing/lead-routing.dto.js';
 import { LeadRoutingService } from './routing/lead-routing.service.js';
@@ -40,6 +43,7 @@ export class AdminOrganizationsController {
   constructor(
     private readonly organizations: OrganizationService,
     private readonly routing: LeadRoutingService,
+    private readonly importService: OrganizationImportService,
   ) {}
 
   @Get()
@@ -59,6 +63,28 @@ export class AdminOrganizationsController {
   async read(@Param() params: OrganizationParamDto): Promise<AdminOrganizationListItem> {
     return translateOrganizationError(async () =>
       this.organizations.adminRead(params.organizationId),
+    );
+  }
+
+  /** P101f: §40 ▸ Locations — every location it has had, read-only (its team manages them). */
+  @Get(':organizationId/locations')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'An organization’s locations, current and former.' })
+  @ApiOkResponse({ description: 'The locations.' })
+  async locations(@Param() params: OrganizationParamDto): Promise<OrganizationLocationList> {
+    return translateOrganizationError(async () =>
+      this.organizations.adminLocations(params.organizationId),
+    );
+  }
+
+  /** P101f: §40 ▸ Bulk — its uploads and their counts, read-only (its team applies them). */
+  @Get(':organizationId/imports')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'An organization’s bulk uploads, newest first, with their counts.' })
+  @ApiOkResponse({ description: 'The uploads.' })
+  async imports(@Param() params: OrganizationParamDto): Promise<OrganizationImportList> {
+    return translateOrganizationError(async () =>
+      this.importService.adminList(params.organizationId),
     );
   }
 

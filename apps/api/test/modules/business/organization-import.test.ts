@@ -298,3 +298,16 @@ describe('organization bulk import (TASK-101a acceptance)', () => {
     ]);
   });
 });
+
+describe('the administrator’s read (P101f)', () => {
+  it('lists an organization’s uploads with their counts, and refuses an unknown one', async () => {
+    const { service } = build();
+    await service.create(ORG, FILE, importer(OWNER));
+    const listed = await service.adminList(ORG);
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0]).toMatchObject({ status: 'validated' });
+    await expect(service.adminList('00000000-0000-4000-8000-000000000999')).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+});

@@ -2564,3 +2564,132 @@ export async function cleanUpNetworks(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* --------------------------------------------------- P101f · organizations */
+
+/**
+ * An active organization founded by `ownerId`, with two listings as locations
+ * (one with a store code, one that has left) and one checked upload — the
+ * state the console reads. Written as the API would; nothing here decides.
+ */
+export async function seedOrganization(options: {
+  readonly prefix: string;
+  readonly ownerId: string;
+}): Promise<{
+  readonly id: string;
+  readonly name: string;
+  readonly shops: readonly { readonly id: string; readonly name: string }[];
+}> {
+  const client = await connect();
+  try {
+    const name = `${options.prefix} Coffee`;
+    const { rows: organization } = await client.query<{ id: string }>(
+      `INSERT INTO business_organizations (name, description, owner_user_id, created_by)
+       VALUES ($1, 'Seeded for the enterprise console.', $2, $2) RETURNING id`,
+      [name, options.ownerId],
+    );
+    const id = organization[0]?.id ?? '';
+    const shops: { id: string; name: string }[] = [];
+    for (const [label, code, active] of [
+      ['Soho', 'LDN-01', true],
+      ['Leeds', null, false],
+    ] as const) {
+      const shopName = `${options.prefix} ${label}`;
+      // oxlint-disable-next-line no-await-in-loop -- two listings, in order.
+      const { rows: business } = await client.query<{ id: string }>(
+        `INSERT INTO businesses (slug, name, status, timezone)
+         VALUES ($1, $2, 'published', 'Europe/London') RETURNING id`,
+        [`${options.prefix}-${label.toLowerCase()}`, shopName],
+      );
+      const businessId = business[0]?.id ?? '';
+      // oxlint-disable-next-line no-await-in-loop -- the location row of each.
+      await client.query(
+        `INSERT INTO organization_locations (organization_id, business_id, store_code, status, ended_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [id, businessId, code, active ? 'active' : 'left', active ? null : new Date()],
+      );
+      shops.push({ id: businessId, name: shopName });
+    }
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = 'business.owner'`,
+      [options.ownerId, id],
+    );
+    await client.query(
+      `INSERT INTO organization_imports (organization_id, rows_json, problems_json, created_by)
+       VALUES ($1, '[]'::jsonb,
+               '[{"record":2,"column":"location","code":"unknown_location","message":"No such location."}]'::jsonb,
+               $2)`,
+      [id, options.ownerId],
+    );
+    return { id, name, shops };
+  } finally {
+    await client.end();
+  }
+}
+
+/** One organization's stored status and last decision. */
+export async function organizationRow(
+  organizationId: string,
+): Promise<{ status: string; decisionNote: string | null; decidedBy: string | null } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      decision_note: string | null;
+      decided_by: string | null;
+    }>(`SELECT status, decision_note, decided_by FROM business_organizations WHERE id = $1`, [
+      organizationId,
+    ]);
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : { status: row.status, decisionNote: row.decision_note, decidedBy: row.decided_by };
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many audited decisions an organization has, in `admin_audit`. */
+export async function organizationDecisionAudits(organizationId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM admin_audit
+        WHERE entity_id = $1 AND action = 'organization.decide'`,
+      [organizationId],
+    );
+    return rows[0]?.n ?? 0;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove the organizations a run seeded, and their listings, by name prefix. */
+export async function cleanUpOrganizations(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM business_organizations WHERE name LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      for (const statement of [
+        'DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])',
+        'DELETE FROM organization_lead_routes WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM organization_lead_routing WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM organization_imports WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM organization_location_groups WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM organization_locations WHERE organization_id = ANY($1::uuid[])',
+        'DELETE FROM business_organizations WHERE id = ANY($1::uuid[])',
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- children before parents.
+        await client.query(statement, [ids]);
+      }
+    }
+    await client.query(`DELETE FROM businesses WHERE name LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}

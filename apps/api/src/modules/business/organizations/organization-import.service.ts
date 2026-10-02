@@ -286,6 +286,14 @@ export class OrganizationImportService {
     return toImport(record);
   }
 
+  /** P101f · §40 Enterprise & Networks ▸ Bulk: an organization's uploads, for an administrator. */
+  async adminList(organizationId: string): Promise<OrganizationImportList> {
+    if ((await this.store.findById(organizationId)) === undefined) {
+      throw new OrganizationRejectedError('not_found', 'No such organization.');
+    }
+    return this.list(organizationId);
+  }
+
   async list(organizationId: string): Promise<OrganizationImportList> {
     const records = await this.store.importsOf(organizationId, ORGANIZATION_IMPORTS_LISTED);
     return {

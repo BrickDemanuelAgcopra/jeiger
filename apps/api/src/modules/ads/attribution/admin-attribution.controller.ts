@@ -1,7 +1,7 @@
 /**
  * §40 Advertising ▸ Attribution's reads (P101d · `ADS-3`; feature map §26
  * Super Admin "offline attribution, tracking numbers"; ADR-144). Read-only,
- * `permission.ad.read`: the console (TASK-101f) lists tracking numbers and a
+ * `permission.ad.read`: the console (TASK-101j) lists tracking numbers and a
  * campaign's offline figures. Nothing here names a converter or a caller,
  * because nothing stored does.
  */

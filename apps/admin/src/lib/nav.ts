@@ -157,6 +157,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * nodes name `TASK-100g` because TASK-100 was split before they were built.
    */
   'TASK-100g',
+  /*
+   * P101f · Enterprise & Networks ▸ Brands/Organizations, ▸ Locations, ▸ Bulk,
+   * over P101a's `/admin/organizations` and the two reads P101f added. The
+   * section is now built around them and the three children P82b and P100g
+   * shipped early keep their own tasks.
+   */
+  'TASK-101f',
 ];
 
 /** This task, for the sections it introduces. */
@@ -551,24 +558,28 @@ const SECTIONS: readonly SectionSource[] = [
       { label: 'Boosts/Spotlights', task: 'TASK-087' },
       /*
        * §26's enterprise row — network integrations, audience rules, offline
-       * attribution and tracking numbers — is `ADS-3`, TASK-101f's console (101c–d the API). Revenue
+       * attribution and tracking numbers — is `ADS-3`, TASK-101j's console (101c–d and 101g the API; split from 101f, q1003). Revenue
        * attribution (which stream, region and plan earned a charge) is a
        * different thing and is built: Monetization ▸ Revenue Streams.
        */
-      { label: 'Enterprise Ads', task: 'TASK-101f' },
-      { label: 'Audiences', task: 'TASK-101f' },
-      { label: 'Attribution', task: 'TASK-101f' },
+      { label: 'Enterprise Ads', task: 'TASK-101j' },
+      { label: 'Audiences', task: 'TASK-101j' },
+      { label: 'Attribution', task: 'TASK-101j' },
     ],
   },
   {
     label: 'Enterprise & Networks',
-    // TASK-101 was split (a–f); its API is 101a–d and these consoles 101f's.
+    // TASK-101 was split; its API is 101a–d and these consoles 101f's (P101f built them).
     task: 'TASK-101f',
     permission: 'permission.enterprise.manage',
     children: [
-      'Brands/Organizations',
-      'Locations',
-      'Bulk',
+      /*
+       * P101f · their routes all ask `permission.enterprise.read` — the
+       * section's `.manage` is only the suspend/reinstate decision (P55).
+       */
+      { label: 'Brands/Organizations', permission: 'permission.enterprise.read' },
+      { label: 'Locations', permission: 'permission.enterprise.read' },
+      { label: 'Bulk', permission: 'permission.enterprise.read' },
       /*
        * P100g · `NET-1`. The approval queue and a network's page (its groups
        * and admins through two narrow admin reads), the entitlement switches

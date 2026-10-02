@@ -4840,6 +4840,23 @@
       }
     }
   },
+  "/api/v1/admin/organizations/{organizationId}/imports": {
+    "get": {
+      "operationId": "AdminOrganizationsController_imports_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/organizations/{organizationId}/lead-routes": {
     "get": {
       "operationId": "AdminOrganizationsController_leadRoutes_v1",
@@ -4862,6 +4879,23 @@
   "/api/v1/admin/organizations/{organizationId}/lead-routing": {
     "get": {
       "operationId": "AdminOrganizationsController_leadRouting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/organizations/{organizationId}/locations": {
+    "get": {
+      "operationId": "AdminOrganizationsController_locations_v1",
       "security": [
         "bearer"
       ],

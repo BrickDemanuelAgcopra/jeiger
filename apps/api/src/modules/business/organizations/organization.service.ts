@@ -285,6 +285,18 @@ export class OrganizationService {
     return this.toAdminItem(row, counts.get(organizationId) ?? 0);
   }
 
+  /**
+   * P101f · §40 Enterprise & Networks ▸ Locations: every location an
+   * organization ever had, for an administrator who holds no grant there.
+   */
+  async adminLocations(organizationId: string): Promise<OrganizationLocationList> {
+    if ((await this.store.findById(organizationId)) === undefined) {
+      throw new OrganizationRejectedError('not_found', 'No such organization.');
+    }
+    const rows = await this.store.locationsOf(organizationId, false);
+    return { items: await this.toLocations(organizationId, rows) };
+  }
+
   /* --------------------------------------------------------- locations */
 
   async locations(organizationId: string, userId: string): Promise<OrganizationLocationList> {

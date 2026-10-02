@@ -282,4 +282,14 @@ describe('OrganizationService (TASK-101a)', () => {
       reason: 'not_a_location',
     });
   });
+
+  it('lists every location for an administrator who holds nothing there (P101f)', async () => {
+    const { service, store } = build();
+    store.seedLocation(ORG, SHOP_A, 'NYC-01');
+    const listed = await service.adminLocations(ORG);
+    expect(listed.items.map((row) => row.storeCode)).toEqual(['NYC-01']);
+    await expect(
+      service.adminLocations('00000000-0000-4000-8000-000000000999'),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+  });
 });

@@ -694,3 +694,13 @@ Loaded only when Claude works with files matching the paths above.
   `getByLabel(…, { exact: true })` everywhere: a form's own `aria-label` ("Add a listing") is a substring match
   for its field ("Listing"). And when a write **removes the form that made it** (a listing leaving shows "in no
   organization" instead), assert the page's new sentence and delete the success copy that can never render.
+- **A §40 section built around children that shipped early, and a picker that is a GET form (`apps/admin`
+  Enterprise & Networks, TASK-101f).** Building a section whose children shipped ahead of it (Sponsors, Pro
+  Networks, Segments) means adding its task to `BUILT_TASKS`, a `SectionPage` at the section path, the
+  section in `nav.test.ts`'s built list, and **emptying its `builtOrphans` entries** — the early children keep
+  their own tasks. Children whose routes ask the section's **read** key name it explicitly (`{ label,
+permission: '…read' }`), or they inherit the section's `.manage` and hide from the Auditor. A console that
+  must show one subject's rows when no cross-subject read exists is a **GET form picker** over the list read
+  (`?organizationId=`, validated as a uuid on the page) — no client state, works without script. Label its
+  `<select>` with `htmlFor`: a `<label>` wrapping the select folds the chosen option into the accessible name,
+  and `getByLabel(…, { exact: true })` then never resolves (it timed out, it did not fail).
