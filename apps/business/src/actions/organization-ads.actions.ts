@@ -3,7 +3,8 @@
 /**
  * An organization's advertising writes that a listing has no twin of (P101i ·
  * `ADS-3` over P101c): accepting an offered contract, and drafting or editing
- * a contract-priced campaign. Moving a campaign and paying a failed invoice
+ * a contract-priced campaign — and (P101k, over P101d) its Conversion API keys
+ * and a campaign's tracking numbers. Moving a campaign and paying a failed invoice
  * are the listing's actions over an owner (`ads.actions.ts`, `AdsOwner`).
  *
  * Each names the permission its route asks **at the organization in the
@@ -13,9 +14,15 @@
  * `?done=` to the page that shows the result (P83d).
  */
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { AdCampaignSchema, AdContractSchema, IdSchema } from '@jeiger/contracts';
+import {
+  AdCampaignSchema,
+  AdContractSchema,
+  AdConversionKeyCreatedSchema,
+  AdTrackingNumberSchema,
+  IdSchema,
+} from '@jeiger/contracts';
 
 import { failure, fromZod, type ActionFailure, type ActionResult } from '@/actions/action-result';
 import { authoriseOrganization } from '@/actions/guard';
@@ -146,4 +153,167 @@ export async function saveEnterpriseCampaignAction(
   revalidateOrganizationAds(organizationId);
   revalidatePath(adsCampaignConsolePath(owner, savedId));
   redirect(`${adsCampaignConsolePath(owner, savedId)}?done=saved`);
+}
+
+/* ------------------------------------------- P101k: offline attribution */
+
+/** What creating a key answers, for the one render that may show it. */
+export interface ConversionKeyShown {
+  readonly keyId: string;
+  readonly secret: string;
+}
+
+/**
+ * The attribution writes' own refusals: a 503 from the API carries neither its
+ * message nor its reason (the envelope strips both, q680), so it is worded by
+ * its status — no telephony provider is configured, nothing was bought.
+ */
+function attributionRefusalOf(error: unknown): ActionFailure {
+  if (error instanceof ApiError && error.status === 503) {
+    return failure(
+      'No telephony provider is configured here, so no number was bought and nothing was charged.',
+      { code: 'unconfigured' },
+    );
+  }
+  return refusalOf(error);
+}
+
+/**
+ * Create a Conversion API key (`permission.marketing.manage` here,
+ * `@Requires('enterprise.ads')`; the service asks `ads_offline_attribution`).
+ * Its secret is in this answer and never again, so it is **returned** for the
+ * form to render once and the list refreshed under it.
+ */
+export async function createConversionKeyAction(
+  _previous: ActionResult<ConversionKeyShown> | undefined,
+  form: FormData,
+): Promise<ActionResult<ConversionKeyShown>> {
+  const organizationId = idOf(form, 'organizationId');
+  if (organizationId === null) {
+    return failure('That organization could not be found.', { code: 'not_found' });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  let shown: ConversionKeyShown;
+  try {
+    const created = AdConversionKeyCreatedSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${adsApiBase(organizationAds(organizationId))}/conversion-keys`,
+        body: {},
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    shown = { keyId: created.key.id, secret: created.secret };
+  } catch (error) {
+    return attributionRefusalOf(error);
+  }
+
+  revalidatePath(adsConsolePath(organizationAds(organizationId), 'attribution'));
+  refresh();
+  return { ok: true, data: shown };
+}
+
+/** Revoke a key — never gated: stopping something must not depend on a plan. */
+export async function revokeConversionKeyAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  const keyId = idOf(form, 'keyId');
+  if (organizationId === null || keyId === null) {
+    return failure('That key could not be found.', { code: 'not_found' });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `${adsApiBase(owner)}/conversion-keys/${encodeURIComponent(keyId)}/revoke`,
+      body: {},
+      accessToken: allowed.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return attributionRefusalOf(error);
+  }
+
+  revalidatePath(adsConsolePath(owner, 'attribution'));
+  redirect(`${adsConsolePath(owner, 'attribution')}?done=key_revoked`);
+}
+
+/** Buy a tracking number for the campaign at one of its locations (`@Requires('enterprise.ads')`). */
+export async function provisionTrackingNumberAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  const campaignId = idOf(form, 'campaignId');
+  if (organizationId === null || campaignId === null) {
+    return failure('That campaign could not be found.', { code: 'not_found' });
+  }
+  const businessId = idOf(form, 'businessId');
+  if (businessId === null) {
+    return failure('Choose the location whose phone it rings.', {
+      code: 'validation_failed',
+      fieldErrors: [{ path: 'businessId', code: 'required', message: 'Required.' }],
+    });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  try {
+    AdTrackingNumberSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${adsApiBase(owner)}/campaigns/${encodeURIComponent(campaignId)}/tracking-numbers`,
+        body: { businessId },
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return attributionRefusalOf(error);
+  }
+
+  revalidatePath(adsCampaignConsolePath(owner, campaignId));
+  redirect(`${adsCampaignConsolePath(owner, campaignId)}?done=number_added`);
+}
+
+/** Release a number — never gated; a released number answers nobody. */
+export async function releaseTrackingNumberAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const organizationId = idOf(form, 'organizationId');
+  const campaignId = idOf(form, 'campaignId');
+  const numberId = idOf(form, 'numberId');
+  if (organizationId === null || campaignId === null || numberId === null) {
+    return failure('That number could not be found.', { code: 'not_found' });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  try {
+    AdTrackingNumberSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${adsApiBase(owner)}/tracking-numbers/${encodeURIComponent(numberId)}/release`,
+        body: {},
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return attributionRefusalOf(error);
+  }
+
+  revalidatePath(adsCampaignConsolePath(owner, campaignId));
+  redirect(`${adsCampaignConsolePath(owner, campaignId)}?done=number_released`);
 }

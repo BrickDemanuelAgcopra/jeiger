@@ -187,7 +187,7 @@ describe('the advertising section', () => {
     ]);
     const tabs = (permissions: string[]) =>
       view.visibleOrganizationAdsTabs(permissions).map((tab) => tab.segment);
-    expect(tabs(['permission.marketing.manage'])).toEqual(['', 'new', 'contracts']);
+    expect(tabs(['permission.marketing.manage'])).toEqual(['', 'new', 'contracts', 'attribution']);
     expect(tabs(['permission.billing.manage'])).toEqual(['invoices']);
 
     const controller = api('ads/enterprise/organization-ads.controller.ts');
@@ -216,8 +216,8 @@ describe('the advertising section', () => {
     expect(
       nav.visibleOrganizationNodes(at('business.owner')).map((node) => node.segment),
     ).toContain('ads');
-    expect(tabs('business.owner')).toEqual(['', 'new', 'contracts', 'invoices']);
-    expect(tabs('business.marketing')).toEqual(['', 'new', 'contracts']);
+    expect(tabs('business.owner')).toEqual(['', 'new', 'contracts', 'attribution', 'invoices']);
+    expect(tabs('business.marketing')).toEqual(['', 'new', 'contracts', 'attribution']);
     expect(tabs('business.billing_only')).toEqual(['invoices']);
     expect(
       nav.visibleOrganizationNodes(at('business.analyst')).map((node) => node.segment),

@@ -123,3 +123,21 @@ describe('the tracking number list (P101j)', () => {
     expect(AdTrackingNumberListSchema.safeParse({ items: [], total: 0 }).success).toBe(false);
   });
 });
+
+describe('the conversion key list (P101k)', () => {
+  it('is the items alone, never a secret', async () => {
+    const { AdConversionKeyListSchema } = await import('../src/index.js');
+    const key = {
+      id: '11111111-2222-4333-8444-555555555555',
+      organizationId: '11111111-2222-4333-8444-555555555555',
+      hint: 'acsec_ab',
+      createdAt: '2026-10-01T10:00:00.000Z',
+      lastUsedAt: null,
+      revokedAt: null,
+    };
+    expect(AdConversionKeyListSchema.safeParse({ items: [key] }).success).toBe(true);
+    expect(AdConversionKeyListSchema.safeParse({ items: [{ ...key, secret: 'x' }] }).success).toBe(
+      false,
+    );
+  });
+});

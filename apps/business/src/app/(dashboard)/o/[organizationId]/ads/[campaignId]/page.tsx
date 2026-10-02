@@ -23,6 +23,7 @@ import {
   OrganizationAdsHeader,
   OrganizationAdsStep,
 } from '@/components/organizations/organization-ads-header';
+import { CampaignAttribution } from '@/components/organizations/campaign-attribution';
 import { OrganizationCampaignForm } from '@/components/organizations/organization-campaign-form';
 import { gateOrganization } from '@/components/organizations/organization-gate';
 import { Panel, ReadNotice } from '@/components/panel';
@@ -32,8 +33,11 @@ import { activeContractOf, campaignProductsOf } from '@/lib/organization-ads';
 import { capabilityStepOf } from '@/lib/organization-capability';
 import { organizationWritable } from '@/lib/organization-nav';
 import { can } from '@/lib/server/can';
+import { myFlagsOf } from '@/lib/server/flags';
 import {
   campaignFormChoices,
+  campaignOfflineFigures,
+  campaignTrackingNumbers,
   organizationAudiences,
   organizationCampaign,
   organizationCampaignReport,
@@ -60,11 +64,12 @@ export default async function OrganizationCampaignPage({
   const read = await organizationCampaign(organizationId, campaignId);
   if (!read.ok && read.reason === 'not_found') notFound();
 
-  const [t, tAds, locale, decision] = await Promise.all([
+  const [t, tAds, locale, decision, flags] = await Promise.all([
     getTranslations('organizations.ads'),
     getTranslations('ads'),
     getLocale(),
     can('enterprise.ads'),
+    myFlagsOf(['ads_offline_attribution']),
   ]);
   const owner = organizationAds(organizationId);
   const header = (
@@ -91,13 +96,27 @@ export default async function OrganizationCampaignPage({
     reportRangeOf(query['from'], query['to']) ?? defaultReportRange(new Date(), item.timezone);
   const editable = enterpriseCampaignEditable(item) && step === 'open';
 
-  const [report, audiences, locations, contracts, choices] = await Promise.all([
+  const [report, audiences, locations, contracts, choices, numbers, figures] = await Promise.all([
     organizationCampaignReport(organizationId, campaignId, range),
     organizationAudiences(organizationId),
     locationsOf(organizationId),
     editable ? organizationContracts(organizationId) : Promise.resolve(undefined),
     editable ? campaignFormChoices(organizationId) : Promise.resolve(undefined),
+    campaignTrackingNumbers(organizationId, campaignId),
+    campaignOfflineFigures(organizationId, campaignId, range),
   ]);
+  // P101k · buying a number also asks `ads_offline_attribution`, in the service.
+  const attributionStep = organizationWritable(gate.organization.organization.status)
+    ? capabilityStepOf(decision, flags.ads_offline_attribution)
+    : 'closed';
+  const activeLocations = (locations.ok ? locations.data : [])
+    .filter((location) => location.status === 'active')
+    .map((location) => ({
+      id: location.businessId,
+      label: [location.businessName ?? t('goneListing'), location.storeCode]
+        .filter((part): part is string => part !== null)
+        .join(' · '),
+    }));
   const audienceName =
     item.audienceId === null
       ? t('form.everybody')
@@ -201,6 +220,16 @@ export default async function OrganizationCampaignPage({
           )}
         </div>
       </Panel>
+
+      <CampaignAttribution
+        organizationId={organizationId}
+        campaignId={campaignId}
+        numbers={numbers}
+        figures={figures}
+        locations={activeLocations}
+        step={attributionStep}
+        csrfField={<CsrfField />}
+      />
 
       {!editable || choices === undefined || products.length === 0 ? null : (
         <Panel title={t('campaign.edit')} description={t('form.hint')}>

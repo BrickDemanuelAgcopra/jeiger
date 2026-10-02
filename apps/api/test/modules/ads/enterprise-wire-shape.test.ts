@@ -7,12 +7,16 @@
 
 import {
   AdContractInvoiceListSchema,
+  AdConversionKeyListSchema,
   AdContractPageSchema,
   AdTrackingNumberListSchema,
 } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { toTrackingNumber } from '../../../src/modules/ads/attribution/attribution.views.js';
+import {
+  toConversionKey,
+  toTrackingNumber,
+} from '../../../src/modules/ads/attribution/attribution.views.js';
 import { toContract, toContractInvoice } from '../../../src/modules/ads/ads.views.js';
 
 const ORG = '11111111-2222-4333-8444-555555555555';
@@ -91,5 +95,17 @@ describe('the enterprise ads wire', () => {
     expect(AdTrackingNumberListSchema.safeParse({ items: [number] }).error?.issues ?? []).toEqual(
       [],
     );
+  });
+
+  it('answers an organization’s conversion keys as AdConversionKeyListSchema parses them (P101k)', () => {
+    const key = toConversionKey({
+      id: LINE,
+      organizationId: ORG,
+      secretHint: 'acsec_ab',
+      createdAt: AT,
+      lastUsedAt: null,
+      revokedAt: null,
+    } as never);
+    expect(AdConversionKeyListSchema.safeParse({ items: [key] }).error?.issues ?? []).toEqual([]);
   });
 });

@@ -9,17 +9,23 @@ import 'server-only';
  */
 
 import {
+  AdAttributionReportSchema,
   AdAudienceListSchema,
   AdCampaignListSchema,
   AdCampaignSchema,
   AdContractInvoiceListSchema,
   AdContractListSchema,
+  AdConversionKeyListSchema,
   AdReportSchema,
+  AdTrackingNumberListSchema,
+  type AdAttributionReport,
   type AdAudience,
   type AdCampaign,
   type AdContract,
   type AdContractInvoice,
+  type AdConversionKey,
   type AdReport,
+  type AdTrackingNumber,
   type OrganizationLocation,
 } from '@jeiger/contracts';
 
@@ -134,4 +140,37 @@ export async function campaignFormChoices(organizationId: string): Promise<Campa
       ? audiences.data.map((audience) => ({ id: audience.id, label: audience.name }))
       : null,
   };
+}
+
+/* ------------------------------------------- P101k: offline attribution */
+
+/** The organization's Conversion API keys, newest first — a hint each, never a secret. */
+export async function conversionKeys(
+  organizationId: string,
+): Promise<ReadResult<readonly AdConversionKey[]>> {
+  const read = await readApi(`${base(organizationId)}/conversion-keys`, AdConversionKeyListSchema);
+  return read.ok ? { ok: true, data: read.data.items } : read;
+}
+
+export async function campaignTrackingNumbers(
+  organizationId: string,
+  campaignId: string,
+): Promise<ReadResult<readonly AdTrackingNumber[]>> {
+  const read = await readApi(
+    `${base(organizationId)}/campaigns/${encodeURIComponent(campaignId)}/tracking-numbers`,
+    AdTrackingNumberListSchema,
+  );
+  return read.ok ? { ok: true, data: read.data.items } : read;
+}
+
+/** Conversions reported, store visits and tracked calls by the campaign's own day. */
+export async function campaignOfflineFigures(
+  organizationId: string,
+  campaignId: string,
+  range: { readonly from: string; readonly to: string },
+): Promise<ReadResult<AdAttributionReport>> {
+  return readApi(
+    `${base(organizationId)}/campaigns/${encodeURIComponent(campaignId)}/attribution${queryString(range)}`,
+    AdAttributionReportSchema,
+  );
 }

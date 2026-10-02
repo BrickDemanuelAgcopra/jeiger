@@ -47,6 +47,12 @@ export const ORGANIZATION_ADS_TABS: readonly OrganizationAdsTab[] = [
   { segment: '', messageKey: 'organizations.ads.tabs.campaigns', anyOf: [ADS_MARKETING] },
   { segment: 'new', messageKey: 'organizations.ads.tabs.new', anyOf: [ADS_MARKETING] },
   { segment: 'contracts', messageKey: 'organizations.ads.tabs.contracts', anyOf: [ADS_MARKETING] },
+  // P101k · the Conversion API keys; a campaign's numbers and figures are on its own page.
+  {
+    segment: 'attribution',
+    messageKey: 'organizations.ads.tabs.attribution',
+    anyOf: [ADS_MARKETING],
+  },
   { segment: 'invoices', messageKey: 'organizations.ads.tabs.invoices', anyOf: [ADS_BILLING] },
 ];
 

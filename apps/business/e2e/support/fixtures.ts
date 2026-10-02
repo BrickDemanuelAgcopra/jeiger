@@ -2538,6 +2538,8 @@ export async function cleanUpOrganizations(prefix: string): Promise<void> {
       'DELETE FROM webhook_endpoints WHERE organization_id = ANY($1::uuid[])',
       // Its advertising (P101i). A campaign's transitions are append-only and RESTRICT, so a
       // campaign — and the contract line it names — can never be deleted: stop them instead.
+      'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM ad_conversion_keys WHERE organization_id = ANY($1::uuid[])',
       `UPDATE ad_campaigns SET status = 'cancelled'
         WHERE organization_id = ANY($1::uuid[]) AND status NOT IN ('completed', 'cancelled')`,
       `UPDATE ad_contracts SET status = 'ended', ended_at = now(), end_note = 'e2e clean-up'
@@ -2708,6 +2710,84 @@ export async function plantFailedAdInvoice(
     const id = inserted.rows[0]?.id;
     if (id === undefined) throw new Error('Could not plant an invoice');
     return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An organization's running brand Showcase under an accepted contract (P101k) —
+ * what P101i's flow leaves once review approves it. By SQL, because review is
+ * the Super Admin's console and this spec is about what runs after it. Every
+ * row obeys its CHECKs; the campaign is cancelled, never deleted, at clean-up.
+ */
+export async function plantRunningCampaign(options: {
+  readonly organizationId: string;
+  readonly ownerId: string;
+  readonly name: string;
+}): Promise<{ readonly contractId: string; readonly campaignId: string }> {
+  const client = await connect();
+  try {
+    const contract = await client.query<{ id: string }>(
+      `INSERT INTO ad_contracts
+         (organization_id, status, currency, timezone, invoice_period, net_days, starts_on,
+          billing_user_id, accepted_by, accepted_at)
+       VALUES ($1, 'active', 'GBP', 'Europe/London', 'monthly', 30,
+               date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, $2, $2, now())
+       RETURNING id`,
+      [options.organizationId, options.ownerId],
+    );
+    const contractId = contract.rows[0]?.id ?? '';
+    const line = await client.query<{ id: string }>(
+      `INSERT INTO ad_contract_lines (contract_id, product, pricing, price_minor, daily_cap_minor)
+       VALUES ($1, 'showcase', 'cpc', 45, 5000) RETURNING id`,
+      [contractId],
+    );
+    const campaign = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (organization_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, currency, timezone, headline, cta, contract_line_id, enterprise_product)
+       VALUES ($1, 'enterprise', 'active', $2, 'awareness', 'organization', $1, ARRAY['search'],
+               '{}'::jsonb, 'GBP', 'Europe/London', $2, 'learn_more', $3, 'showcase')
+       RETURNING id`,
+      [options.organizationId, options.name, line.rows[0]?.id ?? ''],
+    );
+    return { contractId, campaignId: campaign.rows[0]?.id ?? '' };
+  } finally {
+    await client.end();
+  }
+}
+
+/** A live tracking number on the campaign at one location — what a telephony purchase writes (P101k). */
+export async function plantTrackingNumber(options: {
+  readonly organizationId: string;
+  readonly campaignId: string;
+  readonly businessId: string;
+}): Promise<{ readonly id: string; readonly number: string }> {
+  const client = await connect();
+  try {
+    const number = `+4470${String(Date.now()).slice(-8)}`;
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO ad_tracking_numbers
+         (organization_id, campaign_id, business_id, number, provider, provider_ref)
+       VALUES ($1, $2, $3, $4, 'planted', 'planted-e2e') RETURNING id`,
+      [options.organizationId, options.campaignId, options.businessId, number],
+    );
+    return { id: inserted.rows[0]?.id ?? '', number };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Whether a tracking number has been released, as stored. */
+export async function trackingNumberReleased(numberId: string): Promise<boolean | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ released: boolean }>(
+      'SELECT released_at IS NOT NULL AS released FROM ad_tracking_numbers WHERE id = $1',
+      [numberId],
+    );
+    return found.rows[0]?.released;
   } finally {
     await client.end();
   }

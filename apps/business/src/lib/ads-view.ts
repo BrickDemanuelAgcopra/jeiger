@@ -191,6 +191,10 @@ export const ADS_OUTCOMES = [
   'paid',
   /** P101i · an organization's billing member accepted an offered contract. */
   'accepted',
+  /** P101k · a conversion key revoked, a tracking number bought or released. */
+  'key_revoked',
+  'number_added',
+  'number_released',
 ] as const;
 export type AdsOutcome = (typeof ADS_OUTCOMES)[number];
 

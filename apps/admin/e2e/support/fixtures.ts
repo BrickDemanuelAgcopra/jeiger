@@ -2779,7 +2779,7 @@ export async function plantEnterpriseAds(options: {
     await client.query(
       `INSERT INTO ad_tracking_numbers
          (organization_id, campaign_id, business_id, number, provider, provider_ref)
-       VALUES ($1, $2, $3, $4, 'twilio', 'PN-e2e')`,
+       VALUES ($1, $2, $3, $4, 'planted', 'planted-e2e')`,
       [options.organizationId, campaignId, options.businessId, number],
     );
     return { contractId, campaignId, variantId: variant.rows[0]?.id ?? '', audienceId, number };

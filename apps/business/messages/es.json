@@ -2022,7 +2022,10 @@
       "billing": "Ahora pagas la publicidad de este negocio.",
       "bought": "Pago recibido. La promoción se revisa a continuación y empieza cuando se aprueba.",
       "paid": "Factura pagada.",
-      "accepted": "Contrato aceptado. Sus facturas se cobran en tu tarjeta guardada al vencer."
+      "accepted": "Contrato aceptado. Sus facturas se cobran en tu tarjeta guardada al vencer.",
+      "key_revoked": "Clave revocada. Se rechazan los informes firmados con ella.",
+      "number_added": "Número de seguimiento comprado.",
+      "number_released": "Número de seguimiento liberado. Ya no responde a nadie."
     },
     "pastDue": "Una factura de publicidad no se pudo cobrar, así que las campañas están en pausa hasta pagarla.",
     "pastDueLink": "Págala en la pestaña Facturación",
@@ -3823,7 +3826,8 @@
         "campaigns": "Campañas",
         "new": "Nueva campaña",
         "contracts": "Contratos",
-        "invoices": "Facturas"
+        "invoices": "Facturas",
+        "attribution": "Atribución"
       },
       "steps": {
         "flag": "La publicidad empresarial aún no está disponible. Las campañas en marcha se pueden pausar o cancelar.",
@@ -3936,6 +3940,44 @@
         "empty": "Aún no hay facturas.",
         "due": "Vence",
         "noStripe": "Los pagos con tarjeta no están configurados aquí, así que una factura fallida no se puede pagar desde esta página."
+      },
+      "attribution": {
+        "keysTitle": "Claves de la Conversion API",
+        "keysHint": "Tu servidor firma cada conversión que informa de una unidad que se te sirvió. El secreto de una clave se muestra una sola vez, al crearla.",
+        "noKeys": "Aún no hay claves.",
+        "hint": "Clave",
+        "created": "Creada",
+        "lastUsed": "Último uso",
+        "state": "Estado",
+        "revoke": "Revocar {hint}",
+        "revoked": "Revocada",
+        "createKey": "Crear una clave",
+        "keySubject": "Clave de la Conversion API",
+        "signTitle": "Firmar un informe",
+        "signHint": "Cómo prueba tu servidor que una conversión viene de ti.",
+        "signHeader": "Envía {header} como",
+        "signKey": "y el id de la clave en {header}.",
+        "signTolerance": "Se rechaza una firma de hace más de {seconds} segundos.",
+        "numbersTitle": "Números de seguimiento",
+        "numbersHint": "Cada uno suena en el teléfono de una ubicación; las unidades que se muestran allí lo enseñan, y sus llamadas cuentan para esta campaña.",
+        "noNumbers": "Aún no hay números de seguimiento.",
+        "number": "Número",
+        "rings": "Suena en",
+        "aLocation": "Una ubicación",
+        "release": "Liberar {number}",
+        "released": "Liberado",
+        "noLocations": "La organización no tiene ubicaciones activas.",
+        "buyLabel": "Comprar un número de seguimiento",
+        "location": "Ubicación",
+        "choose": "Elige…",
+        "buy": "Comprar un número",
+        "figuresTitle": "Cifras fuera de línea",
+        "figuresHint": "Conversiones que informó tu servidor, visitas a tienda y llamadas registradas, por el día de la campaña. Solo recuentos.",
+        "noFigures": "No se acreditó nada fuera de línea en este periodo.",
+        "day": "Día",
+        "apiConversions": "Conversiones informadas",
+        "storeVisits": "Visitas a tienda",
+        "calls": "Llamadas"
       }
     }
   }

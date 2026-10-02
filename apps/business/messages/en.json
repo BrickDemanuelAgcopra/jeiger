@@ -2022,7 +2022,10 @@
       "billing": "You now pay for this listing’s advertising.",
       "bought": "Payment received. The promotion is reviewed next and runs from approval.",
       "paid": "Invoice paid.",
-      "accepted": "Contract accepted. Its invoices are charged to your saved card when they fall due."
+      "accepted": "Contract accepted. Its invoices are charged to your saved card when they fall due.",
+      "key_revoked": "Key revoked. Reports signed with it are refused.",
+      "number_added": "Tracking number bought.",
+      "number_released": "Tracking number released. It answers nobody now."
     },
     "pastDue": "An advertising invoice failed, so campaigns are paused until it is paid.",
     "pastDueLink": "Pay it on the Billing tab",
@@ -3823,7 +3826,8 @@
         "campaigns": "Campaigns",
         "new": "New campaign",
         "contracts": "Contracts",
-        "invoices": "Invoices"
+        "invoices": "Invoices",
+        "attribution": "Attribution"
       },
       "steps": {
         "flag": "Enterprise advertising is not available yet. Running campaigns can still be paused or cancelled.",
@@ -3936,6 +3940,44 @@
         "empty": "No invoices yet.",
         "due": "Due",
         "noStripe": "Card payments are not configured here, so a failed invoice cannot be paid from this page."
+      },
+      "attribution": {
+        "keysTitle": "Conversion API keys",
+        "keysHint": "Your server signs each conversion it reports for a unit you were served. A key’s secret is shown once, when it is created.",
+        "noKeys": "No keys yet.",
+        "hint": "Key",
+        "created": "Created",
+        "lastUsed": "Last used",
+        "state": "State",
+        "revoke": "Revoke {hint}",
+        "revoked": "Revoked",
+        "createKey": "Create a key",
+        "keySubject": "Conversion API key",
+        "signTitle": "Signing a report",
+        "signHint": "How your server proves a conversion came from you.",
+        "signHeader": "Send {header} as",
+        "signKey": "and the key’s id in {header}.",
+        "signTolerance": "A signature older than {seconds} seconds is refused.",
+        "numbersTitle": "Tracking numbers",
+        "numbersHint": "Each rings one location’s own phone; units drawn there show it, and its calls count for this campaign.",
+        "noNumbers": "No tracking numbers yet.",
+        "number": "Number",
+        "rings": "Rings",
+        "aLocation": "A location",
+        "release": "Release {number}",
+        "released": "Released",
+        "noLocations": "The organization has no active locations.",
+        "buyLabel": "Buy a tracking number",
+        "location": "Location",
+        "choose": "Choose…",
+        "buy": "Buy a number",
+        "figuresTitle": "Offline figures",
+        "figuresHint": "Conversions your server reported, Store Visits and tracked calls, by the campaign’s own day. Counts only.",
+        "noFigures": "Nothing offline was credited in this range.",
+        "day": "Day",
+        "apiConversions": "Reported conversions",
+        "storeVisits": "Store Visits",
+        "calls": "Calls"
       }
     }
   }

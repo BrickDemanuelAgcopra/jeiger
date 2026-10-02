@@ -161,6 +161,12 @@ export const AdConversionKeySchema = z
   .strict();
 export type AdConversionKey = z.infer<typeof AdConversionKeySchema>;
 
+/** `GET /organizations/:id/ads/conversion-keys` (P101k). */
+export const AdConversionKeyListSchema = z
+  .object({ items: z.array(AdConversionKeySchema) })
+  .strict();
+export type AdConversionKeyList = z.infer<typeof AdConversionKeyListSchema>;
+
 /** The one answer that carries a secret: shown once, at creation. */
 export const AdConversionKeyCreatedSchema = z
   .object({ key: AdConversionKeySchema, secret: z.string() })
