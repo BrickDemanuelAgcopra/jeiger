@@ -31,6 +31,7 @@ import {
   Moon,
   Package,
   Percent,
+  Phone,
   Plus,
   Repeat,
   Scissors,
@@ -108,6 +109,8 @@ const ICONS = {
   'more-horizontal': Ellipsis,
   package: Package,
   percent: Percent,
+  // q987 · a sponsored card's call-tracking number.
+  phone: Phone,
   plus: Plus,
   repeat: Repeat,
   scissors: Scissors,

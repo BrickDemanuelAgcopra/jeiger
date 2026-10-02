@@ -243,6 +243,38 @@ describe('resultHref', () => {
   });
 });
 
+describe('an organization’s sponsored result (q987, q996)', () => {
+  const UNIT = 'AbCdEfGhIjKlMnOpQrStUv';
+  const creative = {
+    headline: 'Fresh at Leeds',
+    body: 'Open late',
+    cta: 'view' as const,
+    coBrand: { businessId: 'cccccccc-0000-4000-8000-000000000002', name: 'Corner Café' },
+  };
+
+  it('carries its unit id to the listing; a business’s does not', () => {
+    expect(resultHref(result({ sponsored: true, ad: { impressionId: UNIT, creative } }))).toBe(
+      `/biz/koya-izakaya?via=ad&jeiger_unit=${UNIT}`,
+    );
+    expect(resultHref(result({ sponsored: true, ad: { impressionId: UNIT } }))).toBe(
+      '/biz/koya-izakaya?via=ad',
+    );
+  });
+
+  it('draws the creative in place of the snippet, with its partner worded by the caller', () => {
+    const summary = toBusinessSummary(
+      result({ sponsored: true, snippet: ['matched'], ad: { impressionId: UNIT, creative } }),
+      { ...OPTIONS, coBrandLabel: (name) => `With ${name}` },
+    );
+    expect(summary.promotion).toEqual({
+      headline: 'Fresh at Leeds',
+      body: 'Open late',
+      coBrandLabel: 'With Corner Café',
+    });
+    expect(toBusinessSummary(result(), OPTIONS).promotion).toBeUndefined();
+  });
+});
+
 describe('mappable', () => {
   it('keeps only the results a pin can be placed for', () => {
     const withPin = result({ id: 'pinned', coordinates: { latitude: 51.5, longitude: -0.12 } });

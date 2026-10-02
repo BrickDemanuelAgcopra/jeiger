@@ -25,7 +25,9 @@
  *
  * `reportAdClick` never waits and never throws: the destination is always a
  * screen on JEIGER (q503), and a click that could not be reported is one
- * nobody is charged for.
+ * nobody is charged for. An organization's unit carries its id there
+ * (`jeiger_unit`, q987) for the listing's Website button to hand on, draws its
+ * co-brand partner (q996), and offers its call-tracking number (q987).
  */
 
 import { useEffect, useState } from 'react';
@@ -35,12 +37,15 @@ import { Image } from 'expo-image';
 import {
   adSlotOutcome,
   adUnitImage,
+  handoffUnitOf,
   plansPath,
+  withAdUnit,
   type AdServeResponse,
   type AdUnit,
 } from '@jeiger/contracts';
 import { useTheme } from '@jeiger/ui-native';
 
+import { AdCallButton } from '@/components/ads/AdCreative';
 import { adSlot, reportAdClick, type AdSlotFacts } from '@/lib/api/ads';
 import { AD_COPY } from '@/lib/cms-copy';
 
@@ -123,7 +128,7 @@ function AdUnitCard({ unit }: { readonly unit: AdUnit }) {
       accessibilityLabel={`${AD_COPY.sponsored}: ${unit.headline}`}
       onPress={() => {
         reportAdClick(unit.impressionId);
-        router.push(unit.destination as Href);
+        router.push(withAdUnit(unit.destination, handoffUnitOf(unit)) as Href);
       }}
       style={({ pressed }) => ({
         flexDirection: 'row',
@@ -166,6 +171,15 @@ function AdUnitCard({ unit }: { readonly unit: AdUnit }) {
             {unit.body}
           </Text>
         )}
+        {unit.coBrand === undefined ? null : (
+          <Text
+            numberOfLines={1}
+            style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
+            testID="ad-unit-co-brand"
+          >
+            {AD_COPY.coBrand(unit.coBrand.name)}
+          </Text>
+        )}
         <Text
           style={{
             ...theme.type.bodySm,
@@ -175,6 +189,13 @@ function AdUnitCard({ unit }: { readonly unit: AdUnit }) {
         >
           {AD_COPY.cta[unit.cta]}
         </Text>
+        {unit.trackingPhone === undefined ? null : (
+          <AdCallButton
+            trackingPhone={unit.trackingPhone}
+            name={unit.headline}
+            testID="ad-unit-call"
+          />
+        )}
       </View>
     </Pressable>
   );

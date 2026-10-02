@@ -240,6 +240,18 @@ export function ProductCard({
               'motion-reduce:transition-none',
             )}
           >
+            {/*
+              q987 · a sponsored card's call-tracking number, the first overlay
+              action: the number is the campaign's, never the listing's own, so
+              a call to it is counted for the advertiser.
+            */}
+            {product.callHref === undefined ? null : (
+              <IconButton label={`Call ${product.business}`} variant="glass" size="sm" asChild>
+                <a href={product.callHref} data-slot="product-call">
+                  <Icon name="phone" />
+                </a>
+              </IconButton>
+            )}
             {shows('share') ? (
               <IconButton
                 label={`Share ${product.name}`}
@@ -388,6 +400,19 @@ export function ProductCard({
                 )}
               </Heading>
               <p className="type-caption truncate text-regolith-800/80">{product.business}</p>
+              {product.promotion === undefined ? null : (
+                // q996 · the creative's own words, under the product they promote.
+                <div data-slot="product-promotion" className="mt-1">
+                  <p className="type-caption line-clamp-2 font-medium">
+                    {product.promotion.headline}
+                  </p>
+                  {product.promotion.coBrandLabel === undefined ? null : (
+                    <p className="type-caption truncate text-regolith-800/80">
+                      {product.promotion.coBrandLabel}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <span className="jg-price type-price shrink-0 rounded-sm px-2 py-1.5">{price}</span>
           </div>

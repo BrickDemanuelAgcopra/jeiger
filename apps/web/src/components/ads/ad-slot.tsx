@@ -56,6 +56,10 @@ export async function AdSlot(facts: AdSlotFacts): Promise<React.JSX.Element | nu
               unit={unit}
               sponsoredLabel={t('sponsored')}
               ctaLabel={t(`cta.${unit.cta}`)}
+              coBrandLabel={
+                unit.coBrand === undefined ? undefined : t('coBrand', { name: unit.coBrand.name })
+              }
+              callLabel={t('call')}
             />
           </li>
         ))}

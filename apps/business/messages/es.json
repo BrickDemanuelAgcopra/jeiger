@@ -3982,6 +3982,7 @@
         "signHeader": "Envía {header} como",
         "signKey": "y el id de la clave en {header}.",
         "signTolerance": "Se rechaza una firma de hace más de {seconds} segundos.",
+        "signUnit": "Quien hizo clic en uno de tus anuncios llega a tu sitio web desde el enlace Sitio web de la ubicación con {param} añadido. Informa ese valor como {field}.",
         "numbersTitle": "Números de seguimiento",
         "numbersHint": "Cada uno suena en el teléfono de una ubicación; las unidades que se muestran allí lo enseñan, y sus llamadas cuentan para esta campaña.",
         "noNumbers": "Aún no hay números de seguimiento.",

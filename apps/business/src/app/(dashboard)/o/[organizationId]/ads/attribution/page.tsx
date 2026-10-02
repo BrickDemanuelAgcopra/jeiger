@@ -17,6 +17,7 @@ import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 import {
+  AD_UNIT_PARAM,
   AD_CONVERSION_KEY_HEADER,
   AD_CONVERSION_SIGNATURE_HEADER,
   AD_CONVERSION_SIGNATURE_TOLERANCE_SECONDS,
@@ -141,6 +142,10 @@ export default async function OrganizationAttributionPage({
           </li>
           <li>{t('signKey', { header: AD_CONVERSION_KEY_HEADER })}</li>
           <li>{t('signTolerance', { seconds: AD_CONVERSION_SIGNATURE_TOLERANCE_SECONDS })}</li>
+          {/* q987 · where the unit id a report names comes from. */}
+          <li data-testid="sign-unit">
+            {t('signUnit', { param: `?${AD_UNIT_PARAM}=…`, field: 'unitId' })}
+          </li>
         </ul>
       </Panel>
     </div>

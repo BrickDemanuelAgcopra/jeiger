@@ -3254,3 +3254,155 @@ export async function cleanUpMenusAndOrdering(businessId: string): Promise<void>
     await client.end();
   }
 }
+
+/* ------------------------------------------- P101n · an organization's Spotlight */
+
+/**
+ * An organization's **running Spotlight** of one of its location's products
+ * (P101c/P101d; TASK-101n, q987, q996): the organization founded by `ownerId`
+ * with `businessId` as its one active location, an accepted, paid-up contract
+ * selling a flat-monthly Spotlight, the campaign live and approved on the home
+ * masonry, and a call-tracking number at the location. What the business
+ * console's flow and review leave behind, by SQL, because this spec is about
+ * what a **visitor** is shown. The founder becomes a `business` account, whose
+ * default plan the spec grants `enterprise.ads` (q543's gap: registration makes
+ * everybody a consumer). The number names a provider **no adapter implements**,
+ * so nothing ever reaches a real telephony account.
+ */
+export async function plantOrganizationSpotlight(options: {
+  readonly prefix: string;
+  readonly ownerId: string;
+  readonly businessId: string;
+  readonly productId: string;
+  readonly headline: string;
+}): Promise<{
+  readonly organizationId: string;
+  readonly campaignId: string;
+  readonly trackingPhone: string;
+}> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [options.ownerId]);
+    const organization = await client.query<{ id: string }>(
+      `INSERT INTO business_organizations (name, owner_user_id, created_by)
+       VALUES ($1, $2, $2) RETURNING id`,
+      [`${options.prefix} Brand`, options.ownerId],
+    );
+    const organizationId = organization.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO organization_locations (organization_id, business_id) VALUES ($1, $2)`,
+      [organizationId, options.businessId],
+    );
+    const contract = await client.query<{ id: string }>(
+      `INSERT INTO ad_contracts
+         (organization_id, status, currency, timezone, invoice_period, net_days, starts_on,
+          billing_user_id, accepted_by, accepted_at)
+       VALUES ($1, 'active', 'GBP', 'Europe/London', 'monthly', 30,
+               date_trunc('month', now() AT TIME ZONE 'Europe/London')::date, $2, $2, now())
+       RETURNING id`,
+      [organizationId, options.ownerId],
+    );
+    const line = await client.query<{ id: string }>(
+      `INSERT INTO ad_contract_lines (contract_id, product, pricing, price_minor, daily_cap_minor)
+       VALUES ($1, 'spotlight', 'flat_monthly', 25000, NULL) RETURNING id`,
+      [contract.rows[0]?.id ?? ''],
+    );
+    const campaign = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (organization_id, kind, status, review_status, name, objective, subject_type, subject_id,
+          placements, targeting, currency, timezone, headline, body, cta, contract_line_id,
+          enterprise_product)
+       VALUES ($1, 'enterprise', 'active', 'approved', $2, 'awareness', 'product', $3,
+               ARRAY['home_masonry'], '{}'::jsonb, 'GBP', 'Europe/London', $2,
+               'Only at this location.', 'view', $4, 'spotlight')
+       RETURNING id`,
+      [organizationId, options.headline, options.productId, line.rows[0]?.id ?? ''],
+    );
+    const campaignId = campaign.rows[0]?.id ?? '';
+    const trackingPhone = `+4470${String(Date.now()).slice(-8)}`;
+    await client.query(
+      `INSERT INTO ad_tracking_numbers
+         (organization_id, campaign_id, business_id, number, provider, provider_ref)
+       VALUES ($1, $2, $3, $4, 'planted', 'planted-e2e')`,
+      [organizationId, campaignId, options.businessId, trackingPhone],
+    );
+    return { organizationId, campaignId, trackingPhone };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove what `plantOrganizationSpotlight` planted, by the organization's name
+ * prefix — the business console's `cleanUpOrganizations` order: a campaign is
+ * cancelled and its contract ended rather than deleted (their children are
+ * append-only); the numbers, the location row and the organization go.
+ */
+export async function cleanUpOrganizationSpotlights(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(
+      `SELECT id FROM business_organizations WHERE name LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = found.rows.map((row) => row.id);
+    if (ids.length === 0) return;
+    for (const statement of [
+      'DELETE FROM ad_tracking_numbers WHERE organization_id = ANY($1::uuid[])',
+      `UPDATE ad_campaigns SET status = 'cancelled'
+        WHERE organization_id = ANY($1::uuid[]) AND status NOT IN ('completed', 'cancelled')`,
+      `UPDATE ad_contracts SET status = 'ended', ended_at = now(), end_note = 'e2e clean-up'
+        WHERE organization_id = ANY($1::uuid[]) AND status <> 'ended'`,
+      'DELETE FROM organization_locations WHERE organization_id = ANY($1::uuid[])',
+      'DELETE FROM business_organizations WHERE id = ANY($1::uuid[])',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- children before parents.
+      await client.query(statement, [ids]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/** The business default plan's cell for one key — `null` takes it away again. */
+export async function setBusinessPlanCell(
+  featureKey: string,
+  value: unknown,
+  userIds: readonly string[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    if (value === null) {
+      await client.query(
+        `DELETE FROM entitlements e USING plans p
+          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+            AND e.feature_key = $1`,
+        [featureKey],
+      );
+    } else {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'business' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
+}
+
+/**
+ * Whether a click left the memo the Conversion API credits (`ads:cv:<id>`,
+ * ADR-144 §1) — what makes the unit id the listing hands on reportable.
+ */
+export async function conversionMemoExists(impressionId: string): Promise<boolean> {
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    return (await redis.exists(`ads:cv:${impressionId}`)) === 1;
+  } finally {
+    redis.disconnect();
+  }
+}

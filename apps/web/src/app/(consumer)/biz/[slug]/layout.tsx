@@ -22,6 +22,7 @@ import { getTranslations } from 'next-intl/server';
 
 import { withTrafficSource } from '@jeiger/contracts';
 
+import { AdHandoff } from '@/components/ads/ad-handoff';
 import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
 import { BusinessActions } from '@/components/business/business-actions';
 import { BusinessHeader } from '@/components/business/business-header';
@@ -82,6 +83,8 @@ export default async function BusinessLayout({
         it starts on, with the traffic source the link said (`?via=`).
       */}
       <AnalyticsViewBeacon type="business.page_view" entityId={business.id} />
+      {/* q987 · a sponsored click's unit id, handed on by the Website links. */}
+      <AdHandoff businessId={business.id} />
       <BusinessHeader
         business={business}
         rating={data.summary.aggregate.rating}

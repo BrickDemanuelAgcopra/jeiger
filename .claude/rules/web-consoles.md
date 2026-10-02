@@ -768,3 +768,24 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   adapter implements**, which the service releases locally. And in **WebKit**, `fill()` on a controlled input
   can set the value without React's onChange seeing it — the next re-render empties the box — so a spec types
   controlled boxes with `pressSequentially` and fills the one a later click re-renders **last**.
+- **Handing a server's token on through an in-app hop, and drawing a unit's extras on cards it does not own
+  (`apps/web`, `apps/mobile`, `packages/ui*`, TASK-101n).** When a third party needs an id the server minted
+  (a unit's impression id for the Conversion API) but every link stays on JEIGER, the id **rides the in-app
+  link as a named query parameter**, decided by **one contracts function** about who may receive it
+  (`handoffUnitOf`: only an organization's unit — read from `owner` on a served unit and from `creative` on a
+  card, the field only that owner's card carries), and every redirect route **forwards it** (a redirect
+  that rebuilds its target drops the query). The landing page **remembers it per subject** (web
+  `sessionStorage` keyed by the listing; the phone an in-memory map), because its tabs are real links that
+  drop the query, and adds it to the outbound links **marked with a data attribute** at mount and again in a
+  capture-phase click listener — so a server-component header needs no client conversion and a link React
+  draws later still carries it; it reads `window.location`, never `useSearchParams` (no `<Suspense>` here,
+  P83d). The outbound rewrite is **string work in contracts** (`websiteWithAdUnit`, `http(s)` only, query and
+  fragment kept) because the phone's runtime has no `URLSearchParams#set`; a property test over random URLs
+  holds it. A **unit's extras on a card shape another module owns** (a creative's words, a co-brand line, a
+  call-tracking number) go through one pure reading (`adCardPromotionOf`) into an **optional field of the
+  presentational shape** (`BusinessSummary.promotion`, `feedProductSchema.promotion`/`callHref`), with the
+  partner line **worded by the surface** because the shared shape carries no locale; a call button is a
+  second link **above the stretched card link** (`z-10`, or an overlay action on the masonry tile). An e2e of
+  a masonry Spotlight must remember that the masonry never shows a sponsored product already on the
+  visitor's organic page: on a local database of a dozen products, shrink `feed.page_size` for the run and
+  retry over fresh visitors.

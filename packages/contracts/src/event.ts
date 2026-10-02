@@ -153,6 +153,20 @@ export const feedProductSchema = z.object({
   aspect: z.number().positive().optional(),
   featured: z.boolean().optional(),
   sponsored: z.boolean().optional(),
+  /**
+   * q996 · an enterprise unit's creative, drawn under the product: its
+   * headline and body, and the co-brand line already worded by the surface
+   * ("With Corner Café"), because this shape carries no locale.
+   */
+  promotion: z
+    .object({
+      headline: z.string().min(1),
+      body: z.string().nullable(),
+      coBrandLabel: z.string().min(1).optional(),
+    })
+    .optional(),
+  /** q987 · a `tel:` link to a sponsored card's call-tracking number (`trackingPhoneHref`). */
+  callHref: z.string().startsWith('tel:').optional(),
 });
 export type FeedProduct = z.infer<typeof feedProductSchema>;
 

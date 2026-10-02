@@ -4,14 +4,14 @@
  *
  * No product detail page exists on the web: the masonry opens a product on its
  * business's products tab, anchored at the product (`HOME-*` and `BIZ-*` name
- * no detail page). So this route asks the public `GET /products/:id` which
+ * no detail page). A sponsored link's unit id (`?jeiger_unit=`, q987) is kept. So this route asks the public `GET /products/:id` which
  * listing the product belongs to and moves the visitor there — the same place a
  * masonry card opens. A product that is not live is `notFound()`.
  */
 
 import type { Route } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { IdSchema } from '@jeiger/contracts';
+import { AD_UNIT_PARAM, adUnitParamOf, IdSchema, withAdUnit } from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -22,10 +22,13 @@ const ProductLocationSchema = z.object({ businessId: IdSchema, slug: z.string().
 
 export default async function ProductByIdPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ productId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<never> {
-  const { productId } = await params;
+  const [{ productId }, query] = await Promise.all([params, searchParams]);
+  const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
   if (!IdSchema.safeParse(productId).success) notFound();
 
   let payload: unknown;
@@ -42,6 +45,9 @@ export default async function ProductByIdPage({
   if (!product.success) notFound();
 
   redirect(
-    `/biz/${encodeURIComponent(product.data.businessId)}/products#${encodeURIComponent(product.data.slug)}` as Route,
+    withAdUnit(
+      `/biz/${encodeURIComponent(product.data.businessId)}/products#${encodeURIComponent(product.data.slug)}`,
+      unit,
+    ) as Route,
   );
 }

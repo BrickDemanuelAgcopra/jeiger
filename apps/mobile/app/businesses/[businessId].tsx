@@ -6,11 +6,25 @@
  * `/biz/[slug]` reads `GET /businesses/:idOrSlug`, so the id is a slug as far
  * as that screen is concerned and nothing is looked up here. A `<Redirect>`
  * replaces the route before anything is drawn (`app/index.tsx` says why).
+ * An organization's sponsored press carries its unit's id (`jeiger_unit`,
+ * q987), and the move keeps it for the listing's Website button.
  */
 
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { AD_UNIT_PARAM, adUnitParamOf } from '@jeiger/contracts';
 
 export default function BusinessById() {
-  const { businessId } = useLocalSearchParams<{ businessId: string }>();
-  return <Redirect href={{ pathname: '/biz/[slug]', params: { slug: businessId } }} />;
+  const params = useLocalSearchParams<{ businessId: string; [AD_UNIT_PARAM]?: string }>();
+  const unit = adUnitParamOf(params[AD_UNIT_PARAM]);
+  return (
+    <Redirect
+      href={{
+        pathname: '/biz/[slug]',
+        params: {
+          slug: params.businessId,
+          ...(unit === undefined ? {} : { [AD_UNIT_PARAM]: unit }),
+        },
+      }}
+    />
+  );
 }

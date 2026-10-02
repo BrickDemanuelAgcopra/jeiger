@@ -47,6 +47,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import {
+  handoffUnitOf,
   TRAFFIC_SOURCE_PARAM,
   type SearchFilterPanel,
   type SearchResultCard,
@@ -54,6 +55,8 @@ import {
 import { Badge, Button, Card, Input, Sheet, Tabs, Tag, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { AdCallButton, AdPromotion } from '@/components/ads/AdCreative';
+import { unitParams } from '@/lib/ad-handoff';
 import { reportAdClick } from '@/lib/api/ads';
 import { AD_COPY } from '@/lib/cms-copy';
 import { describeError } from '@/lib/api/describe';
@@ -351,6 +354,8 @@ function Results({
               params: {
                 slug: result.slug,
                 [TRAFFIC_SOURCE_PARAM]: result.sponsored ? 'ad' : 'search',
+                // q987 · an organization's result carries its unit's id on.
+                ...unitParams(handoffUnitOf(result.ad)),
               },
             });
           }}
@@ -393,13 +398,23 @@ function Results({
               )}
             </View>
 
-            {result.description === null ? null : (
+            <AdPromotion creative={result.ad?.creative} />
+
+            {result.description === null || result.ad?.creative !== undefined ? null : (
               <Text
                 numberOfLines={2}
                 style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
               >
                 {result.description}
               </Text>
+            )}
+
+            {result.ad?.trackingPhone === undefined ? null : (
+              <AdCallButton
+                trackingPhone={result.ad.trackingPhone}
+                name={result.name}
+                testID={`search-result-call-${result.slug}`}
+              />
             )}
 
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>

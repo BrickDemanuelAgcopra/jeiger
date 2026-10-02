@@ -20,6 +20,8 @@
  */
 
 import {
+  adCardPromotionOf,
+  trackingPhoneHref,
   EventDraftSchema,
   EventDraftWriteSchema,
   MasonryPageSchema,
@@ -37,6 +39,8 @@ import {
   type ProductAction,
   type ProductCardAction,
 } from '@jeiger/contracts';
+
+import { AD_COPY } from '@/lib/cms-copy';
 
 import { clientPlatform } from '../platform';
 import { ApiError, api, query } from './client';
@@ -121,6 +125,8 @@ export async function createEventDraft(input: EventDraftWrite): Promise<EventDra
  */
 export function toFeedProduct(card: MasonryCard, columnWidth: number): FeedProduct {
   const imageUrl = pickVariant(card, columnWidth);
+  // q996 · an enterprise unit's creative, under the product it promotes.
+  const promotion = adCardPromotionOf(card.ad?.creative);
 
   return {
     id: card.productId,
@@ -139,6 +145,21 @@ export function toFeedProduct(card: MasonryCard, columnWidth: number): FeedProdu
      */
     ...(card.sponsored ? { sponsored: true } : {}),
     ...(imageUrl === undefined ? {} : { imageUrl }),
+    ...(promotion === undefined
+      ? {}
+      : {
+          promotion: {
+            headline: promotion.headline,
+            body: promotion.body,
+            ...(promotion.partner === null
+              ? {}
+              : { coBrandLabel: AD_COPY.coBrand(promotion.partner) }),
+          },
+        }),
+    // q987 · the campaign's call-tracking number, drawn as a call button.
+    ...(card.ad?.trackingPhone === undefined
+      ? {}
+      : { callHref: trackingPhoneHref(card.ad.trackingPhone) }),
   };
 }
 

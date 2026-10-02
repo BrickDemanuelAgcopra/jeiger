@@ -9,10 +9,20 @@
  * the headline (the link's accessible name starts with it).
  *
  * The link opens `unit.destination`, which is always a page on JEIGER (q503);
- * the click is reported as a beacon and never waits: see `reportAdClick`.
+ * the click is reported as a beacon and never waits: see `reportAdClick`. An
+ * organization's unit carries its id there (`?jeiger_unit=`, q987), so the
+ * listing's Website link can hand it to the brand's own site; it also draws its
+ * co-brand partner (q996) and, when it has one, a call button to its
+ * call-tracking number (q987) — a second link above the stretched one.
  */
 
-import { adUnitImage, type AdUnit } from '@jeiger/contracts';
+import {
+  adUnitImage,
+  handoffUnitOf,
+  trackingPhoneHref,
+  withAdUnit,
+  type AdUnit,
+} from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
 
@@ -20,10 +30,16 @@ export function AdUnitCard({
   unit,
   sponsoredLabel,
   ctaLabel,
+  coBrandLabel,
+  callLabel,
 }: {
   readonly unit: AdUnit;
   readonly sponsoredLabel: string;
   readonly ctaLabel: string;
+  /** "With Corner Café", worded by the caller; absent for a unit with no partner. */
+  readonly coBrandLabel?: string | undefined;
+  /** The call button's name; drawn only when the unit has a tracking number. */
+  readonly callLabel: string;
 }): React.JSX.Element {
   // A slot tile is small: the first rung at least 320 px wide, or the widest.
   const image = adUnitImage(unit);
@@ -57,7 +73,7 @@ export function AdUnitCard({
            * document navigation is also the case `sendBeacon` exists for.
            */}
           <a
-            href={unit.destination}
+            href={withAdUnit(unit.destination, handoffUnitOf(unit))}
             onClick={() => reportAdClick(unit.impressionId)}
             // The label leads the name, and the visible headline is inside it
             // (WCAG 2.5.3 "label in name").
@@ -70,9 +86,25 @@ export function AdUnitCard({
         {unit.body === null ? null : (
           <p className="line-clamp-2 text-sm text-foreground-muted">{unit.body}</p>
         )}
-        <p aria-hidden="true" className="text-sm font-medium underline underline-offset-2">
-          {ctaLabel}
-        </p>
+        {coBrandLabel === undefined ? null : (
+          <p className="truncate text-xs text-foreground-muted" data-testid="ad-unit-co-brand">
+            {coBrandLabel}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <p aria-hidden="true" className="text-sm font-medium underline underline-offset-2">
+            {ctaLabel}
+          </p>
+          {unit.trackingPhone === undefined ? null : (
+            <a
+              href={trackingPhoneHref(unit.trackingPhone)}
+              className="relative z-10 text-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-testid="ad-unit-call"
+            >
+              {callLabel}
+            </a>
+          )}
+        </div>
       </div>
     </article>
   );

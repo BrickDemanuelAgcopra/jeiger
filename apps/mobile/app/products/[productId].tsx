@@ -20,6 +20,7 @@ import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
+  AD_UNIT_PARAM,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
   type FeatureKey,
   type GateOutcome,
@@ -33,6 +34,7 @@ import { describeError } from '@/lib/api/describe';
 import { product } from '@/lib/api/discovery';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
 import { createEventDraft, recordProductAction } from '@/lib/api/feed';
+import { rememberAdHandoff } from '@/lib/ad-handoff';
 import { gateAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
@@ -42,7 +44,10 @@ const GATED_KEYS = Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS) as readonly F
 
 export default function ProductScreen() {
   const theme = useTheme();
-  const { productId } = useLocalSearchParams<{ productId: string }>();
+  const { productId, [AD_UNIT_PARAM]: unitParam } = useLocalSearchParams<{
+    productId: string;
+    [AD_UNIT_PARAM]?: string;
+  }>();
   // P89 · `HOME-6`: one product view per visit (`product.view`).
   useAnalyticsView('product.view', productId);
 
@@ -63,12 +68,14 @@ export default function ProductScreen() {
         product(productId),
         gateAll(GATED_KEYS).catch(() => ({})),
       ]);
+      // q987 · a sponsored press's unit id, for the listing's Website button.
+      rememberAdHandoff(next.businessId, unitParam);
       setItem(next);
       setGates(outcomes);
     } catch (caught) {
       setError(describeError(caught));
     }
-  }, [productId]);
+  }, [productId, unitParam]);
 
   useFocusEffect(
     useCallback(() => {

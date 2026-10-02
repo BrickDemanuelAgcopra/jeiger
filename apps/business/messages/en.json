@@ -3982,6 +3982,7 @@
         "signHeader": "Send {header} as",
         "signKey": "and the key’s id in {header}.",
         "signTolerance": "A signature older than {seconds} seconds is refused.",
+        "signUnit": "A visitor who clicked one of your ads reaches your website from the location’s Website link with {param} added. Report that value as {field}.",
         "numbersTitle": "Tracking numbers",
         "numbersHint": "Each rings one location’s own phone; units drawn there show it, and its calls count for this campaign.",
         "noNumbers": "No tracking numbers yet.",

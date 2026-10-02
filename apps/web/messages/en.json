@@ -3702,6 +3702,9 @@
       "sponsored": "Sponsored",
       "adFree": "Ad-free with your plan.",
       "removeAds": "Remove ads",
+      "coBrand": "With {name}",
+      "call": "Call",
+      "callNamed": "Call {name}",
       "cta": {
         "learn_more": "Learn more",
         "view": "View",

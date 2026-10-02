@@ -57,6 +57,10 @@ import {
   type ProductCardAvailability,
 } from '@jeiger/ui';
 import {
+  adCardPromotionOf,
+  handoffUnitOf,
+  trackingPhoneHref,
+  withAdUnit,
   withTrafficSource,
   type FeedProduct,
   type MasonryCard,
@@ -105,6 +109,7 @@ export function MasonryFeed({
   categoryId,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
+  const tAds = useTranslations('ads.slot');
   const router = useRouter();
 
   const [items, setItems] = useState<readonly MasonryCard[]>(initialItems);
@@ -373,9 +378,9 @@ export function MasonryFeed({
     () =>
       items.map((card) => ({
         card,
-        product: toFeedProduct(card),
+        product: toFeedProduct(card, (name) => tAds('coBrand', { name })),
       })),
-    [items],
+    [items, tAds],
   );
 
   return (
@@ -395,10 +400,11 @@ export function MasonryFeed({
             // The business page's products tab, anchored at this product. No
             // product detail page exists: `HOME-*` and `BIZ-*` name none, and
             // feature map §6 says Visit Site opens the business's own page.
-            // `?via=feed` is §34's traffic source (P89).
-            href={withTrafficSource(
-              `/biz/${card.businessSlug}/products#${card.productSlug}`,
-              'feed',
+            // `?via=feed` is §34's traffic source (P89); an organization's
+            // sponsored card also carries its unit's id (`?jeiger_unit=`, q987).
+            href={withAdUnit(
+              withTrafficSource(`/biz/${card.businessSlug}/products#${card.productSlug}`, 'feed'),
+              handoffUnitOf(card.ad),
             )}
             linkComponent={Link}
             available={availability}
@@ -505,7 +511,9 @@ export function MasonryFeed({
  * The widest variant is chosen for `imageUrl`: the ladder is ascending by
  * width, and a masonry tile is the largest thing on the page on a phone.
  */
-function toFeedProduct(card: MasonryCard): FeedProduct {
+function toFeedProduct(card: MasonryCard, coBrandLabel: (partner: string) => string): FeedProduct {
+  // q996 · an enterprise unit's creative, under the product it promotes.
+  const promotion = adCardPromotionOf(card.ad?.creative);
   const widest = card.image.variants[card.image.variants.length - 1];
 
   return {
@@ -520,5 +528,20 @@ function toFeedProduct(card: MasonryCard): FeedProduct {
     // TASK-094a · without this the card never drew its "Sponsored" label: the
     // wire carried it since P79 and the conversion dropped it.
     sponsored: card.sponsored,
+    ...(promotion === undefined
+      ? {}
+      : {
+          promotion: {
+            headline: promotion.headline,
+            body: promotion.body,
+            ...(promotion.partner === null
+              ? {}
+              : { coBrandLabel: coBrandLabel(promotion.partner) }),
+          },
+        }),
+    // q987 · the campaign's call-tracking number, drawn as a call button.
+    ...(card.ad?.trackingPhone === undefined
+      ? {}
+      : { callHref: trackingPhoneHref(card.ad.trackingPhone) }),
   };
 }

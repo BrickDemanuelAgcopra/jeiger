@@ -1,7 +1,7 @@
 import type { CostShareRow, FeedProduct } from '@jeiger/contracts';
 import { COST_SHARE_SCHEMES } from '@jeiger/contracts';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Linking, Text } from 'react-native';
 
 import { Card } from '../src/commerce/Card';
 import { CostShareTable } from '../src/commerce/CostShareTable';
@@ -138,6 +138,33 @@ describe('ProductCard', () => {
       <ProductCard product={{ ...PRODUCT, featured: false, sponsored: true }} width={180} />,
     );
     expect(screen.getByText('Sponsored')).toBeOnTheScreen();
+  });
+
+  it('draws an enterprise creative and its partner, and calls the tracking number (q987, q996)', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await renderThemed(
+      <ProductCard
+        product={{
+          ...PRODUCT,
+          sponsored: true,
+          promotion: { headline: 'Fresh at Leeds', body: null, coBrandLabel: 'With Corner Café' },
+          callHref: 'tel:+442071230000',
+        }}
+        width={180}
+        revealed
+      />,
+    );
+    expect(screen.getByText('Fresh at Leeds')).toBeOnTheScreen();
+    expect(screen.getByText('With Corner Café')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Call Kōya Izakaya' }));
+    expect(openURL).toHaveBeenCalledWith('tel:+442071230000');
+    openURL.mockRestore();
+  });
+
+  it('offers no call for a product with no tracking number', async () => {
+    await renderThemed(<ProductCard product={PRODUCT} width={180} revealed />);
+    expect(screen.queryByRole('button', { name: /^Call / })).toBeNull();
+    expect(screen.queryByTestId('card-promotion')).toBeNull();
   });
 
   it('hides the overlay actions until they are revealed', async () => {

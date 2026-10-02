@@ -42,6 +42,7 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
+  handoffUnitOf,
   TRAFFIC_SOURCE_PARAM,
   type FeedProduct,
   type FeedSection,
@@ -57,6 +58,7 @@ import { AnnouncementBanners } from '@/components/cms/AnnouncementBanners';
 import { FeedBands } from '@/components/cms/FeedBands';
 import { LegalConsent } from '@/components/cms/LegalConsent';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { unitParams } from '@/lib/ad-handoff';
 import { reportAdClick } from '@/lib/api/ads';
 import { describeError } from '@/lib/api/describe';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
@@ -170,6 +172,8 @@ export default function HomeScreen() {
             params: {
               productId: product.id,
               [TRAFFIC_SOURCE_PARAM]: card?.sponsored === true ? 'ad' : 'feed',
+              // q987 · an organization's card carries its unit's id on.
+              ...unitParams(handoffUnitOf(card?.ad)),
             },
           });
           return;

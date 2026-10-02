@@ -30,6 +30,7 @@ import { useCallback, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
+  AD_UNIT_PARAM,
   declaredAttributeKeys,
   resolveBusinessActions,
   type VisibleAggregate,
@@ -49,6 +50,7 @@ import {
 } from '@/lib/api/discovery';
 import { reviewSummary } from '@/lib/api/content';
 import { createConversation } from '@/lib/api/social';
+import { rememberAdHandoff, websiteFor } from '@/lib/ad-handoff';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
 import { qaScreenPath } from '@/lib/qa-routes';
@@ -73,7 +75,10 @@ interface Loaded {
 
 export default function BusinessScreen() {
   const theme = useTheme();
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, [AD_UNIT_PARAM]: unitParam } = useLocalSearchParams<{
+    slug: string;
+    [AD_UNIT_PARAM]?: string;
+  }>();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -86,6 +91,8 @@ export default function BusinessScreen() {
 
     try {
       const listing = await business(slug);
+      // q987 · a sponsored press's unit id, for the Website button to hand on.
+      rememberAdHandoff(listing.id, unitParam);
 
       /*
        * The listing first, then everything that needs its id — in parallel, and
@@ -124,7 +131,7 @@ export default function BusinessScreen() {
     } catch (caught) {
       setError(describeError(caught));
     }
-  }, [slug]);
+  }, [slug, unitParam]);
 
   useFocusEffect(
     useCallback(() => {
@@ -295,7 +302,7 @@ export default function BusinessScreen() {
               label="Website"
               onPress={() => {
                 recordAnalytics({ type: 'business.website_click', entityId: listing.id });
-                void Linking.openURL(listing.website ?? '');
+                void Linking.openURL(websiteFor(listing.id, listing.website ?? ''));
               }}
               testID="biz-website"
             />

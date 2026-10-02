@@ -3701,6 +3701,9 @@
       "heading": "Patrocinado",
       "sponsored": "Patrocinado",
       "adFree": "Sin anuncios con tu plan.",
+      "coBrand": "Con {name}",
+      "call": "Llamar",
+      "callNamed": "Llamar a {name}",
       "removeAds": "Quitar anuncios",
       "cta": {
         "learn_more": "Más información",

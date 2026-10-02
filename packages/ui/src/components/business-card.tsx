@@ -75,6 +75,16 @@ export interface BusinessSummary {
    * `ai_business_digest` on.
    */
   popularOfferings?: readonly string[];
+  /**
+   * q996 · an enterprise unit's creative: its headline and body drawn in place
+   * of the snippet, and the co-brand line already worded by the surface
+   * ("With Corner Café"). Present only on a sponsored result that has one.
+   */
+  promotion?: {
+    readonly headline: string;
+    readonly body?: string | null;
+    readonly coBrandLabel?: string;
+  };
 }
 
 export interface BusinessCardProps {
@@ -132,6 +142,7 @@ export function BusinessCard({
     sponsored,
     badges,
     snippet,
+    promotion,
     popularOfferings,
   } = business;
 
@@ -198,7 +209,22 @@ export function BusinessCard({
             {openState === undefined ? null : <OpenBadge open={openState} />}
           </p>
         )}
-        {snippet === undefined ? null : (
+        {promotion === undefined ? null : (
+          <div data-slot="promotion" className="mt-1">
+            <p className="type-caption line-clamp-1 font-medium text-foreground">
+              {promotion.headline}
+            </p>
+            {promotion.body === undefined || promotion.body === null ? null : (
+              <p className="type-caption line-clamp-2 text-foreground-muted">{promotion.body}</p>
+            )}
+            {promotion.coBrandLabel === undefined ? null : (
+              <p data-slot="co-brand" className="type-caption truncate text-foreground-subtle">
+                {promotion.coBrandLabel}
+              </p>
+            )}
+          </div>
+        )}
+        {snippet === undefined || promotion !== undefined ? null : (
           // `line-clamp-2`, because a highlighted fragment is arbitrary length
           // and a result list whose rows differ in height is a list nobody can
           // scan. The full text is on the detail page.

@@ -44,6 +44,11 @@ export const AD_COPY = {
   sponsored: 'Sponsored',
   adFree: 'Ad-free with your plan.',
   removeAds: 'Remove ads',
+  // q996 · a co-branded creative's partner, beside the brand.
+  coBrand: (name: string): string => `With ${name}`,
+  // q987 · the call button to a unit's call-tracking number.
+  call: 'Call',
+  callNamed: (name: string): string => `Call ${name}`,
   cta: {
     learn_more: 'Learn more',
     view: 'View',

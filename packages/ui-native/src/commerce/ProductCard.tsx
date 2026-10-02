@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import {
   Animated,
   Image,
+  Linking,
   Pressable,
   Text,
   View,
@@ -204,6 +205,18 @@ export function ProductCard({
                 gap: theme.space[2] - theme.space[1] / 2,
               }}
             >
+              {/*
+                q987 · a sponsored card's call-tracking number: the campaign's,
+                never the listing's own, so a call to it is the advertiser's.
+              */}
+              {product.callHref === undefined
+                ? null
+                : overlay(
+                    'phone',
+                    `Call ${product.business}`,
+                    () => void Linking.openURL(product.callHref ?? ''),
+                    'card-call',
+                  )}
               {overlay('share-2', `Share ${product.name}`, fire('share'), 'card-share')}
               {overlay(
                 'external-link',
@@ -254,6 +267,29 @@ export function ProductCard({
               >
                 {product.business}
               </Text>
+              {product.promotion === undefined ? null : (
+                // q996 · the creative's own words, under the product they promote.
+                <View testID="card-promotion" style={{ marginTop: theme.space[1] / 2 }}>
+                  <Text
+                    numberOfLines={2}
+                    style={{
+                      ...theme.type.caption,
+                      fontFamily: theme.fonts.display.semibold,
+                      color: theme.palette.bone,
+                    }}
+                  >
+                    {product.promotion.headline}
+                  </Text>
+                  {product.promotion.coBrandLabel === undefined ? null : (
+                    <Text
+                      numberOfLines={1}
+                      style={{ ...theme.type.caption, color: theme.palette.regolith800 }}
+                    >
+                      {product.promotion.coBrandLabel}
+                    </Text>
+                  )}
+                </View>
+              )}
             </View>
 
             <View

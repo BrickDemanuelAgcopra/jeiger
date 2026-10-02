@@ -168,3 +168,32 @@ describe('the title', () => {
     expect(screen.getByTestId('framework-link')).toHaveAccessibleName(product.name);
   });
 });
+
+describe('ProductCard — an enterprise unit (q987, q996)', () => {
+  it('draws the creative and its partner under the product, and a call link to the tracking number', () => {
+    render(
+      <ProductCard
+        product={{
+          ...product,
+          sponsored: true,
+          promotion: { headline: 'Fresh at Leeds', body: null, coBrandLabel: 'With Corner Café' },
+          callHref: 'tel:+442071230000',
+        }}
+        revealed
+        tilt={false}
+      />,
+    );
+    expect(screen.getByText('Fresh at Leeds')).toBeInTheDocument();
+    expect(screen.getByText('With Corner Café')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Call Bramble & Oak' })).toHaveAttribute(
+      'href',
+      'tel:+442071230000',
+    );
+  });
+
+  it('draws neither for a product with no creative or number', () => {
+    renderCard();
+    expect(screen.queryByRole('link', { name: /^Call / })).toBeNull();
+    expect(document.querySelector('[data-slot="product-promotion"]')).toBeNull();
+  });
+});

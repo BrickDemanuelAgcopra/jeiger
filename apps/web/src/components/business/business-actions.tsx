@@ -280,7 +280,14 @@ export function BusinessActions({
         <Item key={action}>
           <Button asChild variant="secondary" size="sm">
             {external ? (
-              <a href={href} target="_blank" rel="nofollow ugc noopener noreferrer" {...tracking}>
+              <a
+                href={href}
+                target="_blank"
+                rel="nofollow ugc noopener noreferrer"
+                // q987 · the Website link hands a sponsored click's unit id on (`AdHandoff`).
+                {...(action === 'website' ? { 'data-ad-handoff': businessId } : {})}
+                {...tracking}
+              >
                 {icon}
                 {label}
               </a>

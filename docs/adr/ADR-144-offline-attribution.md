@@ -79,6 +79,12 @@ rejects the call. The daily `ads-billing` run releases the numbers of campaigns 
 Destinations are in-app pages, so no surface hands a unit's id to an advertiser's site yet. Drawing
 `trackingPhone` is the clients' job too (q987).
 
+**Built (TASK-101n, q987):** an organization's sponsored link carries `?jeiger_unit=<impressionId>` to its
+in-app destination, the listing remembers it for the visit, and the listing's Website link hands it to the
+brand's own site under the same name, which the brand reports back as `unitId`. A business's or an
+organizer's unit hands nothing on. `trackingPhone` is a Call button on every card that carries it. The
+helpers are `packages/contracts/src/ad-handoff.ts`, shared by the web and the phone.
+
 ## Consequences
 
 - `GET /organizations/:id/ads/campaigns/:campaignId/attribution` and its admin twin report API

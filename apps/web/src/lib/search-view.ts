@@ -22,6 +22,9 @@
  */
 
 import {
+  adCardPromotionOf,
+  handoffUnitOf,
+  withAdUnit,
   withTrafficSource,
   type SearchEntityType,
   type SearchResultCard,
@@ -51,6 +54,8 @@ export interface ResultCardOptions {
   readonly openLabel?: (result: SearchResultView) => string | undefined;
   /** Translated word for the entity type, used when a result has no categories. */
   readonly typeLabel: (type: SearchEntityType) => string;
+  /** q996 · "With Corner Café" for a co-branded creative's partner. */
+  readonly coBrandLabel?: (partner: string) => string;
 }
 
 /**
@@ -103,6 +108,27 @@ export function toBusinessSummary(
     // §9's "popular offerings" — empty for every listing with no digest, and
     // the `business` block is absent for the four non-business types.
     ...(offerings.length === 0 ? {} : { popularOfferings: offerings }),
+    ...promotionOf(result, options),
+  };
+}
+
+/** q996 · an enterprise unit's creative, drawn in place of the snippet. */
+function promotionOf(
+  result: SearchResultView,
+  options: ResultCardOptions,
+): Pick<BusinessSummary, 'promotion'> {
+  const promotion = adCardPromotionOf(result.ad?.creative);
+  if (promotion === undefined) return {};
+  const coBrand =
+    promotion.partner === null || options.coBrandLabel === undefined
+      ? undefined
+      : options.coBrandLabel(promotion.partner);
+  return {
+    promotion: {
+      headline: promotion.headline,
+      body: promotion.body,
+      ...(coBrand === undefined ? {} : { coBrandLabel: coBrand }),
+    },
   };
 }
 
@@ -139,20 +165,22 @@ function categoryLine(result: SearchResultView, options: ResultCardOptions): str
  *
  * A listing link says where it was followed from (P89 · `ANA-1`, §34 "traffic
  * source"): a sponsored slot is `ad`, the map passes `map`, everything else in
- * search is `search`.
+ * search is `search`. An organization's sponsored result also carries its
+ * unit's id (`?jeiger_unit=`, q987), for the listing's Website link to hand on.
  */
 export function resultHref(
-  result: Pick<SearchResultCard, 'entityType' | 'slug' | 'sponsored'>,
+  result: Pick<SearchResultCard, 'entityType' | 'slug' | 'sponsored' | 'ad'>,
   via?: TrafficSource,
 ): string {
   const source = via ?? (result.sponsored ? 'ad' : 'search');
+  const unit = handoffUnitOf(result.ad);
   switch (result.entityType) {
     case 'business':
-      return withTrafficSource(`/biz/${result.slug}`, source);
+      return withAdUnit(withTrafficSource(`/biz/${result.slug}`, source), unit);
     case 'product':
       // No product detail page exists — `HOME-*` and `BIZ-*` name none — so a
       // product result opens its shop's catalogue, anchored at the product.
-      return withTrafficSource(`/biz/${result.slug}`, source);
+      return withAdUnit(withTrafficSource(`/biz/${result.slug}`, source), unit);
     case 'group':
       return `/groups/${result.slug}`;
     case 'event':

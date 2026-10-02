@@ -122,3 +122,10 @@ Loaded only when Claude works with files matching the paths above.
   `answerRefusalOf` → the problem's sentence beside its question, and a settings fixture must carry the view's
   real shape (`questions`, `restrictedQuestionIds`) once a screen reads them. The full entry is in
   `web-consoles.md`.
+- **A token handed on through a screen hop (`apps/mobile`, TASK-101n).** The phone mirrors the web's
+  `jeiger_unit` hand-off (full entry in `web-consoles.md`): a push spreads `unitParams(handoffUnitOf(...))`
+  into the route's `params`, `/businesses/[businessId]` forwards it through its `<Redirect>`, and the listing
+  (or a product screen, keyed by the product's `businessId`) remembers it in `lib/ad-handoff.ts` so the
+  Website button opens `websiteFor(listing.id, website)`. Contracts helpers the phone reaches avoid
+  `URL#searchParams` (Hermes), and a native card gains extras through `FeedProduct` fields
+  (`promotion`, `callHref`) the shared `ProductCard` draws, never a second card.

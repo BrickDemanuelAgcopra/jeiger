@@ -73,7 +73,9 @@ function unit(over: Partial<AdUnit> = {}): AdUnit {
 
 describe('AdUnitCard', () => {
   it('leads the link with the Sponsored label and opens the unit’s destination', () => {
-    render(<AdUnitCard unit={unit()} sponsoredLabel="Sponsored" ctaLabel="Shop" />);
+    render(
+      <AdUnitCard unit={unit()} sponsoredLabel="Sponsored" ctaLabel="Shop" callLabel="Call" />,
+    );
 
     const link = screen.getByRole('link');
     expect(link).toHaveAccessibleName('Sponsored: Half-price pastries');
@@ -85,12 +87,50 @@ describe('AdUnitCard', () => {
   it('reports the click as a beacon', () => {
     const sendBeacon = vi.fn((_url: string, _data?: BodyInit | null) => true);
     vi.stubGlobal('navigator', { ...navigator, sendBeacon });
-    render(<AdUnitCard unit={unit()} sponsoredLabel="Sponsored" ctaLabel="Shop" />);
+    render(
+      <AdUnitCard unit={unit()} sponsoredLabel="Sponsored" ctaLabel="Shop" callLabel="Call" />,
+    );
 
     fireEvent.click(screen.getByRole('link'));
 
     expect(sendBeacon).toHaveBeenCalledTimes(1);
     expect(sendBeacon.mock.calls[0]?.[0]).toBe(AD_CLICK_BEACON_PATH);
+  });
+});
+
+describe('AdUnitCard — an organization’s unit (q987, q996)', () => {
+  const ORG_UNIT = unit({
+    owner: { type: 'organization', id: '1b4e28ba-2fa1-41d2-883f-0016d3cca427' },
+    trackingPhone: '+442071230000',
+    coBrand: { businessId: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b', name: 'Corner Café' },
+  });
+
+  it('carries the unit id to the listing, draws the partner and dials the tracking number', () => {
+    render(
+      <AdUnitCard
+        unit={ORG_UNIT}
+        sponsoredLabel="Sponsored"
+        ctaLabel="Shop"
+        coBrandLabel="With Corner Café"
+        callLabel="Call"
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Sponsored: Half-price pastries' })).toHaveAttribute(
+      'href',
+      `${ORG_UNIT.destination}?jeiger_unit=${IMPRESSION}`,
+    );
+    expect(screen.getByTestId('ad-unit-co-brand')).toHaveTextContent('With Corner Café');
+    expect(screen.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+442071230000');
+  });
+
+  it('hands no id on for a business’s unit, and draws no call button without a number', () => {
+    render(
+      <AdUnitCard unit={unit()} sponsoredLabel="Sponsored" ctaLabel="Shop" callLabel="Call" />,
+    );
+    expect(screen.getByRole('link')).toHaveAttribute('href', unit().destination);
+    expect(screen.queryByTestId('ad-unit-call')).toBeNull();
+    expect(screen.queryByTestId('ad-unit-co-brand')).toBeNull();
   });
 });
 

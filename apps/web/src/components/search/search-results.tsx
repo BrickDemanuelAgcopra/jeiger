@@ -30,7 +30,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { BusinessCard, Button, Skeleton, cn } from '@jeiger/ui';
-import type { MapBounds, SearchEntityType, SearchQuery } from '@jeiger/contracts';
+import {
+  trackingPhoneHref,
+  type MapBounds,
+  type SearchEntityType,
+  type SearchQuery,
+} from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
 import { queryToSearchParams } from '@/lib/search-params';
@@ -179,6 +184,8 @@ export function SearchResults({
   );
 
   const typeLabel = useCallback((type: SearchEntityType) => t(`filters.type.${type}`), [t]);
+  const tAds = useTranslations('ads.slot');
+  const coBrandLabel = useCallback((name: string) => tAds('coBrand', { name }), [tAds]);
 
   const pins = mappable(items).map((result) => ({
     id: result.id,
@@ -237,8 +244,24 @@ export function SearchResults({
                 )}
               >
                 <BusinessCard
-                  business={toBusinessSummary(result, { formatDistance, typeLabel })}
+                  business={toBusinessSummary(result, { formatDistance, typeLabel, coBrandLabel })}
                   href={resultHref(result)}
+                  // q987 · an enterprise unit's call-tracking number, above the
+                  // card's stretched link so it is its own target.
+                  {...(result.ad?.trackingPhone === undefined
+                    ? {}
+                    : {
+                        actions: (
+                          <a
+                            href={trackingPhoneHref(result.ad.trackingPhone)}
+                            aria-label={tAds('callNamed', { name: result.name })}
+                            className="text-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            data-testid={`search-result-call-${result.slug}`}
+                          >
+                            {tAds('call')}
+                          </a>
+                        ),
+                      })}
                   // TASK-094a · an auction-placed result reports its click
                   // (`ADS-1`); the link still navigates on its own.
                   {...(result.ad === undefined

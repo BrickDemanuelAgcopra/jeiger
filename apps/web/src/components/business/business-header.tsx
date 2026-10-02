@@ -203,6 +203,8 @@ export async function BusinessHeader({
                     href={business.website}
                     target="_blank"
                     rel="nofollow ugc noopener noreferrer"
+                    // q987 · hands a sponsored click's unit id on (`AdHandoff`).
+                    data-ad-handoff={business.id}
                     className="underline underline-offset-4"
                     {...analyticsLinkProps('business.website_click', business.id)}
                   >

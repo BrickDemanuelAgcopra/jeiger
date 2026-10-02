@@ -58,7 +58,9 @@ marketing member approves, declines or later withdraws consent (q998); review (a
 cache. A serve rotates the campaign's own creative and its approved variants evenly (q994); a
 **dynamic** variant is filled per drawn location from its listing (`{{location.name}}`,
 `{{location.city}}`) and left out where a field is missing. The unit carries `coBrand`; a search or
-masonry card carries the creative on its `ad` (q996).
+masonry card carries the creative on its `ad` (q996). **Drawn (TASK-101n):** the search result shows the
+creative's headline and body in place of the snippet, the masonry card its headline under the product, and
+every surface a co-branded partner as "With <partner>" — through one reading, `adCardPromotionOf`.
 
 ## Consequences
 
