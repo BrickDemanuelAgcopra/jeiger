@@ -145,3 +145,13 @@ Loaded only when Claude works with files matching the paths above.
   `toHaveTextContent('x')` matches the **whole** string — use a regex for a sentence's start. A new route file is
   invisible to `tsc` until the typed routes regenerate: a throwaway `expo start --port 8199` writes
   `.expo/types/router.d.ts` in ~2–4 minutes (poll for the route, then stop the process tree).
+- **Dues and giving on the phone (`apps/mobile`, TASK-103c).** The card stays on the web a fourth time (q1045):
+  Join, Pay and Donate open the web page that takes it, while a no-money write that **usually** charges nothing
+  (resuming dues set to stop) is native and **hands a bank challenge to the web** if the answer comes back
+  `pending` with a secret. A card that reads per screen uses `useDatingRead` (it re-reads on focus — a person back
+  from the browser checkout sees what it did — and keeps `set-state-in-effect` and render purity happy), and an
+  instant a rule needs (`fundraisingDonorActions`' `now`) is **captured in the loader**, never `Date.now()` in
+  render. A resume's idempotency key is per decision (`keyFor('resume:<id>:<n>')`, `n` bumped on success):
+  the hook holds one key per target for the screen's life, so stop→resume→stop→resume would otherwise replay the
+  first answer. Native money formats CAD as "CA$" under the test locale — write phone fixtures in USD. New route
+  files need the typed routes regenerated before `tsc` (`expo start --port 8199`, poll `.expo/types/router.d.ts`).

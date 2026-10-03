@@ -833,3 +833,28 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   contradicts the document is a sentence. A value the viewer cannot read **names the key it needs**;
   an unset rule reads as its consequence ("earns nothing"), never a zero. Mutation-check an e2e that
   went green first time — this one did, and both mutations went red.
+- **A payment a press makes at once, three ways it ends, and a label that is a claim (`apps/web`/`apps/mobile`
+  dues and giving, TASK-103c).** When a press **charges immediately** (joining dues without a trial charges the
+  saved card on-session), the total — fee included — must be on the button **before** the press, so the read
+  that draws it must carry the price for **this caller**, resolved exactly as the charge resolves it
+  (`GroupDuesView.price` through the same `price()` the subscribe path calls, `null` when it cannot be priced,
+  and no button then); a client task may add that narrow field to the owner's read rather than draw a button
+  whose cost it cannot state. A saved-card on-session charge ends **three ways** and each gets its own step: at
+  once (say so, refresh), **3-D Secure** — `stripe.handleNextAction({ clientSecret })` on the card already on the
+  intent, never a `PaymentElement` that asks for a card again — and **no saved card**, where the API's refusal
+  (`dues_no_saved_method`) opens the SetupIntent step and the same press follows with a **new** key after
+  `payment-methods/sync`. Key the challenge on the **status** (`pending`), never on the client secret's
+  presence: the API answers the secret on every on-session charge, success included, and a panel that asked the
+  secret alone drew a challenge over a paid charge (mutation-checked). Do **not** refresh before a challenge
+  finishes — the refresh removes the very control (Join) the challenge lives under. What a person may do is one
+  contracts function from the transition tables (`memberDuesActions`, `fundraisingDonorActions` over the
+  server's `now`), and a typed amount is minor units through **one contracts parser** in the currency's own
+  decimals, round-tripped by property test (`parseGiftAmount`/`giftAmountText`). A **label that states a choice
+  is said only when it was made**: "Anonymous" when `anonymous` is true, "A supporter" for a name the lookup did
+  not find (a fresh account has no `profiles` row, q678) — the first run drew a named donor as "Anonymous". A
+  **deliberate 503 arrives reasonless** (q680), so a money action words 503 as "nothing was charged" and any
+  other 5xx as "refresh to see", never promising a 500 charged nothing. Feature specs disable axe's
+  `color-contrast` (tracked in `a11y.spec.ts`; the header's brand links are 4.15:1). Observed on Next 16.3.8: a
+  Server Action's `revalidatePath` of the **current** dynamic route re-rendered it — an e2e with the client
+  `router.refresh()` removed still passed — so that refresh is belt and braces here; mutation-check a different
+  line when an e2e survives its first mutation.
