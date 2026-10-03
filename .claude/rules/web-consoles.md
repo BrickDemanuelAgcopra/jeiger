@@ -858,3 +858,19 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   Server Action's `revalidatePath` of the **current** dynamic route re-rendered it — an e2e with the client
   `router.refresh()` removed still passed — so that refresh is belt and braces here; mutation-check a different
   line when an e2e survives its first mutation.
+- **The organizer's half of a money feature, and the precondition nobody could meet (`apps/business` Dues,
+  `apps/web` Money ▸ donations, `apps/admin` Tickets/Dues/Donations, TASK-103d).** Put each console **where the
+  API authorises it**: a group-scoped key held by one role (`permission.group.dues`, the Primary Organizer) is a
+  node on the group console; an event's editors are the web's `/events/:id/money` (an event need not have a
+  group). When a write narrows the wire schema by config **and has a precondition** (a payable account), add a
+  **rules read on the owner resolved by the same calls** (`…/dues/manage/rules` with `payoutsReady`) and unit-test
+  it against the write: every offered value accepted, one past each refused, the precondition false exactly when
+  the write refuses. Before drawing a form whose write needs some other row to exist, **grep for a caller of the
+  route that creates that row** — `/me/payouts/onboarding` had none since P68, so no organizer could ever be paid;
+  offer the step **where it blocks** (in place of the form it unblocks) and record the missing home (q1050). When
+  the owner's manage read is a **404 both to a stranger and before the first write**, decide from a read that can
+  tell them apart (the event view's type and `isOrganizerEvent`) and draw the start form. A wall-clock field is
+  read in the **subject's own zone re-read from the API**, never a zone the form sent. A console page with several
+  filtered lists gives each form the **other lists' filters as hidden fields**, so narrowing one does not reset
+  the rest. An analytics fact whose row lacks the subject the dashboard needs asks the owning module's port
+  **once per distinct id per day**, never per row.
