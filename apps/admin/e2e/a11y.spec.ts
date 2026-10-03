@@ -237,6 +237,8 @@ const PAGES = [
   ['/advertising/campaigns', 'the campaign review queue'],
   ['/advertising/placements', 'the ad placements'],
   ['/monetization/ad-auction-cpc', 'the ad auction rules'],
+  // P102d · the coin economy (the item catalogue is the /games landing's panel, above).
+  ['/monetization/virtual-goods', 'the coin economy and its legal checklist'],
   ['/money/transactions', 'the ledger'],
   ['/money/tickets-dues-donations', 'ticket payments and planned dues'],
   ['/money/revenue', 'revenue, MRR and store parity'],

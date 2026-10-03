@@ -171,6 +171,12 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * Advertising stays TASK-095's; these three children name their own task.
    */
   'TASK-101j',
+  /*
+   * P102d · Monetization ▸ Virtual Goods (the flag, the legal checklist, the
+   * earn and age rows, coin packs); the item catalogue is a panel on the Games
+   * landing, which §40 gives no node.
+   */
+  'TASK-102d',
 ];
 
 /** This task, for the sections it introduces. */
@@ -665,7 +671,14 @@ const SECTIONS: readonly SectionSource[] = [
       // P92e · the price book, price tests, quote and parity: every read asks
       // `permission.plan.read`, every write `…plan.edit`.
       { label: 'Dynamic Pricing', permission: 'permission.plan.read' },
-      { label: 'Virtual Goods', task: 'TASK-102' },
+      /*
+       * P102d · `RPS-8`, `MON-1`: the flag and the legal sign-off checklist,
+       * the age floor and earn rules, and the coin packs over P102b's
+       * `/admin/coin-packs` — which ask `permission.plan.read`, the consumables
+       * console's key, not the section's `…finance.manage`. The items are the
+       * Games section's asset and skin manager (`permission.games.*`).
+       */
+      { label: 'Virtual Goods', task: 'TASK-102d', permission: 'permission.plan.read' },
       { label: 'White-label Brands', task: 'TASK-107' },
     ],
   },

@@ -816,3 +816,20 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   facts: a test written after the last `tsc` is first type-checked by Playwright's `next build` (which fails the
   whole web server, not the spec), and the envelope `code` is a closed enum — a fixture `ApiError` with
   `'unprocessable_entity'` does not compile; use `'conflict'`.
+- **A console split by the keys its routes ask, a guard shown twice, and a legal document mirrored
+  (`apps/admin` Monetization ▸ Virtual Goods and the Games landing's asset and skin manager,
+  TASK-102d).** When one feature's admin routes ask **two families of keys held by different roles**
+  (`games.*` for items, `plan.*` for coin packs), give each half its own page, each under the node
+  whose permission is what its routes ask — and when §40 has no node for one half, it is a **panel on
+  the section landing** that already names it, never an invented child (`nav.test.ts` holds §40).
+  A **guard the API runs twice** (at the write and again at the till) is shown twice: a write's 422
+  `details.violations` worded **per reason** from a table swept against the contracts list, every
+  reason listed (not the first) under one field path; and the same pure contracts guard run over
+  **every stored row** at render, so a hand-edited row is named before a buyer is refused. Per-kind
+  boxes come from a table held equal to the kind's `.strict()` schema, and a typed unit (a percentage)
+  is stored at the **column's own precision** — an edit form that rounds re-saves every row it touches.
+  A page that mirrors a **document** (a legal checklist) keeps a typed copy whose unit test reads the
+  document and fails on any difference; a flag it explains is never edited there, and a state that
+  contradicts the document is a sentence. A value the viewer cannot read **names the key it needs**;
+  an unset rule reads as its consequence ("earns nothing"), never a zero. Mutation-check an e2e that
+  went green first time — this one did, and both mutations went red.

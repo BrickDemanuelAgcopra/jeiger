@@ -32,7 +32,12 @@ import { pathToFileURL } from 'node:url';
 
 import { DataSource, type MigrationInterface } from 'typeorm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { coinLedgerViolations, configKey, type ConfigKey } from '@jeiger/contracts';
+import {
+  AdminCoinPackSalesListSchema,
+  coinLedgerViolations,
+  configKey,
+  type ConfigKey,
+} from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import {
@@ -335,6 +340,17 @@ describe('a pack is one Stripe payment, and its coins arrive once', () => {
       coins: 500,
       creditedAt: null,
     });
+    // P102d · a pending charge is a purchase the console counts, not coins credited.
+    expect(await catalog.sales()).toEqual([
+      {
+        packId,
+        purchases: 1,
+        credited: 0,
+        coinsCredited: 0,
+        coinsRevoked: 0,
+        coinsUnrecovered: 0,
+      },
+    ]);
     expect(await balance()).toBe(0);
     expect(stripe.calls.find((call) => call.method === 'createPaymentIntent')?.args).toMatchObject({
       amount: 499,
@@ -522,6 +538,24 @@ describe('a refund takes back what the money paid for', () => {
       revokedCoins: 100,
       unrecoveredCoins: 400,
     });
+    // P102d · the console's figure: totals per pack in the wire shape, and a
+    // pack nobody bought is absent rather than a row of zeros.
+    const unsold = await catalog.create(
+      { code: 'coins-unsold', coins: 5, storeProducts: {} },
+      ADMIN,
+    );
+    const sales = AdminCoinPackSalesListSchema.parse({ items: await catalog.sales() });
+    expect(sales.items).toEqual([
+      {
+        packId,
+        purchases: 1,
+        credited: 1,
+        coinsCredited: 500,
+        coinsRevoked: 100,
+        coinsUnrecovered: 400,
+      },
+    ]);
+    expect(sales.items.map((row) => row.packId)).not.toContain(unsold.id);
     // Coins earned later are not clawed back by a replay: the purchase is settled.
     await goods.credit({
       userId: ANNA,

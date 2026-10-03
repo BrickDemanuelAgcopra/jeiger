@@ -2369,6 +2369,21 @@
       }
     }
   },
+  "/api/v1/admin/coin-packs/sales": {
+    "get": {
+      "operationId": "AdminCoinPacksController_sales_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CoinPackSalesListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/collections/editorial": {
     "get": {
       "operationId": "AdminCollectionsController_list_v1",

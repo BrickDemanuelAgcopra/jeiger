@@ -269,6 +269,8 @@ describe("'use server' modules", () => {
         'actions/trust.actions.ts',
         'actions/users.actions.ts',
         'actions/verification.actions.ts',
+        // P102d · the item catalogue (games.manage) and coin packs (plan.edit).
+        'actions/virtual-goods.actions.ts',
       ].toSorted(),
     );
   });

@@ -70,7 +70,9 @@ test('every Games screen reads its route and draws the list or its empty state',
 
   await page.goto('/games');
   await expect(page.getByRole('heading', { level: 1, name: 'Games' })).toBeVisible();
-  await expect(page.getByText(/TASK-102/u)).toBeVisible();
+  // P102d · the asset and skin manager: the catalogue, never a task name.
+  await expect(page.getByRole('table', { name: /Every catalogue item, its look/u })).toBeVisible();
+  await expect(page.getByText(/TASK-102/u)).toHaveCount(0);
 
   await page.goto('/games/rps-rooms');
   await expect(page.getByRole('heading', { level: 1, name: 'RPS Rooms' })).toBeVisible();

@@ -214,3 +214,31 @@ export type AdminSetCoinPackPrices = z.infer<typeof AdminSetCoinPackPricesSchema
 
 export const AdminCoinPackListSchema = z.object({ items: z.array(CoinPackSchema) }).strict();
 export type AdminCoinPackList = z.infer<typeof AdminCoinPackListSchema>;
+
+/**
+ * `GET /admin/coin-packs/sales` — what each pack has sold and what reversals
+ * have done to it (P102d). Counts and coin totals only, never a buyer: the
+ * console needs q1020's **unrecovered** figure — coins a refund, a lost dispute
+ * or a store revocation could not take back because they were already spent —
+ * and nothing about who. A pack nobody has bought is absent.
+ */
+export const CoinPackSalesSchema = z
+  .object({
+    packId: IdSchema,
+    /** Every charge that bought the pack, credited or not (a pending card included). */
+    purchases: z.int().nonnegative(),
+    /** Charges whose coins reached a wallet. */
+    credited: z.int().nonnegative(),
+    coinsCredited: z.int().nonnegative(),
+    /** Taken back by a refund, a lost dispute or a store revocation. */
+    coinsRevoked: z.int().nonnegative(),
+    /** Owed back by a reversal but already spent (q1020). */
+    coinsUnrecovered: z.int().nonnegative(),
+  })
+  .strict();
+export type CoinPackSales = z.infer<typeof CoinPackSalesSchema>;
+
+export const AdminCoinPackSalesListSchema = z
+  .object({ items: z.array(CoinPackSalesSchema) })
+  .strict();
+export type AdminCoinPackSalesList = z.infer<typeof AdminCoinPackSalesListSchema>;

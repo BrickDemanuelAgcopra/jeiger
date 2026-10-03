@@ -2862,3 +2862,157 @@ export async function variantRow(
     await client.end();
   }
 }
+
+/* ------------------------------------------- P102d · the virtual-goods consoles */
+
+/** A catalogue item by SKU, as stored, or `undefined`. */
+export async function virtualGoodRow(sku: string): Promise<
+  | {
+      readonly id: string;
+      readonly kind: string;
+      readonly name: string;
+      readonly priceCoins: number | null;
+      readonly dropRate: number | null;
+      readonly active: boolean;
+      readonly assets: Record<string, unknown>;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      kind: string;
+      name: string;
+      price_coins: number | null;
+      drop_rate: string | null;
+      active: boolean;
+      assets: Record<string, unknown>;
+    }>(
+      `SELECT id::text AS id, kind, name, price_coins, drop_rate::text AS drop_rate, active, assets
+         FROM virtual_goods WHERE sku = $1`,
+      [sku],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          id: row.id,
+          kind: row.kind,
+          name: row.name,
+          priceCoins: row.price_coins,
+          dropRate: row.drop_rate === null ? null : Number(row.drop_rate),
+          active: row.active,
+          assets: row.assets,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Rename an item behind the API's back — the "row edited by hand" the till
+ * refuses (P102a), which the console must name before a buyer meets it.
+ */
+export async function renameVirtualGoodBySql(sku: string, name: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE virtual_goods SET name = $2 WHERE sku = $1`, [sku, name]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a spec's items. Nobody owns or equips them: the spec never buys. */
+export async function cleanUpVirtualGoods(skuPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM virtual_goods WHERE sku LIKE $1`, [`${skuPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A coin pack by code, as stored, with its prices, or `undefined`. */
+export async function coinPackRow(code: string): Promise<
+  | {
+      readonly id: string;
+      readonly coins: number;
+      readonly active: boolean;
+      readonly storeProducts: Record<string, string>;
+      readonly prices: readonly string[];
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      coins: number;
+      active: boolean;
+      store_products: Record<string, string>;
+    }>(`SELECT id, coins, active, store_products FROM coin_packs WHERE code = $1`, [code]);
+    const row = rows[0];
+    if (row === undefined) return undefined;
+    const { rows: prices } = await client.query<{ line: string }>(
+      `SELECT coalesce(country, '*') || ' ' || currency || ' ' || amount AS line
+         FROM coin_pack_prices WHERE pack_id = $1 ORDER BY coalesce(country, '')`,
+      [row.id],
+    );
+    return {
+      id: row.id,
+      coins: row.coins,
+      active: row.active,
+      storeProducts: row.store_products,
+      prices: prices.map((price) => price.line),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * One credited purchase of a pack that a refund later reversed while the coins
+ * were already spent (q1020): 500 coins, 100 taken back, 400 unrecovered — the
+ * figure the console exists to show. The charge is a `virtual_goods` row with
+ * a Stripe-shaped reference, as the webhook would leave it; the buyer is a
+ * random id (the read never names one). {@link cleanUpCoinPacks} removes the
+ * purchase row; the charge itself stays, as a ledger row does.
+ */
+export async function plantReversedCoinPurchase(packId: string): Promise<void> {
+  const hash = createHash('sha256').update(randomBytes(16)).digest('hex');
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, amount, fee_amount, refunded_amount, currency, stream,
+                                 surface, provider, provider_ref, status)
+       VALUES ('virtual_goods', 499, 150, 100, 'GBP', 'virtual_goods', 'checkout', 'stripe', $1,
+               'partially_refunded')
+       RETURNING id`,
+      [`pi_e2e_${hash.slice(0, 16)}`],
+    );
+    await client.query(
+      `INSERT INTO coin_pack_purchases (transaction_id, user_id, pack_id, coins, credited_at,
+                                        revoked_coins, unrecovered_coins)
+       VALUES ($1, gen_random_uuid(), $2, 500, now(), 100, 400)`,
+      [rows[0]?.id, packId],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a spec's packs, their prices and any purchase rows planted against them. */
+export async function cleanUpCoinPacks(codePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM coin_pack_purchases
+        WHERE pack_id IN (SELECT id FROM coin_packs WHERE code LIKE $1)`,
+      [`${codePrefix}%`],
+    );
+    await client.query(`DELETE FROM coin_packs WHERE code LIKE $1`, [`${codePrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}

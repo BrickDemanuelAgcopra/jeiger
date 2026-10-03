@@ -42,6 +42,7 @@ import {
   CoinPackIdParamDto,
   CoinPackListResponse,
   CoinPackResponse,
+  CoinPackSalesListResponse,
   CreateCoinPackDto,
   UpdateCoinPackDto,
 } from './coins.dto.js';
@@ -59,6 +60,19 @@ export class AdminCoinPacksController {
   @ApiOkResponse({ type: CoinPackListResponse })
   async list(): Promise<CoinPackListResponse> {
     return { items: await this.catalog.list() };
+  }
+
+  @Get('sales')
+  @RequiresPermission('permission.plan.read')
+  @ApiOperation({
+    summary: 'What each pack has sold, and what refunds, disputes and store revocations took back.',
+    description:
+      'Totals per pack, never a buyer. `coinsUnrecovered` is what a reversal was owed but could not ' +
+      'take because the coins were already spent (PRD §12 q1020). A pack nobody bought is absent.',
+  })
+  @ApiOkResponse({ type: CoinPackSalesListResponse })
+  async sales(): Promise<CoinPackSalesListResponse> {
+    return { items: await this.catalog.sales() };
   }
 
   @Post()

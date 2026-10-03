@@ -102,6 +102,22 @@ export class CoinPackListResponse {
   @ApiProperty({ type: [CoinPackResponse] }) items!: CoinPackResponse[];
 }
 
+export class CoinPackSalesResponse {
+  @ApiProperty({ format: 'uuid' }) packId!: string;
+  @ApiProperty({ description: 'Every charge that bought the pack, credited or not.' })
+  purchases!: number;
+  @ApiProperty({ description: 'Charges whose coins reached a wallet.' }) credited!: number;
+  @ApiProperty() coinsCredited!: number;
+  @ApiProperty({ description: 'Taken back by a refund, a lost dispute or a store revocation.' })
+  coinsRevoked!: number;
+  @ApiProperty({ description: 'Owed back by a reversal but already spent (PRD §12 q1020).' })
+  coinsUnrecovered!: number;
+}
+
+export class CoinPackSalesListResponse {
+  @ApiProperty({ type: [CoinPackSalesResponse] }) items!: CoinPackSalesResponse[];
+}
+
 export class PricedCoinPackResponse {
   @ApiProperty() code!: string;
   @ApiProperty() coins!: number;

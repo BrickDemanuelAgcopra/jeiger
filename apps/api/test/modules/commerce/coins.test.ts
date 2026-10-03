@@ -12,8 +12,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { AdminCoinPackSalesListSchema } from '@jeiger/contracts';
 
-import { mapCoinPackError } from '../../../src/modules/commerce/coins/admin-coin-packs.controller.js';
+import {
+  AdminCoinPacksController,
+  mapCoinPackError,
+} from '../../../src/modules/commerce/coins/admin-coin-packs.controller.js';
 import { CoinPackCatalogError } from '../../../src/modules/commerce/coins/coin-pack-catalog.service.js';
 import {
   CoinPurchaseRejectedError,
@@ -80,6 +84,23 @@ const service = (transaction: Record<string, unknown> | null) => {
     ),
   };
 };
+
+describe('AdminCoinPacksController.sales', () => {
+  it('answers the catalogue’s totals in the wire shape the console parses (P102d)', async () => {
+    const row = {
+      packId: '00000000-0000-4000-8000-000000000001',
+      purchases: 3,
+      credited: 2,
+      coinsCredited: 1_000,
+      coinsRevoked: 100,
+      coinsUnrecovered: 400,
+    };
+    const sales = vi.fn().mockResolvedValue([row]);
+    const controller = new AdminCoinPacksController({ sales } as never);
+    const answer = await controller.sales();
+    expect(AdminCoinPackSalesListSchema.parse(answer)).toEqual({ items: [row] });
+  });
+});
 
 describe('CoinPurchaseService', () => {
   it('refuses at the age gate before reading the catalogue or touching money', async () => {

@@ -27,6 +27,7 @@ import {
   type BillingStore,
   type CoinPack,
   type CoinPackPrice,
+  type CoinPackSales,
   type CoinPackStoreProducts,
   type CoinPackViolation,
   type CoinStorePackList,
@@ -74,6 +75,15 @@ interface PriceRecord {
   amount: string;
 }
 
+interface SalesRecord {
+  pack_id: string;
+  purchases: number;
+  credited: number;
+  coins_credited: number;
+  coins_revoked: number;
+  coins_unrecovered: number;
+}
+
 const PACK_COLUMNS = 'id, code, coins, active, store_products, created_at, updated_at';
 
 @Injectable()
@@ -101,6 +111,33 @@ export class CoinPackCatalogService {
     if (row === undefined) throw notFound();
     const prices = await this.pricesOf([row.id], manager);
     return toPack(row, prices.get(row.id) ?? []);
+  }
+
+  /**
+   * What each pack has sold and what reversals did to it — the console's
+   * unrecovered figure (P102d, q1020). Totals per pack; a pack nobody bought
+   * is absent. Never a buyer: `user_id` is not read.
+   */
+  async sales(): Promise<CoinPackSales[]> {
+    const rows = await this.dataSource.query<SalesRecord[]>(
+      `SELECT pack_id,
+              count(*)::int                                                AS purchases,
+              count(*) FILTER (WHERE credited_at IS NOT NULL)::int         AS credited,
+              coalesce(sum(coins) FILTER (WHERE credited_at IS NOT NULL), 0)::int AS coins_credited,
+              coalesce(sum(revoked_coins), 0)::int                         AS coins_revoked,
+              coalesce(sum(unrecovered_coins), 0)::int                     AS coins_unrecovered
+         FROM coin_pack_purchases
+        GROUP BY pack_id
+        ORDER BY pack_id`,
+    );
+    return rows.map((row) => ({
+      packId: row.pack_id,
+      purchases: row.purchases,
+      credited: row.credited,
+      coinsCredited: row.coins_credited,
+      coinsRevoked: row.coins_revoked,
+      coinsUnrecovered: row.coins_unrecovered,
+    }));
   }
 
   /** An active pack by code, or `null` — what the web purchase sells. */
