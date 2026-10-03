@@ -291,3 +291,21 @@ NULL`), never an unconditional UPDATE.
   asks the port per candidate — a not-yet-due candidate is skipped, never re-read forever. **The one export
   allowed to carry a kind of data** is a separate route with its own config policy (roles, sensitive columns),
   audited with counts only, and every other export is left untouched.
+- **A recurring charge another module owns (`modules/rsvp/dues`, TASK-103a).** Money that **renews while
+  nobody is there** needs the payer's saved card, which only commerce knows — so the owner asks for a **narrow
+  seller port** (`DUES_BILLING`: saved-card off-session, default-card on-session, refund Stripe-first) built
+  on the shared `PlatformChargeService` told a **payee and a fee**, never a read of `billing_profiles`.
+  Model **one charge per billed period** with `UNIQUE (parent_id, period_start)` and open it with
+  `INSERT … ON CONFLICT DO NOTHING`, so a job and the sweep reaching one member at once charge it once; set
+  the new period's retry instant to **now** at insert, so a crash between commit and the attempt is picked
+  up by the retry half of the sweep instead of lost. An attempt is **in flight** while the charge cites its
+  ledger row: claim under the row lock only when nothing is, record a failure **only for the attempt still
+  cited** (the webhook's echo of a decline you already recorded is then a no-op), and **refund** a success
+  that lands on a period already paid or voided rather than keeping it. Retries are **offsets from the
+  instant the period fell due** (a slow job must not push every later retry back), and a spent schedule
+  leaves the period **open** — "unpaid" is a state, not a deletion. A periodic date is calendar months
+  **anchored on a day** (`duesPeriodEnd`), or a 31st drifts to the 28th for ever. A capability answer the
+  payer must be present for (`fee.exempt`) is asked when they are and **stored for the off-session renewal**.
+  A refund that races a payout **clears the payout's due instant under the lock first**, asks Stripe, and
+  restores it on refusal. And a catalogued cron nobody registered is a sweep that never runs: P86b's
+  `ticket.sweep_cron` was found unscheduled — register every `*_sweep_cron` in the module's scheduler.

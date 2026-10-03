@@ -253,3 +253,14 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   credit is not lost. A gate the buyer must pass (age) is asked **before the card** on the rail you
   control, and **not** on a store rail that already took the money (record what was sold). Two catalogues
   that both map store product ids refuse each other's ids at the write, or the decider has to choose.
+- **A seller with a payee (`commerce/dues`, TASK-103a).** `PlatformChargeService` charged only the
+  platform's own sales (fee = amount, no payee). A module whose money is **somebody else's** (an organizer's
+  dues) reuses it by passing `payee: { userId, feeAmount, feeScheduleId }` and `useDefaultMethod`, both
+  optional so existing sellers keep their posture; the new port fixes its type and stream (`dues` on
+  `dues_fee`), maps `PlatformChargeRejectedError` to its own refusal, refunds through `RefundService`
+  (Stripe first, `enforceWindow: false`, `idempotencyKey: <seller>-refund:<tx>:<amount>`), and announces its
+  outcome on the bus beside the others — wired into both webhook handlers and `claimByMetadata`. Adding a
+  constructor parameter to a webhook handler means every positional construction in the test suites needs
+  the new stub (17 of them at P103a); append it by matching parentheses rather than by hand. Found on the
+  way: `TicketOrderService.refund` records a pending reversal and **never calls Stripe** (q1033) — a module
+  outside commerce has no refund path but a seller port's.
