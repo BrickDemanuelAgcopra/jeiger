@@ -874,3 +874,36 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   filtered lists gives each form the **other lists' filters as hidden fields**, so narrowing one does not reset
   the rest. An analytics fact whose row lacks the subject the dashboard needs asks the owning module's port
   **once per distinct id per day**, never per row.
+- **A real-time overlay owned by the layout, a third origin framed, and a key nobody had checked (`apps/web` calls,
+  TASK-104b).** Something that must reach a person **on any page and survive navigation** (a ring, a call in
+  progress) is a client provider in the **route group's layout**, mounted only where the capability is open (one
+  `cache()`d availability read, shared with the page on a full load), so the closed state costs no stream at all.
+  Its events go through the **existing SSE relay with a scope** (`?scope=calls`: one namespace, only its events)
+  rather than a second relay; when the relay enriches a frame asynchronously (the caller's name), frames are
+  written through **one promise chain** so a cancel never overtakes its ring — and a unit test holds the name
+  read open to prove it. A tab's state is a **pure reducer** that follows only what happened in that tab
+  (`call:updated` reaches every socket of both people) — and **a tab's own act reaches it twice**: the stream
+  can deliver the update an action caused **before the action returns**, which a naive reducer reads as "another
+  device did it" (the e2e saw a callee's sheet drop the call it was answering). Mark the press in flight
+  (`answering`), hold every update until the action answers, and after dispatching the answer replay the newest
+  update the stream already delivered for that record. A timer that fires when the stream may have died
+  **reads** (`GET /api/calls/:id`), never presses — pressing end to learn the state hangs up a call answered a
+  second earlier. A refusal's 409 that carries the record (`details.call`) moves the state to it. A third-party
+  embed loaded from a **runtime domain** needs the domain in two **headers** a proxy writes before any config read
+  (`frame-src`, and a `Permissions-Policy` delegation — without it the frame's `allow` is void and camera and
+  microphone fail silently), so it is a server env beside the config row (q1069); its script needs no
+  `script-src` entry under `'strict-dynamic'`. **Verify every vendor key against the vendor's source**, not its
+  docs' prose: Jitsi has no `startAudioOnly` — TASK-104a's URL carried it and a voice call would have opened
+  with the camera on (found in `configWhitelist.ts`). An e2e over a vendor that is not deployed **serves the
+  vendor's origin itself** (`context.route` on `https://meet.jeiger.invalid/**`: a stand-in `external_api.js`
+  recording what it was built with) and says plainly that media is not proven. A typography class must be a
+  real token (`type-label`, not an invented `type-body-strong`) — `design-tokens.test.ts` compiles every class
+  through Tailwind and catches it. **Any Radix dialog injects an un-nonced `<style>`** (its scroll lock's
+  `react-style-singleton`) unless `window.__webpack_nonce__` is set — the root layout's theme script now sets it from
+  its own `document.currentScript.nonce`; an e2e that opens a dialog should collect CSP violations, because
+  `csp.spec.ts` walks signed-out pages and never opens one. **On WebKit (Playwright's Windows build), opening a thread by its URL and sending at once never completes**
+  — the POST answers 200 and the page never finishes it — while the same send after reaching the thread from
+  `/messages` works; it is not calls (it fails with calls off, q1070). A spec that needs a reply reaches the thread
+  from the list. **Before blaming a harness piece, run the probe twice**: a single red run blamed the CSP collector,
+  and two green reruns cleared it. The country header in a two-browser spec
+  goes on `extraHTTPHeaders` when no cross-origin server is involved.

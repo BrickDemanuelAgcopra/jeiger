@@ -42,7 +42,7 @@ accept, so a second device cannot join — its accept is `not_ringing`.
 
 Jitsi turns a two-person meeting peer-to-peer by default, which would give each side the other's
 addresses. With `calls.relay_only` (`true`) the session says `p2p: false` and its URL carries
-`#config.p2p.enabled=false` (with `config.startAudioOnly=true` for a voice call and no pre-join
+`#config.p2p.enabled=false` (with `config.startWithVideoMuted=true` for a voice call — Jitsi has no audio-only key; corrected at TASK-104b — and no pre-join
 screen). A URL fragment is advice a modified client can ignore, so the **deployment** must also turn
 P2P off — see the runbook below (q1057).
 

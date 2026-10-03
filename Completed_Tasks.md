@@ -12410,3 +12410,60 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
       - the provider CHECK reads `none`/`jitsi`;
       - `db:seed` wrote `calls.jitsi`; the stale local `calls.turn` row from the first seed was deleted.
   - **Files:** `packages/contracts/src/{calls.ts, config-keys.ts, integrations.ts}`, `packages/contracts/test/calls.test.ts`, `packages/config/src/env.schema.ts`, `apps/api/.env.example`; `apps/api/src/modules/social/calls/{jitsi-provider.ts (new), call.service.ts, call.store.ts, call.dto.ts, admin-calls.controller.ts, call-socket.relay.ts}` (removed `rtc-provider.ts`, `call-signalling.ts`), `gateways/chat.gateway.ts`, `social.module.ts`, `README.md`; both migrations; tests `test/modules/social/{jitsi-provider (new), call-signalling, calls, calls-relay-admin, websockets, conversation-rules}.test.ts` (removed `rtc-provider.test.ts`), `test/integration/calls.integration.test.ts`, `test/quality/check-catalogues.snapshot.json`; docs `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-155 (status), adr/ADR-156 (new), adr/README.md}`, `.claude/rules/api-dating-social-trust.md`, both task files.
+- [x] TASK-104b · 2026-10-03 · PRD SOC-3 · feature map §19 (Voice & video calls row, Consumer "Call") · PDD §4 (`social`) · ADR-157 (new; corrects ADR-156 §3's URL key) · PRD §12 q1058, q1064 (updated), q1065–q1070 (new). **TASK-104b split before any code (overflow rule): this is the web; the phone is the new TASK-104d (q1064 moved with it).**
+  - **What it is:**
+    - **Contracts** (`calls.ts`, "what a client draws"): `CALL_REFUSALS` (the API's `CallRejection` is now this type) and `callRefusalOf`; `callRoleOf`, `callCounterpartOf`, `callOutcomeOf`/`callHistoryEntryOf` (`CALL_OUTCOMES`: live, answered, missed, no_answer, cancelled, declined, busy, reported, failed — from the viewer's side), `callPhaseOf`, `formatCallDuration`, `callQualityOf` (setup time and relayed — all a Jitsi client can know, q1067).
+    - **A fix to TASK-104a:** `jitsiRoomUrl` wrote `config.startAudioOnly`, which **Jitsi does not have** (read in jitsi-meet's `configWhitelist.ts` and `configType.ts`), so a voice call opened from the URL would have started with the camera on. It now writes `config.startWithVideoMuted`. Muting stays advice (q1066).
+    - **Web, ADR-157:**
+      - `CallProvider` in the consumer layout, mounted only where `GET /calls/availability` answers `available` (one `cache()`d read shared with the page; q1065).
+      - Call events through the SSE relay's new `scope=calls` (chat namespace only, `call:incoming`/`call:updated`; a ring carries the caller's name; frames are written in order through one chain).
+      - A pure per-tab reducer (`lib/calls-view.ts`) follows only calls that rang or were held in that tab. Accept is marked `answering`, and every update waits for the action's answer: the e2e found the tab's own `call:updated` (active) arriving first and dropping the call. The newest update the stream has delivered is replayed after a start or accept.
+      - Past the ring's end or the cap, the tab **reads** the call (`GET /api/calls/:callId`), never presses.
+      - The incoming sheet (caller's name, Accept/Decline, the thread) and the call screen (Ringing…/Connecting…/Connected/"has left", the cap's time, Hang up or Cancel, Report — a required note while the `call` catalogue is empty) are Radix dialogs that Escape does not close; closing the tab mid-call asks first (q1068).
+      - `JitsiRoom` loads `https://<domain>/external_api.js` and joins with the room, the token, P2P from the session, `startWithVideoMuted`, no pre-join and no invites. `videoConferenceJoined`, `p2pStatusChanged`, `participantLeft`, `readyToClose` (ends the call) and a fatal `errorOccurred` (`failed`) feed the state. Unmounting hangs up and disposes the frame, so both sides leave on `call:updated` (q1063).
+      - One quality summary per joined call.
+      - Call/Video in a two-person direct or match thread (Video where the region allows), with a refusal worded by its reason. `/messages/calls` is the history from the viewer's side, linked from Messages.
+      - Server Actions `actions/calls.actions.ts`; reads `lib/server/calls.ts`.
+    - **Security headers:** `CALLS_JITSI_ORIGIN` (optional, `https`, `consumerEnvSchema`, Helm `configKeys`, `.env.example`) puts the origin in CSP `frame-src` and delegates camera, microphone, autoplay and fullscreen to it in `Permissions-Policy` (no screen capture, no `script-src` entry — `'strict-dynamic'` admits the script; q1069).
+    - **Found on the way, every Radix dialog:** the scroll lock's `react-style-singleton` injected an un-nonced `<style>`, so opening any dialog reported a `style-src-elem` violation (8 in the call e2e; the CSP spec walks signed-out pages and never opens one). The root layout's theme script now reads its own `document.currentScript.nonce` and leaves it on `window.__webpack_nonce__`; the literal stays frozen. Afterwards the call raised **zero** CSP violations.
+    - `@jeiger/ui` gained the `phone-off` and `video` icons.
+  - **Verification:**
+    - **Vitest (web)** **81 files, 1,040 passed** — new:
+      - `calls-view` 16: every event in every phase, the second tab, the `answering` hold, the asks, quality, the relayed-ring schema;
+      - `calls-actions` 9: each route and body; refusals keep the module's reason, a 503 is `unavailable`, a 409's call comes back as `details.call`; a session in an unknown shape is refused; nothing is sent without CSRF, a valid id, a media or a reason;
+      - `call-relay` 3: the calls scope opens one namespace and forwards only the call events; the route names the caller and **keeps a cancel behind its ring while the name read is held open**;
+      - `call-screens` 14: the room built from the session on the deployment's script, its events, and the unmount hang-up/dispose; the provider ringing → answering → room → ended → quality once; decline; another device answering; a late answer; the own-answer race and an end during it; the ask is a read and never a press; the buttons place, ring out and word a refusal; both catalogues word every refusal and outcome;
+      - `csp` +4 (`frame-src` and the four delegations to the origin alone; nothing without it); `theme-script` 3.
+    - **Contracts** `calls.test.ts` **78** (refusals both ways, every end reason from both sides, phases, durations, quality bounds, the corrected URL). Package **156 files, 3,302**.
+    - **Playwright** `e2e/calls.spec.ts` (two browsers, the real API with calls on for `CA` only, the Jitsi deployment a stand-in served by `context.route` on `https://meet.jeiger.invalid` — media is not proven, q1062) **5/5 Chromium and 5/5 WebKit**:
+      - no country → no Call button;
+      - Ana rings Bo on another page; the sheet names her; Accept → both in `jeiger-<call id>` with their own tokens, P2P off, the camera muted; hang-up → both leave and dispose; two quality rows, `relayed = true`; both histories;
+      - a declined video call;
+      - a report ends the call and opens one `call` case;
+      - zero CSP violations, and the headers name the origin.
+      - axe (WCAG 2.1 AA, contrast excluded as elsewhere) is clean on the thread with Call, the sheet, the call screen, the report form and the history.
+    - **Mutation-checked** (copied aside and back): writing call frames without the chain → the order test red; the reducer's call-id guard removed → red; the `answering` hold removed → 3 red.
+    - **Neighbours:**
+      - `csp.spec.ts` is green on both browsers. Its Permissions-Policy assertion now follows `CALLS_JITSI_ORIGIN`.
+      - `messaging.spec.ts` "a reply back" was **flaky before this task's code mattered**. Bob's bubble is optimistic, and the API log showed his reply stored 136 ms after Alice's single reload. It now reloads until the reply is there: 6/6 across both browsers.
+      - One WebKit registration timed out in a 30-test repeat run, which looks like the recorded 20-a-minute auth throttle.
+      - WebKit also showed q1070: a send straight after opening a thread **by URL** never completes. It reproduces with calls off on the messaging spec's own flow, and the calls spec reaches the thread from the list.
+    - **Other suites:** API `--project unit` calls/jitsi-provider/helm/relay-admin **124**, quality + contract **323**; config **68**; ui **98** (the icon sheet's snapshot gained the two icons); business 711, admin 741, ui-native 339, game 72, mobile 590.
+    - **Gates:** at the start, format, lint and typecheck were green. At the end `pnpm format:check` is clean and `turbo run lint typecheck` is **23/23**.
+    - **Local state:**
+      - The 11:02 api-core (pre-task build) was replaced, for the runs only, by one holding a made-up `JITSI_APP_SECRET`. Afterwards a plain api-core with the same command line serves the new build.
+      - The spec restored the shipped calls config (`calls.rtc_provider = 'none'`, `calls.jitsi` empty, flag `calls` disabled and untargeted) and deleted its calls and cases.
+      - `apps/web/next-env.d.ts` was restored.
+    - **Dependencies (`pnpm outdated`):** took `@colyseus/sdk` 0.18.5 (web, mobile, game; game 72, mobile 590 green). Everything else is a recorded hold.
+  - **Files:**
+    - Contracts/config: `packages/contracts/src/calls.ts`, `packages/contracts/test/calls.test.ts`, `packages/config/src/env.schema.ts`.
+    - API: `apps/api/src/modules/social/calls/call-errors.ts`, `apps/api/test/modules/social/jitsi-provider.test.ts`.
+    - UI: `packages/ui/src/components/icon.tsx`, `packages/ui/test/__snapshots__/stories.test.tsx.snap`.
+    - Web:
+      - `apps/web/src/components/calls/{call-provider,call-buttons,jitsi-room}.tsx` (new), `src/lib/calls-view.ts` (new), `src/lib/server/calls.ts` (new), `src/actions/calls.actions.ts` (new);
+      - `src/app/api/calls/[callId]/route.ts` (new), `src/app/(consumer)/messages/calls/page.tsx` (new);
+      - `src/app/(consumer)/{layout.tsx, messages/page.tsx, messages/[conversationId]/page.tsx}`, `src/app/api/chat/stream/route.ts`, `src/lib/server/chat-relay.ts`, `src/lib/security/{csp,headers}.ts`, `src/proxy.ts`, `src/components/theme-script.tsx`;
+      - `messages/{en,es}.json`, `.env.example`, `package.json`.
+    - Web tests: `test/unit/{calls-view,calls-actions,call-relay,call-screens,theme-script}.test.ts(x)` (new), `test/unit/csp.test.ts`, `e2e/calls.spec.ts` (new), `e2e/support/fixtures.ts`, `e2e/{csp,messaging}.spec.ts`.
+    - Infra/deps: `infra/helm/jeiger/values.yaml`, `apps/{game,mobile}/package.json`, `pnpm-lock.yaml`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-156 (URL key), adr/ADR-157 (new), adr/README.md}`, `.claude/rules/web-consoles.md`, both task files.
