@@ -262,8 +262,13 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   outcome on the bus beside the others — wired into both webhook handlers and `claimByMetadata`. Adding a
   constructor parameter to a webhook handler means every positional construction in the test suites needs
   the new stub (17 of them at P103a); append it by matching parentheses rather than by hand. Found on the
-  way: `TicketOrderService.refund` records a pending reversal and **never calls Stripe** (q1033) — a module
-  outside commerce has no refund path but a seller port's.
+  way: `TicketOrderService.refund` recorded a pending reversal and **never called Stripe** (q1033) — a module
+  outside commerce has no refund path but a seller port's. Fixed at TASK-103e by a **refund-only** port
+  (`TICKET_BILLING`, ADR-154): a seller that charges through `LEDGER` + `STRIPE_GATEWAY` itself still refunds
+  through `RefundService`, asked **before** its own transition; a seller-side metadata key rides
+  `RefundService`'s optional `metadata`; and `LedgerReversalTooLargeError` (two presses reaching one idempotent
+  Stripe refund) is mapped to the port's `not_refundable`, or it surfaces as a 500. If the row has moved by the
+  time it is locked, the money has already gone back — log and answer the row, do not refuse.
 - **An on-session-only seller (`commerce/donations`, TASK-103b).** A sale nobody is ever charged for while
   absent (a donation) takes **only the checkout and refund halves** of the seller-port shape
   (`DONATION_BILLING`): `PlatformChargeService.checkout` with a payee and a fee and **no payment method**, so

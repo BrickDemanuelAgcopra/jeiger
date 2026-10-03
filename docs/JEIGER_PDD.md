@@ -1167,6 +1167,8 @@ trigger event → template lookup → audience resolution → preference & suppr
     order. A `ticket` ledger row is recorded `pending` before the customerless PaymentIntent (q649);
     `commerce` announces `ticket.payment.updated` and `TicketPaymentListener` **re-reads `LEDGER`**,
     with `ticket-order-settle`, `ticket-sweep` and the buyer's own read as the guarantee. A refund
+    goes **Stripe first** through commerce's `TICKET_BILLING` (`RefundService`, no self-service
+    window; TASK-103e, q1033, ADR-154), then the transition, and
     returns the service fee while `ticket.service_fee_refundable` says so; a dispute holds the order
     and blocks the event's payout. The organizer is paid **once per event** after it ends
     (`ticket.payout_delay_hours`, 0) by Connect transfer of the face value — **there is no ticket
