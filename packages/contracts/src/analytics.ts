@@ -29,9 +29,10 @@
  * ## What is not here
  *
  * Only metrics with a producer. Recommendation CTR, calls (`SOC-3`), orders
- * (`RST-3`), dues (`RSVP-5`), A/B results (`FLAG-1`), competitor insights and
- * multi-location roll-ups have no producer yet and so no catalogue entry — a key
- * nothing writes is a chart that reads "nobody did this" (PRD §12 q713).
+ * (`RST-3`), A/B results (`FLAG-1`), competitor insights and multi-location
+ * roll-ups have no producer yet and so no catalogue entry — a key nothing
+ * writes is a chart that reads "nobody did this" (PRD §12 q713). Dues and
+ * donations got theirs at TASK-103d.
  */
 
 import { z } from 'zod';
@@ -603,6 +604,42 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
     source: 'rsvp',
     subjects: PLATFORM_GROUP,
   }),
+  /*
+   * Membership dues and fundraising (`RSVP-5`; TASK-103d, closing q713's dues
+   * item). Money is the organizer's — a period's or a gift's face value, never
+   * the `dues_fee`/`donation_fee` on top — counted on the day it was paid and
+   * still counted if it was refunded later, `tickets.revenue`'s rule. A failed
+   * payment is a period that fell `past_due`, counted once however many
+   * retries follow; a lapse is the end of those retries (q1024).
+   */
+  metric({
+    key: 'dues.paid',
+    label: 'Dues payments',
+    source: 'rsvp',
+    subjects: PLATFORM_GROUP,
+  }),
+  metric({
+    key: 'dues.collected',
+    label: 'Dues collected',
+    unit: 'minor',
+    source: 'rsvp',
+    subjects: PLATFORM_GROUP,
+  }),
+  metric({
+    key: 'dues.failed',
+    label: 'Dues payments failed',
+    source: 'rsvp',
+    subjects: PLATFORM_GROUP,
+  }),
+  metric({ key: 'dues.lapsed', label: 'Dues lapsed', source: 'rsvp', subjects: PLATFORM_GROUP }),
+  metric({ key: 'donations.paid', label: 'Donations', source: 'rsvp', subjects: PLATFORM_GROUP }),
+  metric({
+    key: 'donations.raised',
+    label: 'Raised',
+    unit: 'minor',
+    source: 'rsvp',
+    subjects: PLATFORM_GROUP,
+  }),
 
   // Reviews (REV-*).
   metric({
@@ -962,6 +999,12 @@ const ORGANIZER_METRICS = [
   'rsvp.waitlist_joins',
   'tickets.sold',
   'tickets.revenue',
+  'dues.paid',
+  'dues.collected',
+  'dues.failed',
+  'dues.lapsed',
+  'donations.paid',
+  'donations.raised',
   'reviews.created',
 ] as const;
 

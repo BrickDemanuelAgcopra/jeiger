@@ -629,6 +629,51 @@ export function giftAmountText(minor: number, currency: string): string {
   return `${Math.floor(minor / scale)}.${String(minor % scale).padStart(exponent, '0')}`;
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * What the organizer's page offers (TASK-103d)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The organizer's controls over a campaign, read from the manage summary the
+ * way `FundraisingCampaignService` decides them:
+ *
+ * - `edit` — goal, currency and deadline change only while it is `active`;
+ * - `close` — the {@link FUNDRAISING_CAMPAIGN_TRANSITIONS} move to `closed`;
+ * - `currencyLocked` — **any** donation row, whatever its status, fixes the
+ *   currency (q1041): the service asks for one row of any kind, and so does
+ *   this, over the summary's newest-first list.
+ */
+export function fundraisingOrganizerActions(
+  summary: Pick<FundraisingSummary, 'campaign' | 'donations'>,
+): { readonly edit: boolean; readonly close: boolean; readonly currencyLocked: boolean } {
+  const { status } = summary.campaign;
+  return {
+    edit: status === 'active',
+    close: canTransitionFundraisingCampaign(status, 'closed'),
+    currencyLocked: summary.donations.length > 0,
+  };
+}
+
+/**
+ * Whether the organizer may refund one gift: it was collected and can move to
+ * `refunded` ({@link DONATION_TRANSITIONS}), and the campaign's one payout has
+ * not been claimed — after the claim the money is the organizer's (q1038). A
+ * refund already being asked of Stripe is refused by the service; the page
+ * cannot see that hold and need not.
+ */
+export function donationRefundable(
+  donation: Pick<FundraisingDonationRow, 'status'>,
+  payout: Pick<FundraisingSummary['payout'], 'status'>,
+): boolean {
+  return (
+    canTransitionDonation(donation.status, 'refunded') &&
+    payout.status !== 'pending' &&
+    payout.status !== 'paid'
+  );
+}
+
 /**
  * How full the totals bar is drawn: `percent` capped at 100. The figure beside
  * it still says 140% when the goal is passed — a bar cannot.

@@ -494,6 +494,29 @@ export const GroupDuesSummarySchema = z
   .strict();
 export type GroupDuesSummary = z.infer<typeof GroupDuesSummarySchema>;
 
+/**
+ * `GET /groups/:groupId/dues/manage/rules` (TASK-103d): what the plan write
+ * accepts **for this organizer**, resolved exactly as `putPlan` resolves it —
+ * the intervals and trial length offered (`dues.intervals`,
+ * `dues.trial_max_days`), the amount bounds (`null`: unset, no bound, q1029),
+ * and whether the money has somewhere to go (`payoutsReady`: the Primary
+ * Organizer's payable Connect account, without which `putPlan` refuses with
+ * `payouts_unavailable`). A form drawn from the wire ceilings would offer what
+ * the write refuses.
+ */
+export const DuesPlanRulesSchema = z
+  .object({
+    intervals: z.array(DuesIntervalSchema),
+    trialMaxDays: z.int().min(0),
+    amountLimits: z
+      .object({ minMinor: MinorUnitsSchema, maxMinor: MinorUnitsSchema })
+      .strict()
+      .nullable(),
+    payoutsReady: z.boolean(),
+  })
+  .strict();
+export type DuesPlanRules = z.infer<typeof DuesPlanRulesSchema>;
+
 /** §40's Money ▸ Tickets/Dues/Donations, dues half. Read-only. */
 export const AdminDuesChargeSchema = z
   .object({
@@ -578,6 +601,51 @@ export function memberDuesActions(
     actions.push('cancel');
   }
   return actions;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * What the organizer's page offers (TASK-103d)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * What waiving does for one member, or `null` when the API would refuse it —
+ * `DuesOrganizerService.waive`'s rule, read from the summary row:
+ *
+ * - `owed` — a period is open (owed, or being retried): it is waived and the
+ *   member is paid up through it.
+ * - `next` — nothing is owed and the member is paid up (`trialing`, `active`):
+ *   the next renewal is waived in advance.
+ *
+ * A `pending` member's open period is the first payment, which is in flight by
+ * definition (`dues_payment_in_flight`), so it offers nothing; a cancelled one
+ * is not paying dues at all.
+ */
+export type DuesWaiveKind = 'owed' | 'next';
+
+export function duesWaiveKind(
+  row: Pick<GroupDuesMemberRow, 'status' | 'openChargeId'>,
+): DuesWaiveKind | null {
+  if (row.status === 'pending' || !LIVE_MEMBER_DUES_STATUSES.includes(row.status)) return null;
+  if (row.openChargeId !== null) return 'owed';
+  return PAID_UP_MEMBER_DUES_STATUSES.includes(row.status) ? 'next' : null;
+}
+
+/**
+ * Whether the organizer may refund one period: it was paid (the
+ * {@link DUES_CHARGE_TRANSITIONS} move to `refunded`) and has **not been paid
+ * out** — after the transfer the money is the organizer's (PRD §12 q1025). The
+ * `failed` payout is refundable because nothing moved. The service asks the
+ * same two things under its row lock.
+ */
+export function duesChargeRefundable(
+  charge: Pick<DuesCharge, 'status'> & { readonly payoutStatus: DuesPayoutStatus },
+): boolean {
+  return (
+    canTransitionDuesCharge(charge.status, 'refunded') &&
+    (charge.payoutStatus === 'none' || charge.payoutStatus === 'failed')
+  );
 }
 
 /** The deep link every dues notice carries: the group's page. */
