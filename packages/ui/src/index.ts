@@ -165,6 +165,10 @@ export {
 /* --- Account surfaces (P30 · PROF-*, SOC-1, NOT-1) ----------------------- */
 
 export { CompletionMeter, type CompletionMeterProps } from './components/completion-meter.js';
+export {
+  FundraisingProgress,
+  type FundraisingProgressProps,
+} from './components/fundraising-progress.js';
 export { PersonRow, type PersonRowProps } from './components/person-row.js';
 export { MessageBubble, type MessageBubbleProps } from './components/message-bubble.js';
 export { ConversationRow, type ConversationRowProps } from './components/conversation-row.js';

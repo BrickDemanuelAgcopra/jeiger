@@ -5,6 +5,7 @@ import { Linking, Text } from 'react-native';
 
 import { Card } from '../src/commerce/Card';
 import { CostShareTable } from '../src/commerce/CostShareTable';
+import { FundraisingProgress } from '../src/commerce/FundraisingProgress';
 import { MasonryFeed } from '../src/commerce/MasonryFeed';
 import { ProductCard } from '../src/commerce/ProductCard';
 import { formatMoney, formatMoneyCompact, shareOf } from '../src/lib/money';
@@ -439,4 +440,34 @@ describe('CostShareTable', () => {
       expect(makeTheme(theme).colors.danger).toBeTruthy();
     });
   }
+});
+
+describe('FundraisingProgress', () => {
+  const base = {
+    raised: '$420.00 raised',
+    goal: 'of $1,000.00',
+    percentLabel: '42%',
+    label: 'Raised towards the goal',
+    testID: 'totals',
+  };
+
+  it.each(THEMES)('is a named progress bar carrying its value (%s)', async (scheme) => {
+    await renderThemed(<FundraisingProgress {...base} value={42} />, { theme: scheme });
+    const bar = screen.getByLabelText('Raised towards the goal');
+    expect(bar.props.accessibilityRole).toBe('progressbar');
+    expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 42 });
+  });
+
+  it('prints the figures as well as drawing the bar', async () => {
+    await renderThemed(<FundraisingProgress {...base} value={42} facts={['12 donors']} />);
+    expect(screen.getByText('42%')).toBeOnTheScreen();
+    expect(screen.getByText('of $1,000.00')).toBeOnTheScreen();
+    expect(screen.getByText('12 donors')).toBeOnTheScreen();
+  });
+
+  it('draws a passed goal as full while the label says how far past it is', async () => {
+    await renderThemed(<FundraisingProgress {...base} value={140} percentLabel="140%" />);
+    expect(screen.getByLabelText('Raised towards the goal').props.accessibilityValue.now).toBe(100);
+    expect(screen.getByText('140%')).toBeOnTheScreen();
+  });
 });

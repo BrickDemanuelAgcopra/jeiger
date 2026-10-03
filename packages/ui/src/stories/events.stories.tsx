@@ -7,6 +7,7 @@ import {
   type CounterProposalKind,
 } from '../components/counter-proposal-panel.js';
 import { EventCard } from '../components/event-card.js';
+import { FundraisingProgress } from '../components/fundraising-progress.js';
 import { Icon } from '../components/icon.js';
 import { Input } from '../components/input.js';
 import {
@@ -273,6 +274,29 @@ export const Notifications: Story = {
         title="Counter-proposal rejected"
         message="Round 3 of 3 — the event stays at the organizer's split."
         onDismiss={() => undefined}
+      />
+    </div>
+  ),
+};
+
+/** A fundraising campaign's totals bar (`RSVP-5`, TASK-103c): under the goal, and past it. */
+export const FundraisingTotals: Story = {
+  render: () => (
+    <div className="grid max-w-md gap-6">
+      <FundraisingProgress
+        value={42}
+        raised="£420.00 raised"
+        goal="of £1,000.00"
+        percentLabel="42%"
+        facts={['12 donors', '£50.00 pledged']}
+        label="Raised towards the goal"
+      />
+      <FundraisingProgress
+        value={100}
+        raised="£1,400.00 raised"
+        goal="of £1,000.00"
+        percentLabel="140% · goal reached"
+        label="Raised towards the goal"
       />
     </div>
   ),

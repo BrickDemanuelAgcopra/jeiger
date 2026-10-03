@@ -105,6 +105,7 @@ export {
   type ProductCardProps,
 } from './commerce/ProductCard';
 export { MasonryFeed, type MasonryFeedProps } from './commerce/MasonryFeed';
+export { FundraisingProgress, type FundraisingProgressProps } from './commerce/FundraisingProgress';
 export {
   CostShareTable,
   type CostShareRow,

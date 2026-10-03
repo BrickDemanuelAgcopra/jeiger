@@ -13,6 +13,7 @@ import { Tag } from '../core/Tag';
 import { Wordmark } from '../core/Wordmark';
 import { Card } from '../commerce/Card';
 import { CostShareTable } from '../commerce/CostShareTable';
+import { FundraisingProgress } from '../commerce/FundraisingProgress';
 import { MasonryFeed } from '../commerce/MasonryFeed';
 import { Checkbox } from '../forms/Checkbox';
 import { Input } from '../forms/Input';
@@ -339,6 +340,15 @@ export function StoryScreen({ only, testID }: StoryScreenProps) {
               currency="USD"
               scheme={costScheme}
               editable={costScheme === 'CUSTOM'}
+            />
+            <FundraisingProgress
+              value={42}
+              raised="$420.00 raised"
+              goal="of $1,000.00"
+              percentLabel="42%"
+              facts={['12 donors', '$50.00 pledged']}
+              label="Raised towards the goal"
+              testID="story-fundraising"
             />
           </Section>
         ) : null}
