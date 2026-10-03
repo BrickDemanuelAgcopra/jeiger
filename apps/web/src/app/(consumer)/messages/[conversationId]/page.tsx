@@ -15,6 +15,14 @@
  * would leave every thread permanently unread for anybody who does not press
  * it. The write is a Server Action from the client component rather than a side
  * effect of this render: a `GET` that mutates is a `GET` a prefetch can fire.
+ *
+ * ## Call and Video (TASK-104b · `SOC-3`)
+ *
+ * Drawn for a `direct` or `match` thread of exactly two people where
+ * `GET /calls/availability` says calling is open here (the layout asked the
+ * same, and `cache()` makes it one request), Video only where the region
+ * allows video. Whether *this* person may ring *that* one now — a block, the
+ * reply rule, the match's own lock — is the API's at the press.
  */
 
 import type { Metadata } from 'next';
@@ -23,9 +31,11 @@ import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { CallButtons } from '@/components/calls/call-buttons';
 import { ConversationActions } from '@/components/messaging/conversation-actions';
 import { MatchChatPanel } from '@/components/messaging/match-chat-panel';
 import { MessageThread } from '@/components/messaging/message-thread';
+import { callAvailability } from '@/lib/server/calls';
 import { csrfToken } from '@/lib/server/csrf';
 import { isRefused, match, personCards, snoozeStatusLabels } from '@/lib/server/dating';
 import { myFlagsOf } from '@/lib/server/flags';
@@ -83,11 +93,12 @@ export default async function ConversationPage({
    * decision the send route makes, and draws the lock instead of a composer
    * that would refuse. The composer's extras follow this person's flags.
    */
-  const [matchRead, flags] = await Promise.all([
+  const [matchRead, flags, calls] = await Promise.all([
     thread.kind === 'match' && thread.subjectId !== null
       ? match(thread.subjectId)
       : Promise.resolve(null),
     myFlagsOf(['chat_gifs', 'question_game', 'voice_notes', 'suggest_a_date']),
+    callAvailability(),
   ]);
   const datingMatch = matchRead === null || isRefused(matchRead) ? null : matchRead;
   const [counterpart] =
@@ -101,6 +112,17 @@ export default async function ConversationPage({
           name: counterpart?.name ?? tDating('someone'),
         });
 
+  const otherIds = thread.participants
+    .map((participant) => participant.userId)
+    .filter((id) => id !== viewerId);
+  const callable =
+    calls?.available === true &&
+    (thread.kind === 'direct' || thread.kind === 'match') &&
+    thread.participants.length === 2 &&
+    otherIds.length === 1;
+  const counterpartName =
+    otherIds[0] === undefined ? null : (people.get(otherIds[0])?.displayName ?? null);
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -110,13 +132,19 @@ export default async function ConversationPage({
         </Button>
       </div>
 
+      {callable ? (
+        <CallButtons
+          conversationId={conversationId}
+          counterpartName={counterpartName}
+          video={calls.video}
+        />
+      ) : null}
+
       <ConversationActions
         conversationId={conversationId}
         kind={thread.kind}
         csrf={csrf}
-        otherIds={thread.participants
-          .map((participant) => participant.userId)
-          .filter((id) => id !== viewerId)}
+        otherIds={otherIds}
       />
 
       {datingMatch === null ? null : (

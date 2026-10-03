@@ -1962,6 +1962,113 @@
       "uploading": "Enviando…",
       "record": "Grabar",
       "recording": "Grabando…"
+    },
+    "callHistory": "Llamadas"
+  },
+  "calls": {
+    "someone": "Alguien",
+    "buttons": {
+      "group": "Llamar a {name}",
+      "voice": "Llamar",
+      "video": "Video",
+      "voiceLabel": "Llamada de voz a {name}",
+      "videoLabel": "Videollamada a {name}"
+    },
+    "incoming": {
+      "voiceTitle": "Llamada de voz entrante",
+      "videoTitle": "Videollamada entrante",
+      "from": "{name} te está llamando.",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "openThread": "Abrir la conversación"
+    },
+    "screen": {
+      "voiceWith": "Llamada de voz con {name}",
+      "videoWith": "Videollamada con {name}",
+      "ringing": "Sonando…",
+      "connecting": "Conectando…",
+      "connected": "Conectado.",
+      "counterpartLeft": "{name} ha salido de la llamada.",
+      "endsAt": "Esta llamada termina a las {time}.",
+      "roomTitle": "Llamada con {name}",
+      "hangUp": "Colgar",
+      "cancel": "Cancelar",
+      "report": "Denunciar"
+    },
+    "ended": {
+      "close": "Cerrar",
+      "answered": "Llamada finalizada · {duration}",
+      "live": "La llamada sigue en curso.",
+      "missed": "Llamada perdida.",
+      "no_answer": "Sin respuesta.",
+      "cancelled": "Cancelaste la llamada.",
+      "declined": "La llamada fue rechazada.",
+      "busy": "{name} está en otra llamada.",
+      "reported": "La llamada fue denunciada y finalizada.",
+      "failed": "No se pudo conectar la llamada."
+    },
+    "outcome": {
+      "live": "En curso",
+      "answered": "Contestada",
+      "missed": "Perdida",
+      "no_answer": "Sin respuesta",
+      "cancelled": "Cancelada",
+      "declined": "Rechazada",
+      "busy": "Ocupado",
+      "reported": "Denunciada",
+      "failed": "No se pudo conectar"
+    },
+    "report": {
+      "heading": "Denunciar esta llamada",
+      "explain": "Un moderador ve quién llamó a quién, cuándo y cuánto duró — nunca lo que se dijo. Denunciar finaliza la llamada.",
+      "reason": "Motivo",
+      "note": "Algo más que debamos saber (opcional)",
+      "noteRequired": "¿Qué pasó?",
+      "submit": "Denunciar y finalizar",
+      "cancel": "Cancelar",
+      "done": "Gracias — la llamada fue denunciada."
+    },
+    "refusal": {
+      "flag": "Las llamadas no están disponibles donde estás.",
+      "not_found": "No se encontró esa llamada o conversación.",
+      "not_callable": "Solo se puede llamar en una conversación entre dos personas.",
+      "blocked": "No puedes llamar a esta persona.",
+      "restricted": "Tu cuenta no puede hacer llamadas en este momento.",
+      "locked": "Todavía no puedes llamar en esta conversación.",
+      "no_reply": "Podrás llamar cuando te haya escrito aquí.",
+      "video_off": "Las videollamadas no están disponibles donde estás. Prueba una llamada de voz.",
+      "quota": "Alcanzaste el límite de llamadas de hoy.",
+      "busy": "Ya estás en una llamada.",
+      "wrong_party": "Solo la persona a la que llaman puede contestar.",
+      "call_ended": "Esta llamada ya terminó.",
+      "not_ringing": "Esta llamada ya no está sonando.",
+      "not_active": "Esta llamada ya no está conectada.",
+      "invalid": "Revisa la denuncia e inténtalo de nuevo.",
+      "throttled": "Enviaste demasiadas denuncias hoy.",
+      "rtc_unavailable": "Las llamadas no están disponibles en este momento.",
+      "unavailable": "Las llamadas no están disponibles en este momento. Inténtalo más tarde.",
+      "other": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "history": {
+      "heading": "Llamadas",
+      "back": "Volver a los mensajes",
+      "listLabel": "Tus llamadas",
+      "empty": "Todavía no hay llamadas.",
+      "stale": "Esa página de llamadas ya no está disponible. Vuelve al principio.",
+      "more": "Llamadas anteriores",
+      "duration": "{duration}",
+      "openThread": "Conversación",
+      "openThreadLabel": "Abrir la conversación con {name}",
+      "kind": {
+        "outgoing": {
+          "audio": "Llamada de voz saliente",
+          "video": "Videollamada saliente"
+        },
+        "incoming": {
+          "audio": "Llamada de voz entrante",
+          "video": "Videollamada entrante"
+        }
+      }
     }
   },
   "profile": {

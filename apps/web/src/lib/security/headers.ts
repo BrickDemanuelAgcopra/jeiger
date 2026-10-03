@@ -22,9 +22,19 @@ export interface SecurityHeaderOptions {
    * loopback address.
    */
   readonly dev: boolean;
+  /**
+   * TASK-104b · `SOC-3`: the Jitsi Meet origin the call screen frames, when
+   * configured. It is granted the camera, the microphone, autoplay (the other
+   * person's voice must play without a second press inside the frame) and
+   * fullscreen — and nothing else: no screen capture, which no call offers.
+   */
+  readonly jitsiOrigin?: string | undefined;
 }
 
 export function securityHeaders(options: SecurityHeaderOptions): Record<string, string> {
+  // A Permissions-Policy origin is a quoted string; an unset one grants nothing.
+  const framed = options.jitsiOrigin === undefined ? '' : `"${options.jitsiOrigin}"`;
+  const withFramed = framed.length === 0 ? '' : ` ${framed}`;
   const headers: Record<string, string> = {
     /*
      * Clickjacking, for agents that predate `frame-ancestors`. The CSP says the
@@ -67,17 +77,23 @@ export function securityHeaders(options: SecurityHeaderOptions): Record<string, 
      * that everything else stays closed.
      *
      * A profile photo is still a file input; the camera grant is the door's.
+     *
+     * TASK-104b: the call screen's Jitsi frame is the one embedded party that
+     * gets any — the camera, the microphone, autoplay and fullscreen, named by
+     * its exact origin and only once `CALLS_JITSI_ORIGIN` is set. Without the
+     * delegation the frame's `allow` attribute is void and a call joins with
+     * neither camera nor microphone, silently, the failure described above.
      */
     'Permissions-Policy': [
       'accelerometer=()',
-      'autoplay=()',
-      'camera=(self)',
+      `autoplay=(${framed})`,
+      `camera=(self${withFramed})`,
       'display-capture=()',
       'encrypted-media=()',
-      'fullscreen=(self)',
+      `fullscreen=(self${withFramed})`,
       'geolocation=(self)',
       'gyroscope=()',
-      'microphone=(self)',
+      `microphone=(self${withFramed})`,
       'payment=()',
       'usb=()',
     ].join(', '),

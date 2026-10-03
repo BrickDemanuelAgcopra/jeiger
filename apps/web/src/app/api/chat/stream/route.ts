@@ -26,9 +26,23 @@
  * (`onClose`), and an enqueue failing — which is how a connection that died
  * without an abort event is noticed. All three converge on one `finish()`, so
  * the sockets cannot outlive the response.
+ *
+ * ## `?scope=calls` (TASK-104b)
+ *
+ * `CallProvider`'s stream: the chat namespace alone, `call:incoming` and
+ * `call:updated` only (`openRelay`'s `scope`). A ring is forwarded with the
+ * caller's display name (`RelayedIncomingCall`), read here because the browser
+ * has no other way to name who is ringing without a request of its own. The
+ * read is asynchronous, so call frames are written **in arrival order** through
+ * one chain: a ring that is cancelled at once must not reach the browser after
+ * its own `ended`.
  */
 
-import { openRelay, RELAY_EVENTS } from '@/lib/server/chat-relay';
+import { CallSchema } from '@jeiger/contracts';
+
+import { forwardedFromHeaders } from '@/lib/server/bff';
+import { callerName } from '@/lib/server/calls';
+import { openRelay, RELAY_EVENTS, type RelayFrame } from '@/lib/server/chat-relay';
 import { accessToken } from '@/lib/server/session';
 import { encodeComment, encodeFrame, SSE_HEADERS } from '@/lib/sse';
 
@@ -49,7 +63,12 @@ export async function GET(request: Request): Promise<Response> {
   // A failure to read the cookie is a signed-out stream, not a 500: the only
   // thing this route can usefully do without a token is say so.
   const token = await accessToken().catch(() => undefined);
-  const conversationId = new URL(request.url).searchParams.get('conversationId') ?? undefined;
+  const search = new URL(request.url).searchParams;
+  const scope = search.get('scope') === 'calls' ? 'calls' : 'chat';
+  const conversationId =
+    scope === 'calls' ? undefined : (search.get('conversationId') ?? undefined);
+  // Read while the request is still in scope; the stream outlives it.
+  const forward = scope === 'calls' ? await forwardedFromHeaders() : undefined;
 
   const encoder = new TextEncoder();
 
@@ -91,10 +110,32 @@ export async function GET(request: Request): Promise<Response> {
         return;
       }
 
+      /** Call frames, in arrival order, a ring carrying its caller's name. */
+      const writeCall = async (frame: RelayFrame): Promise<void> => {
+        if (frame.event !== RELAY_EVENTS.callIncoming || forward === undefined) {
+          write(encodeFrame({ event: frame.event, data: frame.data }));
+          return;
+        }
+        const call = CallSchema.safeParse(frame.data);
+        if (!call.success) return;
+        const name =
+          call.data.callerId === null ? null : await callerName(token, forward, call.data.callerId);
+        write(encodeFrame({ event: frame.event, data: { call: call.data, callerName: name } }));
+      };
+      let calls: Promise<void> = Promise.resolve();
+      const relayCall = (frame: RelayFrame): void => {
+        calls = calls.then(() => writeCall(frame));
+      };
+
       relay = openRelay({
         accessToken: token,
+        scope,
         conversationId,
         onEvent: (frame) => {
+          if (scope === 'calls' && frame.event !== RELAY_EVENTS.open) {
+            relayCall(frame);
+            return;
+          }
           write(encodeFrame({ event: frame.event, data: frame.data }));
         },
         onClose: () => {

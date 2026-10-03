@@ -22,6 +22,7 @@ import { getTranslations } from 'next-intl/server';
 import { Button, ConversationRow } from '@jeiger/ui';
 
 import { StartConversation } from '@/components/messaging/start-conversation';
+import { callAvailability } from '@/lib/server/calls';
 import { csrfToken } from '@/lib/server/csrf';
 import { conversations, participantProfiles } from '@/lib/server/messaging';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -47,7 +48,7 @@ export default async function MessagesPage({
     redirect(`/login?next=${encodeURIComponent('/messages')}`);
   }
 
-  const threads = await conversations({ limit: 30 });
+  const [threads, calls] = await Promise.all([conversations({ limit: 30 }), callAvailability()]);
   const people = await participantProfiles(threads, undefined);
 
   const to = params['to'];
@@ -92,9 +93,17 @@ export default async function MessagesPage({
         </ul>
       )}
 
-      <Button asChild variant="secondary" className="self-start">
-        <Link href="/friends">{t('findPeople')}</Link>
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="secondary">
+          <Link href="/friends">{t('findPeople')}</Link>
+        </Button>
+        {/* TASK-104b: where calling is open here; the history page answers either way. */}
+        {calls?.available === true ? (
+          <Button asChild variant="secondary">
+            <Link href="/messages/calls">{t('callHistory')}</Link>
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

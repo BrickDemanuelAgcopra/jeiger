@@ -71,6 +71,7 @@ export default function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
 
   const nonce = createNonce();
+  const jitsiOrigin = originOf(process.env['CALLS_JITSI_ORIGIN']);
   const csp = buildCsp(nonce, {
     dev,
     apiOrigin: originOf(process.env['NEXT_PUBLIC_API_URL']),
@@ -78,6 +79,8 @@ export default function proxy(request: NextRequest): NextResponse {
     cdnOrigin: originOf(process.env['NEXT_PUBLIC_CDN_URL']),
     // P76: the gift checkout's card form, only where a publishable key exists.
     stripe: (process.env['NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY'] ?? '').length > 0,
+    // TASK-104b: the Jitsi Meet origin the call screen frames, when configured.
+    jitsiOrigin,
   });
 
   /*
@@ -101,7 +104,7 @@ export default function proxy(request: NextRequest): NextResponse {
   // response a browser renders something for, and an audit that finds one page
   // without the headers has found the whole set unreliable.
   response.headers.set(CSP_RESPONSE_HEADER, csp);
-  for (const [name, value] of Object.entries(securityHeaders({ dev }))) {
+  for (const [name, value] of Object.entries(securityHeaders({ dev, jitsiOrigin }))) {
     response.headers.set(name, value);
   }
 

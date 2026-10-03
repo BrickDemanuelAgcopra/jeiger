@@ -4068,3 +4068,120 @@ export async function payoutAccountCount(userId: string): Promise<number> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------- calls (TASK-104b) */
+
+/** The domain the call specs point `calls.jitsi` at; the spec serves its script itself. */
+export const CALLS_E2E_JITSI_DOMAIN = 'meet.jeiger.invalid';
+
+/**
+ * Calls on, for `CALLS_E2E_COUNTRY` only (the geo half of `SOC-3`), over the
+ * spec's stand-in Jitsi deployment. The API process must hold a
+ * `JITSI_APP_SECRET` of its own — a made-up one, started for the run — or the
+ * availability read answers `rtc_unavailable` and the spec skips.
+ */
+export async function enableCalls(country: string): Promise<void> {
+  await writeConfig('calls.rtc_provider', 'jitsi');
+  await writeConfig('calls.jitsi', {
+    domain: CALLS_E2E_JITSI_DOMAIN,
+    appId: 'jeiger-e2e',
+    audience: 'jitsi',
+  });
+  await setFlag('calls', 'enabled', { countries: [country] });
+}
+
+/** Calls back to the shipped state: no provider, no Jitsi, the flag off and untargeted. */
+export async function restoreCalls(): Promise<void> {
+  await writeConfig('calls.rtc_provider', 'none');
+  await writeConfig('calls.jitsi', { domain: null, appId: null, audience: 'jitsi' });
+  await setFlag('calls', 'disabled', {});
+}
+
+/** Every call in a conversation, oldest first, as the table holds it. */
+export async function callRowsIn(conversationId: string): Promise<
+  {
+    id: string;
+    status: string;
+    end_reason: string | null;
+    media: string;
+    caller_country: string | null;
+    duration_seconds: number | null;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      status: string;
+      end_reason: string | null;
+      media: string;
+      caller_country: string | null;
+      duration_seconds: number | null;
+    }>(
+      `SELECT id, status, end_reason, media, caller_country, duration_seconds
+         FROM calls WHERE conversation_id = $1 ORDER BY created_at`,
+      [conversationId],
+    );
+    return found.rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The quality summaries posted for a call, one per party at most. */
+export async function callQualityRows(
+  callId: string,
+): Promise<{ user_id: string; setup_ms: number | null; relayed: boolean | null }[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      user_id: string;
+      setup_ms: number | null;
+      relayed: boolean | null;
+    }>(`SELECT user_id, setup_ms, relayed FROM call_quality_reports WHERE call_id = $1`, [callId]);
+    return found.rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Trust & Safety cases opened about a call. */
+export async function callCaseCount(callId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ n: string }>(
+      `SELECT count(*) AS n FROM cases WHERE entity_type = 'call' AND entity_id = $1`,
+      [callId],
+    );
+    return Number(found.rows[0]?.n ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove the calls these accounts took part in (quality rows cascade) and the
+ * cases and reports about them. Run before the accounts go: neither party
+ * column has a foreign key.
+ */
+export async function cleanUpCalls(userIds: readonly string[]): Promise<void> {
+  if (userIds.length === 0) return;
+  const client = await connect();
+  try {
+    const ids = await client.query<{ id: string }>(
+      `SELECT id FROM calls WHERE caller_id = ANY($1::uuid[]) OR callee_id = ANY($1::uuid[])`,
+      [userIds],
+    );
+    const callIds = ids.rows.map((row) => row.id);
+    if (callIds.length === 0) return;
+    await client.query(`DELETE FROM reports WHERE entity_type = 'call' AND entity_id = ANY($1)`, [
+      callIds,
+    ]);
+    await client.query(`DELETE FROM cases WHERE entity_type = 'call' AND entity_id = ANY($1)`, [
+      callIds,
+    ]);
+    await client.query(`DELETE FROM calls WHERE id = ANY($1)`, [callIds]);
+  } finally {
+    await client.end();
+  }
+}

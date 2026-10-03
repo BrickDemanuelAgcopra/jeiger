@@ -24,6 +24,7 @@ import {
   httpTwinOf,
   originOf,
 } from '@/lib/security/csp';
+import { securityHeaders } from '@/lib/security/headers';
 
 const PROD = { dev: false } as const;
 
@@ -235,5 +236,45 @@ describe('originOf', () => {
     expect(originOf(undefined)).toBeUndefined();
     expect(originOf('')).toBeUndefined();
     expect(originOf('not a url')).toBeUndefined();
+  });
+});
+
+describe('the call screen’s frame (TASK-104b)', () => {
+  const JITSI = 'https://meet.jeiger.test';
+
+  it('names the Jitsi origin in frame-src, beside Stripe’s, and nothing when unset', () => {
+    expect(directive(buildCsp('n', { ...PROD, jitsiOrigin: JITSI }), 'frame-src')).toEqual([JITSI]);
+    expect(
+      directive(buildCsp('n', { ...PROD, jitsiOrigin: JITSI, stripe: true }), 'frame-src'),
+    ).toEqual(['https://js.stripe.com', 'https://hooks.stripe.com', JITSI]);
+    expect(directive(buildCsp('n', PROD), 'frame-src')).toEqual(["'none'"]);
+  });
+
+  it('adds no script origin: the deployment’s script rides strict-dynamic', () => {
+    const scripts = directive(buildCsp('n', { ...PROD, jitsiOrigin: JITSI }), 'script-src');
+    expect(scripts).not.toContain(JITSI);
+    expect(scripts).toContain("'strict-dynamic'");
+  });
+
+  it('delegates camera, microphone, autoplay and fullscreen to that origin alone', () => {
+    const policy = securityHeaders({ dev: false, jitsiOrigin: JITSI })['Permissions-Policy'];
+    const grants = Object.fromEntries(
+      (policy ?? '').split(', ').map((entry) => entry.split('=') as [string, string]),
+    );
+    expect(grants['camera']).toBe(`(self "${JITSI}")`);
+    expect(grants['microphone']).toBe(`(self "${JITSI}")`);
+    expect(grants['fullscreen']).toBe(`(self "${JITSI}")`);
+    expect(grants['autoplay']).toBe(`("${JITSI}")`);
+    // Nothing a call does not use: no screen capture, no payment.
+    expect(grants['display-capture']).toBe('()');
+    expect(grants['payment']).toBe('()');
+  });
+
+  it('grants the frame nothing while no origin is configured', () => {
+    const policy = securityHeaders({ dev: false })['Permissions-Policy'] ?? '';
+    expect(policy).toContain('camera=(self)');
+    expect(policy).toContain('microphone=(self)');
+    expect(policy).toContain('autoplay=()');
+    expect(policy).not.toContain('"');
   });
 });

@@ -134,8 +134,15 @@ test.describe('direct messages', () => {
 
       /* -------------------------------------------- and Alice sees the reply */
 
-      await alicePage.reload();
-      await expect(alicePage.getByText('Hello back from Bob.')).toBeVisible({ timeout: 30_000 });
+      // Reloaded until the reply is stored. Bob's bubble above is optimistic, so
+      // a single reload can read the thread before his `POST` lands, and the
+      // live `message:new` can arrive before Alice's new stream has joined —
+      // a ring reaches only connected tabs, and so does a message (TASK-104b
+      // measured it: the reply stored 136 ms later, the page never showed it).
+      await expect(async () => {
+        await alicePage.reload();
+        await expect(alicePage.getByText('Hello back from Bob.')).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 30_000 });
 
       // Both messages, in order, in one thread.
       const bubbles = alicePage.getByRole('listitem');

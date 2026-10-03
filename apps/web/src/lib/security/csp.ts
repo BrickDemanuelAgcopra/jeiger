@@ -78,6 +78,14 @@ export interface CspOptions {
    * (the business dashboard's rule, `apps/business/src/lib/security/csp.ts`).
    */
   readonly stripe?: boolean | undefined;
+  /**
+   * TASK-104b · `SOC-3`: the deployment's Jitsi Meet origin
+   * (`CALLS_JITSI_ORIGIN`, the same host as `calls.jitsi.domain`). The call
+   * screen embeds its room as a frame, so `frame-src` names it — and only
+   * where it is configured. Its `external_api.js` needs no `script-src`
+   * entry: a nonced bundle inserts it, which `'strict-dynamic'` admits.
+   */
+  readonly jitsiOrigin?: string | undefined;
 }
 
 /** Stripe.js itself; its card iframe and the 3-D Secure one; where the iframe tokenises. */
@@ -112,7 +120,7 @@ export const GIPHY_MEDIA = 'https://*.giphy.com';
  * domain to a list somebody forgot to review.
  */
 export function buildCsp(nonce: string, options: CspOptions): string {
-  const { dev, apiOrigin, socketOrigin, cdnOrigin, stripe = false } = options;
+  const { dev, apiOrigin, socketOrigin, cdnOrigin, stripe = false, jitsiOrigin } = options;
 
   // The socket origin twice: the Colyseus SDK match-makes over HTTP on the
   // same host before it upgrades, and `connect-src` matches by scheme — a
@@ -186,7 +194,7 @@ export function buildCsp(nonce: string, options: CspOptions): string {
     'form-action': ["'self'"],
     // Clickjacking. `X-Frame-Options` says the same thing for older agents.
     'frame-ancestors': ["'none'"],
-    'frame-src': stripe ? [...STRIPE_FRAME_ORIGINS] : ["'none'"],
+    'frame-src': frameSources(stripe, jitsiOrigin),
     'report-uri': [CSP_REPORT_PATH],
   };
 
@@ -211,6 +219,12 @@ export function buildCsp(nonce: string, options: CspOptions): string {
    * level in production, which is the stronger of the two mechanisms.
    */
   return policy;
+}
+
+/** Every origin the app frames, or `'none'` when it frames nothing. */
+function frameSources(stripe: boolean, jitsiOrigin: string | undefined): readonly string[] {
+  const sources = [...(stripe ? STRIPE_FRAME_ORIGINS : []), jitsiOrigin].filter(isPresent);
+  return sources.length === 0 ? ["'none'"] : sources;
 }
 
 function isPresent(value: string | undefined): value is string {

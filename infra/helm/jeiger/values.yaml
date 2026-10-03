@@ -982,6 +982,9 @@ deployables:
       - ANDROID_PACKAGE_NAME
       - API_INTERNAL_URL
       - APPLE_APP_ID
+      # TASK-104b: the Jitsi Meet origin the call screen frames (CSP and
+      # Permissions-Policy); `https://` + `calls.jitsi.domain`. Optional.
+      - CALLS_JITSI_ORIGIN
       - NEXT_PUBLIC_API_URL
       - NEXT_PUBLIC_CDN_URL
       - NEXT_PUBLIC_COLYSEUS_URL

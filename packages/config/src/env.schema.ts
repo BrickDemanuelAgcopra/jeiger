@@ -763,6 +763,17 @@ export const consumerEnvSchema = webEnvSchema.extend({
     .optional()
     .describe('Stripe Elements’ publishable key. Public by definition; the secret is the API’s.'),
   /*
+   * TASK-104b · `SOC-3`: the deployment's Jitsi Meet origin, which the call
+   * screen frames (ADR-156). Read by `proxy.ts` at request time to name it in
+   * `frame-src` and `Permissions-Policy` — a header cannot wait for a config
+   * row. Optional: unset, calls on this site join with no camera or
+   * microphone, so set it to `https://` + `calls.jitsi.domain` when calls go on.
+   */
+  CALLS_JITSI_ORIGIN: z
+    .url({ protocol: /^https$/u })
+    .optional()
+    .describe('`https://` + `calls.jitsi.domain`: the origin the call screen frames.'),
+  /*
    * P90b · `CMS-1` (ADR-116 §4): what `POST /api/revalidate` verifies the
    * API's signed cache-tag push with — the same value as `api-worker`'s
    * `CMS_REVALIDATE_SECRET`. Only the consumer site renders CMS content, so

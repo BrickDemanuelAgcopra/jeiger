@@ -1962,6 +1962,113 @@
       "uploading": "Sending…",
       "record": "Record",
       "recording": "Recording…"
+    },
+    "callHistory": "Calls"
+  },
+  "calls": {
+    "someone": "Someone",
+    "buttons": {
+      "group": "Call {name}",
+      "voice": "Call",
+      "video": "Video",
+      "voiceLabel": "Voice call {name}",
+      "videoLabel": "Video call {name}"
+    },
+    "incoming": {
+      "voiceTitle": "Incoming voice call",
+      "videoTitle": "Incoming video call",
+      "from": "{name} is calling you.",
+      "accept": "Accept",
+      "decline": "Decline",
+      "openThread": "Open the conversation"
+    },
+    "screen": {
+      "voiceWith": "Voice call with {name}",
+      "videoWith": "Video call with {name}",
+      "ringing": "Ringing…",
+      "connecting": "Connecting…",
+      "connected": "Connected.",
+      "counterpartLeft": "{name} has left the call.",
+      "endsAt": "This call ends at {time}.",
+      "roomTitle": "Call with {name}",
+      "hangUp": "Hang up",
+      "cancel": "Cancel",
+      "report": "Report"
+    },
+    "ended": {
+      "close": "Close",
+      "answered": "Call ended · {duration}",
+      "live": "The call is still going.",
+      "missed": "Missed call.",
+      "no_answer": "No answer.",
+      "cancelled": "You cancelled the call.",
+      "declined": "The call was declined.",
+      "busy": "{name} is on another call.",
+      "reported": "The call was reported and ended.",
+      "failed": "The call could not connect."
+    },
+    "outcome": {
+      "live": "In progress",
+      "answered": "Answered",
+      "missed": "Missed",
+      "no_answer": "No answer",
+      "cancelled": "Cancelled",
+      "declined": "Declined",
+      "busy": "Busy",
+      "reported": "Reported",
+      "failed": "Couldn't connect"
+    },
+    "report": {
+      "heading": "Report this call",
+      "explain": "A moderator sees who called whom, when and for how long — never what was said. Reporting ends the call.",
+      "reason": "Reason",
+      "note": "Anything else we should know (optional)",
+      "noteRequired": "What happened?",
+      "submit": "Report and end",
+      "cancel": "Cancel",
+      "done": "Thanks — the call was reported."
+    },
+    "refusal": {
+      "flag": "Calls aren't available where you are.",
+      "not_found": "That call or conversation could not be found.",
+      "not_callable": "Calls are only possible in a one-to-one conversation.",
+      "blocked": "You can't call this person.",
+      "restricted": "Your account can't make calls right now.",
+      "locked": "You can't call in this conversation yet.",
+      "no_reply": "You can call once they have written to you here.",
+      "video_off": "Video calls aren't available where you are. Try a voice call.",
+      "quota": "You've reached today's call limit.",
+      "busy": "You're already in a call.",
+      "wrong_party": "Only the person being called can answer.",
+      "call_ended": "This call has already ended.",
+      "not_ringing": "This call is no longer ringing.",
+      "not_active": "This call is no longer connected.",
+      "invalid": "Check the report and try again.",
+      "throttled": "You've sent too many reports today.",
+      "rtc_unavailable": "Calling isn't available right now.",
+      "unavailable": "Calling isn't available right now. Try again later.",
+      "other": "Something went wrong. Try again."
+    },
+    "history": {
+      "heading": "Calls",
+      "back": "Back to messages",
+      "listLabel": "Your calls",
+      "empty": "No calls yet.",
+      "stale": "That page of calls is no longer available. Showing nothing; go back to the start.",
+      "more": "Older calls",
+      "duration": "{duration}",
+      "openThread": "Conversation",
+      "openThreadLabel": "Open the conversation with {name}",
+      "kind": {
+        "outgoing": {
+          "audio": "Outgoing voice call",
+          "video": "Outgoing video call"
+        },
+        "incoming": {
+          "audio": "Incoming voice call",
+          "video": "Incoming video call"
+        }
+      }
     }
   },
   "profile": {

@@ -122,8 +122,15 @@ test.describe('Content Security Policy', () => {
      * cause.
      */
     expect(headers['permissions-policy']).toContain('geolocation=(self)');
-    expect(headers['permissions-policy']).toContain('microphone=(self)');
-    expect(headers['permissions-policy']).toContain('camera=(self)');
+    /*
+     * TASK-104b: the camera and microphone are also delegated to the call
+     * screen's Jitsi frame — its exact origin, and only when the server runs
+     * with `CALLS_JITSI_ORIGIN` (ADR-157 §5).
+     */
+    const framed = originOfEnv(process.env['CALLS_JITSI_ORIGIN']);
+    const grant = framed === undefined ? '(self)' : `(self "${framed}")`;
+    expect(headers['permissions-policy']).toContain(`microphone=${grant}`);
+    expect(headers['permissions-policy']).toContain(`camera=${grant}`);
     expect(headers['permissions-policy']).toContain('payment=()');
     expect(headers['permissions-policy']).toContain('display-capture=()');
     expect(headers['permissions-policy']).toContain('usb=()');
@@ -132,3 +139,13 @@ test.describe('Content Security Policy', () => {
     expect(headers['x-powered-by']).toBeUndefined();
   });
 });
+
+/** The origin the web server was given for the call frame, as `proxy.ts` reads it. */
+function originOfEnv(value: string | undefined): string | undefined {
+  if (value === undefined || value.length === 0) return undefined;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
+}

@@ -55,10 +55,21 @@ import 'server-only';
  * So the indicator renders whatever arrives — from `apps/mobile` (P34), or
  * from web once there is a mechanism worth building — and web sends nothing.
  * Recorded in PRD §12.
+ *
+ * ## A second scope: calls (TASK-104b)
+ *
+ * `/ws/chat` also carries call control outward (`call:incoming` to the
+ * callee's sockets, `call:updated` to both parties'; ADR-156 §4). The consumer
+ * layout's `CallProvider` listens for those on every page where calling is
+ * open, so `scope: 'calls'` opens the chat namespace **alone**, joins no
+ * conversation and forwards only the two call events — a page with a thread
+ * open holds this stream beside its chat one rather than every page holding
+ * the notifications socket too.
  */
 
 import { io, type Socket } from 'socket.io-client';
 import {
+  CALL_SERVER_EVENTS,
   CHAT_CLIENT_EVENTS,
   CHAT_SERVER_EVENTS,
   NOTIFICATION_SERVER_EVENTS,
@@ -75,6 +86,10 @@ export const RELAY_EVENTS = {
   read: CHAT_SERVER_EVENTS.read,
   inbox: NOTIFICATION_SERVER_EVENTS.inbox,
   unread: NOTIFICATION_SERVER_EVENTS.unread,
+  /** `scope: 'calls'` only. A ring, forwarded with the caller's name (`RelayedIncomingCall`). */
+  callIncoming: CALL_SERVER_EVENTS.incoming,
+  /** `scope: 'calls'` only. A call moved; the payload is the `Call`. */
+  callUpdated: CALL_SERVER_EVENTS.updated,
   /** Ours, not the gateway's: the stream is up and has joined what it can. */
   open: 'relay:open',
   /** Ours: the upstream went away. The browser reconnects on its own. */
@@ -91,6 +106,8 @@ export interface RelayFrame {
 
 export interface RelayOptions {
   readonly accessToken: string;
+  /** `chat` (the default): messages and the inbox. `calls`: call control only. */
+  readonly scope?: 'chat' | 'calls' | undefined;
   /** Join this conversation's room, for typing and read receipts. */
   readonly conversationId?: string | undefined;
   /** Called for every event worth forwarding. */
@@ -143,8 +160,24 @@ export function openRelay(options: RelayOptions): Relay {
   };
 
   const chat: Socket = io(`${origin}${WS_NAMESPACES.chat}`, common);
+  sockets.push(chat);
+
+  if (options.scope === 'calls') {
+    chat.on('connect', () => {
+      options.onEvent({ event: RELAY_EVENTS.open, data: { conversationId: null } });
+    });
+    for (const event of [CALL_SERVER_EVENTS.incoming, CALL_SERVER_EVENTS.updated] as const) {
+      chat.on(event, (payload: unknown) => {
+        options.onEvent({ event, data: payload });
+      });
+    }
+    chat.on('disconnect', shutDown);
+    chat.on('connect_error', shutDown);
+    return { close: shutDown };
+  }
+
   const notifications: Socket = io(`${origin}${WS_NAMESPACES.notifications}`, common);
-  sockets.push(chat, notifications);
+  sockets.push(notifications);
 
   chat.on('connect', () => {
     // The account's own room is joined by the gateway; a conversation room is

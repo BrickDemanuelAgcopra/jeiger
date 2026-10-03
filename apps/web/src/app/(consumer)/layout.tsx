@@ -32,6 +32,16 @@
  * A refresh token presented twice revokes the session family (ADR-017), so
  * exactly one timer may exist. Mounting it in the layout rather than in a page
  * is what guarantees that across navigations.
+ *
+ * ## `CallProvider` is mounted here too, and only where calling is open
+ *
+ * TASK-104b · `SOC-3`: a ring must reach somebody on whatever page they are
+ * on, and a call must survive an in-app navigation — both are what a layout
+ * gives and a page does not. It is mounted only for a signed-in person to whom
+ * `GET /calls/availability` answers `available` **here**, so where calling is
+ * closed (the shipped state: no provider, the flag off) no stream is opened
+ * and no ring is shown — a callee in such a place is not rung into a call
+ * they would be refused on answering (q1058's open half, PRD §12 q1065).
  */
 
 import Link from 'next/link';
@@ -39,10 +49,13 @@ import { getTranslations } from 'next-intl/server';
 import { Button, Wordmark } from '@jeiger/ui';
 
 import { MAIN_CONTENT_ID } from '@/components/a11y/skip-link';
+import { CallProvider } from '@/components/calls/call-provider';
 import { CanProvider } from '@/components/can/can-provider';
 import { SiteFooter, SiteHeaderNav, SiteNotices } from '@/components/cms/site-chrome';
 import { SessionRefresher } from '@/components/session/session-refresher';
 import { SignOutButton } from '@/components/session/sign-out-button';
+import { callAvailability } from '@/lib/server/calls';
+import { reportReasons } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -54,6 +67,15 @@ export default async function ConsumerLayout({
     hasSessionCookie(),
     csrfToken(),
   ]);
+  const calls = signedIn ? await callAvailability() : null;
+  const callReasons =
+    calls?.available === true
+      ? (await reportReasons('call')).map(({ key, label, requiresNote }) => ({
+          key,
+          label,
+          requiresNote,
+        }))
+      : null;
 
   return (
     <CanProvider>
@@ -145,7 +167,13 @@ export default async function ConsumerLayout({
         <SiteNotices signedIn={signedIn} csrf={csrf} />
 
         <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-          {children}
+          {callReasons === null ? (
+            children
+          ) : (
+            <CallProvider csrf={csrf} reportReasons={callReasons}>
+              {children}
+            </CallProvider>
+          )}
         </main>
 
         <SiteFooter signedIn={signedIn} />
