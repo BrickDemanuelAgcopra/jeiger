@@ -907,3 +907,14 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   from the list. **Before blaming a harness piece, run the probe twice**: a single red run blamed the CSP collector,
   and two green reruns cleared it. The country header in a two-browser spec
   goes on `extraHTTPHeaders` when no cross-origin server is involved.
+- **A console over a feature with people on both ends, and a figure that does not add (`apps/admin` Social ▸ Calls,
+  TASK-104c).** When a record belongs to two people, the console is **rules, readiness and window figures** with
+  nobody on any row, and the one person-bearing read is **a single record by id under the permission its case is
+  read with** (`permission.case.read`), reached from the case page's Subject link and from a GET lookup that
+  redirects on a valid id — a unit test greps the server module's paths so a list read cannot creep in. A feature
+  that works only when several switches agree gets **one readiness sentence naming the first missing piece in fix
+  order**, and when a required value lives where no API can read it (the web's `CALLS_JITSI_ORIGIN`) the console
+  **states the value it must be**. A daily analytics figure is counted **on the day of its own act** (placed,
+  answered, ended), proved by an all-migrations integration case across midnight and mutation-checked; a
+  **percentile is never a daily fact** — it does not sum — so quality stays a window read (q1071). A Playwright
+  role name with an apostrophe in a regex breaks the selector parser — match on a phrase without one.

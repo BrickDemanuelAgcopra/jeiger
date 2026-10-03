@@ -12467,3 +12467,45 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - Web tests: `test/unit/{calls-view,calls-actions,call-relay,call-screens,theme-script}.test.ts(x)` (new), `test/unit/csp.test.ts`, `e2e/calls.spec.ts` (new), `e2e/support/fixtures.ts`, `e2e/{csp,messaging}.spec.ts`.
     - Infra/deps: `infra/helm/jeiger/values.yaml`, `apps/{game,mobile}/package.json`, `pnpm-lock.yaml`.
     - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-156 (URL key), adr/ADR-157 (new), adr/README.md}`, `.claude/rules/web-consoles.md`, both task files.
+- [x] TASK-104c · 2026-10-03 · PRD SOC-3, ANA-1 · feature map §19 (Super Admin column), §34, §40 Social · PDD §4 (`social`) · ADR-158 (new) · PRD §12 q713 (calls item answered), q1069 (updated), q1071 (new).
+  - **What it is:**
+    - **§40 Social ▸ Calls** (`/social/calls`, the node's `permission.config.read`; the nav's `TASK-104` marker gone):
+      - the provider's readiness, naming the first missing piece in fix order (`providerStatus`: `calls.rtc_provider` → the Jitsi domain → app id/`JITSI_APP_SECRET`), and when ready the `CALLS_JITSI_ORIGIN` the consumer web must carry (q1069);
+      - the resolved rules;
+      - outcomes over 7/30/90 days (placed, live, answer rate, median length; by end reason, media and caller's country) and quality (reports, relayed share, RTT/jitter/loss p50/p95 — empty from browsers, q1067);
+      - the `calls` flag, open `call` cases and the six `calls.*` rows through the shared `SocialConsole`.
+      - No read lists calls.
+    - **One call** (`/social/calls/[callId]`, `permission.case.read`): media, how it ended, both parties as ids ("erased" when gone), times, length, each party's quality report. Reached from a `call` case's Subject ("Open the call") or the console's GET lookup, which redirects on a valid id.
+    - **Analytics:** `calls.placed` (type = media, region = caller's country), `calls.answered`, `calls.ended` (type = end reason) and `calls.minutes` on the existing `social` source, platform-only, each on its own act's day; on the platform dashboard with the end-reason and country breakdowns; the admin section label "Voice and video calls". The catalogue header's "calls have no producer" sentence is gone. Quality is not a daily fact (q1071).
+  - **Verification:**
+    - **Playwright** `apps/admin/e2e/calls.spec.ts` (three calls planted as the service leaves them, plus a `call` case) **3/3 Chromium, 3/3 WebKit**:
+      - the shipped "unavailable — calls.rtc_provider is none" status;
+      - the planted calls under their own country and by end reason;
+      - neither party's id anywhere on the console;
+      - one call by id with both quality reports;
+      - a Trust & Safety moderator (case-read, no config-read) opens the call from its case, and the console says in place what it lacks;
+      - axe clean on all three views.
+      - Neighbours `phase4-consoles` and `a11y` **14 passed** (the a11y suite's one expected failure as before).
+    - **Integration** `analytics.integration.test.ts` **8/8** (+1, every migration):
+      - calls across midnight, one placed yesterday and answered today, a busy one, a missed one and a ringing one;
+      - placed 5, answered 3, ended 4 (hung_up 2, busy 1, missed 1), minutes 15, countries CA 3 / GB 2;
+      - no stored call fact has a subject.
+      - Mutation: counting `answered` by `created_at` → red (2 for 3).
+    - **Unit:**
+      - api `sources.test.ts` **19/19** (+2: the four facts, region and type slices, the minutes rounding, platform only, and no query reading `caller_id`/`callee_id`/`conversation_id`; a day with no calls writes none);
+      - admin `call-console.test.ts` **7/7** (the readiness order, wording for every end reason and medium, the windows, "not measured" never zero, the six rows and the flag, the three read paths);
+      - `nav` and `analytics-consoles` sweeps updated.
+      - Admin **43 files, 749**; contracts **156 files, 3,302**; api analytics/quality/contract/social **30 files, 783**.
+    - **Gates:** at the start, all four were green (the previous task's end, nothing changed since). At the end `pnpm format:check` is clean and `turbo run lint typecheck` is **23/23**.
+    - **Notes:**
+      - One integration attempt failed before any test: the OpenSearch test container was not up within 120 s. The retry passed.
+      - The spec cleans up its calls and cases. `apps/{admin,web}/next-env.d.ts` were restored.
+  - **Files:**
+    - Contracts: `packages/contracts/src/analytics.ts`.
+    - API: `apps/api/src/modules/social/analytics/social-analytics.source.ts`; tests `apps/api/test/modules/analytics/sources.test.ts`, `apps/api/test/integration/analytics.integration.test.ts`.
+    - Admin:
+      - `apps/admin/src/{lib/call-console.ts (new), lib/server/calls.ts (new), lib/social-consoles.ts, lib/nav.ts, lib/analytics-consoles.ts}`;
+      - `components/social/social-console.tsx`;
+      - `app/(admin)/social/calls/{page.tsx, [callId]/page.tsx}` (new), `app/(admin)/trust-safety/moderation-queue/[caseId]/page.tsx`;
+      - `test/unit/{call-console.test.ts (new), nav.test.ts}`, `e2e/calls.spec.ts` (new), `e2e/support/fixtures.ts`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-158 (new), adr/README.md}`, `.claude/rules/web-consoles.md`, both task files.
