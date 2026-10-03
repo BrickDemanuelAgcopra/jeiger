@@ -242,6 +242,9 @@ describe('CONFIG_KEYS', () => {
       // state no period — the `messaging.retention_days` argument (PRD §12 q288).
       'event.chat_retention_days',
       'event.comment_retention_days',
+      // P103b. Feature map §14 row 6 states no bound on a gift; unset is no
+      // bound, the dues posture (q1042).
+      'fundraising.amount_limits',
       // P67. Feature map §32 names the "expiring match" notice and no offset;
       // an unset key sends no notice rather than one at an invented hour.
       'match.expiring_notice_hours',

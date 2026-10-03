@@ -1069,6 +1069,51 @@ const eventTemplates = [
     placeholder: false,
   }),
   /*
+   * P103b · `RSVP-5`. Fundraising — three to the donor or pledger, one to the
+   * organizer. Filed under Events beside the dues notices; the deep link is the
+   * event's page (`EVENT_DEEP_LINK_TEMPLATE`), where the totals bar is.
+   */
+  define({
+    key: 'events.donation_received',
+    category: 'events',
+    description: 'A donation to a fundraising campaign went through — the donor’s receipt.',
+    source: 'Feature map §14 row 6 ("Donate"); PRD RSVP-5',
+    channels: ['email', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.donation_refunded',
+    category: 'events',
+    description: 'A donation was refunded.',
+    source: 'Feature map §14 row 6, §28 row 4 ("refunds"); PRD RSVP-5',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.pledge_reminder',
+    category: 'events',
+    description: 'A campaign a person pledged to is about to close and the pledge is still open.',
+    source: 'Feature map §14 row 6 ("pledges"); PRD RSVP-5 ("reminders")',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'amount', 'deadline'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.fundraising_payout_sent',
+    category: 'events',
+    description: 'A campaign’s gifts were transferred to the organizer.',
+    source: 'Feature map §14 row 6, §28 row 4 ("payouts"); PRD RSVP-5',
+    channels: ['email', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
    * The two Events keys P42 fires, and therefore the two that ship with copy.
    *
    * The rule this file states in its header cuts both ways: a template is

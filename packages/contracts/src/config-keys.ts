@@ -187,6 +187,7 @@ import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
 import { DUES_INTERVALS, DuesHoursSchema, DUES_TRIAL_DAYS_CEILING } from './dues.js';
+import { FUNDRAISING_DURATION_DAYS_CEILING } from './fundraising.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -1808,6 +1809,106 @@ const duesKeys = [
     scope: 'global',
     source: 'Mirrors settlement.sweep_batch_size',
     description: 'How many dues one sweep pass acts on before re-enqueuing itself.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P103b · `RSVP-5` — fundraising campaigns (ADR-151)
+ *
+ * Feature map §14 row 6's Super Admin column is "Feature flag, provider
+ * integration": the flag is P08's `fundraising` and the provider is Stripe,
+ * neither a row here. The fee is `fee_schedule`'s `donation_fee` stream. The
+ * gift bounds ship unset (`dues.amount_limits`' posture, q1029); the rest are
+ * ADR-151 working values, each a PRD §12 question.
+ * ---------------------------------------------------------------------------
+ */
+const fundraisingKeys = [
+  define({
+    key: 'fundraising.amount_limits',
+    schema: z
+      .object({ minMinor: z.int().min(0), maxMinor: z.int().min(0) })
+      .strict()
+      .refine((limits) => limits.minMinor <= limits.maxMinor, {
+        message: 'A minimum amount cannot exceed the maximum.',
+        path: ['maxMinor'],
+      }),
+    // **No default** — §14 states no bound. Stripe's own minimum charge still
+    // refuses a gift too small to take (PRD §12 q1042).
+    scope: 'region',
+    source: 'Feature map §14 row 6 — no default; unset is no bound',
+    description:
+      'The least and most one donation or pledge may be, in minor units. Unset places no bound.',
+  }),
+  define({
+    key: 'fundraising.max_duration_days',
+    schema: z.int().min(1).max(FUNDRAISING_DURATION_DAYS_CEILING),
+    // A year from the moment the campaign is set or extended.
+    default: 365,
+    scope: 'region',
+    source: 'Feature map §14 row 6 ("campaign") — ADR-151 working default',
+    description: 'The furthest ahead a campaign deadline may be set, in days.',
+  }),
+  define({
+    key: 'fundraising.checkout_expiry_minutes',
+    schema: z.int().min(5).max(1_440),
+    // `dues.checkout_expiry_minutes`' hour.
+    default: 60,
+    scope: 'region',
+    source: 'Mirrors dues.checkout_expiry_minutes — ADR-151 working default',
+    description:
+      'How long a donation waiting on the card screen stays open before it is recorded as abandoned.',
+  }),
+  define({
+    key: 'fundraising.payout_delay_hours',
+    schema: z.int().min(0).max(8_760),
+    /*
+     * Three days after the campaign closes. A donation is refundable until the
+     * campaign has been paid out, so this is the organizer's refund window as
+     * much as a payout delay (PRD §12 q1038).
+     */
+    default: 72,
+    scope: 'region',
+    source: 'Feature map §28 row 4 ("payouts", "refunds"); mirrors dues.payout_delay_hours',
+    description: 'Hours after a campaign closes before its gifts are transferred to the organizer.',
+  }),
+  define({
+    key: 'fundraising.fee_refundable',
+    schema: z.boolean(),
+    // True — `dues.fee_refundable`'s consumer-protective reading.
+    default: true,
+    scope: 'region',
+    source: 'Feature map §28 row 4 ("refunds"); mirrors dues.fee_refundable',
+    description: 'Whether a refunded donation also returns the JEIGER donation fee.',
+  }),
+  define({
+    key: 'fundraising.pledge_reminder_hours',
+    schema: z
+      .int()
+      .min(1)
+      .max(24 * 30),
+    // Two days before the deadline, so a pledger has time to keep their word.
+    default: 48,
+    scope: 'region',
+    source: 'Feature map §14 row 6 ("pledges") — ADR-151 working default',
+    description: 'Hours before a campaign deadline at which an open pledge is reminded.',
+  }),
+  define({
+    key: 'fundraising.sweep_cron',
+    schema: CronPatternSchema,
+    default: '*/15 * * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs"); mirrors dues.sweep_cron',
+    description:
+      'When the fundraising sweep closes campaigns, settles donations, reminds pledges and pays out (UTC).',
+  }),
+  define({
+    key: 'fundraising.sweep_batch_size',
+    schema: z.int().min(1).max(10_000),
+    default: 200,
+    scope: 'global',
+    source: 'Mirrors dues.sweep_batch_size',
+    description: 'How many rows one fundraising sweep pass acts on before re-enqueuing itself.',
   }),
 ] as const;
 
@@ -8501,6 +8602,7 @@ export const CONFIG_KEYS = [
   ...giftKeys,
   ...settlementKeys,
   ...duesKeys,
+  ...fundraisingKeys,
   ...brandingKeys,
   ...localeKeys,
   ...searchSettingsKeys,

@@ -105,6 +105,8 @@ export const FEE_STREAM_CATALOGUE = {
   consumables: { wave: 'launch', named: 'consumables' },
   ticket_fee: { wave: 'launch', named: 'ticket/dues fees' },
   dues_fee: { wave: 'launch', named: 'ticket/dues fees' },
+  // §14's fundraising row names "provider integration" and no fee (PRD §12 q1035).
+  donation_fee: { wave: null, named: null },
   commission_venue_booking: { wave: 'launch', named: 'transaction commissions (venue bookings)' },
   commission_gift: { wave: 'launch', named: 'transaction commissions (gifts)' },
   commission_costshare: {

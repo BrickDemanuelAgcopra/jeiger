@@ -37,6 +37,7 @@ export * from './event-attendance.js';
 export * from './tickets.js';
 /* P103a · `RSVP-5`: also before `rsvp.js`, which folds in its refusal codes. */
 export * from './dues.js';
+export * from './fundraising.js';
 /* P100d · `NET-1`: before `rsvp.js`, whose questions and answers are its fields. */
 export * from './registration-form.js';
 export * from './rsvp.js';

@@ -119,6 +119,12 @@ export const FEE_STREAMS = [
   'ticket_fee',
   /** `MON-2` "dues fees"; `RSVP-5`. P103. */
   'dues_fee',
+  /**
+   * `RSVP-5` fundraising. P103b. The donor-side fee on a gift, charged on top
+   * so the organizer receives the whole gift (PRD §12 q1035). No `MON-*` line
+   * names it, so it ships with no row and charges nothing until one is written.
+   */
+  'donation_fee',
   /** `MON-2` "transaction commissions (venue bookings…)"; `EVT-4`. P44. */
   'commission_venue_booking',
   /** `MON-2` "transaction commissions (… gifts …)"; `HOME-5`. P76. */

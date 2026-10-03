@@ -487,6 +487,15 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'dues.payment.updated',
   /*
+   * P103b · `RSVP-5`. A donation moved at the processor — `commerce`'s
+   * `DonationPaymentAnnouncer`, from the `payment_intent.*` and
+   * `charge.dispute.*` handlers. Subject `transaction`; payload
+   * `{ transactionId, status }` — the `dues.payment.updated` shape and for its
+   * reason. Best-effort: the fundraising sweep re-reads every open donation
+   * through `LEDGER.findById`.
+   */
+  'donation.payment.updated',
+  /*
    * P90 · `CMS-1`. A CMS document went live, was republished, was taken down
    * or was deleted (`action`: `published | unpublished | deleted`). Subject
    * `cms_document`; payload `{ type, key, action, version, tags }` — `tags`

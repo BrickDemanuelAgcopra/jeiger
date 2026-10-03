@@ -97,6 +97,8 @@ export const TRANSACTION_TYPES = [
   'ticket',
   /** `RSVP-5` membership dues. P103. */
   'dues',
+  /** `RSVP-5` a gift to a fundraising campaign. P103b. */
+  'donation',
   /** `EVT-4` venue deposit / booking. P44. */
   'venue_booking',
   /** `ADS-1` campaign spend. P79. */

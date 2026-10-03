@@ -211,6 +211,11 @@ describe('placeholder and transactional flags', () => {
       'events.dues_waived',
       'events.dues_refunded',
       'events.dues_payout_sent',
+      // P103b's fundraising notices fire from `modules/rsvp` (`RSVP-5`).
+      'events.donation_received',
+      'events.donation_refunded',
+      'events.pledge_reminder',
+      'events.fundraising_payout_sent',
       'events.join_request',
       'events.join_approved',
       // P88a's organizer broadcast fires from `modules/notification/broadcasts` (`NOT-1`).
