@@ -41,6 +41,7 @@ import {
   canTransitionMemberDues,
   LIVE_MEMBER_DUES_STATUSES,
   MEMBER_DUES_STATUSES,
+  type DuesPlanRules,
   type GroupDuesPlan,
   type GroupDuesPlanInput,
   type GroupDuesSummary,
@@ -93,6 +94,24 @@ export class DuesOrganizerService {
   ) {}
 
   /** Set (or replace) the group's dues plan. */
+  /**
+   * What {@link putPlan} accepts for this organizer, resolved by the same calls
+   * in the same context (TASK-103d), so the console's form offers exactly what
+   * the write takes: the intervals, the longest trial, the amount bounds (unset
+   * is none) and whether there is anywhere to send the money.
+   */
+  async rules(actor: RsvpActor, groupId: string): Promise<DuesPlanRules> {
+    await this.assertGroup(groupId);
+    const context = configContextOf(actor);
+    const [intervals, trialMaxDays, amountLimits, payoutsReady] = await Promise.all([
+      this.config.get('dues.intervals', context),
+      this.config.get('dues.trial_max_days', context),
+      this.amountLimits(actor),
+      this.payoutsReady(groupId),
+    ]);
+    return { intervals: [...intervals], trialMaxDays, amountLimits, payoutsReady };
+  }
+
   async putPlan(
     actor: RsvpActor,
     groupId: string,
@@ -131,9 +150,7 @@ export class DuesOrganizerService {
     }
 
     // Nothing is charged that nobody can be paid for (P76's rule).
-    const payee = await this.organizers.primaryOrganizerOf(groupId);
-    const account = payee === null ? null : await this.payouts.payableAccount('user', payee);
-    if (account === null) {
+    if (!(await this.payoutsReady(groupId))) {
       throw new RsvpRejectedError(
         'payouts_unavailable',
         'Set up payouts before charging dues — there is nowhere to send them yet.',
@@ -472,6 +489,12 @@ export class DuesOrganizerService {
     if ((await this.groups.contextFor(groupId)) === undefined) {
       throw new RsvpRejectedError('not_found', 'No such group.');
     }
+  }
+
+  /** Whether the Primary Organizer has a payable account — the plan's one precondition on money. */
+  private async payoutsReady(groupId: string): Promise<boolean> {
+    const payee = await this.organizers.primaryOrganizerOf(groupId);
+    return payee !== null && (await this.payouts.payableAccount('user', payee)) !== null;
   }
 
   /** Unset is no bound (`ticket.price_limits`' posture, q1029). */

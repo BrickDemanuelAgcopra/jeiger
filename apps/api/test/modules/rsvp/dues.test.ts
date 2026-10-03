@@ -600,6 +600,65 @@ describe('the plan’s rules', () => {
     expect(await put({ amountMinor: 1_000, interval: 'month', trialDays: 30 })).toBe('resolved');
   });
 
+  it('answers the console exactly what putPlan accepts (TASK-103d)', async () => {
+    const h = duesHarness({
+      config: {
+        'dues.intervals': ['month', 'quarter'],
+        'dues.trial_max_days': 14,
+        'dues.amount_limits': { minMinor: 500, maxMinor: 5_000 },
+      },
+    });
+    const rules = await h.organizerService.rules(actorOf(ORGANIZER), GROUP);
+    expect(rules).toEqual({
+      intervals: ['month', 'quarter'],
+      trialMaxDays: 14,
+      amountLimits: { minMinor: 500, maxMinor: 5_000 },
+      payoutsReady: true,
+    });
+    // Every offered interval, the longest trial and both bounds are taken; one past each is not.
+    const put = (input: {
+      amountMinor: number;
+      interval: 'month' | 'quarter' | 'year';
+      trialDays: number;
+    }) =>
+      rejection(
+        h.organizerService.putPlan(actorOf(ORGANIZER), GROUP, { currency: 'CAD', ...input }),
+      );
+    for (const interval of rules.intervals) {
+      // oxlint-disable-next-line no-await-in-loop -- one plan, rewritten in turn
+      expect(await put({ amountMinor: 500, interval, trialDays: rules.trialMaxDays })).toBe(
+        'resolved',
+      );
+    }
+    expect(await put({ amountMinor: 5_000, interval: 'month', trialDays: 0 })).toBe('resolved');
+    expect(await put({ amountMinor: 5_001, interval: 'month', trialDays: 0 })).toBe(
+      'price_out_of_range',
+    );
+    expect(await put({ amountMinor: 500, interval: 'month', trialDays: 15 })).toBe(
+      'dues_trial_too_long',
+    );
+    expect(await put({ amountMinor: 500, interval: 'year', trialDays: 0 })).toBe(
+      'dues_interval_not_allowed',
+    );
+  });
+
+  it('says payouts are not ready exactly when putPlan would refuse for it', async () => {
+    const h = duesHarness({ payable: false });
+    const rules = await h.organizerService.rules(actorOf(ORGANIZER), GROUP);
+    expect(rules.payoutsReady).toBe(false);
+    expect(rules.amountLimits).toBeNull();
+    expect(
+      await rejection(
+        h.organizerService.putPlan(actorOf(ORGANIZER), GROUP, {
+          amountMinor: 1_000,
+          currency: 'CAD',
+          interval: 'month',
+          trialDays: 0,
+        }),
+      ),
+    ).toBe('payouts_unavailable');
+  });
+
   it('accepts any amount while dues.amount_limits is unset', async () => {
     const h = duesHarness();
     const plan = await h.organizerService.putPlan(actorOf(ORGANIZER), GROUP, {

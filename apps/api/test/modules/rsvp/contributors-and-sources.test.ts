@@ -193,14 +193,29 @@ describe('analytics sources', () => {
         { group_id: 'g', attendance: 'no_show', value: '1' },
       ])
       .mockResolvedValueOnce([{ group_id: null, value: '4' }])
-      .mockResolvedValueOnce([{ group_id: 'g', currency: 'GBP', value: '2', revenue: '5000' }]);
-    const source = new RsvpAnalyticsSource(reg as never, dataSource as never, {
-      networksOfGroupsDuring: async () => new Map([['g', 'n']]),
-    });
+      .mockResolvedValueOnce([{ group_id: 'g', currency: 'GBP', value: '2', revenue: '5000' }])
+      .mockResolvedValueOnce([{ group_id: 'g', currency: 'GBP', value: '1', amount: '500' }])
+      .mockResolvedValueOnce([
+        { group_id: 'g', to_status: 'past_due', value: '1' },
+        { group_id: 'g', to_status: 'lapsed', value: '1' },
+      ])
+      .mockResolvedValueOnce([{ event_id: 'e', currency: 'GBP', value: '1', amount: '2500' }]);
+    const source = new RsvpAnalyticsSource(
+      reg as never,
+      dataSource as never,
+      { networksOfGroupsDuring: async () => new Map([['g', 'n']]) },
+      { factsFor: async () => ({ groupId: 'g' }) } as never,
+    );
     source.onModuleInit();
     expect(reg.entries[0]?.name).toBe('rsvp');
     const facts = await reg.entries[0]!.factsFor!(FROM, NOW);
     expect(metricsOf(facts)).toEqual([
+      'donations.paid',
+      'donations.raised',
+      'dues.collected',
+      'dues.failed',
+      'dues.lapsed',
+      'dues.paid',
       'rsvp.check_ins',
       'rsvp.going',
       'rsvp.no_shows',

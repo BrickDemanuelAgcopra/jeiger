@@ -46,6 +46,9 @@ const OTHER_NETWORK = '00000000-0000-4000-8000-0000000000f2';
 const LONE_GROUP = '00000000-0000-4000-8000-0000000000c2';
 
 /** `NETWORK_ANALYTICS`: GROUP is in NETWORK that day; LONE_GROUP in none. */
+/** An event module that knows no event: no gift finds a group. */
+const noEvents = { factsFor: async () => undefined } as never;
+
 function networksPort() {
   const asked: [Date, Date][] = [];
   return {
@@ -361,7 +364,8 @@ describe('analytics sources', () => {
     const networks = networksPort();
     const { facts } = await run(
       'rsvp',
-      (registry, dataSource) => new RsvpAnalyticsSource(registry, dataSource, networks.port),
+      (registry, dataSource) =>
+        new RsvpAnalyticsSource(registry, dataSource, networks.port, noEvents),
       [
         [
           /first_going_at/u,
@@ -403,6 +407,66 @@ describe('analytics sources', () => {
     expect(
       facts.some((fact) => fact.metric.startsWith('tickets.') && fact.subjectType === 'network'),
     ).toBe(false);
+  });
+
+  it('rsvp: dues and gifts per group — face value, a gift’s group asked of its event', async () => {
+    const asked: string[] = [];
+    const events = {
+      factsFor: async (eventId: string) => {
+        asked.push(eventId);
+        return eventId === 'e-gone' ? undefined : { groupId: eventId === 'e1' ? GROUP : null };
+      },
+    } as never;
+    const { facts, calls } = await run(
+      'rsvp',
+      (registry, dataSource) =>
+        new RsvpAnalyticsSource(registry, dataSource, networksPort().port, events),
+      [
+        [
+          /member_dues_charges/u,
+          [
+            { group_id: GROUP, currency: 'GBP', value: '3', amount: '1500' },
+            { group_id: LONE_GROUP, currency: 'EUR', value: '1', amount: '900' },
+          ],
+        ],
+        [
+          /member_dues_transitions/u,
+          [
+            { group_id: GROUP, to_status: 'past_due', value: '2' },
+            { group_id: GROUP, to_status: 'lapsed', value: '1' },
+          ],
+        ],
+        [
+          /event_donations/u,
+          [
+            { event_id: 'e1', currency: 'GBP', value: '2', amount: '4000' },
+            { event_id: 'e1', currency: 'EUR', value: '1', amount: '700' },
+            { event_id: 'e2', currency: 'GBP', value: '1', amount: '100' },
+            { event_id: 'e-gone', currency: 'GBP', value: '1', amount: '50' },
+          ],
+        ],
+      ],
+    );
+    expect(valueOf(facts, 'dues.paid', { subjectId: GROUP })).toBe(3);
+    expect(valueOf(facts, 'dues.collected', { subjectId: GROUP, currency: 'GBP' })).toBe(1500);
+    expect(valueOf(facts, 'dues.collected', { subjectId: LONE_GROUP, currency: 'EUR' })).toBe(900);
+    expect(valueOf(facts, 'dues.failed', { subjectId: GROUP })).toBe(2);
+    expect(valueOf(facts, 'dues.lapsed', { subjectId: GROUP })).toBe(1);
+    expect(valueOf(facts, 'dues.paid')).toBe(4);
+    // e1 is GROUP's; e2 has no group and e-gone is no longer an event: the platform counts both.
+    expect(valueOf(facts, 'donations.paid', { subjectId: GROUP })).toBe(3);
+    expect(valueOf(facts, 'donations.raised', { subjectId: GROUP, currency: 'GBP' })).toBe(4000);
+    expect(valueOf(facts, 'donations.raised', { subjectId: GROUP, currency: 'EUR' })).toBe(700);
+    expect(valueOf(facts, 'donations.paid')).toBe(5);
+    expect(valueOf(facts, 'donations.raised', { currency: 'GBP' })).toBe(4150);
+    // One question per event, not per row.
+    expect(asked.toSorted()).toEqual(['e-gone', 'e1', 'e2']);
+    // Face value and the paid statuses, on the day paid — never the fee.
+    const sql = calls.map((call) => call.sql).join(' ');
+    expect(sql).toMatch(/SUM\(amount_minor\)/u);
+    // A word boundary: the ticket query's `subtotal_minor` is not a total.
+    expect(sql).not.toMatch(/\bfee_minor|\btotal_minor/u);
+    expect(sql).toMatch(/to_status IN \('past_due', 'lapsed'\)/u);
   });
 
   it('content: reviews for the business or group reviewed, by what was reviewed', async () => {

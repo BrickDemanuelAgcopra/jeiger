@@ -8,6 +8,7 @@
  * | `POST /groups/:groupId/dues/pay` | none — waived `universal`; `Idempotency-Key` |
  * | `DELETE /groups/:groupId/dues` | none — waived `universal`; your own dues |
  * | `GET /groups/:groupId/dues/manage` | `permission.group.dues` at the group |
+ * | `GET …/dues/manage/rules` | `permission.group.dues` — what the plan write accepts (TASK-103d) |
  * | `PUT`/`DELETE …/dues/manage/plan` | `@Requires('group.dues')` + `permission.group.dues`; audited |
  * | `POST …/dues/manage/members/:duesId/waive` | `@Requires('group.dues')` + `permission.group.dues`; audited |
  * | `POST …/dues/manage/charges/:chargeId/refund` | `@Requires('group.dues')` + `permission.group.dues`; audited |
@@ -71,6 +72,7 @@ import {
   DuesGroupParamDto,
   DuesMemberParamDto,
   DuesPaymentResponse,
+  DuesPlanRulesResponse,
   DuesRefundDto,
   DuesWaiveDto,
   GroupDuesPlanDto,
@@ -199,6 +201,25 @@ export class GroupDuesManageController {
   @ApiOkResponse({ type: GroupDuesSummaryResponse })
   async summary(@Param() params: DuesGroupParamDto): Promise<GroupDuesSummaryResponse> {
     return translateRsvpError(async () => this.organizers.summary(params.groupId));
+  }
+
+  @Get('rules')
+  @RequiresPermission(MANAGE, AT_GROUP)
+  @ApiOperation({
+    summary: 'What the plan write accepts here: intervals, longest trial, amount bounds, payouts.',
+    description:
+      'Resolved exactly as `PUT …/plan` resolves it (TASK-103d), so the organizer’s form offers ' +
+      'only what the write takes. `amountLimits` is null when unset (no bound).',
+  })
+  @ApiOkResponse({ type: DuesPlanRulesResponse })
+  async rules(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: DuesGroupParamDto,
+  ): Promise<DuesPlanRulesResponse> {
+    return translateRsvpError(async () =>
+      this.organizers.rules(actorOf(principal, request), params.groupId),
+    );
   }
 
   @Put('plan')

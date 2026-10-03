@@ -164,7 +164,16 @@ describe('analytics against PostgreSQL and Cassandra', () => {
       new SocialAnalyticsSource(registry, dataSource),
       new GroupAnalyticsSource(registry, dataSource),
       new EventAnalyticsSource(registry, dataSource, networks),
-      new RsvpAnalyticsSource(registry, dataSource, networks),
+      new RsvpAnalyticsSource(registry, dataSource, networks, {
+        // The event module's answer, read from the real table: a donation's group (TASK-103d).
+        factsFor: async (eventId: string) => {
+          const [row] = await dataSource.query<{ group_id: string | null }[]>(
+            'SELECT group_id FROM events WHERE id = $1',
+            [eventId],
+          );
+          return row === undefined ? undefined : { groupId: row.group_id };
+        },
+      } as never),
       new ContentAnalyticsSource(registry, dataSource),
       new CommerceAnalyticsSource(registry, dataSource, pricing as never),
       new GameAnalyticsSource(registry, dataSource),
@@ -533,6 +542,142 @@ describe('analytics against PostgreSQL and Cassandra', () => {
     const groupA = await read.dashboard('organizer', a, range, NOW);
     expect(metric(groupA, 'events.created')).toBe(1);
     expect(metric(groupA, 'rsvp.going')).toBe(1);
+  });
+
+  /*
+   * TASK-103d · `RSVP-5` (q713's dues item): a group's dues and its fundraising
+   * events' gifts reach its organizer dashboard — face value only, on the day
+   * paid, still counted after a refund; an open period and a failed gift count
+   * nothing; a failed payment is the move to `past_due` and a lapse the move to
+   * `lapsed`, while a charge's own moves count nothing. A gift finds its group
+   * through its event.
+   */
+  it('counts a group’s dues and its campaigns’ gifts, face value on the day paid', async () => {
+    const day = '2026-08-25';
+    const at = (hour: number) => new Date(`${day}T${String(hour).padStart(2, '0')}:00:00.000Z`);
+    const [x, y, organizer, member] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    for (const groupId of [x, y]) {
+      await dataSource.query(
+        `INSERT INTO groups (id, slug, name, currency, status, primary_organizer_id)
+         VALUES ($1, $2, 'Dues club', 'GBP', 'approved', $3)`,
+        [groupId, `d-${groupId.slice(0, 8)}`, organizer],
+      );
+    }
+    const payment = async (type: 'dues' | 'donation', amount: number): Promise<string> => {
+      const [row] = await dataSource.query<{ id: string }[]>(
+        `INSERT INTO transactions (type, amount, fee_amount, currency, stream, surface, region,
+                                   provider, status, created_at)
+         VALUES ($1, $2, 0, 'GBP', $3, $4, 'GB', 'internal', 'succeeded', $5) RETURNING id`,
+        [type, amount, `${type}_fee`, COMMERCE_SURFACES[0], at(9)],
+      );
+      return row!.id;
+    };
+    const dues = async (groupId: string): Promise<string> => {
+      const [row] = await dataSource.query<{ id: string }[]>(
+        `INSERT INTO member_dues (group_id, user_id, status, currency, interval, anchor_day,
+                                  current_period_start, current_period_end)
+         VALUES ($1, $2, 'lapsed', 'GBP', 'month', 1, $3, $4) RETURNING id`,
+        [
+          groupId,
+          member,
+          new Date('2026-08-01T00:00:00.000Z'),
+          new Date('2026-09-01T00:00:00.000Z'),
+        ],
+      );
+      return row!.id;
+    };
+    const [inX, inY] = [await dues(x), await dues(y)];
+    let month = 0;
+    const charge = async (
+      duesId: string,
+      groupId: string,
+      status: string,
+      paidAt: Date | null,
+      refunded = 0,
+    ): Promise<string> => {
+      month += 1;
+      const paid = paidAt === null ? null : await payment('dues', 520);
+      const [row] = await dataSource.query<{ id: string }[]>(
+        `INSERT INTO member_dues_charges (dues_id, group_id, status, period_start, period_end,
+                                          currency, amount_minor, fee_minor, total_minor,
+                                          refunded_minor, paid_transaction_id, paid_at)
+         VALUES ($1, $2, $3, $4, $5, 'GBP', 500, 20, 520, $6, $7, $8) RETURNING id`,
+        [
+          duesId,
+          groupId,
+          status,
+          new Date(Date.UTC(2025, month, 1)),
+          new Date(Date.UTC(2025, month + 1, 1)),
+          refunded,
+          paid,
+          paidAt,
+        ],
+      );
+      return row!.id;
+    };
+    await charge(inX, x, 'paid', at(10));
+    const refundedCharge = await charge(inX, x, 'refunded', at(11), 520);
+    await charge(inX, x, 'open', null);
+    await charge(inX, x, 'paid', new Date('2026-08-24T23:00:00.000Z')); // the day before
+    await charge(inY, y, 'paid', at(12));
+    for (const [subject, from, to, chargeId] of [
+      ['dues', 'active', 'past_due', null],
+      ['dues', 'past_due', 'lapsed', null],
+      ['charge', 'paid', 'refunded', refundedCharge],
+    ] as const) {
+      await dataSource.query(
+        `INSERT INTO member_dues_transitions (dues_id, charge_id, subject, from_status, to_status,
+                                              actor_type, reason, at)
+         VALUES ($1, $2, $3, $4, $5, 'system', 'test', $6)`,
+        [inX, chargeId, subject, from, to, at(13)],
+      );
+    }
+
+    const eventId = randomUUID();
+    await dataSource.query(
+      `INSERT INTO events (id, type, status, state, currency, organizer_user_id, group_id, created_at)
+       VALUES ($1, 'fundraising', 'draft', 'Draft', 'EUR', $2, $3, $4)`,
+      [eventId, organizer, x, at(8)],
+    );
+    const [campaign] = await dataSource.query<{ id: string }[]>(
+      `INSERT INTO event_fundraising_campaigns (event_id, goal_minor, currency, deadline)
+       VALUES ($1, 100000, 'EUR', $2) RETURNING id`,
+      [eventId, new Date('2026-12-01T00:00:00.000Z')],
+    );
+    for (const [status, amount, paidAt] of [
+      ['paid', 2500, at(9)],
+      ['disputed', 1000, at(10)],
+      ['failed', 9999, null],
+    ] as const) {
+      const transaction = paidAt === null ? null : await payment('donation', amount);
+      await dataSource.query(
+        `INSERT INTO event_donations (campaign_id, event_id, donor_user_id, status, currency,
+                                      amount_minor, fee_minor, total_minor, transaction_id, paid_at)
+         VALUES ($1, $2, $3, $4, 'EUR', $5, 0, $5, $6, $7)`,
+        [campaign!.id, eventId, member, status, amount, transaction, paidAt],
+      );
+    }
+
+    const run = await nightly.runDay(new Date(`${day}T00:00:00.000Z`), NOW);
+    expect(run.failed).toEqual([]);
+    const range = { from: day, to: day };
+
+    const groupX = await read.dashboard('organizer', x, range, NOW);
+    expect(metric(groupX, 'dues.paid')).toBe(2);
+    expect(metric(groupX, 'dues.collected', 'GBP')).toBe(1000);
+    expect(metric(groupX, 'dues.failed')).toBe(1);
+    expect(metric(groupX, 'dues.lapsed')).toBe(1);
+    expect(metric(groupX, 'donations.paid')).toBe(2);
+    expect(metric(groupX, 'donations.raised', 'EUR')).toBe(3500);
+
+    const groupY = await read.dashboard('organizer', y, range, NOW);
+    expect(metric(groupY, 'dues.paid')).toBe(1);
+    expect(metric(groupY, 'dues.collected', 'GBP')).toBe(500);
+    expect(metric(groupY, 'donations.paid')).toBe(0);
+
+    const admin = await read.dashboard('admin-organizer', null, range, NOW);
+    expect(metric(admin, 'dues.paid')).toBe(3);
+    expect(metric(admin, 'donations.raised', 'EUR')).toBe(3500);
   });
 
   it('keeps one row per identity: the unique index refuses a duplicate fact', async () => {

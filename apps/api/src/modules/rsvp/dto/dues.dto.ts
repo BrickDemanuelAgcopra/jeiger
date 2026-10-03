@@ -173,6 +173,26 @@ export class MemberDuesResponse {
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 
+export class DuesAmountLimitsResponse {
+  @ApiProperty() minMinor!: number;
+  @ApiProperty() maxMinor!: number;
+}
+
+export class DuesPlanRulesResponse {
+  @ApiProperty({ isArray: true, enum: DUES_INTERVALS }) intervals!: DuesInterval[];
+  @ApiProperty() trialMaxDays!: number;
+  @ApiProperty({
+    type: DuesAmountLimitsResponse,
+    nullable: true,
+    description: '`dues.amount_limits`; null when unset — no bound.',
+  })
+  amountLimits!: DuesAmountLimitsResponse | null;
+  @ApiProperty({
+    description: 'Whether the Primary Organizer can be paid (else the plan write refuses).',
+  })
+  payoutsReady!: boolean;
+}
+
 export class DuesPriceResponse {
   @ApiProperty({ example: 'GBP' }) currency!: string;
   @ApiProperty() amountMinor!: number;

@@ -15749,6 +15749,23 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/dues/manage/rules": {
+    "get": {
+      "operationId": "GroupDuesManageController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DuesPlanRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/dues/pay": {
     "post": {
       "operationId": "GroupDuesController_pay_v1",
