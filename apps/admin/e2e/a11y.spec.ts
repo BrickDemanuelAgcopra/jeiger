@@ -240,7 +240,7 @@ const PAGES = [
   // P102d · the coin economy (the item catalogue is the /games landing's panel, above).
   ['/monetization/virtual-goods', 'the coin economy and its legal checklist'],
   ['/money/transactions', 'the ledger'],
-  ['/money/tickets-dues-donations', 'ticket payments and planned dues'],
+  ['/money/tickets-dues-donations', 'ticket, dues and donation payments'],
   ['/money/revenue', 'revenue, MRR and store parity'],
 ] as const;
 

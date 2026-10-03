@@ -3016,3 +3016,101 @@ export async function cleanUpCoinPacks(codePrefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------- TASK-103d · Tickets/Dues/Donations */
+
+/**
+ * One billed dues period and one gift, as the cycle and a settled checkout
+ * leave them: a `paid` dues charge in a seeded group, and a `paid`, anonymous
+ * donation to a fundraising event's campaign, each against a succeeded ledger
+ * row (the paid CHECKs want one). The ledger rows name nobody and the provider
+ * references are made up — nothing here is sent anywhere. Dues, campaigns and
+ * donations keep append-only logs, so they are left behind under the prefix
+ * (the web giving spec's rule); `cleanUpEvents`/`cleanUpGroups` take the rest.
+ */
+export async function plantGivingRows(options: {
+  readonly prefix: string;
+  readonly organizerId: string;
+  readonly payerId: string;
+}): Promise<{ groupId: string; chargeId: string; eventId: string; donationId: string }> {
+  const group = await seedGroup({
+    prefix: options.prefix,
+    status: 'approved',
+    organizerId: options.organizerId,
+  });
+  const client = await connect();
+  try {
+    const ledger = async (type: 'dues' | 'donation', total: number, fee: number) => {
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO transactions (type, amount, fee_amount, currency, stream, surface, provider,
+                                   provider_ref, status)
+         VALUES ($1, $2, $3, 'GBP', $4, 'checkout', 'stripe', $5, 'succeeded')
+         RETURNING id`,
+        [type, total, fee, `${type}_fee`, `pi_e2e_${randomBytes(8).toString('hex')}`],
+      );
+      return rows[0]!.id;
+    };
+    const start = new Date(Date.now() - 86_400_000);
+    const end = new Date(start.getTime() + 30 * 86_400_000);
+    const { rows: dues } = await client.query<{ id: string }>(
+      `INSERT INTO member_dues (group_id, user_id, status, currency, interval, anchor_day,
+                                current_period_start, current_period_end, next_charge_at)
+       VALUES ($1, $2, 'active', 'GBP', 'month', $3, $4, $5, $5)
+       RETURNING id`,
+      [group.id, options.payerId, start.getUTCDate(), start, end],
+    );
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO member_dues_charges (dues_id, group_id, payer_user_id, payee_user_id, status,
+                                        period_start, period_end, currency, amount_minor,
+                                        fee_minor, total_minor, attempts, paid_transaction_id,
+                                        paid_at)
+       VALUES ($1, $2, $3, $4, 'paid', $5, $6, 'GBP', 750, 30, 780, 1, $7, now())
+       RETURNING id`,
+      [
+        dues[0]!.id,
+        group.id,
+        options.payerId,
+        options.organizerId,
+        start,
+        end,
+        await ledger('dues', 780, 30),
+      ],
+    );
+    const { rows: event } = await client.query<{ id: string }>(
+      `INSERT INTO events (type, status, organizer_user_id, title, description, starts_at,
+                           duration_min, timezone, format, is_paid, currency, published_at)
+       VALUES ('fundraising', 'published', $1, $2, 'A fundraiser for the TASK-103d console.',
+               now() + interval '20 days', 120, 'Europe/London', 'in_person', false, 'GBP', now())
+       RETURNING id`,
+      [options.organizerId, `${options.prefix} Roof fund`],
+    );
+    const { rows: campaign } = await client.query<{ id: string }>(
+      `INSERT INTO event_fundraising_campaigns (event_id, status, goal_minor, currency, deadline)
+       VALUES ($1, 'active', 100000, 'GBP', now() + interval '10 days')
+       RETURNING id`,
+      [event[0]!.id],
+    );
+    const { rows: donation } = await client.query<{ id: string }>(
+      `INSERT INTO event_donations (campaign_id, event_id, donor_user_id, payee_user_id, status,
+                                    anonymous, currency, amount_minor, fee_minor, total_minor,
+                                    transaction_id, paid_at)
+       VALUES ($1, $2, $3, $4, 'paid', true, 'GBP', 2500, 100, 2600, $5, now())
+       RETURNING id`,
+      [
+        campaign[0]!.id,
+        event[0]!.id,
+        options.payerId,
+        options.organizerId,
+        await ledger('donation', 2600, 100),
+      ],
+    );
+    return {
+      groupId: group.id,
+      chargeId: charge[0]!.id,
+      eventId: event[0]!.id,
+      donationId: donation[0]!.id,
+    };
+  } finally {
+    await client.end();
+  }
+}

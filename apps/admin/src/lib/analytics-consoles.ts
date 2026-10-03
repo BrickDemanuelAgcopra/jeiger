@@ -182,6 +182,8 @@ export const ANALYTICS_SECTION_LABELS: Readonly<Record<string, string>> = {
   event_funnel: 'Event funnel',
   rsvp: 'RSVPs and attendance',
   tickets: 'Tickets',
+  dues: 'Membership dues',
+  donations: 'Donations',
   reviews: 'Reviews',
   search: 'Search',
   services: 'Quotes and leads',

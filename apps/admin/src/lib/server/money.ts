@@ -12,12 +12,24 @@ import 'server-only';
  * - `GET /admin/finance/store-parity` — store purchases whose price differed
  *   from the catalogue (PRD §12 q496, answered by Money ▸ Revenue).
  *
+ * - `GET /admin/dues-charges` and `GET /admin/donations` — every billed dues
+ *   period and every gift (TASK-103d; P103a/P103b), read-only, under
+ *   `permission.community.read`: the rsvp module's own rows, not the ledger,
+ *   so they carry the period, the payout and the pledge a ledger row cannot.
+ *   Both page by **page number**, as `/admin/ticket-orders` does.
+ *
  * Revenue by dimension is `lib/server/monetization.ts`' `revenueBy`, which
  * Revenue Streams already reads — not a second copy.
  */
 
 import {
+  AdminDonationListSchema,
+  AdminDuesChargeListSchema,
   AdminTransactionListSchema,
+  type AdminDonationList,
+  type AdminDuesChargeList,
+  type DonationStatus,
+  type DuesChargeStatus,
   RecurringRevenueListSchema,
   StoreParityListSchema,
   type AdminTransactionList,
@@ -59,5 +71,30 @@ export async function storeParity(): Promise<ReadResult<{ items: StoreParityRow[
   return parsed(
     await readApi<unknown>('/admin/finance/store-parity?limit=50'),
     StoreParityListSchema,
+  );
+}
+
+/** The API's own page size for both lists (`ADMIN_DUES_PAGE_SIZE`, `ADMIN_DONATIONS_PAGE_SIZE`). */
+export const GIVING_PAGE_SIZE = 50;
+
+export async function duesChargesPage(filter: {
+  readonly groupId?: string | undefined;
+  readonly status?: DuesChargeStatus | undefined;
+  readonly page: number;
+}): Promise<ReadResult<AdminDuesChargeList>> {
+  return parsed(
+    await readApi<unknown>(`/admin/dues-charges${queryString(filter)}`),
+    AdminDuesChargeListSchema,
+  );
+}
+
+export async function donationsPage(filter: {
+  readonly eventId?: string | undefined;
+  readonly status?: DonationStatus | undefined;
+  readonly page: number;
+}): Promise<ReadResult<AdminDonationList>> {
+  return parsed(
+    await readApi<unknown>(`/admin/donations${queryString(filter)}`),
+    AdminDonationListSchema,
   );
 }

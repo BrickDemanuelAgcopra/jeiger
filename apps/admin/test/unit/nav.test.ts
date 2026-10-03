@@ -285,7 +285,11 @@ describe('the §40 catalogue', () => {
     const openPhase5 = new Set(
       [...partF.matchAll(/^- \[ \] (TASK-\d{3}[a-z]?) /gmu)].map((m) => m[1]),
     );
-    expect(openPhase5.size, 'Part F could not be read').toBeGreaterThan(5);
+    // The section was found and parsed. Not a count: Part F shrinks as Phase 5
+    // completes (TASK-103d left five open), and a fixed floor would fail the
+    // task that closes the sixth-to-last item rather than a misread file.
+    expect(partF.length, 'Part F could not be found').toBeGreaterThan(0);
+    expect(openPhase5.size, 'Part F could not be read').toBeGreaterThan(0);
 
     const unbuilt = NAV_NODES.filter((node) => !node.built);
     expect(unbuilt.length).toBeGreaterThan(0);
