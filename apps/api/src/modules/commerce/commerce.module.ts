@@ -25,6 +25,7 @@
  * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
  * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
+ * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  *
  * No store is exported and no service is. A module that wants to charge
@@ -83,6 +84,9 @@ import { ConnectService } from './connect/connect.service.js';
 import { PAYOUT_ACCOUNTS } from './connect/payout-accounts.port.js';
 import { PayoutAccountsProvider } from './connect/payout-accounts.provider.js';
 import { TicketPaymentAnnouncer } from './tickets/ticket-payment.announcer.js';
+import { DONATION_BILLING } from './donations/donation-billing.port.js';
+import { DonationBillingService } from './donations/donation-billing.service.js';
+import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
 import { DUES_BILLING } from './dues/dues-billing.port.js';
 import { DuesBillingService } from './dues/dues-billing.service.js';
 import { DuesPaymentAnnouncer } from './dues/dues-payment.announcer.js';
@@ -322,6 +326,10 @@ export class CommerceModule {
         DuesBillingService,
         { provide: DUES_BILLING, useExisting: DuesBillingService },
         DuesPaymentAnnouncer,
+        // P103b · `RSVP-5`: how `modules/rsvp` takes a gift to a campaign, and hears back.
+        DonationBillingService,
+        { provide: DONATION_BILLING, useExisting: DonationBillingService },
+        DonationPaymentAnnouncer,
         RefundService,
         FinanceReadModelService,
 
@@ -413,6 +421,8 @@ export class CommerceModule {
         PAYOUT_ACCOUNTS,
         // P103a: what `modules/rsvp` renews, takes and refunds membership dues through.
         DUES_BILLING,
+        // P103b: what `modules/rsvp` takes and refunds donations through.
+        DONATION_BILLING,
       ],
     };
   }

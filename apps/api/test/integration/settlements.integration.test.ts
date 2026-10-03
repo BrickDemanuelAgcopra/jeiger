@@ -497,6 +497,8 @@ beforeEach(async () => {
         packForStoreProduct: async () => null,
       } as never,
       { announce: async () => undefined } as never,
+      // P103b: the donation announcer, which ignores every row that is not a donation.
+      { announce: async () => undefined } as never,
     ),
     new DisputeWebhookHandler(
       dataSource.getRepository(DisputeRow),
@@ -512,6 +514,8 @@ beforeEach(async () => {
         revokeAll: async () => 0,
         packForStoreProduct: async () => null,
       } as never,
+      { announce: async () => undefined } as never,
+      // P103b: the donation announcer, which ignores every row that is not a donation.
       { announce: async () => undefined } as never,
     ),
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

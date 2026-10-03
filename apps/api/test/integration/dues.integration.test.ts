@@ -274,6 +274,8 @@ beforeEach(async () => {
     { fulfil: async () => null, isLifetimeSale: async () => false } as never,
     { fulfil: async () => false } as never,
     new DuesPaymentAnnouncer(bus as never),
+    // P103b: the donation announcer, which ignores every row that is not a donation.
+    { announce: async () => undefined } as never,
   );
   const registry = {
     register: (entry: { erase: (userId: string) => Promise<unknown> }) => (rights = entry),

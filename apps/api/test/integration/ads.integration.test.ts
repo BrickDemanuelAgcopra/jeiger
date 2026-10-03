@@ -416,6 +416,8 @@ beforeEach(async () => {
         packForStoreProduct: async () => null,
       } as never,
       { announce: async () => undefined } as never,
+      // P103b: the donation announcer, which ignores every row that is not a donation.
+      { announce: async () => undefined } as never,
     ),
     noop as never,
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

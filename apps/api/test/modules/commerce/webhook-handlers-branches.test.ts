@@ -385,6 +385,8 @@ function disputes(charge: Partial<Transaction> | null, reversal: { id: string } 
       packForStoreProduct: async () => null,
     } as never,
     { announce: async () => undefined } as never,
+    // P103b: the donation announcer, which ignores every row that is not a donation.
+    { announce: async () => undefined } as never,
   );
   return { handler, inserted, ledger, gifts, settlements, tickets, lifetime };
 }

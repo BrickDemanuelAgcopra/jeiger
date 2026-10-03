@@ -222,6 +222,8 @@ beforeAll(async () => {
       packForStoreProduct: async () => null,
     } as never,
     { announce: async () => undefined } as never,
+    // P103b: the donation announcer, which ignores every row that is not a donation.
+    { announce: async () => undefined } as never,
   );
   disputes = new DisputeWebhookHandler(
     dataSource.getRepository(DisputeRow),
@@ -236,6 +238,8 @@ beforeAll(async () => {
       revokeAll: async () => 0,
       packForStoreProduct: async () => null,
     } as never,
+    { announce: async () => undefined } as never,
+    // P103b: the donation announcer, which ignores every row that is not a donation.
     { announce: async () => undefined } as never,
   );
   dunning = new DunningService(
