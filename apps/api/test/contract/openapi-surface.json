@@ -2953,6 +2953,25 @@
       }
     }
   },
+  "/api/v1/admin/dues-charges": {
+    "get": {
+      "operationId": "AdminDuesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:groupId?:string",
+        "query:page?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminDuesChargeListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/eligibility-rules": {
     "get": {
       "operationId": "AdminEligibilityController_list_v1",
@@ -15435,6 +15454,165 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/dues": {
+    "get": {
+      "operationId": "GroupDuesController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GroupDuesViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDuesController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MemberDuesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/dues/manage": {
+    "get": {
+      "operationId": "GroupDuesManageController_summary_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GroupDuesSummaryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/dues/manage/charges/{chargeId}/refund": {
+    "post": {
+      "operationId": "GroupDuesManageController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:chargeId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:DuesRefundDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/dues/manage/members/{duesId}/waive": {
+    "post": {
+      "operationId": "GroupDuesManageController_waive_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:duesId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:DuesWaiveDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/dues/manage/plan": {
+    "put": {
+      "operationId": "GroupDuesManageController_putPlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:GroupDuesPlanDto!",
+      "responses": {
+        "200": "application/json:GroupDuesPlanResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDuesManageController_retirePlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/dues/pay": {
+    "post": {
+      "operationId": "GroupDuesController_pay_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DuesPaymentResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/dues/subscribe": {
+    "post": {
+      "operationId": "GroupDuesController_subscribe_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DuesPaymentResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/events": {
     "get": {
       "operationId": "GroupEventsController_list_v1",
@@ -17060,6 +17238,20 @@
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dues": {
+    "get": {
+      "operationId": "MeDuesController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MemberDuesResponse[]",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

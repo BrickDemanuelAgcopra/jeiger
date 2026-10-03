@@ -568,5 +568,35 @@
   "EQUIP_SLOTS": ["arena_theme", "skin", "animation", "badge"],
   "VIRTUAL_GOOD_KINDS": ["arena_theme", "skin", "animation", "emote", "badge"],
   "VIRTUAL_GOOD_RARITIES": ["common", "rare", "epic", "legendary"],
-  "VIRTUAL_GOOD_SOURCES": ["purchase", "gift", "drop", "grant"]
+  "VIRTUAL_GOOD_SOURCES": ["purchase", "gift", "drop", "grant"],
+  "GROUP_DUES_PLAN_STATUSES": ["active", "retired"],
+  "DUES_INTERVALS": ["month", "quarter", "year"],
+  "MEMBER_DUES_STATUSES": ["pending", "trialing", "active", "past_due", "lapsed", "cancelled"],
+  "DUES_CHARGE_STATUSES": [
+    "open",
+    "paid",
+    "waived",
+    "void",
+    "refunded",
+    "disputed",
+    "charged_back"
+  ],
+  "DUES_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
+  "DUES_TRANSITION_SUBJECTS": ["dues", "charge"],
+  "DUES_TRANSITION_STATUSES": [
+    "pending",
+    "trialing",
+    "active",
+    "past_due",
+    "lapsed",
+    "cancelled",
+    "open",
+    "paid",
+    "waived",
+    "void",
+    "refunded",
+    "disputed",
+    "charged_back"
+  ],
+  "DUES_TRANSITION_ACTORS": ["member", "organizer", "admin", "system", "provider"]
 }

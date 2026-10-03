@@ -28,6 +28,7 @@ import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-cop
 import { INVITATION_COPY } from '../../../src/modules/notification/seed/invitation-copy.js';
 import { RSVP_COPY } from '../../../src/modules/notification/seed/rsvp-copy.js';
 import { RSVP_TICKET_COPY } from '../../../src/modules/notification/seed/rsvp-ticket-copy.js';
+import { RSVP_DUES_COPY } from '../../../src/modules/notification/seed/rsvp-dues-copy.js';
 import { RSVP_WAITLIST_COPY } from '../../../src/modules/notification/seed/rsvp-waitlist-copy.js';
 import { SAVED_EVENT_COPY } from '../../../src/modules/notification/seed/saved-event-copy.js';
 import { COMMUNITY_COPY } from '../../../src/modules/notification/seed/community-copy.js';
@@ -159,6 +160,8 @@ describe('the Account copy', () => {
       ...RSVP_WAITLIST_COPY,
       // P86b · the ticket purchase, its refund and the organizer's payout.
       ...RSVP_TICKET_COPY,
+      // P103a · the seven membership dues notices.
+      ...RSVP_DUES_COPY,
       ...SAVED_EVENT_COPY,
       ...COMMUNITY_COPY,
       ...RPS_COPY,

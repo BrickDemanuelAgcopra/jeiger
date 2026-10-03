@@ -108,19 +108,37 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'promo_code_taken':
       case 'order_not_open':
       case 'order_not_refundable':
-      case 'payouts_unavailable': {
+      case 'payouts_unavailable':
+      // P103a · `RSVP-5`. The same reading: dues switched off, somebody who is
+      // not a member, already paying, no card on file, nothing owed, a payment
+      // still in flight, a charge already paid out — all states.
+      case 'dues_unavailable':
+      case 'dues_not_member':
+      case 'dues_already_subscribed':
+      case 'dues_no_saved_method':
+      case 'dues_not_subscribed':
+      case 'dues_nothing_owed':
+      case 'dues_payment_in_flight':
+      case 'dues_charge_not_refundable': {
         throw new ConflictException(body);
       }
       // A tier or an order the caller named that is not there — including one
       // on an event they may not manage, which must not be distinguishable.
       case 'tier_not_found':
-      case 'order_not_found': {
+      case 'order_not_found':
+      // P103a: a group with no dues plan, or a charge on a group the caller
+      // does not run, which must not be distinguishable from one not there.
+      case 'dues_plan_not_found':
+      case 'dues_charge_not_found': {
         throw new NotFoundException(error.message);
       }
       // The body, against the event's rules.
       case 'quantity_too_large':
       case 'price_out_of_range':
-      case 'currency_mismatch': {
+      case 'currency_mismatch':
+      // P103a: a plan against `dues.intervals` and `dues.trial_max_days`.
+      case 'dues_interval_not_allowed':
+      case 'dues_trial_too_long': {
         throw new BadRequestException(body);
       }
       /*

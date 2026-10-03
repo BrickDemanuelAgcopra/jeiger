@@ -522,6 +522,19 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'universal',
   },
   /*
+   * P103a · `RSVP-5`. §29 sells dues — the organizer's capability to charge
+   * them — and every route that changes what is charged carries
+   * `@Requires('group.dues')`. Paying dues is no tier's capability, so a key on
+   * the member's routes would refuse every member at `can()`'s plan step;
+   * `DuesMemberService` asks `member_dues` itself, in the member's context
+   * (ADR-150 §2, ADR-104 §9's reason).
+   */
+  {
+    controller: 'GroupDuesController',
+    handlers: ['subscribe', 'pay', 'cancel'],
+    reason: 'universal',
+  },
+  /*
    * P49 · `EVT-8`, `EVT-9`. What §29 sells is gated: making an event repeat is
    * `PUT …/recurrence` (`@Requires('event.recurring')`), and an online or hybrid
    * format is asked of `can()` in the service wherever it is written. Clearing a

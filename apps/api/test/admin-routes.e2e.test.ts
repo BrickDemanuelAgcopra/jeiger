@@ -146,6 +146,8 @@ describe('the admin surface', () => {
         // and the Deception Detector's model versions. It cannot act: deciding
         // a case stays `AdminCasesController`'s, behind that desk's permission.
         'AdminDetectionsController',
+        // P103a · `RSVP-5`: Money ▸ Tickets/Dues/Donations, dues half (read-only).
+        'AdminDuesController',
         // P26 · §40's Monetization ├ Fee Schedule, and §28's finance console:
         // the fee engine, the revenue read models and the promo codes.
         'AdminFeesController',

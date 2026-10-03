@@ -48,6 +48,9 @@ function processor(
     { payoutDue: async () => false, sweep: async () => 0 } as never,
     // P100d's answer retention, exercised in `registration-forms.test.ts`.
     answers as never,
+    // P103a's dues cycle and payouts, exercised in `dues.test.ts`.
+    { renew: async () => false, sweep: async () => ({ acted: 0, more: false }) } as never,
+    { payoutDue: async () => false } as never,
   );
   return { worker, queues, waitlist, store, config, answers };
 }

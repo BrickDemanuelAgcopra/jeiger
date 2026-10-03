@@ -98,12 +98,37 @@ import { TicketTimers } from './tickets/ticket-timers.service.js';
 import { TicketViewsService } from './tickets/ticket-views.service.js';
 import { TicketStore } from './tickets/ticket.store.js';
 import { TICKET_ENTITIES } from './tickets/ticket.entity.js';
+import { TICKET_SWEEP_JOB } from './tickets/ticket-timers.service.js';
+import { AdminDuesController } from './admin-dues.controller.js';
+import {
+  GroupDuesController,
+  GroupDuesManageController,
+  MeDuesController,
+} from './dues.controller.js';
+import { DuesCycleService } from './dues/dues-cycle.service.js';
+import { DuesDataRightsContributor } from './dues/dues-data-rights.contributor.js';
+import { DUES_ENTITIES } from './dues/dues.entity.js';
+import { DuesMembershipListener, DuesPaymentListener } from './dues/dues-listeners.js';
+import { DuesMemberService } from './dues/dues-member.service.js';
+import { DuesNotifier } from './dues/dues-notifier.service.js';
+import { DuesOrganizerService } from './dues/dues-organizer.service.js';
+import { DuesPayoutService } from './dues/dues-payout.service.js';
+import { DuesStore } from './dues/dues.store.js';
+import { DUES_SWEEP_JOB, DuesTimers } from './dues/dues-timers.service.js';
 import { RsvpAnalyticsSource } from './analytics/rsvp-analytics.source.js';
 
 /** The `rsvp` queue's two schedules, registered the `EventJobsScheduler` way. */
 export const ATTENDANCE_RETENTION_SCHEDULER_ID = 'rsvp-attendance-retention:v1';
 /** P100d · registration answer retention (`AnswerRetention`). */
 export const ANSWER_RETENTION_SCHEDULER_ID = 'rsvp-answer-retention:v1';
+/**
+ * P86b's ticket sweep. `ticket.sweep_cron` was catalogued and never scheduled,
+ * so `ticket-sweep` ran only when a sweep re-enqueued itself — which nothing
+ * starts (found at P103a).
+ */
+export const TICKET_SWEEP_SCHEDULER_ID = 'rsvp-ticket-sweep:v1';
+/** P103a · `RSVP-5`: the dues sweep, which is the guarantee behind every dues job. */
+export const DUES_SWEEP_SCHEDULER_ID = 'rsvp-dues-sweep:v1';
 
 /**
  * Registers the retention sweep at boot: an upsert under a stable id is one
@@ -132,11 +157,22 @@ export class RsvpJobsScheduler implements OnApplicationBootstrap {
       ANSWER_RETENTION_JOB,
       'answer retention',
     );
+    await this.schedule(
+      TICKET_SWEEP_SCHEDULER_ID,
+      'ticket.sweep_cron',
+      TICKET_SWEEP_JOB,
+      'ticket sweep',
+    );
+    await this.schedule(DUES_SWEEP_SCHEDULER_ID, 'dues.sweep_cron', DUES_SWEEP_JOB, 'dues sweep');
   }
 
   private async schedule(
     schedulerId: string,
-    cronKey: 'rsvp.attendance_retention_cron' | 'rsvp.answer_retention_cron',
+    cronKey:
+      | 'rsvp.attendance_retention_cron'
+      | 'rsvp.answer_retention_cron'
+      | 'ticket.sweep_cron'
+      | 'dues.sweep_cron',
     jobName: string,
     what: string,
   ): Promise<void> {
@@ -180,6 +216,7 @@ export class RsvpModule {
           WaitlistEntryRow,
           CheckInRow,
           ...TICKET_ENTITIES,
+          ...DUES_ENTITIES,
         ]),
         ...(options.processors
           ? [
@@ -208,6 +245,11 @@ export class RsvpModule {
         MeTicketsController,
         // P86b · §40's ▸ Tickets.
         AdminTicketsController,
+        // P103a · `RSVP-5`: the member, the organizer and §40's Money ▸ Tickets/Dues/Donations.
+        GroupDuesController,
+        GroupDuesManageController,
+        MeDuesController,
+        AdminDuesController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -252,6 +294,18 @@ export class RsvpModule {
          */
         TicketPaymentListener,
         TicketDataRightsContributor,
+        // P103a · `RSVP-5`: membership dues. The two listeners consume
+        // `dues.payment.updated` and `group.updated`; the contributor detaches.
+        DuesStore,
+        DuesTimers,
+        DuesNotifier,
+        DuesPayoutService,
+        DuesCycleService,
+        DuesMemberService,
+        DuesOrganizerService,
+        DuesPaymentListener,
+        DuesMembershipListener,
+        DuesDataRightsContributor,
         // P88a · `NOT-1`: the `event` audience of organizer broadcasts.
         EventBroadcastAudience,
         // P100e · `NET-1`: a saved segment's `attended` and `rsvp_status` rules.

@@ -10,6 +10,9 @@
  * | `ticket-order-settle` | ask the ledger what happened to one order's charge (P86b) |
  * | `ticket-payout` | pay one event's organizer, once the event is over (P86b) |
  * | `ticket-sweep` | lapsed checkout holds, and payouts nothing picked up (P86b) |
+ * | `dues-renew`, `dues-retry`, `dues-remind`, `dues-settle` | one member's dues cycle (P103a) |
+ * | `dues-payout` | pay the organizer one collected dues period (P103a) |
+ * | `dues-sweep` | every dues renewal, retry, reminder, settle, expiry and payout that is due (P103a) |
  *
  * **An unknown job name is an `UnrecoverableError`**, not a quiet success: a
  * queue that completes work it cannot do looks exactly like a queue that did it
@@ -48,6 +51,17 @@ import {
 } from './tickets/ticket-timers.service.js';
 import { TicketOrderService } from './tickets/ticket-order.service.js';
 import { TicketPayoutService } from './tickets/ticket-payout.service.js';
+import { DuesCycleService } from './dues/dues-cycle.service.js';
+import { DuesPayoutService } from './dues/dues-payout.service.js';
+import {
+  DUES_PAYOUT_JOB,
+  DUES_REMIND_JOB,
+  DUES_RENEW_JOB,
+  DUES_RETRY_JOB,
+  DUES_SETTLE_JOB,
+  DUES_SWEEP_JOB,
+  type DuesTimerJob,
+} from './dues/dues-timers.service.js';
 
 /** How many history rows one retention pass removes before asking for another. */
 export const ATTENDANCE_RETENTION_BATCH = 1_000;
@@ -76,6 +90,8 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     private readonly orders: TicketOrderService,
     private readonly payouts: TicketPayoutService,
     private readonly answers: AnswerRetention,
+    private readonly dues: DuesCycleService,
+    private readonly duesPayouts: DuesPayoutService,
   ) {
     super(queues);
   }
@@ -99,6 +115,27 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     }
     if (job.name === TICKET_SWEEP_JOB) {
       return this.sweepTickets(new Date());
+    }
+    if (job.name === DUES_RENEW_JOB) {
+      // Each re-checks its row's own instant against now, so a job for an
+      // instant the row no longer says does nothing.
+      return { job: job.name, acted: await this.dues.renew((job.data as DuesTimerJob).id) };
+    }
+    if (job.name === DUES_RETRY_JOB) {
+      return { job: job.name, acted: await this.dues.attempt((job.data as DuesTimerJob).id) };
+    }
+    if (job.name === DUES_REMIND_JOB) {
+      return { job: job.name, acted: await this.dues.remind((job.data as DuesTimerJob).id) };
+    }
+    if (job.name === DUES_SETTLE_JOB) {
+      return { job: job.name, acted: await this.dues.settle((job.data as DuesTimerJob).id, null) };
+    }
+    if (job.name === DUES_PAYOUT_JOB) {
+      const acted = await this.duesPayouts.payoutDue(job.data as DuesTimerJob, new Date());
+      return { job: job.name, acted };
+    }
+    if (job.name === DUES_SWEEP_JOB) {
+      return this.sweepDues(new Date());
     }
     if (job.name === ANSWER_RETENTION_JOB) {
       const result = await this.answers.sweep(new Date());
@@ -139,6 +176,18 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     const more = closed === TICKET_SWEEP_BATCH || paid === TICKET_SWEEP_BATCH;
     if (more) await this.queues.add(RSVP_QUEUE, TICKET_SWEEP_JOB, { sweep: true });
     return { job: TICKET_SWEEP_JOB, acted: closed + paid > 0, rows: closed + paid, more };
+  }
+
+  /**
+   * One dues pass (P103a): renewals, retries, reminders, attempts still in
+   * flight, abandoned first payments and payouts. Re-enqueues itself while any
+   * half filled its batch. Public for the fake-clock tests.
+   */
+  async sweepDues(now: Date): Promise<RsvpJobResult> {
+    const batch = await this.config.get('dues.sweep_batch_size');
+    const result = await this.dues.sweep(now, batch);
+    if (result.more) await this.queues.add(RSVP_QUEUE, DUES_SWEEP_JOB, { sweep: true });
+    return { job: DUES_SWEEP_JOB, acted: result.acted > 0, rows: result.acted, more: result.more };
   }
 
   /** The configured period, or `null` — the store refuses an undefaulted key with no row. */
