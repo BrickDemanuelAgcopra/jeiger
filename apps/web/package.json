@@ -16,7 +16,7 @@
     "perf:home": "node ./scripts/lighthouse-home.mjs"
   },
   "dependencies": {
-    "@colyseus/sdk": "0.18.4",
+    "@colyseus/sdk": "0.18.5",
     "@jeiger/config": "workspace:*",
     "@jeiger/contracts": "workspace:*",
     "@jeiger/ui": "workspace:*",

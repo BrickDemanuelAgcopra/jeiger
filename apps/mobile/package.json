@@ -15,7 +15,7 @@
     "test:e2e": "detox test --configuration android.emu.debug"
   },
   "dependencies": {
-    "@colyseus/sdk": "0.18.4",
+    "@colyseus/sdk": "0.18.5",
     "@expo-google-fonts/jetbrains-mono": "0.4.1",
     "@expo-google-fonts/manrope": "0.4.2",
     "@expo-google-fonts/sora": "0.4.2",

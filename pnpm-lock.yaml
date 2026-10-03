@@ -530,8 +530,8 @@ importers:
         version: 4.6.5
     devDependencies:
       '@colyseus/sdk':
-        specifier: 0.18.4
-        version: 0.18.4(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)
+        specifier: 0.18.5
+        version: 0.18.5(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)
       '@types/node':
         specifier: 26.6.4
         version: 26.6.4
@@ -551,8 +551,8 @@ importers:
   apps/mobile:
     dependencies:
       '@colyseus/sdk':
-        specifier: 0.18.4
-        version: 0.18.4(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)
+        specifier: 0.18.5
+        version: 0.18.5(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)
       '@expo-google-fonts/jetbrains-mono':
         specifier: 0.4.1
         version: 0.4.1
@@ -759,8 +759,8 @@ importers:
   apps/web:
     dependencies:
       '@colyseus/sdk':
-        specifier: 0.18.4
-        version: 0.18.4(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)
+        specifier: 0.18.5
+        version: 0.18.5(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)
       '@jeiger/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -1802,8 +1802,8 @@ packages:
       typescript:
         optional: true
 
-  '@colyseus/sdk@0.18.4':
-    resolution: {integrity: sha512-abCF8The7tACU5IM3yNKDnLfhqZQRBgw00OXxSHS0LuXfHJWFSc8mpDUJ40e0TEQPFPpKsZKzT+cnd5jQCQXvA==}
+  '@colyseus/sdk@0.18.5':
+    resolution: {integrity: sha512-wHlUCq+oPeiI74mNM5p6yr8WE5EBJXwNxVIPnov7D8+Q/F6p7dyjWec3PfKOSv9or3uP5OjsCYKPwlC2hkxlHQ==}
     engines: {node: '>= 12.x'}
     peerDependencies:
       '@colyseus/core': 0.18.x
@@ -12540,7 +12540,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  '@colyseus/sdk@0.18.4(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)':
+  '@colyseus/sdk@0.18.5(@colyseus/core@0.18.18)(typescript@7.0.2)(zod@4.6.5)':
     dependencies:
       '@colyseus/better-call': 1.3.3(zod@4.6.5)
       '@colyseus/schema': 5.0.35(typescript@7.0.2)

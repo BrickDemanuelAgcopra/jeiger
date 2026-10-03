@@ -14,7 +14,7 @@
     "load": "tsc --project tsconfig.load.json && node --enable-source-maps .load-dist/load/rooms.load.js"
   },
   "devDependencies": {
-    "@colyseus/sdk": "0.18.4",
+    "@colyseus/sdk": "0.18.5",
     "@types/node": "26.6.4",
     "@types/ws": "8.18.2",
     "typescript": "7.0.2",
