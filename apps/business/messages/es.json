@@ -357,6 +357,7 @@
     "payouts": "Pagos a tu cuenta",
     "payoutsHint": "Adónde envía JEIGER el dinero que te corresponde — gastos compartidos de eventos, regalos y venta de entradas.",
     "payoutsStart": "Configurar los pagos",
+    "payoutsCountry": "País de la cuenta bancaria (dos letras)",
     "payoutsContinue": "Terminar de configurar los pagos",
     "payoutsReady": "Los pagos están configurados."
   },

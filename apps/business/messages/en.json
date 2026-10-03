@@ -357,6 +357,7 @@
     "payouts": "Payouts",
     "payoutsHint": "Where JEIGER sends money you are owed — event cost shares, gifts and ticket sales.",
     "payoutsStart": "Set up payouts",
+    "payoutsCountry": "Country of the bank account (two letters)",
     "payoutsContinue": "Finish setting up payouts",
     "payoutsReady": "Payouts are set up."
   },

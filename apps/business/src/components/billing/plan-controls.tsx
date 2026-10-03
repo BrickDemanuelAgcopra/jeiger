@@ -28,7 +28,7 @@
 import { useActionState, useState } from 'react';
 import { useTranslations, useFormatter } from 'next-intl';
 import type { BillingSubscription, PaymentMethod } from '@jeiger/contracts';
-import { Badge, Button, Select } from '@jeiger/ui';
+import { Badge, Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import {
@@ -270,6 +270,21 @@ export function PayoutPanel({
           <form action={action} className="space-y-2">
             {csrfField}
             <input type="hidden" name="businessId" value={businessId} />
+            {/*
+             * The country is asked once: Stripe fixes it when the account is
+             * created, so a resume sends the account's own (PRD §12 q1051).
+             */}
+            {account === undefined ? (
+              <Input
+                name="country"
+                label={t('payoutsCountry')}
+                required
+                maxLength={2}
+                pattern="[A-Za-z]{2}"
+              />
+            ) : (
+              <input type="hidden" name="country" value={account.country} />
+            )}
             <FormMessage state={state} />
             <Button type="submit" loading={pending} variant="secondary">
               {account === undefined ? t('payoutsStart') : t('payoutsContinue')}

@@ -34,7 +34,7 @@ import { failure, fromZod, success, type ActionResult } from '@/actions/action-r
 import { authorise, authoriseAccount } from '@/actions/guard';
 import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
-import { apiFetch } from '@/lib/server/api-client';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { CancelFormSchema } from '@/lib/billing-form';
 
@@ -258,11 +258,23 @@ export async function startPayoutOnboardingAction(
   const businessId = String(form.get('businessId') ?? '');
   const allowed = await authorise(form, businessId, BILLING);
   if (!allowed.ok) return allowed;
+  // The API requires the country (`StartConnectOnboardingDto`); without it this
+  // press could only ever 400 (PRD §12 q1051). On a resume the panel sends the
+  // account's own, because Stripe fixes it at creation.
+  const country = String(form.get('country') ?? '')
+    .trim()
+    .toUpperCase();
+  if (!/^[A-Z]{2}$/u.test(country)) {
+    return failure('Enter the two-letter code of the country your bank account is in.', {
+      fieldErrors: [{ path: 'country', code: 'invalid', message: 'Two letters, like GB.' }],
+    });
+  }
 
   try {
     const result = await apiFetch<{ onboardingUrl: string }>({
       method: 'POST',
       path: `/businesses/${encodeURIComponent(businessId)}/payouts/onboarding`,
+      body: { country },
       accessToken: allowed.auth.token,
       forward: await forwardedFromHeaders(),
     });
@@ -270,6 +282,14 @@ export async function startPayoutOnboardingAction(
     revalidatePath(businessPath(businessId, 'billing'));
     return success({ onboardingUrl: result.onboardingUrl });
   } catch (error) {
+    // The API's refusal here is a deliberate 503 (no Stripe, no permitted
+    // countries) and arrives with its sentence stripped (PRD §12 q680), so it
+    // is worded by its status — the dues page's payout step says the same.
+    if (error instanceof ApiError && error.status === 503) {
+      return failure('Payouts can’t be set up on this deployment right now.', {
+        code: 'unavailable',
+      });
+    }
     return apiFailure(error);
   }
 }

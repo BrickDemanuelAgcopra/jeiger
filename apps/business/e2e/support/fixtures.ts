@@ -2882,6 +2882,21 @@ export async function plantPayoutAccount(userId: string, tag: string): Promise<v
 }
 
 /** How many live payout accounts somebody has — what a refused onboarding must not have made. */
+/** A listing's live payout accounts — PRD §12 q1051's press must write none locally. */
+export async function businessPayoutAccountCount(businessId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ count: string }>(
+      `SELECT count(*) AS count FROM payout_accounts
+        WHERE owner_type = 'business' AND owner_id = $1 AND disabled_at IS NULL`,
+      [businessId],
+    );
+    return Number(found.rows[0]?.count ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
 export async function payoutAccountCount(userId: string): Promise<number> {
   const client = await connect();
   try {
