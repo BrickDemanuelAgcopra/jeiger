@@ -51,6 +51,11 @@ import type { EntityManager } from 'typeorm';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { LEDGER, type LedgerPort } from '../../commerce/ledger/ledger.port.js';
+import {
+  TICKET_BILLING,
+  TicketBillingRejectedError,
+  type TicketBillingPort,
+} from '../../commerce/tickets/ticket-billing.port.js';
 import { EVENT_RSVPS, type EventRsvpsPort } from '../../event/rsvps/event-rsvps.port.js';
 import { RsvpNotifier } from '../notifications/rsvp-notifier.service.js';
 import { RsvpRejectedError } from '../rsvp-errors.js';
@@ -82,6 +87,7 @@ export class TicketOrderService {
     private readonly config: ConfigStore,
     private readonly notifier: RsvpNotifier,
     private readonly rsvpEvents: RsvpEvents,
+    @Inject(TICKET_BILLING) private readonly billing: TicketBillingPort,
   ) {}
 
   /**
@@ -174,9 +180,13 @@ export class TicketOrderService {
   /**
    * An organizer or an administrator gives the money back.
    *
-   * The reversal is recorded **before** the transition, because `recordReversal`
-   * is the thing that can fail: a row that says `refunded` with no refund behind
-   * it is worse than one that says `paid` and has a refund the console can see.
+   * **Stripe is asked first**, through `TICKET_BILLING` (`RefundService`), and
+   * the `refund` row records what it answered — P86b recorded a `pending`
+   * reversal that nothing ever sent to Stripe, so the order said `refunded`
+   * while the buyer kept being charged (PRD §12 q1033). The transition comes
+   * after, because the refund is the thing that can fail: a row that says
+   * `refunded` with no refund behind it is worse than one that says `paid` and
+   * has a refund the console can see.
    * The service fee goes back with it when `ticket.service_fee_refundable` says
    * so — which it does by default, because a platform that kept its cut of a
    * refunded ticket would be taking money for a thing that did not happen.
@@ -222,15 +232,23 @@ export class TicketOrderService {
       throw new RsvpRejectedError('order_not_refundable', 'There is nothing left to refund.');
     }
 
-    const reversal = await this.ledger.recordReversal({
-      parentTransactionId: order.transactionId,
-      type: 'refund',
-      amount: refundable,
-      provider: 'stripe',
-      status: 'pending',
-      surface: actor.type === 'admin' ? 'admin' : 'dashboard',
-      metadata: { ticket_order_id: order.id, reason },
-    });
+    let refunded;
+    try {
+      refunded = await this.billing.refund({
+        transactionId: order.transactionId,
+        amount: refundable,
+        actorId: actor.id,
+        surface: actor.type === 'admin' ? 'admin' : 'dashboard',
+        orderId: order.id,
+      });
+    } catch (error) {
+      if (error instanceof TicketBillingRejectedError) {
+        throw error.reason === 'not_configured'
+          ? new RsvpRejectedError('payments_unavailable', 'This deployment cannot issue refunds.')
+          : new RsvpRejectedError('order_not_refundable', error.message);
+      }
+      throw error;
+    }
 
     const settled = await this.store.transaction(async (manager) => {
       await this.rsvps.lockEvent(order.eventId, manager);
@@ -243,7 +261,10 @@ export class TicketOrderService {
         actor.type === 'admin' ? 'admin' : 'organizer',
         actor.id,
         reason,
-        { refundedMinor: String(already + refundable), refundTransactionId: reversal.id },
+        {
+          refundedMinor: String(minorUnits(locked.refundedMinor) + refunded.amount),
+          refundTransactionId: refunded.refundTransactionId,
+        },
       );
       await this.syncRsvp(manager, locked, now);
       if (locked.promoCodeId !== null) await this.store.recountPromo(locked.promoCodeId, manager);
@@ -252,11 +273,18 @@ export class TicketOrderService {
         to: 'refunded' as const,
         change: 'refunded' as const,
         actorId: actor.id,
-        refundedMinor: refundable,
+        refundedMinor: refunded.amount,
       };
     });
     if (settled === null) {
-      throw new RsvpRejectedError('order_not_refundable', 'That order cannot be refunded.');
+      // The money has gone back by now, so this is not a refusal: another
+      // writer moved the order first (a dispute, a second refund). The `refund`
+      // row is in the ledger for the console to find.
+      this.logger.warn(
+        `Ticket order ${orderId} was refunded ${refunded.amount} through Stripe (${refunded.refundTransactionId}) but had already left a refundable state.`,
+      );
+      const after = await this.store.findOrder(orderId);
+      return after ?? order;
     }
     await this.announce(settled, now);
     const after = await this.store.findOrder(orderId);

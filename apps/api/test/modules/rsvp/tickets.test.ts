@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { TicketCatalogueService } from '../../../src/modules/rsvp/tickets/ticket-catalogue.service.js';
 import { TicketCheckoutService } from '../../../src/modules/rsvp/tickets/ticket-checkout.service.js';
+import { TicketBillingRejectedError } from '../../../src/modules/commerce/tickets/ticket-billing.port.js';
 import { TicketOrderService } from '../../../src/modules/rsvp/tickets/ticket-order.service.js';
 import { TicketViewsService } from '../../../src/modules/rsvp/tickets/ticket-views.service.js';
 import { RsvpRejectedError } from '../../../src/modules/rsvp/rsvp-errors.js';
@@ -586,6 +587,12 @@ function orderHarness(
   };
   const rsvpEvents = { ticketOrderUpdated: vi.fn(async () => undefined) };
   const timers = { schedulePayout: vi.fn(async () => true) };
+  const billing = {
+    refund: vi.fn(async (request: { amount: number }) => ({
+      refundTransactionId: 'tx-refund',
+      amount: request.amount,
+    })),
+  };
 
   const service = new TicketOrderService(
     store as never,
@@ -596,8 +603,20 @@ function orderHarness(
     config as never,
     notifier as never,
     rsvpEvents as never,
+    billing as never,
   );
-  return { service, store, rsvps, ledger, events, notifier, rsvpEvents, transitions, order };
+  return {
+    service,
+    store,
+    rsvps,
+    ledger,
+    billing,
+    events,
+    notifier,
+    rsvpEvents,
+    transitions,
+    order,
+  };
 }
 
 describe('settling an order', () => {
@@ -650,25 +669,38 @@ describe('refunding', () => {
       'cancelled',
       NOW,
     );
-    expect(harness.ledger.recordReversal).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 5_500, type: 'refund' }),
+    expect(harness.billing.refund).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 5_500, transactionId: 'tx-1', surface: 'dashboard' }),
     );
+    // Never a bare `pending` reversal that nothing sends to Stripe (q1033).
+    expect(harness.ledger.recordReversal).not.toHaveBeenCalled();
   });
 
   it('keeps it when ticket.service_fee_refundable says so', async () => {
     const harness = orderHarness({ status: 'paid', refundFee: false });
     await harness.service.refund(EVENT, 'order-1', { type: 'admin', id: ORGANIZER }, 'admin', NOW);
-    expect(harness.ledger.recordReversal).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 5_000 }),
+    expect(harness.billing.refund).toHaveBeenCalledWith(expect.objectContaining({ amount: 5_000 }));
+  });
+
+  it('asks Stripe before the transition, so a refusal leaves a paid order', async () => {
+    const harness = orderHarness({ status: 'paid' });
+    await harness.service.refund(EVENT, 'order-1', { type: 'admin', id: ORGANIZER }, 'admin', NOW);
+    expect(harness.billing.refund.mock.invocationCallOrder[0]).toBeLessThan(
+      harness.store.transitionOrder.mock.invocationCallOrder[0] as number,
     );
   });
 
-  it('records the reversal before the transition, so a failure leaves a paid order', async () => {
-    const harness = orderHarness({ status: 'paid' });
-    await harness.service.refund(EVENT, 'order-1', { type: 'admin', id: ORGANIZER }, 'admin', NOW);
-    expect(harness.ledger.recordReversal.mock.invocationCallOrder[0]).toBeLessThan(
-      harness.store.transitionOrder.mock.invocationCallOrder[0] as number,
-    );
+  it.each([
+    ['not_configured', 'payments_unavailable'],
+    ['not_refundable', 'order_not_refundable'],
+  ] as const)('answers Stripe refusing (%s) as %s, and moves nothing', async (reason, answered) => {
+    const refused = orderHarness({ status: 'paid' });
+    refused.billing.refund.mockRejectedValueOnce(new TicketBillingRejectedError(reason, 'no'));
+    await expect(
+      refused.service.refund(EVENT, 'order-1', { type: 'admin', id: ORGANIZER }, 'x', NOW),
+    ).rejects.toMatchObject({ reason: answered });
+    expect(refused.transitions).toHaveLength(0);
+    expect(refused.notifier.ticketRefunded).not.toHaveBeenCalled();
   });
 
   it('refuses an order that has not been paid for', async () => {

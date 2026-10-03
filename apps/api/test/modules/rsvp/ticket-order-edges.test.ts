@@ -113,6 +113,12 @@ function harness(options: Options = {}) {
   };
   const rsvpEvents = { ticketOrderUpdated: vi.fn(async () => undefined) };
   const timers = { schedulePayout: vi.fn(async () => true) };
+  const billing = {
+    refund: vi.fn(async (request: { amount: number }) => ({
+      refundTransactionId: 'tx-refund',
+      amount: request.amount,
+    })),
+  };
   const service = new TicketOrderService(
     store as never,
     rsvps as never,
@@ -122,12 +128,14 @@ function harness(options: Options = {}) {
     config as never,
     notifier as never,
     rsvpEvents as never,
+    billing as never,
   );
   return {
     service,
     store,
     rsvps,
     ledger,
+    billing,
     events,
     config,
     notifier,
@@ -343,9 +351,13 @@ describe('refund', () => {
       tickets: 0,
     });
     await h.service.refund(EVENT, 'o', { type: 'admin', id: 'staff' }, 'goodwill', NOW);
-    expect(h.ledger.recordReversal).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 4_000, surface: 'admin' }),
-    );
+    expect(h.billing.refund).toHaveBeenCalledWith({
+      transactionId: 'tx-1',
+      amount: 4_000,
+      actorId: 'staff',
+      surface: 'admin',
+      orderId: 'order-1',
+    });
     expect(h.transitions[0]?.[3]).toBe('admin');
     expect(h.transitions[0]?.[6]).toEqual({
       refundedMinor: '5500',
@@ -391,14 +403,19 @@ describe('refund', () => {
     ).rejects.toMatchObject({ reason: 'order_not_refundable' });
   });
 
-  it('refuses when the order moved under the lock, and falls back to the read order', async () => {
+  it('answers the order when it moved under the lock after Stripe refunded, and falls back to the read order', async () => {
+    // The money has already gone back, so a refusal would be untrue: the order
+    // is answered as it now stands, with nothing transitioned or announced.
     const h = harness({
       order: orderRow({ status: 'paid' }),
       locked: orderRow({ status: 'refunded' }),
     });
     await expect(
       h.service.refund(EVENT, 'o', { type: 'organizer', id: ORGANIZER }, 'x', NOW),
-    ).rejects.toMatchObject({ reason: 'order_not_refundable' });
+    ).resolves.toMatchObject({ id: 'order-1' });
+    expect(h.billing.refund).toHaveBeenCalledTimes(1);
+    expect(h.transitions).toHaveLength(0);
+    expect(h.notifier.ticketRefunded).not.toHaveBeenCalled();
 
     const gone = harness({ order: orderRow({ status: 'paid' }) });
     gone.store.findOrder

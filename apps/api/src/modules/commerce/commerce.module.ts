@@ -26,6 +26,7 @@
  * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
+ * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  *
  * No store is exported and no service is. A module that wants to charge
@@ -88,6 +89,8 @@ import { DONATION_BILLING } from './donations/donation-billing.port.js';
 import { DonationBillingService } from './donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
 import { DUES_BILLING } from './dues/dues-billing.port.js';
+import { TICKET_BILLING } from './tickets/ticket-billing.port.js';
+import { TicketBillingService } from './tickets/ticket-billing.service.js';
 import { DuesBillingService } from './dues/dues-billing.service.js';
 import { DuesPaymentAnnouncer } from './dues/dues-payment.announcer.js';
 import { ConnectStore } from './connect/connect.store.js';
@@ -322,6 +325,9 @@ export class CommerceModule {
         { provide: PAYOUT_ACCOUNTS, useExisting: PayoutAccountsProvider },
         // P86b: how `modules/rsvp` hears that a ticket charge settled.
         TicketPaymentAnnouncer,
+        // q1033: how `modules/rsvp` refunds a ticket order — through Stripe.
+        TicketBillingService,
+        { provide: TICKET_BILLING, useExisting: TicketBillingService },
         // P103a · `RSVP-5`: how `modules/rsvp` collects membership dues, and hears back.
         DuesBillingService,
         { provide: DUES_BILLING, useExisting: DuesBillingService },
@@ -423,6 +429,8 @@ export class CommerceModule {
         DUES_BILLING,
         // P103b: what `modules/rsvp` takes and refunds donations through.
         DONATION_BILLING,
+        // q1033: what `modules/rsvp` refunds a ticket order through.
+        TICKET_BILLING,
       ],
     };
   }

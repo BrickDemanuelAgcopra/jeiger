@@ -77,6 +77,8 @@ export class RefundService {
     /** Enforced only when `actorId` is null — see the header. */
     readonly enforceWindow: boolean;
     readonly region?: string | undefined;
+    /** Carried on the `refund` row beside the reason — a seller's own reference. */
+    readonly metadata?: Readonly<Record<string, string>> | undefined;
   }): Promise<Transaction> {
     const parent = await this.store.findById(args.transactionId);
     if (parent === null) {
@@ -148,7 +150,10 @@ export class RefundService {
       // while one that was not counted could be issued twice.
       status: refund.status === 'succeeded' ? 'succeeded' : 'pending',
       surface: args.surface,
-      metadata: args.reason === undefined ? {} : { reason: args.reason },
+      metadata: {
+        ...args.metadata,
+        ...(args.reason === undefined ? {} : { reason: args.reason }),
+      },
     });
 
     if (args.actorId !== null) {
