@@ -190,6 +190,8 @@ export const ANALYTICS_SECTION_LABELS: Readonly<Record<string, string>> = {
   restaurant: 'Reservations',
   receptionist: 'AI receptionist',
   social: 'Messaging',
+  // TASK-104c · `SOC-3`: placed, answered, ended and minutes, platform-wide only.
+  calls: 'Voice and video calls',
   ads: 'Advertising',
   subscriptions: 'Subscriptions',
   consumables: 'Consumables',

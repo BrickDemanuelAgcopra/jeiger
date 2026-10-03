@@ -116,6 +116,25 @@ export const SOCIAL_CONSOLES = {
     grants: [],
     cases: ['comment', 'discussion'],
   },
+  /*
+   * TASK-104c · `SOC-3`: the six `calls.*` rows, the `calls` flag (its
+   * countries are where calling is available — there is no feature key,
+   * q1061) and the cases filed about calls. The page adds the provider's
+   * status and the outcome and quality figures, which nothing here lists.
+   */
+  calls: {
+    keys: [
+      'calls.rtc_provider',
+      'calls.jitsi',
+      'calls.limits',
+      'calls.relay_only',
+      'calls.require_reply',
+      'calls.conversation_kinds',
+    ],
+    flags: ['calls'],
+    grants: [],
+    cases: ['call'],
+  },
 } as const satisfies Record<string, SocialConsole>;
 
 export type SocialConsoleName = keyof typeof SOCIAL_CONSOLES;
@@ -123,6 +142,7 @@ export type SocialConsoleName = keyof typeof SOCIAL_CONSOLES;
 /** Where each console lives. `comments` is Content's child, the rest Social's. */
 export const SOCIAL_CONSOLE_PATHS = {
   messages: '/social/messages',
+  calls: '/social/calls',
   friends: '/social/friends',
   followers: '/social/followers',
   blocks: '/social/blocks',

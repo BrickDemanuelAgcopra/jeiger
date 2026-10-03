@@ -199,9 +199,10 @@ describe('the §40 catalogue', () => {
        * P95 · the Phase 4 sections' children whose features are Phase 5's:
        * `SOC-3`'s calls, `RST-2`'s front of house and floor plans, `RST-3`'s
        * menus, and `ADS-3`'s enterprise ads, audience rules and offline
-       * attribution.
+       * attribution — all built now.
        */
-      '/social/calls': 'TASK-104',
+      // `/social/calls` left this map at P104c: the rules, the provider's status,
+      // outcome and quality figures, and one call by id for a `call` case.
       // `/restaurants/guest-manager` and `/restaurants/tables-floor-plans` left this map at P97d:
       // each explains the `guest_manager` grant and edits its `guest_manager.*` rows.
       // `/restaurants/menus-ordering` left it at P98c: the registry and Menu Vision's rows.

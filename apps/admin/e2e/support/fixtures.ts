@@ -3114,3 +3114,109 @@ export async function plantGivingRows(options: {
     await client.end();
   }
 }
+
+/* ------------------------------------------------------- calls (TASK-104c) */
+
+export interface PlantedCalls {
+  /** Answered, hung up after 125 s, a quality report from each party, and a `call` case. */
+  readonly answeredId: string;
+  readonly missedId: string;
+  readonly busyId: string;
+  readonly caseId: string;
+}
+
+/**
+ * Three calls between two people, as the calls service would have left them,
+ * written directly (no Jitsi deployment exists to place one through) and a
+ * Trust & Safety `call` case about the answered one. `caller_country` is `ZZ`
+ * so the spec can find its own row in the by-country table.
+ */
+export async function plantCalls(callerId: string, calleeId: string): Promise<PlantedCalls> {
+  const client = await connect();
+  try {
+    const now = Date.now();
+    const at = (seconds: number): Date => new Date(now - 600_000 + seconds * 1_000);
+    const insert = async (values: {
+      status: string;
+      endReason: string;
+      answeredAt: Date | null;
+      endedAt: Date;
+      seconds: number | null;
+      media: string;
+    }): Promise<string> => {
+      const found = await client.query<{ id: string }>(
+        `INSERT INTO calls (conversation_id, caller_id, callee_id, media, status, end_reason,
+                            provider, caller_country, ring_expires_at, answered_at, ends_by,
+                            ended_at, duration_seconds, created_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'jitsi', 'ZZ', $6, $7, $8, $9, $10, $11)
+         RETURNING id`,
+        [
+          callerId,
+          calleeId,
+          values.media,
+          values.status,
+          values.endReason,
+          at(45),
+          values.answeredAt,
+          values.answeredAt === null ? null : new Date(values.answeredAt.getTime() + 3_600_000),
+          values.endedAt,
+          values.seconds,
+          at(0),
+        ],
+      );
+      return found.rows[0]!.id;
+    };
+    const answeredId = await insert({
+      status: 'ended',
+      endReason: 'hung_up',
+      answeredAt: at(5),
+      endedAt: at(130),
+      seconds: 125,
+      media: 'video',
+    });
+    const missedId = await insert({
+      status: 'ended',
+      endReason: 'missed',
+      answeredAt: null,
+      endedAt: at(45),
+      seconds: null,
+      media: 'audio',
+    });
+    const busyId = await insert({
+      status: 'ended',
+      endReason: 'busy',
+      answeredAt: null,
+      endedAt: at(0),
+      seconds: null,
+      media: 'audio',
+    });
+    // One statement, both parties' reports.
+    await client.query(
+      `INSERT INTO call_quality_reports (call_id, user_id, setup_ms, relayed)
+       VALUES ($1, $2, 1400, true), ($1, $3, 900, true)`,
+      [answeredId, callerId, calleeId],
+    );
+    const kase = await client.query<{ id: string }>(
+      `INSERT INTO cases (entity_type, entity_id, reporter_id, reason_id, queue, report_count)
+       VALUES ('call', $1, $2, 'other', 'trust_safety', 1) RETURNING id`,
+      [answeredId, calleeId],
+    );
+    return { answeredId, missedId, busyId, caseId: kase.rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The planted calls, their quality rows (cascade) and their cases. */
+export async function cleanUpCalls(callIds: readonly string[]): Promise<void> {
+  if (callIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM cases WHERE entity_type = 'call' AND entity_id = ANY($1)`, [
+      [...callIds],
+    ]);
+    await client.query(`DELETE FROM calls WHERE id = ANY($1)`, [[...callIds]]);
+  } finally {
+    await client.end();
+  }
+}

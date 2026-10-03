@@ -34,6 +34,7 @@ const CASE_NOUNS: Readonly<Partial<Record<CaseEntityType, string>>> = {
   user: 'accounts',
   comment: 'event comments',
   discussion: 'group discussions',
+  call: 'calls',
 };
 
 export async function SocialConsole({

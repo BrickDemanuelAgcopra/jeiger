@@ -120,6 +120,18 @@ export default async function CaseDetailPage({
           <dt className="text-foreground-muted">Entity</dt>
           <dd className="font-mono break-all">
             {row.entityType} {row.entityId}
+            {/* TASK-104c: a call has facts but no content — its page shows them. */}
+            {row.entityType === 'call' ? (
+              <>
+                {' '}
+                <Link
+                  href={`/social/calls/${encodeURIComponent(row.entityId)}` as Route}
+                  className="font-sans underline-offset-4 hover:underline"
+                >
+                  Open the call
+                </Link>
+              </>
+            ) : null}
           </dd>
           <dt className="text-foreground-muted">Opened</dt>
           <dd className="font-mono">{row.createdAt}</dd>

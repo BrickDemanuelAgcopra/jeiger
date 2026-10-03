@@ -456,8 +456,12 @@ const SECTIONS: readonly SectionSource[] = [
     permission: 'permission.config.read',
     children: [
       'Messages',
-      // `SOC-3`'s voice and video calls: only the `calls` flag exists.
-      { label: 'Calls', task: 'TASK-104' },
+      /*
+       * TASK-104c · `SOC-3`: rules, provider status, outcome and quality
+       * figures — the section's `permission.config.read`. One call by id for a
+       * `call` case asks `permission.case.read` on its own page.
+       */
+      'Calls',
       'Friends',
       'Followers',
       'Blocks',
