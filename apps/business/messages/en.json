@@ -441,7 +441,118 @@
       "manage": "Manage",
       "sponsors": "Sponsors",
       "broadcasts": "Broadcasts",
-      "segments": "Segments"
+      "segments": "Segments",
+      "dues": "Dues"
+    },
+    "dues": {
+      "title": "Dues",
+      "subtitle": "What members pay to belong, who has paid, and what has reached your payout account.",
+      "figures": {
+        "heading": "Money",
+        "collected": "Collected",
+        "unpaid": "Owed and not collected",
+        "refunded": "Refunded",
+        "paidOut": "Paid out to you",
+        "awaitingPayout": "Waiting to be paid out",
+        "fee": "Service fee members paid",
+        "feeHint": "Collected is the dues themselves, after refunds. The service fee is added on top of what members pay and is JEIGER’s — it is never taken out of your dues."
+      },
+      "counts": {
+        "heading": "Members by status",
+        "line": "{status}: {n}"
+      },
+      "status": {
+        "pending": "Payment pending",
+        "trialing": "Free trial",
+        "active": "Paid",
+        "past_due": "Payment failed — retrying",
+        "lapsed": "Unpaid",
+        "cancelled": "Stopped"
+      },
+      "chargeStatus": {
+        "open": "Owed",
+        "paid": "Paid",
+        "waived": "Waived",
+        "void": "Void",
+        "refunded": "Refunded",
+        "disputed": "Disputed",
+        "charged_back": "Charged back"
+      },
+      "interval": {
+        "month": "Monthly",
+        "quarter": "Every three months",
+        "year": "Yearly"
+      },
+      "per": {
+        "month": "a month",
+        "quarter": "every three months",
+        "year": "a year"
+      },
+      "plan": {
+        "heading": "Plan",
+        "none": "This group does not charge dues.",
+        "retired": "This group has stopped charging dues. Members who had paid keep their period.",
+        "current": "{amount} {interval}",
+        "trial": "{days, plural, one {# day} other {# days}} free for new members",
+        "amount": "Amount",
+        "currency": "Currency",
+        "currencyLocked": "Charged in {currency}. The currency can’t change while members are paying.",
+        "interval": "How often",
+        "trialDays": "Free trial (days, up to {max})",
+        "start": "Start charging dues",
+        "change": "Save the plan",
+        "startHint": "Members join from the group page. Nobody is charged until they choose to join.",
+        "changeHint": "A new amount or interval applies to each member from their next renewal, never to a period they have already paid for.",
+        "saved": "Saved.",
+        "retire": "Stop charging dues",
+        "retireHint": "New members can’t join. Members who have paid keep their current period; members who owe stop owing now.",
+        "notIncluded": "Dues aren’t included in your plan, so the plan can’t be changed here. Everything already collected is still shown.",
+        "unavailable": "Dues can’t be changed here right now. Everything already collected is still shown."
+      },
+      "payouts": {
+        "heading": "Set up payouts first",
+        "needed": "Dues are paid into your own payout account, and you don’t have one yet. Set it up before you start charging — there would be nowhere to send the money.",
+        "started": "Your payout account isn’t ready yet. Finish setting it up with Stripe before you start charging.",
+        "country": "Country of your bank account (two letters)",
+        "start": "Set up payouts",
+        "continue": "Finish setting up payouts",
+        "follow": "Continue to Stripe"
+      },
+      "members": {
+        "heading": "Members",
+        "empty": "Nobody has joined the dues yet.",
+        "someone": "A member",
+        "paidThrough": "Paid through {date}",
+        "nextCharge": "Next charge {date}",
+        "ending": "Stops at the end of this period",
+        "unpaid": "Owes {amount}"
+      },
+      "waive": {
+        "owed": "Waive the owed period",
+        "next": "Waive the next period",
+        "owedLabel": "Waive {name}’s owed period",
+        "nextLabel": "Waive {name}’s next period",
+        "note": "Note for your records"
+      },
+      "refund": {
+        "label": "Refund {name}’s payment",
+        "reason": "Reason",
+        "submit": "Refund"
+      },
+      "charges": {
+        "heading": "Payments",
+        "empty": "No period has been billed yet.",
+        "period": "{from} – {to}",
+        "fee": "fee {amount}",
+        "refunded": "refunded {amount}",
+        "payout": {
+          "none": "Not paid out yet",
+          "due": "Pays out to you on {date}",
+          "pending": "Being paid out to you",
+          "paid": "Paid out to you on {date}",
+          "failed": "The payout didn’t go through; it will be retried"
+        }
+      }
     },
     "statusExplained": {
       "pending": "A reviewer is checking this group. Only its organizers can see it until it is approved, and nobody can join yet.",
@@ -1870,6 +1981,8 @@
       "events": "Events",
       "rsvp": "RSVPs and attendance",
       "tickets": "Tickets",
+      "dues": "Dues",
+      "donations": "Donations",
       "network": "Network"
     },
     "metrics": {
@@ -1946,6 +2059,16 @@
       "tickets": {
         "sold": "Tickets sold",
         "revenue": "Ticket sales"
+      },
+      "dues": {
+        "paid": "Dues payments",
+        "collected": "Dues collected",
+        "failed": "Dues payments failed",
+        "lapsed": "Dues left unpaid"
+      },
+      "donations": {
+        "paid": "Donations",
+        "raised": "Raised"
       },
       "network": {
         "groups": "Groups",

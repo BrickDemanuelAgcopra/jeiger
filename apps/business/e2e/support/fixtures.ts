@@ -2857,3 +2857,204 @@ export async function trackingNumberReleased(numberId: string): Promise<boolean 
     await client.end();
   }
 }
+
+/* ----------------------------------------------------- TASK-103d · dues */
+
+/**
+ * A Connect account that can be paid, as Stripe's `account.updated` webhook
+ * leaves one — the plan write's precondition (`payouts_unavailable` without
+ * it). The Stripe id is made up and never sent anywhere: nothing here
+ * transfers money. The web giving spec plants the same row.
+ */
+export async function plantPayoutAccount(userId: string, tag: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO payout_accounts (owner_type, owner_id, stripe_account_id, country,
+                                    default_currency, status, charges_enabled, payouts_enabled,
+                                    details_submitted)
+       VALUES ('user', $1, $2, 'GB', 'GBP', 'enabled', true, true, true)`,
+      [userId, `acct_e2e_${tag}_${randomBytes(6).toString('hex')}`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many live payout accounts somebody has — what a refused onboarding must not have made. */
+export async function payoutAccountCount(userId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ count: string }>(
+      `SELECT count(*) AS count FROM payout_accounts
+        WHERE owner_type = 'user' AND owner_id = $1 AND disabled_at IS NULL`,
+      [userId],
+    );
+    return Number(found.rows[0]?.count ?? 0);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * One member's dues in a state the console acts on, as the cycle leaves it:
+ *
+ * - `owing` — `past_due` with the period open and a retry scheduled, the
+ *   `dues_fee` on top (a failed renewal);
+ * - `paid` — `active` with the period paid through a succeeded `dues` charge on
+ *   the `dues_fee` stream, the organizer the payee, not yet paid out.
+ *
+ * The provider reference is made up: a refund of it is asked of Stripe first,
+ * which this deployment is not configured for, so nothing leaves the machine.
+ */
+export async function plantMemberDues(options: {
+  readonly groupId: string;
+  readonly userId: string;
+  readonly organizerId: string;
+  readonly state: 'owing' | 'paid';
+  readonly amountMinor: number;
+  readonly feeMinor: number;
+  readonly currency: string;
+}): Promise<{ duesId: string; chargeId: string }> {
+  const total = options.amountMinor + options.feeMinor;
+  const start = new Date(Date.now() - 2 * 86_400_000);
+  const end = new Date(start.getTime() + 30 * 86_400_000);
+  const client = await connect();
+  try {
+    const owing = options.state === 'owing';
+    const { rows: dues } = await client.query<{ id: string }>(
+      `INSERT INTO member_dues (group_id, user_id, status, currency, interval, anchor_day,
+                                current_period_start, current_period_end, next_charge_at)
+       VALUES ($1, $2, $3, $4, 'month', $5, $6, $7, $8)
+       RETURNING id`,
+      [
+        options.groupId,
+        options.userId,
+        owing ? 'past_due' : 'active',
+        options.currency,
+        start.getUTCDate(),
+        owing ? new Date(start.getTime() - 30 * 86_400_000) : start,
+        owing ? start : end,
+        owing ? new Date(Date.now() + 86_400_000) : end,
+      ],
+    );
+    const duesId = dues[0]!.id;
+    let paidTransactionId: string | null = null;
+    if (!owing) {
+      const { rows: charge } = await client.query<{ id: string }>(
+        `INSERT INTO transactions (type, payer_id, payee_id, amount, fee_amount, currency, stream,
+                                   surface, provider, provider_ref, status)
+         VALUES ('dues', $1, $2, $3, $4, $5, 'dues_fee', 'checkout', 'stripe', $6, 'succeeded')
+         RETURNING id`,
+        [
+          options.userId,
+          options.organizerId,
+          total,
+          options.feeMinor,
+          options.currency,
+          `pi_e2e_${randomBytes(8).toString('hex')}`,
+        ],
+      );
+      paidTransactionId = charge[0]!.id;
+    }
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO member_dues_charges (dues_id, group_id, payer_user_id, payee_user_id, status,
+                                        period_start, period_end, currency, amount_minor,
+                                        fee_minor, total_minor, attempts, next_retry_at,
+                                        paid_transaction_id, paid_at, payout_due_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, $12, $13, $14, $15)
+       RETURNING id`,
+      [
+        duesId,
+        options.groupId,
+        options.userId,
+        options.organizerId,
+        owing ? 'open' : 'paid',
+        start,
+        end,
+        options.currency,
+        options.amountMinor,
+        options.feeMinor,
+        total,
+        owing ? new Date(Date.now() + 86_400_000) : null,
+        paidTransactionId,
+        owing ? null : new Date(),
+        owing ? null : new Date(Date.now() + 72 * 3_600_000),
+      ],
+    );
+    return { duesId, chargeId: rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** What the server stored about a group's dues: the plan, each member's dues and each charge. */
+export async function duesRowsOf(groupId: string): Promise<{
+  plan: {
+    status: string;
+    amountMinor: number;
+    currency: string;
+    interval: string;
+    trialDays: number;
+  } | null;
+  dues: Record<string, string>;
+  charges: Record<string, string>;
+}> {
+  const client = await connect();
+  try {
+    const plan = await client.query<{
+      status: string;
+      amount_minor: string;
+      currency: string;
+      interval: string;
+      trial_days: number;
+    }>(
+      `SELECT status, amount_minor, currency, interval, trial_days
+         FROM group_dues_plans WHERE group_id = $1`,
+      [groupId],
+    );
+    const dues = await client.query<{ id: string; status: string }>(
+      `SELECT id, status FROM member_dues WHERE group_id = $1`,
+      [groupId],
+    );
+    const charges = await client.query<{ id: string; status: string }>(
+      `SELECT id, status FROM member_dues_charges WHERE group_id = $1`,
+      [groupId],
+    );
+    const row = plan.rows[0];
+    return {
+      plan:
+        row === undefined
+          ? null
+          : {
+              status: row.status,
+              amountMinor: Number(row.amount_minor),
+              currency: row.currency,
+              interval: row.interval,
+              trialDays: row.trial_days,
+            },
+      dues: Object.fromEntries(dues.rows.map((entry) => [entry.id, entry.status])),
+      charges: Object.fromEntries(charges.rows.map((entry) => [entry.id, entry.status])),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Retire the made-up Connect accounts a run planted. Dues rows stay: each keeps
+ * an append-only transition log the database refuses to delete from, and every
+ * planted name carries the spec's prefix (the web giving spec's rule).
+ */
+export async function cleanUpDuesFixtures(tag: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE payout_accounts SET disabled_at = now(), payouts_enabled = false, status = 'disabled'
+        WHERE stripe_account_id LIKE $1 AND disabled_at IS NULL`,
+      [`acct_e2e_${tag}_%`],
+    );
+  } finally {
+    await client.end();
+  }
+}

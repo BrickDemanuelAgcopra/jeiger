@@ -441,7 +441,118 @@
       "manage": "Gestionar",
       "sponsors": "Patrocinadores",
       "broadcasts": "Avisos",
-      "segments": "Segmentos"
+      "segments": "Segmentos",
+      "dues": "Cuotas"
+    },
+    "dues": {
+      "title": "Cuotas",
+      "subtitle": "Lo que pagan los miembros por pertenecer, quién ha pagado y lo que ha llegado a tu cuenta de cobros.",
+      "figures": {
+        "heading": "Dinero",
+        "collected": "Cobrado",
+        "unpaid": "Adeudado y sin cobrar",
+        "refunded": "Reembolsado",
+        "paidOut": "Transferido a ti",
+        "awaitingPayout": "Pendiente de transferir",
+        "fee": "Tarifa de servicio pagada por los miembros",
+        "feeHint": "Lo cobrado son las cuotas en sí, después de reembolsos. La tarifa de servicio se suma a lo que pagan los miembros y es de JEIGER: nunca se descuenta de tus cuotas."
+      },
+      "counts": {
+        "heading": "Miembros por estado",
+        "line": "{status}: {n}"
+      },
+      "status": {
+        "pending": "Pago pendiente",
+        "trialing": "Prueba gratuita",
+        "active": "Pagado",
+        "past_due": "Pago fallido: reintentando",
+        "lapsed": "Sin pagar",
+        "cancelled": "Detenido"
+      },
+      "chargeStatus": {
+        "open": "Adeudado",
+        "paid": "Pagado",
+        "waived": "Condonado",
+        "void": "Anulado",
+        "refunded": "Reembolsado",
+        "disputed": "En disputa",
+        "charged_back": "Contracargo"
+      },
+      "interval": {
+        "month": "Mensual",
+        "quarter": "Cada tres meses",
+        "year": "Anual"
+      },
+      "per": {
+        "month": "al mes",
+        "quarter": "cada tres meses",
+        "year": "al año"
+      },
+      "plan": {
+        "heading": "Plan",
+        "none": "Este grupo no cobra cuotas.",
+        "retired": "Este grupo ha dejado de cobrar cuotas. Quienes ya pagaron conservan su periodo.",
+        "current": "{amount} {interval}",
+        "trial": "{days, plural, one {# día} other {# días}} gratis para nuevos miembros",
+        "amount": "Importe",
+        "currency": "Moneda",
+        "currencyLocked": "Se cobra en {currency}. La moneda no puede cambiar mientras haya miembros pagando.",
+        "interval": "Frecuencia",
+        "trialDays": "Prueba gratuita (días, hasta {max})",
+        "start": "Empezar a cobrar cuotas",
+        "change": "Guardar el plan",
+        "startHint": "Los miembros se suman desde la página del grupo. Nadie paga hasta que decide sumarse.",
+        "changeHint": "Un nuevo importe o frecuencia se aplica a cada miembro desde su próxima renovación, nunca a un periodo ya pagado.",
+        "saved": "Guardado.",
+        "retire": "Dejar de cobrar cuotas",
+        "retireHint": "No podrán sumarse nuevos miembros. Quienes pagaron conservan su periodo actual; quienes deben dejan de deber ahora.",
+        "notIncluded": "Las cuotas no están incluidas en tu plan, así que no puedes cambiar el plan aquí. Todo lo ya cobrado se sigue mostrando.",
+        "unavailable": "Las cuotas no se pueden cambiar aquí ahora mismo. Todo lo ya cobrado se sigue mostrando."
+      },
+      "payouts": {
+        "heading": "Primero configura los cobros",
+        "needed": "Las cuotas se pagan en tu propia cuenta de cobros y todavía no tienes una. Configúrala antes de empezar a cobrar: no habría adónde enviar el dinero.",
+        "started": "Tu cuenta de cobros aún no está lista. Termina de configurarla con Stripe antes de empezar a cobrar.",
+        "country": "País de tu cuenta bancaria (dos letras)",
+        "start": "Configurar cobros",
+        "continue": "Terminar de configurar los cobros",
+        "follow": "Continuar en Stripe"
+      },
+      "members": {
+        "heading": "Miembros",
+        "empty": "Nadie se ha sumado a las cuotas todavía.",
+        "someone": "Un miembro",
+        "paidThrough": "Pagado hasta el {date}",
+        "nextCharge": "Próximo cobro: {date}",
+        "ending": "Se detiene al final de este periodo",
+        "unpaid": "Debe {amount}"
+      },
+      "waive": {
+        "owed": "Condonar el periodo adeudado",
+        "next": "Condonar el próximo periodo",
+        "owedLabel": "Condonar el periodo adeudado de {name}",
+        "nextLabel": "Condonar el próximo periodo de {name}",
+        "note": "Nota para tus registros"
+      },
+      "refund": {
+        "label": "Reembolsar el pago de {name}",
+        "reason": "Motivo",
+        "submit": "Reembolsar"
+      },
+      "charges": {
+        "heading": "Pagos",
+        "empty": "Todavía no se ha facturado ningún periodo.",
+        "period": "{from} – {to}",
+        "fee": "tarifa {amount}",
+        "refunded": "reembolsado {amount}",
+        "payout": {
+          "none": "Aún no transferido",
+          "due": "Se te transfiere el {date}",
+          "pending": "Transfiriéndose a ti",
+          "paid": "Transferido a ti el {date}",
+          "failed": "La transferencia no se completó; se reintentará"
+        }
+      }
     },
     "statusExplained": {
       "pending": "Un revisor está comprobando este grupo. Solo lo ven sus organizadores hasta que se apruebe, y aún nadie puede unirse.",
@@ -1870,6 +1981,8 @@
       "events": "Eventos",
       "rsvp": "Asistencias",
       "tickets": "Entradas",
+      "dues": "Cuotas",
+      "donations": "Donaciones",
       "network": "Red"
     },
     "metrics": {
@@ -1946,6 +2059,16 @@
       "tickets": {
         "sold": "Entradas vendidas",
         "revenue": "Ventas de entradas"
+      },
+      "dues": {
+        "paid": "Pagos de cuotas",
+        "collected": "Cuotas cobradas",
+        "failed": "Pagos de cuotas fallidos",
+        "lapsed": "Cuotas impagadas"
+      },
+      "donations": {
+        "paid": "Donaciones",
+        "raised": "Recaudado"
       },
       "network": {
         "groups": "Grupos",

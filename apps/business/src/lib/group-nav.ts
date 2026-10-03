@@ -67,6 +67,12 @@ export const GROUP_NAV: readonly GroupNavNode[] = [
     messageKey: 'groups.nav.statistics',
     anyOf: ['permission.group.analytics'],
   },
+  /*
+   * TASK-103d · `RSVP-5`, feature map §14 row 7 and §28 row 4. Dues are paid
+   * into **one person's** account, so every dues route asks
+   * `permission.group.dues`, which only the Primary Organizer holds (q1027).
+   */
+  { segment: 'dues', messageKey: 'groups.nav.dues', anyOf: ['permission.group.dues'] },
   { segment: 'branding', messageKey: 'groups.nav.branding', anyOf: ['permission.group.edit'] },
   /*
    * P82b · `PAGE-1`, feature map §25 row 5. `permission.group.edit`, because

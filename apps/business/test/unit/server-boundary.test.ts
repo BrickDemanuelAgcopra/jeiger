@@ -190,6 +190,8 @@ describe("'use server' modules", () => {
         'actions/co-branding.actions.ts',
         'actions/counter-code.actions.ts',
         'actions/developer.actions.ts',
+        // TASK-103d · a group's dues: plan, retire, waive, refund, and the organizer's own payouts.
+        'actions/dues.actions.ts',
         // P97c's floor: seat, clear, course, table acts, setting aside, and the setup.
         'actions/floor.actions.ts',
         'actions/gift.actions.ts',
