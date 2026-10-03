@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { ATTENDANCE_ERROR_CODES } from './event-attendance.js';
 import { EVENT_WAITLIST_ERROR_CODES } from './event-waitlist.js';
 import { TICKET_ERROR_CODES } from './tickets.js';
+import { DUES_ERROR_CODES } from './dues.js';
 import { CREATABLE_EVENT_TYPES, type EventType } from './event.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import {
@@ -353,5 +354,6 @@ export const RSVP_ERROR_CODES = [
   ...EVENT_WAITLIST_ERROR_CODES,
   ...ATTENDANCE_ERROR_CODES,
   ...TICKET_ERROR_CODES,
+  ...DUES_ERROR_CODES,
 ] as const;
 export type RsvpErrorCode = (typeof RSVP_ERROR_CODES)[number];

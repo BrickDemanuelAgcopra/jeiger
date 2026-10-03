@@ -35,6 +35,8 @@ export * from './event-attendance.js';
 /* P86b · `RSVP-4`: also before `rsvp.js`, and it reads `commerce.js` for the
    one discount arithmetic the platform has (`applyCoupon`). */
 export * from './tickets.js';
+/* P103a · `RSVP-5`: also before `rsvp.js`, which folds in its refusal codes. */
+export * from './dues.js';
 /* P100d · `NET-1`: before `rsvp.js`, whose questions and answers are its fields. */
 export * from './registration-form.js';
 export * from './rsvp.js';

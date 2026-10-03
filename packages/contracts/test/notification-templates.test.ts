@@ -203,6 +203,14 @@ describe('placeholder and transactional flags', () => {
       'events.ticket_purchased',
       'events.ticket_refunded',
       'events.ticket_payout_sent',
+      // P103a's dues notices fire from `modules/rsvp` (`RSVP-5`).
+      'events.dues_renewal_upcoming',
+      'events.dues_paid',
+      'events.dues_payment_failed',
+      'events.dues_lapsed',
+      'events.dues_waived',
+      'events.dues_refunded',
+      'events.dues_payout_sent',
       'events.join_request',
       'events.join_approved',
       // P88a's organizer broadcast fires from `modules/notification/broadcasts` (`NOT-1`).

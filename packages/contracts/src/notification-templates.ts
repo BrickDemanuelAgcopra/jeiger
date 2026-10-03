@@ -992,6 +992,83 @@ const eventTemplates = [
     placeholder: false,
   }),
   /*
+   * P103a · `RSVP-5`. Membership dues — six to the member, one to the organizer.
+   * Filed under Events beside P42's join notices, because a group's messages
+   * are that category's. Not `transactional`, for the ticket notices' reason:
+   * the member's dues are always on the group page, which is where a person
+   * looks. The deep link is the group's page (`DUES_DEEP_LINK_TEMPLATE`).
+   */
+  define({
+    key: 'events.dues_renewal_upcoming',
+    category: 'events',
+    description: 'A member’s dues are about to renew on their saved card.',
+    source: 'Feature map §14 row 7 ("renewals", "reminders"); PRD RSVP-5',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'amount', 'dueAt'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.dues_paid',
+    category: 'events',
+    description: 'A member’s dues payment went through.',
+    source: 'Feature map §14 row 7 ("Pay"); PRD RSVP-5',
+    channels: ['email', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'amount', 'paidThrough'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.dues_payment_failed',
+    category: 'events',
+    description: 'A dues renewal was declined and will be tried again.',
+    source: 'Feature map §14 row 7 ("failed payments"); PRD RSVP-5',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'amount', 'nextRetryAt'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.dues_lapsed',
+    category: 'events',
+    description: 'Every retry of a dues renewal failed and the period is unpaid.',
+    source: 'Feature map §14 row 7 ("paid/unpaid", "failed payments"); PRD RSVP-5',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.dues_waived',
+    category: 'events',
+    description: 'An organizer waived a member’s dues for a period.',
+    source: 'Feature map §14 row 7 ("waive"); PRD RSVP-5',
+    channels: ['email', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'paidThrough'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.dues_refunded',
+    category: 'events',
+    description: 'A dues payment was refunded.',
+    source: 'Feature map §14 row 7 ("refund"); PRD RSVP-5',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.dues_payout_sent',
+    category: 'events',
+    description: 'A dues payment was transferred to the group’s organizer.',
+    source: 'Feature map §14 row 7, §28 row 4 ("payouts"); PRD RSVP-5',
+    channels: ['email', 'inbox'],
+    variables: ['groupName', 'groupSlug', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
    * The two Events keys P42 fires, and therefore the two that ship with copy.
    *
    * The rule this file states in its header cuts both ways: a template is

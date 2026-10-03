@@ -186,6 +186,7 @@ import { DEFAULT_HOST_PHRASES, HostPhrasesSchema } from './host.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
+import { DUES_INTERVALS, DuesHoursSchema, DUES_TRIAL_DAYS_CEILING } from './dues.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -1683,6 +1684,130 @@ const settlementKeys = [
     scope: 'global',
     source: 'ADR-085; mirrors gift.expiry_sweep_batch_size',
     description: 'How many settlements one sweep re-drives before re-enqueuing itself.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P103a · `RSVP-5` — membership dues (ADR-150)
+ *
+ * Feature map §14 row 7's Super Admin column is "Entitlement, min/max,
+ * intervals, retry settings". The entitlement is `group.dues` (§29) behind the
+ * `member_dues` flag (§37) and the fee is `fee_schedule`'s `dues_fee` stream —
+ * neither is a row here. The bounds are named and given no number (so they ship
+ * unset, `ticket.price_limits`' posture); the rest are ADR-150 working values,
+ * each a PRD §12 question, region-scoped where they are a consumer-law question.
+ * ---------------------------------------------------------------------------
+ */
+const duesKeys = [
+  define({
+    key: 'dues.amount_limits',
+    schema: z
+      .object({ minMinor: z.int().min(0), maxMinor: z.int().min(0) })
+      .strict()
+      .refine((limits) => limits.minMinor <= limits.maxMinor, {
+        message: 'A minimum amount cannot exceed the maximum.',
+        path: ['maxMinor'],
+      }),
+    // **No default** — §14 names "min/max" and states no bound, and a number
+    // here refuses an organizer an amount somebody invented for them. Read
+    // through a `try`/`catch` as "no bound" (PRD §12 q1029).
+    scope: 'region',
+    source: 'Feature map §14 row 7 ("min/max") — no default; unset is no bound',
+    description:
+      'The least and most one dues period may cost, in minor units. Unset places no bound.',
+  }),
+  define({
+    key: 'dues.intervals',
+    schema: z.array(z.enum(DUES_INTERVALS)).min(1).max(DUES_INTERVALS.length),
+    // Every interval the catalogue has. §14 says "intervals" and names none, so
+    // an operator narrows the list rather than having to discover it.
+    default: [...DUES_INTERVALS],
+    scope: 'region',
+    source: 'Feature map §14 row 7 ("frequency", "intervals") — ADR-150 working default',
+    description: 'Which renewal intervals an organizer may give a group’s dues.',
+  }),
+  define({
+    key: 'dues.trial_max_days',
+    schema: z.int().min(0).max(DUES_TRIAL_DAYS_CEILING),
+    // A month: long enough to try a group's events, short enough that a trial
+    // is not a second free tier.
+    default: 30,
+    scope: 'region',
+    source: 'Feature map §14 row 7 ("trial") — ADR-150 working default',
+    description: 'The longest free trial an organizer may give new dues-paying members, in days.',
+  }),
+  define({
+    key: 'dues.retry_schedule_hours',
+    schema: DuesHoursSchema,
+    // `billing.dunning_schedule_hours`' working values: a day, three days, a
+    // week after the renewal fell due. Then the period lapses unpaid.
+    default: [24, 72, 168],
+    scope: 'region',
+    source:
+      'Feature map §14 row 7 ("failed payments", "retry settings"); mirrors billing.dunning_schedule_hours',
+    description:
+      'Hours after a renewal falls due at which a declined card is tried again, in order. When the list is spent the period lapses unpaid.',
+  }),
+  define({
+    key: 'dues.renewal_reminder_hours',
+    schema: DuesHoursSchema,
+    // Three days' notice before a card is charged.
+    default: [72],
+    scope: 'region',
+    source: 'Feature map §14 row 7 ("reminders") — ADR-150 working default',
+    description: 'Hours before a renewal at which the member is reminded it is coming.',
+  }),
+  define({
+    key: 'dues.checkout_expiry_minutes',
+    schema: z.int().min(5).max(1_440),
+    // An hour for a first payment the card asked the member to confirm.
+    default: 60,
+    scope: 'region',
+    source: 'Feature map §14 row 7 — ADR-150 working default',
+    description:
+      'How long a first dues payment waiting for the member (3-D Secure) stays open before it is abandoned.',
+  }),
+  define({
+    key: 'dues.payout_delay_hours',
+    schema: z.int().min(0).max(8_760),
+    /*
+     * Three days. A charge is refundable until it has been paid out (a refund
+     * after the transfer would be JEIGER's money, not the organizer's), so this
+     * is the organizer's refund window as much as a payout delay (PRD §12 q1025).
+     */
+    default: 72,
+    scope: 'region',
+    source: 'Feature map §14 row 7 ("refund"), §28 row 4 ("payouts") — ADR-150 working default',
+    description: 'Hours after a dues payment before it is transferred to the group’s organizer.',
+  }),
+  define({
+    key: 'dues.fee_refundable',
+    schema: z.boolean(),
+    // True — `ticket.service_fee_refundable`'s consumer-protective reading.
+    default: true,
+    scope: 'region',
+    source: 'Feature map §14 row 7 ("refund"); mirrors ticket.service_fee_refundable',
+    description: 'Whether a refunded dues payment also returns the JEIGER dues fee.',
+  }),
+  define({
+    key: 'dues.sweep_cron',
+    schema: CronPatternSchema,
+    // Every fifteen minutes. Each delayed job re-checks its own instant under
+    // the lock; the sweep catches what a lost job or a restart dropped.
+    default: '*/15 * * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs"); mirrors settlement.sweep_cron',
+    description:
+      'When the dues sweep runs renewals, retries, reminders and payouts that are due (UTC).',
+  }),
+  define({
+    key: 'dues.sweep_batch_size',
+    schema: z.int().min(1).max(10_000),
+    default: 200,
+    scope: 'global',
+    source: 'Mirrors settlement.sweep_batch_size',
+    description: 'How many dues one sweep pass acts on before re-enqueuing itself.',
   }),
 ] as const;
 
@@ -8375,6 +8500,7 @@ export const CONFIG_KEYS = [
   ...walletKeys,
   ...giftKeys,
   ...settlementKeys,
+  ...duesKeys,
   ...brandingKeys,
   ...localeKeys,
   ...searchSettingsKeys,

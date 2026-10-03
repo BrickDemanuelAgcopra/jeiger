@@ -235,6 +235,9 @@ describe('CONFIG_KEYS', () => {
       // states neither; a Spotlight is refused until both are set (PRD §12 q390).
       'dating.spotlight_minutes',
       'dating.spotlight_multiplier',
+      // P103a. Feature map §14 row 7 names "min/max" for dues and gives no
+      // number; unset is no bound, `ticket.price_limits`' posture (q1029).
+      'dues.amount_limits',
       // P50. Feature map §11 and §19 list comment and chat "retention" and
       // state no period — the `messaging.retention_days` argument (PRD §12 q288).
       'event.chat_retention_days',

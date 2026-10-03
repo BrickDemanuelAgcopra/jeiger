@@ -1099,6 +1099,27 @@ const groupPermissions = [
     gates: [],
     source: 'Feature map §10 (Roles row, Business/Organizer column: "Assign")',
   }),
+  /*
+   * P103a · `RSVP-5`. §14's dues row gives the organizer "Configure" and no
+   * key covers it: `permission.group.edit` is the group's *content*, and a dues
+   * plan is a price charged to every member and paid into **one person's**
+   * Connect account — the Primary Organizer's (`groups.primary_organizer_id`).
+   * Setting that price, forgiving a period and handing money back are decisions
+   * about that person's money, so — like `permission.group.roles` — the key is
+   * derived onto the Primary Organizer and onto nobody with an explicit list
+   * (PRD §12 q1027).
+   */
+  permission({
+    key: 'permission.group.dues',
+    label: 'Manage membership dues',
+    description:
+      'Set the dues plan (amount, interval, trial), retire it, waive a member’s period and ' +
+      'refund a dues payment.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §14 ("Membership dues … Configure"); §28 row 4',
+  }),
   permission({
     key: 'permission.membership.manage',
     label: 'Manage membership',

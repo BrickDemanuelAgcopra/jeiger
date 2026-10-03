@@ -479,6 +479,14 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'ticket.order_updated',
   /*
+   * P103a · `RSVP-5`. A dues charge moved at the processor — `commerce`'s
+   * `DuesPaymentAnnouncer`, from the `payment_intent.*` and `charge.dispute.*`
+   * handlers. Subject `transaction`; payload `{ transactionId, status }` — the
+   * `ticket.payment.updated` shape and for its reason. Best-effort: the dues
+   * sweep re-reads every in-flight charge through `LEDGER.findById`.
+   */
+  'dues.payment.updated',
+  /*
    * P90 · `CMS-1`. A CMS document went live, was republished, was taken down
    * or was deleted (`action`: `published | unpublished | deleted`). Subject
    * `cms_document`; payload `{ type, key, action, version, tags }` — `tags`
