@@ -50,7 +50,7 @@ export class CallSocketRelay {
       const row = await this.store.find(callId);
       if (row === null) return;
       if (row.status === 'ringing' && row.ringExpiresAt <= this.clock()) return;
-      await this.gateway.emitCall(toCall(row));
+      this.gateway.emitCall(toCall(row));
     } catch (error) {
       this.logger.warn(
         `could not relay call ${callId}: ` +

@@ -41,7 +41,7 @@ import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js'
 import { AdminCallStatsQueryDto, CallIdParamDto } from './call.dto.js';
 import { CallStore } from './call.store.js';
 import { toCall } from './call.service.js';
-import { IceServerService } from './rtc-provider.js';
+import { JitsiTokenService } from './jitsi-provider.js';
 
 export const ADMIN_CALL_STATS_DEFAULT_DAYS = 30;
 
@@ -53,7 +53,7 @@ export class AdminCallsController {
   constructor(
     private readonly store: CallStore,
     private readonly config: ConfigStore,
-    private readonly ice: IceServerService,
+    private readonly jitsi: JitsiTokenService,
   ) {}
 
   @Get('rules')
@@ -71,7 +71,7 @@ export class AdminCallsController {
       this.config.get('calls.relay_only', {}),
       this.config.get('calls.require_reply', {}),
       this.config.get('calls.conversation_kinds', {}),
-      this.ice.status(),
+      this.jitsi.status(),
     ]);
     return CallRulesSchema.parse({
       limits,
@@ -81,8 +81,9 @@ export class AdminCallsController {
       provider: {
         name: provider.name,
         configured: provider.configured,
-        ttlSeconds: provider.ttlSeconds,
-        turnUrls: provider.turnUrls,
+        domain: provider.domain,
+        appId: provider.appId,
+        audience: provider.audience,
       },
     });
   }

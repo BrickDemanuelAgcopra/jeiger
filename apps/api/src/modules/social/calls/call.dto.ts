@@ -30,7 +30,7 @@ import {
   type CallPage,
   type CallSession,
   type CallStatus,
-  type IceServer,
+  type JitsiSession,
 } from '@jeiger/contracts';
 
 import { CALL_HISTORY_DEFAULT_LIMIT, CALL_HISTORY_MAX_LIMIT } from './call.service.js';
@@ -160,15 +160,23 @@ export class CallResponse implements Call {
   @ApiProperty({ nullable: true, type: Number }) durationSeconds!: number | null;
 }
 
+export class JitsiSessionResponse implements JitsiSession {
+  @ApiProperty({ example: 'meet.example.org' }) domain!: string;
+  @ApiProperty({ description: '`jeiger-<call id>` — the only room the token admits.' })
+  roomName!: string;
+  @ApiProperty({ description: 'The HS256 room token Prosody verifies.' }) jwt!: string;
+  @ApiProperty({
+    description: 'The room with the token and the call’s configuration, ready to open.',
+  })
+  url!: string;
+  @ApiProperty({ description: '`false` while `calls.relay_only` holds: stay on the videobridge.' })
+  p2p!: boolean;
+  @ApiProperty() startAudioOnly!: boolean;
+}
+
 export class CallSessionResponse implements CallSession {
   @ApiProperty({ type: CallResponse }) call!: Call;
-  @ApiProperty({
-    type: Object,
-    isArray: true,
-    description: '`RTCIceServer`s with short-lived relay credentials.',
-  })
-  iceServers!: IceServer[];
-  @ApiProperty({ enum: ['relay', 'all'] }) iceTransportPolicy!: 'relay' | 'all';
+  @ApiProperty({ type: JitsiSessionResponse }) jitsi!: JitsiSession;
   @ApiProperty({ format: 'date-time' }) credentialsExpireAt!: string;
 }
 

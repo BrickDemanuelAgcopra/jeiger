@@ -16,6 +16,7 @@
  *    **erasure**, which ends a live call before forgetting its party.
  */
 
+import { jwtVerify } from 'jose';
 import { DataSource, type EntityManager } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configKey, type ConfigKey } from '@jeiger/contracts';
@@ -25,6 +26,7 @@ import { CreateCalls1789010480000 } from '../../src/migrations/1789010480000-Cre
 import { CallRejectedError } from '../../src/modules/social/calls/call-errors.js';
 import { CallService } from '../../src/modules/social/calls/call.service.js';
 import { CallStore, type NewCall } from '../../src/modules/social/calls/call.store.js';
+import { JitsiTokenService } from '../../src/modules/social/calls/jitsi-provider.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -39,6 +41,16 @@ const conversationOf = (caller: string) =>
   `5555555${caller.slice(7, 8)}-5555-4555-8555-555555555555`;
 
 const principal = (id: string) => ({ id, sessionId: `s-${id}` }) as never;
+
+/** Jitsi chosen and configured; everything else at its catalogued default. */
+const config = {
+  get: async (key: ConfigKey) => {
+    if (key === 'calls.rtc_provider') return 'jitsi';
+    if (key === 'calls.jitsi')
+      return { domain: 'meet.example.org', appId: 'jeiger', audience: 'jitsi' };
+    return configKey(key)?.default;
+  },
+};
 const fromGB = { flags: { country: 'GB' }, config: {}, entitlement: {} } as never;
 
 /** A store that waits between the busy check and the insert, to force two starts to overlap. */
@@ -98,15 +110,9 @@ describe('calls against a real PostgreSQL', () => {
       { isBlockedEitherWay: async () => false } as never,
       { isRestricted: async () => false } as never,
       { isOn: async () => true } as never,
-      { get: async (key: ConfigKey) => configKey(key)?.default } as never,
-      {
-        issue: async () => ({
-          provider: 'turn' as const,
-          iceServers: [{ urls: ['turn:t.example:3478'], username: 'u', credential: 'c' }],
-          expiresAt: new Date(Date.now() + 3_600_000),
-        }),
-        available: async () => true,
-      } as never,
+      config as never,
+      // The real token service: each start and accept signs a real room token.
+      new JitsiTokenService(config as never, { optional: () => 'integration-secret' } as never),
       events as never,
       { add: async () => undefined } as never,
       { file: async () => ({ reportId: 'r', caseId: 'c' }) } as never,
@@ -132,7 +138,7 @@ describe('calls against a real PostgreSQL', () => {
         callee_id: CALLEE,
         media: 'audio',
         status: 'ringing',
-        provider: 'turn',
+        provider: 'jitsi',
         ring_expires_at: new Date(),
         ...columns,
       };
@@ -211,6 +217,13 @@ describe('calls against a real PostgreSQL', () => {
     const caller = callerN(1);
     const session = await service.start(principal(caller), conversationOf(caller), 'audio', fromGB);
     expect(session.call.status).toBe('ringing');
+    const { payload } = await jwtVerify(
+      session.jitsi.jwt,
+      new TextEncoder().encode('integration-secret'),
+      { algorithms: ['HS256'], issuer: 'jeiger', audience: 'jitsi', subject: 'meet.example.org' },
+    );
+    const [written] = (await dataSource.query(`SELECT id FROM calls`)) as [{ id: string }];
+    expect(payload.room).toBe(`jeiger-${written.id}`);
 
     const answered = await service.accept(principal(CALLEE), session.call.id, fromGB);
     expect(answered.call.status).toBe('active');

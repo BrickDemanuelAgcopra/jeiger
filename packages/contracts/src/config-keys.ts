@@ -191,7 +191,7 @@ import { FUNDRAISING_DURATION_DAYS_CEILING } from './fundraising.js';
 import {
   CallConversationKindsSchema,
   CallLimitsSchema,
-  CallTurnSettingsSchema,
+  CallJitsiSettingsSchema,
   RtcProviderSchema,
 } from './calls.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
@@ -7728,38 +7728,40 @@ const callKeys = [
     key: 'calls.rtc_provider',
     schema: RtcProviderSchema,
     /*
-     * `none` ships — the option that needs no credential, the
-     * `messaging.gif_provider` posture. Each other provider resolves
-     * unavailable until its secret is deployed.
+     * `none` ships — calls need the deployment's own Jitsi Meet (ADR-156), and
+     * `jitsi` resolves unavailable until `calls.jitsi` names its domain and app
+     * id and `JITSI_APP_SECRET` is deployed.
      */
     default: 'none',
     scope: 'global',
-    source: 'Feature map §19 ("RTC provider"), §36 ("RTC"); PRD SOC-3 — ADR-155',
+    source: 'Feature map §19 ("RTC provider"), §36 ("RTC"); PRD SOC-3 — ADR-156',
     description:
-      'Who issues the relay credentials a call connects through: none (calls unavailable), turn (the deployment’s own TURN server), cloudflare or twilio.',
+      'Who carries calls: none (calls unavailable) or jitsi (the deployment’s own Jitsi Meet with token auth).',
   }),
   define({
-    key: 'calls.turn',
-    schema: CallTurnSettingsSchema,
-    default: { urls: [], ttlSeconds: 3_600 },
+    key: 'calls.jitsi',
+    schema: CallJitsiSettingsSchema,
+    default: { domain: null, appId: null, audience: 'jitsi' },
     scope: 'global',
-    source: 'Feature map §19 ("RTC provider") — ADR-155 working default',
+    source:
+      'Feature map §19 ("RTC provider"); Jitsi token auth (lib-jitsi-meet doc/tokens.md) — ADR-156',
     description:
-      'The deployment’s own TURN/STUN addresses (used by the turn provider only) and how long issued relay credentials live, for every provider.',
+      'The self-hosted Jitsi Meet calls use: its hostname, Prosody’s app_id (the tokens’ issuer) and the audience it accepts. The secret is JITSI_APP_SECRET.',
   }),
   define({
     key: 'calls.relay_only',
     schema: z.boolean(),
     /*
-     * `true`: "no number exchange" also means no address exchange. Clients
-     * gather relay candidates only and the server strips any other from
-     * what it relays (`sanitizeCallSignal`) — PRD §12 q1057.
+     * `true`: "no number exchange" also means no address exchange. Jitsi turns
+     * a two-person meeting peer-to-peer by default; with this on, every call
+     * stays on the videobridge (the session's URL turns P2P off, and the
+     * deployment's config.js must too) — PRD §12 q1057.
      */
     default: true,
     scope: 'global',
-    source: 'Feature map §19 ("no number exchange"); PRD SOC-3 — ADR-155 (PRD §12 q1057)',
+    source: 'Feature map §19 ("no number exchange"); PRD SOC-3 — ADR-156 (PRD §12 q1057)',
     description:
-      'Whether calls connect through the relay only, so neither person learns the other’s network address.',
+      'Whether every call goes through the Jitsi videobridge (peer-to-peer off), so neither person learns the other’s network address.',
   }),
   define({
     key: 'calls.conversation_kinds',

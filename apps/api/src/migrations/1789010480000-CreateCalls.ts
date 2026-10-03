@@ -1,7 +1,7 @@
 /**
  * Voice and video calls — TASK-104a (`SOC-3`; feature map §19 "Voice & video
  * calls (no number exchange), country availability, limits, abuse reporting,
- * quality monitoring"; ADR-155).
+ * quality monitoring"; ADR-155, ADR-156).
  *
  * PDD §4 gives "calls signaling" to the **social** module and names no table;
  * ADR-155 records the shapes. Two tables: the call, and each party's own
@@ -25,9 +25,9 @@
  *
  * ## What is deliberately absent
  *
- * - **Anything the call carried.** No SDP, no candidate, no address, no
- *   recording, no transcript — signalling is relayed and forgotten, and
- *   SOC-3 names no recording (PRD §12 q1059).
+ * - **Anything the call carried.** Media and its signalling are the
+ *   self-hosted Jitsi's (ADR-156); JEIGER keeps no recording, no transcript
+ *   and no address, and SOC-3 names no recording (PRD §12 q1059).
  * - **A uniqueness rule for "one live call per person".** A person is either
  *   party, and no index spans two columns that way; the service holds both
  *   people's advisory locks across the check and the insert instead, and the

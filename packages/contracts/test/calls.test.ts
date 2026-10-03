@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import {
   CALL_ACTS,
   CALL_STATUSES,
+  CallJitsiSettingsSchema,
   CallLimitsSchema,
-  CallSignalPayloadSchema,
-  CallTurnSettingsSchema,
+  JitsiDomainSchema,
+  JitsiSessionSchema,
   callTransition,
   configKey,
+  jitsiRoomName,
+  jitsiRoomUrl,
   lapsedAct,
-  sanitizeCallSignal,
   type CallAct,
   type CallActor,
   type CallMachineState,
@@ -100,96 +102,64 @@ describe('lapsedAct', () => {
     expect(lapsedAct(state('ended'), LATER)).toBeNull();
   });
 });
+describe('the Jitsi room', () => {
+  const CALL_ID = '6c1f3a0e-8a52-4c54-9a4e-2f7e5f5f1a01';
 
-function candidate(line: string) {
-  return { type: 'candidate', candidate: line, sdpMid: '0', sdpMLineIndex: 0 } as const;
-}
-
-describe('sanitizeCallSignal', () => {
-  const HOST = 'candidate:1 1 udp 2122260223 192.168.1.20 54400 typ host generation 0';
-  const SRFLX =
-    'candidate:2 1 udp 1686052607 203.0.113.7 54400 typ srflx raddr 192.168.1.20 rport 54400';
-  const MDNS = 'candidate:3 1 udp 2122260223 4f1c7b2e-1d9a.local 54400 typ host';
-  const RELAY =
-    'candidate:4 1 udp 41885439 198.51.100.9 3478 typ relay raddr 203.0.113.7 rport 54400';
-
-  it('drops every trickled candidate that names the sender, keeps the relay and the end marker', () => {
-    expect(sanitizeCallSignal(candidate(HOST), true)).toBeNull();
-    expect(sanitizeCallSignal(candidate(SRFLX), true)).toBeNull();
-    expect(sanitizeCallSignal(candidate(MDNS), true)).toBeNull();
-    expect(sanitizeCallSignal(candidate(RELAY), true)).toEqual(candidate(RELAY));
-    expect(sanitizeCallSignal(candidate(''), true)).toEqual(candidate(''));
+  it('names one room per call', () => {
+    expect(jitsiRoomName(CALL_ID)).toBe(`jeiger-${CALL_ID}`);
   });
 
-  it('strips non-relay candidates and connection addresses from an SDP, keeping CRLF', () => {
-    const sdp = [
-      'v=0',
-      'o=- 4611731400430051336 2 IN IP4 127.0.0.1',
-      's=-',
-      't=0 0',
-      'm=audio 54400 UDP/TLS/RTP/SAVPF 111',
-      'c=IN IP4 203.0.113.7',
-      'a=rtcp:9 IN IP4 192.168.1.20',
-      `a=${HOST}`,
-      `a=${SRFLX}`,
-      `a=${RELAY}`,
-      'a=mid:0',
-      '',
-    ].join('\r\n');
-
-    const result = sanitizeCallSignal({ type: 'offer', sdp }, true);
-    expect(result?.type).toBe('offer');
-    const out = result !== null && result.type !== 'candidate' ? result.sdp : '';
-    expect(out).not.toContain('192.168.1.20 54400 typ host');
-    expect(out).not.toContain('typ srflx');
-    expect(out).toContain(`a=${RELAY}`);
-    expect(out).toContain('c=IN IP4 0.0.0.0\r\n');
-    expect(out).toContain('a=rtcp:9 IN IP4 0.0.0.0\r\n');
-    expect(out).not.toContain('203.0.113.7\r\n');
-    expect(out).toContain('a=mid:0\r\n');
-    expect(out.split('\r\n').length).toBe(sdp.split('\r\n').length - 2);
+  it('carries the token as the jwt parameter and the call’s configuration in the fragment', () => {
+    const url = new URL(
+      jitsiRoomUrl({
+        domain: 'meet.example.org',
+        roomName: jitsiRoomName(CALL_ID),
+        jwt: 'header.payload.signature',
+        p2p: false,
+        startAudioOnly: true,
+      }),
+    );
+    expect(url.origin).toBe('https://meet.example.org');
+    expect(url.pathname).toBe(`/jeiger-${CALL_ID}`);
+    expect(url.searchParams.get('jwt')).toBe('header.payload.signature');
+    expect(url.hash).toBe(
+      '#config.p2p.enabled=false&config.startAudioOnly=true&config.prejoinConfig.enabled=false',
+    );
   });
 
-  it('passes everything through when relay-only is off', () => {
-    expect(sanitizeCallSignal(candidate(HOST), false)).toEqual(candidate(HOST));
-    const offer = { type: 'offer', sdp: `c=IN IP4 203.0.113.7\r\na=${HOST}\r\n` } as const;
-    expect(sanitizeCallSignal(offer, false)).toEqual(offer);
+  it('accepts a bare lowercase hostname only', () => {
+    expect(JitsiDomainSchema.safeParse('meet.example.org').success).toBe(true);
+    for (const bad of [
+      'https://meet.example.org',
+      'meet.example.org/room',
+      'meet.example.org:8443',
+      'Meet.Example.org',
+      'localhost',
+    ]) {
+      expect(JitsiDomainSchema.safeParse(bad).success, bad).toBe(false);
+    }
+  });
+
+  it('validates a session the API answers', () => {
+    const session = {
+      domain: 'meet.example.org',
+      roomName: jitsiRoomName(CALL_ID),
+      jwt: 'a.b.c',
+      url: `https://meet.example.org/jeiger-${CALL_ID}?jwt=a.b.c`,
+      p2p: false,
+      startAudioOnly: false,
+    };
+    expect(JitsiSessionSchema.safeParse(session).success).toBe(true);
+    expect(JitsiSessionSchema.safeParse({ ...session, roomName: 'lobby' }).success).toBe(false);
   });
 });
 
-describe('the wire and config shapes', () => {
-  it('refuses an oversized SDP and an unknown signal type', () => {
-    const callId = '6c1f3a0e-8a52-4c54-9a4e-2f7e5f5f1a01';
-    expect(
-      CallSignalPayloadSchema.safeParse({
-        callId,
-        signal: { type: 'offer', sdp: 'x'.repeat(16_385) },
-      }).success,
-    ).toBe(false);
-    expect(CallSignalPayloadSchema.safeParse({ callId, signal: { type: 'hangup' } }).success).toBe(
-      false,
-    );
-    expect(
-      CallSignalPayloadSchema.safeParse({ callId, signal: { type: 'answer', sdp: 'v=0' } }).success,
-    ).toBe(true);
-  });
-
-  it('accepts only turn:/stun: addresses for the own TURN server', () => {
-    expect(
-      CallTurnSettingsSchema.safeParse({ urls: ['turns:turn.example.org:443'], ttlSeconds: 600 })
-        .success,
-    ).toBe(true);
-    expect(
-      CallTurnSettingsSchema.safeParse({ urls: ['https://turn.example.org'], ttlSeconds: 600 })
-        .success,
-    ).toBe(false);
-  });
-
-  it('ships every calls.* default valid, with no provider and relay-only on', () => {
+describe('the config shapes', () => {
+  it('ships every calls.* default valid, with no provider, no Jitsi and relay-only on', () => {
     for (const key of [
       'calls.limits',
       'calls.rtc_provider',
-      'calls.turn',
+      'calls.jitsi',
       'calls.relay_only',
       'calls.conversation_kinds',
       'calls.require_reply',
@@ -199,10 +169,30 @@ describe('the wire and config shapes', () => {
       expect(definition?.schema.safeParse(definition.default).success, key).toBe(true);
     }
     expect(configKey('calls.rtc_provider')?.default).toBe('none');
+    expect(configKey('calls.jitsi')?.default).toEqual({
+      domain: null,
+      appId: null,
+      audience: 'jitsi',
+    });
     expect(configKey('calls.relay_only')?.default).toBe(true);
+    expect(configKey('calls.turn')).toBeUndefined();
     expect(
       CallLimitsSchema.safeParse({ ...(configKey('calls.limits')?.default as object), perDay: 0 })
         .success,
     ).toBe(false);
+  });
+
+  it('refuses a Jitsi app id or audience with characters a token claim should not carry', () => {
+    expect(
+      CallJitsiSettingsSchema.safeParse({ domain: null, appId: 'jeiger app', audience: 'jitsi' })
+        .success,
+    ).toBe(false);
+    expect(
+      CallJitsiSettingsSchema.safeParse({
+        domain: 'meet.example.org',
+        appId: 'jeiger',
+        audience: 'jitsi',
+      }).success,
+    ).toBe(true);
   });
 });

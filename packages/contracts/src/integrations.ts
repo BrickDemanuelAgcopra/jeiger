@@ -36,9 +36,8 @@
  * "analytics/BI", "RTC", "CDN") without naming a vendor, and this catalogue
  * does not invent one: such a family is in {@link INTEGRATION_KINDS} with no
  * provider, which is what the console shows (q766). **RTC is the exception
- * TASK-104a made**: `SOC-3`'s prompt asked for a provider abstraction over the
- * current options, so `rtc` names the three relay-credential issuers
- * `calls.rtc_provider` chooses between (ADR-155, PRD §12 q1060).
+ * TASK-104a made**: calls run on the deployment's own Jitsi Meet, so `rtc`
+ * names it (ADR-156, PRD §12 q1060).
  */
 
 import { z } from 'zod';
@@ -313,32 +312,15 @@ export const INTEGRATION_PROVIDERS = [
     `${ROW} ("GIF provider"); P71`,
   ),
   /*
-   * TASK-104a · `SOC-3`. Relay credentials for calls, chosen by
-   * `calls.rtc_provider`. `rtc.twilio` names the SMS adapter's account pair:
-   * Network Traversal tokens are minted on the same account.
+   * TASK-104a · `SOC-3` (ADR-156). Calls run on the deployment's own Jitsi
+   * Meet; JEIGER signs its room tokens with Prosody's app secret.
    */
   provider(
     'rtc',
-    'turn',
-    'Own TURN server (TURN REST shared secret)',
+    'jitsi',
+    'Jitsi Meet (self-hosted, token auth)',
     'environment',
-    ['TURN_SHARED_SECRET'],
-    `${ROW} ("RTC"); feature map §19 ("RTC provider"); TASK-104a`,
-  ),
-  provider(
-    'rtc',
-    'cloudflare',
-    'Cloudflare Realtime TURN',
-    'environment',
-    ['CLOUDFLARE_TURN_KEY_ID', 'CLOUDFLARE_TURN_API_TOKEN'],
-    `${ROW} ("RTC"); feature map §19 ("RTC provider"); TASK-104a`,
-  ),
-  provider(
-    'rtc',
-    'twilio',
-    'Twilio Network Traversal',
-    'environment',
-    ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'],
+    ['JITSI_APP_SECRET'],
     `${ROW} ("RTC"); feature map §19 ("RTC provider"); TASK-104a`,
   ),
   provider(

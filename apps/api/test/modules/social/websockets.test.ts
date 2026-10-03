@@ -155,8 +155,6 @@ describe('/ws/chat', () => {
       conversations as never,
       { find: async () => conversationRow() } as never,
       new ConversationRulesRegistry(),
-      // TASK-104a: call signalling, untouched by these tests.
-      {} as never,
     );
     return { gateway, conversations };
   }
@@ -176,8 +174,6 @@ describe('/ws/chat', () => {
       conversations as never,
       { find: async () => conversationRow() } as never,
       new ConversationRulesRegistry(),
-      // TASK-104a: call signalling, untouched by these tests.
-      {} as never,
     );
     const socket = fakeSocket({ auth: { token: 'forged' } });
 
@@ -276,8 +272,6 @@ describe('/ws/chat', () => {
       conversations as never,
       { find: async () => conversationRow() } as never,
       new ConversationRulesRegistry(),
-      // TASK-104a: call signalling, untouched by these tests.
-      {} as never,
     );
     const emit = vi.fn();
     Object.defineProperty(gateway, 'server', { value: { to: () => ({ emit }) }, writable: true });

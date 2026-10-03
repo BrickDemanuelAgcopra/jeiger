@@ -22,7 +22,10 @@ import {
   encodeCursor,
 } from '../../../src/modules/social/calls/call.service.js';
 import type { CallMove, NewCall } from '../../../src/modules/social/calls/call.store.js';
-import { RtcUnavailableError } from '../../../src/modules/social/calls/rtc-provider.js';
+import {
+  RtcUnavailableError,
+  type JitsiIssueInput,
+} from '../../../src/modules/social/calls/jitsi-provider.js';
 import { CallRow } from '../../../src/modules/social/entities/call.entity.js';
 import { TrustReportRefusedError } from '../../../src/modules/trust/reports/trust-reports.port.js';
 
@@ -37,7 +40,6 @@ const T0 = new Date('2026-10-03T12:00:00.000Z');
 class FakeCallStore {
   rows: CallRow[] = [];
   quality = new Map<string, unknown>();
-  private next = 1;
 
   async transaction<T>(work: (manager: never) => Promise<T>): Promise<T> {
     return work({} as never);
@@ -64,7 +66,7 @@ class FakeCallStore {
   }
   async insert(_m: unknown, call: NewCall) {
     const row = Object.assign(new CallRow(), {
-      id: `00000000-0000-4000-8000-${String(this.next++).padStart(12, '0')}`,
+      id: call.id,
       conversationId: call.conversationId,
       callerId: call.callerId,
       calleeId: call.calleeId,
@@ -182,14 +184,22 @@ function build(setup: Setup = {}) {
       key in (setup.config ?? {}) ? setup.config?.[key] : configKey(key)?.default,
     ),
   };
-  const ice = {
-    issue: vi.fn(async () => {
+  const jitsi = {
+    issue: vi.fn(async (input: JitsiIssueInput) => {
       if (setup.rtc === 'unavailable')
         throw new RtcUnavailableError('Calls are not available right now.');
+      const roomName = `jeiger-${input.callId}`;
       return {
-        provider: 'turn' as const,
-        iceServers: [{ urls: ['turns:turn.example.org:443'], username: 'u', credential: 'c' }],
-        expiresAt: new Date(clock.now.getTime() + 3_600_000),
+        provider: 'jitsi' as const,
+        session: {
+          domain: 'meet.example.org',
+          roomName,
+          jwt: `token-for-${input.userId}`,
+          url: `https://meet.example.org/${roomName}?jwt=token-for-${input.userId}`,
+          p2p: false,
+          startAudioOnly: input.media === 'audio',
+        },
+        expiresAt: input.until,
       };
     }),
     available: vi.fn(async () => setup.rtc !== 'unavailable'),
@@ -207,13 +217,13 @@ function build(setup: Setup = {}) {
     restrictions as never,
     flags as never,
     config as never,
-    ice as never,
+    jitsi as never,
     events as never,
     queues as never,
     reports as never,
     () => clock.now,
   );
-  return { service, store, flags, ice, events, queues, reports, gates, messages };
+  return { service, store, flags, jitsi, events, queues, reports, gates, messages };
 }
 
 const principal = (id: string) => ({ id, sessionId: `s-${id}` }) as never;
@@ -238,7 +248,7 @@ beforeEach(() => {
 
 describe('geo availability — the calls flag, asked for each party where they are', () => {
   it('refuses a caller in a country the flag does not target, before anything is written or issued', async () => {
-    const { service, store, ice, flags, events } = build({ allowedCountries: ['GB'] });
+    const { service, store, jitsi, flags, events } = build({ allowedCountries: ['GB'] });
 
     expect(
       await refusal(service.start(principal(CALLER), CONVERSATION, 'audio', from('FR'))),
@@ -248,7 +258,7 @@ describe('geo availability — the calls flag, asked for each party where they a
     });
     expect(flags.isOn).toHaveBeenCalledWith('calls', { country: 'FR', userId: CALLER });
     expect(store.rows).toEqual([]);
-    expect(ice.issue).not.toHaveBeenCalled();
+    expect(jitsi.issue).not.toHaveBeenCalled();
     expect(events.callUpdated).not.toHaveBeenCalled();
   });
 
@@ -307,8 +317,8 @@ describe('geo availability — the calls flag, asked for each party where they a
 /* ------------------------------------------------------------- placing */
 
 describe('placing a call', () => {
-  it('rings: a row, relay credentials, a relay-only policy, the event and the ring timeout', async () => {
-    const { service, store, events, queues } = build();
+  it('rings: a row, a Jitsi room named for the call, the event and the ring timeout', async () => {
+    const { service, store, events, queues, jitsi } = build();
     const session = await service.start(principal(CALLER), CONVERSATION, 'video', from('GB'));
 
     expect(session.call).toMatchObject({
@@ -318,8 +328,16 @@ describe('placing a call', () => {
       status: 'ringing',
       ringExpiresAt: '2026-10-03T12:00:45.000Z',
     });
-    expect(session.iceTransportPolicy).toBe('relay');
-    expect(session.iceServers).toHaveLength(1);
+    // The token names the room of the very row that was written, and lasts the ring plus the cap.
+    expect(session.jitsi.roomName).toBe(`jeiger-${session.call.id}`);
+    expect(store.rows[0]?.id).toBe(session.call.id);
+    expect(jitsi.issue).toHaveBeenCalledWith({
+      callId: session.call.id,
+      userId: CALLER,
+      media: 'video',
+      until: new Date(T0.getTime() + 45_000 + 3_600_000),
+    });
+    expect(session.credentialsExpireAt).toBe('2026-10-03T13:00:45.000Z');
     expect(store.rows[0]?.callerCountry).toBe('GB');
     expect(events.callUpdated).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'ringing', actorId: CALLER, media: 'video' }),
@@ -332,12 +350,31 @@ describe('placing a call', () => {
     );
   });
 
-  it('offers "all" candidates only when relay-only has been turned off', async () => {
-    const { service } = build({ config: { 'calls.relay_only': false } });
+  it('gives the callee a token for the same room, lasting exactly as long as the call may', async () => {
+    const { service, jitsi } = build();
+    const ring = await service.start(principal(CALLER), CONVERSATION, 'audio', from('GB'));
+    clock.now = new Date(T0.getTime() + 5_000);
+    const answer = await service.accept(principal(CALLEE), ring.call.id, from('GB'));
+
+    expect(answer.jitsi.roomName).toBe(ring.jitsi.roomName);
+    expect(answer.jitsi.startAudioOnly).toBe(true);
+    expect(jitsi.issue).toHaveBeenLastCalledWith({
+      callId: ring.call.id,
+      userId: CALLEE,
+      media: 'audio',
+      until: new Date(T0.getTime() + 5_000 + 3_600_000),
+    });
+    expect(answer.credentialsExpireAt).toBe(answer.call.endsBy);
+  });
+
+  it('signs no token for an accept that is refused', async () => {
+    const { service, jitsi } = build();
+    const ring = await service.start(principal(CALLER), CONVERSATION, 'audio', from('GB'));
+    jitsi.issue.mockClear();
     expect(
-      (await service.start(principal(CALLER), CONVERSATION, 'audio', from('GB')))
-        .iceTransportPolicy,
-    ).toBe('all');
+      (await refusal(service.accept(principal(STRANGER), ring.call.id, from('GB')))).reason,
+    ).toBe('not_found');
+    expect(jitsi.issue).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -422,7 +459,7 @@ describe('placing a call', () => {
         media: 'audio',
         status: 'ringing',
         endReason: null,
-        provider: 'turn',
+        provider: 'jitsi',
         callerCountry: 'GB',
         ringExpiresAt: new Date(T0.getTime() + 30_000),
         answeredAt: null,

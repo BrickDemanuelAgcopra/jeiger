@@ -1,11 +1,12 @@
 /**
- * Voice and video calls (`SOC-3`; feature map §19; TASK-104a · ADR-155).
+ * Voice and video calls (`SOC-3`; feature map §19; TASK-104a · ADR-155, ADR-156).
  *
  * ## Who may call whom
  *
  * A call is placed **to a conversation**, never to a number — which is the
- * first half of "no number exchange" (the relay is the second; see
- * `sanitizeCallSignal`). Starting one asks, in this order, and refuses at the
+ * first half of "no number exchange" (keeping every call on the Jitsi
+ * videobridge is the second; see `jitsiRoomUrl`). Starting one asks, in this
+ * order, and refuses at the
  * first no:
  *
  * 1. `calls` is on for this caller **in the country the request came from**
@@ -21,8 +22,9 @@
  *    not do.
  * 5. Video is allowed here, the callee has written in the thread
  *    (`calls.require_reply`), and today's `calls.limits.perDay` is not spent.
- * 6. A relay provider issues credentials — **before** any row exists, so a
- *    refused provider costs nothing (P70's rule).
+ * 6. Jitsi is configured and a room token is signed — **before** any row
+ *    exists, so an unconfigured provider costs nothing (P70's rule). The call
+ *    id is minted here for that reason: it names the room the token admits.
  *
  * Accepting asks the flag again for the **callee's** country: each party is
  * judged where they are.
@@ -48,6 +50,8 @@
  * `call.updated` is published after commit. That event is the only thing that
  * reaches sockets (`CallSocketRelay`), whichever process made the move.
  */
+
+import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -86,7 +90,11 @@ import type { ResolvedSocialContext } from '../social-context.js';
 import { SocialEvents } from '../social.events.js';
 import { CallRejectedError, callNotFound, callsOff } from './call-errors.js';
 import { CallStore, type CallCursor } from './call.store.js';
-import { IceServerService, RtcUnavailableError } from './rtc-provider.js';
+import {
+  JitsiTokenService,
+  RtcUnavailableError,
+  type IssuedJitsiSession,
+} from './jitsi-provider.js';
 
 export const CALLS_QUEUE = 'calls' as const;
 export const RING_TIMEOUT_JOB = 'ring-timeout';
@@ -126,7 +134,7 @@ export class CallService {
     @Inject(RESTRICTIONS) private readonly restrictions: RestrictionsPort,
     private readonly flags: FlagsService,
     private readonly config: ConfigStore,
-    private readonly ice: IceServerService,
+    private readonly jitsi: JitsiTokenService,
     private readonly events: SocialEvents,
     private readonly queues: QueueService,
     @Optional() @Inject(TRUST_REPORTS) private readonly reports: TrustReportsPort | null = null,
@@ -186,8 +194,15 @@ export class CallService {
       }
     }
 
-    const credentials = await this.credentialsFor(principal.id);
     const ringExpiresAt = new Date(now.getTime() + limits.ringTimeoutSeconds * 1000);
+    const callId = randomUUID();
+    // Long enough to rejoin for the whole call, were it answered at the last ring.
+    const credentials = await this.credentialsFor({
+      callId,
+      userId: principal.id,
+      media,
+      until: new Date(ringExpiresAt.getTime() + limits.maxDurationMinutes * 60_000),
+    });
 
     const outcome = await this.store.transaction(async (manager) => {
       await this.store.lockPeople(manager, principal.id, calleeId);
@@ -204,6 +219,7 @@ export class CallService {
       }
       const calleeBusy = await this.store.hasLiveCall(manager, calleeId);
       const call = await this.store.insert(manager, {
+        id: callId,
         conversationId,
         callerId: principal.id,
         calleeId,
@@ -238,13 +254,20 @@ export class CallService {
     const existing = await this.store.find(callId);
     if (existing === null || roleOf(existing, principal.id) === null) throw callNotFound();
 
-    const credentials = await this.credentialsFor(principal.id);
     const now = this.clock();
     const limits = await this.config.get('calls.limits', regionOf(existing));
+    const endsBy = new Date(now.getTime() + limits.maxDurationMinutes * 60_000);
+    // The token lasts exactly as long as the call may.
+    const credentials = await this.credentialsFor({
+      callId,
+      userId: principal.id,
+      media: existing.media,
+      until: endsBy,
+    });
     const outcome = await this.locked(callId, principal.id, 'accept', now, () => ({
       status: 'active',
       answeredAt: now,
-      endsBy: new Date(now.getTime() + limits.maxDurationMinutes * 60_000),
+      endsBy,
     }));
     await this.publishAll(outcome.settled, null);
     if (outcome.kind === 'refused') throw outcome.error;
@@ -378,7 +401,7 @@ export class CallService {
     const now = this.clock();
     const [on, rtc, limits, usedToday] = await Promise.all([
       this.callsOn(principal.id, context),
-      this.ice.available(),
+      this.jitsi.available(),
       this.config.get('calls.limits', context.config),
       this.store.placedSince(principal.id, utcDayStart(now)),
     ]);
@@ -557,9 +580,11 @@ export class CallService {
     return recent.some((message) => message.senderId === userId && message.kind !== 'system');
   }
 
-  private async credentialsFor(userId: string) {
+  private async credentialsFor(
+    input: Parameters<JitsiTokenService['issue']>[0],
+  ): Promise<IssuedJitsiSession> {
     try {
-      return await this.ice.issue(userId);
+      return await this.jitsi.issue(input);
     } catch (error) {
       if (error instanceof RtcUnavailableError) {
         throw new CallRejectedError('rtc_unavailable', error.message);
@@ -568,15 +593,10 @@ export class CallService {
     }
   }
 
-  private async session(
-    call: CallRow,
-    credentials: Awaited<ReturnType<IceServerService['issue']>>,
-  ): Promise<CallSession> {
-    const relayOnly = await this.config.get('calls.relay_only', {});
+  private session(call: CallRow, credentials: IssuedJitsiSession): CallSession {
     return {
       call: toCall(call),
-      iceServers: credentials.iceServers,
-      iceTransportPolicy: relayOnly ? 'relay' : 'all',
+      jitsi: credentials.session,
       credentialsExpireAt: credentials.expiresAt.toISOString(),
     };
   }

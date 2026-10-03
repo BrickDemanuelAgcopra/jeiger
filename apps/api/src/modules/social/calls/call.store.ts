@@ -21,6 +21,8 @@ import type {
 import { CallQualityReportRow, CallRow } from '../entities/call.entity.js';
 
 export interface NewCall {
+  /** Minted by the service before the row, because it names the call's Jitsi room. */
+  readonly id: string;
   readonly conversationId: string;
   readonly callerId: string;
   readonly calleeId: string;
@@ -132,6 +134,7 @@ export class CallStore {
 
   async insert(manager: EntityManager, call: NewCall): Promise<CallRow> {
     const row = manager.create(CallRow, {
+      id: call.id,
       conversationId: call.conversationId,
       callerId: call.callerId,
       calleeId: call.calleeId,

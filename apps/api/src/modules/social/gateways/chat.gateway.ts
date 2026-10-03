@@ -37,13 +37,12 @@
  * no Cassandra row: "was typing at 03:14" is behavioural data nobody asked to
  * produce, and PDD §5.1 gives it no home.
  *
- * ## Calls (TASK-104a · `SOC-3`)
+ * ## Calls (TASK-104a · `SOC-3`; ADR-156)
  *
- * Three more client events — `call:join`, `call:signal`, `call:leave` — carry
- * WebRTC signalling and nothing else; `CallSignallingService` holds the rules
- * (seats, relay-only, the per-socket ceiling). The call's state still changes
- * only by `POST`. `emitCall` is how `CallSocketRelay` tells both parties a
- * call moved, whichever process moved it.
+ * The call's own media and signalling are Jitsi's; this namespace carries
+ * only call control, and only outward: `emitCall` is how `CallSocketRelay`
+ * tells both parties a call rang, was answered or ended, whichever process
+ * moved it. A client changes a call by `POST`, never here.
  *
  * ## Authentication
  *
@@ -60,11 +59,9 @@ import {
   WebSocketGateway,
   WebSocketServer,
   type OnGatewayConnection,
-  type OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import {
-  CALL_CLIENT_EVENTS,
   CALL_SERVER_EVENTS,
   CHAT_CLIENT_EVENTS,
   CHAT_SERVER_EVENTS,
@@ -79,7 +76,6 @@ import {
 } from '@jeiger/contracts';
 
 import { IdentityService } from '../../identity/identity.service.js';
-import { CallSignallingService, callRoom } from '../calls/call-signalling.js';
 import { ConversationRulesRegistry } from '../messaging/conversation-rules.registry.js';
 import { ConversationService } from '../messaging/conversation.service.js';
 import { ConversationStore } from '../messaging/conversation.store.js';
@@ -88,7 +84,7 @@ import { authenticateSocket, conversationRoom, principalOf, userRoom } from './w
 
 @Injectable()
 @WebSocketGateway({ namespace: WS_NAMESPACES.chat })
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, ChatBroadcaster {
+export class ChatGateway implements OnGatewayConnection, ChatBroadcaster {
   private readonly logger = new Logger(ChatGateway.name);
 
   @WebSocketServer()
@@ -99,7 +95,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, Ch
     private readonly conversations: ConversationService,
     private readonly store: ConversationStore,
     private readonly gates: ConversationRulesRegistry,
-    private readonly callSignalling: CallSignallingService,
   ) {}
 
   async handleConnection(client: Socket): Promise<void> {
@@ -199,53 +194,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, Ch
    * ------------------------------------------------------------------- calls
    */
 
-  @SubscribeMessage(CALL_CLIENT_EVENTS.join)
-  async callJoin(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: unknown,
-  ): Promise<void> {
-    const principal = principalOf(client);
-    if (principal === null) {
-      client.disconnect(true);
-      return;
-    }
-    await this.callSignalling.join(this.server, client, principal, payload);
-  }
-
-  @SubscribeMessage(CALL_CLIENT_EVENTS.signal)
-  async callSignal(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: unknown,
-  ): Promise<void> {
-    const principal = principalOf(client);
-    if (principal === null) {
-      client.disconnect(true);
-      return;
-    }
-    await this.callSignalling.signal(client, principal, payload);
-  }
-
-  @SubscribeMessage(CALL_CLIENT_EVENTS.leave)
-  async callLeave(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() payload: unknown,
-  ): Promise<void> {
-    const principal = principalOf(client);
-    if (principal === null) return;
-    await this.callSignalling.leave(client, principal, payload);
-  }
-
-  async handleDisconnect(client: Socket): Promise<void> {
-    await this.callSignalling.disconnected(client, principalOf(client));
-  }
-
   /**
-   * A call moved. A ring reaches the callee's sockets as `call:incoming`;
-   * every other move reaches both people and the call's room as
-   * `call:updated` (one `emit` over every room, so a socket in two of them
-   * hears it once). An ended call empties its room and frees both seats.
+   * A call moved. A ring reaches the callee's sockets as `call:incoming`
+   * (and the caller's other devices as `call:updated`); every other move
+   * reaches both people as `call:updated`, in one `emit` so a socket is told
+   * once.
    */
-  async emitCall(call: Call): Promise<void> {
+  emitCall(call: Call): void {
     const people = [call.callerId, call.calleeId].filter((id): id is string => id !== null);
     if (call.status === 'ringing') {
       if (call.calleeId !== null) {
@@ -256,12 +211,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, Ch
       }
       return;
     }
-    this.server
-      .to([...people.map(userRoom), callRoom(call.id)])
-      .emit(CALL_SERVER_EVENTS.updated, call);
-    if (call.status === 'ended') {
-      await this.callSignalling.releaseSeats(this.server, call.id, [call.callerId, call.calleeId]);
-    }
+    this.server.to(people.map(userRoom)).emit(CALL_SERVER_EVENTS.updated, call);
   }
 
   /*

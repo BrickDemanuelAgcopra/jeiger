@@ -159,13 +159,12 @@ inbox showing one conversation once per message ever sent to it.
   raise a coverage number without raising assurance. This is the position P10
   recorded for `session.service.ts`.
 
-## TASK-104a · `SOC-3` — voice and video calls (ADR-155)
+## TASK-104a · `SOC-3` — voice and video calls (ADR-155, ADR-156)
 
 ```
 calls/call.service.ts           start / accept / decline / end / report / quality; the flag for each party's country; one live call per person
 calls/call.store.ts             `calls`, `call_quality_reports`; advisory locks per person; figures; erasure
-calls/rtc-provider.ts           `calls.rtc_provider` → TURN REST secret, Cloudflare Realtime TURN, Twilio Network Traversal
-calls/call-signalling.ts        `call:join` (a Redis seat per party), `call:signal` (relay-only, sanitised, capped), `call:leave`
+calls/jitsi-provider.ts         `calls.rtc_provider = 'jitsi'` → an HS256 Prosody room token for `jeiger-<call id>`, P2P off
 calls/call-socket.relay.ts      `call.updated` → `ChatGateway.emitCall` — the one path from a move to a socket (gateways only)
 calls/call-timer.processor.ts   the `calls` queue: ring timeout (`missed`), duration cap (`limit`) (worker only)
 calls/admin-calls.controller.ts /admin/calls/{rules,stats,:callId} — counts that name nobody, one call for a case
@@ -174,7 +173,8 @@ calls/admin-calls.controller.ts /admin/calls/{rules,stats,:callId} — counts th
 - **No feature key**: `calls` (`gates: []`) is asked in the service for the request's country at start and
   the callee's at accept; the routes are waived `universal`. Ending, declining, reporting and measuring
   are never gated.
-- **No address exchange**: `calls.relay_only` makes clients relay-only and the gateway drops every
-  non-relay candidate before it reaches the other side (`sanitizeCallSignal` in contracts).
+- **Jitsi carries the media** (self-hosted): `/ws/chat` carries call control outward only, and
+  `calls.relay_only` keeps every call on the videobridge (P2P off in the session; the deployment's
+  `config.js` must agree — ADR-156's runbook).
 - **A fifth registration**: `CallDataRightsContributor` → `DataRightsRegistry` (`calls`): a live call is
   ended, the person's side forgotten, their measurements deleted.

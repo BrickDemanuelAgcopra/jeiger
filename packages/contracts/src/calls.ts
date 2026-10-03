@@ -2,25 +2,24 @@
  * Voice and video calls (`SOC-3`; feature map §19 "Voice & video calls (no
  * number exchange), country availability, limits, abuse reporting, quality
  * monitoring", Consumer "Call", Super Admin "RTC provider, eligibility, geo
- * flags, analytics"; TASK-104a · ADR-155).
+ * flags, analytics"; TASK-104a · ADR-155, ADR-156).
  *
  * ## What a call is here
  *
- * A **one-to-one** WebRTC session between the two people of a conversation.
- * Media flows peer to peer through a TURN relay; JEIGER carries only the
- * signalling (SDP offers and answers, ICE candidates) over `/ws/chat` and
- * hands each party short-lived relay credentials. Nothing is recorded and no
- * media touches the API.
+ * A **one-to-one** call between the two people of a conversation, carried by
+ * the deployment's own **Jitsi Meet** (ADR-156). JEIGER owns the call — who
+ * may ring whom, ringing, answering, hanging up, the limits, the record — and
+ * hands each party a short-lived Jitsi token for one room; Jitsi carries the
+ * media. Nothing is recorded and no media touches the API.
  *
  * ## "No number exchange", and no address exchange either
  *
  * Nobody learns a phone number because a call is placed to a conversation,
- * never to a number. The second half is the IP address: a WebRTC offer
- * carries every network address the device can see. With `calls.relay_only`
- * (shipped `true`) clients use `iceTransportPolicy: 'relay'`, **and the server
- * strips every non-relay candidate** from what it relays
- * ({@link sanitizeCallSignal}), so a modified client still cannot learn the
- * other person's address — only the relay's.
+ * never to a number. The second half is the IP address: Jitsi switches a
+ * two-person meeting to peer-to-peer by default, which would hand each side
+ * the other's addresses. With `calls.relay_only` (shipped `true`) every call
+ * stays on the videobridge: the deployment's `config.js` turns P2P off and the
+ * session's URL repeats it ({@link jitsiRoomUrl}).
  *
  * ## The machine
  *
@@ -115,40 +114,40 @@ export const CallLimitsSchema = z
 export type CallLimits = z.infer<typeof CallLimitsSchema>;
 
 /**
- * Who issues relay credentials.
+ * Who carries calls.
  *
- * - `none` — nobody: calls are unavailable (the shipped value; no credential).
- * - `turn` — a TURN server of the deployment's own speaking the TURN REST
- *   shared-secret scheme (coturn `use-auth-secret`); `TURN_SHARED_SECRET`,
- *   with its addresses in `calls.turn`.
- * - `cloudflare` — Cloudflare Realtime TURN; `CLOUDFLARE_TURN_KEY_ID` and
- *   `CLOUDFLARE_TURN_API_TOKEN`.
- * - `twilio` — Twilio Network Traversal Service, on the account the SMS
- *   adapter already uses.
+ * - `none` — nobody: calls are unavailable (the shipped value).
+ * - `jitsi` — the deployment's own Jitsi Meet with Prosody token auth: rooms
+ *   live on `calls.jitsi.domain`, tokens are HS256 signed with
+ *   `JITSI_APP_SECRET` under `calls.jitsi.appId` (ADR-156).
  */
-export const RTC_PROVIDERS = ['none', 'turn', 'cloudflare', 'twilio'] as const;
+export const RTC_PROVIDERS = ['none', 'jitsi'] as const;
 export const RtcProviderSchema = z.enum(RTC_PROVIDERS);
 export type RtcProvider = z.infer<typeof RtcProviderSchema>;
 
-/** A `turn:`/`turns:`/`stun:` URI — never `http(s)`, never a bare host. */
-export const IceUrlSchema = z
+/** A bare lowercase hostname — `meet.example.org` — never a scheme, a path or a port. */
+export const JitsiDomainSchema = z
   .string()
-  .max(512)
-  .regex(/^(turns?|stuns?):[^\s]+$/u, 'An ICE server address starts with turn:, turns: or stun:.');
+  .max(253)
+  .regex(
+    /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u,
+    'A Jitsi domain is a lowercase hostname such as meet.example.org.',
+  );
 
-/** Credential lifetimes, in seconds: one minute to the 24 h every vendor caps at. */
-export const RTC_CREDENTIAL_TTL_MIN_SECONDS = 60;
-export const RTC_CREDENTIAL_TTL_MAX_SECONDS = 86_400;
-
-export const CallTurnSettingsSchema = z
+export const CallJitsiSettingsSchema = z
   .object({
-    /** The deployment's own TURN/STUN addresses, used by the `turn` provider only. */
-    urls: z.array(IceUrlSchema).max(10),
-    /** How long issued credentials live, for every provider. */
-    ttlSeconds: z.int().min(RTC_CREDENTIAL_TTL_MIN_SECONDS).max(RTC_CREDENTIAL_TTL_MAX_SECONDS),
+    /** Where the deployment's Jitsi Meet answers; `null` until it is deployed. */
+    domain: JitsiDomainSchema.nullable(),
+    /** Prosody's `app_id` — the tokens' `iss`. Not secret; the secret is `JITSI_APP_SECRET`. */
+    appId: z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]{1,64}$/u)
+      .nullable(),
+    /** The tokens' `aud`, one of Prosody's accepted audiences. */
+    audience: z.string().regex(/^[A-Za-z0-9_.*-]{1,64}$/u),
   })
   .strict();
-export type CallTurnSettings = z.infer<typeof CallTurnSettingsSchema>;
+export type CallJitsiSettings = z.infer<typeof CallJitsiSettingsSchema>;
 
 /** The conversation kinds a call may be placed in (`calls.conversation_kinds`). */
 export const CallConversationKindsSchema = z.array(ConversationKindSchema).max(6);
@@ -192,32 +191,68 @@ export type CallPage = z.infer<typeof CallPageSchema>;
 export const StartCallBodySchema = z.object({ media: CallMediaSchema }).strict();
 export type StartCallBody = z.infer<typeof StartCallBodySchema>;
 
-/** One `RTCIceServer`, as both vendors and the browser spell it. */
-export const IceServerSchema = z
+/** Everything a client needs to join the call's Jitsi room. */
+export const JitsiSessionSchema = z
   .object({
-    urls: z.array(IceUrlSchema).min(1).max(10),
-    username: z.string().max(512).optional(),
-    credential: z.string().max(512).optional(),
+    domain: JitsiDomainSchema,
+    /** `jeiger-<call id>` — the only room the token admits. */
+    roomName: z.string().regex(/^jeiger-[0-9a-f-]{36}$/u),
+    /** The HS256 token Prosody verifies, valid for this room only. */
+    jwt: z.string().min(1).max(4_096),
+    /** The room's address with the token and the call's configuration, ready to open. */
+    url: z.url(),
+    /** `false` while `calls.relay_only` holds — the client must stay on the videobridge. */
+    p2p: z.boolean(),
+    /** A voice call joins audio only. */
+    startAudioOnly: z.boolean(),
   })
   .strict();
-export type IceServer = z.infer<typeof IceServerSchema>;
+export type JitsiSession = z.infer<typeof JitsiSessionSchema>;
 
 /**
- * What a party needs to connect: the call and its relay credentials.
+ * What a party needs to connect: the call and its Jitsi room.
  *
- * Answered by start and accept only — never by a read — so credentials are
- * issued to somebody about to use them and to nobody else.
+ * Answered by start and accept only — never by a read — so a token is issued
+ * to somebody about to use it and to nobody else, which is also why a second
+ * device cannot join: its accept is refused `not_ringing`.
  */
 export const CallSessionSchema = z
   .object({
     call: CallSchema,
-    iceServers: z.array(IceServerSchema).min(1).max(10),
-    /** `relay` while `calls.relay_only` holds — the client must not gather host candidates. */
-    iceTransportPolicy: z.enum(['relay', 'all']),
+    jitsi: JitsiSessionSchema,
     credentialsExpireAt: IsoDateTimeSchema,
   })
   .strict();
 export type CallSession = z.infer<typeof CallSessionSchema>;
+
+/** The room a call's two parties meet in. */
+export function jitsiRoomName(callId: string): string {
+  return `jeiger-${callId}`;
+}
+
+/**
+ * The room's address: the token as the `jwt` parameter (how Jitsi Meet's web
+ * client takes it) and the call's configuration in the fragment, Jitsi's
+ * `#config.<key>=<value>` overrides — P2P off while relay-only holds, audio
+ * only for a voice call, and no pre-join screen (the call was already
+ * answered in JEIGER).
+ */
+export function jitsiRoomUrl(input: {
+  readonly domain: string;
+  readonly roomName: string;
+  readonly jwt: string;
+  readonly p2p: boolean;
+  readonly startAudioOnly: boolean;
+}): string {
+  const url = new URL(`https://${input.domain}/${encodeURIComponent(input.roomName)}`);
+  url.searchParams.set('jwt', input.jwt);
+  url.hash = [
+    `config.p2p.enabled=${String(input.p2p)}`,
+    `config.startAudioOnly=${String(input.startAudioOnly)}`,
+    'config.prejoinConfig.enabled=false',
+  ].join('&');
+  return url.toString();
+}
 
 /** Why calling is unavailable to this caller, here, right now. */
 export const CALL_UNAVAILABLE_REASONS = ['flag', 'rtc_unavailable'] as const;
@@ -267,109 +302,17 @@ export type CallQualityBody = z.infer<typeof CallQualityBodySchema>;
 
 /*
  * ---------------------------------------------------------------------------
- * Signalling on `/ws/chat`
+ * Call control on `/ws/chat`
  * ---------------------------------------------------------------------------
  */
 
-/** Events a client sends about a call. None of them changes a call's state — those are `POST`s. */
-export const CALL_CLIENT_EVENTS = {
-  join: 'call:join',
-  leave: 'call:leave',
-  signal: 'call:signal',
-} as const;
-
-/** Events the server emits about a call. */
+/** Events the server emits about a call on `/ws/chat`. A client sends none: every change is a `POST`. */
 export const CALL_SERVER_EVENTS = {
   /** To the callee's sockets: a call is ringing for them. */
   incoming: 'call:incoming',
   /** To both parties' sockets: the call moved (answered, ended). */
   updated: 'call:updated',
-  /** From the other party, relayed. */
-  signal: 'call:signal',
-  /** The other party's socket left the call room (reconnecting, or gone). */
-  peerLeft: 'call:peer_left',
 } as const;
-
-/** Ceilings on one signalling message. An SDP for one audio and one video track is a few KB. */
-export const CALL_SDP_MAX_LENGTH = 16_384;
-export const CALL_CANDIDATE_MAX_LENGTH = 1_024;
-
-export const CallSignalSchema = z.discriminatedUnion('type', [
-  z
-    .object({ type: z.enum(['offer', 'answer']), sdp: z.string().min(1).max(CALL_SDP_MAX_LENGTH) })
-    .strict(),
-  z
-    .object({
-      type: z.literal('candidate'),
-      /** An empty string is the end-of-candidates marker. */
-      candidate: z.string().max(CALL_CANDIDATE_MAX_LENGTH),
-      sdpMid: z.string().max(64).nullable(),
-      sdpMLineIndex: z.int().min(0).max(64).nullable(),
-    })
-    .strict(),
-]);
-export type CallSignal = z.infer<typeof CallSignalSchema>;
-
-export const CallJoinPayloadSchema = z.object({ callId: IdSchema }).strict();
-export const CallSignalPayloadSchema = z
-  .object({ callId: IdSchema, signal: CallSignalSchema })
-  .strict();
-export type CallSignalPayload = z.infer<typeof CallSignalPayloadSchema>;
-
-/** What the other party receives. */
-export interface CallSignalEvent {
-  readonly callId: string;
-  readonly fromUserId: string;
-  readonly signal: CallSignal;
-}
-
-export interface CallPeerLeftEvent {
-  readonly callId: string;
-  readonly userId: string;
-}
-
-/** `a=candidate:… typ relay …` / `candidate:… typ relay …` — the candidate type token. */
-function candidateType(line: string): string | null {
-  const match = /\styp\s+([a-z]+)/u.exec(line);
-  return match?.[1] ?? null;
-}
-
-const UNSPECIFIED_ADDRESS = { IP4: '0.0.0.0', IP6: '::' } as const;
-
-/**
- * The server-side half of "no address exchange".
- *
- * With `relayOnly`:
- * - a trickled candidate that is not `typ relay` is **dropped** (`null`) —
- *   host, server-reflexive and peer-reflexive candidates all name one of the
- *   sender's own addresses; the end-of-candidates marker passes;
- * - an SDP keeps only its `typ relay` `a=candidate` lines, and its `c=` and
- *   `a=rtcp` connection addresses are replaced by the unspecified address —
- *   the default candidate an ICE agent writes there is one of the sender's
- *   addresses, and an ICE agent never connects to it (RFC 8839 §4.2.1).
- *
- * Without it, the signal passes unchanged. Line endings are preserved.
- */
-export function sanitizeCallSignal(signal: CallSignal, relayOnly: boolean): CallSignal | null {
-  if (!relayOnly) return signal;
-  if (signal.type === 'candidate') {
-    if (signal.candidate.trim().length === 0) return signal;
-    return candidateType(signal.candidate) === 'relay' ? signal : null;
-  }
-  const lines = signal.sdp.split(/(?<=\n)/u);
-  const kept = lines
-    .filter((line) => !line.startsWith('a=candidate:') || candidateType(line) === 'relay')
-    .map((line) =>
-      line
-        .replace(/^(c=IN )(IP4|IP6) \S+/u, (_m, head: string, family: 'IP4' | 'IP6') => {
-          return `${head}${family} ${UNSPECIFIED_ADDRESS[family]}`;
-        })
-        .replace(/^(a=rtcp:\d+ IN )(IP4|IP6) \S+/u, (_m, head: string, family: 'IP4' | 'IP6') => {
-          return `${head}${family} ${UNSPECIFIED_ADDRESS[family]}`;
-        }),
-    );
-  return { type: signal.type, sdp: kept.join('') };
-}
 
 /*
  * ---------------------------------------------------------------------------
@@ -480,10 +423,11 @@ export const CallRulesSchema = z
     provider: z
       .object({
         name: RtcProviderSchema,
-        /** Whether the chosen provider's secret (and, for `turn`, its addresses) is deployed. */
+        /** Whether the domain, the app id and `JITSI_APP_SECRET` are all present. */
         configured: z.boolean(),
-        ttlSeconds: z.int(),
-        turnUrls: z.array(IceUrlSchema),
+        domain: JitsiDomainSchema.nullable(),
+        appId: z.string().nullable(),
+        audience: z.string(),
       })
       .strict(),
   })

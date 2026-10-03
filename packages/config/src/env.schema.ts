@@ -406,16 +406,12 @@ export const chatExtrasEnv = {
 } as const;
 
 /**
- * Calls (`SOC-3`, TASK-104a). The relay-credential issuers'
- * secrets; `calls.rtc_provider` chooses one and an absent secret resolves it
- * unavailable, not broken. `twilio` reuses the SMS adapter's account pair.
- * The Cloudflare key id is not secret on its own and is kept beside its token
- * because neither is any use without the other.
+ * Calls (`SOC-3`, TASK-104a · ADR-156). Prosody's `app_secret`, which signs the
+ * Jitsi room tokens; `calls.jitsi` names the domain and app id, and an absent
+ * secret resolves calls unavailable, not broken.
  */
 export const callsEnv = {
-  TURN_SHARED_SECRET: secret().optional(),
-  CLOUDFLARE_TURN_KEY_ID: z.string().min(1).optional(),
-  CLOUDFLARE_TURN_API_TOKEN: secret().optional(),
+  JITSI_APP_SECRET: secret().optional(),
 } as const;
 
 /**

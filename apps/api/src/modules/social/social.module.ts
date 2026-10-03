@@ -146,18 +146,12 @@ import { FollowerAudienceRules } from './follows/follower-audience-rules.js';
 import { CallRow, CallQualityReportRow } from './entities/call.entity.js';
 import { AdminCallsController } from './calls/admin-calls.controller.js';
 import { CallDataRightsContributor } from './calls/call-data-rights.contributor.js';
-import { CallSignallingService } from './calls/call-signalling.js';
 import { CallSocketRelay } from './calls/call-socket.relay.js';
 import { CallTimerProcessor } from './calls/call-timer.processor.js';
 import { CallStore } from './calls/call.store.js';
 import { CallService, CALLS_QUEUE } from './calls/call.service.js';
 import { CallsController } from './calls/calls.controller.js';
-import {
-  CloudflareTurnAdapter,
-  IceServerService,
-  TurnRestAdapter,
-  TwilioTurnAdapter,
-} from './calls/rtc-provider.js';
+import { JitsiTokenService } from './calls/jitsi-provider.js';
 
 /** The classes only `api-worker` instantiates. */
 const PROCESSORS: Provider[] = [
@@ -171,8 +165,7 @@ const PROCESSORS: Provider[] = [
 const GATEWAYS: Provider[] = [
   ChatGateway,
   NotificationsGateway,
-  // TASK-104a · `SOC-3`: signalling on `/ws/chat`, and the one path from a call's move to a socket.
-  CallSignallingService,
+  // TASK-104a · `SOC-3`: the one path from a call's move to a socket.
   CallSocketRelay,
 ];
 
@@ -301,17 +294,14 @@ export class SocialModule {
         ForumDataRightsContributor,
 
         /*
-         * TASK-104a · `SOC-3`. Voice and video calls: the machine, the relay
-         * credentials (three adapters behind `calls.rtc_provider`) and erasure.
-         * Signalling and the socket relay are gateway-only (`GATEWAYS`); the
-         * timers are worker-only (`PROCESSORS`). Nothing is exported.
+         * TASK-104a · `SOC-3`. Voice and video calls: the machine, the
+         * self-hosted Jitsi room tokens (ADR-156) and erasure. The socket relay
+         * is gateway-only (`GATEWAYS`); the timers are worker-only
+         * (`PROCESSORS`). Nothing is exported.
          */
         CallStore,
         CallService,
-        TurnRestAdapter,
-        CloudflareTurnAdapter,
-        TwilioTurnAdapter,
-        IceServerService,
+        JitsiTokenService,
         CallDataRightsContributor,
 
         /*

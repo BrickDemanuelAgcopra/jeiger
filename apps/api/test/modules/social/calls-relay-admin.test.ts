@@ -31,7 +31,7 @@ function row(overrides: Partial<CallRow> = {}): CallRow {
     media: 'audio',
     status: 'ringing',
     endReason: null,
-    provider: 'turn',
+    provider: 'jitsi',
     callerCountry: 'GB',
     ringExpiresAt: new Date(NOW.getTime() + 45_000),
     answeredAt: null,
@@ -141,16 +141,17 @@ describe('AdminCallsController', () => {
       ]),
     };
     const config = { get: vi.fn(async (key: ConfigKey) => configKey(key)?.default) };
-    const ice = {
+    const jitsi = {
       status: vi.fn(async () => ({
-        name: 'cloudflare' as const,
+        name: 'jitsi' as const,
         configured: false,
-        ttlSeconds: 3_600,
-        turnUrls: [],
+        domain: 'meet.example.org',
+        appId: null,
+        audience: 'jitsi',
       })),
     };
     return {
-      controller: new AdminCallsController(store as never, config as never, ice as never),
+      controller: new AdminCallsController(store as never, config as never, jitsi as never),
       store,
     };
   }
@@ -162,7 +163,13 @@ describe('AdminCallsController', () => {
       relayOnly: true,
       requireReply: true,
       conversationKinds: ['direct', 'match'],
-      provider: { name: 'cloudflare', configured: false, ttlSeconds: 3_600, turnUrls: [] },
+      provider: {
+        name: 'jitsi',
+        configured: false,
+        domain: 'meet.example.org',
+        appId: null,
+        audience: 'jitsi',
+      },
     });
   });
 
@@ -198,7 +205,7 @@ describe('AdminCallsController', () => {
   it('shows one call’s facts for a case, never its content, and 404s an unknown one', async () => {
     const { controller } = build();
     const call = AdminCallSchema.parse(await controller.get({ callId: CALL_ID }));
-    expect(call).toMatchObject({ endReason: 'reported', provider: 'turn', callerCountry: 'GB' });
+    expect(call).toMatchObject({ endReason: 'reported', provider: 'jitsi', callerCountry: 'GB' });
     expect(call.quality).toEqual([
       expect.objectContaining({ userId: CALLER, packetLossPct: 1.25, relayed: true }),
     ]);
