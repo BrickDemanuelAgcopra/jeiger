@@ -249,6 +249,59 @@ describe('analytics sources', () => {
     expect(valueOf(facts, 'social.business_threads')).toBe(3);
   });
 
+  it('social: calls placed, answered, ended and their minutes — platform only, nobody named', async () => {
+    const { facts, calls } = await run(
+      'social',
+      (registry, dataSource) => new SocialAnalyticsSource(registry, dataSource),
+      [
+        [
+          /FROM calls\s+WHERE created_at/u,
+          [
+            { media: 'audio', country: 'CA', value: '5' },
+            { media: 'video', country: 'CA', value: '2' },
+            // No country from the edge: counted, with no region slice.
+            { media: 'audio', country: null, value: '1' },
+          ],
+        ],
+        [/FROM calls\s+WHERE answered_at/u, [{ media: 'audio', value: '4' }]],
+        [
+          /FROM calls\s+WHERE ended_at >= \$1 AND ended_at < \$2\s+GROUP BY end_reason/u,
+          [
+            { reason: 'hung_up', value: '4' },
+            { reason: 'missed', value: '2' },
+            { reason: 'busy', value: '1' },
+          ],
+        ],
+        // 125 + 3,600 + 31 answered seconds that ended today: 62.6 minutes → 63.
+        [/sum\(duration_seconds\)/u, [{ value: '3756' }]],
+      ],
+    );
+    expect(valueOf(facts, 'calls.placed')).toBe(8);
+    expect(valueOf(facts, 'calls.placed', { dimKey: 'type', dimValue: 'audio' })).toBe(6);
+    expect(valueOf(facts, 'calls.placed', { dimKey: 'region', dimValue: 'CA' })).toBe(7);
+    expect(valueOf(facts, 'calls.answered')).toBe(4);
+    expect(valueOf(facts, 'calls.ended')).toBe(7);
+    expect(valueOf(facts, 'calls.ended', { dimKey: 'type', dimValue: 'busy' })).toBe(1);
+    expect(valueOf(facts, 'calls.minutes')).toBe(63);
+
+    // Every fact is the platform's, and no query reads a party.
+    expect(facts.filter((fact) => fact.metric.startsWith('calls.'))).not.toContainEqual(
+      expect.objectContaining({ subjectType: expect.not.stringMatching(/^platform$/u) }),
+    );
+    for (const { sql } of calls.filter((call) => /FROM calls/u.test(call.sql))) {
+      expect(sql).not.toMatch(/caller_id|callee_id|conversation_id/u);
+    }
+  });
+
+  it('social: a day with no calls writes no call facts', async () => {
+    const { facts } = await run(
+      'social',
+      (registry, dataSource) => new SocialAnalyticsSource(registry, dataSource),
+      [[/sum\(duration_seconds\)/u, [{ value: null }]]],
+    );
+    expect(facts.filter((fact) => fact.metric.startsWith('calls.'))).toEqual([]);
+  });
+
   it('group: groups created, joins, departures and the membership at the end of the day', async () => {
     const { facts, calls } = await run(
       'group',

@@ -28,11 +28,11 @@
  *
  * ## What is not here
  *
- * Only metrics with a producer. Recommendation CTR, calls (`SOC-3`), orders
- * (`RST-3`), A/B results (`FLAG-1`), competitor insights and multi-location
- * roll-ups have no producer yet and so no catalogue entry — a key nothing
- * writes is a chart that reads "nobody did this" (PRD §12 q713). Dues and
- * donations got theirs at TASK-103d.
+ * Only metrics with a producer. Recommendation CTR, orders (`RST-3`), A/B
+ * results (`FLAG-1`), competitor insights and multi-location roll-ups have no
+ * producer yet and so no catalogue entry — a key nothing writes is a chart that
+ * reads "nobody did this" (PRD §12 q713). Dues and donations got theirs at
+ * TASK-103d, calls (`SOC-3`) at TASK-104c.
  */
 
 import { z } from 'zod';
@@ -499,6 +499,44 @@ const sourceMetrics: readonly AnalyticsMetricDefinition[] = [
     source: 'social',
     subjects: PLATFORM,
     dimensions: ['type'],
+  }),
+
+  /*
+   * Voice and video calls (SOC-3, TASK-104c; q713's calls item). Platform only,
+   * and never a person: a call belongs to two people, and §40's rule for calls is
+   * outcomes and quality, "never a list of who called whom". Each counted on the
+   * day of its own instant — placed on `started_at`, answered on `answered_at`,
+   * ended and minutes on `ended_at` — so a call that spans midnight is never
+   * counted twice for one act. `type` is the media on `placed`/`answered` and
+   * the end reason on `ended`; `region` is the caller's country at start.
+   */
+  metric({
+    key: 'calls.placed',
+    label: 'Calls placed',
+    source: 'social',
+    subjects: PLATFORM,
+    dimensions: ['type', 'region'],
+  }),
+  metric({
+    key: 'calls.answered',
+    label: 'Calls answered',
+    source: 'social',
+    subjects: PLATFORM,
+    dimensions: ['type'],
+  }),
+  metric({
+    key: 'calls.ended',
+    label: 'Calls ended',
+    source: 'social',
+    subjects: PLATFORM,
+    dimensions: ['type'],
+  }),
+  metric({
+    key: 'calls.minutes',
+    label: 'Call minutes',
+    unit: 'minutes',
+    source: 'social',
+    subjects: PLATFORM,
   }),
 
   // Groups (GRP-*).
@@ -1096,6 +1134,10 @@ export const ANALYTICS_DASHBOARDS = {
       'services.leads',
       'restaurant.reservations',
       'social.conversations',
+      'calls.placed',
+      'calls.answered',
+      'calls.ended',
+      'calls.minutes',
       'ads.impressions',
       'ads.clicks',
       'ads.spend',
@@ -1112,6 +1154,8 @@ export const ANALYTICS_DASHBOARDS = {
     breakdowns: [
       { metric: 'users.registered', dimension: 'type' },
       { metric: 'social.conversations', dimension: 'type' },
+      { metric: 'calls.ended', dimension: 'type' },
+      { metric: 'calls.placed', dimension: 'region' },
       { metric: 'trust.cases_opened', dimension: 'type' },
       { metric: 'ai.cost', dimension: 'type' },
     ],

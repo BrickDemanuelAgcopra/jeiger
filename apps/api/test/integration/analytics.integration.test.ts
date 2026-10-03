@@ -105,6 +105,9 @@ async function allMigrations(): Promise<MigrationInterface[]> {
 const metric = (view: AnalyticsDashboardResponse, key: string, currency: string | null = null) =>
   view.metrics.find((entry) => entry.metric === key && entry.currency === currency)?.total;
 
+/** A UTC instant from a day and a time. */
+const instant = (date: string, time: string): Date => new Date(`${date}T${time}.000Z`);
+
 describe('analytics against PostgreSQL and Cassandra', () => {
   let dataSource: DataSource;
   let cassandra: CassandraClient;
@@ -678,6 +681,133 @@ describe('analytics against PostgreSQL and Cassandra', () => {
     const admin = await read.dashboard('admin-organizer', null, range, NOW);
     expect(metric(admin, 'dues.paid')).toBe(3);
     expect(metric(admin, 'donations.raised', 'EUR')).toBe(3500);
+  });
+
+  it('counts calls on the day of each act — placed, answered, ended and minutes — naming nobody', async () => {
+    const day = '2026-08-27';
+    const before = '2026-08-26';
+    const after = '2026-08-28';
+    const call = async (row: {
+      media: 'audio' | 'video';
+      country: string | null;
+      status: 'ringing' | 'active' | 'ended';
+      endReason?: string;
+      createdAt: Date;
+      answeredAt?: Date;
+      endedAt?: Date;
+      seconds?: number;
+    }): Promise<void> => {
+      await dataSource.query(
+        `INSERT INTO calls (conversation_id, caller_id, callee_id, media, status, end_reason,
+                            provider, caller_country, ring_expires_at, answered_at, ends_by,
+                            ended_at, duration_seconds, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'jitsi', $7, $8, $9, $10, $11, $12, $8)`,
+        [
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          row.media,
+          row.status,
+          row.endReason ?? null,
+          row.country,
+          row.createdAt,
+          row.answeredAt ?? null,
+          row.answeredAt === undefined ? null : new Date(row.answeredAt.getTime() + 3_600_000),
+          row.endedAt ?? null,
+          row.seconds ?? null,
+        ],
+      );
+    };
+
+    // Placed, answered and hung up today: 10 minutes.
+    await call({
+      media: 'audio',
+      country: 'CA',
+      status: 'ended',
+      endReason: 'hung_up',
+      createdAt: instant(day, '09:00:00'),
+      answeredAt: instant(day, '09:00:10'),
+      endedAt: instant(day, '09:10:10'),
+      seconds: 600,
+    });
+    // A video call across midnight: placed and answered today, ended tomorrow.
+    await call({
+      media: 'video',
+      country: 'CA',
+      status: 'ended',
+      endReason: 'limit',
+      createdAt: instant(day, '23:30:00'),
+      answeredAt: instant(day, '23:30:05'),
+      endedAt: instant(after, '00:30:05'),
+      seconds: 3_600,
+    });
+    // Placed yesterday, answered and ended today: 5 minutes, counted today.
+    await call({
+      media: 'audio',
+      country: null,
+      status: 'ended',
+      endReason: 'hung_up',
+      createdAt: instant(before, '23:59:30'),
+      answeredAt: instant(day, '00:00:05'),
+      endedAt: instant(day, '00:05:05'),
+      seconds: 300,
+    });
+    // Busy (born ended) and missed today, and one still ringing.
+    await call({
+      media: 'audio',
+      country: 'GB',
+      status: 'ended',
+      endReason: 'busy',
+      createdAt: instant(day, '12:00:00'),
+      endedAt: instant(day, '12:00:00'),
+    });
+    await call({
+      media: 'audio',
+      country: 'GB',
+      status: 'ended',
+      endReason: 'missed',
+      createdAt: instant(day, '13:00:00'),
+      endedAt: instant(day, '13:00:45'),
+    });
+    await call({
+      media: 'audio',
+      country: 'CA',
+      status: 'ringing',
+      createdAt: instant(day, '23:59:50'),
+    });
+
+    const run = await nightly.runDay(new Date(`${day}T00:00:00.000Z`), NOW);
+    expect(run.failed).toEqual([]);
+    const platform = await read.dashboard('platform', null, { from: day, to: day }, NOW);
+
+    expect(metric(platform, 'calls.placed')).toBe(5);
+    expect(metric(platform, 'calls.answered')).toBe(3);
+    expect(metric(platform, 'calls.ended')).toBe(4);
+    expect(metric(platform, 'calls.minutes')).toBe(15);
+    expect(
+      platform.breakdowns
+        .find((entry) => entry.metric === 'calls.ended')
+        ?.rows.toSorted((a, b) => a.value.localeCompare(b.value)),
+    ).toEqual([
+      { value: 'busy', total: 1 },
+      { value: 'hung_up', total: 2 },
+      { value: 'missed', total: 1 },
+    ]);
+    expect(
+      platform.breakdowns
+        .find((entry) => entry.metric === 'calls.placed')
+        ?.rows.toSorted((a, b) => a.value.localeCompare(b.value)),
+    ).toEqual([
+      { value: 'CA', total: 3 },
+      { value: 'GB', total: 2 },
+    ]);
+
+    // A platform figure only: no stored call fact has a subject.
+    const subjects = await dataSource.query<{ n: string }[]>(
+      `SELECT count(*) AS n FROM analytics_facts
+        WHERE metric LIKE 'calls.%' AND (subject_type <> 'platform' OR subject_id IS NOT NULL)`,
+    );
+    expect(Number(subjects[0]?.n)).toBe(0);
   });
 
   it('keeps one row per identity: the unique index refuses a duplicate fact', async () => {
