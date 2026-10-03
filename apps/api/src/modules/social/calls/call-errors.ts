@@ -37,26 +37,9 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { CallRefusal } from '@jeiger/contracts';
 
-export type CallRejection =
-  | 'flag'
-  | 'not_found'
-  | 'not_callable'
-  | 'blocked'
-  | 'restricted'
-  | 'locked'
-  | 'no_reply'
-  | 'video_off'
-  | 'quota'
-  | 'busy'
-  | 'wrong_party'
-  | 'call_ended'
-  | 'not_ringing'
-  | 'not_active'
-  | 'invalid'
-  | 'throttled'
-  | 'rtc_unavailable'
-  | 'unavailable';
+export type CallRejection = CallRefusal;
 
 export class CallRejectedError extends Error {
   constructor(

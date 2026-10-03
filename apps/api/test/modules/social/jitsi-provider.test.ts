@@ -128,7 +128,7 @@ describe('the session handed to the client', () => {
     expect(url.origin + url.pathname).toBe(`https://meet.example.org/jeiger-${CALL_ID}`);
     expect(url.searchParams.get('jwt')).toBe(issued.session.jwt);
     expect(url.hash).toContain('config.p2p.enabled=false');
-    expect(url.hash).toContain('config.startAudioOnly=true');
+    expect(url.hash).toContain('config.startWithVideoMuted=true');
   });
 
   it('starts a video call with video, and allows peer-to-peer only when relay-only is turned off', async () => {

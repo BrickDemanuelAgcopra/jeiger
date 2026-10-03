@@ -233,9 +233,16 @@ export function jitsiRoomName(callId: string): string {
 /**
  * The room's address: the token as the `jwt` parameter (how Jitsi Meet's web
  * client takes it) and the call's configuration in the fragment, Jitsi's
- * `#config.<key>=<value>` overrides — P2P off while relay-only holds, audio
- * only for a voice call, and no pre-join screen (the call was already
+ * `#config.<key>=<value>` overrides — P2P off while relay-only holds, the
+ * camera off for a voice call, and no pre-join screen (the call was already
  * answered in JEIGER).
+ *
+ * Each key is one Jitsi Meet's `configWhitelist.ts` admits from a URL
+ * (`p2p.enabled`, `startWithVideoMuted`, `prejoinConfig.enabled`; read
+ * 2026-10-03). Jitsi has **no** audio-only start key: TASK-104a wrote
+ * `config.startAudioOnly`, which Jitsi ignores, and TASK-104b found it by
+ * reading that list. The session's `startAudioOnly` field keeps its name — it
+ * is JEIGER's "this is a voice call", not a Jitsi key.
  */
 export function jitsiRoomUrl(input: {
   readonly domain: string;
@@ -248,7 +255,7 @@ export function jitsiRoomUrl(input: {
   url.searchParams.set('jwt', input.jwt);
   url.hash = [
     `config.p2p.enabled=${String(input.p2p)}`,
-    `config.startAudioOnly=${String(input.startAudioOnly)}`,
+    `config.startWithVideoMuted=${String(input.startAudioOnly)}`,
     'config.prejoinConfig.enabled=false',
   ].join('&');
   return url.toString();
@@ -406,6 +413,208 @@ export function lapsedAct(
   if (state.status === 'active' && state.endsBy !== null && now >= state.endsBy)
     return 'duration_limit';
   return null;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a client draws (TASK-104b; the phone reuses every rule, TASK-104d)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Every reason the API refuses a call act with (`details.reason`). The API's
+ * `CallRejection` is this type, so a new refusal there is a new case here and
+ * a compile error in every surface that words them.
+ */
+export const CALL_REFUSALS = [
+  'flag',
+  'not_found',
+  'not_callable',
+  'blocked',
+  'restricted',
+  'locked',
+  'no_reply',
+  'video_off',
+  'quota',
+  'busy',
+  'wrong_party',
+  'call_ended',
+  'not_ringing',
+  'not_active',
+  'invalid',
+  'throttled',
+  'rtc_unavailable',
+  'unavailable',
+] as const;
+export type CallRefusal = (typeof CALL_REFUSALS)[number];
+
+const isCallRefusal = (value: string): value is CallRefusal =>
+  (CALL_REFUSALS as readonly string[]).includes(value);
+
+/**
+ * Which refusal an answer is: the module's own `reason` whenever it names
+ * one, otherwise the status — a 404 carries no reason (`NotFoundException`)
+ * and a 5xx carries none at all (q680), so `unavailable` is the status's word,
+ * never a guess at why.
+ */
+export function callRefusalOf(status: number, reason: string | undefined): CallRefusal | 'other' {
+  if (reason !== undefined && isCallRefusal(reason)) return reason;
+  if (status === 404) return 'not_found';
+  if (status === 429) return 'throttled';
+  if (status === 503) return 'unavailable';
+  return 'other';
+}
+
+/** Which side of a call somebody is on; `null` for neither (or an erased party). */
+export function callRoleOf(call: Call, viewerId: string): 'caller' | 'callee' | null {
+  if (call.callerId === viewerId) return 'caller';
+  if (call.calleeId === viewerId) return 'callee';
+  return null;
+}
+
+/**
+ * The other party's id as this viewer sees the call — `null` when that
+ * account has been erased, or when the viewer is not a party.
+ */
+export function callCounterpartOf(call: Call, viewerId: string): string | null {
+  const role = callRoleOf(call, viewerId);
+  if (role === 'caller') return call.calleeId;
+  if (role === 'callee') return call.callerId;
+  return null;
+}
+
+/**
+ * How a call reads in somebody's history, from their side.
+ *
+ * - `live` — still ringing or answered.
+ * - `answered` — it was answered, however it then ended (a hang-up, the cap,
+ *   a dropped connection, a report): the duration is the fact worth showing.
+ * - `missed` — rung and not answered **by this viewer**: the ring ran out, the
+ *   caller gave up, or it found them in another call (the row a `busy` leaves
+ *   is the callee's trace of who tried).
+ * - `no_answer` — the caller's side of a ring that ran out.
+ * - `cancelled` — the caller gave up while it rang.
+ * - `declined` — the callee said no (either side).
+ * - `busy` — the caller's side of a callee already in a call.
+ * - `reported` — reported before anybody answered.
+ * - `failed` — a connection that never came up.
+ */
+export const CALL_OUTCOMES = [
+  'live',
+  'answered',
+  'missed',
+  'no_answer',
+  'cancelled',
+  'declined',
+  'busy',
+  'reported',
+  'failed',
+] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+
+export interface CallHistoryEntry {
+  readonly direction: 'outgoing' | 'incoming';
+  readonly outcome: CallOutcome;
+  /** The other party, `null` once their account is erased. */
+  readonly counterpartId: string | null;
+}
+
+/** One history row from the viewer's side; `null` when the viewer is not a party. */
+export function callHistoryEntryOf(call: Call, viewerId: string): CallHistoryEntry | null {
+  const role = callRoleOf(call, viewerId);
+  if (role === null) return null;
+  return {
+    direction: role === 'caller' ? 'outgoing' : 'incoming',
+    outcome: callOutcomeOf(call, role),
+    counterpartId: callCounterpartOf(call, viewerId),
+  };
+}
+
+/** How a call reads from one side — {@link CALL_OUTCOMES}. */
+export function callOutcomeOf(call: Call, role: 'caller' | 'callee'): CallOutcome {
+  if (call.status !== 'ended') return 'live';
+  if (call.answeredAt !== null) return 'answered';
+  switch (call.endReason) {
+    case 'missed': {
+      return role === 'callee' ? 'missed' : 'no_answer';
+    }
+    case 'cancelled': {
+      return role === 'callee' ? 'missed' : 'cancelled';
+    }
+    case 'busy': {
+      return role === 'callee' ? 'missed' : 'busy';
+    }
+    case 'declined': {
+      return 'declined';
+    }
+    case 'reported': {
+      return 'reported';
+    }
+    default: {
+      // `failed`, and the two reasons only an answered call can carry
+      // (`hung_up`, `limit`), which the check above already took.
+      return 'failed';
+    }
+  }
+}
+
+/**
+ * Which screen a live call is on, for the party holding it: `outgoing` is the
+ * caller's "Ringing…", `incoming` the callee's sheet, `active` joins the room
+ * and `ended` leaves it.
+ */
+export type CallPhase = 'outgoing' | 'incoming' | 'active' | 'ended';
+
+export function callPhaseOf(call: Call, role: 'caller' | 'callee'): CallPhase {
+  if (call.status === 'ended') return 'ended';
+  if (call.status === 'active') return 'active';
+  return role === 'caller' ? 'outgoing' : 'incoming';
+}
+
+/** A call's length as a clock: `0:42`, `12:05`, `1:02:03`. */
+export function formatCallDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  const rest = String(seconds % 60).padStart(2, '0');
+  return hours > 0
+    ? `${String(hours)}:${String(minutes).padStart(2, '0')}:${rest}`
+    : `${String(minutes)}:${rest}`;
+}
+
+/**
+ * What a client measured about its own connection to the call's room.
+ *
+ * Jitsi's embedding API reports no `getStats()` figures — its IFrame API's
+ * events carry no RTT, jitter, loss or bitrate — so a client over Jitsi knows
+ * two things: when it joined, and whether the meeting ever went peer-to-peer.
+ */
+export interface CallConnectionFacts {
+  /** When this party answered (callee) or heard the answer (caller), epoch ms. */
+  readonly answeredAtMs: number | null;
+  /** When this party's client joined the room, epoch ms; `null` if it never did. */
+  readonly joinedAtMs: number | null;
+  /** Whether the meeting was ever peer-to-peer; `null` when the client was never told. */
+  readonly everPeerToPeer: boolean | null;
+}
+
+/**
+ * The quality summary a party posts at hang-up, or `null` when there is
+ * nothing to say (it never joined).
+ *
+ * `setupMs` is answer → joined, inside the schema's bounds. `relayed` is
+ * whether the media stayed on the videobridge — a Jitsi call's relay — which
+ * is what `calls.relay_only` promises: `false` here is a deployment whose
+ * `config.js` let a meeting go peer-to-peer (ADR-156 §3).
+ */
+export function callQualityOf(facts: CallConnectionFacts): CallQualityBody | null {
+  if (facts.joinedAtMs === null) return null;
+  const setupMs =
+    facts.answeredAtMs === null
+      ? null
+      : Math.min(120_000, Math.max(0, Math.round(facts.joinedAtMs - facts.answeredAtMs)));
+  const relayed = facts.everPeerToPeer === null ? null : !facts.everPeerToPeer;
+  return { setupMs, relayed };
 }
 
 /*

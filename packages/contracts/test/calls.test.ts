@@ -2,18 +2,31 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CALL_ACTS,
+  CALL_END_REASONS,
+  CALL_REFUSALS,
   CALL_STATUSES,
   CallJitsiSettingsSchema,
   CallLimitsSchema,
+  CallQualityBodySchema,
   JitsiDomainSchema,
   JitsiSessionSchema,
+  callCounterpartOf,
+  callHistoryEntryOf,
+  callPhaseOf,
+  callQualityOf,
+  callRefusalOf,
+  callRoleOf,
   callTransition,
   configKey,
+  formatCallDuration,
   jitsiRoomName,
   jitsiRoomUrl,
   lapsedAct,
+  type Call,
   type CallAct,
   type CallActor,
+  type CallEndReason,
+  type CallOutcome,
   type CallMachineState,
   type CallStatus,
 } from '../src/index.js';
@@ -123,7 +136,7 @@ describe('the Jitsi room', () => {
     expect(url.pathname).toBe(`/jeiger-${CALL_ID}`);
     expect(url.searchParams.get('jwt')).toBe('header.payload.signature');
     expect(url.hash).toBe(
-      '#config.p2p.enabled=false&config.startAudioOnly=true&config.prejoinConfig.enabled=false',
+      '#config.p2p.enabled=false&config.startWithVideoMuted=true&config.prejoinConfig.enabled=false',
     );
   });
 
@@ -194,5 +207,128 @@ describe('the config shapes', () => {
         audience: 'jitsi',
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('what a client draws', () => {
+  const CALLER = '00000000-0000-4000-8000-00000000000a';
+  const CALLEE = '00000000-0000-4000-8000-00000000000b';
+  const STRANGER = '00000000-0000-4000-8000-00000000000c';
+
+  function call(overrides: Partial<Call> = {}): Call {
+    return {
+      id: '00000000-0000-4000-8000-000000000001',
+      conversationId: '00000000-0000-4000-8000-000000000002',
+      callerId: CALLER,
+      calleeId: CALLEE,
+      media: 'audio',
+      status: 'ringing',
+      endReason: null,
+      startedAt: NOW.toISOString(),
+      ringExpiresAt: new Date(NOW.getTime() + 45_000).toISOString(),
+      answeredAt: null,
+      endsBy: null,
+      endedAt: null,
+      durationSeconds: null,
+      ...overrides,
+    };
+  }
+
+  it('words every refusal the API can send, and only those', () => {
+    for (const reason of CALL_REFUSALS) expect(callRefusalOf(403, reason)).toBe(reason);
+    expect(callRefusalOf(404, undefined)).toBe('not_found');
+    expect(callRefusalOf(429, undefined)).toBe('throttled');
+    // A 5xx is reasonless (q680): the status's word, never a guess.
+    expect(callRefusalOf(503, undefined)).toBe('unavailable');
+    expect(callRefusalOf(500, undefined)).toBe('other');
+    expect(callRefusalOf(403, 'plan')).toBe('other');
+  });
+
+  it('knows each side, and nobody else', () => {
+    expect(callRoleOf(call(), CALLER)).toBe('caller');
+    expect(callRoleOf(call(), CALLEE)).toBe('callee');
+    expect(callRoleOf(call(), STRANGER)).toBeNull();
+    expect(callCounterpartOf(call(), CALLER)).toBe(CALLEE);
+    expect(callCounterpartOf(call(), CALLEE)).toBe(CALLER);
+    expect(callCounterpartOf(call({ calleeId: null }), CALLER)).toBeNull();
+    expect(callHistoryEntryOf(call(), STRANGER)).toBeNull();
+  });
+
+  it('reads every ended reason from both sides', () => {
+    const expected: Record<CallEndReason, { caller: CallOutcome; callee: CallOutcome }> = {
+      hung_up: { caller: 'failed', callee: 'failed' },
+      limit: { caller: 'failed', callee: 'failed' },
+      missed: { caller: 'no_answer', callee: 'missed' },
+      cancelled: { caller: 'cancelled', callee: 'missed' },
+      busy: { caller: 'busy', callee: 'missed' },
+      declined: { caller: 'declined', callee: 'declined' },
+      reported: { caller: 'reported', callee: 'reported' },
+      failed: { caller: 'failed', callee: 'failed' },
+    };
+    for (const reason of CALL_END_REASONS) {
+      const ended = call({ status: 'ended', endReason: reason, endedAt: LATER.toISOString() });
+      expect(callHistoryEntryOf(ended, CALLER)).toEqual({
+        direction: 'outgoing',
+        outcome: expected[reason].caller,
+        counterpartId: CALLEE,
+      });
+      expect(callHistoryEntryOf(ended, CALLEE)?.outcome).toBe(expected[reason].callee);
+      expect(callHistoryEntryOf(ended, CALLEE)?.direction).toBe('incoming');
+
+      // Answered first, it is an answered call however it ended.
+      const answered = { ...ended, answeredAt: NOW.toISOString(), durationSeconds: 61 };
+      expect(callHistoryEntryOf(answered, CALLER)?.outcome).toBe('answered');
+      expect(callHistoryEntryOf(answered, CALLEE)?.outcome).toBe('answered');
+    }
+  });
+
+  it('calls a ringing or answered call live, and puts each side on its screen', () => {
+    for (const status of ['ringing', 'active'] as const) {
+      expect(callHistoryEntryOf(call({ status }), CALLER)?.outcome).toBe('live');
+    }
+    expect(callPhaseOf(call(), 'caller')).toBe('outgoing');
+    expect(callPhaseOf(call(), 'callee')).toBe('incoming');
+    for (const role of ['caller', 'callee'] as const) {
+      expect(callPhaseOf(call({ status: 'active' }), role)).toBe('active');
+      expect(callPhaseOf(call({ status: 'ended', endReason: 'busy' }), role)).toBe('ended');
+    }
+  });
+
+  it('formats a duration as a clock', () => {
+    expect(formatCallDuration(0)).toBe('0:00');
+    expect(formatCallDuration(42)).toBe('0:42');
+    expect(formatCallDuration(725)).toBe('12:05');
+    expect(formatCallDuration(3_723)).toBe('1:02:03');
+    expect(formatCallDuration(-5)).toBe('0:00');
+    expect(formatCallDuration(59.9)).toBe('0:59');
+  });
+
+  it('reports what a Jitsi client measured, inside the schema, or nothing', () => {
+    expect(callQualityOf({ answeredAtMs: 1_000, joinedAtMs: null, everPeerToPeer: false })).toBe(
+      null,
+    );
+    const body = callQualityOf({ answeredAtMs: 1_000, joinedAtMs: 3_499.6, everPeerToPeer: false });
+    expect(body).toEqual({ setupMs: 2_500, relayed: true });
+    expect(CallQualityBodySchema.safeParse(body).success).toBe(true);
+    // A peer-to-peer meeting is not relayed: the deployment let one through.
+    expect(callQualityOf({ answeredAtMs: 0, joinedAtMs: 10, everPeerToPeer: true })?.relayed).toBe(
+      false,
+    );
+    // Clamped into the schema's bounds both ways.
+    for (const [answered, joined] of [
+      [5_000, 1_000],
+      [0, 500_000],
+    ] as const) {
+      const clamped = callQualityOf({
+        answeredAtMs: answered,
+        joinedAtMs: joined,
+        everPeerToPeer: null,
+      });
+      expect(CallQualityBodySchema.safeParse(clamped).success).toBe(true);
+      expect(clamped?.relayed).toBeNull();
+    }
+    expect(
+      callQualityOf({ answeredAtMs: null, joinedAtMs: 1, everPeerToPeer: null })?.setupMs,
+    ).toBeNull();
   });
 });
