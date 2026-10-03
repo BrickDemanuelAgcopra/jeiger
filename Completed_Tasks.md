@@ -12509,3 +12509,71 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
       - `app/(admin)/social/calls/{page.tsx, [callId]/page.tsx}` (new), `app/(admin)/trust-safety/moderation-queue/[caseId]/page.tsx`;
       - `test/unit/{call-console.test.ts (new), nav.test.ts}`, `e2e/calls.spec.ts` (new), `e2e/support/fixtures.ts`.
     - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-158 (new), adr/README.md}`, `.claude/rules/web-consoles.md`, both task files.
+
+- [x] TASK-104d · 2026-10-03 · PRD SOC-3 · feature map §19 (Voice & video calls row, Consumer "Call") · PDD §4 (`social`) · ADR-159 (new) · PRD §12 q1058, q1064, q1065 (updated), q1072–q1075 (new)
+  - **What shipped:**
+    - **Contracts:**
+      - TASK-104b's call reducer moved from `apps/web/src/lib/calls-view.ts` to `packages/contracts/src/call-view.ts`. The web re-exports it under the same names; no call site changed.
+      - Two new rules that both clients ask: `callableCounterpartOf` (whom a thread's Call rings; the web's thread page now uses it) and `ringingFor` (the ring a client connected too late to hear).
+      - `jitsiConfigOverwrite` in `calls.ts` is the frame configuration both clients build. It now sets `deeplinking.disabled`, so a mobile browser or a WebView never hands the room to the Jitsi app (checked in jitsi-meet's `configWhitelist.ts` and `config.js`).
+    - **Phone (`apps/mobile`):**
+      - **`CallGate`** in the root layout mounts `CallProvider` only where `GET /calls/availability` answers `available`. While closed, it asks again each time the app returns to the foreground. Sign-out unmounts it, which closes its socket.
+      - **`CallProvider`** opens its own `/ws/chat` socket (`connectCalls`, frames parsed) and reads the caller's name for each ring, passing every frame through one promise chain. On each connect it draws a ring it missed from `GET /me/calls` (`ringingFor`). It runs the contracts reducer. Its timer reads `GET /calls/:id` and never presses. It posts one quality summary per joined call, and the ring vibrates.
+      - **Screens:**
+        - The incoming sheet (Decline and Accept; neither the back button nor the scrim declines).
+        - The full-screen call screen: Ringing…, Connecting…, Connected, or "has left"; the cap's time; Hang up or Cancel; Report, with the note the empty `call` catalogue requires; Close.
+        - Call and Video under a two-person direct or match thread's header (Video only where allowed; refusals worded by reason).
+        - Calls on the Messages tab, and `/messages/calls`: the history from the viewer's side, with older pages, and a stale cursor said in words.
+      - **The room:**
+        - `react-native-webview` 13.16.1 (SDK 57's pin) loads a page `lib/jitsi-room.ts` writes, at the deployment's origin. The page loads the deployment's `external_api.js` and builds the room as the web does.
+        - `joined`, `peer_to_peer`, `counterpart_left`, `left` and `failed` come back over the bridge, zod-parsed.
+        - Every session value is escaped JSON, only the deployment's HTTPS origin may load, and camera and microphone are granted per host.
+      - **`app.config.ts`:** `VIBRATE`; the microphone and camera permission strings now name calls.
+      - **`@jeiger/ui-native`:** `phone-off` and `video` icons.
+  - **Verification:**
+    - **Detox** `apps/mobile/e2e/calls.test.ts` **5/5** on `jeiger_detox`. Setup: an embedded-bundle debug APK rebuilt after `expo prebuild` for the new native module; api-core with a made-up `JITSI_APP_SECRET`; calls on with no country targeting over `meet.jeiger.invalid`, restored afterwards.
+      - Ana signs in.
+      - Bo's ring (sent through the API) reaches the phone, and Decline is stored as `declined`.
+      - Accept opens the call screen and the WebView runs the room page. The stand-in domain resolves nowhere, so the page posts `failed` across the bridge and the table records the call as `failed`.
+      - Ana rings Bo from the thread (row: caller Ana, `ringing`, `audio`), and Cancel is stored as `cancelled`.
+      - The history lists all three calls.
+      - **The first run failed 2/5 and found a real defect.** The incoming sheet's buttons were wrapped in `flex: 1` cells inside `Sheet`'s right-aligned footer row. On Android they collapsed until they overlapped, so Detox's tap on Decline **answered** the call. `uiautomator dump` showed Decline at [920,1272][1017,1377] and Accept at [952,1272][1017,1377]. Fixed by passing the buttons to the footer directly; after a rebuild, 5/5.
+      - Media is not proven (q1062).
+    - **Playwright** `apps/web/e2e/calls.spec.ts` **5/5 Chromium, 5/5 WebKit**; its expected frame config now includes `deeplinking.disabled`.
+    - **Jest (phone):**
+      - `p104d-calls-api.test.ts` **21**:
+        - every route and body, with answers parsed by the real schema;
+        - refusals by reason, a 409's call, and `other` for no answer;
+        - reads that never throw, and socket frames parsed;
+        - the room page: its settings, escaping with `</script>` and U+2028 in a token, the origin rule, and the five messages;
+        - the history rows, and a sentence for every refusal and outcome.
+      - `p104d-calls.test.tsx` **17**:
+        - the gate: open, closed, and sign-out;
+        - a ring with the caller's name, and an end arriving while the name is still being read;
+        - the mid-ring catch-up, and what it never draws;
+        - another device answering;
+        - Accept with its own update arriving first, then joined, left and ended, with quality posted once;
+        - the room's `failed` and `left`, and a late accept;
+        - placing, cancelling, and the timer reading instead of pressing;
+        - Video only where allowed, a refusal, a report, and the history.
+      - **Mutations**, each red, each restored byte for byte:
+        - frames not chained;
+        - the timer pressing end instead of reading;
+        - `<` not escaped in the room page.
+    - **Totals:** mobile **53 suites, 628**; ui-native **12, 340**; contracts **157 files, 3,322** (`call-view.test.ts`: 20, moved from the web and extended); web **80 files, 1,018**.
+    - **Gates:** green at the start (the mobile gates and `format:check`). At the end `turbo run lint typecheck` is **23/23**, `format:check` is clean, and `expo export` bundles both platforms with the WebView.
+    - **Notes:**
+      - **A tooling trap:** this session's tool input turned backslash-u escapes into the characters themselves (the Write tool and heredoc Python alike), so the first room page escaped nothing. The escaping test caught it, and the fix was written with `chr(92)`.
+      - The dating-screens fixture gained the `participants` the thread screen now reads.
+      - api-core was swapped for one holding the made-up secret, then restored as found (same command, no secret). `apps/web/next-env.d.ts` was restored, and the emulator stopped.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{call-view.ts (new), calls.ts, index.ts}`, `test/call-view.test.ts` (new).
+    - Phone:
+      - `apps/mobile/src/components/calls/{CallGate,CallProvider,CallScreens,JitsiRoomView,CallButtons}.tsx` (new);
+      - `src/lib/{jitsi-room,call-copy,call-history}.ts` (new), `src/lib/api/calls.ts` (new), `src/lib/chat-socket.ts`;
+      - `app/{_layout.tsx, (tabs)/messages.tsx, messages/[conversationId].tsx, messages/calls.tsx (new)}`, `app.config.ts`, `package.json`;
+      - `test/{p104d-calls-api.test.ts, p104d-calls.test.tsx} (new), test/setup.ts, test/dating-screens.test.tsx`, `e2e/calls.test.ts` (new), `e2e/support/fixtures.ts`.
+    - Design layer: `packages/ui-native/src/core/Icon.tsx`, `test/core.test.tsx`.
+    - Web: `apps/web/src/lib/calls-view.ts`, `src/components/calls/jitsi-room.tsx`, `src/app/(consumer)/messages/[conversationId]/page.tsx`, `test/unit/{calls-view,call-screens}.test.ts(x)`, `e2e/calls.spec.ts`.
+    - `pnpm-lock.yaml`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-159 (new), adr/README.md}`, `.claude/rules/mobile.md`, both task files.

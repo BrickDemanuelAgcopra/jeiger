@@ -155,3 +155,29 @@ Loaded only when Claude works with files matching the paths above.
   the hook holds one key per target for the screen's life, so stop→resume→stop→resume would otherwise replay the
   first answer. Native money formats CAD as "CA$" under the test locale — write phone fixtures in USD. New route
   files need the typed routes regenerated before `tsc` (`expo start --port 8199`, poll `.expo/types/router.d.ts`).
+- **A third-party web client inside the app, a reducer two clients share, and a ring the phone missed
+  (`apps/mobile` calls, TASK-104d).** When a vendor's native SDK does not fit the SDK matrix (Jitsi's pins
+  React Native ~0.85 and needs AsyncStorage), **host the vendor's own web embedding API in a WebView** rather
+  than loading its URL: a page this app writes, with `baseUrl` the vendor's origin (so its script is
+  same-origin and the camera/microphone ask is the vendor host's — iOS `grantIfSameHostElsePrompt`, Android's
+  `onPermissionRequest` against the app's own runtime permissions), whose events come back over
+  `window.ReactNativeWebView.postMessage` as a **closed, zod-parsed union** — the web's facts, kept. Every
+  value written into the page is JSON with `<`, `>`, `&`, U+2028 and U+2029 escaped (a test puts
+  `</script>` in a token), and `onShouldStartLoadWithRequest` admits the vendor's HTTPS origin only. Check a
+  mobile **web** client for an app hand-off (Jitsi's `deeplinking.disabled`) — a WebView is a mobile browser.
+  A **pure reducer the web wrote moves to contracts** before the phone's copy (`call-view.ts`; the web
+  re-exports), with the rules both clients ask (`callableCounterpartOf`). An event emitted **once** to an
+  open socket is missed by a phone opened mid-event far more often than by a tab: **catch up from the
+  owner's own list on every connect** (`ringingFor` over `GET /me/calls`), and run socket frames that need an
+  async read (a name) through **one promise chain** so a cancel never overtakes its ring. A provider that
+  must survive navigation wraps the root `<Stack>` behind a gate that mounts it only where the capability is
+  open, re-asks on foreground while closed, and **unmounts at sign-out** (its socket carries the last
+  account's token). Under Jest a native-module import (`react-native-webview`) breaks **every** suite that
+  reaches it, so the stand-in goes in `test/setup.ts`. **Jest renders no layout**: the incoming sheet's
+  two `flex: 1` cells inside `Sheet`'s own right-aligned footer row collapsed on Android until the buttons
+  overlapped and Detox's tap on Decline **answered** the call — pass footer buttons to `Sheet` directly, and
+  let the device run read the table (`declined`), not just the sheet going away. And a tooling trap that cost an hour: **this
+  session's tool input can turn backslash escapes into characters before a file is written** (a
+  `\u` + four hex digits became the character itself in the Write tool and in a Python heredoc, and a
+  doubled backslash arrived single) — so a source file needing a literal backslash escape is patched
+  with `chr(92)` and checked with `cat -A`; the escaping test is what caught it.
