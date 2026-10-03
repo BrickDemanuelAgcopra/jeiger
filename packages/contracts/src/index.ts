@@ -170,6 +170,8 @@ export * from './event-comments.js';
 export * from './group-discussions.js';
 /* P88b · `SOC-4`: the Talk forum. */
 export * from './forum.js';
+/* TASK-104a · `SOC-3`: voice and video calls. */
+export * from './calls.js';
 export * from './organizer-reputation.js';
 export * from './admin-community.js';
 /* P83a · `QA-1`: business Q&A and its RAG answer. After `event-comments.js`,

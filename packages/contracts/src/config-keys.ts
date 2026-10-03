@@ -188,6 +188,12 @@ import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } fro
 import { SettlementHoursSchema } from './settlements.js';
 import { DUES_INTERVALS, DuesHoursSchema, DUES_TRIAL_DAYS_CEILING } from './dues.js';
 import { FUNDRAISING_DURATION_DAYS_CEILING } from './fundraising.js';
+import {
+  CallConversationKindsSchema,
+  CallLimitsSchema,
+  CallTurnSettingsSchema,
+  RtcProviderSchema,
+} from './calls.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -7696,6 +7702,85 @@ const broadcastKeys = [
  * open, which is the `talk_forum` flag — seeded off, so a fresh install has no
  * forum whatever these say.
  */
+/*
+ * TASK-104a · `SOC-3`: voice and video calls (ADR-155). PDD §21 names no call
+ * key; every value below is a working default recorded in PRD §12.
+ */
+const callKeys = [
+  define({
+    key: 'calls.limits',
+    schema: CallLimitsSchema,
+    /*
+     * Forty-five seconds is how long a phone rings before voicemail on most
+     * carriers; an hour is a long first call and a short-enough cap that a
+     * forgotten open call does not hold a relay all night. No daily ceiling:
+     * calls are placed in conversations the callee has already answered
+     * (`calls.require_reply`), so a ceiling would limit people talking, not
+     * somebody spamming (PRD §12 q1056).
+     */
+    default: { ringTimeoutSeconds: 45, maxDurationMinutes: 60, perDay: null, video: true },
+    scope: 'region',
+    source: 'Feature map §19 ("limits") — ADR-155 working defaults (PRD §12 q1056)',
+    description:
+      'How long a call rings, how long an answered call may last, how many calls one account may place per UTC day (null: no ceiling), and whether video is allowed.',
+  }),
+  define({
+    key: 'calls.rtc_provider',
+    schema: RtcProviderSchema,
+    /*
+     * `none` ships — the option that needs no credential, the
+     * `messaging.gif_provider` posture. Each other provider resolves
+     * unavailable until its secret is deployed.
+     */
+    default: 'none',
+    scope: 'global',
+    source: 'Feature map §19 ("RTC provider"), §36 ("RTC"); PRD SOC-3 — ADR-155',
+    description:
+      'Who issues the relay credentials a call connects through: none (calls unavailable), turn (the deployment’s own TURN server), cloudflare or twilio.',
+  }),
+  define({
+    key: 'calls.turn',
+    schema: CallTurnSettingsSchema,
+    default: { urls: [], ttlSeconds: 3_600 },
+    scope: 'global',
+    source: 'Feature map §19 ("RTC provider") — ADR-155 working default',
+    description:
+      'The deployment’s own TURN/STUN addresses (used by the turn provider only) and how long issued relay credentials live, for every provider.',
+  }),
+  define({
+    key: 'calls.relay_only',
+    schema: z.boolean(),
+    /*
+     * `true`: "no number exchange" also means no address exchange. Clients
+     * gather relay candidates only and the server strips any other from
+     * what it relays (`sanitizeCallSignal`) — PRD §12 q1057.
+     */
+    default: true,
+    scope: 'global',
+    source: 'Feature map §19 ("no number exchange"); PRD SOC-3 — ADR-155 (PRD §12 q1057)',
+    description:
+      'Whether calls connect through the relay only, so neither person learns the other’s network address.',
+  }),
+  define({
+    key: 'calls.conversation_kinds',
+    schema: CallConversationKindsSchema,
+    default: ['direct', 'match'],
+    scope: 'global',
+    source: 'Feature map §19 ("Voice & video calls"); PRD SOC-3 — ADR-155 (PRD §12 q1055)',
+    description:
+      'The two-person conversation kinds a call may be placed in. A group, event or business thread is never callable.',
+  }),
+  define({
+    key: 'calls.require_reply',
+    schema: z.boolean(),
+    default: true,
+    scope: 'global',
+    source: 'Feature map §19 ("abuse reporting"); PRD SOC-3 — ADR-155 (PRD §12 q1055)',
+    description:
+      'Whether a call may only be placed once the person being called has written in the conversation, so nobody is rung by a stranger.',
+  }),
+] as const;
+
 const forumKeys = [
   define({
     key: 'forum.limits',
@@ -8646,6 +8731,7 @@ export const CONFIG_KEYS = [
   ...broadcastKeys,
   ...marketingKeys,
   ...forumKeys,
+  ...callKeys,
   ...analyticsKeys,
   ...publicApiKeys,
   ...integrationKeys,

@@ -43,6 +43,7 @@
  * | `social.blocked`               | Feature map §19 ("block hides both directions everywhere") |
  * | `message.sent`                 | Feature map §24 ("CRM sync", "AI lead summary") |
  * | `conversation.updated`         | Feature map §24 ("lead status"); `docs/IMPLEMENTATION_PLAN.md` P24 |
+ * | `call.updated`                 | PDD §14; PRD `SOC-3` (feature map §19 "Voice & video calls"); TASK-104a |
  * | `trust.action`                 | `docs/IMPLEMENTATION_PLAN.md` P25 ("each emits `trust.action`"); feature map §31 |
  * | `venue.booking.updated`        | `docs/IMPLEMENTATION_PLAN.md` P44 ("Emit `venue.booking.updated`"); PDD §8.5 |
  * | `rsvp.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P48 |
@@ -264,6 +265,15 @@ export const DOMAIN_EVENT_NAMES = [
   'social.blocked',
   'message.sent',
   'conversation.updated',
+  /*
+   * TASK-104a · `SOC-3`. A call rang, was answered or ended. Subject `call`;
+   * payload `{ callId, conversationId, callerId, calleeId, media, status,
+   * endReason }` — ids and the state, never an SDP, a candidate or an address.
+   * Its first consumer is the `/ws/chat` relay that tells both people's
+   * sockets (a transition made by the worker's timer has no socket server of
+   * its own); TASK-104c's analytics facts are the second.
+   */
+  'call.updated',
 
   /*
    * An enforcement decision was taken (`TS-2`, feature map §31 row 3).

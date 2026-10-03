@@ -406,6 +406,19 @@ export const chatExtrasEnv = {
 } as const;
 
 /**
+ * Calls (`SOC-3`, TASK-104a). The relay-credential issuers'
+ * secrets; `calls.rtc_provider` chooses one and an absent secret resolves it
+ * unavailable, not broken. `twilio` reuses the SMS adapter's account pair.
+ * The Cloudflare key id is not secret on its own and is kept beside its token
+ * because neither is any use without the other.
+ */
+export const callsEnv = {
+  TURN_SHARED_SECRET: secret().optional(),
+  CLOUDFLARE_TURN_KEY_ID: z.string().min(1).optional(),
+  CLOUDFLARE_TURN_API_TOKEN: secret().optional(),
+} as const;
+
+/**
  * Online and hybrid events (`EVT-8`, P49).
  *
  * TASK-002 reserved a Server-to-Server trio (account id, client id, secret) that
@@ -563,6 +576,7 @@ export const apiEnvSchema = z.object({
   ...verificationEnv,
   ...storeBillingEnv,
   ...chatExtrasEnv,
+  ...callsEnv,
   ...conferencingEnv,
   ...gameClientEnv,
   ...cmsRevalidationEnv,
