@@ -39,6 +39,7 @@
 import { z } from 'zod';
 
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
+import { currencyExponent } from './store-billing.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -542,6 +543,99 @@ export const AdminDonationListSchema = z
   .object({ items: z.array(AdminDonationSchema), total: z.int().min(0) })
   .strict();
 export type AdminDonationList = z.infer<typeof AdminDonationListSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a donor's screen offers (TASK-103c)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The donor's controls on a campaign, as the web and the phone draw them.
+ *
+ * - `donate` — give now, by card.
+ * - `keepPledge` — give the amount of one's own open pledge, which the
+ *   donation then names (q1037).
+ * - `pledge` — promise to give, with no card; one open pledge per person.
+ * - `withdrawPledge` — take back one's own open pledge.
+ */
+export const FUNDRAISING_DONOR_ACTIONS = [
+  'donate',
+  'keepPledge',
+  'pledge',
+  'withdrawPledge',
+] as const;
+export type FundraisingDonorAction = (typeof FUNDRAISING_DONOR_ACTIONS)[number];
+
+/**
+ * Which of {@link FUNDRAISING_DONOR_ACTIONS} the caller may take.
+ *
+ * Giving rides the API's own `canDonate` — signed in, the campaign taking gifts
+ * and the `fundraising` flag on in the caller's context — and is judged again
+ * against the **server's** `now`, because a page read a minute before the
+ * deadline must not draw Donate after it. Withdrawing needs none of that: a
+ * promise may always be taken back (the P85d rule: a switch turned off stops
+ * new work, never a way out).
+ */
+export function fundraisingDonorActions(
+  view: FundraisingView,
+  now: Date,
+): readonly FundraisingDonorAction[] {
+  const { campaign, mine } = view;
+  const open = mine?.pledge?.status === 'open' ? mine.pledge : null;
+  const taking =
+    view.canDonate &&
+    campaign !== null &&
+    canTransitionFundraisingCampaign(campaign.status, 'closed') &&
+    Date.parse(campaign.deadline) > now.getTime();
+  const actions: FundraisingDonorAction[] = [];
+  if (taking) actions.push('donate');
+  if (taking && open !== null && canTransitionPledge(open.status, 'fulfilled')) {
+    actions.push('keepPledge');
+  }
+  if (taking && open === null) actions.push('pledge');
+  if (open !== null && canTransitionPledge(open.status, 'cancelled'))
+    actions.push('withdrawPledge');
+  return actions;
+}
+
+/**
+ * A gift typed in the campaign's currency ("25", "25.50", "25,50") as integer
+ * minor units, or `null` for anything else (TASK-103c). String arithmetic on
+ * the digits, never a float; no more decimals than the currency has (a yen
+ * gift has none); and a thousands separator is refused rather than guessed,
+ * for the reason `parsePrintedPrice` gives. Nought is `null`: a gift of
+ * nothing is not a gift. The bounds are the server's (`fundraising.amount_limits`).
+ */
+export function parseGiftAmount(text: string, currency: string): number | null {
+  const exponent = currencyExponent(currency);
+  const match = /^(\d{1,9})(?:[.,](\d+))?$/u.exec(text.trim());
+  if (match === null) return null;
+  const fraction = match[2] ?? '';
+  if (fraction.length > exponent) return null;
+  const minor = Number(match[1]) * 10 ** exponent + Number(fraction.padEnd(exponent, '0') || '0');
+  return minor > 0 ? minor : null;
+}
+
+/**
+ * Minor units as the box {@link parseGiftAmount} reads ("25.00", "1500"):
+ * what a kept pledge prefills the gift with. No grouping and no symbol — the
+ * label names the currency — so the two round-trip exactly.
+ */
+export function giftAmountText(minor: number, currency: string): string {
+  const exponent = currencyExponent(currency);
+  if (exponent === 0) return String(minor);
+  const scale = 10 ** exponent;
+  return `${Math.floor(minor / scale)}.${String(minor % scale).padStart(exponent, '0')}`;
+}
+
+/**
+ * How full the totals bar is drawn: `percent` capped at 100. The figure beside
+ * it still says 140% when the goal is passed — a bar cannot.
+ */
+export function fundraisingBarPercent(totals: Pick<FundraisingTotals, 'percent'>): number {
+  return Math.min(100, Math.max(0, totals.percent));
+}
 
 /**
  * The refusal codes fundraising answers with, folded into `RSVP_ERROR_CODES`.

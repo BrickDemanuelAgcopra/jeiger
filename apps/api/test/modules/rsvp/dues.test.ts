@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { duesPeriodEnd } from '@jeiger/contracts';
 
+import { FeeCurrencyMismatchError } from '../../../src/modules/monetization/fees/fee.port.js';
 import { DuesMembershipListener } from '../../../src/modules/rsvp/dues/dues-listeners.js';
 import { RsvpRejectedError } from '../../../src/modules/rsvp/rsvp-errors.js';
 import {
@@ -155,6 +156,42 @@ describe('joining', () => {
     const [charge] = h.store.chargesOf(result.dues.id);
     expect(await h.cycle.settle(charge?.id ?? '', transactionId, T0)).toBe(true);
     expect((await h.store.findDues(result.dues.id))?.status).toBe('active');
+  });
+});
+
+describe('the price shown before joining (TASK-103c)', () => {
+  it('prices one period for the caller, fee on top, exactly as joining then charges it', async () => {
+    const h = await withPlan();
+    const before = await h.memberService.view(actorOf(MEMBER), GROUP, T0);
+    expect(before.price).toEqual({
+      currency: 'CAD',
+      amountMinor: 1_000,
+      feeMinor: 40,
+      totalMinor: 1_040,
+      feeExempt: false,
+    });
+    await h.memberService.subscribe(actorOf(MEMBER), GROUP, T0);
+    expect(h.billing.calls[0]).toMatchObject({
+      amount: before.price?.totalMinor,
+      feeAmount: before.price?.feeMinor,
+    });
+  });
+
+  it('says why an exempt member’s fee is nought, and resolves none', async () => {
+    const h = await withPlan({}, { feeExempt: true });
+    h.fees.resolveFee.mockClear();
+    const view = await h.memberService.view(actorOf(MEMBER), GROUP, T0);
+    expect(view.price).toMatchObject({ feeMinor: 0, totalMinor: 1_000, feeExempt: true });
+    expect(h.fees.resolveFee).not.toHaveBeenCalled();
+  });
+
+  it('is null with no live plan, and when the fee cannot be priced in the plan’s currency', async () => {
+    const none = duesHarness();
+    expect((await none.memberService.view(actorOf(MEMBER), GROUP, T0)).price).toBeNull();
+
+    const h = await withPlan();
+    h.fees.resolveFee.mockRejectedValueOnce(new FeeCurrencyMismatchError('dues_fee', 'EUR', 'CAD'));
+    expect((await h.memberService.view(actorOf(MEMBER), GROUP, T0)).price).toBeNull();
   });
 });
 

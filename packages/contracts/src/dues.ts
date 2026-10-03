@@ -392,6 +392,26 @@ export const MemberDuesSchema = z
   .strict();
 export type MemberDues = z.infer<typeof MemberDuesSchema>;
 
+/**
+ * What one period costs **this caller** today: the plan's amount, the
+ * `dues_fee` on top as `fee_schedule` resolves it for them, and the total their
+ * card is charged (TASK-103c). Joining charges the first period at once, so the
+ * page must show this before the press — nobody is charged more than the page
+ * showed them. An exempt member's fee is not resolved at all (q651), so
+ * `feeExempt` says why the fee is nought. A renewal is priced again when it
+ * falls due, so a fee change reaches it then (q1026's rule for the amount).
+ */
+export const DuesPriceSchema = z
+  .object({
+    currency: CurrencyCodeSchema,
+    amountMinor: MinorUnitsSchema,
+    feeMinor: MinorUnitsSchema,
+    totalMinor: MinorUnitsSchema,
+    feeExempt: z.boolean(),
+  })
+  .strict();
+export type DuesPrice = z.infer<typeof DuesPriceSchema>;
+
 /** `GET /groups/:groupId/dues`: the plan, and the caller's own dues if they have any. */
 export const GroupDuesViewSchema = z
   .object({
@@ -399,6 +419,8 @@ export const GroupDuesViewSchema = z
     mine: MemberDuesSchema.nullable(),
     /** Whether the caller would get a trial if they joined now. */
     trialAvailable: z.boolean(),
+    /** One period's price for the caller; `null` with no live plan, or when it cannot be priced. */
+    price: DuesPriceSchema.nullable(),
   })
   .strict();
 export type GroupDuesView = z.infer<typeof GroupDuesViewSchema>;
@@ -502,6 +524,61 @@ export const AdminDuesChargeListSchema = z
   .object({ items: z.array(AdminDuesChargeSchema), total: z.int().min(0) })
   .strict();
 export type AdminDuesChargeList = z.infer<typeof AdminDuesChargeListSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a member's screen offers (TASK-103c)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The member's controls on a group's dues, as the web and the phone draw them.
+ *
+ * - `join` — a live plan and no running dues: none yet, or a cycle that ended.
+ * - `resume` — a running cycle set to end with its period: subscribing again
+ *   simply carries it on (`DuesMemberService.subscribe`).
+ * - `pay` — a period is owed and being retried (`past_due`) or was left unpaid
+ *   (`lapsed`); paying a lapsed one starts a fresh period today (q1030).
+ * - `cancel` — a running cycle not already set to end.
+ */
+export const MEMBER_DUES_ACTIONS = ['join', 'resume', 'pay', 'cancel'] as const;
+export type MemberDuesAction = (typeof MEMBER_DUES_ACTIONS)[number];
+
+/** The statuses a member pays by hand — the ones that owe a period nobody is collecting now. */
+const PAYABLE_BY_HAND: ReadonlySet<MemberDuesStatus> = new Set(['past_due', 'lapsed']);
+
+/**
+ * Which of {@link MEMBER_DUES_ACTIONS} the caller may take. Drawn from
+ * {@link MEMBER_DUES_TRANSITIONS} — the table the service asks under its row
+ * lock — so a control appears exactly where the press would be taken (the P81b
+ * rule). Paying, joining and resuming need a live plan; cancelling does not,
+ * because a switch turned off must never strand somebody who is paying.
+ */
+export function memberDuesActions(
+  view: Pick<GroupDuesView, 'plan' | 'mine'>,
+): readonly MemberDuesAction[] {
+  const { plan, mine } = view;
+  const live = plan?.status === 'active';
+  const running = mine !== null && LIVE_MEMBER_DUES_STATUSES.includes(mine.status);
+  const actions: MemberDuesAction[] = [];
+  if (live && (mine === null || canTransitionMemberDues(mine.status, 'pending'))) {
+    actions.push('join');
+  }
+  if (live && running && mine.cancelAtPeriodEnd) actions.push('resume');
+  if (
+    live &&
+    running &&
+    mine.openCharge !== null &&
+    PAYABLE_BY_HAND.has(mine.status) &&
+    canTransitionMemberDues(mine.status, 'active')
+  ) {
+    actions.push('pay');
+  }
+  if (running && !mine.cancelAtPeriodEnd && canTransitionMemberDues(mine.status, 'cancelled')) {
+    actions.push('cancel');
+  }
+  return actions;
+}
 
 /** The deep link every dues notice carries: the group's page. */
 export const DUES_DEEP_LINK_TEMPLATE = '/groups/{{groupSlug}}';

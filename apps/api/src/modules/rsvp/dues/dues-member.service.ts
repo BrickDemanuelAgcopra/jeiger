@@ -47,6 +47,7 @@ import {
   duesPeriodEnd,
   LIVE_MEMBER_DUES_STATUSES,
   type DuesPaymentResult,
+  type DuesPrice as DuesPriceView,
   type GroupDuesView,
   type MemberDues,
 } from '@jeiger/contracts';
@@ -105,7 +106,38 @@ export class DuesMemberService {
       plan: live === null ? null : toPlanView(live),
       mine: mine === null ? null : await this.toView(mine),
       trialAvailable: live !== null && live.trialDays > 0 && mine?.trialUsed !== true,
+      price: live === null ? null : await this.quote(actor, mine, live),
     };
+  }
+
+  /**
+   * One period's price for the caller, as the first period would be charged
+   * now (TASK-103c): joining charges at once, so the page shows this before
+   * the press. Priced in the member's stored region when they have dues and in
+   * their own otherwise — the region `subscribe` and the renewals use. A fee
+   * that cannot be resolved in the plan's currency is `null` rather than a
+   * guess: `subscribe` refuses `currency_mismatch` in that case too.
+   */
+  private async quote(
+    actor: RsvpActor,
+    mine: MemberDuesRow | null,
+    plan: GroupDuesPlanRow,
+  ): Promise<DuesPriceView | null> {
+    const feeExempt = await this.hasFeeExemption(actor);
+    const region = mine?.region ?? actor.entitlement.country ?? null;
+    try {
+      const price = await this.cycle.price({ region, feeExempt }, plan, { strict: true });
+      return {
+        currency: plan.currency,
+        amountMinor: price.amountMinor,
+        feeMinor: price.feeMinor,
+        totalMinor: duesChargeTotal(price.amountMinor, price.feeMinor),
+        feeExempt,
+      };
+    } catch (error) {
+      if (error instanceof DuesFeeCurrencyError) return null;
+      throw error;
+    }
   }
 
   /** `GET /me/dues`: every group the caller pays, or has paid, dues to. */

@@ -173,10 +173,24 @@ export class MemberDuesResponse {
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 
+export class DuesPriceResponse {
+  @ApiProperty({ example: 'GBP' }) currency!: string;
+  @ApiProperty() amountMinor!: number;
+  @ApiProperty({ description: 'The `dues_fee` on top; 0 with `feeExempt`.' }) feeMinor!: number;
+  @ApiProperty() totalMinor!: number;
+  @ApiProperty() feeExempt!: boolean;
+}
+
 export class GroupDuesViewResponse {
   @ApiProperty({ type: GroupDuesPlanResponse, nullable: true }) plan!: GroupDuesPlanResponse | null;
   @ApiProperty({ type: MemberDuesResponse, nullable: true }) mine!: MemberDuesResponse | null;
   @ApiProperty() trialAvailable!: boolean;
+  @ApiProperty({
+    type: DuesPriceResponse,
+    nullable: true,
+    description: 'One period for the caller, fee included, as it would be charged now.',
+  })
+  price!: DuesPriceResponse | null;
 }
 
 export class DuesPaymentResponse {
