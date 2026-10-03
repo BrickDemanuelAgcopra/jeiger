@@ -261,6 +261,36 @@ export function jitsiRoomUrl(input: {
   return url.toString();
 }
 
+/**
+ * The `configOverwrite` a client builds Jitsi's IFrame API with — the web's
+ * frame (ADR-157 §4) and the phone's room (TASK-104d) — so both ask the same
+ * things of the deployment: P2P from the session (off while relay-only
+ * holds), the camera off for a voice call, no pre-join screen (the call was
+ * answered in JEIGER), no invite functions (a call is two people), and **no
+ * deep-link hand-off**.
+ *
+ * `deeplinking.disabled` is what keeps Jitsi Meet's web client in the page on
+ * a phone: on a mobile browser — and an app's WebView is one — it otherwise
+ * replaces the meeting with "join in the Jitsi app", which would take the
+ * person out of JEIGER into an app holding no token. `disableDeepLinking` is
+ * the deprecated spelling (`config.js`: "DEPRECATED! Use
+ * deeplinking.disabled instead."). Every key is one `configWhitelist.ts`
+ * admits (read 2026-10-03), and all of it is advice: the deployment's own
+ * `config.js` is what enforces P2P off (ADR-156 §3).
+ */
+export function jitsiConfigOverwrite(session: {
+  readonly p2p: boolean;
+  readonly startAudioOnly: boolean;
+}): Record<string, unknown> {
+  return {
+    p2p: { enabled: session.p2p },
+    startWithVideoMuted: session.startAudioOnly,
+    prejoinConfig: { enabled: false },
+    disableInviteFunctions: true,
+    deeplinking: { disabled: true },
+  };
+}
+
 /** Why calling is unavailable to this caller, here, right now. */
 export const CALL_UNAVAILABLE_REASONS = ['flag', 'rtc_unavailable'] as const;
 

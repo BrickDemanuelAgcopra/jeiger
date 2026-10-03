@@ -11,9 +11,11 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { Conversation } from '@jeiger/contracts';
-import { Avatar, Badge, useTheme } from '@jeiger/ui-native';
+import { Avatar, Badge, Button, useTheme } from '@jeiger/ui-native';
 
+import { useCalls } from '@/components/calls/CallProvider';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { CALL_COPY } from '@/lib/call-copy';
 import { describeError } from '@/lib/api/describe';
 import { conversations } from '@/lib/api/social';
 
@@ -70,7 +72,7 @@ export default function MessagesScreen() {
 
   return (
     <Screen testID="messages-screen">
-      <ScreenHeader title="Messages" />
+      <ScreenHeader title="Messages" right={<CallHistoryLink />} />
 
       <ScrollView
         refreshControl={
@@ -138,5 +140,26 @@ export default function MessagesScreen() {
         )}
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * The call history (TASK-104d · `SOC-3`), offered where calling is open here —
+ * the provider is mounted exactly then — as the web's Messages page offers it.
+ * The history screen answers either way.
+ */
+function CallHistoryLink() {
+  const calls = useCalls();
+  if (calls === null) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      accessibilityLabel={CALL_COPY.history.openLabel}
+      onPress={() => router.push('/messages/calls')}
+      testID="open-call-history"
+    >
+      {CALL_COPY.history.open}
+    </Button>
   );
 }

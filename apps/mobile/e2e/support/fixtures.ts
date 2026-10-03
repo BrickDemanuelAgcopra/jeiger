@@ -3099,3 +3099,140 @@ export async function cleanUpMenusAndOrdering(businessId: string): Promise<void>
     await client.end();
   }
 }
+
+/* ------------------------------------------------------------- calls (TASK-104d) */
+
+/** The domain the call spec points `calls.jitsi` at: `.invalid`, so nothing resolves. */
+export const CALLS_E2E_JITSI_DOMAIN = 'meet.jeiger.invalid';
+
+/**
+ * Calls on, **untargeted**, over a Jitsi deployment that does not exist — the
+ * web's `enableCalls`, without the country: the phone sends no edge header
+ * locally, so a flag targeted at a country would answer the phone `flag`. The
+ * API process must hold a made-up `JITSI_APP_SECRET` or availability answers
+ * `rtc_unavailable`. `restoreCalls` puts the shipped state back.
+ */
+export async function enableCalls(): Promise<void> {
+  await writeGlobalConfig('calls.rtc_provider', 'jitsi');
+  await writeGlobalConfig('calls.jitsi', {
+    domain: CALLS_E2E_JITSI_DOMAIN,
+    appId: 'jeiger-e2e',
+    audience: 'jitsi',
+  });
+  await setFlagState('calls', 'enabled');
+}
+
+export async function restoreCalls(): Promise<void> {
+  await writeGlobalConfig('calls.rtc_provider', 'none');
+  await writeGlobalConfig('calls.jitsi', { domain: null, appId: null, audience: 'jitsi' });
+  await setFlagState('calls', 'disabled');
+}
+
+/** A direct thread `from` opens with `to`, saying `body` — the route the composer calls. */
+export async function directThreadThroughApi(
+  from: Organizer,
+  to: Organizer,
+  body: string,
+): Promise<string> {
+  const thread = await call<{ id: string }>('/conversations', {
+    method: 'POST',
+    token: from.accessToken,
+    body: { kind: 'direct', participantIds: [to.userId], body },
+  });
+  return thread.id;
+}
+
+/** Ring the other person of a thread, as the Call button does; answers the call's id. */
+export async function ringThroughApi(
+  from: Organizer,
+  conversationId: string,
+  media: 'audio' | 'video',
+): Promise<string> {
+  const session = await call<{ call: { id: string } }>(`/conversations/${conversationId}/calls`, {
+    method: 'POST',
+    token: from.accessToken,
+    body: { media },
+  });
+  return session.call.id;
+}
+
+export interface CallRow {
+  readonly id: string;
+  readonly callerId: string | null;
+  readonly status: string;
+  readonly endReason: string | null;
+  readonly media: string;
+}
+
+/** Every call in a conversation, oldest first, as the table holds it. */
+export async function callRowsIn(conversationId: string): Promise<readonly CallRow[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      caller_id: string | null;
+      status: string;
+      end_reason: string | null;
+      media: string;
+    }>(
+      `SELECT id, caller_id, status, end_reason, media
+         FROM calls WHERE conversation_id = $1 ORDER BY created_at`,
+      [conversationId],
+    );
+    return found.rows.map((row) => ({
+      id: row.id,
+      callerId: row.caller_id,
+      status: row.status,
+      endReason: row.end_reason,
+      media: row.media,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Wait until a call has ended, and answer how. */
+export async function awaitCallEnded(callId: string, timeoutMs = 60_000): Promise<CallRow> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const client = await connect();
+    let row: CallRow | undefined;
+    try {
+      const found = await client.query<{
+        conversation_id: string;
+      }>(`SELECT conversation_id FROM calls WHERE id = $1`, [callId]);
+      const conversationId = found.rows[0]?.conversation_id;
+      if (conversationId !== undefined) {
+        row = (await callRowsIn(conversationId)).find((each) => each.id === callId);
+      }
+    } finally {
+      await client.end();
+    }
+    if (row !== undefined && row.status === 'ended') return row;
+    if (Date.now() > deadline) throw new Error(`Call ${callId} did not end.`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+/** The calls these accounts took part in, and the cases about them. */
+export async function cleanUpCalls(userIds: readonly string[]): Promise<void> {
+  if (userIds.length === 0) return;
+  const client = await connect();
+  try {
+    const ids = await client.query<{ id: string }>(
+      `SELECT id FROM calls WHERE caller_id = ANY($1::uuid[]) OR callee_id = ANY($1::uuid[])`,
+      [userIds],
+    );
+    const callIds = ids.rows.map((row) => row.id);
+    if (callIds.length === 0) return;
+    await client.query(`DELETE FROM reports WHERE entity_type = 'call' AND entity_id = ANY($1)`, [
+      callIds,
+    ]);
+    await client.query(`DELETE FROM cases WHERE entity_type = 'call' AND entity_id = ANY($1)`, [
+      callIds,
+    ]);
+    await client.query(`DELETE FROM calls WHERE id = ANY($1)`, [callIds]);
+  } finally {
+    await client.end();
+  }
+}

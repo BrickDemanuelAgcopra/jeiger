@@ -27,10 +27,13 @@
  */
 
 import {
+  CALL_SERVER_EVENTS,
   CHAT_CLIENT_EVENTS,
   CHAT_SERVER_EVENTS,
+  CallSchema,
   MessageSchema,
   WS_NAMESPACES,
+  type Call,
   type Message,
 } from '@jeiger/contracts';
 import { io, type Socket } from 'socket.io-client';
@@ -86,6 +89,50 @@ export async function connectChat(handlers: ChatHandlers): Promise<ChatConnectio
     typing: (conversationId) => socket.emit(CHAT_CLIENT_EVENTS.typing, { conversationId }),
     close: () => socket.close(),
   };
+}
+
+/** What the call provider listens with (TASK-104d · `SOC-3`). */
+export interface CallHandlers {
+  /** `call:incoming`: a call is ringing for this person. */
+  readonly onIncoming: (call: Call) => void;
+  /** `call:updated`: a call either person is in moved (answered, ended). */
+  readonly onUpdated: (call: Call) => void;
+  /**
+   * The socket came up — first time or after a reconnect. A ring emitted while
+   * it was down is never re-sent, so this is when the provider looks for one
+   * (`ringingFor`, PRD §12 q1065).
+   */
+  readonly onConnected?: () => void;
+}
+
+/**
+ * Open `/ws/chat` for call control alone.
+ *
+ * A socket of its own rather than the thread's: the provider lives in the root
+ * layout for as long as calling is open here, while a thread's socket comes and
+ * goes with the screen. It joins no conversation room — `call:*` is emitted to
+ * the person's own room, which the server joins on connect — and it has no verb:
+ * a call changes by `POST` (`lib/api/calls.ts`). Each frame is parsed, never
+ * cast. Answers the close.
+ */
+export async function connectCalls(handlers: CallHandlers): Promise<() => void> {
+  const socket = await connect(WS_NAMESPACES.chat);
+  socket.on('connect', () => handlers.onConnected?.());
+  socket.on(CALL_SERVER_EVENTS.incoming, (payload: unknown) => {
+    const call = parseCall(payload);
+    if (call !== null) handlers.onIncoming(call);
+  });
+  socket.on(CALL_SERVER_EVENTS.updated, (payload: unknown) => {
+    const call = parseCall(payload);
+    if (call !== null) handlers.onUpdated(call);
+  });
+  return () => socket.close();
+}
+
+/** A `call:*` frame, or `null` when it was not one. */
+export function parseCall(payload: unknown): Call | null {
+  const parsed = CallSchema.safeParse(payload);
+  return parsed.success ? parsed.data : null;
 }
 
 /**

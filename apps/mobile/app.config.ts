@@ -131,6 +131,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.RECORD_AUDIO',
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
+      // TASK-104d · calls: the incoming ring vibrates until it is answered or gone.
+      'android.permission.VIBRATE',
     ],
   },
 
@@ -155,12 +157,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
      * with the camera listed first the voice note's string never reached the
      * resolved Info.plist (`expo config --type introspect` showed it missing).
      */
-    // P94g: one string for every use (P87f) — the voice note and voice search.
+    // P94g: one string for every use (P87f) — the voice note, voice search and,
+    // since TASK-104d, a voice or video call (the call's WebView asks the same grant).
     [
       'expo-audio',
       {
         microphonePermission:
-          'Record voice notes for your matches, and searches you say out loud. Nothing is recorded until you press the button.',
+          'Talk in voice and video calls, record voice notes for your matches, and say searches out loud. Nothing is recorded, and nobody hears you, until you press the button.',
       },
     ],
     [
@@ -170,9 +173,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // sentence a person is shown has to describe what the app will actually
         // do with the camera. P87f added the second one (Instant Match at an
         // event, `EVT-10`), P94f the third (a photo of a job you want quoted,
-        // `SVC-1`).
+        // `SVC-1`), TASK-104d the fourth (a video call).
         cameraPermission:
-          'Take the selfie that verifies your profile photos, scan an Instant Match code at an event, and photograph a job you want quoted.',
+          'Show yourself in video calls, take the selfie that verifies your profile photos, scan an Instant Match code at an event, and photograph a job you want quoted.',
         microphonePermission: false,
         recordAudioAndroid: false,
       },

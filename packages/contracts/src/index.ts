@@ -172,6 +172,8 @@ export * from './group-discussions.js';
 export * from './forum.js';
 /* TASK-104a · `SOC-3`: voice and video calls. */
 export * from './calls.js';
+/* TASK-104d · `SOC-3`: what a client knows about a call — the web's reducer, shared with the phone. */
+export * from './call-view.js';
 export * from './organizer-reputation.js';
 export * from './admin-community.js';
 /* P83a · `QA-1`: business Q&A and its RAG answer. After `event-comments.js`,

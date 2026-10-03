@@ -30,8 +30,10 @@
  *
  * `p2p.enabled` from the session (false while relay-only holds) and the
  * camera off for a voice call — the same keys `jitsiRoomUrl` puts in a URL —
- * plus no pre-join screen (the call was answered in JEIGER) and no invite
- * functions (a call is between two people). Like the URL's fragment this is
+ * plus no pre-join screen (the call was answered in JEIGER), no invite
+ * functions (a call is between two people) and no deep-link hand-off to the
+ * Jitsi app on a phone's browser — `jitsiConfigOverwrite`, which the phone's
+ * room builds the same frame with (TASK-104d). Like the URL's fragment this is
  * advice to the client; the deployment's `config.js` is what enforces P2P off
  * (ADR-156 §3).
  *
@@ -43,7 +45,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import type { JitsiSession } from '@jeiger/contracts';
+import { jitsiConfigOverwrite, type JitsiSession } from '@jeiger/contracts';
 
 /** The members of `JitsiMeetExternalAPI` this file uses. */
 interface JitsiExternalApi {
@@ -148,12 +150,7 @@ export function JitsiRoom({
           width: '100%',
           height: '100%',
           lang: latest.current.lang,
-          configOverwrite: {
-            p2p: { enabled: p2p },
-            startWithVideoMuted: startAudioOnly,
-            prejoinConfig: { enabled: false },
-            disableInviteFunctions: true,
-          },
+          configOverwrite: jitsiConfigOverwrite({ p2p, startAudioOnly }),
         });
         const frame = parent.querySelector('iframe');
         frame?.setAttribute('title', latest.current.title);

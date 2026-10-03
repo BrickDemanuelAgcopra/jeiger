@@ -217,6 +217,7 @@ describe('JitsiRoom', () => {
         p2p: { enabled: false },
         startWithVideoMuted: true,
         prejoinConfig: { enabled: false },
+        deeplinking: { disabled: true },
       },
     });
     expect(screen.getByTitle('Call with Ana').tagName).toBe('IFRAME');

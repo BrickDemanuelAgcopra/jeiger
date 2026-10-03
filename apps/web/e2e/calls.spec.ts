@@ -306,6 +306,7 @@ test.describe('calls', () => {
             startWithVideoMuted: true,
             prejoinConfig: { enabled: false },
             disableInviteFunctions: true,
+            deeplinking: { disabled: true },
           },
         },
       ]);

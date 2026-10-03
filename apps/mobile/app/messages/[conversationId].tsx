@@ -33,6 +33,13 @@
  * 403 is a lie. A message from the other person, a focus, or a dating push
  * re-reads the match, which is how the lock lifts once they have written.
  *
+ * ## Call and Video (TASK-104d · `SOC-3`)
+ *
+ * Drawn for a `direct` or `match` thread of two people (`callableCounterpartOf`)
+ * where `GET /calls/availability` says calling is open here, Video only where
+ * the region allows video — the web thread's rule. Whether *this* person may
+ * ring *that* one now is the API's at the press, worded under the buttons.
+ *
  * ## The list is inverted, and that is not cosmetic
  *
  * `GET /conversations/:id/messages` is Cassandra-backed and newest-first (PDD
@@ -45,6 +52,7 @@ import { FlatList, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import {
   MATCH_CHAT_SUBJECT,
+  callableCounterpartOf,
   REVIEW_REFUSAL_CODES,
   reviewRefusalMessage,
   type DatingMatch,
@@ -53,6 +61,7 @@ import {
 } from '@jeiger/contracts';
 import { Badge, Button, Input, useTheme } from '@jeiger/ui-native';
 
+import { CallButtons } from '@/components/calls/CallButtons';
 import { MatchChatPanel } from '@/components/messaging/MatchChatPanel';
 import { ComposerExtras, type ExtrasOffered } from '@/components/messaging/ComposerExtras';
 import { ExtraBubble } from '@/components/messaging/ExtraBubble';
@@ -64,6 +73,7 @@ import {
   refusalOf,
   type PersonCard,
 } from '@/lib/api/dating';
+import { callAvailability, callerName } from '@/lib/api/calls';
 import { describeError } from '@/lib/api/describe';
 import { catalogOptions } from '@/lib/api/discovery';
 import { myFlagsOf } from '@/lib/api/flags';
@@ -89,6 +99,12 @@ interface PendingReview {
 
 const NO_EXTRAS: ExtrasOffered = { gifs: false, questions: false, voice: false };
 
+/** Whom Call rings here, and whether Video is offered; `null` draws no buttons. */
+interface Callable {
+  readonly name: string | null;
+  readonly video: boolean;
+}
+
 export default function ConversationScreen() {
   const theme = useTheme();
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
@@ -107,6 +123,7 @@ export default function ConversationScreen() {
   const [matchId, setMatchId] = useState<string | null>(null);
   const [matchContext, setMatchContext] = useState<MatchContext | null>(null);
   const [extras, setExtras] = useState<ExtrasOffered>(NO_EXTRAS);
+  const [callable, setCallable] = useState<Callable | null>(null);
 
   const socket = useRef<ChatConnection | null>(null);
   const token = useRef<string>(newClientToken());
@@ -136,11 +153,12 @@ export default function ConversationScreen() {
     if (conversationId === undefined) return;
 
     try {
-      const [meta, page, self, flags] = await Promise.all([
+      const [meta, page, self, flags, calls] = await Promise.all([
         conversation(conversationId),
         messages(conversationId, { limit: 50 }),
         myUserId(),
         myFlagsOf(['chat_gifs', 'question_game', 'voice_notes']),
+        callAvailability(),
       ]);
       setMe(self);
       setTitle(meta.title ?? 'Conversation');
@@ -150,6 +168,12 @@ export default function ConversationScreen() {
         questions: flags.question_game,
         voice: flags.voice_notes,
       });
+      const callee = self === null ? null : callableCounterpartOf(meta, self);
+      setCallable(
+        calls?.available === true && callee !== null
+          ? { name: await callerName(callee), video: calls.video }
+          : null,
+      );
       const subject =
         meta.kind === 'match' && meta.subjectType === MATCH_CHAT_SUBJECT ? meta.subjectId : null;
       setMatchId(subject);
@@ -325,6 +349,14 @@ export default function ConversationScreen() {
           )
         }
       />
+
+      {callable === null || conversationId === undefined ? null : (
+        <CallButtons
+          conversationId={conversationId}
+          counterpartName={callable.name ?? matchContext?.person?.name ?? null}
+          video={callable.video}
+        />
+      )}
 
       {matchContext === null ? null : (
         <MatchChatPanel

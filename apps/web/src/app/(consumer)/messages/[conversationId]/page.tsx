@@ -29,6 +29,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { callableCounterpartOf } from '@jeiger/contracts';
 import { Button } from '@jeiger/ui';
 
 import { CallButtons } from '@/components/calls/call-buttons';
@@ -115,13 +116,9 @@ export default async function ConversationPage({
   const otherIds = thread.participants
     .map((participant) => participant.userId)
     .filter((id) => id !== viewerId);
-  const callable =
-    calls?.available === true &&
-    (thread.kind === 'direct' || thread.kind === 'match') &&
-    thread.participants.length === 2 &&
-    otherIds.length === 1;
-  const counterpartName =
-    otherIds[0] === undefined ? null : (people.get(otherIds[0])?.displayName ?? null);
+  const callee = callableCounterpartOf(thread, viewerId);
+  const callable = calls?.available === true && callee !== null;
+  const counterpartName = callee === null ? null : (people.get(callee)?.displayName ?? null);
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">

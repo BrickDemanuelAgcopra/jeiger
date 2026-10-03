@@ -62,3 +62,17 @@ jest.mock('@shopify/flash-list', () => {
       ),
   };
 });
+
+/*
+ * `react-native-webview` (TASK-104d, the call's room) asks for its native
+ * module on import, which Jest has none of — so every screen that can reach a
+ * call (the thread, through `CallButtons`) failed to load. It stands in as a
+ * plain view; `p104d-calls.test.tsx` mocks it again to keep the props.
+ */
+jest.mock('react-native-webview', () => {
+  const React = require('react') as typeof import('react');
+  const { View: RNView } = require('react-native') as typeof import('react-native');
+  return {
+    WebView: ({ testID }: { testID?: string }) => React.createElement(RNView, { testID }),
+  };
+});

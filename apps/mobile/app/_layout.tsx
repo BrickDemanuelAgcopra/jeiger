@@ -39,6 +39,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '@jeiger/ui-native';
 
+import { CallGate } from '@/components/calls/CallGate';
 import { installAnalyticsFlush } from '@/lib/analytics';
 import { isEndToEndRun } from '@/lib/env';
 import { FONT_ASSETS } from '@/lib/fonts';
@@ -120,15 +121,22 @@ export default function RootLayout() {
           {/* oxlint-disable-next-line style-prop-object */}
           <StatusBar style="light" />
           <PushRouting />
-          <Stack
-            screenOptions={{
-              // Every screen draws its own header through `ScreenHeader`, which
-              // is what keeps a title styled by the design system rather than by
-              // the navigator's defaults.
-              headerShown: false,
-              animation: 'slide_from_right',
-            }}
-          />
+          {/*
+          TASK-104d · `SOC-3`: calls wrap the navigator, so a ring reaches any
+          screen and moving between screens never drops a call. `CallGate`
+          mounts the provider only where calling is open for this person.
+        */}
+          <CallGate>
+            <Stack
+              screenOptions={{
+                // Every screen draws its own header through `ScreenHeader`, which
+                // is what keeps a title styled by the design system rather than by
+                // the navigator's defaults.
+                headerShown: false,
+                animation: 'slide_from_right',
+              }}
+            />
+          </CallGate>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

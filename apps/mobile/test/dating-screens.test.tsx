@@ -367,6 +367,8 @@ function chatAnswers(match: DatingMatch) {
     subjectType: 'match',
     subjectId: IDS.match,
     title: null,
+    // The wire's shape: the thread screen reads who is in it since TASK-104d (Call).
+    participants: [{ userId: IDS.me }, { userId: IDS.alice }],
   });
   mockSocial.messages.mockResolvedValue({ items: [] });
   mockDating.match.mockResolvedValue(match);
