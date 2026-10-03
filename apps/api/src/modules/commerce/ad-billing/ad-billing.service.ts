@@ -80,7 +80,11 @@ export class AdBillingService implements AdBillingPort {
       return await this.charges.checkout(kindOf(request.type), request);
     } catch (error) {
       if (error instanceof PlatformChargeRejectedError) {
-        throw new AdBillingRejectedError(error.reason, error.message);
+        // `no_method` answers only `useDefaultMethod`, which this seller never asks.
+        throw new AdBillingRejectedError(
+          error.reason === 'no_method' ? 'unknown_method' : error.reason,
+          error.message,
+        );
       }
       throw error;
     }

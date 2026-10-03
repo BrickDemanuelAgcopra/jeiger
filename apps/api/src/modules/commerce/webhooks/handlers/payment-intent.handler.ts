@@ -38,6 +38,8 @@ import {
   TicketPaymentAnnouncer,
 } from '../../tickets/ticket-payment.announcer.js';
 import { CoinPurchaseService } from '../../coins/coin-purchase.service.js';
+import { DUES_TRANSACTION_TYPE } from '../../dues/dues-billing.service.js';
+import { DuesPaymentAnnouncer } from '../../dues/dues-payment.announcer.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
@@ -59,6 +61,7 @@ export class PaymentIntentWebhookHandler {
     private readonly apiPayments: ApiPaymentAnnouncer,
     private readonly lifetime: LifetimePurchaseService,
     private readonly coins: CoinPurchaseService,
+    private readonly duesPayments: DuesPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -111,6 +114,8 @@ export class PaymentIntentWebhookHandler {
       // than calls. `ticket-order-settle` re-reads this row if the envelope is
       // lost.
       await this.ticketPayments.announce(existing, 'succeeded');
+      // P103a: so is a membership dues charge; the dues sweep re-reads the row.
+      await this.duesPayments.announce(existing, 'succeeded');
       // P91b: an API invoice is the public API module's; `api.payment.updated`.
       await this.apiPayments.announce(existing, 'succeeded', apiInvoiceOf(intent));
       return;
@@ -138,6 +143,7 @@ export class PaymentIntentWebhookHandler {
       await this.ledger.advance(existing.id, 'failed');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.ticketPayments.announce(existing, 'failed');
+      await this.duesPayments.announce(existing, 'failed');
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );
@@ -148,6 +154,7 @@ export class PaymentIntentWebhookHandler {
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.adPayments.announce(existing, 'cancelled', adReferenceOf(intent));
       await this.ticketPayments.announce(existing, 'cancelled');
+      await this.duesPayments.announce(existing, 'cancelled');
       await this.apiPayments.announce(existing, 'cancelled', apiInvoiceOf(intent));
       return;
     }
@@ -208,6 +215,8 @@ export class PaymentIntentWebhookHandler {
         API_INVOICE_TRANSACTION_TYPE,
         // P102b: and a coin pack's.
         'virtual_goods',
+        // P103a: and a membership dues charge's.
+        DUES_TRANSACTION_TYPE,
       ].includes(row.type)
     ) {
       return null;

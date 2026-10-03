@@ -172,6 +172,7 @@ beforeEach(() => {
       revokeAll: async () => 0,
       packForStoreProduct: async () => null,
     } as never,
+    { announce: async () => undefined } as never,
   );
 });
 

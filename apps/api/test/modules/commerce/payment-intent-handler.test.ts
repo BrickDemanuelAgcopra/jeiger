@@ -68,6 +68,7 @@ function build(options: { rows?: Transaction[]; byId?: Transaction | Error | nul
       revokeAll: async () => 0,
       packForStoreProduct: async () => null,
     } as never,
+    { announce: async () => undefined } as never,
   );
   return {
     handler,

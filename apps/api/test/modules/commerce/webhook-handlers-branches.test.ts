@@ -384,6 +384,7 @@ function disputes(charge: Partial<Transaction> | null, reversal: { id: string } 
       revokeAll: async () => 0,
       packForStoreProduct: async () => null,
     } as never,
+    { announce: async () => undefined } as never,
   );
   return { handler, inserted, ledger, gifts, settlements, tickets, lifetime };
 }

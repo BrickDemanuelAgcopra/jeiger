@@ -24,6 +24,7 @@
  * | `WALLET` | dating (P68) for SuperSwipes, Spotlights and Notes | spend a consumable credit, or hand one back |
  * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
  * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
+ * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  *
  * No store is exported and no service is. A module that wants to charge
@@ -82,6 +83,9 @@ import { ConnectService } from './connect/connect.service.js';
 import { PAYOUT_ACCOUNTS } from './connect/payout-accounts.port.js';
 import { PayoutAccountsProvider } from './connect/payout-accounts.provider.js';
 import { TicketPaymentAnnouncer } from './tickets/ticket-payment.announcer.js';
+import { DUES_BILLING } from './dues/dues-billing.port.js';
+import { DuesBillingService } from './dues/dues-billing.service.js';
+import { DuesPaymentAnnouncer } from './dues/dues-payment.announcer.js';
 import { ConnectStore } from './connect/connect.store.js';
 import { AdminCouponsController } from './coupons/admin-coupons.controller.js';
 import { CouponService } from './coupons/coupon.service.js';
@@ -314,6 +318,10 @@ export class CommerceModule {
         { provide: PAYOUT_ACCOUNTS, useExisting: PayoutAccountsProvider },
         // P86b: how `modules/rsvp` hears that a ticket charge settled.
         TicketPaymentAnnouncer,
+        // P103a · `RSVP-5`: how `modules/rsvp` collects membership dues, and hears back.
+        DuesBillingService,
+        { provide: DUES_BILLING, useExisting: DuesBillingService },
+        DuesPaymentAnnouncer,
         RefundService,
         FinanceReadModelService,
 
@@ -403,6 +411,8 @@ export class CommerceModule {
         CARD_HOLDS,
         // P86b: whether an event's organizer can be paid, before a ticket is sold.
         PAYOUT_ACCOUNTS,
+        // P103a: what `modules/rsvp` renews, takes and refunds membership dues through.
+        DUES_BILLING,
       ],
     };
   }

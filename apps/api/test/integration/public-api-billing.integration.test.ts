@@ -350,6 +350,7 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
           revokeAll: async () => 0,
           packForStoreProduct: async () => null,
         } as never,
+        { announce: async () => undefined } as never,
       ),
       noop as never,
       { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

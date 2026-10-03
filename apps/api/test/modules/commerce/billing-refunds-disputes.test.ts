@@ -816,6 +816,7 @@ const disputeHarness = (parts: {
       revokeAll: async () => 0,
       packForStoreProduct: async () => null,
     } as never,
+    { announce: async () => undefined } as never,
   );
 
   const logger = (handler as unknown as { logger: { warn: (m: string) => void } }).logger;

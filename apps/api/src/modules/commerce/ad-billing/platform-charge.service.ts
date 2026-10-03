@@ -7,7 +7,9 @@
  * - every attempt is a `transactions` row recorded `pending` **before** Stripe
  *   (the `LEDGER` rule), and a new attempt is a new row and a new intent (P77);
  * - `fee_amount` is the whole amount: there is no payee, so all of it is the
- *   platform's take;
+ *   platform's take — unless the seller names a payee and the fee it resolved,
+ *   which is how P103a's membership dues (`DUES_BILLING`) reuse these rules for
+ *   money that is an organizer's;
  * - an **off-session** charge never throws for a decline — a decline is an
  *   outcome (`failed`), which is what moves the seller's account to past due;
  *   anything off-session that needs the person (3-D Secure) is cancelled and
@@ -53,6 +55,20 @@ export interface PlatformChargeRequest {
   readonly reference: string;
   readonly idempotencyKey: string;
   readonly metadata?: Readonly<Record<string, string>> | undefined;
+  /**
+   * P103a. Who the money is for, when it is not the platform's own sale, and
+   * the share of `amount` that is JEIGER's fee. Omitted, the sale is the
+   * platform's: no payee and `feeAmount = amount`.
+   */
+  readonly payee?:
+    | {
+        readonly userId: string | null;
+        readonly feeAmount: number;
+        readonly feeScheduleId: string | null;
+      }
+    | undefined;
+  /** The ledger surface of an on-session charge; `dashboard` when omitted. */
+  readonly surface?: 'dashboard' | 'checkout' | undefined;
 }
 
 export interface PlatformChargeOutcome {
@@ -63,6 +79,12 @@ export interface PlatformChargeOutcome {
 
 export interface PlatformCheckoutRequest extends Omit<PlatformChargeRequest, 'idempotencyKey'> {
   readonly paymentMethodId?: string | undefined;
+  /**
+   * P103a. Confirm on the payer's **default** saved card rather than a named
+   * one — a member renewing by hand has one card on file and no picker.
+   * Refused `no_method` when there is none.
+   */
+  readonly useDefaultMethod?: boolean | undefined;
   readonly idempotencyKey?: string | undefined;
 }
 
@@ -74,7 +96,7 @@ export interface PlatformCheckoutResult {
 
 export class PlatformChargeRejectedError extends Error {
   constructor(
-    readonly reason: 'payments_frozen' | 'not_configured' | 'unknown_method',
+    readonly reason: 'payments_frozen' | 'not_configured' | 'unknown_method' | 'no_method',
     message: string,
   ) {
     super(message);
@@ -208,9 +230,20 @@ export class PlatformChargeService {
         );
       }
       paymentMethodId = provider;
+    } else if (request.useDefaultMethod === true) {
+      const provider = await this.billing.defaultMethodProviderId(request.payerUserId);
+      if (provider === null) {
+        throw new PlatformChargeRejectedError('no_method', 'There is no saved card to charge.');
+      }
+      paymentMethodId = provider;
     }
 
-    const transaction = await this.record(kind, request, 'dashboard', 'on_session');
+    const transaction = await this.record(
+      kind,
+      request,
+      request.surface ?? 'dashboard',
+      'on_session',
+    );
     let intent;
     try {
       intent = await this.stripe.createPaymentIntent({
@@ -247,15 +280,19 @@ export class PlatformChargeService {
   private record(
     kind: PlatformChargeKind,
     request: PlatformChargeRequest | PlatformCheckoutRequest,
-    surface: 'system' | 'dashboard',
+    surface: 'system' | 'dashboard' | 'checkout',
     confirm: 'off_session' | 'on_session',
   ): Promise<Transaction> {
+    const payee = request.payee;
     return this.ledger.record({
       type: kind.type,
       payerId: request.payerUserId,
+      ...(payee?.userId == null ? {} : { payeeId: payee.userId }),
       amount: request.amount,
-      // All of it is JEIGER's: a platform sale has no payee (header).
-      feeAmount: request.amount,
+      // All of it is JEIGER's when there is no payee (header); a seller with a
+      // payee names the fee it resolved.
+      feeAmount: payee === undefined ? request.amount : payee.feeAmount,
+      ...(payee?.feeScheduleId == null ? {} : { feeScheduleId: payee.feeScheduleId }),
       taxAmount: 0,
       currency: request.currency,
       stream: kind.stream,

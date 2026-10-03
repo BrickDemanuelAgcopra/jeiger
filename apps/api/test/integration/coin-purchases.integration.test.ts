@@ -231,6 +231,7 @@ beforeEach(async () => {
     announcer as never,
     lifetime as never,
     coins,
+    { announce: async () => undefined } as never,
   );
   disputes = new DisputeWebhookHandler(
     dataSource.getRepository(DisputeRow),
@@ -240,6 +241,7 @@ beforeEach(async () => {
     announcer as never,
     lifetime as never,
     coins,
+    { announce: async () => undefined } as never,
   );
   consumables = new ConsumableCatalogService(dataSource, audit);
 

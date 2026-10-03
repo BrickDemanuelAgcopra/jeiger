@@ -28,6 +28,7 @@ import { Repository } from 'typeorm';
 import type { CurrencyCode, DisputeStatus } from '@jeiger/contracts';
 
 import { CoinPurchaseService } from '../../coins/coin-purchase.service.js';
+import { DuesPaymentAnnouncer } from '../../dues/dues-payment.announcer.js';
 import { DisputeRow } from '../../entities/commerce-ops.entity.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
@@ -48,6 +49,7 @@ export class DisputeWebhookHandler {
     private readonly ticketPayments: TicketPaymentAnnouncer,
     private readonly lifetime: LifetimePurchaseService,
     private readonly coins: CoinPurchaseService,
+    private readonly duesPayments: DuesPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -120,6 +122,8 @@ export class DisputeWebhookHandler {
       // there; the places stand, because the card network has not decided and
       // the person may still turn up.
       await this.ticketPayments.announce(charge, 'disputed');
+      // P103a: a disputed dues charge holds its organizer payout in `modules/rsvp`.
+      await this.duesPayments.announce(charge, 'disputed');
       return;
     }
 
@@ -139,6 +143,7 @@ export class DisputeWebhookHandler {
       // gone. `succeeded` and `reversed` are what `closeDispute` left on the
       // row, so the announcement says what the ledger says.
       await this.ticketPayments.announce(charge, won ? 'succeeded' : 'reversed');
+      await this.duesPayments.announce(charge, won ? 'succeeded' : 'reversed');
       // TASK-092b: a lost dispute is a lifetime plan's money gone, which ends the
       // plan; a won one leaves it as it was. (`disputed` itself still entitles.)
       await this.lifetime.reconcile(charge.id);

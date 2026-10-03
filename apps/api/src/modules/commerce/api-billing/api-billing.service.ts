@@ -66,7 +66,11 @@ export class ApiBillingService implements ApiBillingPort {
       return await this.charges.checkout(API_INVOICE, await this.attributed(request));
     } catch (error) {
       if (error instanceof PlatformChargeRejectedError) {
-        throw new ApiBillingRejectedError(error.reason, error.message);
+        // `no_method` answers only `useDefaultMethod`, which this seller never asks.
+        throw new ApiBillingRejectedError(
+          error.reason === 'no_method' ? 'unknown_method' : error.reason,
+          error.message,
+        );
       }
       throw error;
     }

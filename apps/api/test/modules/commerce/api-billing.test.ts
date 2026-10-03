@@ -218,6 +218,7 @@ describe('api.payment.updated', () => {
         revokeAll: async () => 0,
         packForStoreProduct: async () => null,
       } as never,
+      { announce: async () => undefined } as never,
     );
     const intent = { id: 'pi_1', metadata: { [API_INVOICE_INTENT_KEY]: 'invoice-1' } };
     await handler.handle('payment_intent.payment_failed', { data: { object: intent } });
