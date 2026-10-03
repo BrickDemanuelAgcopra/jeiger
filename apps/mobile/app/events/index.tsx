@@ -107,6 +107,15 @@ export default function MyEventsScreen() {
         >
           Your tickets
         </Button>
+        {/* TASK-103c · `RSVP-5` — what this account has given, beside what it has bought. */}
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => router.push('/donations')}
+          testID="my-events-donations"
+        >
+          My donations
+        </Button>
 
         <Tabs<EventCalendarList>
           label="Which events"

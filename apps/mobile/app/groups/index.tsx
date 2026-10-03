@@ -16,11 +16,12 @@
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Card, Icon, Input, useTheme } from '@jeiger/ui-native';
+import { Button, Card, Icon, Input, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { search } from '@/lib/api/discovery';
+import { useSession } from '@/lib/session/use-session';
 
 interface GroupHit {
   readonly id: string;
@@ -31,6 +32,7 @@ interface GroupHit {
 
 export default function GroupsScreen() {
   const theme = useTheme();
+  const session = useSession();
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<readonly GroupHit[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -61,6 +63,17 @@ export default function GroupsScreen() {
       <ScreenHeader title="Groups" subtitle="Find a community to join" />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+        {/* TASK-103c · `RSVP-5` — the groups this account pays dues to. */}
+        {session.status === 'signed-in' ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={() => router.push('/dues')}
+            testID="groups-my-dues"
+          >
+            My dues
+          </Button>
+        ) : null}
         <Input
           label="Search"
           placeholder="Running, board games, Spanish…"

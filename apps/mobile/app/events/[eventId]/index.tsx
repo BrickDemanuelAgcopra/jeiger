@@ -53,6 +53,7 @@ import { AdSlot } from '@/components/ads/AdSlot';
 import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
 import { WaitlistPanel } from '@/components/events/WaitlistPanel';
+import { FundraisingCard } from '@/components/giving/FundraisingCard';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { isRefused, myWaitlistEntry, ticketTiers } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
@@ -60,9 +61,11 @@ import * as events from '@/lib/api/events';
 import { myInvitation } from '@/lib/api/invitations';
 import { dateShare } from '@/lib/api/share-date';
 import { answerProblemOf, ANSWER_PROBLEM_COPY, type AnswerProblem } from '@/lib/registration-copy';
+import { useSession } from '@/lib/session/use-session';
 
 export default function EventScreen() {
   const theme = useTheme();
+  const session = useSession();
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
 
   const [event, setEvent] = useState<EventView | null>(null);
@@ -434,6 +437,15 @@ export default function EventScreen() {
           >
             Buy tickets
           </Button>
+        ) : null}
+
+        {/* TASK-103c · `RSVP-5` — a fundraising event's campaign: totals, donors, pledges. */}
+        {event.type === 'fundraising' ? (
+          <FundraisingCard
+            eventId={event.id}
+            signedIn={session.status === 'signed-in'}
+            onSignIn={() => router.push('/(auth)/login')}
+          />
         ) : null}
 
         {shareable(event, state, share !== null) ? (

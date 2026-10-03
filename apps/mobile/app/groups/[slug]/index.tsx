@@ -45,6 +45,7 @@ import {
 import { Badge, Button, Card, Input, Tabs, useTheme } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
+import { DuesCard } from '@/components/giving/DuesCard';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import * as groups from '@/lib/api/groups';
@@ -132,6 +133,9 @@ export default function GroupScreen() {
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
         <JoinPanel group={group} state={state} questions={questions} onChanged={read} />
+
+        {/* TASK-103c · `RSVP-5` — dues. Read with a session only: it is the member's own. */}
+        {session.status === 'signed-in' ? <DuesCard groupId={group.id} slug={group.slug} /> : null}
 
         <Tabs<GroupTab>
           label="Group sections"
