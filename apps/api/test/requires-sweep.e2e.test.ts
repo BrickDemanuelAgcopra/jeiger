@@ -535,6 +535,24 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'universal',
   },
   /*
+   * P103b · `RSVP-5`. §29 sells running a fundraiser (`event.create.fundraising`,
+   * on `PUT …/manage/campaign`). Giving and pledging are no tier's capability,
+   * so `FundraisingDonorService` asks the `fundraising` flag in the donor's own
+   * context; closing early and refunding carry no key because switching
+   * fundraising off must stop new money, never strand money already given
+   * (ADR-151 §2, the P85d rule).
+   */
+  {
+    controller: 'EventFundraisingController',
+    handlers: ['donate', 'pledge', 'withdrawPledge'],
+    reason: 'universal',
+  },
+  {
+    controller: 'EventFundraisingManageController',
+    handlers: ['close', 'refund'],
+    reason: 'universal',
+  },
+  /*
    * P49 · `EVT-8`, `EVT-9`. What §29 sells is gated: making an event repeat is
    * `PUT …/recurrence` (`@Requires('event.recurring')`), and an online or hybrid
    * format is asked of `can()` in the service wherever it is written. Clearing a

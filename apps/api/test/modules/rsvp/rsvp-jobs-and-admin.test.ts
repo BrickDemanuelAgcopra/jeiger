@@ -51,6 +51,10 @@ function processor(
     // P103a's dues cycle and payouts, exercised in `dues.test.ts`.
     { renew: async () => false, sweep: async () => ({ acted: 0, more: false }) } as never,
     { payoutDue: async () => false } as never,
+    // P103b's campaign lifecycle, donation settlement and payouts, exercised in `fundraising.test.ts`.
+    { closeDue: async () => false, sweep: async () => ({ acted: 0, more: false }) } as never,
+    { settle: async () => false } as never,
+    { payoutDue: async () => false } as never,
   );
   return { worker, queues, waitlist, store, config, answers };
 }

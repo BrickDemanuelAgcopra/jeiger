@@ -29,6 +29,7 @@ import { INVITATION_COPY } from '../../../src/modules/notification/seed/invitati
 import { RSVP_COPY } from '../../../src/modules/notification/seed/rsvp-copy.js';
 import { RSVP_TICKET_COPY } from '../../../src/modules/notification/seed/rsvp-ticket-copy.js';
 import { RSVP_DUES_COPY } from '../../../src/modules/notification/seed/rsvp-dues-copy.js';
+import { RSVP_FUNDRAISING_COPY } from '../../../src/modules/notification/seed/rsvp-fundraising-copy.js';
 import { RSVP_WAITLIST_COPY } from '../../../src/modules/notification/seed/rsvp-waitlist-copy.js';
 import { SAVED_EVENT_COPY } from '../../../src/modules/notification/seed/saved-event-copy.js';
 import { COMMUNITY_COPY } from '../../../src/modules/notification/seed/community-copy.js';
@@ -162,6 +163,7 @@ describe('the Account copy', () => {
       ...RSVP_TICKET_COPY,
       // P103a · the seven membership dues notices.
       ...RSVP_DUES_COPY,
+      ...RSVP_FUNDRAISING_COPY,
       ...SAVED_EVENT_COPY,
       ...COMMUNITY_COPY,
       ...RPS_COPY,

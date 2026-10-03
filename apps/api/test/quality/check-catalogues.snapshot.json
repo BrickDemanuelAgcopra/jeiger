@@ -232,6 +232,7 @@
     "consumables",
     "ticket_fee",
     "dues_fee",
+    "donation_fee",
     "commission_venue_booking",
     "commission_gift",
     "commission_costshare",
@@ -418,6 +419,7 @@
     "settlement",
     "ticket",
     "dues",
+    "donation",
     "venue_booking",
     "ad_spend",
     "page_upgrade",
@@ -598,5 +600,25 @@
     "disputed",
     "charged_back"
   ],
-  "DUES_TRANSITION_ACTORS": ["member", "organizer", "admin", "system", "provider"]
+  "DUES_TRANSITION_ACTORS": ["member", "organizer", "admin", "system", "provider"],
+  "DONATION_STATUSES": ["pending", "paid", "failed", "refunded", "disputed", "charged_back"],
+  "FUNDRAISING_CAMPAIGN_STATUSES": ["active", "closed", "cancelled"],
+  "FUNDRAISING_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
+  "FUNDRAISING_TRANSITION_ACTORS": ["donor", "organizer", "admin", "system", "provider"],
+  "FUNDRAISING_TRANSITION_STATUSES": [
+    "active",
+    "closed",
+    "cancelled",
+    "pending",
+    "paid",
+    "failed",
+    "refunded",
+    "disputed",
+    "charged_back",
+    "open",
+    "fulfilled",
+    "expired"
+  ],
+  "FUNDRAISING_TRANSITION_SUBJECTS": ["campaign", "donation", "pledge"],
+  "PLEDGE_STATUSES": ["open", "fulfilled", "cancelled", "expired"]
 }

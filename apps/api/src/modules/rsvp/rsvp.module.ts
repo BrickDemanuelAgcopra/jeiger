@@ -115,6 +115,28 @@ import { DuesOrganizerService } from './dues/dues-organizer.service.js';
 import { DuesPayoutService } from './dues/dues-payout.service.js';
 import { DuesStore } from './dues/dues.store.js';
 import { DUES_SWEEP_JOB, DuesTimers } from './dues/dues-timers.service.js';
+import { AdminDonationsController } from './admin-donations.controller.js';
+import {
+  EventFundraisingController,
+  EventFundraisingManageController,
+  MeDonationsController,
+} from './fundraising.controller.js';
+import { DonationSettlementService } from './fundraising/donation-settlement.service.js';
+import { FundraisingCampaignService } from './fundraising/fundraising-campaign.service.js';
+import { FundraisingDataRightsContributor } from './fundraising/fundraising-data-rights.contributor.js';
+import { FundraisingDonorService } from './fundraising/fundraising-donor.service.js';
+import { FUNDRAISING_ENTITIES } from './fundraising/fundraising.entity.js';
+import {
+  DonationPaymentListener,
+  FundraisingEventListener,
+} from './fundraising/fundraising-listeners.js';
+import { FundraisingNotifier } from './fundraising/fundraising-notifier.service.js';
+import { FundraisingPayoutService } from './fundraising/fundraising-payout.service.js';
+import { FundraisingStore } from './fundraising/fundraising.store.js';
+import {
+  FUNDRAISING_SWEEP_JOB,
+  FundraisingTimers,
+} from './fundraising/fundraising-timers.service.js';
 import { RsvpAnalyticsSource } from './analytics/rsvp-analytics.source.js';
 
 /** The `rsvp` queue's two schedules, registered the `EventJobsScheduler` way. */
@@ -129,6 +151,8 @@ export const ANSWER_RETENTION_SCHEDULER_ID = 'rsvp-answer-retention:v1';
 export const TICKET_SWEEP_SCHEDULER_ID = 'rsvp-ticket-sweep:v1';
 /** P103a · `RSVP-5`: the dues sweep, which is the guarantee behind every dues job. */
 export const DUES_SWEEP_SCHEDULER_ID = 'rsvp-dues-sweep:v1';
+/** P103b · `RSVP-5`: the fundraising sweep, the guarantee behind every fundraising job. */
+export const FUNDRAISING_SWEEP_SCHEDULER_ID = 'rsvp-fundraising-sweep:v1';
 
 /**
  * Registers the retention sweep at boot: an upsert under a stable id is one
@@ -164,6 +188,12 @@ export class RsvpJobsScheduler implements OnApplicationBootstrap {
       'ticket sweep',
     );
     await this.schedule(DUES_SWEEP_SCHEDULER_ID, 'dues.sweep_cron', DUES_SWEEP_JOB, 'dues sweep');
+    await this.schedule(
+      FUNDRAISING_SWEEP_SCHEDULER_ID,
+      'fundraising.sweep_cron',
+      FUNDRAISING_SWEEP_JOB,
+      'fundraising sweep',
+    );
   }
 
   private async schedule(
@@ -172,7 +202,8 @@ export class RsvpJobsScheduler implements OnApplicationBootstrap {
       | 'rsvp.attendance_retention_cron'
       | 'rsvp.answer_retention_cron'
       | 'ticket.sweep_cron'
-      | 'dues.sweep_cron',
+      | 'dues.sweep_cron'
+      | 'fundraising.sweep_cron',
     jobName: string,
     what: string,
   ): Promise<void> {
@@ -217,6 +248,7 @@ export class RsvpModule {
           CheckInRow,
           ...TICKET_ENTITIES,
           ...DUES_ENTITIES,
+          ...FUNDRAISING_ENTITIES,
         ]),
         ...(options.processors
           ? [
@@ -250,6 +282,11 @@ export class RsvpModule {
         GroupDuesManageController,
         MeDuesController,
         AdminDuesController,
+        // P103b · `RSVP-5`: the donor, the organizer and §40's donations half.
+        EventFundraisingController,
+        EventFundraisingManageController,
+        MeDonationsController,
+        AdminDonationsController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -306,6 +343,18 @@ export class RsvpModule {
         DuesPaymentListener,
         DuesMembershipListener,
         DuesDataRightsContributor,
+        // P103b · `RSVP-5`: fundraising. The listeners consume
+        // `donation.payment.updated` and `event.cancelled`; the contributor detaches.
+        FundraisingStore,
+        FundraisingTimers,
+        FundraisingNotifier,
+        DonationSettlementService,
+        FundraisingPayoutService,
+        FundraisingCampaignService,
+        FundraisingDonorService,
+        DonationPaymentListener,
+        FundraisingEventListener,
+        FundraisingDataRightsContributor,
         // P88a · `NOT-1`: the `event` audience of organizer broadcasts.
         EventBroadcastAudience,
         // P100e · `NET-1`: a saved segment's `attended` and `rsvp_status` rules.

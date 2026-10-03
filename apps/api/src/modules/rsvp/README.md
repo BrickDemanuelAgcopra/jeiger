@@ -2,9 +2,10 @@
 
 **PRD areas:** `RSVP-1`, `RSVP-2`, `RSVP-3`, `RSVP-4`, `RSVP-5` · **Opened by:** P04 · TASK-004 ·
 **Basics built by:** P48 · TASK-048 · **Waitlist and check-in:** P86a · TASK-086a ·
-**Paid tickets:** P86b · TASK-086b · **Membership dues:** P103a · TASK-103a
+**Paid tickets:** P86b · TASK-086b · **Membership dues:** P103a · TASK-103a ·
+**Fundraising:** P103b · TASK-103b
 · **Source of truth:** PDD §4, §5.1 `rsvps`, §13; feature map §14 rows 1–5, §28 row 4 ·
-**Decision records:** ADR-056, ADR-103, ADR-104, ADR-150
+**Decision records:** ADR-056, ADR-103, ADR-104, ADR-150, ADR-151
 
 RSVPs: Yes / Maybe / cancel, plus-ones, capacity, the RSVP window and deadline, RSVP questions and
 basic registration forms, organizer add / remove / guest counts, the attendee list with
@@ -19,80 +20,98 @@ Every surface — the web ticket wallet, Buy, the organizer's scanner, the dashb
 consoles — is TASK-086c's. **Membership dues** (`RSVP-5`) are P103a's API — a group's plan, a
 member's dues, a charge per billed period, renewals off-session on the saved card through commerce's
 `DUES_BILLING`, retries, reminders, waive, refund and the organizer's payout (ADR-150); their
-surfaces are TASK-103c/d's, and fundraising is TASK-103b's. The Pro form builder is P100's.
+surfaces are TASK-103c/d's. **Fundraising** (`RSVP-5`) is P103b's API — a campaign per `fundraising`
+event, donations through commerce's on-session `DONATION_BILLING`, card-less pledges, the donor list
+(anonymity honoured), the totals (`fundraisingTotals`, which `FundraisingStore.totalsFor` is held to),
+refunds, disputes, a cancelled event's refunds and the one organizer payout (ADR-151); its surfaces
+are TASK-103c/d's too. The Pro form builder is P100's.
 
 ## Layout
 
-| Folder / file                            | What it owns                                                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `rsvp.controller.ts`                     | `RsvpSettingsController`, `RsvpController` (incl. the QR mint), `AttendeesController`                              |
-| `waitlist.controller.ts`                 | `EventWaitlistController`, `EventCheckInsController`, `EventAttendanceController`, `MeAttendanceController`        |
-| `settings/rsvp-settings.service.ts`      | Opening RSVPs: capacity under `attendees.max`, the window, guests, questions, the form gate, the queue toggle      |
-| `responding/rsvp.service.ts`             | Yes, Maybe, cancel; organizer add, guests, remove; capacity and the promotion pass under the advisory lock         |
-| `waitlist/waitlist.service.ts`           | Join, leave, the organizer's line, offer, reorder, remove — and the claim-expiry handler                           |
-| `waitlist/waitlist-promotion.service.ts` | The **one** pass: settle lapsed offers, offer freed places, publish after commit                                   |
-| `waitlist/waitlist-timers.service.ts`    | The `rsvp` queue's job names and the claim-window job                                                              |
-| `attendance/attendance.service.ts`       | The attendee's QR, the scanner window, manual and bulk marking, the door list, the history                         |
-| `attendance/attendee-token.ts`           | ADR-054's bearer credential: 256 bits, base64url, only the SHA-256 kept                                            |
-| `attendees/attendee-list.service.ts`     | The viewer's detail (`organizer` / `full` / `limited`) and the list                                                |
-| `attendees/attendee-insights.service.ts` | First-timers, shared interests, age bands and genders under `rsvp.insights_min_cohort`                             |
-| `reminders/`                             | `RsvpReminders` (schedule, re-check, send) and the `reminder` queue's processor (api-worker)                       |
-| `rsvp.processor.ts`                      | The `rsvp` queue (api-worker): the claim expiry and the attendance retention sweep                                 |
-| `notifications/`                         | `RsvpNotifier` (six templates) and the `event.updated` / `event.cancelled` consumer                                |
-| `contributors/rsvp-registrations.ts`     | `DataRightsRegistry`, `ProfileStatRegistry`, `EventAttendanceRegistry` — both directions (P87c's `attendingAmong`) |
-| `admin-rsvps.controller.ts`              | §40's RSVPs & Attendance ▸ RSVPs (P55)                                                                             |
-| `admin-waitlists.controller.ts`          | §40's ▸ Waitlists, and ▸ QR Check-ins / ▸ No-shows as one route with `?status=`                                    |
-| `rsvp.store.ts`                          | Every read and write of the four tables, and `lockEvent`                                                           |
-| `rsvp.events.ts`                         | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`, `ticket.order_updated`                        |
-| `tickets.controller.ts`                  | P86b: the buyer, the organizer's `manage/` catalogue, and `/me/tickets`                                            |
-| `admin-tickets.controller.ts`            | P86b: §40's RSVPs & Attendance ▸ Tickets (read-only)                                                               |
-| `tickets/ticket-catalogue.service.ts`    | Tiers and promo codes: the price bound, the payable organizer, the reprice refusal                                 |
-| `tickets/ticket-checkout.service.ts`     | The quote, the fee, the promo code, the hold and the PaymentIntent                                                 |
-| `tickets/ticket-order.service.ts`        | Settle, abandon, refund, dispute — and the `rsvps` row a settled order writes                                      |
-| `tickets/ticket-payout.service.ts`       | One transfer per event, after it ends. No commission                                                               |
-| `tickets/ticket-payment.listener.ts`     | `ticket.payment.updated` from `commerce`; re-reads `LEDGER`, and rethrows                                          |
-| `tickets/ticket-timers.service.ts`       | `ticket-order-settle`, `ticket-payout`, `ticket-sweep` on the `rsvp` queue                                         |
-| `tickets/ticket-views.service.ts`        | The wallet, the organizer's sales page, §40's list                                                                 |
-| `tickets/ticket.store.ts`                | Every read and write of the six ticket tables                                                                      |
-| `dues.controller.ts`                     | P103a: `GroupDuesController` (the member), `GroupDuesManageController` (the organizer), `MeDuesController`         |
-| `admin-dues.controller.ts`               | P103a: §40's Money ▸ Tickets/Dues/Donations, dues half (read-only)                                                 |
-| `dues/dues-cycle.service.ts`             | Renew, attempt, settle, paid, failed, retry, lapse, remind, disputes, the sweep — the one cycle                    |
-| `dues/dues-member.service.ts`            | Join (trial or first period on-session), pay by hand, cancel, the member's own reads                               |
-| `dues/dues-organizer.service.ts`         | The plan, retire, waive, refund (until paid out), the organizer's summary                                          |
-| `dues/dues-payout.service.ts`            | One Connect transfer per paid period, of the dues alone                                                            |
-| `dues/dues-listeners.ts`                 | `dues.payment.updated` (re-reads the ledger, rethrows) and `group.updated` (leavers' cycles end)                   |
-| `dues/dues-timers.service.ts`            | The six dues job names and their instants                                                                          |
-| `dues/dues.store.ts`                     | Every read and write of the four dues tables; one lock order, dues then charge                                     |
+| Folder / file                                 | What it owns                                                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `rsvp.controller.ts`                          | `RsvpSettingsController`, `RsvpController` (incl. the QR mint), `AttendeesController`                                        |
+| `waitlist.controller.ts`                      | `EventWaitlistController`, `EventCheckInsController`, `EventAttendanceController`, `MeAttendanceController`                  |
+| `settings/rsvp-settings.service.ts`           | Opening RSVPs: capacity under `attendees.max`, the window, guests, questions, the form gate, the queue toggle                |
+| `responding/rsvp.service.ts`                  | Yes, Maybe, cancel; organizer add, guests, remove; capacity and the promotion pass under the advisory lock                   |
+| `waitlist/waitlist.service.ts`                | Join, leave, the organizer's line, offer, reorder, remove — and the claim-expiry handler                                     |
+| `waitlist/waitlist-promotion.service.ts`      | The **one** pass: settle lapsed offers, offer freed places, publish after commit                                             |
+| `waitlist/waitlist-timers.service.ts`         | The `rsvp` queue's job names and the claim-window job                                                                        |
+| `attendance/attendance.service.ts`            | The attendee's QR, the scanner window, manual and bulk marking, the door list, the history                                   |
+| `attendance/attendee-token.ts`                | ADR-054's bearer credential: 256 bits, base64url, only the SHA-256 kept                                                      |
+| `attendees/attendee-list.service.ts`          | The viewer's detail (`organizer` / `full` / `limited`) and the list                                                          |
+| `attendees/attendee-insights.service.ts`      | First-timers, shared interests, age bands and genders under `rsvp.insights_min_cohort`                                       |
+| `reminders/`                                  | `RsvpReminders` (schedule, re-check, send) and the `reminder` queue's processor (api-worker)                                 |
+| `rsvp.processor.ts`                           | The `rsvp` queue (api-worker): the claim expiry and the attendance retention sweep                                           |
+| `notifications/`                              | `RsvpNotifier` (six templates) and the `event.updated` / `event.cancelled` consumer                                          |
+| `contributors/rsvp-registrations.ts`          | `DataRightsRegistry`, `ProfileStatRegistry`, `EventAttendanceRegistry` — both directions (P87c's `attendingAmong`)           |
+| `admin-rsvps.controller.ts`                   | §40's RSVPs & Attendance ▸ RSVPs (P55)                                                                                       |
+| `admin-waitlists.controller.ts`               | §40's ▸ Waitlists, and ▸ QR Check-ins / ▸ No-shows as one route with `?status=`                                              |
+| `rsvp.store.ts`                               | Every read and write of the four tables, and `lockEvent`                                                                     |
+| `rsvp.events.ts`                              | `rsvp.updated`, `rsvp.waitlist_updated`, `rsvp.attendance_recorded`, `ticket.order_updated`                                  |
+| `tickets.controller.ts`                       | P86b: the buyer, the organizer's `manage/` catalogue, and `/me/tickets`                                                      |
+| `admin-tickets.controller.ts`                 | P86b: §40's RSVPs & Attendance ▸ Tickets (read-only)                                                                         |
+| `tickets/ticket-catalogue.service.ts`         | Tiers and promo codes: the price bound, the payable organizer, the reprice refusal                                           |
+| `tickets/ticket-checkout.service.ts`          | The quote, the fee, the promo code, the hold and the PaymentIntent                                                           |
+| `tickets/ticket-order.service.ts`             | Settle, abandon, refund, dispute — and the `rsvps` row a settled order writes                                                |
+| `tickets/ticket-payout.service.ts`            | One transfer per event, after it ends. No commission                                                                         |
+| `tickets/ticket-payment.listener.ts`          | `ticket.payment.updated` from `commerce`; re-reads `LEDGER`, and rethrows                                                    |
+| `tickets/ticket-timers.service.ts`            | `ticket-order-settle`, `ticket-payout`, `ticket-sweep` on the `rsvp` queue                                                   |
+| `tickets/ticket-views.service.ts`             | The wallet, the organizer's sales page, §40's list                                                                           |
+| `tickets/ticket.store.ts`                     | Every read and write of the six ticket tables                                                                                |
+| `dues.controller.ts`                          | P103a: `GroupDuesController` (the member), `GroupDuesManageController` (the organizer), `MeDuesController`                   |
+| `admin-dues.controller.ts`                    | P103a: §40's Money ▸ Tickets/Dues/Donations, dues half (read-only)                                                           |
+| `dues/dues-cycle.service.ts`                  | Renew, attempt, settle, paid, failed, retry, lapse, remind, disputes, the sweep — the one cycle                              |
+| `dues/dues-member.service.ts`                 | Join (trial or first period on-session), pay by hand, cancel, the member's own reads                                         |
+| `dues/dues-organizer.service.ts`              | The plan, retire, waive, refund (until paid out), the organizer's summary                                                    |
+| `dues/dues-payout.service.ts`                 | One Connect transfer per paid period, of the dues alone                                                                      |
+| `dues/dues-listeners.ts`                      | `dues.payment.updated` (re-reads the ledger, rethrows) and `group.updated` (leavers' cycles end)                             |
+| `dues/dues-timers.service.ts`                 | The six dues job names and their instants                                                                                    |
+| `dues/dues.store.ts`                          | Every read and write of the four dues tables; one lock order, dues then charge                                               |
+| `fundraising.controller.ts`                   | P103b: `EventFundraisingController` (the donor), `EventFundraisingManageController` (the organizer), `MeDonationsController` |
+| `admin-donations.controller.ts`               | P103b: §40's Money ▸ Tickets/Dues/Donations, donations half (read-only)                                                      |
+| `fundraising/fundraising-donor.service.ts`    | The campaign view and totals, the donor list, donate, pledge, withdraw                                                       |
+| `fundraising/fundraising-campaign.service.ts` | Set, close, refund, the organizer's summary, a cancelled event, the sweep                                                    |
+| `fundraising/donation-settlement.service.ts`  | The one `settle` every payment outcome goes through, and the Stripe-first refund                                             |
+| `fundraising/fundraising-payout.service.ts`   | One Connect transfer per closed campaign, of the gifts alone, claimed under the campaign lock                                |
+| `fundraising/fundraising-listeners.ts`        | `donation.payment.updated` (re-reads the ledger, rethrows) and `event.cancelled`                                             |
+| `fundraising/fundraising.store.ts`            | Every read and write of the four fundraising tables; `totalsFor` is `fundraisingTotals` in SQL                               |
 
 ## Routes
 
-| Route                                                                         | Gate                                                                                  |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /events/:eventId/rsvp-settings`                                          | `@Public()`; the event's visibility                                                   |
-| `PUT /events/:eventId/rsvp-settings`                                          | `@Requires('attendees.max')`, editors; `registration.forms` in the service for a form |
-| `GET` / `PUT` / `DELETE /events/:eventId/rsvp`                                | the event's visibility; waived `universal`                                            |
-| `POST /events/:eventId/rsvp/qr`                                               | your own RSVP; `qr_checkin` asked in the service; waived `universal`                  |
-| `GET /events/:eventId/attendees`, `…/attendees/insights`                      | role, then `attendee_list.full` as a peek                                             |
-| `POST /events/:eventId/attendees`, `PATCH`/`DELETE …/:userId`                 | editors (404 otherwise); waived `universal`; `override` adds past capacity            |
-| `GET` / `POST` / `DELETE /events/:eventId/waitlist`                           | the event's visibility; `event_waitlist` asked at the join; waived `universal`        |
-| `GET /events/:eventId/waitlist/line`                                          | editors (404 otherwise); declared **before** the `:entryId` routes (P54)              |
-| `POST …/waitlist/:entryId/offer`, `PATCH`/`DELETE …/:entryId`                 | editors (404 otherwise); audited; waived `universal`                                  |
-| `POST /events/:eventId/check-ins`                                             | editors **and hosts**; `qr_checkin` in the service; inside the window                 |
-| `GET` / `POST /events/:eventId/attendance`                                    | editors and hosts; the window applies to the write                                    |
-| `GET /me/attendance`                                                          | your own history; waived `universal`                                                  |
-| `GET /admin/waitlists`, `GET /admin/attendance`                               | `@AdminOnly()` + `permission.community.read`; read-only                               |
-| `GET /events/:eventId/tickets/tiers`                                          | `@Public()`; the event's visibility; drafts excluded                                  |
-| `POST …/tickets/quote`, `POST …/tickets/orders`                               | waived `universal`; `event_ticketing` in the service; `Idempotency-Key` on the order  |
-| `GET /events/:eventId/tickets/sales`                                          | editors (404 otherwise); waived `universal`                                           |
-| `POST …/tickets/orders/:orderId/refund`                                       | editors (404 otherwise); waived `universal`                                           |
-| `…/tickets/manage/tiers`, `…/manage/promo-codes`                              | `@Requires('event.ticketing')`, editors; audited                                      |
-| `GET /me/tickets`, `GET /me/tickets/:orderId`                                 | your own orders; the second settles a payment on the way                              |
-| `GET /admin/ticket-orders`                                                    | `@AdminOnly()` + `permission.community.read`; read-only                               |
-| `GET /groups/:groupId/dues`, `GET /me/dues`                                   | your own dues; waived `universal`                                                     |
-| `POST …/dues/subscribe`, `POST …/dues/pay`, `DELETE …/dues`                   | waived `universal`; `member_dues` in the service; `Idempotency-Key` on the two POSTs  |
-| `GET /groups/:groupId/dues/manage`                                            | `permission.group.dues` at the group (the Primary Organizer)                          |
-| `…/dues/manage/plan`, `…/members/:duesId/waive`, `…/charges/:chargeId/refund` | `@Requires('group.dues')` + `permission.group.dues`; audited                          |
-| `GET /admin/dues-charges`                                                     | `@AdminOnly()` + `permission.community.read`; read-only                               |
+| Route                                                                                     | Gate                                                                                  |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /events/:eventId/rsvp-settings`                                                      | `@Public()`; the event's visibility                                                   |
+| `PUT /events/:eventId/rsvp-settings`                                                      | `@Requires('attendees.max')`, editors; `registration.forms` in the service for a form |
+| `GET` / `PUT` / `DELETE /events/:eventId/rsvp`                                            | the event's visibility; waived `universal`                                            |
+| `POST /events/:eventId/rsvp/qr`                                                           | your own RSVP; `qr_checkin` asked in the service; waived `universal`                  |
+| `GET /events/:eventId/attendees`, `…/attendees/insights`                                  | role, then `attendee_list.full` as a peek                                             |
+| `POST /events/:eventId/attendees`, `PATCH`/`DELETE …/:userId`                             | editors (404 otherwise); waived `universal`; `override` adds past capacity            |
+| `GET` / `POST` / `DELETE /events/:eventId/waitlist`                                       | the event's visibility; `event_waitlist` asked at the join; waived `universal`        |
+| `GET /events/:eventId/waitlist/line`                                                      | editors (404 otherwise); declared **before** the `:entryId` routes (P54)              |
+| `POST …/waitlist/:entryId/offer`, `PATCH`/`DELETE …/:entryId`                             | editors (404 otherwise); audited; waived `universal`                                  |
+| `POST /events/:eventId/check-ins`                                                         | editors **and hosts**; `qr_checkin` in the service; inside the window                 |
+| `GET` / `POST /events/:eventId/attendance`                                                | editors and hosts; the window applies to the write                                    |
+| `GET /me/attendance`                                                                      | your own history; waived `universal`                                                  |
+| `GET /admin/waitlists`, `GET /admin/attendance`                                           | `@AdminOnly()` + `permission.community.read`; read-only                               |
+| `GET /events/:eventId/tickets/tiers`                                                      | `@Public()`; the event's visibility; drafts excluded                                  |
+| `POST …/tickets/quote`, `POST …/tickets/orders`                                           | waived `universal`; `event_ticketing` in the service; `Idempotency-Key` on the order  |
+| `GET /events/:eventId/tickets/sales`                                                      | editors (404 otherwise); waived `universal`                                           |
+| `POST …/tickets/orders/:orderId/refund`                                                   | editors (404 otherwise); waived `universal`                                           |
+| `…/tickets/manage/tiers`, `…/manage/promo-codes`                                          | `@Requires('event.ticketing')`, editors; audited                                      |
+| `GET /me/tickets`, `GET /me/tickets/:orderId`                                             | your own orders; the second settles a payment on the way                              |
+| `GET /admin/ticket-orders`                                                                | `@AdminOnly()` + `permission.community.read`; read-only                               |
+| `GET /groups/:groupId/dues`, `GET /me/dues`                                               | your own dues; waived `universal`                                                     |
+| `POST …/dues/subscribe`, `POST …/dues/pay`, `DELETE …/dues`                               | waived `universal`; `member_dues` in the service; `Idempotency-Key` on the two POSTs  |
+| `GET /groups/:groupId/dues/manage`                                                        | `permission.group.dues` at the group (the Primary Organizer)                          |
+| `…/dues/manage/plan`, `…/members/:duesId/waive`, `…/charges/:chargeId/refund`             | `@Requires('group.dues')` + `permission.group.dues`; audited                          |
+| `GET /admin/dues-charges`                                                                 | `@AdminOnly()` + `permission.community.read`; read-only                               |
+| `GET /events/:eventId/fundraising`, `…/fundraising/donors`                                | `@Public()`; the event's visibility                                                   |
+| `POST …/fundraising/donations`, `POST`/`DELETE …/fundraising/pledge`, `GET /me/donations` | waived `universal`; `fundraising` in the service; `Idempotency-Key` on donations      |
+| `GET /events/:eventId/fundraising/manage`                                                 | editors (404 otherwise)                                                               |
+| `PUT …/fundraising/manage/campaign`                                                       | `@Requires('event.create.fundraising')`, editors; audited                             |
+| `POST …/manage/campaign/close`, `POST …/manage/donations/:donationId/refund`              | waived `universal` (stopping and giving back are never gated); editors; audited       |
+| `GET /admin/donations`                                                                    | `@AdminOnly()` + `permission.community.read`; read-only                               |
 
 ## Rules this module holds
 

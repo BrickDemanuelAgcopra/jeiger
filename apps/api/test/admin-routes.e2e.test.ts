@@ -148,6 +148,8 @@ describe('the admin surface', () => {
         'AdminDetectionsController',
         // P103a · `RSVP-5`: Money ▸ Tickets/Dues/Donations, dues half (read-only).
         'AdminDuesController',
+        // P103b · `RSVP-5`: Money ▸ Tickets/Dues/Donations, donations half (read-only).
+        'AdminDonationsController',
         // P26 · §40's Monetization ├ Fee Schedule, and §28's finance console:
         // the fee engine, the revenue read models and the promo codes.
         'AdminFeesController',

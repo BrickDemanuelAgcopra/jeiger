@@ -92,6 +92,7 @@ import {
   TicketTierRow,
 } from '../../modules/rsvp/tickets/ticket.entity.js';
 import { DUES_ENTITIES } from '../../modules/rsvp/dues/dues.entity.js';
+import { FUNDRAISING_ENTITIES } from '../../modules/rsvp/fundraising/fundraising.entity.js';
 import {
   VenueBookingRow,
   VenueThemeNoticeRow,
@@ -394,6 +395,8 @@ export const ENTITIES = [
   TicketPayoutRow,
   // P103a · `RSVP-5`: membership dues.
   ...DUES_ENTITIES,
+  // P103b · `RSVP-5`: fundraising campaigns, donations and pledges.
+  ...FUNDRAISING_ENTITIES,
   // P58 · `RPS-3`, `RPS-5`, `RPS-6`.
   RpsGameRow,
   RpsCycleRow,

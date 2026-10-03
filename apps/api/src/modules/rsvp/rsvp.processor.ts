@@ -13,6 +13,8 @@
  * | `dues-renew`, `dues-retry`, `dues-remind`, `dues-settle` | one member's dues cycle (P103a) |
  * | `dues-payout` | pay the organizer one collected dues period (P103a) |
  * | `dues-sweep` | every dues renewal, retry, reminder, settle, expiry and payout that is due (P103a) |
+ * | `fundraising-close`, `donation-settle`, `fundraising-payout` | one campaign's close, one donation's outcome, one campaign's payout (P103b) |
+ * | `fundraising-sweep` | every close, settle, abandonment, pledge reminder, cancelled-campaign refund and payout that is due (P103b) |
  *
  * **An unknown job name is an `UnrecoverableError`**, not a quiet success: a
  * queue that completes work it cannot do looks exactly like a queue that did it
@@ -53,6 +55,16 @@ import { TicketOrderService } from './tickets/ticket-order.service.js';
 import { TicketPayoutService } from './tickets/ticket-payout.service.js';
 import { DuesCycleService } from './dues/dues-cycle.service.js';
 import { DuesPayoutService } from './dues/dues-payout.service.js';
+import { DonationSettlementService } from './fundraising/donation-settlement.service.js';
+import { FundraisingCampaignService } from './fundraising/fundraising-campaign.service.js';
+import { FundraisingPayoutService } from './fundraising/fundraising-payout.service.js';
+import {
+  DONATION_SETTLE_JOB,
+  FUNDRAISING_CLOSE_JOB,
+  FUNDRAISING_PAYOUT_JOB,
+  FUNDRAISING_SWEEP_JOB,
+  type FundraisingTimerJob,
+} from './fundraising/fundraising-timers.service.js';
 import {
   DUES_PAYOUT_JOB,
   DUES_REMIND_JOB,
@@ -92,6 +104,9 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     private readonly answers: AnswerRetention,
     private readonly dues: DuesCycleService,
     private readonly duesPayouts: DuesPayoutService,
+    private readonly campaigns: FundraisingCampaignService,
+    private readonly donations: DonationSettlementService,
+    private readonly fundraisingPayouts: FundraisingPayoutService,
   ) {
     super(queues);
   }
@@ -136,6 +151,24 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     }
     if (job.name === DUES_SWEEP_JOB) {
       return this.sweepDues(new Date());
+    }
+    if (job.name === FUNDRAISING_CLOSE_JOB) {
+      const acted = await this.campaigns.closeDue(job.data as FundraisingTimerJob, new Date());
+      return { job: job.name, acted };
+    }
+    if (job.name === DONATION_SETTLE_JOB) {
+      const acted = await this.donations.settle((job.data as FundraisingTimerJob).id);
+      return { job: job.name, acted };
+    }
+    if (job.name === FUNDRAISING_PAYOUT_JOB) {
+      const acted = await this.fundraisingPayouts.payoutDue(
+        job.data as FundraisingTimerJob,
+        new Date(),
+      );
+      return { job: job.name, acted };
+    }
+    if (job.name === FUNDRAISING_SWEEP_JOB) {
+      return this.sweepFundraising(new Date());
     }
     if (job.name === ANSWER_RETENTION_JOB) {
       const result = await this.answers.sweep(new Date());
@@ -188,6 +221,23 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     const result = await this.dues.sweep(now, batch);
     if (result.more) await this.queues.add(RSVP_QUEUE, DUES_SWEEP_JOB, { sweep: true });
     return { job: DUES_SWEEP_JOB, acted: result.acted > 0, rows: result.acted, more: result.more };
+  }
+
+  /**
+   * One fundraising pass (P103b): closes, open payments, pledge reminders,
+   * crashed refund holds, cancelled campaigns' refunds and payouts. Re-enqueues
+   * itself while any half filled its batch. Public for the fake-clock tests.
+   */
+  async sweepFundraising(now: Date): Promise<RsvpJobResult> {
+    const batch = await this.config.get('fundraising.sweep_batch_size');
+    const result = await this.campaigns.sweep(now, batch);
+    if (result.more) await this.queues.add(RSVP_QUEUE, FUNDRAISING_SWEEP_JOB, { sweep: true });
+    return {
+      job: FUNDRAISING_SWEEP_JOB,
+      acted: result.acted > 0,
+      rows: result.acted,
+      more: result.more,
+    };
   }
 
   /** The configured period, or `null` — the store refuses an undefaulted key with no row. */

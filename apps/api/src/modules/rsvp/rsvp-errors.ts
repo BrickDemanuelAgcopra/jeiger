@@ -119,7 +119,16 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'dues_not_subscribed':
       case 'dues_nothing_owed':
       case 'dues_payment_in_flight':
-      case 'dues_charge_not_refundable': {
+      case 'dues_charge_not_refundable':
+      // P103b · `RSVP-5`. States again: fundraising off, a campaign that has
+      // closed, a currency already given in, a pledge already open, a gift
+      // already paid out.
+      case 'fundraising_unavailable':
+      case 'fundraising_not_fundraising_event':
+      case 'fundraising_campaign_closed':
+      case 'fundraising_currency_locked':
+      case 'fundraising_pledge_exists':
+      case 'fundraising_donation_not_refundable': {
         throw new ConflictException(body);
       }
       // A tier or an order the caller named that is not there — including one
@@ -129,7 +138,12 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       // P103a: a group with no dues plan, or a charge on a group the caller
       // does not run, which must not be distinguishable from one not there.
       case 'dues_plan_not_found':
-      case 'dues_charge_not_found': {
+      case 'dues_charge_not_found':
+      // P103b: no campaign, or a donation or pledge on an event the caller does
+      // not run — indistinguishable from one that is not there.
+      case 'fundraising_campaign_not_found':
+      case 'fundraising_donation_not_found':
+      case 'fundraising_pledge_not_found': {
         throw new NotFoundException(error.message);
       }
       // The body, against the event's rules.
@@ -138,7 +152,9 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'currency_mismatch':
       // P103a: a plan against `dues.intervals` and `dues.trial_max_days`.
       case 'dues_interval_not_allowed':
-      case 'dues_trial_too_long': {
+      case 'dues_trial_too_long':
+      // P103b: a deadline in the past or beyond `fundraising.max_duration_days`.
+      case 'fundraising_deadline_invalid': {
         throw new BadRequestException(body);
       }
       /*

@@ -45,6 +45,7 @@ import { INVITATION_COPY } from './invitation-copy.js';
 import { RSVP_COPY } from './rsvp-copy.js';
 import { RSVP_TICKET_COPY } from './rsvp-ticket-copy.js';
 import { RSVP_DUES_COPY } from './rsvp-dues-copy.js';
+import { RSVP_FUNDRAISING_COPY } from './rsvp-fundraising-copy.js';
 import { RSVP_WAITLIST_COPY } from './rsvp-waitlist-copy.js';
 import { SAVED_EVENT_COPY } from './saved-event-copy.js';
 import { COMMUNITY_COPY } from './community-copy.js';
@@ -93,6 +94,7 @@ const SEEDED_COPY = {
   ...RSVP_WAITLIST_COPY,
   ...RSVP_TICKET_COPY,
   ...RSVP_DUES_COPY,
+  ...RSVP_FUNDRAISING_COPY,
   // P49 · the saved-event update.
   ...SAVED_EVENT_COPY,
   // P50 · the comment, like and discussion notices.

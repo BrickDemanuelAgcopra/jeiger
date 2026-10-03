@@ -2953,6 +2953,25 @@
       }
     }
   },
+  "/api/v1/admin/donations": {
+    "get": {
+      "operationId": "AdminDonationsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:eventId?:string",
+        "query:page?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminDonationListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/dues-charges": {
     "get": {
       "operationId": "AdminDuesController_list_v1",
@@ -13154,6 +13173,159 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/fundraising": {
+    "get": {
+      "operationId": "EventFundraisingController_view_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:FundraisingViewResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/donations": {
+    "post": {
+      "operationId": "EventFundraisingController_donate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:DonationDto!",
+      "responses": {
+        "200": "application/json:DonationCheckoutResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/donors": {
+    "get": {
+      "operationId": "EventFundraisingController_donorList_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string",
+        "query:page?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DonorListResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/manage": {
+    "get": {
+      "operationId": "EventFundraisingManageController_summary_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:FundraisingSummaryResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/manage/campaign": {
+    "put": {
+      "operationId": "EventFundraisingManageController_put_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:FundraisingCampaignDto!",
+      "responses": {
+        "200": "application/json:FundraisingCampaignResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/manage/campaign/close": {
+    "post": {
+      "operationId": "EventFundraisingManageController_close_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:FundraisingCampaignResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/manage/donations/{donationId}/refund": {
+    "post": {
+      "operationId": "EventFundraisingManageController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:donationId!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:DonationRefundDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/fundraising/pledge": {
+    "post": {
+      "operationId": "EventFundraisingController_pledge_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:PledgeDto!",
+      "responses": {
+        "200": "application/json:PledgeResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "EventFundraisingController_withdrawPledge_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/instant-matches": {
     "post": {
       "operationId": "InstantMatchController_scan_v1",
@@ -17238,6 +17410,20 @@
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/donations": {
+    "get": {
+      "operationId": "MeDonationsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DonationResponse[]",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
