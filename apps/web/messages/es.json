@@ -3110,6 +3110,74 @@
         "refund": "Reembolsar",
         "refunded": "Reembolsado",
         "notSold": "Este evento no vende entradas."
+      },
+      "donations": {
+        "heading": "Donaciones",
+        "none": "Esta recaudación aún no tiene campaña. Fija una meta y una fecha límite para empezar a recibir donaciones.",
+        "status": "Campaña",
+        "campaignStatus": {
+          "active": "Recibiendo donaciones",
+          "closed": "Cerrada",
+          "cancelled": "Cancelada: donaciones reembolsadas"
+        },
+        "deadline": "Termina",
+        "raised": "Recaudado",
+        "donors": "Donantes",
+        "pledged": "Prometido, aún sin donar",
+        "pending": "Pagos por confirmar",
+        "refunded": "Reembolsado",
+        "chargedBack": "Contracargos",
+        "fee": "Tarifa de servicio pagada por los donantes",
+        "feeHint": "Lo recaudado son las donaciones en sí. La tarifa de servicio se suma a lo que pagan los donantes y es de JEIGER: recibes cada donación íntegra.",
+        "payout": "Tu transferencia",
+        "payoutBlocked": {
+          "campaign_open": "Se transfiere cuando la campaña cierre.",
+          "no_payout_account": "Falta tu cuenta de cobros: configúrala abajo.",
+          "donation_disputed": "Retenida mientras una donación está en disputa.",
+          "payment_pending": "Esperando a que se confirme un pago.",
+          "refund_in_flight": "Esperando a que termine un reembolso.",
+          "nothing_owed": "No hay nada que transferir."
+        },
+        "payoutDue": "se transfiere el {date}",
+        "payoutPaid": "transferido el {date}",
+        "payoutStatus": {
+          "none": "programada",
+          "pending": "transfiriéndose",
+          "paid": "transferido",
+          "failed": "la transferencia no se completó; se reintentará"
+        },
+        "donationsHeading": "Donaciones recibidas",
+        "noDonations": "Nadie ha donado todavía.",
+        "feeLine": "tarifa {amount}",
+        "refundedLine": "reembolsado {amount}",
+        "pledgesHeading": "Promesas",
+        "noPledges": "Nadie ha prometido una donación.",
+        "pledgeStatus": {
+          "open": "Abierta",
+          "fulfilled": "Donada",
+          "cancelled": "Retirada",
+          "expired": "Vencida"
+        },
+        "start": "Empezar la campaña",
+        "edit": "Guardar la campaña",
+        "goal": "Meta",
+        "currency": "Moneda",
+        "currencyLocked": "Se recauda en {currency}. La moneda no puede cambiar una vez que alguien ha donado.",
+        "deadlineDate": "Último día ({zone})",
+        "deadlineTime": "Hasta",
+        "saved": "Guardado.",
+        "close": "Cerrar la campaña ahora",
+        "closeHint": "No se recibe nada nuevo, las promesas abiertas vencen y se programa tu transferencia.",
+        "refundLabel": "Reembolsar la donación de {name}",
+        "reason": "Motivo",
+        "refund": "Reembolsar",
+        "payouts": {
+          "heading": "Configurar cobros",
+          "needed": "Las donaciones se pagan en tu propia cuenta de cobros y todavía no tienes una.",
+          "country": "País de tu cuenta bancaria (dos letras)",
+          "start": "Configurar cobros",
+          "follow": "Continuar en Stripe"
+        }
       }
     }
   },

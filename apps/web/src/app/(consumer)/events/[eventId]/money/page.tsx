@@ -1,9 +1,9 @@
 /**
  * `/events/:eventId/money` — the organizer's Money page (P77 · TASK-077b ·
- * `CS-8`; P86c · TASK-086c · `RSVP-4`; feature map §28 row 4; ADR-085,
- * ADR-104).
+ * `CS-8`; P86c · TASK-086c · `RSVP-4`; TASK-103d · `RSVP-5`; feature map §28
+ * row 4; ADR-085, ADR-104, ADR-151).
  *
- * ## Two halves, two owners, and the page 404s only when it has neither
+ * ## Three halves, three owners, and the page 404s only when it has none
  *
  * The **cost-share** half is P77's: every party's line by the name on the
  * apportionment table — never a contact — with whether they paid, what was
@@ -18,6 +18,14 @@
  * P86c the page `notFound()`ed on a missing settlement, which would have
  * hidden every ticket figure on every event that sells one.
  *
+ * The **donations** half is P103b's `GET …/fundraising/manage` (TASK-103d),
+ * the organizer's (editors') alone too. A `fundraising` event whose campaign
+ * nobody has started answers 404 there, exactly as a stranger would — so the
+ * event view decides: an editor of a fundraising event with no campaign is
+ * drawn the form that starts one, because that write has no other home
+ * (P86c's rule: a form whose read is a 404 until the write happens must be the
+ * write).
+ *
  * Signed-in only: `/events/:id` is public, this sub-path is not
  * (`PUBLIC_PATTERNS` matches the event page alone).
  */
@@ -28,10 +36,13 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
-import { IdSchema } from '@jeiger/contracts';
+import { eventZone, IdSchema, isOrganizerEvent } from '@jeiger/contracts';
 
+import { FundraisingMoney } from '@/components/events/fundraising-money';
 import { TicketMoney } from '@/components/events/ticket-money';
 import { csrfToken } from '@/lib/server/csrf';
+import { eventView } from '@/lib/server/events';
+import { fundraisingSummary, isRefused as givingRefused } from '@/lib/server/giving';
 import { eventSettlement } from '@/lib/server/settlements';
 import { isRefused, ticketSales } from '@/lib/server/tickets';
 
@@ -52,15 +63,21 @@ export default async function EventMoneyPage({
     getLocale(),
   ]);
   if (!IdSchema.safeParse(eventId).success) notFound();
-  const [settlement, sales, csrf] = await Promise.all([
+  const [settlement, sales, csrf, event] = await Promise.all([
     eventSettlement(eventId),
     ticketSales(eventId),
     csrfToken(),
+    eventView(eventId),
   ]);
-  // A refusal on the ticket half is not a reason to hide the cost-share half,
-  // and vice versa; only having neither means this page is not for this viewer.
+  // Only an editor of a fundraising event has a donations half, started or not.
+  const fundraising =
+    event !== null && event.type === 'fundraising' && isOrganizerEvent(event) ? event : null;
+  const summary = fundraising === null ? null : await fundraisingSummary(eventId);
+  const donations = summary === null || givingRefused(summary) ? null : summary;
+  // A refusal on one half is not a reason to hide another; only having none
+  // means this page is not for this viewer.
   const ticketing = sales === null || isRefused(sales) ? null : sales;
-  if (settlement === null && ticketing === null) notFound();
+  if (settlement === null && ticketing === null && fundraising === null) notFound();
 
   const money = (minor: number): string =>
     formatMoney(minor, settlement?.currency ?? ticketing?.currency ?? 'USD', locale);
@@ -75,11 +92,22 @@ export default async function EventMoneyPage({
           href={`/events/${eventId}` as Route}
           className="text-link underline-offset-2 hover:underline"
         >
-          {settlement?.eventTitle ?? ts('untitled')}
+          {settlement?.eventTitle ?? event?.title ?? ts('untitled')}
         </Link>
       </p>
 
       {ticketing === null ? null : <TicketMoney csrf={csrf} sales={ticketing} locale={locale} />}
+
+      {fundraising === null || (summary !== null && givingRefused(summary)) ? null : (
+        <FundraisingMoney
+          csrf={csrf}
+          eventId={eventId}
+          summary={donations}
+          zone={eventZone(fundraising.timezone)}
+          locale={locale}
+          defaultCurrency={fundraising.currency}
+        />
+      )}
 
       {settlement === null ? null : (
         <>

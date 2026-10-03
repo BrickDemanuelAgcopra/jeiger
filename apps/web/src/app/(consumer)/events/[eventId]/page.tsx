@@ -397,7 +397,7 @@ export default async function EventPage({
           {((organizer || costShare !== null) &&
             costShareKind &&
             (state === 'Confirmed' || state === 'Cancelled')) ||
-          (organizer && event.isPaid) ? (
+          (organizer && (event.isPaid || fundraisingKind)) ? (
             <Button asChild size="sm" variant="secondary">
               <Link href={eventMoneyPagePath(event.id) as Route}>{t('page.money')}</Link>
             </Button>

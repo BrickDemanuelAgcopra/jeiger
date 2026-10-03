@@ -29,11 +29,13 @@ import 'server-only';
 import {
   DonationSchema,
   DonorListSchema,
+  FundraisingSummarySchema,
   FundraisingViewSchema,
   GroupDuesViewSchema,
   MemberDuesSchema,
   type Donation,
   type DonorList,
+  type FundraisingSummary,
   type FundraisingView,
   type GroupDuesView,
   type MemberDues,
@@ -154,4 +156,20 @@ export async function fundraisingDonors(eventId: string, page = 1): Promise<Read
 /** `GET /me/donations` — the caller's own gifts, newest first. */
 export async function myDonations(): Promise<Read<readonly Donation[]>> {
   return readMine('GET /me/donations', '/me/donations', DonationListSchema);
+}
+
+/**
+ * `GET …/fundraising/manage` — the organizer's half of §28's Money page
+ * (TASK-103d): raised, the `donation_fee` apart, refunded, charged back,
+ * pending, every donation and pledge (anonymous donors unnamed, q1036) and the
+ * one payout with its `blockedReason`. `null` for a non-editor **and** for a
+ * fundraising event whose campaign has not been started — the API answers 404
+ * for both, so the page decides from the event view which one it is.
+ */
+export async function fundraisingSummary(eventId: string): Promise<Read<FundraisingSummary>> {
+  return readMine(
+    'GET /events/:id/fundraising/manage',
+    `${fundraisingPath(eventId)}/manage`,
+    FundraisingSummarySchema,
+  );
 }

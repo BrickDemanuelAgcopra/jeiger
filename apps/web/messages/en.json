@@ -3110,6 +3110,74 @@
         "refund": "Refund",
         "refunded": "Refunded",
         "notSold": "This event is not selling tickets."
+      },
+      "donations": {
+        "heading": "Donations",
+        "none": "This fundraiser has no campaign yet. Set a goal and a deadline to start taking gifts.",
+        "status": "Campaign",
+        "campaignStatus": {
+          "active": "Taking gifts",
+          "closed": "Closed",
+          "cancelled": "Cancelled — gifts refunded"
+        },
+        "deadline": "Ends",
+        "raised": "Raised",
+        "donors": "Donors",
+        "pledged": "Pledged, not yet given",
+        "pending": "Payments still settling",
+        "refunded": "Refunded",
+        "chargedBack": "Charged back",
+        "fee": "Service fee donors paid",
+        "feeHint": "Raised is the gifts themselves. The service fee is added on top of what donors pay and is JEIGER’s — you are paid every gift in full.",
+        "payout": "Your payout",
+        "payoutBlocked": {
+          "campaign_open": "Paid out once the campaign closes.",
+          "no_payout_account": "Waiting for your payout account — set it up below.",
+          "donation_disputed": "Held while a gift is disputed.",
+          "payment_pending": "Waiting for a payment to settle.",
+          "refund_in_flight": "Waiting for a refund to finish.",
+          "nothing_owed": "Nothing to pay out."
+        },
+        "payoutDue": "pays out {date}",
+        "payoutPaid": "paid out {date}",
+        "payoutStatus": {
+          "none": "scheduled",
+          "pending": "being paid out",
+          "paid": "paid out",
+          "failed": "the payout didn’t go through; it will be retried"
+        },
+        "donationsHeading": "Gifts",
+        "noDonations": "Nobody has given yet.",
+        "feeLine": "fee {amount}",
+        "refundedLine": "refunded {amount}",
+        "pledgesHeading": "Pledges",
+        "noPledges": "Nobody has pledged.",
+        "pledgeStatus": {
+          "open": "Open",
+          "fulfilled": "Given",
+          "cancelled": "Withdrawn",
+          "expired": "Expired"
+        },
+        "start": "Start the campaign",
+        "edit": "Save the campaign",
+        "goal": "Goal",
+        "currency": "Currency",
+        "currencyLocked": "Collected in {currency}. The currency can’t change once somebody has given.",
+        "deadlineDate": "Last day ({zone})",
+        "deadlineTime": "Until",
+        "saved": "Saved.",
+        "close": "Close the campaign now",
+        "closeHint": "Nothing new is taken, open pledges expire, and your payout is scheduled.",
+        "refundLabel": "Refund {name}’s gift",
+        "reason": "Reason",
+        "refund": "Refund",
+        "payouts": {
+          "heading": "Set up payouts",
+          "needed": "Your gifts are paid into your own payout account, and you don’t have one yet.",
+          "country": "Country of your bank account (two letters)",
+          "start": "Set up payouts",
+          "follow": "Continue to Stripe"
+        }
       }
     }
   },

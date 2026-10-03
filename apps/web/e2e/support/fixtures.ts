@@ -3876,6 +3876,10 @@ export async function plantFundraisingEvent(options: {
   readonly goalMinor: number;
   readonly currency: string;
   readonly deadlineDays: number;
+  /** `false`: the event alone, its campaign for the organizer to start (TASK-103d). */
+  readonly campaign?: boolean;
+  /** The event's IANA zone; `Europe/London` unless a spec needs one that is never UTC. */
+  readonly timezone?: string;
 }): Promise<{ eventId: string; campaignId: string }> {
   const client = await connect();
   try {
@@ -3883,11 +3887,12 @@ export async function plantFundraisingEvent(options: {
       `INSERT INTO events (type, status, organizer_user_id, title, description, starts_at,
                            duration_min, timezone, format, is_paid, currency, published_at)
        VALUES ('fundraising', 'published', $1, $2, 'Raising money for the hall roof.',
-               now() + interval '20 days', 120, 'Europe/London', 'in_person', false, $3, now())
+               now() + interval '20 days', 120, $4, 'in_person', false, $3, now())
        RETURNING id`,
-      [options.organizerId, options.title, options.currency],
+      [options.organizerId, options.title, options.currency, options.timezone ?? 'Europe/London'],
     );
     const eventId = event[0]!.id;
+    if (options.campaign === false) return { eventId, campaignId: '' };
     const { rows: campaign } = await client.query<{ id: string }>(
       `INSERT INTO event_fundraising_campaigns (event_id, status, goal_minor, currency, deadline,
                                                 updated_by)
@@ -3980,6 +3985,85 @@ export async function pledgesOf(
       amountMinor: Number(row.amount_minor),
       anonymous: row.anonymous,
     }));
+  } finally {
+    await client.end();
+  }
+}
+
+/* --------------------------------------------- TASK-103d · the organizer */
+
+/** What the server stored about an event's campaign, or `null` before one is started. */
+export async function campaignRowOf(eventId: string): Promise<{
+  status: string;
+  goalMinor: number;
+  currency: string;
+  deadline: string;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      goal_minor: string;
+      currency: string;
+      deadline: Date;
+    }>(
+      `SELECT status, goal_minor, currency, deadline FROM event_fundraising_campaigns
+        WHERE event_id = $1`,
+      [eventId],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : {
+          status: row.status,
+          goalMinor: Number(row.goal_minor),
+          currency: row.currency,
+          deadline: row.deadline.toISOString(),
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/** One donation's stored status. */
+export async function donationStatusOf(donationId: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string }>(
+      `SELECT status FROM event_donations WHERE id = $1`,
+      [donationId],
+    );
+    return rows[0]?.status;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A consumer default-plan cell as it stands, so a spec can put back exactly what it found. */
+export async function consumerPlanCell(featureKey: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = 'consumer' AND p.is_default AND e.feature_key = $1`,
+      [featureKey],
+    );
+    return rows[0]?.value_json ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many live payout accounts somebody has — what a refused onboarding must not have made. */
+export async function payoutAccountCount(userId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*) AS count FROM payout_accounts
+        WHERE owner_type = 'user' AND owner_id = $1 AND disabled_at IS NULL`,
+      [userId],
+    );
+    return Number(rows[0]?.count ?? 0);
   } finally {
     await client.end();
   }
