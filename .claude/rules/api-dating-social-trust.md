@@ -185,25 +185,25 @@ Loaded only when Claude works with files matching the paths above.
   mutation-checked. A surface with **no second reader** (§19's Business column "—") files with trust alone,
   under the `CASE_ENTITY_TYPES` name the feature map already gave it (`talk_post`), and a removal listener
   tries the id against each table it owns.
-- **A live session between two people, signalling a socket only relays, and a privacy rule the server
-  enforces (`modules/social/calls`, TASK-104a).** A real-time feature whose **state** must survive a
-  pod and a timer is a Postgres row driven by a pure contracts machine (`callTransition`), and the
-  socket carries only what is relayed and forgotten (`call:signal`) — every state change stays a `POST`,
-  the `ChatGateway` rule. **One live X per person when a person is either of two columns** cannot be a
-  unique index: take both people's advisory locks **sorted** across the check and the insert, and prove
-  it with a store that **pauses between check and insert** (five simultaneous callers → one ring; with
-  the lock removed, five). A timer is a delayed job **and** a settle-on-touch through the same machine
-  act (`lapsedAct`), the settlement committed even when the act that found it is refused. **A move made
-  in a process with no socket server** (the worker's timer) reaches sockets the same way as one made by
-  a request: every move publishes one domain event, and a listener registered **only where the gateway
-  runs** re-reads the row and emits — so a redelivered event says what is true now, and a stale ring is
-  never announced. "One device answers" is a **Redis seat per party** (`SET NX` + TTL, the socket id as
-  value) that a later join takes over when `fetchSockets()` finds the holder gone; a disconnect is
-  recorded in `socket.data`, because Socket.IO has emptied `client.rooms` by the time it reports one,
-  and the peer is told through `client.nsp`. **A privacy rule a modified client could break is enforced
-  on what is relayed** (`sanitizeCallSignal` drops non-relay ICE candidates and blanks SDP addresses),
-  not only advised to clients. Credentials from a vendor are minted **before** the row (a refused
-  provider costs nothing), parsed non-strictly and re-validated per address. Adding providers to
-  `INTEGRATION_PROVIDERS` widens two `${list()}` CHECKs — its own migration plus the snapshot. A CHECK
-  "ended ⇔ reason **and** time" over a conjunction let a live row carry a reason: write **one
-  equivalence per column**; only the real database showed it.
+- **A live session between two people, a media server the deployment runs, and a privacy rule that
+  needs both sides (`modules/social/calls`, TASK-104a, ADR-155 → ADR-156).** A real-time feature whose
+  **state** must survive a pod and a timer is a Postgres row driven by a pure contracts machine
+  (`callTransition`); the media is a self-hosted Jitsi's, and JEIGER's part of it is **one room token per
+  party** (HS256 for Prosody's `app_id`/`app_secret`, `room` = this call's room only, `exp` at the
+  call's cap) issued only by the acts that admit somebody (start, accept) — so a second device is
+  refused by the machine, not by a lock. When the token names a row that does not exist yet, **mint the
+  id first** so the provider is asked before anything is written. **One live X per person when a person
+  is either of two columns** cannot be a unique index: take both people's advisory locks **sorted**
+  across the check and the insert, and prove it with a store that **pauses between check and insert**
+  (five simultaneous callers → one ring; with the lock removed, five). A timer is a delayed job **and**
+  a settle-on-touch through the same machine act (`lapsedAct`), the settlement committed even when the
+  act that found it is refused. **A move made in a process with no socket server** (the worker's timer)
+  reaches sockets the same way as one made by a request: every move publishes one domain event, and a
+  listener registered **only where the gateway runs** re-reads the row and emits — so a redelivered
+  event says what is true now, and a stale ring is never announced. A **privacy rule a client could
+  ignore** (Jitsi P2P off) is said in the session _and_ recorded as a deployment requirement in the
+  ADR's runbook — a URL fragment is advice; verify a token with `jose.jwtVerify` the way the server
+  that consumes it would. Replacing a provider catalogue widens and narrows `${list()}` CHECKs: an
+  unreleased migration may be edited in place (revert locally first, while `dist` still holds the old
+  one), a released one never. A CHECK "ended ⇔ reason **and** time" over a conjunction let a live row
+  carry a reason: write **one equivalence per column**; only the real database showed it.

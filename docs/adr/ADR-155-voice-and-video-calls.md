@@ -1,6 +1,6 @@
 # ADR-155 — Voice and video calls: relay-only peer-to-peer, signalling on `/ws/chat`
 
-- **Status:** Accepted
+- **Status:** Accepted — **partly superseded by [ADR-156](ADR-156-calls-through-self-hosted-jitsi.md)** (§1, §2 and §5's signalling: calls now run on self-hosted Jitsi Meet)
 - **Date:** 2026-10-03
 - **Task:** TASK-104a (API core of TASK-104, split three ways; 104b clients, 104c console)
 - **Refs:** PRD `SOC-3` · PDD §4 (`social`: "calls signaling"), §14 (`/ws/chat`), §5.1 · feature map §19
