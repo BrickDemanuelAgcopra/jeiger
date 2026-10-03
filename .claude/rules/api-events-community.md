@@ -309,3 +309,19 @@ NULL`), never an unconditional UPDATE.
   A refund that races a payout **clears the payout's due instant under the lock first**, asks Stripe, and
   restores it on refusal. And a catalogued cron nobody registered is a sweep that never runs: P86b's
   `ticket.sweep_cron` was found unscheduled — register every `*_sweep_cron` in the module's scheduler.
+- **A figure many pages show, and money pooled toward one payout (`modules/rsvp/fundraising`, TASK-103b).**
+  When several readers (a public totals bar, the organizer's page, the payout) must agree on one number,
+  **define it once as a pure contracts function** (`fundraisingTotals`) and make the store's SQL aggregate
+  its twin, then **prove the twin in the integration suite with random rows written to the real tables**
+  (`fc.asyncProperty`, a fixed seed, ~25 runs, reset per run) compared against the function over the rows
+  read back — mutation-check it by changing a `FILTER`, a `DISTINCT` fallback and a subquery's status, each
+  of which must turn it red. Count every payment once with **two defences**: an idempotent `settle` that
+  moves the row only where the contracts table allows (a redelivered webhook is then a no-op) and
+  `UNIQUE (transaction_id)`. A payout that **pools** many payments reads its amount **inside the claim, under
+  the lock the payment and the refund also take**, so a late payment is either in the transfer or refunded as
+  money for nothing; a refund that races it sets a per-row **hold column** under that lock (the pooled twin of
+  dues' cleared due instant), and the claim waits while any row holds one, with a sweep lifting holds a crash
+  left. A closed pool with nothing owed **leaves the payout sweep** (`payout_due_at = NULL`) and a late
+  payment puts it back, or the sweep re-reads it for ever. Privacy a person asked for (**anonymous**) is
+  dropped in the **view mapper** for every audience but themselves and the id-only admin list, and the name
+  lookup is never handed their id — the test asserts the lookup's arguments, not just the output.

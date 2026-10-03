@@ -264,3 +264,11 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   the new stub (17 of them at P103a); append it by matching parentheses rather than by hand. Found on the
   way: `TicketOrderService.refund` records a pending reversal and **never calls Stripe** (q1033) — a module
   outside commerce has no refund path but a seller port's.
+- **An on-session-only seller (`commerce/donations`, TASK-103b).** A sale nobody is ever charged for while
+  absent (a donation) takes **only the checkout and refund halves** of the seller-port shape
+  (`DONATION_BILLING`): `PlatformChargeService.checkout` with a payee and a fee and **no payment method**, so
+  the intent is confirmed by a card the payer enters in Elements and no saved card is read. Its refusals
+  narrow to what can actually happen (`payments_frozen`, `not_configured`). A new ledger type and fee stream
+  need the CHECK migration (`DonationFeeStream`, `OrderingFeeStream`'s shape), `SALE_TRANSACTION_TYPES`,
+  `STREAM_PAYER_AUDIENCES`, `FEE_STREAM_CATALOGUE` (`wave: null` when no `MON-*` line names it) and
+  `claimByMetadata`; the handler stub went into 19 constructions this time — script it by matching parentheses.

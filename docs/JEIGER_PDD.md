@@ -81,7 +81,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar — P100b: network events (`network/`: `NetworkEventRules`, one answer for create, publish, edit, view, a group's list and the index; ADR-136) | EVT-*, NET-1 |
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
-| **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising; the registration form builder (P100d: field rules, the answers export, answer retention; P100j: `GET …/rsvp-settings/form-rules`, the rules as they apply to one organizer, for the builder screen); P103a: membership dues — `group_dues_plans`, `member_dues`, `member_dues_charges` (one per billed period) and an append-only transition log; renewals off-session through commerce's `DUES_BILLING` port, retries on `dues.retry_schedule_hours`, the organizer paid per period (ADR-150) | RSVP-*, NET-1 |
+| **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising; the registration form builder (P100d: field rules, the answers export, answer retention; P100j: `GET …/rsvp-settings/form-rules`, the rules as they apply to one organizer, for the builder screen); P103a: membership dues — `group_dues_plans`, `member_dues`, `member_dues_charges` (one per billed period) and an append-only transition log; renewals off-session through commerce's `DUES_BILLING` port, retries on `dues.retry_schedule_hours`, the organizer paid per period (ADR-150); P103b: fundraising — `event_fundraising_campaigns` (one per `fundraising` event: goal, currency, deadline, one payout), `event_donations` (one Stripe payment each, `UNIQUE (transaction_id)`), `event_pledges` (card-less promises) and an append-only transition log; gifts through commerce's on-session `DONATION_BILLING` port on the `donation_fee` stream, the totals one contracts function (`fundraisingTotals`) the SQL is held to (ADR-151) | RSVP-*, NET-1 |
 | **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito, Instant Match at an event | DATE-*, EVT-10 |
 | **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio | REV-*, MED-*, COL-*, QA-* |
 | **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send, the Talk forum | SOC-* |
@@ -1133,6 +1133,11 @@ trigger event → template lookup → audience resolution → preference & suppr
     files a Trust & Safety case on the event (ADR-009 q2); an organizer's cancellation cancels unpaid shares and refunds paid
     ones, keeping the venue's deposit once it had accepted (`settlement.deposit_retained_on_cancel`). Finance: Money ▸
     Cost-Share Settlements (`/admin/settlements`: release, retry payout, refund, cancel — audited). PRD §12 q477–q488.
+- **Donations (P103b, ADR-151):** a `donation` row on the donor-side `donation_fee` stream (charged on top of
+  the gift, no fee row shipped — PRD §12 q1035), recorded `pending` before Stripe by `DONATION_BILLING` (on-session:
+  the donor's card in Elements, no saved card), payee the event's organizer; refunds Stripe-first through
+  `RefundService`; the outcome reaches `modules/rsvp` as `donation.payment.updated`. The organizer is paid one
+  Connect transfer of the gifts, `fundraising.payout_delay_hours` after the campaign closes (q1038).
 - **Food ordering (P98a, ADR-132):** `commission_ordering` — JEIGER's share of an order a provider reports as
   having come from a JEIGER referral, recorded as a `pending` `order` row (not a sale, not GMV) for the
   restaurant; see §8.10 and PRD §12 q882.
