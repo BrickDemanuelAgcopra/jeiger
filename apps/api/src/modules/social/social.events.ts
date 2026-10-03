@@ -1,5 +1,6 @@
 /**
- * The three events `modules/social` publishes (`SOC-1`, `INB-1`).
+ * The events `modules/social` publishes (`SOC-1`, `INB-1`; `call.updated` for
+ * `SOC-3` since TASK-104a).
  *
  * **A failed publish is logged and never thrown** — the trade every publisher
  * in this repository makes: the write is already committed, so the API's answer
@@ -39,7 +40,14 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { BusinessThreadStatus, ConversationKind, MessageKind } from '@jeiger/contracts';
+import type {
+  BusinessThreadStatus,
+  CallEndReason,
+  CallMedia,
+  CallStatus,
+  ConversationKind,
+  MessageKind,
+} from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 
@@ -128,6 +136,40 @@ export class SocialEvents {
         businessId: input.businessId,
         status: input.status,
         subjectType: input.subjectType ?? null,
+      },
+    });
+  }
+
+  /**
+   * TASK-104a · `SOC-3`. A call rang, was answered or ended. Ids and the state
+   * only — never an SDP, a candidate or an address; `actorId` is `null` for a
+   * transition the timer made.
+   */
+  async callUpdated(input: {
+    callId: string;
+    conversationId: string;
+    callerId: string | null;
+    calleeId: string | null;
+    media: CallMedia;
+    status: CallStatus;
+    endReason: CallEndReason | null;
+    actorId: string | null;
+  }): Promise<void> {
+    await this.publish('call.updated', {
+      name: 'call.updated' as const,
+      actor:
+        input.actorId === null
+          ? { type: 'system' as const }
+          : { type: 'user' as const, id: input.actorId },
+      subject: { type: 'call', id: input.callId },
+      payload: {
+        callId: input.callId,
+        conversationId: input.conversationId,
+        callerId: input.callerId,
+        calleeId: input.calleeId,
+        media: input.media,
+        status: input.status,
+        endReason: input.endReason,
       },
     });
   }

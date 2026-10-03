@@ -682,6 +682,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'ForumController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-104a · `SOC-3`. Calls: §29's matrix sells no calls tier, and the
+   * switch is `calls`, catalogued with `gates: []` since P08 — its countries
+   * targeting is §19's "geo flags". `CallService` asks it for the request's
+   * own country at the two acts that connect somebody (start, accept); ending,
+   * declining, reporting and measuring are never gated, so a switched-off
+   * region still lets a person hang up and report (ADR-155).
+   */
+  { controller: 'CallsController', handlers: 'all', reason: 'universal' },
+  /*
    * P98a · `RST-3`. The Order tap: anybody may tap Order on a listing, signed
    * in or not, and it records the surface it came from and nobody — a
    * measurement a page reports, whose only credential is the referral id it

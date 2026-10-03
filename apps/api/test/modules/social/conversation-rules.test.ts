@@ -293,6 +293,8 @@ function buildGateway(conversation = matchConversation()) {
     {} as never,
     { find: async () => conversation } as never,
     registry,
+    // TASK-104a: call signalling, untouched by these tests.
+    {} as never,
   );
   return { gateway, registry };
 }
@@ -341,6 +343,8 @@ describe('the chat gateway’s typing relay', () => {
         },
       } as never,
       registry,
+      // TASK-104a: call signalling, untouched by these tests.
+      {} as never,
     );
     const room = `conversation:${CONVERSATION}`;
     const alice = typingSocket(ALICE, [room]);

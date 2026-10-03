@@ -213,6 +213,9 @@ describe('the admin surface', () => {
         // P88b · `SOC-4`: Content ▸ Talk — the forum's moderation, the
         // taxonomy read and the explained rules, `permission.content.moderate`.
         'AdminForumController',
+        // TASK-104a · `SOC-3`: Social ▸ Calls — the rules and the counts under
+        // `permission.config.read`, one call by id for a case under `permission.case.read`.
+        'AdminCallsController',
         // P88c · `SOC-4`: §19's "events CMS". The one admin controller that
         // moves an event, and only an official one: §19 makes it the
         // platform's, so the community team is its organizer rather than an

@@ -143,12 +143,38 @@ import { SupportConversationsService } from './support/support-conversations.ser
 import { SocialEvents } from './social.events.js';
 import { SocialAnalyticsSource } from './analytics/social-analytics.source.js';
 import { FollowerAudienceRules } from './follows/follower-audience-rules.js';
+import { CallRow, CallQualityReportRow } from './entities/call.entity.js';
+import { AdminCallsController } from './calls/admin-calls.controller.js';
+import { CallDataRightsContributor } from './calls/call-data-rights.contributor.js';
+import { CallSignallingService } from './calls/call-signalling.js';
+import { CallSocketRelay } from './calls/call-socket.relay.js';
+import { CallTimerProcessor } from './calls/call-timer.processor.js';
+import { CallStore } from './calls/call.store.js';
+import { CallService, CALLS_QUEUE } from './calls/call.service.js';
+import { CallsController } from './calls/calls.controller.js';
+import {
+  CloudflareTurnAdapter,
+  IceServerService,
+  TurnRestAdapter,
+  TwilioTurnAdapter,
+} from './calls/rtc-provider.js';
 
 /** The classes only `api-worker` instantiates. */
-const PROCESSORS: Provider[] = [MessageRetentionProcessor, MessageRetentionScheduler];
+const PROCESSORS: Provider[] = [
+  MessageRetentionProcessor,
+  MessageRetentionScheduler,
+  // TASK-104a · `SOC-3`: a ring nobody answered, a call at its cap.
+  CallTimerProcessor,
+];
 
 /** The classes only a process with an HTTP server can hold. */
-const GATEWAYS: Provider[] = [ChatGateway, NotificationsGateway];
+const GATEWAYS: Provider[] = [
+  ChatGateway,
+  NotificationsGateway,
+  // TASK-104a · `SOC-3`: signalling on `/ws/chat`, and the one path from a call's move to a socket.
+  CallSignallingService,
+  CallSocketRelay,
+];
 
 export interface SocialModuleOptions {
   /**
@@ -182,8 +208,16 @@ export class SocialModule {
           // P88b · `SOC-4`: the Talk forum.
           ForumThreadRow,
           ForumReplyRow,
+          // TASK-104a · `SOC-3`: voice and video calls.
+          CallRow,
+          CallQualityReportRow,
         ]),
-        ...(options.processors ? [BullModule.registerQueue({ name: 'messaging-retention' })] : []),
+        ...(options.processors
+          ? [
+              BullModule.registerQueue({ name: 'messaging-retention' }),
+              BullModule.registerQueue({ name: CALLS_QUEUE }),
+            ]
+          : []),
       ],
       /*
        * Registered unconditionally, the `ContentModule` shape: `api-worker` is
@@ -203,6 +237,9 @@ export class SocialModule {
         // P88b · `SOC-4`: the Talk forum, and its Content ▸ Talk console.
         ForumController,
         AdminForumController,
+        // TASK-104a · `SOC-3`: calls, and the read-only Social ▸ Calls API.
+        CallsController,
+        AdminCallsController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -262,6 +299,20 @@ export class SocialModule {
         ForumService,
         ForumEnforcementListener,
         ForumDataRightsContributor,
+
+        /*
+         * TASK-104a · `SOC-3`. Voice and video calls: the machine, the relay
+         * credentials (three adapters behind `calls.rtc_provider`) and erasure.
+         * Signalling and the socket relay are gateway-only (`GATEWAYS`); the
+         * timers are worker-only (`PROCESSORS`). Nothing is exported.
+         */
+        CallStore,
+        CallService,
+        TurnRestAdapter,
+        CloudflareTurnAdapter,
+        TwilioTurnAdapter,
+        IceServerService,
+        CallDataRightsContributor,
 
         /*
          * The four registrations into other modules' registries. Each does its

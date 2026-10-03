@@ -1654,6 +1654,56 @@
       }
     }
   },
+  "/api/v1/admin/calls/{callId}": {
+    "get": {
+      "operationId": "AdminCallsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/calls/rules": {
+    "get": {
+      "operationId": "AdminCallsController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/calls/stats": {
+    "get": {
+      "operationId": "AdminCallsController_stats_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:days?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/campaigns": {
     "get": {
       "operationId": "AdminCampaignsController_list_v1",
@@ -11882,6 +11932,122 @@
       }
     }
   },
+  "/api/v1/calls/{callId}": {
+    "get": {
+      "operationId": "CallsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CallResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/calls/{callId}/accept": {
+    "post": {
+      "operationId": "CallsController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CallSessionResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/calls/{callId}/decline": {
+    "post": {
+      "operationId": "CallsController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CallResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/calls/{callId}/end": {
+    "post": {
+      "operationId": "CallsController_end_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": "application/json:EndCallDto!",
+      "responses": {
+        "200": "application/json:CallResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/calls/{callId}/quality": {
+    "post": {
+      "operationId": "CallsController_quality_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": "application/json:CallQualityDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/calls/{callId}/report": {
+    "post": {
+      "operationId": "CallsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:callId!:string"
+      ],
+      "requestBody": "application/json:ReportCallDto!",
+      "responses": {
+        "201": "application/json:CallReportResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/calls/availability": {
+    "get": {
+      "operationId": "CallsController_availability_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CallAvailabilityResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/chat-extras/gifs": {
     "get": {
       "operationId": "ChatExtrasController_gifs_v1",
@@ -12433,6 +12599,27 @@
         "204": "empty",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/conversations/{conversationId}/calls": {
+    "post": {
+      "operationId": "CallsController_start_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:conversationId!:string"
+      ],
+      "requestBody": "application/json:StartCallDto!",
+      "responses": {
+        "201": "application/json:CallSessionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -16865,6 +17052,23 @@
       "requestBody": null,
       "responses": {
         "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/calls": {
+    "get": {
+      "operationId": "CallsController_history_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CallPageResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }

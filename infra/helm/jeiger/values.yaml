@@ -559,6 +559,8 @@ deployables:
       # fan-out to a business's followers, and the bookkeeping sweep.
       - business-post
       - calendar-sync
+      # TASK-104a · `SOC-3`: a ring nobody answered and a call at its cap, due in seconds.
+      - calls
       # P90 · `CMS-1`: the revalidation push to every consumer-web pod after a publish.
       - cms
       - costshare

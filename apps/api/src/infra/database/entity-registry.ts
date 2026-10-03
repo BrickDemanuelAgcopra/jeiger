@@ -145,6 +145,7 @@ import { TRUST_DETECTION_ENTITIES } from '../../modules/trust/detections/detecti
 import { ConversationParticipantRow } from '../../modules/social/entities/conversation-participant.entity.js';
 import { ConversationRow } from '../../modules/social/entities/conversation.entity.js';
 import { ForumReplyRow, ForumThreadRow } from '../../modules/social/entities/forum.entity.js';
+import { CallQualityReportRow, CallRow } from '../../modules/social/entities/call.entity.js';
 import {
   CmsDocumentRow,
   CmsRevisionRow,
@@ -470,6 +471,9 @@ export const ENTITIES = [
   // P88b · `SOC-4`: the Talk forum.
   ForumThreadRow,
   ForumReplyRow,
+  // TASK-104a · `SOC-3`: voice and video calls.
+  CallRow,
+  CallQualityReportRow,
   CmsDocumentRow,
   CmsRevisionRow,
   LegalAcceptanceRow,

@@ -343,6 +343,13 @@ export const QUEUE_NAMES = [
    * and a slow one must never sit in front of anything JEIGER itself sends.
    */
   'webhooks',
+  /**
+   * Calls (`SOC-3`), TASK-104a: a ring nobody answered (`missed`) and a call
+   * that reached its cap (`limit`), one delayed job each. Drained by
+   * `api-worker` alone. Its own queue because a ring timeout is due in
+   * seconds and must never wait behind a sweep, a fan-out or a webhook.
+   */
+  'calls',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

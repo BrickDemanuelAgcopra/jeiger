@@ -23,7 +23,7 @@ and the two WebSocket namespaces PDD §14 names.
 | `INB-1` venue and theme-product routing into this inbox                | `inbox/business-threads.*` + `modules/restaurant` | P44    |
 | `INB-1` filtering the inbox by what a thread is about (`subjectType`)  | `inbox/`, `messaging/conversation.store.ts`       | P54    |
 | `INB-1` AI lead summary (`conversations.ai_summary`, already a column) | `modules/ai`                                      | P84    |
-| `SOC-3` voice and video calls                                          | —                                                 | later  |
+| `SOC-3` voice and video calls — API, signalling, relay credentials     | `calls/`, `gateways/chat.gateway.ts`              | 104a   |
 
 ## The seams this module exports (P71: nine)
 
@@ -158,3 +158,23 @@ inbox showing one conversation once per message ever sent to it.
   `NULLS NOT DISTINCT` index, a Cassandra partition walk — and a fake would
   raise a coverage number without raising assurance. This is the position P10
   recorded for `session.service.ts`.
+
+## TASK-104a · `SOC-3` — voice and video calls (ADR-155)
+
+```
+calls/call.service.ts           start / accept / decline / end / report / quality; the flag for each party's country; one live call per person
+calls/call.store.ts             `calls`, `call_quality_reports`; advisory locks per person; figures; erasure
+calls/rtc-provider.ts           `calls.rtc_provider` → TURN REST secret, Cloudflare Realtime TURN, Twilio Network Traversal
+calls/call-signalling.ts        `call:join` (a Redis seat per party), `call:signal` (relay-only, sanitised, capped), `call:leave`
+calls/call-socket.relay.ts      `call.updated` → `ChatGateway.emitCall` — the one path from a move to a socket (gateways only)
+calls/call-timer.processor.ts   the `calls` queue: ring timeout (`missed`), duration cap (`limit`) (worker only)
+calls/admin-calls.controller.ts /admin/calls/{rules,stats,:callId} — counts that name nobody, one call for a case
+```
+
+- **No feature key**: `calls` (`gates: []`) is asked in the service for the request's country at start and
+  the callee's at accept; the routes are waived `universal`. Ending, declining, reporting and measuring
+  are never gated.
+- **No address exchange**: `calls.relay_only` makes clients relay-only and the gateway drops every
+  non-relay candidate before it reaches the other side (`sanitizeCallSignal` in contracts).
+- **A fifth registration**: `CallDataRightsContributor` → `DataRightsRegistry` (`calls`): a live call is
+  ended, the person's side forgotten, their measurements deleted.
