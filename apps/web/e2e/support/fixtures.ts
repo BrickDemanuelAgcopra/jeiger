@@ -3725,3 +3725,262 @@ export async function cleanUpEconomy(
     await client.end();
   }
 }
+
+/* --------------------------------------------------------- dues and giving */
+
+/**
+ * A group that takes membership dues (TASK-103c · `RSVP-5`): approved and
+ * public, its primary organizer named — the payee every charge is for — and
+ * each member an **active** membership, because dues are for members
+ * (`dues_not_member`). The plan is written as `PUT …/dues/manage/plan` writes
+ * one; setting it is TASK-103d's console, and these specs are about the
+ * member's side.
+ */
+export async function plantDuesGroup(options: {
+  readonly name: string;
+  readonly slug: string;
+  readonly organizerId: string;
+  readonly memberIds: readonly string[];
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly trialDays: number;
+}): Promise<{ id: string }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO groups (name, slug, description, currency, status, visibility, hidden_sections,
+                           privacy_locked, membership_policy, member_count, primary_organizer_id)
+       VALUES ($1, $2, 'A group for the TASK-103c dues spec.', $3, 'approved', 'public', '{}',
+               false, 'open', $4, $5)
+       RETURNING id`,
+      [
+        options.name,
+        options.slug,
+        options.currency,
+        options.memberIds.length + 1,
+        options.organizerId,
+      ],
+    );
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error(`Could not plant group ${options.slug}`);
+    for (const userId of [options.organizerId, ...options.memberIds]) {
+      await client.query(
+        `INSERT INTO group_members (group_id, user_id, status) VALUES ($1, $2, 'active')`,
+        [id, userId],
+      );
+    }
+    await client.query(
+      `INSERT INTO group_dues_plans (group_id, status, amount_minor, currency, interval, trial_days,
+                                     updated_by)
+       VALUES ($1, 'active', $2, $3, 'month', $4, $5)`,
+      [id, options.amountMinor, options.currency, options.trialDays, options.organizerId],
+    );
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A Connect account that can be paid, as Stripe's `account.updated` webhook
+ * leaves one: dues and gifts both refuse `payouts_unavailable` without it
+ * (P76's rule). The Stripe id is made up and never sent anywhere — nothing in
+ * these specs transfers money.
+ */
+export async function plantPayoutAccount(userId: string, tag: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO payout_accounts (owner_type, owner_id, stripe_account_id, country,
+                                    default_currency, status, charges_enabled, payouts_enabled,
+                                    details_submitted)
+       VALUES ('user', $1, $2, 'GB', 'GBP', 'enabled', true, true, true)`,
+      [userId, `acct_e2e_${tag}_${randomBytes(6).toString('hex')}`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A saved default card, as `POST /me/billing/payment-methods/sync` writes one
+ * after Elements confirmed a SetupIntent: brand, last four and expiry only — no
+ * number ever reaches JEIGER. The provider id is made up; a trial charges
+ * nothing, so it is never sent to Stripe.
+ */
+export async function plantSavedCard(userId: string, tag: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO payment_methods (user_id, stripe_payment_method_id, kind, brand, last4,
+                                    exp_month, exp_year, is_default)
+       VALUES ($1, $2, 'card', 'visa', '4242', 12, 2040, true)`,
+      [userId, `pm_e2e_${tag}_${randomBytes(6).toString('hex')}`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** What the server stored about one member's dues to one group, or `null`. */
+export async function memberDuesOf(
+  groupId: string,
+  userId: string,
+): Promise<{ status: string; cancelAtPeriodEnd: boolean } | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string; cancel_at_period_end: boolean }>(
+      `SELECT status, cancel_at_period_end FROM member_dues WHERE group_id = $1 AND user_id = $2`,
+      [groupId, userId],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : { status: row.status, cancelAtPeriodEnd: row.cancel_at_period_end };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove what a giving spec planted by its tag: the made-up saved cards and
+ * Connect accounts. Dues, campaigns, donations and pledges are left behind —
+ * each keeps an append-only transition log the database refuses to delete
+ * from, which is the point of it — and every planted name carries the spec's
+ * prefix, so a later run never reads them.
+ */
+export async function cleanUpGivingFixtures(tag: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM payment_methods WHERE stripe_payment_method_id LIKE $1`, [
+      `pm_e2e_${tag}_%`,
+    ]);
+    await client.query(
+      `UPDATE payout_accounts SET disabled_at = now(), payouts_enabled = false, status = 'disabled'
+        WHERE stripe_account_id LIKE $1 AND disabled_at IS NULL`,
+      [`acct_e2e_${tag}_%`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A published `fundraising` event and its campaign, as `PUT …/fundraising/
+ * manage/campaign` writes one (setting it is TASK-103d's console): active,
+ * taking gifts until `deadlineDays` from now.
+ */
+export async function plantFundraisingEvent(options: {
+  readonly title: string;
+  readonly organizerId: string;
+  readonly goalMinor: number;
+  readonly currency: string;
+  readonly deadlineDays: number;
+}): Promise<{ eventId: string; campaignId: string }> {
+  const client = await connect();
+  try {
+    const { rows: event } = await client.query<{ id: string }>(
+      `INSERT INTO events (type, status, organizer_user_id, title, description, starts_at,
+                           duration_min, timezone, format, is_paid, currency, published_at)
+       VALUES ('fundraising', 'published', $1, $2, 'Raising money for the hall roof.',
+               now() + interval '20 days', 120, 'Europe/London', 'in_person', false, $3, now())
+       RETURNING id`,
+      [options.organizerId, options.title, options.currency],
+    );
+    const eventId = event[0]!.id;
+    const { rows: campaign } = await client.query<{ id: string }>(
+      `INSERT INTO event_fundraising_campaigns (event_id, status, goal_minor, currency, deadline,
+                                                updated_by)
+       VALUES ($1, 'active', $2, $3, now() + make_interval(days => $4), $5)
+       RETURNING id`,
+      [eventId, options.goalMinor, options.currency, options.deadlineDays, options.organizerId],
+    );
+    return { eventId, campaignId: campaign[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A gift whose money has arrived, as a settled checkout leaves one: a
+ * succeeded `donation` charge on the `donation_fee` stream with the organizer
+ * as payee, and the donation `paid` against it (the CHECK wants both).
+ */
+export async function plantDonation(options: {
+  readonly campaignId: string;
+  readonly eventId: string;
+  readonly donorUserId: string;
+  readonly payeeUserId: string;
+  readonly amountMinor: number;
+  readonly feeMinor: number;
+  readonly currency: string;
+  readonly anonymous: boolean;
+}): Promise<string> {
+  const total = options.amountMinor + options.feeMinor;
+  const client = await connect();
+  try {
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payer_id, payee_id, amount, fee_amount, currency, stream,
+                                 surface, provider, provider_ref, status)
+       VALUES ('donation', $1, $2, $3, $4, $5, 'donation_fee', 'checkout', 'stripe', $6,
+               'succeeded')
+       RETURNING id`,
+      [
+        options.donorUserId,
+        options.payeeUserId,
+        total,
+        options.feeMinor,
+        options.currency,
+        `pi_e2e_${randomBytes(8).toString('hex')}`,
+      ],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO event_donations (campaign_id, event_id, donor_user_id, payee_user_id, status,
+                                    anonymous, currency, amount_minor, fee_minor, total_minor,
+                                    transaction_id, paid_at)
+       VALUES ($1, $2, $3, $4, 'paid', $5, $6, $7, $8, $9, $10, now())
+       RETURNING id`,
+      [
+        options.campaignId,
+        options.eventId,
+        options.donorUserId,
+        options.payeeUserId,
+        options.anonymous,
+        options.currency,
+        options.amountMinor,
+        options.feeMinor,
+        total,
+        charge[0]!.id,
+      ],
+    );
+    return rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** One person's pledges to an event, newest first — what the server stored. */
+export async function pledgesOf(
+  eventId: string,
+  userId: string,
+): Promise<{ status: string; amountMinor: number; anonymous: boolean }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      amount_minor: string;
+      anonymous: boolean;
+    }>(
+      `SELECT status, amount_minor, anonymous FROM event_pledges
+        WHERE event_id = $1 AND pledger_user_id = $2 ORDER BY created_at DESC`,
+      [eventId, userId],
+    );
+    return rows.map((row) => ({
+      status: row.status,
+      amountMinor: Number(row.amount_minor),
+      anonymous: row.anonymous,
+    }));
+  } finally {
+    await client.end();
+  }
+}

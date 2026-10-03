@@ -1379,7 +1379,8 @@
       "pagination": "Pages",
       "previous": "Previous",
       "next": "Next",
-      "tickets": "Your tickets"
+      "tickets": "Your tickets",
+      "donations": "My donations"
     },
     "calendar": {
       "heading": "Calendar",
@@ -2547,7 +2548,8 @@
       "search": "Search",
       "empty": "No groups to show yet.",
       "noMatches": "No groups match “{query}”.",
-      "resultsLabel": "Groups"
+      "resultsLabel": "Groups",
+      "myDues": "My dues"
     },
     "sponsors": "Sponsors"
   },
@@ -4268,6 +4270,186 @@
       "compliance": "This item can’t be sold right now.",
       "sku_taken": "This item can’t be sold right now.",
       "flag": "The shop isn’t open here yet."
+    }
+  },
+  "giving": {
+    "dues": {
+      "heading": "Membership dues",
+      "per": {
+        "month": "{amount} a month",
+        "quarter": "{amount} a quarter",
+        "year": "{amount} a year"
+      },
+      "fee": "Plus a {fee} service fee — {total} each time.",
+      "feeExempt": "No service fee on your plan.",
+      "trial": "Your first {days, plural, one {# day is} other {# days are}} free.",
+      "trialNote": "Nothing is charged until the trial ends. Then dues renew on your saved card until you stop them.",
+      "renewNote": "Joining charges {total} now on your saved card. Dues renew automatically until you stop them.",
+      "unpriced": "The price can't be shown right now, so joining is paused.",
+      "status": {
+        "pending": "Your first payment is being confirmed.",
+        "trialing": "Free trial until {date}.",
+        "active": "Paid through {date}.",
+        "past_due": "Your last payment didn't go through. We'll try again on {date}.",
+        "pastDueNoRetry": "Your last payment didn't go through.",
+        "lapsed": "Unpaid. Paying starts a fresh period today.",
+        "cancelled": "You no longer pay dues here.",
+        "endsAt": "Your dues end on {date}. You won't be charged again."
+      },
+      "owed": "Owed: {total}",
+      "action": {
+        "join": "Join for {total}",
+        "joinTrial": "Start your free trial",
+        "resume": "Keep paying dues",
+        "pay": "Pay {total}",
+        "cancel": "Stop paying dues"
+      },
+      "cancelNote": "Paid-up dues end with the period you paid for. Nothing is refunded by stopping.",
+      "card": {
+        "needed": "Dues renew on a saved card. Add one to join.",
+        "add": "Add a card",
+        "saveAndJoin": "Save card and join",
+        "failed": "Your card could not be saved.",
+        "saveAndPay": "Save card and pay"
+      },
+      "confirm": {
+        "heading": "Confirm your payment",
+        "pay": "Confirm payment",
+        "failed": "That payment didn't go through."
+      },
+      "done": {
+        "joined": "You're paying dues to this group.",
+        "trial": "Your free trial has started.",
+        "resumed": "Your dues will carry on.",
+        "paid": "Payment received — thank you.",
+        "pending": "Your payment is being confirmed. This page will show it once it settles.",
+        "cancelled": "Your dues are stopped."
+      },
+      "noStripe": "Card payments aren't set up on this site.",
+      "retired": "This group no longer takes dues.",
+      "myDues": "My dues",
+      "badge": {
+        "pending": "payment pending",
+        "trialing": "free trial",
+        "active": "paid",
+        "past_due": "payment failed",
+        "lapsed": "unpaid",
+        "cancelled": "cancelled"
+      }
+    },
+    "myDues": {
+      "title": "My dues",
+      "empty": "You don't pay dues to any group.",
+      "unknownGroup": "A group you can no longer see",
+      "openGroup": "Open {name}",
+      "interval": {
+        "month": "Monthly",
+        "quarter": "Quarterly",
+        "year": "Yearly"
+      }
+    },
+    "fundraising": {
+      "heading": "Fundraising",
+      "raised": "{amount} raised",
+      "goal": "of {amount}",
+      "percent": "{n}%",
+      "percentReached": "{n}% · goal reached",
+      "barLabel": "Raised towards the goal",
+      "donors": "{n, plural, one {# donor} other {# donors}}",
+      "pledged": "{amount} pledged",
+      "deadline": "Taking gifts until {date}",
+      "closed": "This campaign has closed.",
+      "cancelled": "This event was cancelled, so every gift is being refunded.",
+      "donate": "Donate",
+      "keepPledge": "Give your pledged {amount}",
+      "signIn": "Sign in to donate or pledge.",
+      "thanks": "Thank you! Your gift counts as soon as the payment settles.",
+      "pledge": {
+        "heading": "Pledge",
+        "explain": "A pledge is a promise to give before {date}. No card is taken now, and we'll remind you.",
+        "amount": "Amount ({currency})",
+        "anonymous": "Keep my name off the donor list",
+        "submit": "Pledge",
+        "yours": "You pledged {amount}.",
+        "withdraw": "Withdraw my pledge",
+        "made": "Your pledge is in. Thank you!",
+        "withdrawn": "Your pledge is withdrawn."
+      },
+      "mine": {
+        "heading": "Your gifts",
+        "row": "{amount} · {status}"
+      },
+      "donationStatus": {
+        "pending": "processing",
+        "paid": "received",
+        "failed": "not completed",
+        "refunded": "refunded",
+        "disputed": "under dispute",
+        "charged_back": "charged back"
+      },
+      "donorsHeading": "Donors",
+      "anonymous": "Anonymous",
+      "donorsEmpty": "No gifts yet — be the first.",
+      "donorsMore": "and {n, plural, one {# more gift} other {# more gifts}}",
+      "myDonations": "My donations",
+      "supporter": "A supporter"
+    },
+    "donate": {
+      "title": "Donate",
+      "to": "To {event}",
+      "untitledEvent": "Untitled event",
+      "amount": "Your gift ({currency})",
+      "anonymous": "Keep my name off the donor list",
+      "next": "Continue",
+      "gift": "Your gift",
+      "fee": "Service fee",
+      "total": "Total",
+      "feeNote": "The service fee goes to JEIGER. Your whole gift goes to the organizer.",
+      "pay": "Give {total}",
+      "payFailed": "That payment didn't go through.",
+      "noStripe": "Card payments aren't set up on this site.",
+      "notTaking": "This campaign isn't taking gifts.",
+      "none": "This event isn't fundraising.",
+      "toEvent": "Back to the event",
+      "keepingPledge": "You're keeping your pledge of {amount}."
+    },
+    "myDonations": {
+      "title": "My donations",
+      "empty": "You haven't given to a campaign yet.",
+      "untitledEvent": "An event you can no longer see",
+      "row": "{amount} gift · {total} charged",
+      "refunded": "{amount} refunded",
+      "anonymous": "Given anonymously"
+    },
+    "refused": {
+      "dues_unavailable": "Membership dues aren't available where you are.",
+      "dues_plan_not_found": "This group doesn't take dues.",
+      "dues_not_member": "Join the group first — dues are for members.",
+      "dues_already_subscribed": "You already pay dues to this group.",
+      "dues_no_saved_method": "Dues renew on a saved card. Add one to join.",
+      "dues_not_subscribed": "You don't pay dues to this group.",
+      "dues_nothing_owed": "There's nothing to pay right now.",
+      "dues_payment_in_flight": "A payment is already being made. Refresh in a minute.",
+      "dues_charge_not_found": "That payment could not be found.",
+      "dues_charge_not_refundable": "That payment can no longer be refunded.",
+      "dues_interval_not_allowed": "That billing interval isn't offered here.",
+      "dues_trial_too_long": "That trial is longer than allowed here.",
+      "fundraising_unavailable": "Fundraising isn't available where you are.",
+      "fundraising_not_fundraising_event": "This event isn't fundraising.",
+      "fundraising_campaign_not_found": "This campaign could not be found.",
+      "fundraising_campaign_closed": "This campaign has closed.",
+      "fundraising_currency_locked": "The currency can't change once somebody has given.",
+      "fundraising_deadline_invalid": "That deadline isn't allowed.",
+      "fundraising_donation_not_found": "That gift could not be found.",
+      "fundraising_donation_not_refundable": "That gift can no longer be refunded.",
+      "fundraising_pledge_not_found": "You have no open pledge here.",
+      "fundraising_pledge_exists": "You already have an open pledge. Withdraw it to make another.",
+      "payments_unavailable": "Card payments aren't available right now. Nothing was charged.",
+      "payouts_unavailable": "The organizer can't receive payments yet. Nothing was charged.",
+      "currency_mismatch": "This can't be paid in its currency right now. Nothing was charged.",
+      "price_out_of_range": "That amount is outside what's accepted here.",
+      "unavailable": "Payments aren't available right now. Nothing was charged.",
+      "server_error": "Something went wrong on our side. Refresh the page to see where things stand."
     }
   }
 }

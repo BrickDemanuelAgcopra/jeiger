@@ -21,8 +21,10 @@ import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 import type { SearchQuery } from '@jeiger/contracts';
 
+import { MY_DUES_PATH } from '@/lib/giving-view';
 import { resultHref } from '@/lib/search-view';
 import { search } from '@/lib/server/search';
+import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('groups.browse');
@@ -36,7 +38,11 @@ export default async function GroupsPage({
 }: {
   readonly searchParams: Promise<{ q?: string | string[] }>;
 }): Promise<React.JSX.Element> {
-  const [query, t] = await Promise.all([searchParams, getTranslations('groups')]);
+  const [query, t, signedIn] = await Promise.all([
+    searchParams,
+    getTranslations('groups'),
+    hasSessionCookie(),
+  ]);
 
   const text = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : '';
   const request: SearchQuery = {
@@ -51,6 +57,12 @@ export default async function GroupsPage({
       <header className="flex flex-col gap-2">
         <h1 className="type-h1">{t('browse.title')}</h1>
         <p className="type-body-sm text-foreground-muted">{t('browse.subtitle')}</p>
+        {/* TASK-103c · `RSVP-5` — the groups this account pays dues to. */}
+        {signedIn ? (
+          <Button asChild variant="secondary" size="sm" className="self-start">
+            <Link href={MY_DUES_PATH}>{t('browse.myDues')}</Link>
+          </Button>
+        ) : null}
       </header>
 
       <search className="max-w-xl">

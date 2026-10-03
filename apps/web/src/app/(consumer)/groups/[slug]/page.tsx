@@ -5,17 +5,22 @@
  * The description is blanked by the API when a private group hides it from
  * this viewer, and `hiddenForViewer` says so; the page renders the notice in
  * that case rather than an empty paragraph. The join control's state is
- * `joinStateOf`'s — see `lib/group-view.ts`.
+ * `joinStateOf`'s — see `lib/group-view.ts`. Membership dues (`RSVP-5`,
+ * TASK-103c) sit under it: what membership costs here, and the member's own
+ * dues.
  */
 
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 
 import { AdSlot } from '@/components/ads/ad-slot';
 import { HiddenSection } from '@/components/groups/group-tabs';
+import { DuesPanel } from '@/components/groups/dues-panel';
 import { JoinPanel } from '@/components/groups/join-panel';
 import { isHidden, joinStateOf } from '@/lib/group-view';
 import { csrfToken } from '@/lib/server/csrf';
+import { stripePublishableKey } from '@/lib/server/env';
+import { groupDues, isRefused as duesRefused } from '@/lib/server/giving';
 import { groupQuestions, loadGroupPage } from '@/lib/server/groups';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -36,7 +41,16 @@ export default async function GroupAboutPage({
   const { group, viewer } = page;
 
   const state = joinStateOf(group, viewer, signedIn);
-  const questions = state === 'can_join' ? await groupQuestions(group.id) : [];
+  /*
+   * TASK-103c · `RSVP-5` — dues. The read is the caller's own dues, so it is
+   * asked only with a session; a refusal (`member_dues` off here) draws no
+   * panel rather than a broken one, because the group page is not about dues.
+   */
+  const [questions, dues, locale] = await Promise.all([
+    state === 'can_join' ? groupQuestions(group.id) : Promise.resolve([]),
+    signedIn ? groupDues(group.id) : Promise.resolve(null),
+    getLocale(),
+  ]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -82,6 +96,17 @@ export default async function GroupAboutPage({
         questions={questions}
         returnTo={`/groups/${group.slug}`}
       />
+
+      {dues === null || duesRefused(dues) ? null : (
+        <DuesPanel
+          csrf={csrf}
+          groupId={group.id}
+          slug={group.slug}
+          view={dues}
+          locale={locale}
+          publishableKey={stripePublishableKey()}
+        />
+      )}
 
       {/* TASK-094a · `ADS-1`'s group-page placement; never this group itself. */}
       <AdSlot

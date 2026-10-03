@@ -58,6 +58,7 @@ import {
   RegistrationQuestions,
 } from '@/components/events/registration-questions';
 import { AdSlot } from '@/components/ads/ad-slot';
+import { FundraisingSection } from '@/components/events/fundraising-section';
 import { OrganizerActions } from '@/components/events/organizer-actions';
 import { ShareDatePanel } from '@/components/events/share-date-panel';
 import { WaitlistPanel } from '@/components/events/waitlist-panel';
@@ -91,6 +92,11 @@ import {
   drawableUnasked,
   toResolvedImage,
 } from '@/lib/server/media';
+import {
+  fundraisingDonors,
+  fundraisingView,
+  isRefused as givingRefused,
+} from '@/lib/server/giving';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { myProfile } from '@/lib/server/profile';
 import { isRefused as ticketsRefused, ticketTiers } from '@/lib/server/tickets';
@@ -121,10 +127,12 @@ const REVIEW_PAGE_SIZE = 10;
 
 export default async function EventPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ eventId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const { eventId } = await params;
+  const [{ eventId }, query] = await Promise.all([params, searchParams]);
   const event = await eventView(eventId);
   if (event === null) notFound();
 
@@ -143,6 +151,7 @@ export default async function EventPage({
   ]);
 
   const published = event.status === 'published';
+  const fundraisingKind = event.type === 'fundraising';
   const [
     cover,
     themeImages,
@@ -159,6 +168,8 @@ export default async function EventPage({
     queueEntry,
     tiers,
     viewer,
+    fundraising,
+    donors,
   ] = await Promise.all([
     // The cover, unless it is covered — an event page's banner has nowhere to
     // put the controls a cover needs (q633). The album below draws its own.
@@ -202,6 +213,14 @@ export default async function EventPage({
      * be a request per reader for a control almost nobody is drawn.
      */
     organizer && published ? myProfile() : Promise.resolve(null),
+    /*
+     * TASK-103c · `RSVP-5` — a fundraising event's campaign and its donor
+     * list. Both are public reads (the totals bar is why somebody followed the
+     * link); the campaign read also settles the donor's own open payments, so
+     * a donor back from the card step sees their gift counted.
+     */
+    fundraisingKind ? fundraisingView(event.id) : Promise.resolve(null),
+    fundraisingKind ? fundraisingDonors(event.id) : Promise.resolve(null),
   ]);
 
   const replies = new Map(
@@ -692,6 +711,20 @@ export default async function EventPage({
             <Link href={buyTicketsHref(event.id)}>{t('page.tickets.buy')}</Link>
           </Button>
         </section>
+      )}
+
+      {fundraising === null || givingRefused(fundraising) ? null : (
+        <FundraisingSection
+          csrf={csrf}
+          eventId={event.id}
+          view={fundraising}
+          donors={donors === null || givingRefused(donors) ? null : donors}
+          locale={locale}
+          signedIn={signedIn}
+          donated={query['donated'] === '1'}
+          now={new Date()}
+          pagePath={pagePath}
+        />
       )}
 
       {published ? (

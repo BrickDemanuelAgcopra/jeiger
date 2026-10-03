@@ -1379,7 +1379,8 @@
       "pagination": "Páginas",
       "previous": "Anterior",
       "next": "Siguiente",
-      "tickets": "Tus entradas"
+      "tickets": "Tus entradas",
+      "donations": "Mis donaciones"
     },
     "calendar": {
       "heading": "Calendario",
@@ -2547,7 +2548,8 @@
       "search": "Buscar",
       "empty": "Aún no hay grupos que mostrar.",
       "noMatches": "Ningún grupo coincide con «{query}».",
-      "resultsLabel": "Grupos"
+      "resultsLabel": "Grupos",
+      "myDues": "Mis cuotas"
     },
     "sponsors": "Patrocinadores"
   },
@@ -4268,6 +4270,186 @@
       "compliance": "Este artículo no se puede vender ahora mismo.",
       "sku_taken": "Este artículo no se puede vender ahora mismo.",
       "flag": "La tienda aún no está abierta aquí."
+    }
+  },
+  "giving": {
+    "dues": {
+      "heading": "Cuotas de socio",
+      "per": {
+        "month": "{amount} al mes",
+        "quarter": "{amount} al trimestre",
+        "year": "{amount} al año"
+      },
+      "fee": "Más una tarifa de servicio de {fee}: {total} cada vez.",
+      "feeExempt": "Tu plan no paga tarifa de servicio.",
+      "trial": "{days, plural, one {Tu primer día es gratis} other {Tus primeros # días son gratis}}.",
+      "trialNote": "No se cobra nada hasta que termine la prueba. Después, las cuotas se renuevan con tu tarjeta guardada hasta que las detengas.",
+      "renewNote": "Al unirte se cobran {total} ahora con tu tarjeta guardada. Las cuotas se renuevan solas hasta que las detengas.",
+      "unpriced": "Ahora no se puede mostrar el precio, así que unirse está en pausa.",
+      "status": {
+        "pending": "Estamos confirmando tu primer pago.",
+        "trialing": "Prueba gratuita hasta el {date}.",
+        "active": "Pagado hasta el {date}.",
+        "past_due": "Tu último pago no se completó. Lo intentaremos de nuevo el {date}.",
+        "pastDueNoRetry": "Tu último pago no se completó.",
+        "lapsed": "Sin pagar. Al pagar empieza un periodo nuevo hoy.",
+        "cancelled": "Ya no pagas cuotas aquí.",
+        "endsAt": "Tus cuotas terminan el {date}. No se te volverá a cobrar."
+      },
+      "owed": "Pendiente: {total}",
+      "action": {
+        "join": "Unirme por {total}",
+        "joinTrial": "Empezar la prueba gratuita",
+        "resume": "Seguir pagando cuotas",
+        "pay": "Pagar {total}",
+        "cancel": "Dejar de pagar cuotas"
+      },
+      "cancelNote": "Las cuotas pagadas terminan con el periodo que pagaste. Dejar de pagar no reembolsa nada.",
+      "card": {
+        "needed": "Las cuotas se renuevan con una tarjeta guardada. Añade una para unirte.",
+        "add": "Añadir una tarjeta",
+        "saveAndJoin": "Guardar tarjeta y unirme",
+        "failed": "No se pudo guardar tu tarjeta.",
+        "saveAndPay": "Guardar tarjeta y pagar"
+      },
+      "confirm": {
+        "heading": "Confirma tu pago",
+        "pay": "Confirmar pago",
+        "failed": "Ese pago no se completó."
+      },
+      "done": {
+        "joined": "Ya pagas cuotas a este grupo.",
+        "trial": "Tu prueba gratuita ha empezado.",
+        "resumed": "Tus cuotas continuarán.",
+        "paid": "Pago recibido. ¡Gracias!",
+        "pending": "Estamos confirmando tu pago. Esta página lo mostrará cuando se liquide.",
+        "cancelled": "Tus cuotas se han detenido."
+      },
+      "noStripe": "Los pagos con tarjeta no están configurados en este sitio.",
+      "retired": "Este grupo ya no cobra cuotas.",
+      "myDues": "Mis cuotas",
+      "badge": {
+        "pending": "pago pendiente",
+        "trialing": "prueba gratuita",
+        "active": "pagado",
+        "past_due": "pago fallido",
+        "lapsed": "sin pagar",
+        "cancelled": "cancelado"
+      }
+    },
+    "myDues": {
+      "title": "Mis cuotas",
+      "empty": "No pagas cuotas a ningún grupo.",
+      "unknownGroup": "Un grupo que ya no puedes ver",
+      "openGroup": "Abrir {name}",
+      "interval": {
+        "month": "Mensual",
+        "quarter": "Trimestral",
+        "year": "Anual"
+      }
+    },
+    "fundraising": {
+      "heading": "Recaudación de fondos",
+      "raised": "{amount} recaudados",
+      "goal": "de {amount}",
+      "percent": "{n} %",
+      "percentReached": "{n} % · meta alcanzada",
+      "barLabel": "Recaudado para la meta",
+      "donors": "{n, plural, one {# donante} other {# donantes}}",
+      "pledged": "{amount} prometidos",
+      "deadline": "Se aceptan donaciones hasta el {date}",
+      "closed": "Esta campaña ha cerrado.",
+      "cancelled": "Este evento se canceló, así que se están reembolsando todas las donaciones.",
+      "donate": "Donar",
+      "keepPledge": "Donar los {amount} que prometiste",
+      "signIn": "Inicia sesión para donar o prometer una donación.",
+      "thanks": "¡Gracias! Tu donación cuenta en cuanto se liquide el pago.",
+      "pledge": {
+        "heading": "Promesa de donación",
+        "explain": "Una promesa es un compromiso de donar antes del {date}. Ahora no se toma ninguna tarjeta y te lo recordaremos.",
+        "amount": "Importe ({currency})",
+        "anonymous": "No mostrar mi nombre en la lista de donantes",
+        "submit": "Prometer",
+        "yours": "Prometiste {amount}.",
+        "withdraw": "Retirar mi promesa",
+        "made": "Tu promesa está registrada. ¡Gracias!",
+        "withdrawn": "Tu promesa se ha retirado."
+      },
+      "mine": {
+        "heading": "Tus donaciones",
+        "row": "{amount} · {status}"
+      },
+      "donationStatus": {
+        "pending": "en proceso",
+        "paid": "recibida",
+        "failed": "no completada",
+        "refunded": "reembolsada",
+        "disputed": "en disputa",
+        "charged_back": "contracargo"
+      },
+      "donorsHeading": "Donantes",
+      "anonymous": "Anónimo",
+      "donorsEmpty": "Aún no hay donaciones. ¡Sé el primero!",
+      "donorsMore": "y {n, plural, one {# donación más} other {# donaciones más}}",
+      "myDonations": "Mis donaciones",
+      "supporter": "Un simpatizante"
+    },
+    "donate": {
+      "title": "Donar",
+      "to": "Para {event}",
+      "untitledEvent": "Evento sin título",
+      "amount": "Tu donación ({currency})",
+      "anonymous": "No mostrar mi nombre en la lista de donantes",
+      "next": "Continuar",
+      "gift": "Tu donación",
+      "fee": "Tarifa de servicio",
+      "total": "Total",
+      "feeNote": "La tarifa de servicio es para JEIGER. Toda tu donación va al organizador.",
+      "pay": "Donar {total}",
+      "payFailed": "Ese pago no se completó.",
+      "noStripe": "Los pagos con tarjeta no están configurados en este sitio.",
+      "notTaking": "Esta campaña no acepta donaciones.",
+      "none": "Este evento no está recaudando fondos.",
+      "toEvent": "Volver al evento",
+      "keepingPledge": "Estás cumpliendo tu promesa de {amount}."
+    },
+    "myDonations": {
+      "title": "Mis donaciones",
+      "empty": "Aún no has donado a ninguna campaña.",
+      "untitledEvent": "Un evento que ya no puedes ver",
+      "row": "Donación de {amount} · {total} cobrados",
+      "refunded": "{amount} reembolsados",
+      "anonymous": "Donación anónima"
+    },
+    "refused": {
+      "dues_unavailable": "Las cuotas de socio no están disponibles donde estás.",
+      "dues_plan_not_found": "Este grupo no cobra cuotas.",
+      "dues_not_member": "Únete primero al grupo: las cuotas son para miembros.",
+      "dues_already_subscribed": "Ya pagas cuotas a este grupo.",
+      "dues_no_saved_method": "Las cuotas se renuevan con una tarjeta guardada. Añade una para unirte.",
+      "dues_not_subscribed": "No pagas cuotas a este grupo.",
+      "dues_nothing_owed": "No hay nada que pagar ahora mismo.",
+      "dues_payment_in_flight": "Ya se está haciendo un pago. Actualiza en un minuto.",
+      "dues_charge_not_found": "No se encontró ese pago.",
+      "dues_charge_not_refundable": "Ese pago ya no se puede reembolsar.",
+      "dues_interval_not_allowed": "Ese intervalo de cobro no se ofrece aquí.",
+      "dues_trial_too_long": "Esa prueba es más larga de lo permitido aquí.",
+      "fundraising_unavailable": "La recaudación de fondos no está disponible donde estás.",
+      "fundraising_not_fundraising_event": "Este evento no está recaudando fondos.",
+      "fundraising_campaign_not_found": "No se encontró esta campaña.",
+      "fundraising_campaign_closed": "Esta campaña ha cerrado.",
+      "fundraising_currency_locked": "La moneda no puede cambiar una vez que alguien ha donado.",
+      "fundraising_deadline_invalid": "Esa fecha límite no está permitida.",
+      "fundraising_donation_not_found": "No se encontró esa donación.",
+      "fundraising_donation_not_refundable": "Esa donación ya no se puede reembolsar.",
+      "fundraising_pledge_not_found": "No tienes ninguna promesa abierta aquí.",
+      "fundraising_pledge_exists": "Ya tienes una promesa abierta. Retírala para hacer otra.",
+      "payments_unavailable": "Los pagos con tarjeta no están disponibles ahora. No se cobró nada.",
+      "payouts_unavailable": "El organizador aún no puede recibir pagos. No se cobró nada.",
+      "currency_mismatch": "Ahora no se puede pagar en esta moneda. No se cobró nada.",
+      "price_out_of_range": "Ese importe está fuera de lo que se acepta aquí.",
+      "unavailable": "Los pagos no están disponibles ahora. No se cobró nada.",
+      "server_error": "Algo salió mal por nuestra parte. Actualiza la página para ver en qué punto está."
     }
   }
 }

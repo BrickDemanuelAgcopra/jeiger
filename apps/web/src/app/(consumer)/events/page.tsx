@@ -16,6 +16,7 @@ import { Badge, Button, cn } from '@jeiger/ui';
 import { EVENT_CALENDAR_LISTS, type EventCalendarList } from '@jeiger/contracts';
 
 import { eventHref, formatEventWhen } from '@/lib/event-form';
+import { MY_DONATIONS_PATH } from '@/lib/giving-view';
 import { WALLET_PATH } from '@/lib/ticket-view';
 import { MY_EVENTS_PAGE_SIZE, myEvents } from '@/lib/server/events';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -66,6 +67,10 @@ export default async function MyEventsPage({
            */}
           <Button asChild variant="secondary" size="sm">
             <Link href={WALLET_PATH}>{t('tickets')}</Link>
+          </Button>
+          {/* TASK-103c · `RSVP-5` — what this account has given, beside what it has bought. */}
+          <Button asChild variant="secondary" size="sm">
+            <Link href={MY_DONATIONS_PATH}>{t('donations')}</Link>
           </Button>
           <Button asChild size="sm">
             <Link href="/events/new">{t('create')}</Link>
