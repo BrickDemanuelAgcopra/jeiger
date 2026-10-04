@@ -158,9 +158,9 @@ test('every Dating screen reads its route and draws what the route answered', as
       .first(),
   ).toBeVisible();
 
-  // Bee and the experiments it runs under are TASK-105's; the node says so.
+  // Bee and the experiments it runs under (P105d): the console reads its own route.
   await page.goto('/dating/bee-experiments');
-  await expect(page.getByText(/TASK-105/u).first()).toBeVisible();
+  await expect(page.getByTestId('bee-readiness')).toBeVisible();
 });
 
 test('a rule changed on Matching Rules is the expiry of the next match', async ({ page }) => {

@@ -189,8 +189,8 @@ describe('the §40 catalogue', () => {
        * would otherwise have been an empty table claiming nothing has ever
        * happened.
        */
-      // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
-      '/dating/bee-experiments': 'TASK-105',
+      // `/dating/bee-experiments` left this map at P105d: Bee's console over
+      // `/admin/dating/bee` and the experiments it runs under.
       // `/ai/receptionist-host` left this map at P99d: TASK-099a–c built the
       // phone system, and the node explains its rows and its providers.
       // `/content/talk` left this map at P88f: P88b's `/admin/forum` answers it.
@@ -230,7 +230,7 @@ describe('the §40 catalogue', () => {
       // `/notifications/campaigns` left this map at P90c: the in-app announcements
       // console is built, and email/push campaigns are a `PlannedPanel` on it
       // naming TASK-090d and PRD §12 q731.
-      '/system/experiments': 'TASK-105',
+      // `/system/experiments` left it at P105d: the manager over `/admin/experiments`.
     });
   });
 
@@ -299,10 +299,15 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('leaves Experiments to TASK-105, which is the placeholder P31 was asked for', () => {
+  it('builds Experiments and Bee/Experiments under TASK-105, asking the keys their routes ask (P105d)', () => {
     const experiments = navNodeAt('/system/experiments');
     expect(experiments?.task).toBe('TASK-105');
-    expect(experiments?.built).toBe(false);
+    expect(experiments?.built).toBe(true);
+    expect(experiments?.permission).toBe('permission.flag.read');
+    const bee = navNodeAt('/dating/bee-experiments');
+    expect(bee?.task).toBe('TASK-105');
+    expect(bee?.built).toBe(true);
+    expect(bee?.permission).toBe('permission.dating.read');
   });
 
   it('has a route file for every built node, so none of them lands on the catch-all', () => {

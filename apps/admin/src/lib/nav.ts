@@ -177,6 +177,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * landing, which §40 gives no node.
    */
   'TASK-102d',
+  /*
+   * P105d · System ▸ Experiments (the manager over P105a's
+   * `/admin/experiments`) and Dating ▸ Bee/Experiments (over P105b's
+   * `/admin/dating/bee`). `TASK-105` for the reason `TASK-082`…`TASK-090`
+   * are three digits: both nodes named the task before it was split into a…e.
+   */
+  'TASK-105',
 ];
 
 /** This task, for the sections it introduces. */
@@ -405,8 +412,9 @@ const SECTIONS: readonly SectionSource[] = [
        * pilot) and the experiments it would run under are both **TASK-105**'s
        * (`Pending_Tasks.md`: "Experiments/A-B & cohorts; Bee AI dating assistant
        * pilot"). TASK-105 was split: 105a built the experiments API and 105b
-       * built Bee's (`/admin/dating/bee`, ADR-161); 105d draws this console over
-       * both, so until then the page names the task.
+       * built Bee's (`/admin/dating/bee`, ADR-161); 105d drew this console over
+       * both — readiness, the assistant console, the cohort manager and the
+       * questionnaire CMS (`permission.catalog.*` on its own page).
        */
       { label: 'Bee/Experiments', task: 'TASK-105' },
     ],
@@ -822,12 +830,9 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       { label: 'Feature Flags', permission: 'permission.flag.read' },
       /*
-       * The one child of System this task does not build.
-       *
-       * P31's prompt asks for a placeholder here specifically, and TASK-105 is
-       * the task that builds experiments and cohorts — so the page says that
-       * rather than pretending an empty table is the feature. TASK-105a built
-       * `/admin/experiments` (ADR-160); TASK-105d draws the manager over it.
+       * P31 left this a placeholder naming TASK-105, as its prompt asked.
+       * TASK-105a built `/admin/experiments` (ADR-160) and TASK-105d drew the
+       * manager over it; its routes ask `permission.flag.read`.
        */
       { label: 'Experiments', task: 'TASK-105', permission: 'permission.flag.read' },
       { label: 'Global Settings', permission: 'permission.config.read' },

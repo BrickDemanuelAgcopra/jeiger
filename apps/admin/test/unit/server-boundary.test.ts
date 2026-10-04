@@ -194,6 +194,9 @@ describe("'use server' modules", () => {
          * each asking permission.api.manage.
          */
         'actions/api-plans.actions.ts',
+        // P105d · Bee's questionnaire (permission.catalog.edit) and its invite
+        // list and countries (permission.flag.edit).
+        'actions/bee.actions.ts',
         'actions/businesses.actions.ts',
         // P90e · email and push campaigns: the audience count (permission.notification.read)
         // and the send (permission.campaign.send).
@@ -222,6 +225,8 @@ describe("'use server' modules", () => {
          */
         'actions/detections.actions.ts',
         'actions/enterprise-ads.actions.ts',
+        // P105d · System ▸ Experiments: create, edit, move, delete a draft.
+        'actions/experiments.actions.ts',
         'actions/feed.actions.ts',
         'actions/flags.actions.ts',
         // P64 · the Games console's one write, the leaderboard rebuild.

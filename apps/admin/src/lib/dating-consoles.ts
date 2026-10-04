@@ -113,6 +113,23 @@ export const DATING_CONSOLES = {
     flags: ['share_date', 'suggest_a_date'],
     grants: [],
   },
+  /*
+   * P105d · `DATE-7`'s Bee: the four working numbers and the prompt key
+   * (`/admin/dating/bee`'s `rules` and `ai.promptKey`, "edited at
+   * /admin/config (bee.*)"), and the pilot's flag. Bee is sold by no plan
+   * cell — the pilot is an invite list (q1083).
+   */
+  'bee-experiments': {
+    keys: [
+      'bee.daily_proposals',
+      'bee.shortlist_size',
+      'bee.proposal_expiry_hours',
+      'bee.ai_timeout_ms',
+      'bee.proposal_prompt_key',
+    ],
+    flags: ['bee_pilot'],
+    grants: [],
+  },
   /** Trust & Safety ▸ Verification's rules panel (P70 left it to P74). */
   verification: {
     keys: [

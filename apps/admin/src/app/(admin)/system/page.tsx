@@ -1,9 +1,8 @@
 /**
  * System (feature map §40 ▸ System).
  *
- * The ten sub-sections §40 lists, all of which P31 builds except Experiments —
- * which the prompt asks for as a placeholder, and which TASK-105 builds along
- * with cohorts and deterministic assignment.
+ * The ten sub-sections §40 lists. P31 built all but Experiments, which its
+ * prompt asked for as a placeholder; TASK-105d drew the experiment manager.
  */
 
 import type { Metadata } from 'next';

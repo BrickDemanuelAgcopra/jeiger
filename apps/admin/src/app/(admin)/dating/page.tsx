@@ -5,7 +5,7 @@
  * Seven consoles over rules other surfaces own — every figure is a config row,
  * a flag or a plan cell, shown here through the editor that already owns it —
  * and one decision of its own, turning a Share Date link off. Bee/Experiments
- * is TASK-105's and says so.
+ * (TASK-105d) adds the pilot's cohort and questionnaire.
  */
 
 import type { Metadata } from 'next';

@@ -67,7 +67,9 @@ const PAGES = [
   ['/system/cron', 'cron'],
   ['/system/health', 'health'],
   ['/system/maintenance', 'maintenance'],
-  ['/system/experiments', 'a planned section'],
+  ['/system/experiments', 'the experiment manager'],
+  // P105d took Experiments; a Phase-5 node is the placeholder this list samples.
+  ['/monetization/white-label-brands', 'a planned section'],
 
   /*
    * P32's nine sections. One screen per §40 node rather than a sample: the
@@ -148,6 +150,8 @@ const PAGES = [
   ['/dating/notes-superswipes-spotlights', 'the paid signals'],
   ['/dating/travel-snooze-incognito', 'Travel, Snooze and Incognito'],
   ['/dating/share-date', 'the Share Date manager'],
+  ['/dating/bee-experiments', 'the Bee console'],
+  ['/dating/bee-experiments/questions', 'the Bee questionnaire'],
   /*
    * P55's three community sections. Every §40 node it builds, for the reason
    * above: axe's failures are per screen, and these add four shapes P32's

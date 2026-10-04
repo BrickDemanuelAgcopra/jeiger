@@ -3220,3 +3220,128 @@ export async function cleanUpCalls(callIds: readonly string[]): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------- experiments and the Bee pilot (P105d) */
+
+/** A flag's state and targeting, so a spec that rewrites both puts back exactly what it found. */
+export interface FlagRow {
+  readonly state: string;
+  readonly targeting: Readonly<Record<string, unknown>>;
+}
+
+export async function flagRowOf(key: string): Promise<FlagRow> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ state: string; targeting_json: FlagRow['targeting'] }>(
+      `SELECT state, targeting_json FROM feature_flags WHERE key = $1`,
+      [key],
+    );
+    const row = rows[0];
+    if (row === undefined) throw new Error(`no feature_flags row for ${key}; run db:seed`);
+    return { state: row.state, targeting: row.targeting_json };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Write a flag's state and targeting, and bust its cache — the admin route's own invalidation. */
+export async function writeFlagRow(key: string, row: FlagRow): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE feature_flags SET state = $2, targeting_json = $3::jsonb WHERE key = $1`,
+      [key, row.state, JSON.stringify(row.targeting)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/** `ExperimentsService`'s cached list of running experiments. */
+const RUNNING_EXPERIMENTS_KEY = 'experiments:v1:running';
+
+/** An experiment as stored, or `null` — what the console's writes left. */
+export async function experimentRowOf(key: string): Promise<{
+  readonly state: string;
+  readonly trafficPct: number;
+  readonly winner: string | null;
+  readonly variants: readonly { key: string; weightBps: number }[];
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      state: string;
+      traffic_pct: number;
+      winner: string | null;
+      variants_json: { key: string; weightBps: number }[];
+    }>(`SELECT state, traffic_pct, winner, variants_json FROM experiments WHERE key = $1`, [key]);
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : {
+          state: row.state,
+          trafficPct: row.traffic_pct,
+          winner: row.winner,
+          variants: row.variants_json,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Keys of the running or paused experiments on a surface that are not the run's own. */
+export async function otherLiveExperiments(surface: string, keyPrefix: string): Promise<string[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ key: string }>(
+      `SELECT key FROM experiments
+        WHERE surface = $1 AND state IN ('running', 'paused') AND key NOT LIKE $2`,
+      [surface, `${keyPrefix}%`],
+    );
+    return rows.map((row) => row.key);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's experiments (exposures cascade) and the caches that remember them. */
+export async function removeExperiments(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM experiments WHERE key LIKE $1`, [`${keyPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([RUNNING_EXPERIMENTS_KEY]);
+  await redisDelMatching(`experiments:v1:seen:${keyPrefix}*`);
+}
+
+/** A Bee question as stored, or `null`. */
+export async function beeQuestionRowOf(key: string): Promise<{
+  readonly state: string;
+  readonly options: readonly { key: string; labels: Record<string, string> }[];
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      state: string;
+      options_json: { key: string; labels: Record<string, string> }[];
+    }>(`SELECT state, options_json FROM bee_questions WHERE key = $1`, [key]);
+    const row = rows[0];
+    return row === undefined ? null : { state: row.state, options: row.options_json };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's Bee questions and any answers to them. */
+export async function removeBeeQuestions(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM bee_answers WHERE question_key LIKE $1`, [`${keyPrefix}%`]);
+    await client.query(`DELETE FROM bee_questions WHERE key LIKE $1`, [`${keyPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
