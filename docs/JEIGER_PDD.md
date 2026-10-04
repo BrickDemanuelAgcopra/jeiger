@@ -425,6 +425,14 @@ ai_prompts   + feature_key is now NULLABLE       -- P84b: the first prompts that
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
 feature_flags(key, state, rollout_pct, targeting_json, updated_by)
+experiments(key, surface, flag_key, name, description, state, variants_json, audience_json, traffic_pct,
+            goal, winner, started_at, ended_at, created_by, updated_by, created_at, updated_at)
+         -- P105a (ADR-160): one run on a catalogued surface (EXPERIMENT_SURFACES); draft → running ⇄
+         --   paused → concluded; one running|paused per surface (partial unique index); arms frozen once
+         --   started. Replaces P08's stub (opaque definition_json).
+experiment_exposures(experiment_key, user_id, variant, first_exposed_at, last_exposed_at, converted_at)
+         -- one row per person per experiment: the server's arm, first arm kept; converted_at set once, by
+         --   the goal's domain event, only at or after first_exposed_at, only while live.
 config(key, value_json, scope, updated_by, updated_at)
 admin_audit(id, actor_id, action, entity_type, entity_id, before_json, after_json, at)
 ```
@@ -1228,6 +1236,17 @@ trigger event → template lookup → audience resolution → preference & suppr
   (`wrong_interval` on a weekly plan). Store parity compares with the book's price for that store within
   `billing.store_price_parity_tolerance_bps`; `/admin/pricing/parity` reports the book's web vs store prices.
   `GET /plans` quotes the viewer. PRD §12 q797–q806.
+- **Experiments (TASK-105a, ADR-160, `FLAG-1`).** An experiment runs on a catalogued **surface**
+  (`EXPERIMENT_SURFACES`: `bee_pilot` swipe|bee, `suggest_a_date` shown|hidden, `liked_you_layout` grid|list —
+  each with the flag whose audience it runs inside and the goals it may count). `assignExperiment` answers an arm
+  or `null` (the status quo) through five gates — running, signed in, the surface flag (**the cohort gate**: the
+  Bee pilot's invite list and countries are `bee_pilot`'s `beta` cohort and `countries`), the experiment's own
+  audience and cohort, `rolloutBucket(userId, 'experiment:<key>:traffic') < trafficPct` — then
+  `rolloutBucket(userId, 'experiment:<key>')` over the weights, which are frozen once started.
+  `GET /experiments/assignments` reads; `POST /experiments/:surface/exposures` records the server's arm (one row
+  per person per experiment, at most one write an hour); `match.created`/`event.sent` mark conversions;
+  `/admin/experiments` (`permission.flag.*`, audited) creates, edits, starts/pauses/resumes/concludes, reports
+  results per arm and explains one person's place. PRD §12 q1076–q1081.
 - **Bundles and lifetime plans (TASK-092b, ADR-122, `MON-3`).** The duration catalogue is `PLAN_INTERVALS`
   (`weekly`, `monthly`, `quarterly`, `semiannual`, `annual`, `lifetime`) with `PLAN_DURATIONS` saying what a
   provider bills (`{ unit, count }`, Stripe's `interval`/`interval_count`; `null` for lifetime) and

@@ -38,6 +38,15 @@ Loaded only when Claude works with files matching the paths above.
   `enabled`/`beta`/`rollout` only when targeting matches, which is AND across dimensions, OR within one, and
   **a dimension the context cannot answer does not match**. Every failure resolves a flag off. `/admin/flags`
   is `@AdminOnly()` and audited; `/flags/evaluate` is public and returns resolved booleans only.
+- **Experiments (`modules/flags/experiments`, TASK-105a, ADR-160).** An arm is read through
+  `ExperimentsReader` (`assignmentFor`/`expose`, exported by the `@Global()` `FlagsModule`), and
+  `null` means "render the status quo". A new experiment _place_ is a catalogue entry in
+  `EXPERIMENT_SURFACES` (its flag, its arms with the control first, its goals) shipped with the code
+  that reads the arm; an experiment is an admin row on it. **The surface flag is the cohort gate** —
+  never add an audience check of your own beside it. Call `expose()` where the arm is actually shown
+  (the server recomputes the arm; a client never states one), and never branch on an arm returned by
+  `assignments()` without exposing it, or the results count people who never saw the change. A new
+  goal is a handler on `ExperimentConversionsConsumer` that knows whose conversion the event is.
 
 - **Notifications (`modules/notification`, TASK-009).** Everything JEIGER tells anyone goes through
   `NotificationsService.trigger({templateKey, recipients, variables, idempotencyKey})` — `@Global()`,

@@ -477,7 +477,7 @@ _P89c (TASK-089c) built §40's **Analytics** section in `apps/admin` over the sa
 |---|---|---|
 | Flag states: enabled / disabled / beta / % rollout; targeting by country, city, user type, business category, plan, group, network, device, platform (web/iOS/Android) | Flag manager | Y M B |
 | Examples: `ai_assistant`, `menu_vision`, `friends_enabled`, `qr_checkin`, `hybrid_events`, `event_reviews`, `member_dues`, `opening_moves`, `ai_photo_feedback.US`, `travel_mode`, **`date_events`, `rps_challenge`, `gift_this`, `masonry_home_v2`** | — | Y M B N |
-| A/B tests & cohorts (Bee pilot, Suggest a Date, Liked You layouts) | Experiment manager | B |
+| A/B tests & cohorts (Bee pilot, Suggest a Date, Liked You layouts) — **P105a: `EXPERIMENT_SURFACES` (`bee_pilot` swipe/bee, `suggest_a_date` shown/hidden, `liked_you_layout` grid/list, arms q1076); assignment is the flags' hash behind five gates, the surface flag being the cohort gate (the Bee pilot's invite list and countries are `bee_pilot`'s `beta` cohort and `countries`); arms frozen once started; `GET /experiments/assignments`, `POST /experiments/:surface/exposures` (the server's arm, one row per person per experiment); conversions from `match.created`/`event.sent` after exposure; results per arm, no significance test (q1077) (ADR-160). Bee is TASK-105b, the client arms 105c** | Experiment manager — **P105a: `/admin/experiments` (`permission.flag.*`, audited): draft → running ⇄ paused → concluded, one live per surface, results, who-is-in lookup; the console is TASK-105d** | B |
 
 ## 38. Global System Configuration, Roles & Audit
 
