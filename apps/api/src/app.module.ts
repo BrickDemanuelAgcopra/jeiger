@@ -131,6 +131,7 @@ import { BroadcastModule } from './modules/notification/broadcasts/broadcast.mod
 import { CampaignModule } from './modules/notification/campaigns/campaign.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
+import { PartnersModule } from './modules/monetization/partners/partners.module.js';
 import { PublicApiModule } from './modules/monetization/public-api/public-api.module.js';
 import { IntegrationsAdminModule } from './modules/config/integrations/integrations-admin.module.js';
 import { OutboundWebhooksModule } from './modules/notification/webhooks/outbound-webhooks.module.js';
@@ -233,6 +234,12 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * engine; it imports `ServicesModule` itself, a static module.
      */
     PublicApiModule,
+    /*
+     * P106a · `MON-3`. The Certified Partner Program's routes and the
+     * `CERTIFIED_BUSINESSES` port the badge service asks. Imports
+     * `ServicesModule` itself (`BUSINESS_LEADS`), a static module.
+     */
+    PartnersModule,
     /*
      * P91c · `INT-1`. The provider registry's console (`/admin/integrations`)
      * and outbound webhooks' routes. The registry itself comes with

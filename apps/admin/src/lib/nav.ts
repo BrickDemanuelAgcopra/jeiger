@@ -674,6 +674,8 @@ const SECTIONS: readonly SectionSource[] = [
       // (feature map §39) — TASK-106's. Commission *rows* are priced on Revenue
       // Streams today, like every other fee.
       { label: 'Commissions & Rev-Share', task: 'TASK-106' },
+      // TASK-106a built its API (`/admin/certified-programs`, `/admin/certifications`,
+      // `/admin/referral-jobs`); TASK-106f draws it.
       { label: 'Certified Partner Program', task: 'TASK-106' },
       { label: 'Data Licensing', task: 'TASK-106' },
       // P91d · the plan builder, invoices and findings over P91a/b's

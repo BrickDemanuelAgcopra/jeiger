@@ -20,15 +20,27 @@
  * two numbers are `undefined` and the badge is absent — not defaulted to zero,
  * which would withhold it from everybody, and not defaulted to a hundred,
  * which would award it to everybody.
+ *
+ * **`certified` is the one badge not derived from the row** (TASK-106a): a
+ * Certified Partner Program membership is `modules/monetization/partners`'s,
+ * asked through `CERTIFIED_BUSINESSES` (`@Optional()` — a root without the
+ * program gives no such badge) for subjects that carry their `id`. The port
+ * never throws; an unanswerable question is no badge.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { computeBusinessBadges, type BusinessBadge, type ConfigContext } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import {
+  CERTIFIED_BUSINESSES,
+  type CertifiedBusinessesPort,
+} from '../../monetization/partners/partners.types.js';
 
 /** The row fields a badge is derived from — all four already on `businesses`. */
 export interface BadgeSubject {
+  /** The listing's id — needed only to ask whether it is certified (TASK-106a). */
+  readonly id?: string | undefined;
   readonly createdAt: Date;
   readonly claimedAt: Date | null;
   readonly verifiedAt: Date | null;
@@ -37,7 +49,12 @@ export interface BadgeSubject {
 
 @Injectable()
 export class BusinessBadgeService {
-  constructor(private readonly config: ConfigStore) {}
+  constructor(
+    private readonly config: ConfigStore,
+    @Optional()
+    @Inject(CERTIFIED_BUSINESSES)
+    private readonly certified?: CertifiedBusinessesPort,
+  ) {}
 
   /** The badges one listing carries right now. */
   async badgesOf(
@@ -45,9 +62,10 @@ export class BusinessBadgeService {
     context: ConfigContext = {},
     at: Date = new Date(),
   ): Promise<BusinessBadge[]> {
-    const [hotAndNewDays, responseQuality] = await Promise.all([
+    const [hotAndNewDays, responseQuality, certified] = await Promise.all([
       this.config.get('business.hot_and_new_days', context),
       this.config.get('business.response_quality', context),
+      this.certifiedAmong([subject]),
     ]);
 
     return computeBusinessBadges(
@@ -58,6 +76,7 @@ export class BusinessBadgeService {
         licenseVerifiedAt: subject.licenseVerifiedAt,
         hotAndNewDays,
         responseQuality,
+        certified: subject.id !== undefined && certified.has(subject.id),
         // P24's inbox supplies these. Absent means "not measured", which
         // `computeBusinessBadges` reads as "no badge" — see the header.
       },
@@ -79,9 +98,10 @@ export class BusinessBadgeService {
   ): Promise<BusinessBadge[][]> {
     if (subjects.length === 0) return [];
 
-    const [hotAndNewDays, responseQuality] = await Promise.all([
+    const [hotAndNewDays, responseQuality, certified] = await Promise.all([
       this.config.get('business.hot_and_new_days', context),
       this.config.get('business.response_quality', context),
+      this.certifiedAmong(subjects),
     ]);
 
     return subjects.map((subject) =>
@@ -93,9 +113,17 @@ export class BusinessBadgeService {
           licenseVerifiedAt: subject.licenseVerifiedAt,
           hotAndNewDays,
           responseQuality,
+          certified: subject.id !== undefined && certified.has(subject.id),
         },
         at,
       ),
     );
+  }
+
+  /** The subjects that are certified now; none when the port is absent. */
+  private async certifiedAmong(subjects: readonly BadgeSubject[]): Promise<ReadonlySet<string>> {
+    const ids = subjects.flatMap((subject) => (subject.id === undefined ? [] : [subject.id]));
+    if (this.certified === undefined || ids.length === 0) return new Set();
+    return this.certified.certifiedAmong(ids);
   }
 }

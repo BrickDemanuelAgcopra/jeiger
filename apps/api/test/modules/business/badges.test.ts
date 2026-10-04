@@ -85,3 +85,60 @@ describe('a page of listings', () => {
     expect(await badges.badgesForMany([], {})).toEqual([]);
   });
 });
+
+/** A `CERTIFIED_BUSINESSES` stand-in that records what it was asked. */
+function portAnswering(certified: readonly string[]) {
+  const asked: string[][] = [];
+  return {
+    asked,
+    port: {
+      async certifiedAmong(ids: readonly string[]) {
+        asked.push([...ids]);
+        return new Set(ids.filter((id) => certified.includes(id)));
+      },
+    },
+  };
+}
+
+/*
+ * TASK-106a · `MON-3`. `certified` is the one badge not derived from the row:
+ * it is asked of the Certified Partner Program through `CERTIFIED_BUSINESSES`,
+ * per request, for subjects that carry their id — and a root without the port
+ * gives no such badge.
+ */
+describe('the certified badge', () => {
+  const PLUMBER = 'b0000000-0000-4000-8000-000000000001';
+  const BAKERY = 'b0000000-0000-4000-8000-000000000002';
+  const old = { ...fresh, createdAt: new Date('2020-01-01T00:00:00Z') };
+
+  it('awards it to a listing the program says is certified, and to nobody else', async () => {
+    const { port } = portAnswering([PLUMBER]);
+    const badges = new BusinessBadgeService(fakeConfig(), port);
+    expect(await badges.badgesOf({ ...old, id: PLUMBER }, {}, INSIDE_WINDOW)).toEqual([
+      'certified',
+    ]);
+    expect(await badges.badgesOf({ ...old, id: BAKERY }, {}, INSIDE_WINDOW)).toEqual([]);
+  });
+
+  it('asks once for a page, and only about rows that carry an id', async () => {
+    const { port, asked } = portAnswering([BAKERY]);
+    const badges = new BusinessBadgeService(fakeConfig(), port);
+    expect(
+      await badges.badgesForMany(
+        [{ ...old, id: PLUMBER }, { ...old, id: BAKERY }, old],
+        {},
+        INSIDE_WINDOW,
+      ),
+    ).toEqual([[], ['certified'], []]);
+    expect(asked).toEqual([[PLUMBER, BAKERY]]);
+  });
+
+  it('gives no such badge without the port, and does not ask about a subject with no id', async () => {
+    expect(
+      await new BusinessBadgeService(fakeConfig()).badgesOf({ ...old, id: PLUMBER }, {}),
+    ).toEqual([]);
+    const { port, asked } = portAnswering([PLUMBER]);
+    expect(await new BusinessBadgeService(fakeConfig(), port).badgesOf(old, {})).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+});

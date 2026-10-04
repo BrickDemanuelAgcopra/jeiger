@@ -640,5 +640,18 @@
   "BEE_QUESTION_STATES": ["draft", "live", "retired"],
   "BEE_DECISIONS": ["pending", "accepted", "declined"],
   "BEE_STORED_PROPOSAL_STATUSES": ["open", "matched", "declined"],
-  "BEE_RANKERS": ["model", "answers"]
+  "BEE_RANKERS": ["model", "answers"],
+  "CERTIFIED_PROGRAM_STATES": ["draft", "open", "closed"],
+  "CERTIFICATION_STATES": [
+    "applied",
+    "under_review",
+    "certified",
+    "suspended",
+    "rejected",
+    "revoked",
+    "withdrawn"
+  ],
+  "REFERRAL_JOB_STATES": ["awaiting_value", "reported", "disputed"],
+  "COMMISSION_ENTRY_KINDS": ["charge", "clawback"],
+  "COMMISSION_ENTRY_CAUSES": ["reported", "revised", "dispute_upheld"]
 }

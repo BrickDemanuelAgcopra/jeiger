@@ -2169,6 +2169,170 @@
       }
     }
   },
+  "/api/v1/admin/certifications": {
+    "get": {
+      "operationId": "AdminCertifiedProgramsController_certifications_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:programId?:string",
+        "query:state?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/certifications/{certificationId}": {
+    "get": {
+      "operationId": "AdminCertifiedProgramsController_certification_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:certificationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/certifications/{certificationId}/audits": {
+    "post": {
+      "operationId": "AdminCertifiedProgramsController_recordAudit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:certificationId!:string"
+      ],
+      "requestBody": "application/json:CertificationAuditDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/certifications/{certificationId}/decision": {
+    "post": {
+      "operationId": "AdminCertifiedProgramsController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:certificationId!:string"
+      ],
+      "requestBody": "application/json:CertificationDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/certified-programs": {
+    "get": {
+      "operationId": "AdminCertifiedProgramsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminCertifiedProgramsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateCertifiedProgramDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/certified-programs/{programId}": {
+    "get": {
+      "operationId": "AdminCertifiedProgramsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:programId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminCertifiedProgramsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:programId!:string"
+      ],
+      "requestBody": "application/json:UpdateCertifiedProgramDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/certified-programs/{programId}/status": {
+    "post": {
+      "operationId": "AdminCertifiedProgramsController_transition_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:programId!:string"
+      ],
+      "requestBody": "application/json:CertifiedProgramTransitionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/cms/documents": {
     "get": {
       "operationId": "AdminCmsController_list_v1",
@@ -5905,6 +6069,63 @@
       }
     }
   },
+  "/api/v1/admin/referral-jobs": {
+    "get": {
+      "operationId": "AdminCertifiedProgramsController_referralJobs_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:state?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/referral-jobs/{jobId}": {
+    "get": {
+      "operationId": "AdminCertifiedProgramsController_referralJob_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:jobId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/referral-jobs/{jobId}/resolution": {
+    "post": {
+      "operationId": "AdminCertifiedProgramsController_resolve_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:jobId!:string"
+      ],
+      "requestBody": "application/json:ReferralDisputeResolutionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/restaurant/kiosks": {
     "get": {
       "operationId": "AdminRestaurantController_listKiosks_v1",
@@ -8717,6 +8938,79 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/certifications": {
+    "get": {
+      "operationId": "BusinessCertificationsController_certifications_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessCertificationsController_apply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:CertificationApplyDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/certifications/{certificationId}/withdraw": {
+    "post": {
+      "operationId": "BusinessCertificationsController_withdraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:certificationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/certified-programs": {
+    "get": {
+      "operationId": "BusinessCertificationsController_available_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/closures": {
     "get": {
       "operationId": "BusinessListingController_closures_v1",
@@ -11094,6 +11388,86 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/referral-jobs": {
+    "get": {
+      "operationId": "BusinessCertificationsController_referralJobs_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/referral-jobs/{jobId}": {
+    "get": {
+      "operationId": "BusinessCertificationsController_referralJob_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:jobId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/referral-jobs/{jobId}/dispute": {
+    "post": {
+      "operationId": "BusinessCertificationsController_dispute_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:jobId!:string"
+      ],
+      "requestBody": "application/json:ReferralDisputeDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/referral-jobs/{jobId}/value": {
+    "put": {
+      "operationId": "BusinessCertificationsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:jobId!:string"
+      ],
+      "requestBody": "application/json:ReferralValueReportDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/reports": {
     "post": {
       "operationId": "BusinessReportsController_report_v1",
@@ -12367,6 +12741,21 @@
       "responses": {
         "200": "application/json:CallAvailabilityResponse",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/certified-programs/{programId}/estimates": {
+    "get": {
+      "operationId": "CertifiedProgramsController_estimates_v1",
+      "security": [],
+      "parameters": [
+        "path:programId!:string",
+        "query:region!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

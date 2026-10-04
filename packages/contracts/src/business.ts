@@ -409,6 +409,10 @@ export const BUSINESS_BADGES = [
   'verified',
   'verified_license',
   'response_quality',
+  // TASK-106a · `MON-3`: a member of a Certified Partner Program in good
+  // standing. Not derived from the row — `BusinessBadgeInput.certified` is
+  // answered by `modules/monetization/partners` through `CERTIFIED_BUSINESSES`.
+  'certified',
 ] as const;
 export const BusinessBadgeSchema = z.enum(BUSINESS_BADGES);
 export type BusinessBadge = z.infer<typeof BusinessBadgeSchema>;
@@ -434,6 +438,11 @@ export interface BusinessBadgeInput {
   readonly responseMedianMinutes?: number | undefined;
   /** The thresholds a response-quality badge must clear, once P24 supplies inputs. */
   readonly responseQuality?: { minRatePct: number; maxMedianMinutes: number } | undefined;
+  /**
+   * TASK-106a: certified in at least one Certified Partner Program right now.
+   * `undefined` (nobody asked, or the answer was unavailable) is no badge.
+   */
+  readonly certified?: boolean | undefined;
 }
 
 /** The badges a listing carries right now, in display order. */
@@ -457,6 +466,8 @@ export function computeBusinessBadges(input: BusinessBadgeInput, at: Date): Busi
   ) {
     badges.push('response_quality');
   }
+
+  if (input.certified === true) badges.push('certified');
 
   return badges;
 }

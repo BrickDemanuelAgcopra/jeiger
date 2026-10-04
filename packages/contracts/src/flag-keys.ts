@@ -1020,6 +1020,20 @@ const sectionGatedKeys = [
     source: 'Feature map §39 ("support-tier routing (priority queue SLA)"), §38; PRD PLAN-2',
     gates: [],
   }),
+  /*
+   * TASK-106a · `MON-3`. §29's matrix sells no tier of certification (q543's
+   * shape), so the flag gates no feature key and is asked in the service at the
+   * two acts that begin something: applying, and opening a referred job.
+   */
+  define({
+    key: 'certified_partners',
+    description:
+      'The Certified Partner Program: service businesses applying for certification and won ' +
+      'Request-a-Quote leads opening referred jobs that owe a referral commission. Off: no ' +
+      'application and no new referred job; members keep reporting values and disputing.',
+    source: 'Feature map §39 ("Certified Partner Program"); PRD MON-3',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

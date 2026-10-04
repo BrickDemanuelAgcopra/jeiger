@@ -87,6 +87,7 @@ import { ReceptionistModule } from './modules/ai/receptionist/receptionist.modul
 import { ReceptionistJobsModule } from './modules/ai/receptionist/receptionist-jobs.module.js';
 import { AdsModule } from './modules/ads/ads.module.js';
 import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
+import { PartnersJobsModule } from './modules/monetization/partners/partners-jobs.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
@@ -428,6 +429,12 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
     // P84b · `AI-1`, `INB-1`: the lead summary. Imports `ServicesModule`
     // itself, which is static and therefore the same instance as the one above.
     ServicesJobsModule,
+    /*
+     * P106a · `MON-3`. The `service_lead.updated` listener that opens a
+     * referred job, and — through the `PartnersModule` it imports — the
+     * data-rights contributor (a member of staff's applications and reports).
+     */
+    PartnersJobsModule,
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent

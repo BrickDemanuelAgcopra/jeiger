@@ -285,6 +285,7 @@ const BADGE_KEYS = {
   verified: 'badge.verified',
   verified_license: 'badge.verifiedLicense',
   response_quality: 'badge.responseQuality',
+  certified: 'badge.certified',
 } as const satisfies Record<BusinessBadge, string>;
 
 function isBadge(value: string): value is BusinessBadge {

@@ -208,6 +208,8 @@ describe('the admin surface', () => {
         // an event, a negotiation round, a venue booking or an RSVP.
         'AdminEventsController',
         'AdminExperimentsController',
+        // P106a · `MON-3`: the Certified Partner Program's back office.
+        'AdminCertifiedProgramsController',
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',
