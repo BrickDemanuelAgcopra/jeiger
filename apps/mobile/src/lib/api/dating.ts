@@ -126,6 +126,9 @@ async function read<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>> {
   }
 }
 
+/** The same read for a sibling module (`bee.ts`), so one rule decides what a refusal is. */
+export { read as readGated };
+
 const matchPath = (matchId: string, segment?: string): string =>
   `/me/dating/matches/${encodeURIComponent(matchId)}${segment === undefined ? '' : `/${segment}`}`;
 

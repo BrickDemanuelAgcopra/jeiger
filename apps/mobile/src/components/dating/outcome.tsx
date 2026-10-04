@@ -20,6 +20,8 @@ export type DatingOutcome =
   | { readonly kind: 'liked'; readonly name: string }
   | { readonly kind: 'passed'; readonly name: string }
   | { readonly kind: 'backtracked' }
+  | { readonly kind: 'beeAccepted'; readonly name: string }
+  | { readonly kind: 'beeDeclined'; readonly name: string }
   | { readonly kind: 'info'; readonly message: string }
   | { readonly kind: 'refused'; readonly message: string };
 
@@ -50,6 +52,10 @@ export function outcomeSentence(outcome: DatingOutcome): string {
       return `You passed on ${outcome.name}.`;
     case 'backtracked':
       return 'Your last pass was undone.';
+    case 'beeAccepted':
+      return `You accepted ${outcome.name}. If they accept too, it's a match.`;
+    case 'beeDeclined':
+      return `You declined ${outcome.name}.`;
     case 'info':
     case 'refused':
       return outcome.message;

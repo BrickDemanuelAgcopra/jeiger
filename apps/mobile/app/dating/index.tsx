@@ -20,6 +20,15 @@
  * credit and say so; Backtrack is drawn from `DatingSwipeStatus.backtrack` —
  * a button, a disabled button with the reason, or the upgrade notice.
  *
+ * ## The Bee pilot's two arms are drawn here
+ *
+ * `GET /me/dating/bee` (TASK-105e · `DATE-7`) answers whether this person is
+ * offered Bee — the `bee` arm of the `bee_pilot` experiment inside the
+ * pilot's invite list and countries — and records their exposure to whichever
+ * arm they are in, because this screen is where both arms render: the deck
+ * alone (`swipe`) or Bee's invitation above it (`bee`, PRD §12 q1089). Bee is
+ * an extra here: its failure leaves the invitation out, never the deck.
+ *
  * ## The GPS fix
  *
  * Opening the deck is when the phone reports its one fix for spoof detection
@@ -38,6 +47,7 @@ import {
 } from '@jeiger/contracts';
 import { Button, Icon, Input, useTheme } from '@jeiger/ui-native';
 
+import { BeeInvite } from '@/components/dating/BeeInvite';
 import { BuyMore, Notice, RefusedSection, UpgradeNotice } from '@/components/dating/parts';
 import { PersonCardView } from '@/components/dating/PersonCardView';
 import { SwipeCard } from '@/components/dating/SwipeCard';
@@ -59,6 +69,7 @@ import {
   type PersonCard,
   type Refused,
 } from '@/lib/api/dating';
+import { beeHome } from '@/lib/api/bee';
 import { reportLocationFix } from '@/lib/api/location';
 import { creditsSentence, likesSentence } from '@/lib/dating/copy';
 import { deviceLocation } from '@/lib/dating/device-location';
@@ -73,6 +84,8 @@ interface DeckState {
   readonly status: DatingSwipeStatus | null;
   readonly wallet: WalletView | null;
   readonly spotlight: DatingSpotlightStatus | null;
+  /** Whether Bee invites this person, and whether their questionnaire is complete. */
+  readonly bee: { readonly complete: boolean } | null;
 }
 
 function orNull<T>(value: T | Refused | null): T | null {
@@ -80,13 +93,21 @@ function orNull<T>(value: T | Refused | null): T | null {
 }
 
 async function readDeck(): Promise<DeckState> {
-  const [page, status, walletView, spot] = await Promise.all([
+  const [page, status, walletView, spot, bee] = await Promise.all([
     candidates(),
     swipeStatus(),
     wallet(),
     spotlight(),
+    beeHome().catch(() => null),
   ]);
-  return { page, status: orNull(status), wallet: orNull(walletView), spotlight: orNull(spot) };
+  const offered = orNull(bee);
+  return {
+    page,
+    status: orNull(status),
+    wallet: orNull(walletView),
+    spotlight: orNull(spot),
+    bee: offered?.offered === true ? { complete: offered.complete } : null,
+  };
 }
 
 export default function DeckScreen() {
@@ -256,12 +277,17 @@ export default function DeckScreen() {
   }
 
   const { page, status } = read.value;
-  if (page === null)
-    return <Notice testID="deck-unavailable">People cannot be shown right now.</Notice>;
-  if (isRefused(page)) {
+  const beeInvite =
+    read.value.bee === null ? null : <BeeInvite complete={read.value.bee.complete} />;
+  if (page === null || isRefused(page)) {
     return (
-      <View style={{ padding: theme.space[4] }}>
-        <RefusedSection refused={page} feature="People" />
+      <View style={{ padding: theme.space[4], gap: theme.space[4] }}>
+        {beeInvite}
+        {page === null ? (
+          <Notice testID="deck-unavailable">People cannot be shown right now.</Notice>
+        ) : (
+          <RefusedSection refused={page} feature="People" />
+        )}
       </View>
     );
   }
@@ -279,6 +305,8 @@ export default function DeckScreen() {
       contentContainerStyle={{ padding: theme.space[4], gap: theme.space[4] }}
       testID="dating-deck"
     >
+      {beeInvite}
+
       {status === null ? null : (
         <Text
           style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}

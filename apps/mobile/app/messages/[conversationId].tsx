@@ -55,6 +55,7 @@ import {
   callableCounterpartOf,
   REVIEW_REFUSAL_CODES,
   reviewRefusalMessage,
+  suggestADateOffered,
   type DatingMatch,
   type Message,
   type SendMessageExtra,
@@ -62,6 +63,7 @@ import {
 import { Badge, Button, Input, useTheme } from '@jeiger/ui-native';
 
 import { CallButtons } from '@/components/calls/CallButtons';
+import { ExposureBeacon } from '@/components/ExposureBeacon';
 import { MatchChatPanel } from '@/components/messaging/MatchChatPanel';
 import { ComposerExtras, type ExtrasOffered } from '@/components/messaging/ComposerExtras';
 import { ExtraBubble } from '@/components/messaging/ExtraBubble';
@@ -76,6 +78,7 @@ import {
 import { callAvailability, callerName } from '@/lib/api/calls';
 import { describeError } from '@/lib/api/describe';
 import { catalogOptions } from '@/lib/api/discovery';
+import { myArmOf } from '@/lib/api/experiments';
 import { myFlagsOf } from '@/lib/api/flags';
 import { conversation, markConversationRead, messages, sendMessage } from '@/lib/api/social';
 import { connectChat, type ChatConnection, type ChatHandlers } from '@/lib/chat-socket';
@@ -88,6 +91,8 @@ interface MatchContext {
   readonly person: PersonCard | null;
   readonly awayLabel: string | null;
   readonly suggestable: boolean;
+  /** This person's `suggest_a_date` arm, or `null` — no exposure to post. */
+  readonly suggestArm: string | null;
 }
 
 /** A warning the sender may override with the same words and token. */
@@ -129,10 +134,12 @@ export default function ConversationScreen() {
   const token = useRef<string>(newClientToken());
 
   const readMatchContext = useCallback(async (id: string): Promise<void> => {
-    const [found, flags, away] = await Promise.all([
+    const [found, flags, away, suggestArm] = await Promise.all([
       readMatch(id),
       myFlagsOf(['suggest_a_date']),
       catalogOptions('snooze_statuses').catch(() => []),
+      // TASK-105e: Suggest a Date's experiment arm (`hidden` holds the button back).
+      myArmOf('suggest_a_date'),
     ]);
     if (found === null || isRefused(found)) {
       setMatchContext(null);
@@ -144,7 +151,8 @@ export default function ConversationScreen() {
       match: found,
       person: person ?? null,
       awayLabel: key == null ? null : (away.find((item) => item.key === key)?.label ?? null),
-      suggestable: flags.suggest_a_date,
+      suggestable: suggestADateOffered(flags.suggest_a_date, suggestArm),
+      suggestArm,
     });
     if (person?.name != null) setTitle(person.name);
   }, []);
@@ -357,6 +365,10 @@ export default function ConversationScreen() {
           video={callable.video}
         />
       )}
+
+      {matchContext?.match.status === 'active' && matchContext.suggestArm !== null ? (
+        <ExposureBeacon surface="suggest_a_date" />
+      ) : null}
 
       {matchContext === null ? null : (
         <MatchChatPanel

@@ -10,17 +10,33 @@
  *   nothing to un-blur on this phone: the identifying facts are *absent* from
  *   the response (PRD §12 q394), and the notice words the `can()` step that
  *   withheld them.
+ *
+ * ## Grid or list — the `liked_you_layout` experiment
+ *
+ * TASK-105e (q1076): this person's arm lays the page out as today's (the
+ * control, `grid`) or one person per row (`list`). The blurred tiles are a
+ * wrapping grid today and become full-width rows; the full cards are already
+ * one per row on a phone, as they are on the web below its `sm` breakpoint,
+ * so both arms draw them alike (PRD §12 q1093). A person in an arm has it
+ * shown once somebody is drawn, so the screen posts the exposure then; an
+ * empty, refused or unavailable page draws neither layout and posts nothing.
  */
 
 import { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import type { DatingLikedYouFullItem, DatingLikedYouPage } from '@jeiger/contracts';
+import {
+  likedYouLayoutOf,
+  type DatingLikedYouFullItem,
+  type DatingLikedYouPage,
+} from '@jeiger/contracts';
 import { Badge, Button, Switch, useTheme } from '@jeiger/ui-native';
 
 import { useDatingOutcome } from '@/components/dating/outcome';
 import { Notice, RefusedSection, UpgradeNotice } from '@/components/dating/parts';
+import { ExposureBeacon } from '@/components/ExposureBeacon';
 import { ErrorState, Loading } from '@/components/Screen';
 import { isRefused, likedYou, refusalOf, swipe, type Read } from '@/lib/api/dating';
+import { myArmOf } from '@/lib/api/experiments';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
 
 const SIGNAL_COPY = { superswipe: 'SuperSwipe', note: 'Sent you a Note' } as const;
@@ -33,9 +49,13 @@ export default function LikedYouScreen() {
   // The loader reads the switch through a ref, so flipping it can re-read at
   // once from the handler instead of waiting for a render to refresh a closure.
   const filter = useRef(false);
-  const read = useDatingRead<Read<DatingLikedYouPage>>(() =>
-    likedYou(filter.current ? { verifiedOnly: true } : {}),
-  );
+  const read = useDatingRead<{ page: Read<DatingLikedYouPage>; arm: string | null }>(async () => {
+    const [page, arm] = await Promise.all([
+      likedYou(filter.current ? { verifiedOnly: true } : {}),
+      myArmOf('liked_you_layout'),
+    ]);
+    return { page, arm };
+  });
 
   if (read.value === undefined) {
     return read.error === null ? (
@@ -45,7 +65,13 @@ export default function LikedYouScreen() {
     );
   }
 
-  const page = read.value;
+  const { page, arm } = read.value;
+  const layout = likedYouLayoutOf(arm);
+  // The layout is only seen where there is somebody to lay out.
+  const beacon =
+    arm === null || page === null || isRefused(page) || page.items.length === 0 ? null : (
+      <ExposureBeacon surface="liked_you_layout" />
+    );
   if (page === null) return <Notice>This list cannot be shown right now.</Notice>;
   if (isRefused(page)) {
     return (
@@ -81,6 +107,7 @@ export default function LikedYouScreen() {
       contentContainerStyle={{ padding: theme.space[4], gap: theme.space[3] }}
       testID="dating-liked-you"
     >
+      {beacon}
       <Text
         style={{ ...theme.type.bodySm, color: theme.colors.foreground }}
         testID="liked-you-count"
@@ -91,18 +118,24 @@ export default function LikedYouScreen() {
       {page.mode === 'blurred' ? (
         <>
           <View
-            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+            style={
+              layout === 'list'
+                ? { gap: theme.space[2] }
+                : { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }
+            }
             accessibilityLabel="People who liked you, hidden"
+            testID={`liked-you-blurred-${layout}`}
           >
             {page.items.map((item, index) => (
               <View
                 key={`${item.likedAt}-${String(index)}`}
                 style={{
-                  width: theme.space[20],
-                  height: theme.space[24],
+                  ...(layout === 'list'
+                    ? { height: theme.space[14], paddingHorizontal: theme.space[3] }
+                    : { width: theme.space[20], height: theme.space[24] }),
                   borderRadius: theme.radius.card,
                   backgroundColor: theme.colors.surfaceMuted,
-                  alignItems: 'center',
+                  alignItems: layout === 'list' ? 'flex-start' : 'center',
                   justifyContent: 'center',
                 }}
               >
@@ -126,55 +159,58 @@ export default function LikedYouScreen() {
           {page.items.length === 0 ? (
             <Notice>Nobody matches these filters.</Notice>
           ) : (
-            page.items.map((item) => (
-              <View
-                key={item.userId}
-                style={{
-                  gap: theme.space[2],
-                  padding: theme.space[3],
-                  borderRadius: theme.radius.card,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                }}
-                testID={`liked-you-${item.userId}`}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-                  <Text style={{ ...theme.type.h3, color: theme.colors.foreground, flex: 1 }}>
-                    {item.displayName ?? 'Someone'}
-                    {item.age === null ? '' : `, ${String(item.age)}`}
-                  </Text>
-                  {item.verified ? (
-                    <Badge tone="success" size="sm">
-                      Verified
-                    </Badge>
-                  ) : null}
-                  {item.signal === null ? null : (
-                    <Badge tone="uv" size="sm">
-                      {SIGNAL_COPY[item.signal]}
-                    </Badge>
-                  )}
-                </View>
-                {item.distanceKm === null ? null : (
-                  <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>
-                    {`${String(Math.round(item.distanceKm))} km away`}
-                  </Text>
-                )}
-                {item.note === null ? null : (
-                  <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
-                    {item.note.text}
-                  </Text>
-                )}
-                <Button
-                  size="sm"
-                  loading={busy === item.userId}
-                  disabled={busy !== null}
-                  onPress={() => void likeBack(item)}
-                  accessibilityLabel={`Like ${item.displayName ?? 'Someone'} back`}
+            // Both arms draw the full cards one per row on a phone (q1093).
+            <View style={{ gap: theme.space[3] }} testID={`liked-you-full-${layout}`}>
+              {page.items.map((item) => (
+                <View
+                  key={item.userId}
+                  style={{
+                    gap: theme.space[2],
+                    padding: theme.space[3],
+                    borderRadius: theme.radius.card,
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                  }}
+                  testID={`liked-you-${item.userId}`}
                 >
-                  Like back
-                </Button>
-              </View>
-            ))
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+                    <Text style={{ ...theme.type.h3, color: theme.colors.foreground, flex: 1 }}>
+                      {item.displayName ?? 'Someone'}
+                      {item.age === null ? '' : `, ${String(item.age)}`}
+                    </Text>
+                    {item.verified ? (
+                      <Badge tone="success" size="sm">
+                        Verified
+                      </Badge>
+                    ) : null}
+                    {item.signal === null ? null : (
+                      <Badge tone="uv" size="sm">
+                        {SIGNAL_COPY[item.signal]}
+                      </Badge>
+                    )}
+                  </View>
+                  {item.distanceKm === null ? null : (
+                    <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>
+                      {`${String(Math.round(item.distanceKm))} km away`}
+                    </Text>
+                  )}
+                  {item.note === null ? null : (
+                    <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
+                      {item.note.text}
+                    </Text>
+                  )}
+                  <Button
+                    size="sm"
+                    loading={busy === item.userId}
+                    disabled={busy !== null}
+                    onPress={() => void likeBack(item)}
+                    accessibilityLabel={`Like ${item.displayName ?? 'Someone'} back`}
+                  >
+                    Like back
+                  </Button>
+                </View>
+              ))}
+            </View>
           )}
         </>
       )}

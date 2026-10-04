@@ -31,6 +31,7 @@ import { BeeQuestionnaire } from '@/components/dating/bee-questionnaire';
 import { DatingHeader, RefusedSection } from '@/components/dating/dating-header';
 import { PersonCardView } from '@/components/dating/person-card-view';
 import type { PersonCard } from '@/lib/dating-view';
+import { beeWhyOf, type BeeWhy } from '@/lib/bee-view';
 import { csrfToken } from '@/lib/server/csrf';
 import { beeHome, beeProposals, isRefused, personCards } from '@/lib/server/dating';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
@@ -189,15 +190,7 @@ async function BeeProposalsSection({
                 photoSafety={photoSafety.get(proposal.counterpartId)}
                 csrf={csrf}
                 someone={t('someone')}
-                why={
-                  // A model's reason that was blank or too long arrives as `null`
-                  // (q1084); only the answers' ranking says "alike".
-                  proposal.reason !== null
-                    ? t('why', { reason: proposal.reason })
-                    : proposal.rankedBy === 'answers'
-                      ? t('byAnswers')
-                      : null
-                }
+                why={whyText(beeWhyOf(proposal), t)}
               />
             </li>
           ))}
@@ -205,6 +198,15 @@ async function BeeProposalsSection({
       )}
     </section>
   );
+}
+
+/** The sentence for why Bee chose somebody (`beeWhyOf`), or none. */
+function whyText(
+  why: BeeWhy,
+  t: Awaited<ReturnType<typeof getTranslations<'dating.bee.proposals'>>>,
+): string | null {
+  if (why === null) return null;
+  return why.kind === 'model' ? t('why', { reason: why.reason }) : t('byAnswers');
 }
 
 function ProposalCard({

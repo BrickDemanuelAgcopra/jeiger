@@ -51,6 +51,12 @@ jest.mock('@/lib/api/dating', () => {
   };
 });
 jest.mock('@/lib/api/location', () => ({ reportLocationFix: jest.fn(async () => undefined) }));
+// TASK-105e: the deck reads Bee and the thread reads Suggest a Date's arm; neither is under test here.
+jest.mock('@/lib/api/bee', () => ({ beeHome: jest.fn(async () => ({ offered: false })) }));
+jest.mock('@/lib/api/experiments', () => ({
+  myArmOf: jest.fn(async () => null),
+  postExposure: jest.fn(async () => ({ surface: 'suggest_a_date', variant: null })),
+}));
 // P78: the one store session. `null` is "no store on this device"; a test that
 // buys installs a session with a pack and captures the listener.
 const mockStore: { session: unknown } = { session: null };

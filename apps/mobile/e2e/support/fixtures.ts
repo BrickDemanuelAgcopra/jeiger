@@ -3236,3 +3236,258 @@ export async function cleanUpCalls(userIds: readonly string[]): Promise<void> {
     await client.end();
   }
 }
+
+/* -------------------------------------- P105e · experiments and the Bee pilot */
+
+/*
+ * Ported from `apps/web/e2e/support/fixtures.ts` (P105c) so the phone and the
+ * browser run Bee and the experiment arms against the same rows. The phone
+ * sends no edge country header, so the pilot is opened with no country
+ * restriction, as the cohort manager stores one (ADR-161).
+ */
+
+/** A flag's state and targeting, so a spec that rewrites both puts back exactly what it found. */
+export interface FlagRow {
+  readonly state: string;
+  readonly targeting: Readonly<Record<string, readonly string[]>>;
+}
+
+async function setFlagRow(
+  key: string,
+  state: string,
+  targeting: Readonly<Record<string, readonly string[]>>,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE feature_flags SET state = $2, targeting_json = $3::jsonb WHERE key = $1`,
+      [key, state, JSON.stringify(targeting)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`flags:v1:${key}`]);
+}
+
+export async function flagRowOf(key: string): Promise<FlagRow> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ state: string; targeting_json: FlagRow['targeting'] }>(
+      `SELECT state, targeting_json FROM feature_flags WHERE key = $1`,
+      [key],
+    );
+    const row = rows[0];
+    if (row === undefined) throw new Error(`no feature_flags row for ${key}; run db:seed`);
+    return { state: row.state, targeting: row.targeting_json };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function restoreFlagRow(key: string, row: FlagRow): Promise<void> {
+  await setFlagRow(key, row.state, row.targeting);
+}
+
+/** A flag on, untargeted — leaving no targeting another spec wrote. */
+export async function enableFlagUntargeted(key: string): Promise<void> {
+  await setFlagRow(key, 'enabled', {});
+}
+
+/**
+ * `bee_pilot` in `beta` with an invite list and no country restriction (see
+ * above). No restriction is **no `countries` key** — what the cohort manager's
+ * `setCountries([])` stores: the flag evaluator reads a present dimension as a
+ * constraint, so an empty list would admit nobody.
+ */
+export async function inviteToBeePilot(userIds: readonly string[]): Promise<void> {
+  await setFlagRow('bee_pilot', 'beta', { cohort: [...userIds] });
+}
+
+/** `ExperimentsService`'s cached list of running experiments (`RUNNING_EXPERIMENTS_CACHE_KEY`). */
+const RUNNING_EXPERIMENTS_KEY = 'experiments:v1:running';
+
+/**
+ * A running experiment on one surface, as `/admin/experiments` leaves one after
+ * create + start: every person the flag admits (traffic 100), split by the
+ * weights. `experiments_one_live` refuses a second live experiment on the
+ * surface — a local database with one already running fails here, loudly.
+ */
+export async function startExperiment(options: {
+  readonly key: string;
+  readonly surface: string;
+  readonly flagKey: string;
+  readonly variants: readonly { readonly key: string; readonly weightBps: number }[];
+  readonly goal: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO experiments (key, surface, flag_key, name, state, variants_json, audience_json,
+                                traffic_pct, goal, started_at)
+       VALUES ($1, $2, $3, $1, 'running', $4::jsonb, '{}'::jsonb, 100, $5, now())`,
+      [
+        options.key,
+        options.surface,
+        options.flagKey,
+        JSON.stringify(options.variants),
+        options.goal,
+      ],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([RUNNING_EXPERIMENTS_KEY]);
+}
+
+/**
+ * Remove a run's experiments and their exposures (`ON DELETE CASCADE`), and the
+ * hourly exposure guards — a re-run within the hour reuses the keys.
+ */
+export async function removeExperiments(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM experiments WHERE key LIKE $1`, [`${keyPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([RUNNING_EXPERIMENTS_KEY]);
+  await redisDelMatching(`experiments:v1:seen:${keyPrefix}*`);
+}
+
+/** The arm an exposure row records for this person, or `null` — what the server stored. */
+export async function exposureOf(experimentKey: string, userId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ variant: string }>(
+      `SELECT variant FROM experiment_exposures WHERE experiment_key = $1 AND user_id = $2`,
+      [experimentKey, userId],
+    );
+    return rows[0]?.variant ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Poll for the exposure row a screen's beacon (or Bee's read) writes. */
+export async function awaitExposure(
+  experimentKey: string,
+  userId: string,
+  timeoutMs = 20_000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const variant = await exposureOf(experimentKey, userId);
+    if (variant !== null) return variant;
+    if (Date.now() > deadline) {
+      throw new Error(`No ${experimentKey} exposure was stored for ${userId}.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
+/** A live questionnaire, as the admin CMS leaves one after publish. */
+export async function plantBeeQuestions(
+  questions: readonly {
+    readonly key: string;
+    readonly kind: 'single' | 'multi' | 'scale';
+    readonly prompt: string;
+    readonly options: readonly { readonly key: string; readonly label: string }[];
+    readonly required: boolean;
+  }[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [position, question] of questions.entries()) {
+      await client.query(
+        `INSERT INTO bee_questions (key, kind, prompt_json, options_json, required, position, state,
+                                    published_at)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, 'live', now())`,
+        [
+          question.key,
+          question.kind,
+          JSON.stringify({ en: question.prompt }),
+          JSON.stringify(
+            question.options.map((option) => ({ key: option.key, labels: { en: option.label } })),
+          ),
+          question.required,
+          position,
+        ],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every live question that is not the run's own — a questionnaire the spec cannot complete. */
+export async function otherLiveBeeQuestions(keyPrefix: string): Promise<string[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ key: string }>(
+      `SELECT key FROM bee_questions WHERE state = 'live' AND key NOT LIKE $1`,
+      [`${keyPrefix}%`],
+    );
+    return rows.map((row) => row.key);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove what Bee stored about the run's people and its questions. Bee's tables
+ * name accounts without a foreign key, so deleting accounts would leave these.
+ */
+export async function cleanUpBee(keyPrefix: string, userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM bee_proposals WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])`,
+      [userIds],
+    );
+    await client.query(`DELETE FROM bee_proposal_runs WHERE user_id = ANY($1::uuid[])`, [userIds]);
+    await client.query(
+      `DELETE FROM bee_answers WHERE user_id = ANY($1::uuid[]) OR question_key LIKE $2`,
+      [userIds, `${keyPrefix}%`],
+    );
+    await client.query(`DELETE FROM bee_questions WHERE key LIKE $1`, [`${keyPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Answers, through the route Bee's questionnaire calls. */
+export async function answerBeeThroughApi(
+  who: Organizer,
+  answers: readonly { readonly questionKey: string; readonly value: readonly string[] | number }[],
+): Promise<void> {
+  await call('/me/dating/bee/answers', {
+    method: 'PUT',
+    token: who.accessToken,
+    body: {
+      answers: answers.map((answer) => ({
+        questionKey: answer.questionKey,
+        value: typeof answer.value === 'number' ? answer.value : [...answer.value],
+      })),
+    },
+  });
+}
+
+/** Accept the open proposal naming `otherUserId`, through the route a proposal card calls. */
+export async function acceptBeeProposalThroughApi(
+  who: Organizer,
+  otherUserId: string,
+): Promise<void> {
+  const page = await call<{ items: { id: string; counterpartId: string; status: string }[] }>(
+    '/me/dating/bee/proposals',
+    { token: who.accessToken },
+  );
+  const proposal = page.items.find(
+    (item) => item.counterpartId === otherUserId && item.status === 'open',
+  );
+  if (proposal === undefined) throw new Error(`No open Bee proposal names ${otherUserId}.`);
+  await call(`/me/dating/bee/proposals/${proposal.id}`, {
+    method: 'POST',
+    token: who.accessToken,
+    body: { response: 'accept' },
+  });
+}
