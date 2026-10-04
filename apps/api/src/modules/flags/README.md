@@ -108,3 +108,11 @@ too — an arm shown and not counted would bias the results.
   by `1789010500000-Experiments`.
 - **`AdminGuard` grants nothing** until P13, exactly as in `config`. `actorId()` in the admin
   controller returns `null` for the same reason.
+
+## P105b additions
+
+- `FlagsService.update(key, mutate, actorId)` — a read-modify-write of one record under the row lock, validated
+  and audited like `set` (which now delegates to it). Bee's cohort manager writes `bee_pilot`'s invite list and
+  countries through it, so two invites sent at once both survive.
+- `FlagCohortsDataRightsContributor` (`flag_cohorts`) — erasure takes the account out of every flag's
+  `targeting.cohort` (`removeFromCohorts`); the export lists the flags that name it.

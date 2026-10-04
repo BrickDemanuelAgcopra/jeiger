@@ -4,7 +4,7 @@
 **Source of truth:** PDD §4, §10 · ADR-073 · ADR-074
 
 Swipe feed (**here**, P66), candidate ranking (**here**, P65), matching rules (P67), Liked You, Notes,
-SuperSwipe, Spotlight, Discover (**here**, P68), Snooze and Incognito (**here**, P71).
+SuperSwipe, Spotlight, Discover (**here**, P68), Snooze and Incognito (**here**, P71), Bee (**here**, P105b).
 
 ## What P65 built
 
@@ -158,6 +158,27 @@ swipes/admin-dating.controller.ts       + the `instantMatch` block on GET /admin
   the way a `matches` row goes when either party does. Forgetting the scanner would null the spent
   triple (one CHECK pairs them) and make a copied code work again. The export lists the codes an
   account showed, never who scanned one.
+
+## What P105b built
+
+```
+bee/bee.store.ts                    bee_questions, bee_answers, bee_proposals, bee_proposal_runs — SQL, the ExperimentsStore shape
+bee/bee-pilot.gate.ts               in the pilot = the `bee` arm of `bee_pilot`: expose() for the actor, assignmentFor() by profile country for others
+bee/bee.service.ts                  home, answers, the day's draw (pool → pilot → answers → model or fallback), every read re-asks, accept/decline
+bee/bee-admin.service.ts            questionnaire CMS (audited), cohort manager (FlagsService.update), the read-only assistant console
+bee/bee-data-rights.contributor.ts  answers, both sides of every proposal, draw days
+bee/me-dating-bee.controller.ts     GET /me/dating/bee, PUT …/answers, GET …/proposals, POST …/proposals/:id (both writes waived universal)
+bee/admin-dating-bee.controller.ts  /admin/dating/bee (dating.read), …/questions (catalog.*), …/cohort (dating.read / flag.edit)
+matches/match.service.ts            + createFromBee: createFromEventScan's path (createFromOrigin) with origin `bee`
+```
+
+- **Who is in the pilot** is `BeePilotGate` and nothing else — the experiment arm contains the flag's invite list
+  and countries; no running experiment is nobody (PRD §12 q1083).
+- **What Bee knows about a person** is their answers to live questions — choices, never free text (q1082) — and
+  what a model is shown is those labels under a tag (`C1`…), never an id.
+- **Who may be proposed** is the deck's pool (`CandidateEngine.recommend`) narrowed to the pilot and a complete
+  questionnaire; **who is shown a proposal** is re-asked on every read; **a match** is `createFromBee` with the
+  proposal marked inside its transaction.
 
 ## The rules, in one place each
 

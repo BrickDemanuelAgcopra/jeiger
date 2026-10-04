@@ -54,6 +54,7 @@ import {
   type DatingMatchPage,
   type DatingUnmatchRequest,
   type DatingUnmatchResult,
+  type MatchOrigin,
 } from '@jeiger/contracts';
 
 import { jobIdFor } from '../../../infra/queue/job-options.js';
@@ -229,7 +230,53 @@ export class MatchService {
     },
     now = new Date(),
   ): Promise<{ readonly match: MatchRow; readonly created: boolean } | { skipped: MatchScanSkip }> {
-    const { userA, userB } = matchPairOf(input.holderId, input.scannerId);
+    return this.createFromOrigin(
+      input.holderId,
+      input.scannerId,
+      { origin: 'event_qr', originEventId: input.eventId },
+      input.claim,
+      now,
+    );
+  }
+
+  /**
+   * Both people accepted a Bee proposal (P105b · `DATE-7`; ADR-161).
+   *
+   * Instant Match's shape with a different origin: no like is written (nobody
+   * swiped), the pair's own rules — both in Date Mode, the first-move rule,
+   * the expiry, the chat — are decided here as for any match, and **`claim`
+   * runs inside the insert's transaction**: it is Bee's answer written onto
+   * the proposal, so a proposal that stopped being acceptable between the
+   * read and the lock takes the match back with it. A pair already matched
+   * keeps its row and origin.
+   */
+  async createFromBee(
+    input: {
+      readonly userA: string;
+      readonly userB: string;
+      /** Mark the proposal matched. Throw to refuse and roll the match back. */
+      readonly claim: (manager: EntityManager, matchId: string) => Promise<void>;
+    },
+    now = new Date(),
+  ): Promise<{ readonly match: MatchRow; readonly created: boolean } | { skipped: MatchScanSkip }> {
+    return this.createFromOrigin(
+      input.userA,
+      input.userB,
+      { origin: 'bee', originEventId: null },
+      input.claim,
+      now,
+    );
+  }
+
+  /** A match that no like made — Instant Match and Bee — with the origin it came from. */
+  private async createFromOrigin(
+    first: string,
+    second: string,
+    origin: { readonly origin: MatchOrigin; readonly originEventId: string | null },
+    claim: (manager: EntityManager, matchId: string) => Promise<void>,
+    now: Date,
+  ): Promise<{ readonly match: MatchRow; readonly created: boolean } | { skipped: MatchScanSkip }> {
+    const { userA, userB } = matchPairOf(first, second);
 
     const facts = await this.profiles.matchFactsOf([userA, userB]);
     const factsA = facts.get(userA);
@@ -258,10 +305,10 @@ export class MatchService {
             firstMoveBypass: terms.bypass,
             expiresAt: matchExpiresAt(now, expiryHours),
             createdAt: now,
-            origin: 'event_qr',
-            originEventId: input.eventId,
+            origin: origin.origin,
+            originEventId: origin.originEventId,
           }));
-        await input.claim(manager, row.id);
+        await claim(manager, row.id);
         return { row, created: existing === null };
       },
     );

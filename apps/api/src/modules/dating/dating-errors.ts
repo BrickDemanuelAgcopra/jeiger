@@ -12,6 +12,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
+  BeeRespondRefusal,
   DateModeRequirement,
   DatingBacktrackRefusal,
   InstantMatchRefusal,
@@ -242,6 +243,26 @@ export const datingCodeUsed = (): DatingRejectedError =>
   new DatingRejectedError('conflict', 'That code has already been used — ask for a new one.', {
     reason: 'code_used',
   });
+
+/* ----------------------------------------------------------- Bee (P105b) */
+
+/** Not one of this person's proposals, or no such proposal — the same sentence for both. */
+export const beeProposalNotFound = (): DatingRejectedError =>
+  new DatingRejectedError('not_found', 'No such proposal.');
+
+export const beeRespondRefused = (reason: BeeRespondRefusal): DatingRejectedError =>
+  new DatingRejectedError(
+    'conflict',
+    reason === 'expired'
+      ? 'This proposal has expired.'
+      : reason === 'already_answered'
+        ? 'You have already answered this proposal.'
+        : 'This proposal is closed.',
+    { reason },
+  );
+
+export const beeAnswersInvalid = (fieldErrors: readonly DatingFieldError[]): DatingRejectedError =>
+  new DatingRejectedError('invalid', 'Those answers do not fit the questions.', { fieldErrors });
 
 /** Run a service call and turn its refusal into the right status. */
 export async function translateDatingError<T>(run: () => Promise<T>): Promise<T> {

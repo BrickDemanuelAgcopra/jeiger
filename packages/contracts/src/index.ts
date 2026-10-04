@@ -47,6 +47,7 @@ export * from './config-keys.js';
 export * from './flags.js';
 export * from './flag-keys.js';
 export * from './experiments.js';
+export * from './bee.js';
 export * from './identity.js';
 export * from './rbac.js';
 export * from './admin-users.js';

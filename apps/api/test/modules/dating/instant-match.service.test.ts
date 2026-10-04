@@ -483,3 +483,50 @@ describe('scanning a code', () => {
     expect((await refusal(async () => scan(second))).reason).toBe('not_found');
   });
 });
+
+describe('a Bee proposal both people accepted (P105b · createFromBee)', () => {
+  it('opens one match with the bee origin, a chat, and no like', async () => {
+    const claimed: string[] = [];
+    const result = await matches.createFromBee(
+      { userA: ALICE, userB: BOB, claim: async (_manager, matchId) => void claimed.push(matchId) },
+      DURING,
+    );
+
+    if (!('match' in result)) throw new Error('expected a match');
+    expect(result.created).toBe(true);
+    expect(result.match.origin).toBe('bee');
+    expect(result.match.originEventId).toBeNull();
+    expect(claimed).toEqual([result.match.id]);
+    expect(chats.opened).toHaveLength(1);
+    expect(matchEvents.created).toHaveLength(1);
+    expect(swipeStore.rows.size).toBe(0);
+  });
+
+  it('takes the match back when the claim refuses', async () => {
+    await expect(
+      matches.createFromBee(
+        {
+          userA: ALICE,
+          userB: BOB,
+          claim: async () => {
+            throw new Error('the proposal moved');
+          },
+        },
+        DURING,
+      ),
+    ).rejects.toThrow('the proposal moved');
+    expect(matchStore.rows.size).toBe(0);
+    expect(chats.opened).toHaveLength(0);
+    expect(matchEvents.created).toHaveLength(0);
+  });
+
+  it('refuses a pair with Date Mode off on either side', async () => {
+    profiles.matchFacts.set(BOB, matchFacts(BOB, false));
+    const result = await matches.createFromBee(
+      { userA: ALICE, userB: BOB, claim: async () => undefined },
+      DURING,
+    );
+    expect(result).toEqual({ skipped: 'mode_off' });
+    expect(matchStore.rows.size).toBe(0);
+  });
+});

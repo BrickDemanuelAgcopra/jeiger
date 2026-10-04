@@ -30,6 +30,7 @@ import { FlagsStagingSeedContributor } from './staging-seed.contributor.js';
 import { AdminExperimentsController } from './experiments/admin-experiments.controller.js';
 import { ExperimentConversionsConsumer } from './experiments/experiment-conversions.consumer.js';
 import { ExperimentsController } from './experiments/experiments.controller.js';
+import { FlagCohortsDataRightsContributor } from './flag-cohorts-data-rights.contributor.js';
 import { ExperimentsDataRightsContributor } from './experiments/experiments-data-rights.contributor.js';
 import { ExperimentsService } from './experiments/experiments.service.js';
 import { ExperimentsStore } from './experiments/experiments.store.js';
@@ -59,6 +60,8 @@ import { ExperimentsStore } from './experiments/experiments.store.js';
     ExperimentsService,
     ExperimentConversionsConsumer,
     ExperimentsDataRightsContributor,
+    // P105b · an erased account leaves every `targeting.cohort` (Bee's invite list).
+    FlagCohortsDataRightsContributor,
   ],
   // `ExperimentsService` for TASK-105b's Bee, as `ExperimentsReader`.
   exports: [FlagsService, EarlyAccessRegistry, ExperimentsService],

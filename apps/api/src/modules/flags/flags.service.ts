@@ -162,8 +162,30 @@ export class FlagsService implements FlagsReader {
   ): Promise<{ before?: FlagRecord }> {
     if (flagKeyDefinition(key) === undefined) throw new FlagNotCataloguedError(key);
     const record = FlagRecordSchema.parse(write);
+    const { before } = await this.update(key, () => record, actorId);
+    return before === undefined ? {} : { before };
+  }
 
-    const before = await this.dataSource.transaction(async (manager) => {
+  /**
+   * Rewrite one flag from what it holds now, under the row lock, and audit it
+   * (P105b · ADR-161 §4).
+   *
+   * `set` replaces a whole record the caller already has; a caller that
+   * changes **part** of one — Bee's cohort manager adding one person to
+   * `targeting.cohort` — must read and write inside one lock, or two
+   * administrators inviting two people at once keep one of them. `mutate`
+   * receives the stored record (the shipped default when there is no row) and
+   * answers the new one, which is validated like any write; a ZodError
+   * refuses it and nothing is written.
+   */
+  async update(
+    key: string,
+    mutate: (current: FlagRecord) => FlagWrite,
+    actorId: string | null,
+  ): Promise<{ before?: FlagRecord; after: FlagRecord }> {
+    if (flagKeyDefinition(key) === undefined) throw new FlagNotCataloguedError(key);
+
+    const { before, after } = await this.dataSource.transaction(async (manager) => {
       // `FOR UPDATE`, so two administrators saving the same flag at the same
       // moment produce two truthful audit rows rather than two both claiming
       // the same previous state. It cannot serialise the *create* race — there
@@ -172,6 +194,8 @@ export class FlagsService implements FlagsReader {
         where: { key },
         lock: { mode: 'pessimistic_write' },
       });
+      const previous = existing === null ? undefined : toRecord(existing);
+      const record = FlagRecordSchema.parse(mutate(previous ?? FLAG_DEFAULT_RECORD));
 
       // Parameterised SQL rather than the query builder, for the same reason as
       // `ConfigStore.set`: `targeting_json` is arbitrary JSON and the upsert has
@@ -188,7 +212,6 @@ export class FlagsService implements FlagsReader {
         [key, record.state, record.rolloutPct, JSON.stringify(record.targeting), actorId],
       );
 
-      const previous = existing === null ? undefined : toRecord(existing);
       await this.audit.record(
         {
           actorId,
@@ -201,12 +224,29 @@ export class FlagsService implements FlagsReader {
         manager,
       );
 
-      return previous;
+      return { before: previous, after: record };
     });
 
     await this.invalidate(key);
-    await this.announce(key, record, actorId);
-    return before === undefined ? {} : { before };
+    await this.announce(key, after, actorId);
+    return before === undefined ? { after } : { before, after };
+  }
+
+  /**
+   * `AUTH-6`: take an erased account out of every flag's `targeting.cohort`
+   * (P105b). A cohort is a list of user ids, so an invite list would
+   * otherwise outlive the person on it. Returns how many flags changed; each
+   * change is an ordinary audited write by nobody (`actorId` null).
+   */
+  async removeFromCohorts(userId: string): Promise<number> {
+    let changed = 0;
+    for (const [key, row] of await this.allRows()) {
+      if (!(row.targeting.cohort ?? []).includes(userId)) continue;
+      // oxlint-disable-next-line no-await-in-loop -- one audited write per flag, in order
+      await this.update(key, (current) => withoutCohortMember(current, userId), null);
+      changed += 1;
+    }
+    return changed;
   }
 
   /**
@@ -395,4 +435,14 @@ function toFlagRow(row: FeatureFlag): FlagRow {
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * A record with one person taken out of its cohort; an emptied cohort is
+ * removed, because a targeting list holds at least one value.
+ */
+export function withoutCohortMember(record: FlagRecord, userId: string): FlagRecord {
+  const cohort = (record.targeting.cohort ?? []).filter((id) => id !== userId);
+  const { cohort: _dropped, ...rest } = record.targeting;
+  return { ...record, targeting: cohort.length === 0 ? rest : { ...rest, cohort } };
 }

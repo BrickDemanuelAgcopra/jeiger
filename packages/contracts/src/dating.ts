@@ -810,8 +810,10 @@ export type MatchStatus = z.infer<typeof MatchStatusSchema>;
  * and it writes **no** `dating_swipes` row, because nobody liked anybody. The
  * column exists so that the difference is recorded rather than inferred: a
  * relation whose origin is unwritten is one somebody will later guess at.
+ * `bee` (P105b · `DATE-7`; ADR-161) is a Bee proposal both people accepted —
+ * no like either, and the proposal row names the match it made.
  */
-export const MATCH_ORIGINS = ['mutual_like', 'event_qr'] as const;
+export const MATCH_ORIGINS = ['mutual_like', 'event_qr', 'bee'] as const;
 export const MatchOriginSchema = z.enum(MATCH_ORIGINS);
 export type MatchOrigin = z.infer<typeof MatchOriginSchema>;
 

@@ -2906,6 +2906,189 @@
       }
     }
   },
+  "/api/v1/admin/dating/bee": {
+    "get": {
+      "operationId": "AdminDatingBeeController_overview_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminBeeOverviewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/cohort": {
+    "get": {
+      "operationId": "AdminDatingBeeController_cohort_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminBeeCohortResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/cohort/countries": {
+    "put": {
+      "operationId": "AdminDatingBeeController_countries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:BeeCountriesDto!",
+      "responses": {
+        "200": "application/json:AdminBeeCohortResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/cohort/members": {
+    "post": {
+      "operationId": "AdminDatingBeeController_invite_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:BeeInviteDto!",
+      "responses": {
+        "200": "application/json:AdminBeeCohortResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/cohort/members/{userId}": {
+    "delete": {
+      "operationId": "AdminDatingBeeController_uninvite_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminBeeCohortResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/questions": {
+    "get": {
+      "operationId": "AdminDatingBeeController_questions_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BeeQuestionListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminDatingBeeController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateBeeQuestionDto!",
+      "responses": {
+        "201": "application/json:BeeQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/questions/{key}": {
+    "get": {
+      "operationId": "AdminDatingBeeController_question_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BeeQuestionResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminDatingBeeController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:BeeQuestionFieldsDto!",
+      "responses": {
+        "200": "application/json:BeeQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "AdminDatingBeeController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/bee/questions/{key}/status": {
+    "post": {
+      "operationId": "AdminDatingBeeController_transition_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:BeeQuestionTransitionDto!",
+      "responses": {
+        "200": "application/json:BeeQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/dating/consumable-rules": {
     "get": {
       "operationId": "AdminDatingController_consumableRules_v1",
@@ -17329,6 +17512,72 @@
         "200": "application/json:CoinStorePackListResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/bee": {
+    "get": {
+      "operationId": "MeDatingBeeController_home_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BeeHomeResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/bee/answers": {
+    "put": {
+      "operationId": "MeDatingBeeController_answer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:BeeAnswersDto!",
+      "responses": {
+        "200": "application/json:BeeHomeResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/bee/proposals": {
+    "get": {
+      "operationId": "MeDatingBeeController_proposals_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BeeProposalPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/bee/proposals/{proposalId}": {
+    "post": {
+      "operationId": "MeDatingBeeController_respond_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:proposalId!:string"
+      ],
+      "requestBody": "application/json:BeeRespondDto!",
+      "responses": {
+        "200": "application/json:BeeRespondResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

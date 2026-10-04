@@ -285,7 +285,7 @@
   "LEGAL_DOCUMENT_KINDS": ["terms", "privacy", "community_guidelines", "safety_policy"],
   "MARKETING_AUDIENCE_KINDS": ["country", "city"],
   "MARKETING_CAMPAIGN_STATUSES": ["queued", "sending", "sent", "failed"],
-  "MATCH_ORIGINS": ["mutual_like", "event_qr"],
+  "MATCH_ORIGINS": ["mutual_like", "event_qr", "bee"],
   "MEDIA_KINDS": ["image", "video", "audio"],
   "MEDIA_OWNER_TYPES": [
     "profile",
@@ -635,5 +635,10 @@
   ],
   "FUNDRAISING_TRANSITION_SUBJECTS": ["campaign", "donation", "pledge"],
   "PLEDGE_STATUSES": ["open", "fulfilled", "cancelled", "expired"],
-  "EXPERIMENT_STATES": ["draft", "running", "paused", "concluded"]
+  "EXPERIMENT_STATES": ["draft", "running", "paused", "concluded"],
+  "BEE_QUESTION_KINDS": ["single", "multi", "scale"],
+  "BEE_QUESTION_STATES": ["draft", "live", "retired"],
+  "BEE_DECISIONS": ["pending", "accepted", "declined"],
+  "BEE_STORED_PROPOSAL_STATUSES": ["open", "matched", "declined"],
+  "BEE_RANKERS": ["model", "answers"]
 }

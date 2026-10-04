@@ -405,8 +405,8 @@ const SECTIONS: readonly SectionSource[] = [
        * pilot) and the experiments it would run under are both **TASK-105**'s
        * (`Pending_Tasks.md`: "Experiments/A-B & cohorts; Bee AI dating assistant
        * pilot"). TASK-105 was split: 105a built the experiments API and 105b
-       * builds Bee's; 105d draws this console over both, so until then the page
-       * names the task.
+       * built Bee's (`/admin/dating/bee`, ADR-161); 105d draws this console over
+       * both, so until then the page names the task.
        */
       { label: 'Bee/Experiments', task: 'TASK-105' },
     ],

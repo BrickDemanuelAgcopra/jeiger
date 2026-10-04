@@ -267,6 +267,14 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventDatingCodeController', handlers: 'all', reason: 'universal' },
   { controller: 'InstantMatchController', handlers: 'all', reason: 'universal' },
   /*
+   * P105b · `DATE-7`. Dates powered by Bee: §29's matrix sells no tier of it
+   * (q543, again), so the capability is the pilot — the `bee` arm of the
+   * `bee_pilot` experiment, inside the flag's invite list and countries —
+   * asked by `BeePilotGate` in `BeeService` before an answer is saved or a
+   * proposal accepted. Declining is never gated (a way out, P69's revoke).
+   */
+  { controller: 'MeDatingBeeController', handlers: ['answer', 'respond'], reason: 'universal' },
+  /*
    * P87d · `PROF-6`. Recommending a profile: §29's matrix sells no tier of it
    * either (q543, eighth sighting), so the capability is the
    * `profile_recommendations` flag, asked by `ProfileRecommendationService` at

@@ -1287,6 +1287,64 @@ const datingKeys = [
     source: 'Feature map §38; default from §15 ("4 Recommended for You")',
     description: 'Size of the daily "Recommended for You" set on the Discover tab.',
   }),
+  /*
+   * P105b · `DATE-7` (ADR-161). Dates powered by Bee. Feature map §15 names
+   * an "AI assistant console" and no number, so every value below is a
+   * working default recorded as PRD §12 q1084; who is in the pilot is the
+   * `bee_pilot` flag and experiment, never a key here.
+   */
+  define({
+    key: 'bee.proposal_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'dating.bee_proposals',
+    scope: 'global',
+    source: 'Feature map §15 (Dates powered by Bee, "AI assistant console"), §33 — P105b, ADR-161',
+    description:
+      'The `ai_prompts` chat key Bee picks proposals with. Ships **unregistered**, so no answer is ' +
+      'sent to a model until somebody writes the prompt in AI ▸ Models/Prompts; until then Bee ' +
+      'ranks by how alike the answers are. It is given `{{viewer}}` and `{{candidates}}` (answers ' +
+      'only, tagged C1…Cn) and must answer `{"picks": [{"tag": "C3", "reason": "…"}]}`.',
+  }),
+  define({
+    key: 'bee.daily_proposals',
+    schema: z.int().min(1).max(20),
+    default: 3,
+    scope: 'region',
+    source: 'Feature map §15 (no-swipe matching) — no documented number; PRD §12 q1084',
+    description: 'How many people Bee proposes to somebody in one UTC day.',
+  }),
+  define({
+    key: 'bee.shortlist_size',
+    schema: z.int().min(1).max(100),
+    // The candidates the model is shown — each is a list of answers, so this
+    // is the prompt's size and the vendor's bill, not a quality knob.
+    default: 20,
+    scope: 'global',
+    source: 'ADR-161 working default (PRD §12 q1084)',
+    description:
+      'How many of the best-matching candidates (by answers) Bee shows the model to choose from.',
+  }),
+  define({
+    key: 'bee.proposal_expiry_hours',
+    schema: z
+      .int()
+      .min(1)
+      .max(24 * 30),
+    default: 72,
+    scope: 'global',
+    source: 'ADR-161 working default — `match.default_expiry_hours`’ order of size (PRD §12 q1084)',
+    description:
+      'How long a Bee proposal waits for both people to answer before it expires unanswered.',
+  }),
+  define({
+    key: 'bee.ai_timeout_ms',
+    schema: z.int().min(250).max(60_000),
+    // A person is waiting on the proposals screen while the day's set is drawn.
+    default: 8_000,
+    scope: 'global',
+    source: 'ADR-161; the interactive bound of `qa.rag_timeout_ms`’ shape',
+    description: 'How long Bee waits for the model before ranking by answers instead.',
+  }),
   define({
     key: 'dating.weights',
     schema: DatingWeightsSchema,

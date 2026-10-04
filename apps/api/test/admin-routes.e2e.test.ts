@@ -247,6 +247,10 @@ describe('the admin surface', () => {
         'AdminDatingController',
         // P69 · Dating ▸ Share Date: rules, the list, and link revocation.
         'AdminShareDateController',
+        // P105b · Dating ▸ Bee/Experiments: the assistant console and the cohort
+        // (`permission.dating.read`, writes `permission.flag.edit`) and the
+        // questionnaire CMS (`permission.catalog.*`).
+        'AdminDatingBeeController',
         'AdminStoreParityController',
         // TASK-092c · `MON-3`: the price book (schedule, end, withdraw, quote,
         // tests, parity) and what each price-test variant sold.

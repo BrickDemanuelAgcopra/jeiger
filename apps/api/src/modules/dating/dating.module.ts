@@ -98,6 +98,13 @@ import {
   ShareDateLinkController,
 } from './share-date/share-date.controller.js';
 import { DatingAnalyticsSource } from './analytics/dating-analytics.source.js';
+import { AdminDatingBeeController } from './bee/admin-dating-bee.controller.js';
+import { BeeAdminService } from './bee/bee-admin.service.js';
+import { BeeDataRightsContributor } from './bee/bee-data-rights.contributor.js';
+import { BeePilotGate } from './bee/bee-pilot.gate.js';
+import { BeeService } from './bee/bee.service.js';
+import { BeeStore } from './bee/bee.store.js';
+import { MeDatingBeeController } from './bee/me-dating-bee.controller.js';
 
 @Module({
   imports: [
@@ -127,6 +134,9 @@ import { DatingAnalyticsSource } from './analytics/dating-analytics.source.js';
     // P87c · Instant Match: the holder's code and the scanner's answer.
     EventDatingCodeController,
     InstantMatchController,
+    // P105b · Dates powered by Bee: the member's routes and §40's Bee console.
+    MeDatingBeeController,
+    AdminDatingBeeController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -207,6 +217,17 @@ import { DatingAnalyticsSource } from './analytics/dating-analytics.source.js';
      */
     InstantMatchStore,
     InstantMatchService,
+    /*
+     * P105b · `DATE-7` (ADR-161). Bee reads the pilot through the `@Global()`
+     * flags module's `ExperimentsService` (as `ExperimentsReader`), the model
+     * through `AI_ENGINE`, and the pair's own rules through the engine,
+     * `SwipeService.assertSwipeable` and `MatchService.createFromBee`.
+     */
+    BeeStore,
+    BeePilotGate,
+    BeeService,
+    BeeAdminService,
+    BeeDataRightsContributor,
   ],
   exports: [
     CandidateExclusionRegistry,
