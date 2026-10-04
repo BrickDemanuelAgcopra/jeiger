@@ -277,3 +277,20 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   need the CHECK migration (`DonationFeeStream`, `OrderingFeeStream`'s shape), `SALE_TRANSACTION_TYPES`,
   `STREAM_PAYER_AUDIENCES`, `FEE_STREAM_CATALOGUE` (`wave: null` when no `MON-*` line names it) and
   `claimByMetadata`; the handler stub went into 19 constructions this time — script it by matching parentheses.
+- **A price agreed once, and a commission that only ever moves by steps (`monetization/partners`,
+  TASK-106a).** When a fee is owed on a figure the payer reports and may later revise (a referred job's
+  value), resolve the `fee_schedule` row **once, at the first report**, and **copy its terms onto the
+  row** (`fee_terms_json`, frozen by a trigger). A later edit to the schedule then cannot reprice work
+  already agreed, and "no row" fixes the row **unpriced for good**, rather than letting it be priced by
+  whoever writes a rate later. Keep what is owed as **append-only entries** (`charge` / `clawback`).
+  Every change computes a new target under the fixed terms and appends **one step for the difference**
+  (`commissionStepTo`). The entries then always sum to the current obligation, and a claw-back can
+  never exceed what was charged; state both as property tests over random revision sequences.
+  **Cap a commission at the figure it is a share of** (a fixed fee or a `min` floor must not make a
+  cheap job cost more than it earned). When the schedule needs a dimension it lacks (here, a
+  program), use `partner_id` for it: it ranks first and has no foreign key, so a program-keyed row
+  overrides the region's. A catalogue CHECK is only seen by `check-catalogues.test.ts` when it is a
+  **named** `CONSTRAINT x CHECK (col IN (${list(X)}))`; an inline unnamed one silently escapes the
+  drift guard. A suite that needs fresh append-only tables per test takes **its own migration down
+  and up** in `beforeEach` (`TRUNCATE` is refused by the very triggers it tests), after migrating
+  every file once in `beforeAll` with `CREATE EXTENSION postgis`.
