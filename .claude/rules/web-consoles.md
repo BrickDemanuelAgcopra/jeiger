@@ -918,3 +918,20 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   answered, ended), proved by an all-migrations integration case across midnight and mutation-checked; a
   **percentile is never a daily fact** — it does not sum — so quality stays a window read (q1071). A Playwright
   role name with an apostrophe in a regex breaks the selector parser — match on a phrase without one.
+- **An experiment arm drawn by a page, and a pilot whose read is its own exposure (`apps/web` Bee, Liked You,
+  Suggest a Date, TASK-105c).** A page reads its arm once per request (`myArmOf`: session and edge headers, every
+  failure `null` for every surface) and renders it through a **table keyed by the catalogue's variants**
+  (`satisfies Record<ArmOf<'surface'>, …>`), so a variant with no rendering fails the typecheck and an arm
+  string this build does not know draws the control; an arm **never widens its flag** (`flag && table[arm]`).
+  The exposure is a **browser effect after paint** (`ExposureBeacon` → a guarded BFF route that forwards the
+  session and the edge's country and sends no arm), never a Server Component side effect, which a prefetch also
+  runs — and it is rendered **only beside the arm and only when something is drawn in it** (an empty Liked You
+  shows no layout, a match list with no active match has no Suggest a Date to hide). A read that records its
+  own exposure (`GET /me/dating/bee`) is asked only on the page where both arms render, and **caught to
+  `null` there** so the pilot's outage never takes the deck down. A proposal card's buttons are swept against
+  the API's own decision table (`beeProposalStepOf` ⇔ `beeRespondDecision` takes both answers, every status ×
+  decision pair). A questionnaire whose refusal names `answers.N` is re-keyed to question keys **in the
+  action**, which knows the list it sent; picks are state, dispatched from `onSubmit` (P88e). The e2e proves
+  each arm on the **stored exposure row**, the negative too (Ben's empty page wrote none), was mutation-checked
+  by removing the beacon and by showing the invitation to everybody, and its fixture deletes the run's
+  experiments **and the hourly `experiments:v1:seen:*` guards**, or a re-run inside the hour writes nothing.

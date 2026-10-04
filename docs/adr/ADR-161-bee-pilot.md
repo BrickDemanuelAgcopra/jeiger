@@ -115,8 +115,9 @@ ranker. It never names a person.
 - The deck and Bee share one candidate pool and one pair check, so a filter, a block or Snooze means the
   same thing in both.
 - The other person's filters are not asked, the deck's own asymmetry (q1088).
-- Clients (TASK-105c) render `GET /me/dating/bee` and the proposals. The console (TASK-105d) draws the
-  three admin surfaces.
+- Clients render `GET /me/dating/bee` and the proposals: the web at TASK-105c (an invitation above the
+  People deck and `/dating/bee`; the deck stays, PRD §12 q1089), the phone at TASK-105e. The console
+  (TASK-105d) draws the three admin surfaces.
 - A second AI-backed dating feature would follow the same shape: tags, never ids; answers, never words a
   member typed; a fallback that is the platform's own ranking.
 

@@ -1277,7 +1277,11 @@ trigger event → template lookup → audience resolution → preference & suppr
   per person per experiment, at most one write an hour); `match.created`/`event.sent` mark conversions;
   `/admin/experiments` (`permission.flag.*`, audited) creates, edits, starts/pauses/resumes/concludes, reports
   results per arm and explains one person's place. PRD §12 q1076–q1081. The `bee` arm is Bee's proposals
-  (TASK-105b, ADR-161).
+  (TASK-105b, ADR-161). **The web (TASK-105c)** reads the arms once per request (`myArmOf`, every failure
+  `null`), renders them through tables keyed by the catalogue's variants (an unknown arm draws the control),
+  and posts each exposure from the browser after paint through `POST /api/experiments/:surface/exposures`
+  only where the arm is drawn (`ExposureBeacon`, ADR-160 §7, q1090); Bee's `bee_pilot` exposure is the
+  People page's `GET /me/dating/bee` read (q1089).
 - **Bundles and lifetime plans (TASK-092b, ADR-122, `MON-3`).** The duration catalogue is `PLAN_INTERVALS`
   (`weekly`, `monthly`, `quarterly`, `semiannual`, `annual`, `lifetime`) with `PLAN_DURATIONS` saying what a
   provider bills (`{ unit, count }`, Stripe's `interval`/`interval_count`; `null` for lifetime) and

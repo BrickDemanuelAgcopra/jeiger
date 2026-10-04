@@ -149,6 +149,17 @@ Whoever may change who sees a feature may change who sees an arm of it.
 Bee reads `bee_pilot` through it. TASK-105c's clients read `GET /experiments/assignments` and post
 exposures.
 
+### 7. Clients post the exposure where the arm is on screen (TASK-105c)
+
+The web reads every arm once per request (`GET /experiments/assignments`, which records nothing) and
+renders each surface through a table keyed by the catalogue's variants, so a variant without a
+rendering fails the typecheck and an arm string the build does not know draws the control. The
+exposure is posted by `ExposureBeacon` from a browser effect, through the web's BFF (the session and
+the edge's country travel with it) — never from a Server Component render, which a link prefetch also
+runs — and only beside the arm it describes: Liked You once somebody is laid out, Suggest a Date where
+an active match is drawn (PRD §12 q1090). Bee needs no beacon: `GET /me/dating/bee` exposes the
+reader itself (ADR-161 §2), and the web reads it only where an arm of `bee_pilot` is drawn (q1089).
+
 ## Consequences
 
 - The `experiments` stub is reshaped by `1789010500000-Experiments`, whose `down` gives back P08's stub.
@@ -165,6 +176,8 @@ exposures.
 ## References
 
 - `packages/contracts/src/experiments.ts`
+- `apps/web/src/lib/experiment-arms.ts`, `src/lib/server/experiments.ts`,
+  `src/components/experiments/exposure-beacon.tsx`, `src/app/api/experiments/[surface]/exposures/route.ts`
 - `apps/api/src/modules/flags/experiments/` and `src/migrations/1789010500000-Experiments.ts`
 - `apps/api/test/modules/flags/experiment-evaluator.test.ts`, `experiments.service.test.ts`,
   `test/integration/experiments.integration.test.ts`
