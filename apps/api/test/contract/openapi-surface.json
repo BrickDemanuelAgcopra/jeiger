@@ -3201,6 +3201,145 @@
       }
     }
   },
+  "/api/v1/admin/experiments": {
+    "get": {
+      "operationId": "AdminExperimentsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ExperimentListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminExperimentsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateExperimentDto!",
+      "responses": {
+        "201": "application/json:ExperimentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/experiments/{key}": {
+    "get": {
+      "operationId": "AdminExperimentsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ExperimentResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminExperimentsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:UpdateExperimentDto!",
+      "responses": {
+        "200": "application/json:ExperimentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "AdminExperimentsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/experiments/{key}/assignment": {
+    "get": {
+      "operationId": "AdminExperimentsController_assignment_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string",
+        "query:city?:string",
+        "query:country?:string",
+        "query:platform?:string",
+        "query:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ExperimentAssignmentExplanationResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/experiments/{key}/results": {
+    "get": {
+      "operationId": "AdminExperimentsController_results_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ExperimentResultsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/experiments/{key}/status": {
+    "post": {
+      "operationId": "AdminExperimentsController_transition_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:ExperimentTransitionDto!",
+      "responses": {
+        "200": "application/json:ExperimentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/fee-schedule": {
     "get": {
       "operationId": "AdminFeesController_list_v1",
@@ -14502,6 +14641,40 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:EventFormRulesResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/experiments/{surface}/exposures": {
+    "post": {
+      "operationId": "ExperimentsController_expose_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:surface!:string"
+      ],
+      "requestBody": "application/json:ExperimentHintsDto!",
+      "responses": {
+        "200": "application/json:ExperimentExposureResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/experiments/assignments": {
+    "get": {
+      "operationId": "ExperimentsController_assignments_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:device?:string",
+        "query:platform?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ExperimentAssignmentsResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }

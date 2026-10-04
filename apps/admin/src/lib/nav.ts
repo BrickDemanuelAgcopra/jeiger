@@ -404,7 +404,9 @@ const SECTIONS: readonly SectionSource[] = [
        * `DATE-7`'s Dates powered by Bee (AI assistant, questionnaire, invite-only
        * pilot) and the experiments it would run under are both **TASK-105**'s
        * (`Pending_Tasks.md`: "Experiments/A-B & cohorts; Bee AI dating assistant
-       * pilot"). Nothing exists to configure, so the page names the task.
+       * pilot"). TASK-105 was split: 105a built the experiments API and 105b
+       * builds Bee's; 105d draws this console over both, so until then the page
+       * names the task.
        */
       { label: 'Bee/Experiments', task: 'TASK-105' },
     ],
@@ -824,7 +826,8 @@ const SECTIONS: readonly SectionSource[] = [
        *
        * P31's prompt asks for a placeholder here specifically, and TASK-105 is
        * the task that builds experiments and cohorts — so the page says that
-       * rather than pretending an empty table is the feature.
+       * rather than pretending an empty table is the feature. TASK-105a built
+       * `/admin/experiments` (ADR-160); TASK-105d draws the manager over it.
        */
       { label: 'Experiments', task: 'TASK-105', permission: 'permission.flag.read' },
       { label: 'Global Settings', permission: 'permission.config.read' },

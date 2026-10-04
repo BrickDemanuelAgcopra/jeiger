@@ -207,6 +207,7 @@ describe('the admin surface', () => {
         // and flags on their own consoles, and PDD names no admin transition on
         // an event, a negotiation round, a venue booking or an RSVP.
         'AdminEventsController',
+        'AdminExperimentsController',
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',

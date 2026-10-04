@@ -634,5 +634,6 @@
     "expired"
   ],
   "FUNDRAISING_TRANSITION_SUBJECTS": ["campaign", "donation", "pledge"],
-  "PLEDGE_STATUSES": ["open", "fulfilled", "cancelled", "expired"]
+  "PLEDGE_STATUSES": ["open", "fulfilled", "cancelled", "expired"],
+  "EXPERIMENT_STATES": ["draft", "running", "paused", "concluded"]
 }

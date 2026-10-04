@@ -387,6 +387,9 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'CollectionsController', handlers: 'all', reason: 'universal' },
   { controller: 'ConversationsController', handlers: 'all', reason: 'universal' },
   { controller: 'EventDraftsController', handlers: ['remove'], reason: 'universal' },
+  // TASK-105a · `FLAG-1`. Records that the caller was shown their own arm: the server computes
+  // the arm, the route grants nothing, and every account may be counted (ADR-160).
+  { controller: 'ExperimentsController', handlers: ['expose'], reason: 'universal' },
   { controller: 'FollowsController', handlers: 'all', reason: 'universal' },
   { controller: 'FriendsController', handlers: 'all', reason: 'universal' },
   /*

@@ -67,6 +67,34 @@ There is deliberately **no in-process cache**. `EventBusRegistry` groups consume
 so replicas of one class share a group and a `flag.updated` message reaches exactly one pod — a
 per-pod memo invalidated by that event would leave every other pod stale.
 
+## Experiments (`experiments/`, TASK-105a)
+
+An experiment runs on a catalogued **surface** (`EXPERIMENT_SURFACES` in `@jeiger/contracts`):
+a place in the code that reads an arm, with the flag whose audience it runs inside, its arms
+(control first) and the goals it may count. A surface is code; an experiment is a row.
+
+| File                                     | Role                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------- |
+| `experiment-evaluator.ts`                | five gates, then the flags' hash with two salts — pure                 |
+| `experiments.store.ts`                   | SQL for `experiments` and `experiment_exposures`                       |
+| `experiments.service.ts`                 | `ExperimentsReader` (`assignments`, `assignmentFor`, `expose`) + admin |
+| `experiments.controller.ts`              | `GET /experiments/assignments`, `POST /experiments/:surface/exposures` |
+| `admin-experiments.controller.ts`        | `/admin/experiments` — `permission.flag.*`, audited                    |
+| `experiment-conversions.consumer.ts`     | `match.created` / `event.sent` → `converted_at`, once, after exposure  |
+| `experiments-data-rights.contributor.ts` | erasure deletes a person's exposures; export lists them                |
+
+```ts
+// A module reads an arm through ExperimentsReader; null is the status quo.
+const arm = await this.experiments.expose('bee_pilot', flagContextOf(actor));
+if (arm === 'bee') return this.beeProposals(actor);
+```
+
+**The surface flag is the cohort gate**: an experiment never widens its flag, so the Bee pilot's
+invite list and countries are `bee_pilot`'s `beta` cohort and `countries`. Arms and goal are
+frozen once an experiment starts; audience and traffic stay editable (they decide who is in, not
+which arm). Every failure answers `null`, and an exposure that cannot be recorded answers `null`
+too — an arm shown and not counted would bias the results.
+
 ## Known and deferred
 
 - **The catalogue is closed.** `/admin/flags` sets a catalogued flag's state; it does not create
@@ -76,8 +104,7 @@ per-pod memo invalidated by that event would leave every other pod stale.
   country-targeted flag starts working when geo lands.
 - **`gates` is derived, not stated.** PDD §6 calls `flags.isOn` with a `FeatureKey`; `FLAG-1` names
   flags in another vocabulary. See PRD §12 question 12 and ADR-015.
-- **`experiments` is a stub.** The migration creates the table with an opaque `definition_json`;
-  P105 owns variants, cohorts and exposure logging. No entity, because an entity nothing reads is
-  dead code.
+- **Experiments are built (TASK-105a, ADR-160)** — see the section below; P08's stub was reshaped
+  by `1789010500000-Experiments`.
 - **`AdminGuard` grants nothing** until P13, exactly as in `config`. `actorId()` in the admin
   controller returns `null` for the same reason.

@@ -27,11 +27,23 @@ import { FeatureFlag } from './entities/feature-flag.entity.js';
 import { FlagsController } from './flags.controller.js';
 import { FlagsService } from './flags.service.js';
 import { FlagsStagingSeedContributor } from './staging-seed.contributor.js';
+import { AdminExperimentsController } from './experiments/admin-experiments.controller.js';
+import { ExperimentConversionsConsumer } from './experiments/experiment-conversions.consumer.js';
+import { ExperimentsController } from './experiments/experiments.controller.js';
+import { ExperimentsDataRightsContributor } from './experiments/experiments-data-rights.contributor.js';
+import { ExperimentsService } from './experiments/experiments.service.js';
+import { ExperimentsStore } from './experiments/experiments.store.js';
 
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([FeatureFlag])],
-  controllers: [FlagsController, AdminFlagsController],
+  controllers: [
+    FlagsController,
+    AdminFlagsController,
+    // TASK-105a · experiments run inside a flag's audience (ADR-160).
+    ExperimentsController,
+    AdminExperimentsController,
+  ],
   providers: [
     FlagsService,
     // TASK-092g · filled by the entitlement module; see its header.
@@ -43,7 +55,12 @@ import { FlagsStagingSeedContributor } from './staging-seed.contributor.js';
     // PDD §19 step 1's flag states, as a `StagingSeedRegistry` contributor
     // (P41 · TASK-041a).
     FlagsStagingSeedContributor,
+    ExperimentsStore,
+    ExperimentsService,
+    ExperimentConversionsConsumer,
+    ExperimentsDataRightsContributor,
   ],
-  exports: [FlagsService, EarlyAccessRegistry],
+  // `ExperimentsService` for TASK-105b's Bee, as `ExperimentsReader`.
+  exports: [FlagsService, EarlyAccessRegistry, ExperimentsService],
 })
 export class FlagsModule {}
