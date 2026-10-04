@@ -117,7 +117,14 @@ ranker. It never names a person.
 - The other person's filters are not asked, the deck's own asymmetry (q1088).
 - Clients render `GET /me/dating/bee` and the proposals: the web at TASK-105c (an invitation above the
   People deck and `/dating/bee`; the deck stays, PRD §12 q1089), the phone at TASK-105e. The console
-  (TASK-105d) draws the three admin surfaces.
+  (TASK-105d) draws the three admin surfaces at Dating ▸ Bee/Experiments. A **readiness sentence**
+  names the first missing piece in fix order: the flag, then an empty invite list (while `beta`), then
+  the `bee_pilot` experiment (none running, paused, or giving `bee` no share or traffic), then a
+  questionnaire with nothing live. Next comes the read-only assistant console, then the **cohort
+  manager** (invite by id, take off, countries, where empty is said to mean no restriction). The
+  **questionnaire CMS** has its own page under `permission.catalog.*`: one line per option (`key |
+English | Spanish`), and a live question's kind is drawn fixed. Languages with no box ride through
+  an edit untouched (PRD §12 q1092).
 - A second AI-backed dating feature would follow the same shape: tags, never ids; answers, never words a
   member typed; a fallback that is the platform's own ranking.
 

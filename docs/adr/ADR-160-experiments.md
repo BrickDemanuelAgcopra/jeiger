@@ -160,6 +160,22 @@ runs — and only beside the arm it describes: Liked You once somebody is laid o
 an active match is drawn (PRD §12 q1090). Bee needs no beacon: `GET /me/dating/bee` exposes the
 reader itself (ADR-161 §2), and the web reads it only where an arm of `bee_pilot` is drawn (q1089).
 
+### 8. The manager draws only what the service accepts (TASK-105d)
+
+System ▸ Experiments lists the surface catalogue (and which experiment holds each surface) and every
+run. An experiment's page offers exactly the transitions `experimentTransition` allows from its state,
+the same function the service asks under its row lock, plus delete for a draft only. The editor's
+share boxes are the surface's own variants, typed as percentages and sent as whole basis points. A
+new draft starts as an even split with the remainder on the control, so its shares always add up to
+100%. Once an experiment starts, its arms and goal are drawn read-only and **sent back unchanged** in
+hidden fields, because `PUT` replaces every field and the service refuses any change to them
+(`frozen`). The audience is the flags' targeting JSON, parsed with `FlagTargetingSchema` before any
+request. Results show counts and a rate per arm. An arm nobody was shown gets a dash, never 0%, and
+the converted columns are dashes when there is no goal. The who-is-in lookup is a GET form over
+`…/assignment`, so its answer is a URL an operator can share, and every exclusion is worded from a
+table held to `EXPERIMENT_EXCLUSIONS`. Dating ▸ Bee/Experiments lists the runs on the Dating surfaces
+and links here. It never edits an experiment.
+
 ## Consequences
 
 - The `experiments` stub is reshaped by `1789010500000-Experiments`, whose `down` gives back P08's stub.

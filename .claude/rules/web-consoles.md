@@ -935,3 +935,20 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   each arm on the **stored exposure row**, the negative too (Ben's empty page wrote none), was mutation-checked
   by removing the beacon and by showing the invitation to everybody, and its fixture deletes the run's
   experiments **and the hourly `experiments:v1:seen:*` guards**, or a re-run inside the hour writes nothing.
+- **A manager over a state machine whose `PUT` replaces everything, and a list edited as lines (`apps/admin`
+  System ▸ Experiments, Dating ▸ Bee/Experiments, TASK-105d).** Draw each control from the contracts'
+  transition function (`experimentTransition`, `beeQuestionTransition`). Sweep it over every state × action
+  in both directions. When a full-replace `PUT` freezes some fields once a row has started (arms and goal),
+  draw them read-only and **send them back unchanged in hidden fields**. The service compares them, so a
+  value rebuilt from boxes would be refused as a change; the unit test renders the real form for a running
+  row and holds the sent body to the stored row. **Key an editor on its row's state, never on
+  `updatedAt`**: its own save changes `updatedAt`, the remount drops the "Saved." line, and only a browser
+  showed it (P100j's rule, second sighting). Percent boxes become **whole basis points**, and a box that is
+  not one is named rather than rounded. A new split puts the remainder on the control so the defaults always
+  add up. A list edited as **one line per item** (`key | English | Spanish`) maps a positional refusal
+  (`options.2.labels.en`) to its textarea as "Line 3 (labels.en): …". Languages with no box ride through in
+  a hidden field so a save deletes nothing (q1092). A readiness sentence that depends on a read the viewer
+  may lack (`permission.flag.read`) **says it could not tell** rather than guessing. In a spec that means to
+  prove the **service's** refusal, satisfy the client schema first (keep two options and drop a stored one),
+  or it proves only the schema. With `workers: 1`, a failure restarts the worker and **re-runs
+  `beforeAll`**, so a later test must not rely on rows an earlier test made.

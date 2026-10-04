@@ -12816,3 +12816,54 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - PRD §12 q1089 (the Bee arm keeps the deck; no Bee tab), q1090 (where an exposure is posted), q1091 (an answer cannot be cleared);
     - TASK-105d draws `/admin/experiments` and Bee's three consoles;
     - TASK-105e renders Bee and both arms on the phone over the same routes (`BeeRespondResultSchema` is there to parse the answer).
+- [x] TASK-105d · 2026-10-04 · PRD FLAG-1 (the experiment manager), DATE-7 (Bee's consoles) · feature map §15 (Dates powered by Bee, Super Admin column), §37 row 3, §40 System ▸ Experiments and Dating ▸ Bee/Experiments · ADR-160 §8 (new), ADR-161 (consoles line) · PRD §12 q448 (resolved), q1092 (new).
+  - **What shipped (`apps/admin`):**
+    - **System ▸ Experiments** (`/system/experiments`, replaces P31's placeholder):
+      - the surface catalogue and which experiment holds each surface;
+      - every run, linked to its page;
+      - a new-draft editor for `permission.flag.edit`.
+      - **An experiment's page** (`/system/experiments/[key]`):
+        - the definition;
+        - results per arm (a dash, never 0%, for an arm nobody saw; dashes with no goal; no significance test, q1077);
+        - exactly the transitions `experimentTransition` allows, conclude with an optional winner, and delete for a draft only;
+        - an edit of what may still change (arms and goal read-only once started and sent back unchanged);
+        - the **who-is-in lookup** as a GET form over `…/assignment`, every exclusion worded.
+    - **Dating ▸ Bee/Experiments** (`/dating/bee-experiments`, replaces TASK-105's placeholder):
+      - **one readiness sentence** in fix order (flag → empty invite list → experiment none/paused/no share/no traffic → no live question; "could not be read" without `permission.flag.read`);
+      - the read-only assistant console;
+      - the runs on the Dating surfaces;
+      - the **cohort manager** (invite by pasted ids, take off, countries upper-cased, empty said to mean no restriction, a warning when the flag is not `beta`);
+      - the `bee.*` rows through the one config editor and `bee_pilot` read-only.
+      - **Questionnaire CMS** on its own pages (`permission.catalog.*`): the list, a draft editor, and a question's page with publish/retire/delete. Options are one line each (`key | English | Spanish`). A live question's kind is drawn fixed, and other languages are carried untouched (q1092).
+    - Pure vocabulary in `lib/experiment-consoles.ts` and `lib/bee-consoles.ts`; reads in `lib/server/{experiments,bee}.ts`, each parsed with its contracts schema; writes in `actions/{experiments,bee}.actions.ts` (pinned in `server-boundary.test.ts`), parsed with the contracts write schemas before any request, with refusals landed on their control (`details.fieldErrors` read with `path` and `field`); a shared `TextareaField`.
+    - Nav: `TASK-105` in `BUILT_TASKS`; `DATING_CONSOLES['bee-experiments']`.
+  - **Verification:**
+    - **Start of session:** TASK-105c committed first (`f71fdad1`, `f18eb01a`); `turbo run lint typecheck` 23/23, `format:check` clean; `pnpm outdated`: every entry a recorded hold (swc, rrule, socket.io, jsdom, oxlint), pinned by the Expo SDK, or a major version — nothing to take.
+    - **Unit (new):**
+      - `experiment-consoles.test.ts` **19**: transitions swept state × action both ways; editable fields; exclusions = catalogue; rate dash; basis points; the even split accepted by the schema for 2–5 arms; lookup parsing.
+      - `bee-consoles.test.ts` **16**: transitions swept; the option and prompt text round trip, extras included, through `BeeQuestionInputSchema`; line-numbered refusals; cohort boxes; readiness in fix order.
+      - `experiments-console.test.tsx` **12**: the action wire, refusals before any request, the API's `details.fieldErrors`, and **the real editor rendered for a running experiment, whose `FormData` sends the frozen arms and goal unchanged**.
+      - `bee-console.test.tsx` **9**: a live question's form sends its kind, every option and the extra languages; the cohort wire.
+      - `nav.test.ts` and `dating-consoles.test.ts` updated.
+    - **Mutations**, each red, then restored from a copy:
+      - transitions offering start from paused → 4 failures;
+      - the frozen goal's hidden field renamed → round trip red;
+      - the extras field renamed → round trip red;
+      - questions checked before the experiment → **survived at first** (no case had both missing), a fix-order case was added, red.
+    - **Playwright** `experiments.spec.ts` 4 and `bee.spec.ts` 4, **8/8 on Chromium and 8/8 on WebKit**, plus `dating.spec.ts` and `a11y.spec.ts` (36 tests in all, none skipped), against the running api-core:
+      - **Experiments:** a 40/40 split refused with nothing stored and the boxes kept; the draft created; Start → the consumer's own `GET /experiments/assignments` answers `list`; the lookup says "In the list arm"; traffic 0 saved, so the stored `traffic_pct` is 0, the lookup names the traffic gate and the arm goes to `null`; paused, then concluded with winner `list`, which is stored; a draft deleted and its row gone.
+      - **Bee:** with an empty list, readiness names the invite list; inviting by id stores `targeting.cohort`; countries are stored `['US','GB']`, then `[]` and drawn as "any (no restriction)"; readiness moves on to the experiment; taking the person off empties the list. A question with a keyless option line is refused on line 2 with nothing stored; published (`live`); dropping a stored option is refused by the service with the row unchanged; retired, then read-only.
+      - The Read-only Auditor is offered no control on either console; axe (wcag2a/aa, 21a/aa; `color-contrast` off as tracked) is clean on five pages.
+    - **Defects only the browser found:** the editors were keyed on `updatedAt`, so their own save remounted them and lost "Saved." (now keyed on state). The spec's first cut also met q678 (a fresh account has no profile name, so the list shows its id).
+    - **e2e mutations**, both red on their own assertion and restored: the editor keyed on `updatedAt` again ("Saved." missing); the empty-invite-list readiness branch removed.
+    - The fixtures left 0 experiments, 0 questions and 0 accounts behind, and restored `bee_pilot` and `liked_you` as found (checked with psql). `apps/admin/next-env.d.ts` restored.
+    - **Totals:** whole repo `VITEST_MAX_WORKERS=6 turbo run test --concurrency=1 --continue` 13/13 — api 667 files / 11 862 passed, 1 skipped; contracts 3 389; web 1 056; business 711; **admin 47 files / 810**; ui 316; game 50; config 68; mobile 628; ui-native 340.
+    - **End of session:** `turbo run lint typecheck` 23/23; `format:check` clean; `pnpm audit --audit-level high`: the same 9 high transitive advisories as at TASK-105c, none from this change.
+    - **Not run:** `test:integration` (no API change); Detox (the phone is TASK-105e).
+  - **Files:**
+    - Admin: `src/lib/{experiment-consoles.ts, bee-consoles.ts} (new)`, `src/lib/server/{experiments.ts, bee.ts} (new)`, `src/actions/{experiments.actions.ts, bee.actions.ts} (new)`, `src/components/{textarea-field.tsx, experiments/experiment-form.tsx, experiments/experiment-controls.tsx, bee/question-form.tsx, bee/question-controls.tsx, bee/cohort-forms.tsx} (new)`, `src/app/(admin)/system/experiments/{page.tsx, [key]/page.tsx} (new)`, `src/app/(admin)/dating/bee-experiments/{page.tsx, questions/page.tsx, questions/[key]/page.tsx} (new)`, `src/lib/{nav.ts, dating-consoles.ts}`, `src/app/(admin)/{system,dating}/page.tsx` (comments), `test/unit/{experiment-consoles.test.ts, bee-consoles.test.ts, experiments-console.test.tsx, bee-console.test.tsx} (new)`, `test/unit/{nav.test.ts, server-boundary.test.ts}`, `e2e/{experiments.spec.ts, bee.spec.ts} (new)`, `e2e/{a11y.spec.ts, dating.spec.ts, support/fixtures.ts}`.
+    - Docs: `docs/{JEIGER_PRD.md, jeiger-feature-map.md, adr/ADR-160-experiments.md, adr/ADR-161-bee-pilot.md}`, `.claude/rules/web-consoles.md`, both task files.
+  - _P105d left:_
+    - PRD §12 q1092 (the editor writes English and Spanish; other languages are carried);
+    - TASK-105e renders Bee and both arms on the phone;
+    - the 9 high audit advisories still await a decision.
