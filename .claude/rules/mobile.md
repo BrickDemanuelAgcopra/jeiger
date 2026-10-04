@@ -181,3 +181,16 @@ Loaded only when Claude works with files matching the paths above.
   `\u` + four hex digits became the character itself in the Write tool and in a Python heredoc, and a
   doubled backslash arrived single) — so a source file needing a literal backslash escape is patched
   with `chr(92)` and checked with `cat -A`; the escaping test is what caught it.
+- **An experiment arm on a second client, and an exposure without a BFF (`apps/mobile` Bee and arms,
+  TASK-105e).** Before the phone drew an arm, the web's arm tables and Bee's card/draft rules moved to
+  contracts (`experiment-arms.ts`, `bee-presentation.ts`; the web re-exports) — `suggestADateOffered` in two
+  copies could show the button to an arm the other hides. A phone has no prefetch and no cookie, so its
+  `ExposureBeacon` posts `{ platform }` **straight to the API** from an effect, and the screen mounts it only
+  beside the arm it drew and only when there is something drawn (Liked You with somebody in it, an active
+  match). `ExperimentAssignmentsSchema` is a `z.record` keyed by the catalogue's enum, which zod 4 makes
+  **exhaustive**: a fixture answering one surface fails the parse — answer all three. A write helper that
+  parses before its request is `async`, so a refused body is a **rejected promise**, not a throw (`rejects`).
+  A refusal of `answers.N` names the N-th answer **sent**, which equals the N-th drawn only when everything
+  is answered — a test that answers everything cannot tell them apart, so leave an optional one out. When a
+  control arm already looks like the variant on a phone (full Liked You cards are one per row), keep the
+  control as today's screen and record it (q1093) rather than inventing a phone-only layout.

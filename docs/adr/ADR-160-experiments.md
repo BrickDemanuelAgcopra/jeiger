@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-03
-- **Task:** TASK-105a (the experiments API core; Bee is TASK-105b, the clients 105c, the consoles 105d)
+- **Task:** TASK-105a (the experiments API core; Bee is TASK-105b, the web 105c, the consoles 105d,
+  the phone 105e)
 - **Refs:** PRD `FLAG-1` ("A/B experiments"), `DATE-7` (Bee pilot) · feature map §37 row 3, §15 ·
   PDD §4 (`flags`: "experiments/cohorts") · ADR-015 (flags; its consequences promised P105 the
   `experiments` stub) · ADR-123 (price tests, the same hash) · PRD §12 q448, q713 (updated),
@@ -159,6 +160,15 @@ the edge's country travel with it) — never from a Server Component render, whi
 runs — and only beside the arm it describes: Liked You once somebody is laid out, Suggest a Date where
 an active match is drawn (PRD §12 q1090). Bee needs no beacon: `GET /me/dating/bee` exposes the
 reader itself (ADR-161 §2), and the web reads it only where an arm of `bee_pilot` is drawn (q1089).
+
+**The phone (TASK-105e)** follows the same rules with its own transport. Before its copy was written,
+the tables and the Bee rules a second client could decide differently (`likedYouLayoutOf`,
+`suggestADateOffered`, `beeProposalStepOf`, the draft and its refusals, `beeWhyOf`) moved to
+`@jeiger/contracts`, and the web re-exports them under its old names. The phone reads
+`GET /experiments/assignments?platform=ios|android` with the screen's own read, and its
+`ExposureBeacon` posts `{ platform }` straight to the API from an effect once the screen has drawn the
+arm — a phone has no prefetch and no cookie, so there is no BFF and no CSRF header. The full Liked You
+cards are one per row on a phone in both arms (q1093).
 
 ### 8. The manager draws only what the service accepts (TASK-105d)
 

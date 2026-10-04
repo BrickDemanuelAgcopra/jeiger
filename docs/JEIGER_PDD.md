@@ -1281,7 +1281,11 @@ trigger event → template lookup → audience resolution → preference & suppr
   `null`), renders them through tables keyed by the catalogue's variants (an unknown arm draws the control),
   and posts each exposure from the browser after paint through `POST /api/experiments/:surface/exposures`
   only where the arm is drawn (`ExposureBeacon`, ADR-160 §7, q1090); Bee's `bee_pilot` exposure is the
-  People page's `GET /me/dating/bee` read (q1089).
+  People page's `GET /me/dating/bee` read (q1089). **The phone (TASK-105e)** reads the same arms
+  (`myArmOf`, `?platform=ios|android`, every failure `null`), applies the same tables — moved to
+  `@jeiger/contracts` (`experiment-arms.ts`, `bee-presentation.ts`) so the two clients cannot decide
+  differently — and posts each exposure straight to the API from the screen once the arm is drawn
+  (`ExposureBeacon`, body `{ platform }` only).
 - **Bundles and lifetime plans (TASK-092b, ADR-122, `MON-3`).** The duration catalogue is `PLAN_INTERVALS`
   (`weekly`, `monthly`, `quarterly`, `semiannual`, `annual`, `lifetime`) with `PLAN_DURATIONS` saying what a
   provider bills (`{ unit, count }`, Stripe's `interval`/`interval_count`; `null` for lifetime) and

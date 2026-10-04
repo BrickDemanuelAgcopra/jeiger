@@ -116,7 +116,8 @@ ranker. It never names a person.
   same thing in both.
 - The other person's filters are not asked, the deck's own asymmetry (q1088).
 - Clients render `GET /me/dating/bee` and the proposals: the web at TASK-105c (an invitation above the
-  People deck and `/dating/bee`; the deck stays, PRD §12 q1089), the phone at TASK-105e. The console
+  People deck and `/dating/bee`; the deck stays, PRD §12 q1089), the phone at TASK-105e (the same
+  invitation and `/dating/bee` natively; the questions drawn in English, q1094). The console
   (TASK-105d) draws the three admin surfaces at Dating ▸ Bee/Experiments. A **readiness sentence**
   names the first missing piece in fix order: the flag, then an empty invite list (while `beta`), then
   the `bee_pilot` experiment (none running, paused, or giving `bee` no share or traffic), then a
