@@ -133,7 +133,7 @@ dating_swipes(actor_id, target_id, action like|pass, created_at, undone_at NULL,
   --      history (incl. backtracks) is Cassandra `swipe_actions` + `swipes_by_target`
 matches(id, user_a < user_b UNIQUE, status active|expired|unmatched, conversation_id UNIQUE NULL, first_mover NULL,
   first_move_bypass, first_message_at NULL, expires_at, paused_at NULL, extend_count, rematch_count,
-  unmatched_by NULL, unmatched_at, expired_at, origin mutual_like|event_qr, origin_event_id NULL)
+  unmatched_by NULL, unmatched_at, expired_at, origin mutual_like|event_qr|bee, origin_event_id NULL)
   -- P67: one row per pair, a rematch reactivates it; the timer is `expires_at` (the `dating-match` job is a
   --      mirror), `paused_at` while a party's Date Mode is off, `first_message_at` once somebody wrote;
   --      (status <> 'unmatched') = (unmatched_by IS NULL); the chat is `conversations(kind match, subject match)`
@@ -144,6 +144,18 @@ event_dating_codes(id, event_id, user_id, token_hash UNIQUE, issued_at, used_at 
   --      up scoped to its event — UNIQUE (event_id, user_id) so a mint replaces the last, and single-use:
   --      (used_at IS NULL) = (used_by IS NULL) = (match_id IS NULL), used_by <> user_id. A **different**
   --      credential from `rsvps.qr_token_hash` at the same event; no FK into `events` or `users`
+bee_questions(key PK, kind single|multi|scale, prompt_json, options_json, required, position,
+  state draft|live|retired, published_at NULL, retired_at NULL)
+  -- P105b (`DATE-7`, ADR-161): Bee's questionnaire, curated at `/admin/dating/bee/questions`; no free text
+  --      (q1082). (state = 'draft') = (published_at IS NULL), (state = 'retired') = (retired_at IS NOT NULL)
+bee_answers(user_id, question_key → bee_questions, value_json, answered_at, PK(user_id, question_key))
+bee_proposals(id, user_a < user_b UNIQUE, proposed_for ∈ {user_a, user_b}, day, decision_a, decision_b
+  pending|accepted|declined, status open|matched|declined, ranked_by model|answers, reason NULL (1–280),
+  match_id NULL, expires_at)
+  -- P105b: a pair Bee proposed to each other — once, ever (q1086). `matched` ⇔ both accepted ⇔ match_id;
+  --      `declined` ⇔ either declined; `expired` is derived (open past `expires_at`). Both accepting makes a
+  --      `matches` row with origin `bee` inside the transaction that marks the proposal. No FK into `users`
+bee_proposal_runs(user_id, day, drawn_at, PK(user_id, day))   -- P105b: one draw per person per UTC day
 dating_like_signals(actor_id, target_id, kind superswipe|note, note_text NULL, anchor_kind photo|prompt NULL,
   anchor_id NULL, created_at, PK(actor_id, target_id))
   -- P68: what a like carried; written with the pair's `dating_swipes` like; (kind = 'note') = (note_text IS NOT NULL)
@@ -1023,6 +1035,24 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
     rules stay `SwipeService.assertSwipeable`. §29 sells no tier, so there is no feature key (q543): the
     switch is the `instant_match` flag, `gates: []`, asked in the service at both acts that begin something.
     ADR-108; PRD §12 q668–q672.
+  - **A third origin (P105b, `DATE-7`, ADR-161): Dates powered by Bee.** Who is in the pilot is the `bee`
+    arm of the `bee_pilot` experiment surface — which contains the flag's `beta` invite list and `countries`
+    (ADR-015, ADR-160) — asked by `BeePilotGate`: `expose()` for the person acting (the request's country),
+    `assignmentFor()` for anybody else (their profile's country, q1085); no running experiment is "not in the
+    pilot" (q1083). A member answers an administrator-curated questionnaire (`bee_questions`, choices only,
+    q1082). The first `GET /me/dating/bee/proposals` of a UTC day claims the day and draws: the deck's pool
+    (`CandidateEngine.recommend`), minus everybody ever proposed with the viewer and anybody already in
+    `bee.daily_proposals` proposals that day, **only people in the pilot with a complete questionnaire**,
+    ranked by `beeCompatibility` and cut to `bee.shortlist_size`; the `bee.proposal_prompt_key` prompt (shipped
+    unregistered) picks up to `bee.daily_proposals` by tag (`C1`…) from **answers alone**, and any failure
+    falls back to the answers' ranking. Every read re-asks the other person (in the pilot, unblocked, in Date
+    Mode, not hidden); an accept re-asks `SwipeService.assertSwipeable`, and the second accept calls
+    `MatchService.createFromBee`, whose `claim` marks the proposal inside the match's transaction. §29 sells no
+    tier (q543), so both mutating routes are waived `universal`; declining is never gated. The cohort manager
+    rewrites `bee_pilot`'s `targeting.cohort`/`countries` through `FlagsService.update` (read-modify-write under
+    the row lock, `permission.flag.edit`); the questionnaire CMS is `permission.catalog.*`; `/admin/dating/bee`
+    is read-only. Erasure removes answers, both sides of every proposal and — new for every flag — the
+    person's id from each `targeting.cohort` (q1087). PRD §12 q1082–q1088.
 - **Liked You, Notes, SuperSwipe, Spotlight, Discover (as built, P68, ADR-076).** A SuperSwipe or a Note is the
   pair's `dating_swipes` like plus a `dating_like_signals` row, spending a `WALLET` credit and no daily like,
   published as `dating.swiped {action: 'like', signal}` so P67 matches on it; a Note is at most
@@ -1246,7 +1276,8 @@ trigger event → template lookup → audience resolution → preference & suppr
   `GET /experiments/assignments` reads; `POST /experiments/:surface/exposures` records the server's arm (one row
   per person per experiment, at most one write an hour); `match.created`/`event.sent` mark conversions;
   `/admin/experiments` (`permission.flag.*`, audited) creates, edits, starts/pauses/resumes/concludes, reports
-  results per arm and explains one person's place. PRD §12 q1076–q1081.
+  results per arm and explains one person's place. PRD §12 q1076–q1081. The `bee` arm is Bee's proposals
+  (TASK-105b, ADR-161).
 - **Bundles and lifetime plans (TASK-092b, ADR-122, `MON-3`).** The duration catalogue is `PLAN_INTERVALS`
   (`weekly`, `monthly`, `quarterly`, `semiannual`, `annual`, `lifetime`) with `PLAN_DURATIONS` saying what a
   provider bills (`{ unit, count }`, Stripe's `interval`/`interval_count`; `null` for lifetime) and
@@ -1686,6 +1717,11 @@ Slack, `ticket` to Slack only.
 | `match.expiring_notice_hours` | — (no default; no notice until set) | Hours before the deadline the "expiring match" notice is sent, per person — P67 (PRD §12 q383) |
 | `dating.mode_off_effects.pauseMatchTimers` / `.chatsWritable` | true / false | Date Mode off pauses running windows; a paused match refuses sends unless writable — enacted by P67 (ADR-018, PRD §12 q21, q385) |
 | `dating.instant_match_rules` (region) | `{ eventTypes: RSVP_EVENT_TYPES, opensBeforeMinutes: 60, closesAfterMinutes: 1440 }` | §11's "event access rules": which kinds Instant Match runs at and the window around one. A **working** default, because every field is a restriction and no row would be none; the `instant_match` flag is what ships off. The two offsets are `RSVP-3`'s scanner window, the only one any document states around an event — P87c, ADR-108 (PRD §12 q671) |
+| `bee.proposal_prompt_key` | `dating.bee_proposals` | The `ai_prompts` chat key Bee picks proposals with; **shipped unregistered**, so no answer reaches a model until somebody writes it — Bee then ranks by answers. Given `{{viewer}}` and `{{candidates}}` (answers only, tagged `C1`…), it answers `{"picks":[{"tag","reason"}]}` — P105b, ADR-161 (PRD §12 q1084) |
+| `bee.daily_proposals` (region) | 3 | People Bee proposes to somebody per UTC day, and the most proposals one person is drawn into per day — P105b (q1084) |
+| `bee.shortlist_size` | 20 | Candidates, best answers first, the model chooses from — the prompt's size and the vendor's bill — P105b (q1084) |
+| `bee.proposal_expiry_hours` | 72 | How long a proposal waits for both answers; expiry is derived on read — P105b (q1084) |
+| `bee.ai_timeout_ms` | 8000 | How long the draw waits for the model before ranking by answers; a person is waiting — P105b (q1084) |
 | `profile.recommendation_rules` (global) | `{ expiryHours: 168, maxLive: 25 }` | `PROF-6`'s "deep-link security": how long a recommendation link lives and how many unaccepted ones one account may hold. A **working** default because both are restrictions; the `profile_recommendations` flag is what ships off, and its country targeting is how a market decides whether the feature runs there — P87d, ADR-109 (PRD §12 q673) |
 | `broadcast.subject_limit` (region) | `{ max: 3, windowHours: 24 }` | How many organizer broadcasts one group or one event may send in any sliding window, whoever sends them; counted from rows under an advisory lock, 429 with `resetsAt` — P88a, ADR-112 (PRD §12 q691, working default) |
 | `broadcast.sender_limit` (region) | `{ max: 10, windowHours: 24 }` | How many broadcasts one account may send in any sliding window, across every subject — P88a (q691, working default) |

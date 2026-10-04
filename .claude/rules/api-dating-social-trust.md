@@ -207,3 +207,18 @@ Loaded only when Claude works with files matching the paths above.
   unreleased migration may be edited in place (revert locally first, while `dist` still holds the old
   one), a released one never. A CHECK "ended ⇔ reason **and** time" over a conjunction let a live row
   carry a reason: write **one equivalence per column**; only the real database showed it.
+- **A pilot that is an experiment arm, a model that picks from tags, and a flag list two admins edit
+  (`modules/dating/bee`, TASK-105b, ADR-161).** When a feature is "invite-only" and also an experiment arm,
+  **ask the arm and nothing else** (`BeePilotGate`): the surface flag already holds the invite list and the
+  countries, and a second invite check is a second opinion that can disagree. Ask it **two ways** — `expose()`
+  for the person the feature is being shown to (the request's context), `assignmentFor()` for everybody
+  else, placed by **their profile's country** (no country is out) — and gate **both sides** of anything
+  two people share, at the write _and_ on every read, filtering rather than deleting. A mutation check found
+  a guard that was not the only one (answers were loaded only for admitted people, so removing the filter
+  changed nothing) and a test that only looked at the page: **assert the stored rows**, and mutate the
+  source of the decision, not one of its consumers. A model that chooses people is shown **catalogue text
+  under tags** (`C1`…), never an id or a member's words; resolve its tags against what was sent, and make
+  every failure the platform's own ranking. A **partial edit of a flag's targeting** (one invite) is a
+  read-modify-write under the flag's row lock — `FlagsService.update` — never `rowFor` + `set`, which lost
+  one of two concurrent invites when the lock was removed. A cohort is personal data: erasure takes the id
+  out of every flag's `targeting.cohort` (`flag_cohorts`).

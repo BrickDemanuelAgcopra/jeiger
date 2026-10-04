@@ -46,7 +46,9 @@ Loaded only when Claude works with files matching the paths above.
   never add an audience check of your own beside it. Call `expose()` where the arm is actually shown
   (the server recomputes the arm; a client never states one), and never branch on an arm returned by
   `assignments()` without exposing it, or the results count people who never saw the change. A new
-  goal is a handler on `ExperimentConversionsConsumer` that knows whose conversion the event is.
+  goal is a handler on `ExperimentConversionsConsumer` that knows whose conversion the event is. A change to
+  part of a flag's record (one id into `targeting.cohort`) is `FlagsService.update(key, mutate, actor)`,
+  which reads and writes under the row lock (TASK-105b).
 
 - **Notifications (`modules/notification`, TASK-009).** Everything JEIGER tells anyone goes through
   `NotificationsService.trigger({templateKey, recipients, variables, idempotencyKey})` — `@Global()`,
