@@ -555,6 +555,15 @@ export type BeeProposalPage = z.infer<typeof BeeProposalPageSchema>;
 export const BeeRespondInputSchema = z.object({ response: BeeResponseSchema }).strict();
 export type BeeRespondInput = z.infer<typeof BeeRespondInputSchema>;
 
+/**
+ * `POST /me/dating/bee/proposals/:id` — the proposal as the answerer now reads
+ * it, and whether this answer made the match (TASK-105c: a client parses it).
+ */
+export const BeeRespondResultSchema = z
+  .object({ proposal: BeeProposalSchema, matched: z.boolean() })
+  .strict();
+export type BeeRespondResult = z.infer<typeof BeeRespondResultSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * Super Admin — Dating ▸ Bee/Experiments

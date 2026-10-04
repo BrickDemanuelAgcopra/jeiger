@@ -1424,7 +1424,7 @@ export const PILOT_EDGE_HEADERS: Readonly<Record<string, string>> = {
 
 async function setFlag(
   key: string,
-  state: 'enabled' | 'disabled',
+  state: 'enabled' | 'disabled' | 'beta',
   targeting: Readonly<Record<string, readonly string[]>>,
 ): Promise<void> {
   const client = await connect();
@@ -4181,6 +4181,218 @@ export async function cleanUpCalls(userIds: readonly string[]): Promise<void> {
       callIds,
     ]);
     await client.query(`DELETE FROM calls WHERE id = ANY($1)`, [callIds]);
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------- experiments and the Bee pilot (P105c) */
+
+/** A flag's state and targeting, so a spec that rewrites both puts back exactly what it found. */
+export interface FlagRow {
+  readonly state: string;
+  readonly targeting: Readonly<Record<string, readonly string[]>>;
+}
+
+export async function flagRowOf(key: string): Promise<FlagRow> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ state: string; targeting_json: FlagRow['targeting'] }>(
+      `SELECT state, targeting_json FROM feature_flags WHERE key = $1`,
+      [key],
+    );
+    const row = rows[0];
+    if (row === undefined) throw new Error(`no feature_flags row for ${key}; run db:seed`);
+    return { state: row.state, targeting: row.targeting_json };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function restoreFlagRow(key: string, row: FlagRow): Promise<void> {
+  await setFlag(key, row.state as 'enabled' | 'disabled' | 'beta', row.targeting);
+}
+
+/** Turn a flag on, untargeted — `enableFlag`, but leaving no targeting another spec wrote. */
+export async function enableFlagUntargeted(key: string): Promise<void> {
+  await setFlag(key, 'enabled', {});
+}
+
+/**
+ * The Bee pilot as the cohort manager leaves it (P105b's `BeeAdminService`):
+ * `bee_pilot` in `beta` with an invite list and the countries it runs in.
+ * Written here rather than through `/admin/dating/bee/cohort`, which needs an
+ * internal role this suite does not grant itself; the cache `DEL` is the
+ * admin route's own invalidation.
+ */
+export async function inviteToBeePilot(
+  userIds: readonly string[],
+  countries: readonly string[],
+): Promise<void> {
+  await setFlag('bee_pilot', 'beta', { cohort: [...userIds], countries: [...countries] });
+}
+
+/** `ExperimentsService`'s cached list of running experiments (`RUNNING_EXPERIMENTS_CACHE_KEY`). */
+const RUNNING_EXPERIMENTS_KEY = 'experiments:v1:running';
+
+/**
+ * A running experiment on one surface, as `/admin/experiments` leaves one after
+ * create + start: every person the flag admits (traffic 100), split by the
+ * weights. The `experiments_one_live` index refuses a second live experiment on
+ * the surface — a local database with one already running fails here, loudly.
+ */
+export async function startExperiment(options: {
+  readonly key: string;
+  readonly surface: string;
+  readonly flagKey: string;
+  readonly variants: readonly { readonly key: string; readonly weightBps: number }[];
+  readonly goal: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO experiments (key, surface, flag_key, name, state, variants_json, audience_json,
+                                traffic_pct, goal, started_at)
+       VALUES ($1, $2, $3, $1, 'running', $4::jsonb, '{}'::jsonb, 100, $5, now())`,
+      [
+        options.key,
+        options.surface,
+        options.flagKey,
+        JSON.stringify(options.variants),
+        options.goal,
+      ],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([RUNNING_EXPERIMENTS_KEY]);
+}
+
+/** End an experiment: from now on everybody sees the surface's control. */
+export async function concludeExperiment(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE experiments SET state = 'concluded', ended_at = now() WHERE key = $1`,
+      [key],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([RUNNING_EXPERIMENTS_KEY]);
+}
+
+/**
+ * Remove a run's experiments and their exposures (`ON DELETE CASCADE`), and the
+ * hourly exposure guards (`experiments:v1:seen:<key>:<user>`) — a re-run within
+ * the hour reuses the keys, and a guard left behind would refuse its writes.
+ */
+export async function removeExperiments(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM experiments WHERE key LIKE $1`, [`${keyPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([RUNNING_EXPERIMENTS_KEY]);
+  await redisDelMatching(`experiments:v1:seen:${keyPrefix}*`);
+}
+
+/** The arm an exposure row records for this person, or `null` — what the server stored. */
+export async function exposureOf(experimentKey: string, userId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ variant: string }>(
+      `SELECT variant FROM experiment_exposures WHERE experiment_key = $1 AND user_id = $2`,
+      [experimentKey, userId],
+    );
+    return rows[0]?.variant ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A live questionnaire, as the admin CMS leaves one after publish (`/admin/dating/bee/questions`). */
+export async function plantBeeQuestions(
+  questions: readonly {
+    readonly key: string;
+    readonly kind: 'single' | 'multi' | 'scale';
+    readonly prompt: string;
+    readonly options: readonly { readonly key: string; readonly label: string }[];
+    readonly required: boolean;
+  }[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [position, question] of questions.entries()) {
+      await client.query(
+        `INSERT INTO bee_questions (key, kind, prompt_json, options_json, required, position, state,
+                                    published_at)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, 'live', now())`,
+        [
+          question.key,
+          question.kind,
+          JSON.stringify({ en: question.prompt }),
+          JSON.stringify(
+            question.options.map((option) => ({ key: option.key, labels: { en: option.label } })),
+          ),
+          question.required,
+          position,
+        ],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every live question that is not the run's own — a questionnaire the spec cannot complete. */
+export async function otherLiveBeeQuestions(keyPrefix: string): Promise<string[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ key: string }>(
+      `SELECT key FROM bee_questions WHERE state = 'live' AND key NOT LIKE $1`,
+      [`${keyPrefix}%`],
+    );
+    return rows.map((row) => row.key);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove what Bee stored about the run's people and its questions. Bee's tables
+ * name accounts without a foreign key (erasure is a data-rights contributor),
+ * so deleting the accounts would leave these behind.
+ */
+export async function cleanUpBee(keyPrefix: string, userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM bee_proposals WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])`,
+      [userIds],
+    );
+    await client.query(`DELETE FROM bee_proposal_runs WHERE user_id = ANY($1::uuid[])`, [userIds]);
+    await client.query(
+      `DELETE FROM bee_answers WHERE user_id = ANY($1::uuid[]) OR question_key LIKE $2`,
+      [userIds, `${keyPrefix}%`],
+    );
+    await client.query(`DELETE FROM bee_questions WHERE key LIKE $1`, [`${keyPrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The origin of the match between two people (`like`, `instant`, `bee`…), or `null`. */
+export async function matchOriginBetween(a: string, b: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ origin: string }>(
+      `SELECT origin FROM matches
+        WHERE (user_a = $1 AND user_b = $2) OR (user_a = $2 AND user_b = $1)`,
+      [a, b],
+    );
+    return rows[0]?.origin ?? null;
   } finally {
     await client.end();
   }

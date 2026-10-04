@@ -33,12 +33,15 @@ import { callableCounterpartOf } from '@jeiger/contracts';
 import { Button } from '@jeiger/ui';
 
 import { CallButtons } from '@/components/calls/call-buttons';
+import { ExposureBeacon } from '@/components/experiments/exposure-beacon';
 import { ConversationActions } from '@/components/messaging/conversation-actions';
 import { MatchChatPanel } from '@/components/messaging/match-chat-panel';
 import { MessageThread } from '@/components/messaging/message-thread';
+import { suggestADateOffered } from '@/lib/experiment-arms';
 import { callAvailability } from '@/lib/server/calls';
 import { csrfToken } from '@/lib/server/csrf';
 import { isRefused, match, personCards, snoozeStatusLabels } from '@/lib/server/dating';
+import { myArmOf } from '@/lib/server/experiments';
 import { myFlagsOf } from '@/lib/server/flags';
 import { conversation, messages, profilesById } from '@/lib/server/messaging';
 import { myProfile } from '@/lib/server/profile';
@@ -94,12 +97,14 @@ export default async function ConversationPage({
    * decision the send route makes, and draws the lock instead of a composer
    * that would refuse. The composer's extras follow this person's flags.
    */
-  const [matchRead, flags, calls] = await Promise.all([
+  const [matchRead, flags, calls, suggestArm] = await Promise.all([
     thread.kind === 'match' && thread.subjectId !== null
       ? match(thread.subjectId)
       : Promise.resolve(null),
     myFlagsOf(['chat_gifs', 'question_game', 'voice_notes', 'suggest_a_date']),
     callAvailability(),
+    // TASK-105c: Suggest a Date's experiment arm (`hidden` holds the button back).
+    myArmOf('suggest_a_date'),
   ]);
   const datingMatch = matchRead === null || isRefused(matchRead) ? null : matchRead;
   const [counterpart] =
@@ -151,9 +156,12 @@ export default async function ConversationPage({
           awayLabel={awayLabel}
           csrf={csrf}
           now={new Date().toISOString()}
-          suggestable={flags.suggest_a_date}
+          suggestable={suggestADateOffered(flags.suggest_a_date, suggestArm)}
         />
       )}
+      {datingMatch?.status === 'active' && suggestArm !== null ? (
+        <ExposureBeacon surface="suggest_a_date" />
+      ) : null}
 
       <MessageThread
         lock={lock}

@@ -2785,7 +2785,9 @@
       "liked": "You liked {name}.",
       "passed": "You passed on {name}.",
       "backtracked": "Your last pass was undone.",
-      "quota": "{message} Likes come back {at, date, medium} {at, time, short}."
+      "quota": "{message} Likes come back {at, date, medium} {at, time, short}.",
+      "beeAccepted": "You accepted {name}. If they accept too, it's a match.",
+      "beeDeclined": "You declined {name}."
     },
     "actions": {
       "pass": "Pass on {name}",
@@ -3012,6 +3014,59 @@
         "heading": "Review Before You Send",
         "explain": "Where it is switched on, a message that may hurt is flagged before it is sent.",
         "link": "Your messages"
+      }
+    },
+    "bee": {
+      "title": "Dates powered by Bee",
+      "intro": "Bee proposes a few people a day from your answers. No swiping.",
+      "unavailable": "Bee cannot be shown right now.",
+      "notOffered": "Bee is an invite-only pilot, and it is not open to you here.",
+      "backToPeople": "Back to People",
+      "how": {
+        "heading": "How Bee works",
+        "answers": "You answer a few questions by choosing options. Bee never asks you to write about yourself.",
+        "daily": "Once a day, Bee proposes a few people who are also in the pilot, chosen from both of your answers.",
+        "mutual": "Accept or decline each one. When you both accept, it is a match and you can chat.",
+        "private": "Neither of you sees the other's answers, or whether they said yes, until you both accept."
+      },
+      "questionnaire": {
+        "heading": "Your answers",
+        "none": "Bee has no questions yet, so it cannot propose anybody.",
+        "required": "Required",
+        "optional": "Optional",
+        "scaleHint": "{min} is the least, {max} the most.",
+        "missing": "{count, plural, one {# required question is unanswered.} other {# required questions are unanswered.}}",
+        "save": "Save answers",
+        "saving": "Saving…",
+        "saved": "Your answers are saved.",
+        "complete": "Your answers are complete, so Bee can propose people to you.",
+        "incomplete": "Answer every required question and Bee will start proposing people."
+      },
+      "proposals": {
+        "heading": "Bee's proposals",
+        "listLabel": "People Bee proposes",
+        "none": "Nobody to propose today. Bee looks again tomorrow.",
+        "reason": {
+          "questionnaire_incomplete": "Answer every required question first.",
+          "no_location": "Bee looks for people near you, and your profile has no location. Set your home city in your profile."
+        },
+        "why": "Bee: {reason}",
+        "byAnswers": "Proposed because your answers are alike.",
+        "answerBy": "Answer by {at, date, medium} {at, time, short}.",
+        "accept": "Accept {name}",
+        "decline": "Decline {name}",
+        "waiting": "You said yes. Waiting for {name}.",
+        "matched": "You and {name} matched.",
+        "toMatches": "See your matches",
+        "declined": "This proposal is closed.",
+        "expired": "This proposal expired before you both answered.",
+        "someone": "Someone"
+      },
+      "invite": {
+        "heading": "You're invited to try Bee",
+        "body": "Bee proposes people to you from your answers to a few questions. No swiping.",
+        "start": "Answer Bee's questions",
+        "open": "See Bee's proposals"
       }
     }
   },

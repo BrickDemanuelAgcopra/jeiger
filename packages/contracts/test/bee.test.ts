@@ -9,6 +9,7 @@ import {
   BeeHomeSchema,
   BeeModelAnswerSchema,
   BeeQuestionInputSchema,
+  BeeRespondResultSchema,
   beeAnswerIssue,
   beeAnswerSimilarity,
   beeCompatibility,
@@ -281,5 +282,27 @@ describe('reads and admin inputs', () => {
 
   it('catalogues the bee match origin', () => {
     expect(MATCH_ORIGINS).toContain('bee');
+  });
+
+  it('reads an answer to a proposal strictly — the other person’s answer is never in it', () => {
+    const proposal = {
+      id: '5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11',
+      counterpartId: '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f',
+      reason: null,
+      rankedBy: 'answers',
+      status: 'matched',
+      myDecision: 'accepted',
+      matchId: '7a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
+      expiresAt: '2026-10-07T12:00:00.000Z',
+      createdAt: '2026-10-04T12:00:00.000Z',
+    };
+    expect(BeeRespondResultSchema.safeParse({ proposal, matched: true }).success).toBe(true);
+    expect(BeeRespondResultSchema.safeParse({ proposal }).success).toBe(false);
+    expect(
+      BeeRespondResultSchema.safeParse({
+        proposal: { ...proposal, theirs: 'accepted' },
+        matched: true,
+      }).success,
+    ).toBe(false);
   });
 });

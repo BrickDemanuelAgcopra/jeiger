@@ -7,6 +7,11 @@
  * only what a match row cannot carry — the other person's public card, the
  * Away status's label (`snooze_statuses`) and the report reasons an unmatch can
  * file with.
+ *
+ * Suggest a Date is the `suggest_a_date` flag **and** this person's arm of the
+ * `suggest_a_date` experiment (TASK-105c, q1076): `hidden` holds the button
+ * back. The arm is shown — and its exposure posted — where the button would
+ * be, so only when at least one match is active.
  */
 
 import type { Metadata } from 'next';
@@ -15,9 +20,12 @@ import { getTranslations } from 'next-intl/server';
 
 import { DatingHeader, RefusedSection } from '@/components/dating/dating-header';
 import { MatchCard } from '@/components/dating/match-card';
+import { ExposureBeacon } from '@/components/experiments/exposure-beacon';
+import { suggestADateOffered } from '@/lib/experiment-arms';
 import { reportReasons } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import { isRefused, matches, personCards, snoozeStatusLabels } from '@/lib/server/dating';
+import { myArmOf } from '@/lib/server/experiments';
 import { myFlagsOf } from '@/lib/server/flags';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -34,11 +42,12 @@ export default async function MatchesPage(): Promise<React.JSX.Element> {
   ]);
   if (!signedIn) redirect(`/login?next=${encodeURIComponent('/dating/matches')}`);
 
-  const [page, labels, reasons, flags] = await Promise.all([
+  const [page, labels, reasons, flags, suggestArm] = await Promise.all([
     matches(),
     snoozeStatusLabels(),
     reportReasons('user'),
     myFlagsOf(['suggest_a_date']),
+    myArmOf('suggest_a_date'),
   ]);
   const header = <DatingHeader title={t('title')} intro={t('intro')} current="/dating/matches" />;
 
@@ -58,10 +67,13 @@ export default async function MatchesPage(): Promise<React.JSX.Element> {
   const cards = await personCards(page.items.map((item) => ({ userId: item.otherUserId })));
   const byId = new Map(cards.map((card) => [card.userId, card]));
   const now = new Date().toISOString();
+  const suggestable = suggestADateOffered(flags.suggest_a_date, suggestArm);
+  const armShown = suggestArm !== null && page.items.some((item) => item.status === 'active');
 
   return (
     <>
       {header}
+      {armShown ? <ExposureBeacon surface="suggest_a_date" /> : null}
       {page.items.length === 0 ? (
         <p className="rounded-md border border-border p-4 text-sm" data-testid="no-matches">
           {t('none')}
@@ -82,7 +94,7 @@ export default async function MatchesPage(): Promise<React.JSX.Element> {
                   }))}
                   csrf={csrf}
                   now={now}
-                  suggestable={flags.suggest_a_date}
+                  suggestable={suggestable}
                 />
               </li>
             );

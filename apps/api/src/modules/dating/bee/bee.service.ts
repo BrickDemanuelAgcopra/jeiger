@@ -64,6 +64,7 @@ import {
   type BeeProposal,
   type BeeProposalPage,
   type BeeQuestionView,
+  type BeeRespondResult,
   type BeeResponse,
   type DatingCandidate,
 } from '@jeiger/contracts';
@@ -198,7 +199,7 @@ export class BeeService {
     proposalId: string,
     response: BeeResponse,
     now = new Date(),
-  ): Promise<{ readonly proposal: BeeProposal; readonly matched: boolean }> {
+  ): Promise<BeeRespondResult> {
     const first = await this.store.proposal(proposalId);
     const side = first === null ? null : sideOf(first, actor.userId);
     if (first === null || side === null) throw beeProposalNotFound();
@@ -228,7 +229,7 @@ export class BeeService {
     side: 'a' | 'b',
     response: BeeResponse,
     now: Date,
-  ): Promise<{ readonly proposal: BeeProposal; readonly matched: boolean }> {
+  ): Promise<BeeRespondResult> {
     const row = await this.store.proposal(proposalId);
     if (row === null) throw beeProposalNotFound();
     const outcome = beeRespondDecision(stateFor(row, side), response, now);

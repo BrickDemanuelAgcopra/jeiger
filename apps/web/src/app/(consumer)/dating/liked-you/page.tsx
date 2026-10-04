@@ -11,6 +11,14 @@
  *
  * A like back from the full grid is an ordinary like on a person who already
  * likes you, which the API turns into a match ("instant match").
+ *
+ * ## Grid or list — the `liked_you_layout` experiment
+ *
+ * TASK-105c (q1076): this person's arm lays both shapes out as today's grid
+ * (the control) or one person per row (`list`); the people, Notes, filters and
+ * actions are the same in both. A person in an arm has it shown here once
+ * somebody is drawn, so the page posts the exposure then; an empty, refused or
+ * unavailable page draws neither layout and posts nothing.
  */
 
 import type { Metadata } from 'next';
@@ -20,12 +28,15 @@ import { Button } from '@jeiger/ui';
 import { DatingLikedYouQuerySchema } from '@jeiger/contracts';
 
 import { DatingHeader, RefusedSection } from '@/components/dating/dating-header';
+import { ExposureBeacon } from '@/components/experiments/exposure-beacon';
 import { PersonActions } from '@/components/dating/person-actions';
 import { PersonCardView } from '@/components/dating/person-card-view';
 import { UpgradeNotice } from '@/components/dating/upgrade-notice';
+import { likedYouLayoutOf } from '@/lib/experiment-arms';
 import { csrfToken } from '@/lib/server/csrf';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { isRefused, likedYou, personCards } from '@/lib/server/dating';
+import { myArmOf } from '@/lib/server/experiments';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -57,7 +68,11 @@ export default async function LikedYouPage({
   const parsed = DatingLikedYouQuerySchema.safeParse(raw);
   const forwarded = new URLSearchParams(parsed.success ? raw : {});
 
-  const page = await likedYou(forwarded);
+  const [page, layoutArm] = await Promise.all([likedYou(forwarded), myArmOf('liked_you_layout')]);
+  const layout = likedYouLayoutOf(layoutArm);
+  // The layout is only seen where there is somebody to lay out.
+  const beaconFor = (shown: number): React.ReactNode =>
+    layoutArm === null || shown === 0 ? null : <ExposureBeacon surface="liked_you_layout" />;
   const header = <DatingHeader title={t('title')} intro={t('intro')} current="/dating/liked-you" />;
 
   if (page === null || isRefused(page)) {
@@ -77,15 +92,25 @@ export default async function LikedYouPage({
     return (
       <>
         {header}
+        {beaconFor(page.items.length)}
         <p className="type-body-sm" data-testid="liked-you-count">
           {t('count', { count: page.total })}
         </p>
-        <ul className="grid grid-cols-3 gap-2" aria-label={t('blurredLabel')}>
+        <ul
+          className={layout === 'list' ? 'flex flex-col gap-2' : 'grid grid-cols-3 gap-2'}
+          aria-label={t('blurredLabel')}
+          data-testid="liked-you-list"
+          data-layout={layout}
+        >
           {page.items.map((item, index) => (
             <li
               // A blurred item has no id by design; its position is all it is.
               key={`${item.likedAt}-${String(index)}`}
-              className="flex aspect-[4/5] items-end rounded-xl bg-surface-muted p-2 type-caption text-foreground-subtle"
+              className={
+                layout === 'list'
+                  ? 'flex h-14 items-center rounded-xl bg-surface-muted px-3 type-caption text-foreground-subtle'
+                  : 'flex aspect-[4/5] items-end rounded-xl bg-surface-muted p-2 type-caption text-foreground-subtle'
+              }
             >
               {item.signal === null ? t('like') : t(`signal.${item.signal}`)}
             </li>
@@ -118,6 +143,7 @@ export default async function LikedYouPage({
   return (
     <>
       {header}
+      {beaconFor(cards.length)}
       <form method="get" className="flex flex-wrap items-end gap-3" aria-label={t('filters')}>
         <label className="flex flex-col text-sm">
           {t('minAge')}
@@ -170,7 +196,12 @@ export default async function LikedYouPage({
       {cards.length === 0 ? (
         <p className="rounded-md border border-border p-4 text-sm">{t('empty')}</p>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2" aria-label={t('listLabel')}>
+        <ul
+          className={layout === 'list' ? 'flex flex-col gap-4' : 'grid gap-4 sm:grid-cols-2'}
+          aria-label={t('listLabel')}
+          data-testid="liked-you-list"
+          data-layout={layout}
+        >
           {cards.map((card) => {
             const item = byId.get(card.userId);
             return (

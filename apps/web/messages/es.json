@@ -2785,7 +2785,9 @@
       "liked": "Le diste like a {name}.",
       "passed": "Pasaste de {name}.",
       "backtracked": "Se deshizo tu último pase.",
-      "quota": "{message} Los likes vuelven el {at, date, medium} {at, time, short}."
+      "quota": "{message} Los likes vuelven el {at, date, medium} {at, time, short}.",
+      "beeAccepted": "Has aceptado a {name}. Si también acepta, es un match.",
+      "beeDeclined": "Has rechazado a {name}."
     },
     "actions": {
       "pass": "Pasar de {name}",
@@ -3012,6 +3014,59 @@
         "heading": "Revisar antes de enviar",
         "explain": "Donde está activado, un mensaje que puede herir se señala antes de enviarse.",
         "link": "Tus mensajes"
+      }
+    },
+    "bee": {
+      "title": "Citas con Bee",
+      "intro": "Bee te propone algunas personas al día a partir de tus respuestas. Sin deslizar.",
+      "unavailable": "Bee no se puede mostrar ahora mismo.",
+      "notOffered": "Bee es un piloto solo por invitación y aquí no está abierto para ti.",
+      "backToPeople": "Volver a Personas",
+      "how": {
+        "heading": "Cómo funciona Bee",
+        "answers": "Respondes unas pocas preguntas eligiendo opciones. Bee nunca te pide que escribas sobre ti.",
+        "daily": "Una vez al día, Bee te propone algunas personas que también están en el piloto, elegidas a partir de las respuestas de ambos.",
+        "mutual": "Acepta o rechaza cada propuesta. Si los dos aceptáis, es un match y podéis chatear.",
+        "private": "Ninguno ve las respuestas del otro, ni si dijo que sí, hasta que los dos aceptáis."
+      },
+      "questionnaire": {
+        "heading": "Tus respuestas",
+        "none": "Bee todavía no tiene preguntas, así que no puede proponer a nadie.",
+        "required": "Obligatoria",
+        "optional": "Opcional",
+        "scaleHint": "{min} es lo mínimo y {max} lo máximo.",
+        "missing": "{count, plural, one {Falta # pregunta obligatoria.} other {Faltan # preguntas obligatorias.}}",
+        "save": "Guardar respuestas",
+        "saving": "Guardando…",
+        "saved": "Tus respuestas están guardadas.",
+        "complete": "Tus respuestas están completas, así que Bee puede proponerte personas.",
+        "incomplete": "Responde todas las preguntas obligatorias y Bee empezará a proponerte personas."
+      },
+      "proposals": {
+        "heading": "Propuestas de Bee",
+        "listLabel": "Personas que Bee te propone",
+        "none": "Hoy no hay nadie que proponer. Bee volverá a buscar mañana.",
+        "reason": {
+          "questionnaire_incomplete": "Primero responde todas las preguntas obligatorias.",
+          "no_location": "Bee busca personas cerca de ti y tu perfil no tiene ubicación. Indica tu ciudad en tu perfil."
+        },
+        "why": "Bee: {reason}",
+        "byAnswers": "Propuesta porque vuestras respuestas se parecen.",
+        "answerBy": "Responde antes del {at, date, medium} a las {at, time, short}.",
+        "accept": "Aceptar a {name}",
+        "decline": "Rechazar a {name}",
+        "waiting": "Has dicho que sí. Esperando a {name}.",
+        "matched": "Tú y {name} habéis hecho match.",
+        "toMatches": "Ver tus matches",
+        "declined": "Esta propuesta está cerrada.",
+        "expired": "Esta propuesta caducó antes de que los dos respondierais.",
+        "someone": "Alguien"
+      },
+      "invite": {
+        "heading": "Te invitamos a probar Bee",
+        "body": "Bee te propone personas a partir de tus respuestas a unas pocas preguntas. Sin deslizar.",
+        "start": "Responder las preguntas de Bee",
+        "open": "Ver las propuestas de Bee"
       }
     }
   },

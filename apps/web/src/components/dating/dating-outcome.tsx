@@ -22,6 +22,8 @@ export type DatingOutcome =
   | { readonly kind: 'match'; readonly name: string }
   | { readonly kind: 'liked'; readonly name: string }
   | { readonly kind: 'passed'; readonly name: string }
+  | { readonly kind: 'beeAccepted'; readonly name: string }
+  | { readonly kind: 'beeDeclined'; readonly name: string }
   | { readonly kind: 'backtracked' }
   | { readonly kind: 'quota'; readonly message: string; readonly resetsAt: string | undefined }
   | { readonly kind: 'error'; readonly message: string };
@@ -64,6 +66,10 @@ function OutcomeLine({ outcome }: { readonly outcome: DatingOutcome | null }): R
             t('liked', { name: outcome.name })
           ) : outcome.kind === 'passed' ? (
             t('passed', { name: outcome.name })
+          ) : outcome.kind === 'beeAccepted' ? (
+            t('beeAccepted', { name: outcome.name })
+          ) : outcome.kind === 'beeDeclined' ? (
+            t('beeDeclined', { name: outcome.name })
           ) : outcome.kind === 'backtracked' ? (
             t('backtracked')
           ) : outcome.kind === 'quota' && outcome.resetsAt !== undefined ? (

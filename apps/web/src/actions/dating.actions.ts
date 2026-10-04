@@ -27,9 +27,13 @@
  * leaving a client effect to wait for an answer the re-render would unmount.
  */
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
+  BeeAnswersInputSchema,
+  BeeHomeSchema,
+  BeeRespondInputSchema,
+  BeeRespondResultSchema,
   DatingAdvancedFiltersSchema,
   DatingBasicFiltersSchema,
   DatingNoteRequestSchema,
@@ -37,9 +41,13 @@ import {
   DatingSwipeRequestSchema,
   DatingUnmatchRequestSchema,
   DateShareWriteSchema,
+  detailFieldErrorsOf,
   EventDraftWriteSchema,
+  IdSchema,
   SnoozeInputSchema,
   TravelSetSchema,
+  type BeeHome,
+  type BeeRespondResult,
   type DatingAdvancedFilters,
   type DatingBacktrackResult,
   type DatingBasicFilters,
@@ -51,6 +59,7 @@ import {
   type DatingVisibility,
   type DateShareCreated,
   type EventDraft,
+  type FieldError,
   type MyTravel,
 } from '@jeiger/contracts';
 
@@ -58,6 +67,7 @@ import { ApiError, apiFetch, type ApiRequest } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
+import { beeAnswersFromForm, beeErrorsByQuestion } from '@/lib/bee-view';
 import { resetsAtOf } from '@/lib/dating-view';
 import {
   failure,
@@ -615,4 +625,111 @@ export async function revokeDateShare(
   } catch (error) {
     return fromApi(error, 'That link could not be turned off.');
   }
+}
+
+/* -------------------------------------------------------------------- Bee */
+
+/**
+ * `PUT /me/dating/bee/answers` — every answered question on the form (DATE-7,
+ * TASK-105c). A question left empty keeps its saved answer (the API's rule).
+ *
+ * A refusal names an answer by its position in the list sent, so the failure's
+ * `fieldErrors` are re-keyed to question keys here (`beeErrorsByQuestion`) —
+ * the form draws each beside its question. Success re-reads the page in place
+ * (`revalidatePath` **and** `refresh()`, P85e): a completed questionnaire is
+ * what lets the proposals below it draw.
+ */
+export async function saveBeeAnswers(
+  _previous: ActionResult<BeeHome> | undefined,
+  form: FormData,
+): Promise<ActionResult<BeeHome>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const answers = beeAnswersFromForm(form);
+  const parsed = BeeAnswersInputSchema.safeParse({ answers });
+  if (!parsed.success) {
+    return failure(
+      answers.length === 0 ? 'Answer at least one question.' : 'Those answers could not be read.',
+      { code: 'validation_failed', fieldErrors: questionErrors(parsed.error.issues, answers) },
+    );
+  }
+
+  let home: BeeHome;
+  try {
+    const payload = await call<unknown>(guarded.token, {
+      method: 'PUT',
+      path: '/me/dating/bee/answers',
+      body: parsed.data,
+    });
+    const read = BeeHomeSchema.safeParse(payload);
+    if (!read.success) return failure('Your answers were saved; refresh to see them.');
+    home = read.data;
+  } catch (error) {
+    const refused = fromApi(error, 'Your answers could not be saved.');
+    const details = error instanceof ApiError ? detailFieldErrorsOf(error.envelope.details) : [];
+    return details.length === 0
+      ? refused
+      : { ...refused, fieldErrors: questionErrors(details, parsed.data.answers) };
+  }
+
+  revalidatePath('/dating/bee');
+  refresh();
+  return success(home);
+}
+
+/** `answers.N…` paths as question keys, so each message reaches its question. */
+function questionErrors(
+  errors: readonly { readonly path: string | readonly PropertyKey[]; readonly message: string }[],
+  sent: readonly { readonly questionKey: string }[],
+): FieldError[] {
+  const byQuestion = beeErrorsByQuestion(
+    errors.map((error) => ({
+      path: typeof error.path === 'string' ? error.path : error.path.map(String).join('.'),
+      message: error.message,
+    })),
+    sent,
+  );
+  return Object.entries(byQuestion).map(([path, message]) => ({
+    path,
+    code: 'invalid_answer',
+    message,
+  }));
+}
+
+/**
+ * `POST /me/dating/bee/proposals/:id` — accept or decline what Bee proposed.
+ * Both accepting is a match (`matched`); declining closes it for both and is
+ * never refused. The page re-reads in place: the card's buttons become a
+ * sentence.
+ */
+export async function respondToBee(
+  _previous: ActionResult<BeeRespondResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<BeeRespondResult>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const proposalId = IdSchema.safeParse(field(form, 'proposalId'));
+  const body = BeeRespondInputSchema.safeParse({ response: field(form, 'response') });
+  if (!proposalId.success || !body.success) return failure('That answer could not be sent.');
+
+  let result: BeeRespondResult;
+  try {
+    const payload = await call<unknown>(guarded.token, {
+      method: 'POST',
+      path: `/me/dating/bee/proposals/${encodeURIComponent(proposalId.data)}`,
+      body: body.data,
+    });
+    const read = BeeRespondResultSchema.safeParse(payload);
+    if (!read.success) return failure('Your answer was sent; refresh to see it.');
+    result = read.data;
+  } catch (error) {
+    return fromApi(error, 'That answer could not be sent.');
+  }
+
+  revalidatePath('/dating/bee');
+  if (result.matched) revalidatePath('/dating/matches');
+  refresh();
+  return success(result);
 }

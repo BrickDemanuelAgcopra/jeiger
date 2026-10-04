@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  BeeRespondResultSchema,
   configKey,
   type BeeQuestionInput,
   type DatingCandidate,
@@ -517,6 +518,12 @@ describe('Bee', () => {
       });
       const second = await bee.respond(actor(BO), proposal.id, 'accept', NOW);
       expect(second.matched).toBe(true);
+      // The wire shape the clients parse (TASK-105c), as JSON would carry it.
+      for (const answer of [first, second]) {
+        expect(BeeRespondResultSchema.safeParse(JSON.parse(JSON.stringify(answer))).success).toBe(
+          true,
+        );
+      }
       expect(second.proposal.matchId).not.toBeNull();
 
       const [match] = (await dataSource.query(`SELECT id, origin FROM matches`)) as {

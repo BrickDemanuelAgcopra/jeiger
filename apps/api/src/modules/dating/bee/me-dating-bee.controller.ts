@@ -30,7 +30,12 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { BeeAnswersInputSchema, type BeeHome, type BeeProposalPage } from '@jeiger/contracts';
+import {
+  BeeAnswersInputSchema,
+  type BeeHome,
+  type BeeProposalPage,
+  type BeeRespondResult,
+} from '@jeiger/contracts';
 
 import type { EntitlementRequest } from '../../entitlement/can/entitlement-context.js';
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
@@ -137,7 +142,7 @@ export class MeDatingBeeController {
     @Req() request: ActorRequest,
     @Param() params: BeeProposalParamDto,
     @Body() body: BeeRespondDto,
-  ): Promise<BeeRespondResponse> {
+  ): Promise<BeeRespondResult> {
     return translateDatingError(async () =>
       this.bee.respond(actorOf(principal, request), params.proposalId, body.response),
     );

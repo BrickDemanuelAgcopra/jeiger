@@ -22,6 +22,8 @@ import 'server-only';
  */
 
 import {
+  BeeHomeSchema,
+  BeeProposalPageSchema,
   dateModeRequirementOf,
   DatingCandidatePageSchema,
   DatingDiscoverPageSchema,
@@ -39,6 +41,8 @@ import {
   TravelCityListSchema,
   WalletViewSchema,
   OrganizerVerificationListSchema,
+  type BeeHome,
+  type BeeProposalPage,
   type CatalogItem,
   type DateModeRequirement,
   type DatingCandidatePage,
@@ -148,6 +152,23 @@ export async function spotlight(): Promise<Read<DatingSpotlightStatus>> {
 
 export async function discover(): Promise<Read<DatingDiscoverPage>> {
   return read('GET /me/dating/discover', '/me/dating/discover', DatingDiscoverPageSchema);
+}
+
+/* ------------------------------------------------------------------ Bee */
+
+/**
+ * `GET /me/dating/bee` — whether Bee is offered to this person (DATE-7,
+ * TASK-105c). The API asks the `bee_pilot` experiment for the person reading
+ * and records that exposure itself, whichever arm they are in (ADR-161 §2) —
+ * so this is read only where an arm is drawn: the People deck and Bee's page.
+ */
+export async function beeHome(): Promise<Read<BeeHome>> {
+  return read('GET /me/dating/bee', '/me/dating/bee', BeeHomeSchema);
+}
+
+/** `GET /me/dating/bee/proposals` — the first read of a UTC day draws them. */
+export async function beeProposals(): Promise<Read<BeeProposalPage>> {
+  return read('GET /me/dating/bee/proposals', '/me/dating/bee/proposals', BeeProposalPageSchema);
 }
 
 /** The Liked You grid. `query` is the basic filter form, already validated by the page. */

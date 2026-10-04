@@ -16,6 +16,14 @@
  * `can()` peek, the wallet's SuperSwipe/Note/Spotlight credits (`GET /me/wallet`)
  * and Spotlight's running window. Each read that fails leaves its own section
  * out; only the candidates read decides whether there is a deck at all.
+ *
+ * ## The Bee pilot's two arms are drawn here
+ *
+ * `GET /me/dating/bee` (TASK-105c · `DATE-7`) answers whether this person is
+ * offered Bee — the `bee` arm of the `bee_pilot` experiment inside the
+ * pilot's invite list and countries — and records their exposure to whichever
+ * arm they are in, because this page is where both arms render: the deck
+ * alone (`swipe`) or Bee's invitation above it (`bee`).
  */
 
 import type { Metadata } from 'next';
@@ -23,6 +31,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { DatingHeader, RefusedSection } from '@/components/dating/dating-header';
+import { BeeInvite } from '@/components/dating/bee-invite';
 import { BacktrackButton, SpotlightPanel } from '@/components/dating/deck-controls';
 import { PersonActions } from '@/components/dating/person-actions';
 import { PersonCardView } from '@/components/dating/person-card-view';
@@ -31,6 +40,7 @@ import { creditsOf } from '@/lib/dating-view';
 import { csrfToken } from '@/lib/server/csrf';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import {
+  beeHome,
   candidates,
   isRefused,
   personCards,
@@ -53,12 +63,16 @@ export default async function DatingDeckPage(): Promise<React.JSX.Element> {
   ]);
   if (!signedIn) redirect(`/login?next=${encodeURIComponent('/dating')}`);
 
-  const [page, status, walletView, spot] = await Promise.all([
+  const [page, status, walletView, spot, bee] = await Promise.all([
     candidates(),
     swipeStatus(),
     wallet(),
     spotlight(),
+    // Bee is an extra on this page: its failure leaves the invitation out, never the deck.
+    beeHome().catch(() => null),
   ]);
+  const beeInvite =
+    bee === null || isRefused(bee) || !bee.offered ? null : <BeeInvite complete={bee.complete} />;
   const now = new Date();
 
   const view = walletView === null || isRefused(walletView) ? null : walletView;
@@ -70,6 +84,7 @@ export default async function DatingDeckPage(): Promise<React.JSX.Element> {
     return (
       <>
         {header}
+        {beeInvite}
         {page === null ? (
           <p className="text-sm">{t('unavailable')}</p>
         ) : (
@@ -105,6 +120,7 @@ export default async function DatingDeckPage(): Promise<React.JSX.Element> {
   return (
     <>
       {header}
+      {beeInvite}
 
       {quota === null ? null : (
         <p className="type-body-sm" data-testid="like-quota">
