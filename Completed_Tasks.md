@@ -13094,3 +13094,77 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - TASK-106b collects the membership fee and the net of `referral_commission_entries`.
     - TASK-106f draws the three admin routes.
     - TASK-106g draws the dashboard routes and the badge's program label.
+- [x] TASK-106b · 2026-10-04 · PRD MON-3 (Certified Partner Program: "pay monthly membership"), MON-1 (`certified_membership` as a `fee_schedule` row) · feature map §39 row "Certified Partner Program" · PDD §4 (`monetization`), §5.2 (four tables + `certifications.billing_status`), §13 (partner statements) · ADR-163 (new) · PRD §12 q1099 (updated), q1102–q1107 (new).
+  - **What shipped:**
+    - **Contracts:**
+      - `certified-partners.ts`: `CERTIFICATION_BILLING_STATUSES`, `PARTNER_STATEMENT_STATUSES`, `statementMonthOf`/`statementMonthStart`, `membershipFeeOf` (the row on a base of zero), **`partnerStatementTermsOf`** (amount = max(total, 0), credit carried = min(total, 0)), and the read schemas (`PartnerStatement`, list, `PartnerBillingAccount`, pay input and payment). `Certification` gains `billingStatus`.
+      - New stream `certified_membership` (`FEE_STREAMS`, `FEE_STREAM_CATALOGUE`, `STREAM_PAYER_AUDIENCES`) and new ledger type `partner_statement` (`TRANSACTION_TYPES`, `SALE_TRANSACTION_TYPES`).
+      - Domain event `partner.payment.updated`; template `business.partner_payment_failed`; config key `partners.billing_cron` (default `35 * * * *`).
+    - **Migration `1789010800000-PartnerBilling`:**
+      - Widens the stream and type CHECKs (P75 rule).
+      - Adds `certifications.billing_status`.
+      - `partner_billing_accounts`.
+      - `partner_statements`: `UNIQUE (certification_id, month, currency)`; the arithmetic, signs, nothing-due and paid rules are named CHECKs.
+      - `partner_membership_months`: the month's membership is decided once.
+      - `partner_statement_lines`: `UNIQUE (entry_id)`, append-only.
+      - `down` refuses while any ledger or fee row uses the new stream or type.
+    - **Commerce `PARTNER_BILLING`** (`commerce/partner-billing/`): `API_BILLING`'s five methods on `PlatformChargeService`. One `partner_statement` row on `certified_membership`; the membership's fee row is cited, so `partner_id` is the program. `PartnerPaymentAnnouncer` is wired into the `payment_intent.*` handler (success, on-session decline kept open, cancel) and into `claimByMetadata`. The handler gained a constructor argument, so 15 test constructions were updated by script.
+    - **`monetization/partners/billing/`:**
+      - `PartnerStatementsService`: the hourly run raises, then claims and charges off-session after commit (keyed `partner-statement:<id>:<attempt>`; the payer is fixed at raise), then reconciles from the ledger. Also pay-by-hand, an idempotent `settled` (a second payment is refunded), and `fail` → `past_due` plus a notice.
+      - `PartnerBillingAccountService`: the billing member (`permission.billing.manage`, asked again in the service) and the statement reads.
+      - `PartnerBillingStore`, `PartnerBillingAnnouncer` (copy in `notification/seed/partner-billing-copy.ts`), and `PartnerPaymentListener` (in both roots).
+      - `PartnersStore.certifiedOf` now reads only `billing_status = 'current'`, so `past_due` withholds the badge and new referrals without touching the certification state.
+      - The `partners` queue: `PartnersProcessor` and `PartnersScheduler` in `PartnersJobsModule` (api-worker), a `QUEUE_NAMES` entry and the `values.yaml` claim.
+      - Data rights: the billing member and the statement payer are detached (retained) and exported.
+      - Routes:
+        - `GET/PUT /businesses/:businessId/partner-billing`;
+        - `GET /businesses/:businessId/partner-statements[/:statementId]`;
+        - `POST …/partner-statements/:statementId/pay` (Idempotency-Key);
+        - `GET /admin/partner-statements[/:statementId]` (`permission.services.read`).
+  - **Verification:**
+    - **Start of session:** `turbo run lint typecheck` 23/23, `format:check` clean.
+    - **Contracts** `certified-partners.test.ts` gained 6 tests, among them a **property test** over 2 000 random 36-month histories: never charged below zero, amount and credit never both non-zero, and charged + credit held = everything owed. Contracts total **161 files / 3 427**.
+    - **Unit:**
+      - `test/modules/commerce/partner-billing.test.ts` (new): the row, stream and fee citation, decline as an outcome, checkout and its refusals, `statusOf`, the refund key, the announcer, the handler routing, and `claimByMetadata`.
+      - `test/modules/monetization/partner-billing.test.ts` (new): the listener, processor, scheduler, a run that continues past one failure, a stale attempt, the billing-member refusal, the announcer, and the HTTP statuses.
+    - **Integration** `partner-billing.integration.test.ts` (new) **9/9**: real PostgreSQL with every migration, the real fee resolver, the attributed ledger, `FakeStripeGateway` and the **real** webhook signature.
+      - Migration down and up.
+      - **One statement** (membership 4 900 + September's 3 000 − 500 = 7 400) charged once as a `partner_statement` row with `partner_id` = the program. A rerun and a re-raise bill nothing; November carries October's entry.
+      - **Credit carried**: 5 000 → −4 000 `nothing_due` → 6 000 − 4 000 = 2 000; no refund.
+      - **Decline → past_due**: no badge, `openFromLeadEvent` answers `not_certified`, no automatic retry, `not_payable`/`not_found` refusals, then paid by hand through the signed webhook → `current`, badge back.
+      - `no_billing_member`.
+      - **Two racing charges reach Stripe once**, and a second payment is refunded.
+      - The membership is decided once a month and not while switched off; a suspended member pays commission only.
+      - Every CHECK, unique key and append-only trigger.
+      - Every transaction is attributed (`afterEach`).
+    - **Neighbour:** `certified-partners.integration.test.ts` **13/13**, after taking P106b down first in `beforeEach` and naming `partner_statement_lines` in its TRUNCATE assertion (the new FK refused it before the trigger).
+    - **Mutations** (each file copied aside and restored byte for byte, all 6 red):
+      - a credit refunded instead of carried (2 contracts red);
+      - `certifiedOf` ignoring `billing_status` (1);
+      - an unguarded attempt claim (1);
+      - a second payment kept (1);
+      - the membership asked every run (2);
+      - a decline leaving the member current (2).
+    - **Sweeps:**
+      - OpenAPI digest regenerated: 130 insertions, 0 deletions.
+      - `check-catalogues` snapshot (textual edit): `FEE_STREAMS`, `TRANSACTION_TYPES`, `CERTIFICATION_BILLING_STATUSES`, `PARTNER_STATEMENT_STATUSES`.
+      - admin-routes gained `AdminPartnerStatementsController`.
+      - requires-sweep, route-shadowing, quality: **5 files / 324 green**.
+    - **Totals** (`turbo run test --concurrency=1 --continue --force`, 13/13 tasks): config 68; contracts 3 427; ui 316; ui-native 340; **api 669 files / 11 893 passed, 1 skipped**; game 50; web 1 056; business 711; admin 810; mobile 648.
+    - **End of session:** `turbo run lint typecheck` **23/23**, `format:check` clean.
+    - **Not run / incomplete:**
+      - The full `test:integration`. Claude Code stopped the run for low system memory after vitest had finished: **56 files / 977 passed, 0 failed**, and **41 files never started**, their forks exiting 0xC0000142 (a memory failure). The reporter does not name which files ran, so the nine suites whose handler construction gained one stub argument (ads, coin-purchases, dues, fundraising, gifts, lifetime-plans, public-api-billing, settlements, wallet) were then **re-run one file per process, all green**: ads 24, coin-purchases 13, dues 10, fundraising 11, gifts 22, lifetime-plans 13, public-api-billing 12, settlements 15, wallet 9 (129 tests). Five more suites that name a touched class or table were run the same way, all green: ad-audiences 21, commerce 39, restaurant 45, store-billing 24, tickets 13 (142 tests). With partner-billing and certified-partners, every integration suite that names `PaymentIntentWebhookHandler`, `PartnersStore`, `certifications` or `partner_` has passed; the remaining unstarted files were not re-run.
+      - `infra/helm/jeiger/verify.sh` is **inherited red**: `helm template` fails on web-consumer's `CALLS_JITSI_ORIGIN` having no `jeiger.envSources` derivation (TASK-104). It fails identically on the committed `values.yaml`, so the Helm snapshot was not regenerated for the `partners` queue claim.
+      - No Playwright or Detox: there is no screen yet (106f, 106g).
+  - **Files:**
+    - Contracts: `packages/contracts/src/{certified-partners.ts, commerce.ts, fees.ts, revenue-streams.ts, revenue-attribution.ts, domain-events.ts, notification-templates.ts, config-keys.ts}`, `test/{certified-partners.test.ts, notification-templates.test.ts}`.
+    - API:
+      - `src/migrations/1789010800000-PartnerBilling.ts` (new);
+      - `src/modules/commerce/partner-billing/*` (new), `commerce.module.ts`, `webhooks/handlers/payment-intent.handler.ts`, `README.md`;
+      - `src/modules/monetization/partners/{billing/* (new), business-partner-billing.controller.ts (new), admin-partner-statements.controller.ts (new), partners-jobs.module.ts, partners.module.ts, partners.store.ts, partners.types.ts, partners.http.ts, partners.dto.ts, partners.constants.ts, partners-data-rights.contributor.ts, certified-programs.service.ts, README.md}`, `monetization/README.md`;
+      - `src/modules/notification/seed/{partner-billing-copy.ts (new), notification-template-defaults.ts}`;
+      - `src/infra/queue/queue.constants.ts`.
+    - Tests: `test/integration/{partner-billing.integration.test.ts (new), certified-partners.integration.test.ts}`, `test/modules/{commerce/partner-billing.test.ts (new), monetization/partner-billing.test.ts (new)}`, 15 webhook-handler constructions, `test/modules/notification/seed-and-dto.test.ts`, `test/{admin-routes.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Infra: `infra/helm/jeiger/values.yaml`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-163 (new), adr/README.md}`, `.claude/rules/api-commerce-ads.md`, both task files.
+  - _P106b left:_ PRD §12 q1102–q1107 (proration, the commission's reporting stream, credit refund on leaving, a grace period or retries, one statement per business, an adjustment console, chargebacks on statement payments); the consoles are 106f, the dashboard 106g.

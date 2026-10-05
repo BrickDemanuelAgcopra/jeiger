@@ -294,3 +294,18 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   drift guard. A suite that needs fresh append-only tables per test takes **its own migration down
   and up** in `beforeEach` (`TRUNCATE` is refused by the very triggers it tests), after migrating
   every file once in `beforeAll` with `CREATE EXTENSION postgis`.
+- **A periodic bill over obligations another flow appends (`monetization/partners/billing`,
+  TASK-106b).** When a bill collects append-only entries something else writes at any time (commission
+  steps), **claim each entry with a line row keyed `UNIQUE (entry_id)`**, never with a date range: an
+  entry whose transaction commits after the run read the window simply lands on the next bill. Keep the
+  bill's arithmetic as a pure contracts function **and** as CHECKs (`amount = GREATEST(total, 0)`,
+  `credit = LEAST(total, 0)`), and carry a negative total forward as a credit rather than refunding it;
+  property-test that charged plus credit held equals everything owed over random histories. A per-period
+  fee asked "once a month" needs a **decision row written whatever the answer** (priced, free, switched
+  off) — without it the candidate query keeps returning every unpriced member and a batch limit starves
+  the rest. A standing that payment can restore (`past_due`) is a **column beside the state machine**,
+  read by the one store method every privilege goes through (`certifiedOf`), never a transition an
+  administrator would have to undo. A new migration whose tables reference an earlier one's breaks every
+  suite that takes the earlier one **down** per test: take the new one down first and up last, and a
+  `TRUNCATE` assertion on a now-referenced table must name the referencing table too, or the foreign
+  key refuses it before the trigger the test is about.
