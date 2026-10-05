@@ -210,6 +210,8 @@ describe('the admin surface', () => {
         'AdminExperimentsController',
         // P106a · `MON-3`: the Certified Partner Program's back office.
         'AdminCertifiedProgramsController',
+        // P106b · `MON-3`: the program's statements, read-only on `permission.services.read`.
+        'AdminPartnerStatementsController',
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',

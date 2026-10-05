@@ -5640,6 +5640,44 @@
       }
     }
   },
+  "/api/v1/admin/partner-statements": {
+    "get": {
+      "operationId": "AdminPartnerStatementsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partner-statements/{statementId}": {
+    "get": {
+      "operationId": "AdminPartnerStatementsController_one_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:statementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/plans": {
     "get": {
       "operationId": "AdminPlansController_list_v1",
@@ -10770,6 +10808,98 @@
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/partner-billing": {
+    "get": {
+      "operationId": "BusinessPartnerBillingController_account_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessPartnerBillingController_becomeBillingMember_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/partner-statements": {
+    "get": {
+      "operationId": "BusinessPartnerBillingController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/partner-statements/{statementId}": {
+    "get": {
+      "operationId": "BusinessPartnerBillingController_one_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:statementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/partner-statements/{statementId}/pay": {
+    "post": {
+      "operationId": "BusinessPartnerBillingController_pay_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:statementId!:string"
+      ],
+      "requestBody": "application/json:PartnerStatementPayDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },

@@ -415,6 +415,8 @@ describe('a purchase', () => {
       { announce: async () => undefined } as never,
       // P103b: the donation announcer, which ignores every row that is not a donation.
       { announce: async () => undefined } as never,
+      // P106b: the partner statement announcer, which ignores every row that is not a statement.
+      { announce: async () => undefined } as never,
     );
 
     const result = await purchases.purchase({

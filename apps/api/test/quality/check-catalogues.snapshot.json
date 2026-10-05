@@ -252,6 +252,7 @@
     "gift_fee",
     "api_overage",
     "referral_commission",
+    "certified_membership",
     "virtual_goods",
     "boost",
     "commission_ordering"
@@ -439,6 +440,7 @@
     "virtual_goods",
     "boost",
     "api_overage",
+    "partner_statement",
     "order",
     "refund",
     "chargeback",
@@ -653,5 +655,7 @@
   ],
   "REFERRAL_JOB_STATES": ["awaiting_value", "reported", "disputed"],
   "COMMISSION_ENTRY_KINDS": ["charge", "clawback"],
-  "COMMISSION_ENTRY_CAUSES": ["reported", "revised", "dispute_upheld"]
+  "COMMISSION_ENTRY_CAUSES": ["reported", "revised", "dispute_upheld"],
+  "CERTIFICATION_BILLING_STATUSES": ["current", "past_due"],
+  "PARTNER_STATEMENT_STATUSES": ["pending", "paid", "failed", "nothing_due"]
 }

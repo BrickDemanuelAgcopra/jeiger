@@ -365,6 +365,15 @@ export const CertificationAuditSchema = z
   .strict();
 export type CertificationAudit = z.infer<typeof CertificationAuditSchema>;
 
+/**
+ * A certification's standing with billing (TASK-106b, ADR-163). `past_due`
+ * withholds the badge and new referrals; it is not a certification state, so
+ * paying the failed statement restores the member without an administrator.
+ */
+export const CERTIFICATION_BILLING_STATUSES = ['current', 'past_due'] as const;
+export const CertificationBillingStatusSchema = z.enum(CERTIFICATION_BILLING_STATUSES);
+export type CertificationBillingStatus = z.infer<typeof CertificationBillingStatusSchema>;
+
 export const CertificationSchema = z
   .object({
     id: IdSchema,
@@ -377,6 +386,8 @@ export const CertificationSchema = z
     appliedAt: IsoDateTimeSchema,
     certifiedAt: IsoDateTimeSchema.nullable(),
     decidedAt: IsoDateTimeSchema.nullable(),
+    /** TASK-106b: `past_due` withholds the badge and new referrals until a failed statement is paid. */
+    billingStatus: CertificationBillingStatusSchema,
     audits: z.array(CertificationAuditSchema),
   })
   .strict();
@@ -601,3 +612,184 @@ export function referringProgramOf<P extends { readonly categoryId: string }>(
   }
   return null;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * Partner billing (TASK-106b · ADR-163)
+ * ---------------------------------------------------------------------------
+ *
+ * A member pays one **statement** per certification, calendar month (UTC) and
+ * currency, raised by the first billing run that has something to put on it.
+ * It carries:
+ *
+ * - the **membership** for that month, in advance, when the certification is
+ *   `certified` at that run: the `certified_membership` `fee_schedule` row
+ *   applied to a base of zero ({@link membershipFeeOf}) — a `fixed` row, or a
+ *   row's `min`;
+ * - every commission entry not yet on a statement and recorded before the
+ *   month began (earlier months' referred jobs, in arrears), claw-backs
+ *   included;
+ * - the credit an earlier statement carried forward.
+ *
+ * {@link partnerStatementTermsOf} is the arithmetic. A statement whose total is
+ * negative (a claw-back larger than the month's charges) charges nothing and
+ * **carries the difference forward as a credit** rather than refunding it
+ * (PRD §12 q1104), so over any run of statements the amounts charged, less the
+ * credit still held, equal everything owed.
+ */
+
+/**
+ * - `pending` — raised, owes something, not yet paid (a charge may be in flight);
+ * - `paid` — the money arrived;
+ * - `failed` — declined, no card or no billing member: the certification is
+ *   `past_due` until it is paid by hand;
+ * - `nothing_due` — the total was zero or less; nothing is charged.
+ */
+export const PARTNER_STATEMENT_STATUSES = ['pending', 'paid', 'failed', 'nothing_due'] as const;
+export const PartnerStatementStatusSchema = z.enum(PARTNER_STATEMENT_STATUSES);
+export type PartnerStatementStatus = z.infer<typeof PartnerStatementStatusSchema>;
+
+const STATEMENT_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/u;
+
+/** `YYYY-MM` of an instant, in UTC — the month a statement is for. */
+export function statementMonthOf(at: Date): string {
+  return at.toISOString().slice(0, 7);
+}
+
+/** The first instant (UTC) of a `YYYY-MM` month. */
+export function statementMonthStart(month: string): Date {
+  if (!STATEMENT_MONTH.test(month)) {
+    throw new RangeError(`A statement month is YYYY-MM, got ${month}`);
+  }
+  return new Date(`${month}-01T00:00:00.000Z`);
+}
+
+/**
+ * The membership a `certified_membership` row prices: the row applied to a
+ * base of zero. A `fixed` row is its value; a `pct` or `tiered` row prices
+ * nothing but its `min` (and `max` still caps). No row is free.
+ */
+export function membershipFeeOf(
+  row: Pick<FeeScheduleRow, 'feeType' | 'value' | 'tiers' | 'min' | 'max'> | null,
+): AppliedFee {
+  if (row === null) return { feeAmount: 0, rawAmount: 0, clampedBy: null };
+  return applyFee(row, 0);
+}
+
+export interface PartnerStatementTermsInput {
+  /** The month's membership, `>= 0`. */
+  readonly membershipMinor: number;
+  /** The net of the commission entries on the statement — negative when claw-backs win. */
+  readonly commissionMinor: number;
+  /** The credit the previous statement carried forward, `<= 0`. */
+  readonly creditBroughtMinor: number;
+}
+
+export interface PartnerStatementTerms extends PartnerStatementTermsInput {
+  /** Membership + commission + credit brought. */
+  readonly totalMinor: number;
+  /** What is charged: the total, or zero when it is not positive. */
+  readonly amountMinor: number;
+  /** What is carried to the next statement: the total when negative, else zero. */
+  readonly creditCarriedMinor: number;
+  readonly status: 'pending' | 'nothing_due';
+}
+
+/**
+ * A statement's arithmetic. `amountMinor + creditCarriedMinor === totalMinor`,
+ * at most one of the two is non-zero, and nothing is ever charged below zero —
+ * a credit waits for the next statement.
+ */
+export function partnerStatementTermsOf(input: PartnerStatementTermsInput): PartnerStatementTerms {
+  const { membershipMinor, commissionMinor, creditBroughtMinor } = input;
+  if (
+    !Number.isSafeInteger(membershipMinor) ||
+    membershipMinor < 0 ||
+    !Number.isSafeInteger(commissionMinor) ||
+    !Number.isSafeInteger(creditBroughtMinor) ||
+    creditBroughtMinor > 0
+  ) {
+    throw new RangeError(
+      `A statement needs integer minor units, membership >= 0 and credit <= 0; got ${membershipMinor}, ${commissionMinor}, ${creditBroughtMinor}`,
+    );
+  }
+  const totalMinor = membershipMinor + commissionMinor + creditBroughtMinor;
+  return {
+    membershipMinor,
+    commissionMinor,
+    creditBroughtMinor,
+    totalMinor,
+    amountMinor: Math.max(totalMinor, 0),
+    // `+ 0` so a zero total carries `0`, not `-0`.
+    creditCarriedMinor: Math.min(totalMinor, 0) + 0,
+    status: totalMinor > 0 ? 'pending' : 'nothing_due',
+  };
+}
+
+/** One commission entry as a statement line. */
+export const PartnerStatementLineSchema = z
+  .object({
+    jobId: IdSchema,
+    kind: CommissionEntryKindSchema,
+    cause: CommissionEntryCauseSchema,
+    amountMinor: MinorUnitsSchema.positive(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type PartnerStatementLine = z.infer<typeof PartnerStatementLineSchema>;
+
+export const PartnerStatementSchema = z
+  .object({
+    id: IdSchema,
+    certificationId: IdSchema,
+    programId: IdSchema,
+    businessId: IdSchema,
+    /** `YYYY-MM`, UTC. */
+    month: z.string().regex(STATEMENT_MONTH),
+    currency: CurrencyCodeSchema,
+    membershipMinor: MinorUnitsSchema.nonnegative(),
+    commissionMinor: MinorUnitsSchema,
+    creditBroughtMinor: MinorUnitsSchema.nonpositive(),
+    amountMinor: MinorUnitsSchema.nonnegative(),
+    creditCarriedMinor: MinorUnitsSchema.nonpositive(),
+    status: PartnerStatementStatusSchema,
+    attempts: z.int().min(0),
+    /** A decline code, `no_method` or `no_billing_member` for a `failed` statement. */
+    lastError: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    paidAt: IsoDateTimeSchema.nullable(),
+    lines: z.array(PartnerStatementLineSchema),
+  })
+  .strict();
+export type PartnerStatement = z.infer<typeof PartnerStatementSchema>;
+
+export const PartnerStatementListSchema = z
+  .object({ items: z.array(PartnerStatementSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type PartnerStatementList = z.infer<typeof PartnerStatementListSchema>;
+
+/** `GET /businesses/:id/partner-billing` — who pays, and which memberships are past due. */
+export const PartnerBillingAccountSchema = z
+  .object({
+    businessId: IdSchema,
+    billingUserId: IdSchema.nullable(),
+    hasPaymentMethod: z.boolean(),
+    pastDueCertificationIds: z.array(IdSchema),
+  })
+  .strict();
+export type PartnerBillingAccount = z.infer<typeof PartnerBillingAccountSchema>;
+
+/** Paying a failed statement by hand: one of the caller's saved cards, or none (Elements confirms). */
+export const PartnerStatementPayInputSchema = z
+  .object({ paymentMethodId: IdSchema.optional() })
+  .strict();
+export type PartnerStatementPayInput = z.infer<typeof PartnerStatementPayInputSchema>;
+
+export const PartnerStatementPaymentSchema = z
+  .object({
+    transactionId: IdSchema,
+    status: z.enum(['pending', 'requires_action', 'succeeded', 'cancelled']),
+    clientSecret: z.string().nullable(),
+  })
+  .strict();
+export type PartnerStatementPayment = z.infer<typeof PartnerStatementPaymentSchema>;

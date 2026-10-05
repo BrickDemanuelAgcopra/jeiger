@@ -336,6 +336,14 @@ export const QUEUE_NAMES = [
    */
   'public-api',
   /**
+   * The Certified Partner Program's billing run (`MON-3`), P106b: the hourly
+   * job that raises each member's monthly statement, charges it off-session and
+   * reconciles charges in flight. Drained by `api-worker` alone. Its own queue
+   * so a month's first run over every member never sits in front of anything
+   * a person waits on.
+   */
+  'partners',
+  /**
    * Outbound webhooks (`INT-1`), P91c: one delayed job per delivery attempt,
    * scheduled from the delivery's own `next_attempt_at`, plus the sweep that
    * re-enqueues an attempt whose job was lost. Drained by `api-worker` alone.

@@ -412,6 +412,7 @@ export class CertifiedProgramsService implements CertifiedBusinessesPort {
         appliedAt: row.appliedAt.toISOString(),
         certifiedAt: row.certifiedAt?.toISOString() ?? null,
         decidedAt: row.decidedAt?.toISOString() ?? null,
+        billingStatus: row.billingStatus,
         audits: audits.filter((audit) => audit.certificationId === row.id).map(toAudit),
       };
     });

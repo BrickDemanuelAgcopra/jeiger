@@ -30,7 +30,9 @@ import {
   CERTIFICATION_DECISIONS,
   CERTIFICATION_STATES,
   CERTIFIED_PROGRAM_ACTIONS,
+  PARTNER_STATEMENT_STATUSES,
   REFERRAL_JOB_STATES,
+  type PartnerStatementStatus,
   type CertificationDecision,
   type CertificationState,
   type CertifiedProgramAction,
@@ -334,4 +336,50 @@ export class ReferralDisputeResolutionDto {
   @MinLength(1)
   @MaxLength(1000)
   note!: string;
+}
+
+/* ------------------------------------------------- partner billing (TASK-106b) */
+
+export class StatementParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  statementId!: string;
+}
+
+export class BusinessStatementParamDto extends BusinessIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  statementId!: string;
+}
+
+export class PartnerStatementPayDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'One of the caller’s own saved methods.' })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
+}
+
+export class PartnerStatementListQueryDto {
+  @ApiPropertyOptional({ enum: PARTNER_STATEMENT_STATUSES })
+  @IsOptional()
+  @IsIn(PARTNER_STATEMENT_STATUSES)
+  status?: PartnerStatementStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  businessId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'The last id of the previous page.' })
+  @IsOptional()
+  @IsUUID()
+  after?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: PARTNERS_MAX_PAGE })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(PARTNERS_MAX_PAGE)
+  limit?: number;
 }

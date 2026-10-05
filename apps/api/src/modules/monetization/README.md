@@ -6,7 +6,9 @@ the rest · **Source of truth:** PDD §4, §13
 `fee_schedule` and `resolveFee`. **P91a** added the public API and its metering in
 [`public-api/`](public-api/README.md) (ADR-118), as its own modules so this one stays `@Global()` and
 import-free. **P106a** added the Certified Partner Program in [`partners/`](partners/README.md)
-(ADR-162), `@Global()` for the `CERTIFIED_BUSINESSES` badge port.
+(ADR-162), `@Global()` for the `CERTIFIED_BUSINESSES` badge port. **P106b** bills its members: a
+monthly partner statement (membership + commission net of claw-backs) through commerce's
+`PARTNER_BILLING` (ADR-163).
 
 ## Why the fee engine came first
 

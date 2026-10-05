@@ -841,6 +841,17 @@ const businessTemplates = [
     placeholder: false,
   }),
   define({
+    key: 'business.partner_payment_failed',
+    category: 'business',
+    description:
+      'A Certified Partner Program statement could not be charged; the badge and new referrals stop until it is paid.',
+    source: 'Feature map §39 ("pay monthly membership"); PRD MON-3; TASK-106b',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'programName', 'month', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
     key: 'business.api_usage_alert',
     category: 'business',
     description: 'An API application has used a set share of its tier’s included calls this month.',

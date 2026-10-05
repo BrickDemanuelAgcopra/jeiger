@@ -15,6 +15,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 import {
   LIVE_CERTIFICATION_STATES,
   type CertificationAuditInput,
+  type CertificationBillingStatus,
   type CertificationState,
   type CertifiedCriterion,
   type CertifiedProgramState,
@@ -56,6 +57,8 @@ export interface CertificationRow {
   readonly appliedAt: Date;
   readonly certifiedAt: Date | null;
   readonly decidedAt: Date | null;
+  /** TASK-106b: `past_due` withholds the badge and new referrals. */
+  readonly billingStatus: CertificationBillingStatus;
 }
 
 export interface AuditRow {
@@ -102,7 +105,7 @@ const LIVE = LIVE_CERTIFICATION_STATES.map((state) => `'${state}'`).join(', ');
 const PROGRAM_COLUMNS = `id, category_id, name, description, badge_label, criteria_json,
   estimates_json, state, created_at, updated_at`;
 const CERTIFICATION_COLUMNS = `id, program_id, business_id, state, reason, applied_by, applied_at,
-  certified_at, decided_at`;
+  certified_at, decided_at, billing_status`;
 const JOB_COLUMNS = `id, program_id, certification_id, business_id, lead_id, state, region,
   value_minor, currency, fee_terms_json, reported_by, reported_at, dispute_reason, disputed_at,
   resolution_note, won_at`;
@@ -149,6 +152,7 @@ function toCertification(raw: Raw): CertificationRow {
     appliedAt: date(raw.applied_at),
     certifiedAt: dateOrNull(raw.certified_at),
     decidedAt: dateOrNull(raw.decided_at),
+    billingStatus: raw.billing_status as CertificationBillingStatus,
   };
 }
 
@@ -384,12 +388,17 @@ export class PartnersStore {
     return toCertification(rows[0] as Raw);
   }
 
-  /** The programs a business is `certified` in now — the badge and the referral question. */
+  /**
+   * The programs a business is `certified` in now and **current with billing**
+   * — the badge and the referral question. A `past_due` member keeps its
+   * certification and loses both until its failed statement is paid (TASK-106b).
+   */
   async certifiedOf(businessIds: readonly string[]): Promise<CertificationRow[]> {
     if (businessIds.length === 0) return [];
     const rows: Raw[] = await this.dataSource.query(
       `SELECT ${CERTIFICATION_COLUMNS} FROM certifications
-        WHERE business_id = ANY($1::uuid[]) AND state = 'certified'`,
+        WHERE business_id = ANY($1::uuid[]) AND state = 'certified'
+          AND billing_status = 'current'`,
       [businessIds],
     );
     return rows.map(toCertification);

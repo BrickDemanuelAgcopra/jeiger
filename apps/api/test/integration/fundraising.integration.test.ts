@@ -299,6 +299,8 @@ beforeEach(async () => {
     { fulfil: async () => false } as never,
     quiet as never,
     new DonationPaymentAnnouncer(bus as never),
+    // P106b: the partner statement announcer, which ignores every row that is not a statement.
+    { announce: async () => undefined } as never,
   );
   const registry = {
     register: (entry: { erase: (userId: string) => Promise<unknown> }) => (rights = entry),

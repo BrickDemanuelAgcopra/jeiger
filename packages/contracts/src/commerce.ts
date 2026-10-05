@@ -112,6 +112,12 @@ export const TRANSACTION_TYPES = [
   /** `MON-3` metered API calls past the tier. P91. */
   'api_overage',
   /**
+   * `MON-3` a Certified Partner Program member's monthly statement: the
+   * membership and the net referral commission, one charge (TASK-106b, PRD §12
+   * q1103).
+   */
+  'partner_statement',
+  /**
    * `RST-3` a food order a provider reported as coming from a JEIGER referral.
    * P98a. `amount` is the order's subtotal and `feeAmount` JEIGER's commission
    * on it; no money moves through JEIGER, so it is recorded `pending` until the

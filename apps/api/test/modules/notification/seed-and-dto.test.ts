@@ -43,6 +43,7 @@ import { QA_COPY } from '../../../src/modules/notification/seed/qa-copy.js';
 import { BROADCAST_COPY } from '../../../src/modules/notification/seed/broadcast-copy.js';
 import { MARKETING_COPY } from '../../../src/modules/notification/seed/marketing-copy.js';
 import { PUBLIC_API_COPY } from '../../../src/modules/notification/seed/public-api-copy.js';
+import { PARTNER_BILLING_COPY } from '../../../src/modules/notification/seed/partner-billing-copy.js';
 import { RECEPTIONIST_COPY } from '../../../src/modules/notification/seed/receptionist-copy.js';
 import { ORGANIZATION_COPY } from '../../../src/modules/notification/seed/organization-copy.js';
 import { CO_BRAND_COPY } from '../../../src/modules/notification/seed/co-brand-copy.js';
@@ -191,6 +192,7 @@ describe('the Account copy', () => {
       ...MARKETING_COPY,
       // P91b · a failed API invoice and a usage alert.
       ...PUBLIC_API_COPY,
+      ...PARTNER_BILLING_COPY,
       // P99a · the receptionist's texted link and its message notice.
       ...RECEPTIONIST_COPY,
       // P101b · a lead an organization's routing rules sent to somebody.

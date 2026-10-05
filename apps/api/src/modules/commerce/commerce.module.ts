@@ -24,6 +24,7 @@
  * | `WALLET` | dating (P68) for SuperSwipes, Spotlights and Notes | spend a consumable credit, or hand one back |
  * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
  * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
+ * | `PARTNER_BILLING` | partners (P106b) | charge a Certified Partner Program member's billing member for a monthly statement, take a failed one by hand, read a charge's status |
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
@@ -73,6 +74,9 @@ import { AD_BILLING } from './ad-billing/ad-billing.port.js';
 import { API_BILLING } from './api-billing/api-billing.port.js';
 import { ApiBillingService } from './api-billing/api-billing.service.js';
 import { ApiPaymentAnnouncer } from './api-billing/api-payment.announcer.js';
+import { PARTNER_BILLING } from './partner-billing/partner-billing.port.js';
+import { PartnerBillingService } from './partner-billing/partner-billing.service.js';
+import { PartnerPaymentAnnouncer } from './partner-billing/partner-payment.announcer.js';
 import { CARD_HOLDS } from './card-holds/card-holds.port.js';
 import { CardHoldsService } from './card-holds/card-holds.service.js';
 import { AdPaymentAnnouncer } from './ad-billing/ad-payment.announcer.js';
@@ -386,6 +390,11 @@ export class CommerceModule {
         { provide: API_BILLING, useExisting: ApiBillingService },
         ApiPaymentAnnouncer,
 
+        // P106b · `MON-3`: how the partners module charges a monthly statement, and hears it settled.
+        PartnerBillingService,
+        { provide: PARTNER_BILLING, useExisting: PartnerBillingService },
+        PartnerPaymentAnnouncer,
+
         // P81 · `RST-1`: a reservation's card hold names one of the guest's saved methods.
         CardHoldsService,
         { provide: CARD_HOLDS, useExisting: CardHoldsService },
@@ -421,6 +430,8 @@ export class CommerceModule {
         AD_BILLING,
         // P91b: what the public API charges an application's billing member through.
         API_BILLING,
+        // P106b: what the partners module charges a member's billing member through.
+        PARTNER_BILLING,
         // P81: whether a reservation's card hold names one of the guest's own saved cards.
         CARD_HOLDS,
         // P86b: whether an event's organizer can be paid, before a ticket is sold.

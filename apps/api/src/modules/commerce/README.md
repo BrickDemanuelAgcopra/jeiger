@@ -152,6 +152,12 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
   `api.payment.updated` with the intent's `jeiger_api_invoice` and keeps an on-session row open through a decline.
   Both ports delegate to **`PlatformChargeService`** (`ad-billing/platform-charge.service.ts`), so the two platform
   sales keep one set of ledger, off-session and 3-D Secure rules.
+- **`PARTNER_BILLING`** (P106b, ADR-163) is `API_BILLING`'s shape for the Certified Partner Program's monthly
+  statements, on the same `PlatformChargeService`. Rows are `partner_statement` on stream `certified_membership`,
+  membership and commission together (q1103), with `partner_statement` in the metadata; a statement that cites its
+  membership's `fee_schedule` row passes it, so the ledger records the program as the row's `partner_id`. The webhook
+  announces `partner.payment.updated` with the intent's `jeiger_partner_statement` and keeps an on-session row open
+  through a decline.
 
 ## Store billing (P78, ADR-086)
 

@@ -28,6 +28,12 @@ export const PARTNER_REJECTIONS = [
   'not_eligible',
   'switched_off',
   'audit_required',
+  // TASK-106b · partner billing.
+  'not_payable',
+  'billing_member_not_allowed',
+  'unknown_method',
+  'payments_frozen',
+  'not_configured',
 ] as const;
 export type PartnerRejection = (typeof PARTNER_REJECTIONS)[number];
 

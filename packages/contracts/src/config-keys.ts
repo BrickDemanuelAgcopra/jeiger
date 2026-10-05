@@ -8371,6 +8371,25 @@ const publicApiKeys = [
 ] as const;
 
 /*
+ * P106b · `MON-3`: the Certified Partner Program's billing run (ADR-163). The
+ * membership and the commission rates are `fee_schedule` rows, not keys.
+ */
+const partnerBillingKeys = [
+  define({
+    key: 'partners.billing_cron',
+    schema: CronPatternSchema,
+    // Hourly, at :35 — clear of the public API's :20 — so a month's statements
+    // are raised within the first hour of it, and a charge a lost webhook left
+    // pending is reconciled within the hour.
+    default: '35 * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("pay monthly membership") — P106b working default (ADR-163)',
+    description:
+      'How often partner statements are raised and charged, and pending charges reconciled (UTC).',
+  }),
+] as const;
+
+/*
  * P91c · `INT-1`: the integration provider registry and outbound webhooks
  * (feature map §36 row 1: "rate limits, provider priority, webhooks (retries,
  * logs), error logs"). No document states a number; every one below is a
@@ -8794,6 +8813,7 @@ export const CONFIG_KEYS = [
   ...callKeys,
   ...analyticsKeys,
   ...publicApiKeys,
+  ...partnerBillingKeys,
   ...integrationKeys,
   ...receptionistKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];

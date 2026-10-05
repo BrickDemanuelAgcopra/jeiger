@@ -28,12 +28,17 @@ import {
   commissionStepTo,
   fairPriceEstimatesFor,
   LIVE_CERTIFICATION_STATES,
+  membershipFeeOf,
+  partnerStatementTermsOf,
+  PartnerStatementSchema,
   REFERRAL_JOB_ACTIONS,
   REFERRAL_JOB_STATES,
   ReferralDisputeResolutionSchema,
   referralCommissionOf,
   referralJobTransition,
   referringProgramOf,
+  statementMonthOf,
+  statementMonthStart,
   type CertificationAction,
   type CertificationState,
   type CommissionEntryKind,
@@ -381,5 +386,137 @@ describe('the commission engine', () => {
         return commissionNetOf(entries) === 0;
       }),
     );
+  });
+});
+
+/*
+ * TASK-106b · partner billing. Over any sequence of months — memberships,
+ * commission charges and claw-backs in any order — no statement charges below
+ * zero, a credit is carried rather than refunded, and the amounts charged less
+ * the credit still held always equal everything owed.
+ */
+describe('partner statements', () => {
+  it('names the UTC month and its first instant', () => {
+    expect(statementMonthOf(new Date('2026-10-31T23:59:59.999Z'))).toBe('2026-10');
+    expect(statementMonthOf(new Date('2026-11-01T00:00:00.000Z'))).toBe('2026-11');
+    expect(statementMonthStart('2026-02').toISOString()).toBe('2026-02-01T00:00:00.000Z');
+    expect(() => statementMonthStart('2026-13')).toThrow(RangeError);
+  });
+
+  it('prices a membership as the row on a base of zero: fixed, a min floor, or nothing', () => {
+    const row = { tiers: null, min: null, max: null };
+    expect(membershipFeeOf(null).feeAmount).toBe(0);
+    expect(membershipFeeOf({ ...row, feeType: 'fixed', value: 4_900 }).feeAmount).toBe(4_900);
+    expect(membershipFeeOf({ ...row, feeType: 'pct', value: 1_000 }).feeAmount).toBe(0);
+    expect(membershipFeeOf({ ...row, feeType: 'pct', value: 1_000, min: 2_500 }).feeAmount).toBe(
+      2_500,
+    );
+    expect(membershipFeeOf({ ...row, feeType: 'fixed', value: 4_900, max: 3_000 }).feeAmount).toBe(
+      3_000,
+    );
+  });
+
+  it('charges a positive total and carries a negative one forward', () => {
+    expect(
+      partnerStatementTermsOf({
+        membershipMinor: 4_900,
+        commissionMinor: 1_500,
+        creditBroughtMinor: -400,
+      }),
+    ).toMatchObject({
+      totalMinor: 6_000,
+      amountMinor: 6_000,
+      creditCarriedMinor: 0,
+      status: 'pending',
+    });
+    expect(
+      partnerStatementTermsOf({
+        membershipMinor: 0,
+        commissionMinor: -5_000,
+        creditBroughtMinor: -100,
+      }),
+    ).toMatchObject({
+      totalMinor: -5_100,
+      amountMinor: 0,
+      creditCarriedMinor: -5_100,
+      status: 'nothing_due',
+    });
+    const zero = partnerStatementTermsOf({
+      membershipMinor: 0,
+      commissionMinor: 0,
+      creditBroughtMinor: 0,
+    });
+    expect(zero).toMatchObject({ amountMinor: 0, status: 'nothing_due' });
+    expect(Object.is(zero.creditCarriedMinor, 0)).toBe(true);
+  });
+
+  it('refuses a negative membership, a positive credit or a fraction', () => {
+    expect(() =>
+      partnerStatementTermsOf({ membershipMinor: -1, commissionMinor: 0, creditBroughtMinor: 0 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      partnerStatementTermsOf({ membershipMinor: 0, commissionMinor: 0, creditBroughtMinor: 1 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      partnerStatementTermsOf({ membershipMinor: 0, commissionMinor: 0.5, creditBroughtMinor: 0 }),
+    ).toThrow(RangeError);
+  });
+
+  it('never charges below zero, and charged less credit held equals everything owed (property)', () => {
+    const month = fc.record({
+      membershipMinor: fc.integer({ min: 0, max: 100_000 }),
+      // A month's commission net: claw-backs may outweigh charges.
+      commissionMinor: fc.integer({ min: -500_000, max: 500_000 }),
+    });
+    fc.assert(
+      fc.property(fc.array(month, { minLength: 1, maxLength: 36 }), (months) => {
+        let credit = 0;
+        let charged = 0;
+        let owed = 0;
+        for (const { membershipMinor, commissionMinor } of months) {
+          const terms = partnerStatementTermsOf({
+            membershipMinor,
+            commissionMinor,
+            creditBroughtMinor: credit,
+          });
+          if (terms.amountMinor < 0 || terms.creditCarriedMinor > 0) return false;
+          if (terms.amountMinor !== 0 && terms.creditCarriedMinor !== 0) return false;
+          if (terms.amountMinor + terms.creditCarriedMinor !== terms.totalMinor) return false;
+          if ((terms.status === 'pending') !== terms.amountMinor > 0) return false;
+          charged += terms.amountMinor;
+          owed += membershipMinor + commissionMinor;
+          credit = terms.creditCarriedMinor;
+        }
+        return charged + credit === owed;
+      }),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it('reads a statement strictly', () => {
+    const statement = {
+      id: '00000000-0000-4000-8000-000000000001',
+      certificationId: '00000000-0000-4000-8000-000000000002',
+      programId: '00000000-0000-4000-8000-000000000003',
+      businessId: '00000000-0000-4000-8000-000000000004',
+      month: '2026-10',
+      currency: 'USD',
+      membershipMinor: 4_900,
+      commissionMinor: -200,
+      creditBroughtMinor: 0,
+      amountMinor: 4_700,
+      creditCarriedMinor: 0,
+      status: 'pending',
+      attempts: 0,
+      lastError: null,
+      createdAt: '2026-10-01T00:35:00.000Z',
+      paidAt: null,
+      lines: [],
+    };
+    expect(PartnerStatementSchema.safeParse(statement).success).toBe(true);
+    expect(PartnerStatementSchema.safeParse({ ...statement, creditCarriedMinor: 5 }).success).toBe(
+      false,
+    );
+    expect(PartnerStatementSchema.safeParse({ ...statement, month: '2026-1' }).success).toBe(false);
   });
 });

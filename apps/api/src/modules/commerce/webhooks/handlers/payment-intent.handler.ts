@@ -34,6 +34,11 @@ import {
 } from '../../api-billing/api-billing.service.js';
 import { ApiPaymentAnnouncer } from '../../api-billing/api-payment.announcer.js';
 import {
+  PARTNER_STATEMENT_INTENT_KEY,
+  PARTNER_STATEMENT_TRANSACTION_TYPE,
+} from '../../partner-billing/partner-billing.service.js';
+import { PartnerPaymentAnnouncer } from '../../partner-billing/partner-payment.announcer.js';
+import {
   TICKET_TRANSACTION_TYPE,
   TicketPaymentAnnouncer,
 } from '../../tickets/ticket-payment.announcer.js';
@@ -65,6 +70,7 @@ export class PaymentIntentWebhookHandler {
     private readonly coins: CoinPurchaseService,
     private readonly duesPayments: DuesPaymentAnnouncer,
     private readonly donationPayments: DonationPaymentAnnouncer,
+    private readonly partnerPayments: PartnerPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -123,6 +129,8 @@ export class PaymentIntentWebhookHandler {
       await this.donationPayments.announce(existing, 'succeeded');
       // P91b: an API invoice is the public API module's; `api.payment.updated`.
       await this.apiPayments.announce(existing, 'succeeded', apiInvoiceOf(intent));
+      // P106b: and a partner statement is the partners module's; `partner.payment.updated`.
+      await this.partnerPayments.announce(existing, 'succeeded', partnerStatementOf(intent));
       return;
     }
     if (type === 'payment_intent.payment_failed') {
@@ -145,6 +153,11 @@ export class PaymentIntentWebhookHandler {
         await this.apiPayments.announce(existing, 'failed', apiInvoiceOf(intent));
         return;
       }
+      // P106b: so does a partner statement paid by hand.
+      if (existing.type === PARTNER_STATEMENT_TRANSACTION_TYPE) {
+        await this.partnerPayments.announce(existing, 'failed', partnerStatementOf(intent));
+        return;
+      }
       await this.ledger.advance(existing.id, 'failed');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.ticketPayments.announce(existing, 'failed');
@@ -163,6 +176,7 @@ export class PaymentIntentWebhookHandler {
       await this.duesPayments.announce(existing, 'cancelled');
       await this.donationPayments.announce(existing, 'cancelled');
       await this.apiPayments.announce(existing, 'cancelled', apiInvoiceOf(intent));
+      await this.partnerPayments.announce(existing, 'cancelled', partnerStatementOf(intent));
       return;
     }
     if (type === 'payment_intent.requires_action') {
@@ -226,6 +240,8 @@ export class PaymentIntentWebhookHandler {
         DUES_TRANSACTION_TYPE,
         // P103b: and a donation's.
         DONATION_TRANSACTION_TYPE,
+        // P106b: and a partner statement's.
+        PARTNER_STATEMENT_TRANSACTION_TYPE,
       ].includes(row.type)
     ) {
       return null;
@@ -243,4 +259,9 @@ function adReferenceOf(intent: Record<string, unknown>): string | null {
 /** The API invoice a payment is for, as P91b set it on the intent. */
 function apiInvoiceOf(intent: Record<string, unknown>): string | null {
   return str(nested(intent, 'metadata'), API_INVOICE_INTENT_KEY);
+}
+
+/** The partner statement a payment is for, as P106b set it on the intent. */
+function partnerStatementOf(intent: Record<string, unknown>): string | null {
+  return str(nested(intent, 'metadata'), PARTNER_STATEMENT_INTENT_KEY);
 }

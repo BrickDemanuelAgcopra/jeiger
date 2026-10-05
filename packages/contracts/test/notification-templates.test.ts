@@ -187,6 +187,8 @@ describe('placeholder and transactional flags', () => {
       'business.co_brand_requested',
       // P91b's failed-invoice notice and usage alert fire from `modules/monetization/public-api`.
       'business.api_payment_failed',
+      // P106b: a partner statement that could not be charged.
+      'business.partner_payment_failed',
       'business.api_usage_alert',
       // Catalogue order, not prompt order: P43's `events.new_event` is declared
       // before P42's two join templates.

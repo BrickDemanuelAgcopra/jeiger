@@ -139,6 +139,12 @@ export const FEE_STREAMS = [
   'api_overage',
   /** `MON-1` "referral commission"; feature map §39 Certified Partner Program. P106. */
   'referral_commission',
+  /**
+   * Feature map §39 Certified Partner Program "pay monthly membership". P106b.
+   * Priced by its row applied to a base of zero (`membershipFeeOf`): a `fixed`
+   * row, or a row's `min`.
+   */
+  'certified_membership',
   /** `MON-1` "virtual-goods price"; `RPS-8`. P102. */
   'virtual_goods',
   /** Feature map §39 "Visibility boosts & profile promotion"; `ADS-2` Event Boost. P87. */

@@ -35,6 +35,7 @@ import type { DataRightsRegistry } from '../../src/infra/data-rights/data-rights
 import type { DataRightsContributor } from '../../src/infra/data-rights/data-rights.types.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CertifiedPartnerProgram1789010700000 } from '../../src/migrations/1789010700000-CertifiedPartnerProgram.js';
+import { PartnerBilling1789010800000 } from '../../src/migrations/1789010800000-PartnerBilling.js';
 import type { ServiceProvidersPort } from '../../src/modules/business/service-providers/service-providers.port.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { ConfigValueUnavailableError } from '../../src/modules/config/config-store.types.js';
@@ -42,6 +43,7 @@ import type { FlagsService } from '../../src/modules/flags/flags.service.js';
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
 import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
+import { PartnerBillingStore } from '../../src/modules/monetization/partners/billing/partner-billing.store.js';
 import { CertifiedProgramsService } from '../../src/modules/monetization/partners/certified-programs.service.js';
 import { PartnersDataRightsContributor } from '../../src/modules/monetization/partners/partners-data-rights.contributor.js';
 import { PartnersStore } from '../../src/modules/monetization/partners/partners.store.js';
@@ -287,15 +289,18 @@ afterAll(async () => {
 
 beforeEach(async () => {
   // This migration's tables are append-only in part (no TRUNCATE), so each
-  // test gets them fresh by taking the migration down and up again.
+  // test gets them fresh by taking the migration down and up again — and
+  // P106b's partner billing first, whose tables reference these.
+  await dataSource.query(`DELETE FROM fee_schedule`);
   const runner = dataSource.createQueryRunner();
   try {
+    await new PartnerBilling1789010800000().down(runner);
     await new CertifiedPartnerProgram1789010700000().down(runner);
     await new CertifiedPartnerProgram1789010700000().up(runner);
+    await new PartnerBilling1789010800000().up(runner);
   } finally {
     await runner.release();
   }
-  await dataSource.query(`DELETE FROM fee_schedule`);
   flagOn = true;
   store = new PartnersStore(dataSource);
   const audit = new AuditService(dataSource);
@@ -327,9 +332,11 @@ describe('migration', () => {
     expect(await tables()).toHaveLength(5);
     const runner = dataSource.createQueryRunner();
     try {
+      await new PartnerBilling1789010800000().down(runner);
       await new CertifiedPartnerProgram1789010700000().down(runner);
       expect(await tables()).toEqual([]);
       await new CertifiedPartnerProgram1789010700000().up(runner);
+      await new PartnerBilling1789010800000().up(runner);
       expect(await tables()).toHaveLength(5);
     } finally {
       await runner.release();
@@ -691,9 +698,10 @@ describe('referred jobs and the commission engine', () => {
         [opened.job.id],
       ),
     ).rejects.toThrow(/append-only/u);
-    await expect(dataSource.query(`TRUNCATE referral_commission_entries`)).rejects.toThrow(
-      /append-only/u,
-    );
+    // P106b's statement lines reference the entries, so the trigger is reached with them.
+    await expect(
+      dataSource.query(`TRUNCATE referral_commission_entries, partner_statement_lines`),
+    ).rejects.toThrow(/append-only/u);
     await expect(
       dataSource.query(`UPDATE referral_jobs SET value_minor = NULL WHERE id = $1`, [
         opened.job.id,
@@ -742,7 +750,11 @@ describe('data rights', () => {
         contributor = registered;
       },
     } as unknown as DataRightsRegistry;
-    new PartnersDataRightsContributor(registry, store).onModuleInit();
+    new PartnersDataRightsContributor(
+      registry,
+      store,
+      new PartnerBillingStore(dataSource),
+    ).onModuleInit();
     if (contributor?.name !== 'certified_partners') throw new Error('not registered');
 
     const exported = (await contributor.exportFor(OWNER)) as {
@@ -754,11 +766,21 @@ describe('data rights', () => {
 
     expect(await contributor.erase(OWNER)).toEqual({
       removed: {},
-      retained: { 'certifications.applied_by': 1, 'referral_jobs.reported_by': 1 },
+      retained: {
+        'certifications.applied_by': 1,
+        'referral_jobs.reported_by': 1,
+        'partner_billing_accounts.billing_user_id': 0,
+        'partner_statements.billing_user_id': 0,
+      },
     });
     expect(await contributor.erase(OWNER)).toEqual({
       removed: {},
-      retained: { 'certifications.applied_by': 0, 'referral_jobs.reported_by': 0 },
+      retained: {
+        'certifications.applied_by': 0,
+        'referral_jobs.reported_by': 0,
+        'partner_billing_accounts.billing_user_id': 0,
+        'partner_statements.billing_user_id': 0,
+      },
     });
     const job = await jobs.get(opened.job.id);
     expect(job.commissionMinor).toBe(1_000);

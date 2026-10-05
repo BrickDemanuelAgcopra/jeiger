@@ -9,6 +9,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -26,6 +27,14 @@ export async function run<T>(work: () => Promise<T>): Promise<T> {
         throw new BadRequestException(error.message);
       case 'switched_off':
         throw new ForbiddenException({ message: error.message, reason: 'flag' });
+      // TASK-106b: the API module's statuses for the same refusals.
+      case 'unknown_method':
+        throw new NotFoundException({ message: error.message, reason: error.reason });
+      case 'billing_member_not_allowed':
+      case 'payments_frozen':
+        throw new ForbiddenException({ message: error.message, reason: error.reason });
+      case 'not_configured':
+        throw new ServiceUnavailableException({ message: error.message, reason: error.reason });
       default:
         throw new ConflictException({ message: error.message, reason: error.reason });
     }

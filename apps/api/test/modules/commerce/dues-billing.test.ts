@@ -208,6 +208,8 @@ describe('dues.payment.updated', () => {
       dues,
       // P103b: the donation announcer, which ignores every row that is not a donation.
       { announce: async () => undefined } as never,
+      // P106b: the partner statement announcer, which ignores every row that is not a statement.
+      { announce: async () => undefined } as never,
     );
     const intent = { id: 'pi_1', metadata: {} };
     await handler.handle('payment_intent.succeeded', { data: { object: intent } });

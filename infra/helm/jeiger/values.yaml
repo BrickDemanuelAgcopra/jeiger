@@ -587,6 +587,8 @@ deployables:
       - marketing
       # P91 · `MON-3`: the public API's meter flush (minutely) and monthly rollup (hourly).
       - public-api
+      # P106b · `MON-3`: the Certified Partner Program's hourly billing run.
+      - partners
       - media
       - messaging-retention
       - product-stats
