@@ -263,6 +263,8 @@ export const STREAM_PAYER_AUDIENCES = {
   // The provider pays JEIGER its share of a business's order; there is no
   // account payer, so the plan in force is the business's when one is asked.
   commission_ordering: ['business'],
+  // JEIGER pays the affiliate; no account pays, so no plan is ever in force.
+  affiliate_commission: [],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
 /**

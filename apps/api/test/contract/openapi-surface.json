@@ -436,6 +436,44 @@
       }
     }
   },
+  "/api/v1/admin/affiliate-conversions": {
+    "get": {
+      "operationId": "AdminPartnersController_conversionList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:partnerId?:string",
+        "query:state?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/affiliate-conversions/{conversionId}": {
+    "get": {
+      "operationId": "AdminPartnersController_conversion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:conversionId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ai/cost": {
     "get": {
       "operationId": "AdminAiController_cost_v1",
@@ -5678,6 +5716,211 @@
       }
     }
   },
+  "/api/v1/admin/partners": {
+    "get": {
+      "operationId": "AdminPartnersController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:kind?:string",
+        "query:limit?:number",
+        "query:state?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminPartnersController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreatePartnerDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partners/{partnerId}": {
+    "get": {
+      "operationId": "AdminPartnersController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminPartnersController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string"
+      ],
+      "requestBody": "application/json:UpdatePartnerDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partners/{partnerId}/contracts": {
+    "get": {
+      "operationId": "AdminPartnersController_contracts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminPartnersController_createContract_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string"
+      ],
+      "requestBody": "application/json:CreatePartnerContractDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partners/{partnerId}/contracts/{contractId}/status": {
+    "post": {
+      "operationId": "AdminPartnersController_transitionContract_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:contractId!:string",
+        "path:partnerId!:string"
+      ],
+      "requestBody": "application/json:PartnerContractTransitionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partners/{partnerId}/links": {
+    "get": {
+      "operationId": "AdminPartnersController_linkList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminPartnersController_createLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string"
+      ],
+      "requestBody": "application/json:CreateAffiliateLinkDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partners/{partnerId}/links/{linkId}/disable": {
+    "post": {
+      "operationId": "AdminPartnersController_disableLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:linkId!:string",
+        "path:partnerId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/partners/{partnerId}/status": {
+    "post": {
+      "operationId": "AdminPartnersController_transition_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partnerId!:string"
+      ],
+      "requestBody": "application/json:PartnerTransitionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/plans": {
     "get": {
       "operationId": "AdminPlansController_list_v1",
@@ -7776,6 +8019,36 @@
       }
     }
   },
+  "/api/v1/affiliate-clicks": {
+    "post": {
+      "operationId": "AffiliateClicksController_click_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:AffiliateClickDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/affiliate-clicks/{clickId}/claim": {
+    "post": {
+      "operationId": "AffiliateClicksController_claim_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:clickId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/analytics/events": {
     "post": {
       "operationId": "AnalyticsIngestController_events_v1",
@@ -8852,6 +9125,118 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/affiliate": {
+    "get": {
+      "operationId": "BusinessAffiliateController_standing_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessAffiliateController_apply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AffiliateApplicationDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/affiliate-conversions": {
+    "get": {
+      "operationId": "BusinessAffiliateController_conversionList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/affiliate-links": {
+    "get": {
+      "operationId": "BusinessAffiliateController_linkList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessAffiliateController_createLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:CreateAffiliateLinkDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/affiliate-links/{linkId}/disable": {
+    "post": {
+      "operationId": "BusinessAffiliateController_disableLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:linkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

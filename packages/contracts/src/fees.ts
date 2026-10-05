@@ -156,6 +156,15 @@ export const FEE_STREAMS = [
    * JEIGER referral — so a provider that reports nothing earns nothing on it.
    */
   'commission_ordering',
+  /**
+   * `MON-4` "partnerships/affiliates"; feature map §39 "affiliate program
+   * (commission rules …)". P106c. What JEIGER pays an affiliate on a purchase
+   * its link brought — a rate keyed on the partner (`partner_id`), applied to
+   * the purchase and capped at it. JEIGER is the payer, so it is a cost rather
+   * than revenue (PRD §12 q1110); it ships with no row and pays nothing until
+   * one is written.
+   */
+  'affiliate_commission',
 ] as const;
 export const FeeStreamSchema = z.enum(FEE_STREAMS);
 export type FeeStream = z.infer<typeof FeeStreamSchema>;

@@ -212,6 +212,9 @@ describe('the admin surface', () => {
         'AdminCertifiedProgramsController',
         // P106b · `MON-3`: the program's statements, read-only on `permission.services.read`.
         'AdminPartnerStatementsController',
+        // P106c · `MON-4`: the partner registry, contracts, links and the fraud
+        // review — reads on `permission.plan.read`, writes on `permission.finance.manage`.
+        'AdminPartnersController',
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',

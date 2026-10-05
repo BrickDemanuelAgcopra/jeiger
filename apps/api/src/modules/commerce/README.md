@@ -158,6 +158,10 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
   membership's `fee_schedule` row passes it, so the ledger records the program as the row's `partner_id`. The webhook
   announces `partner.payment.updated` with the intent's `jeiger_partner_statement` and keeps an on-session row open
   through a decline.
+- **`GIFT_FACTS`** (P106c, ADR-164) is read-only. It tells `monetization/affiliates` what a gift's purchase was worth
+  (the product price), who sent it, when it was paid and whether the money has gone back. Money has gone back when
+  the gift is refunded, charged back, or refunded at expiry; kept breakage counts as standing (`giftFactsOf`). The
+  affiliates listener asks it on every `gift.updated`, so the event payload stays ids only.
 
 ## Store billing (P78, ADR-086)
 

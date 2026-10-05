@@ -255,7 +255,8 @@
     "certified_membership",
     "virtual_goods",
     "boost",
-    "commission_ordering"
+    "commission_ordering",
+    "affiliate_commission"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
@@ -657,5 +658,16 @@
   "COMMISSION_ENTRY_KINDS": ["charge", "clawback"],
   "COMMISSION_ENTRY_CAUSES": ["reported", "revised", "dispute_upheld"],
   "CERTIFICATION_BILLING_STATUSES": ["current", "past_due"],
-  "PARTNER_STATEMENT_STATUSES": ["pending", "paid", "failed", "nothing_due"]
+  "PARTNER_STATEMENT_STATUSES": ["pending", "paid", "failed", "nothing_due"],
+  "PARTNER_KINDS": ["affiliate", "brand", "integration"],
+  "PARTNER_STATES": ["pending", "active", "suspended", "terminated"],
+  "PARTNER_CONTRACT_STATES": ["draft", "active", "ended"],
+  "AFFILIATE_ATTRIBUTION_MODELS": ["last_click"],
+  "AFFILIATE_TARGET_KINDS": ["product", "venue"],
+  "AFFILIATE_CLICK_SURFACES": ["web", "phone", "email", "other"],
+  "AFFILIATE_CLICK_INVALID_REASONS": ["velocity", "self_referral"],
+  "AFFILIATE_CONVERSION_SOURCES": ["gift"],
+  "AFFILIATE_CONVERSION_STATES": ["attributed", "refused", "reversed"],
+  "AFFILIATE_REFUSAL_REASONS": ["partner_inactive", "self_referral", "too_fast"],
+  "AFFILIATE_ENTRY_KINDS": ["accrual", "reversal"]
 }

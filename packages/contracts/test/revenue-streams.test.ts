@@ -29,6 +29,8 @@ const MON_2 =
 const MON_3 =
   'Second-wave streams: restaurant SaaS add-ons, syndicated and email ads, Certified Partner ' +
   'Program, Places-style API tiers, data licensing, dynamic pricing, lifetime plans, virtual goods';
+/** PRD `MON-4`, verbatim. */
+const MON_4 = 'Later streams: white-label/multi-brand, SDK licensing, partnerships/affiliates';
 
 const AT = new Date('2026-09-26T12:00:00.000Z');
 const PLAN = '92d92d92-aaaa-4aaa-8aaa-92d92d92d901';
@@ -69,8 +71,8 @@ describe('FEE_STREAM_CATALOGUE', () => {
         expect(named, stream).toBeNull();
         continue;
       }
-      const text = REVENUE_WAVE_REQUIREMENT[wave] === 'MON-2' ? MON_2 : MON_3;
-      expect(wave, `${stream}: no stream is filed under MON-4 yet`).not.toBe('later');
+      const requirement = REVENUE_WAVE_REQUIREMENT[wave];
+      const text = requirement === 'MON-2' ? MON_2 : requirement === 'MON-3' ? MON_3 : MON_4;
       // "transaction commissions (gifts)" is MON-2's "transaction commissions
       // (… gifts …)": the head and the parenthesised item must both be there.
       const [head = '', inner] = (named ?? '').split(/ \(|\)$/u);

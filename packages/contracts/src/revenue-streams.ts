@@ -122,6 +122,8 @@ export const FEE_STREAM_CATALOGUE = {
   boost: { wave: null, named: null },
   // §39's commissions row names food ordering; `MON-2` does not (PRD §12 q882).
   commission_ordering: { wave: null, named: null },
+  // JEIGER pays it rather than earns it (PRD §12 q1110), but `MON-4` names it.
+  affiliate_commission: { wave: 'later', named: 'partnerships/affiliates' },
 } as const satisfies Readonly<Record<FeeStream, FeeStreamCatalogueEntry>>;
 
 /** A stream `MON-2` names, as a type, so a table keyed on it must price every one. */

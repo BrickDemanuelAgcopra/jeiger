@@ -1,0 +1,492 @@
+/**
+ * The partner registry and affiliate attribution's pure rules (TASK-106c ·
+ * `MON-4`). The attribution rule is property-tested:
+ *
+ * - a click counts exactly from its instant up to, not including, its window's end;
+ * - the decisive click is the latest covering one, whatever order the rows come in;
+ * - a refusal never hands the purchase to an earlier click;
+ * - a commission never exceeds the purchase.
+ */
+
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import {
+  AFFILIATE_CODE_ALPHABET,
+  AFFILIATE_CODE_LENGTH,
+  AffiliateClickInputSchema,
+  AffiliateCodeSchema,
+  AffiliateLinkInputSchema,
+  BusinessAffiliateSchema,
+  FEE_STREAM_CATALOGUE,
+  FEE_STREAMS,
+  PARTNER_ACTIONS,
+  PARTNER_CONTRACT_ACTIONS,
+  PARTNER_CONTRACT_STATES,
+  PARTNER_STATES,
+  PartnerContractInputSchema,
+  PartnerInputSchema,
+  affiliateClickExpiresAt,
+  affiliateCodeFromBytes,
+  affiliateCommissionOf,
+  affiliateNetOf,
+  affiliateVerdictOf,
+  isSelfReferral,
+  lastClickOf,
+  normalizeAffiliateCode,
+  partnerContractInForce,
+  partnerContractTransition,
+  partnerTransition,
+  payerAudiencesOf,
+  touchWindowHolds,
+  type AffiliateConversionSubject,
+  type AffiliateFeeTerms,
+  type AffiliatePartnerFacts,
+  type AffiliateTouch,
+} from '../src/index.js';
+
+const DAY = 86_400_000;
+const T0 = Date.parse('2026-10-01T12:00:00.000Z');
+const PRODUCT = '00000000-0000-4000-8000-0000000000a1';
+const OTHER_PRODUCT = '00000000-0000-4000-8000-0000000000a2';
+const BUSINESS = '00000000-0000-4000-8000-0000000000b1';
+const PARTNER_BUSINESS = '00000000-0000-4000-8000-0000000000b9';
+const BUYER = '00000000-0000-4000-8000-0000000000c1';
+const PARTNER_A = '00000000-0000-4000-8000-0000000000d1';
+const PARTNER_B = '00000000-0000-4000-8000-0000000000d2';
+
+function touch(overrides: Partial<AffiliateTouch> = {}): AffiliateTouch {
+  const clickedAt = overrides.clickedAt ?? new Date(T0);
+  return {
+    clickId: '00000000-0000-4000-8000-000000000001',
+    partnerId: PARTNER_A,
+    targetKind: 'product',
+    targetId: PRODUCT,
+    clickedAt,
+    expiresAt: overrides.expiresAt ?? new Date(clickedAt.getTime() + 30 * DAY),
+    invalidReason: null,
+    ...overrides,
+  };
+}
+
+function subject(overrides: Partial<AffiliateConversionSubject> = {}): AffiliateConversionSubject {
+  return {
+    buyerUserId: BUYER,
+    productId: PRODUCT,
+    businessId: BUSINESS,
+    occurredAt: new Date(T0 + DAY),
+    ...overrides,
+  };
+}
+
+const ACTIVE: AffiliatePartnerFacts = { state: 'active', businessId: null, userId: null };
+
+function verdict(
+  touches: readonly AffiliateTouch[],
+  conv: AffiliateConversionSubject,
+  partners: Record<string, AffiliatePartnerFacts> = { [PARTNER_A]: ACTIVE, [PARTNER_B]: ACTIVE },
+  options: { scopes?: readonly string[]; minSeconds?: number } = {},
+) {
+  return affiliateVerdictOf({
+    touches,
+    subject: conv,
+    partnerOf: (id) => partners[id],
+    buyerBusinessScopes: options.scopes ?? [],
+    minSecondsToConvert: options.minSeconds ?? 30,
+  });
+}
+
+const uuidOf = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+
+describe('the cookie window', () => {
+  it('is whole days from the click, and refuses anything else', () => {
+    expect(affiliateClickExpiresAt(new Date(T0), 30).getTime()).toBe(T0 + 30 * DAY);
+    expect(() => affiliateClickExpiresAt(new Date(T0), 0)).toThrow(RangeError);
+    expect(() => affiliateClickExpiresAt(new Date(T0), 91)).toThrow(RangeError);
+    expect(() => affiliateClickExpiresAt(new Date(T0), 1.5)).toThrow(RangeError);
+  });
+
+  it('holds from the click instant up to, not including, its end (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 90 }),
+        fc.integer({ min: -5 * DAY, max: 100 * DAY }),
+        (days, offset) => {
+          const clickedAt = new Date(T0);
+          const expiresAt = affiliateClickExpiresAt(clickedAt, days);
+          const at = new Date(T0 + offset);
+          expect(touchWindowHolds({ clickedAt, expiresAt }, at)).toBe(
+            offset >= 0 && offset < days * DAY,
+          );
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it('credits a purchase at the click instant and at the last millisecond, never at the end', () => {
+    const t = touch();
+    const end = t.expiresAt.getTime();
+    expect(verdict([t], subject({ occurredAt: new Date(end - 1) })).kind).toBe('attributed');
+    expect(verdict([t], subject({ occurredAt: new Date(end) })).kind).toBe('none');
+    expect(verdict([t], subject({ occurredAt: new Date(T0 - 1) })).kind).toBe('none');
+    // At the click instant the window holds — and the too-fast rule refuses it.
+    expect(verdict([t], subject({ occurredAt: new Date(T0) }))).toMatchObject({
+      kind: 'refused',
+      reason: 'too_fast',
+    });
+    expect(
+      verdict([t], subject({ occurredAt: new Date(T0) }), undefined, { minSeconds: 0 }).kind,
+    ).toBe('attributed');
+  });
+});
+
+describe('last click', () => {
+  it('picks the latest covering click, whatever order the rows arrive in (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            offsetMinutes: fc.integer({ min: 0, max: 60 * 24 * 20 }),
+            covers: fc.boolean(),
+            invalid: fc.boolean(),
+            partner: fc.constantFrom(PARTNER_A, PARTNER_B),
+          }),
+          { minLength: 1, maxLength: 12 },
+        ),
+        (specs) => {
+          const touches = specs.map((spec, index) =>
+            touch({
+              clickId: uuidOf(index + 1),
+              partnerId: spec.partner,
+              targetId: spec.covers ? PRODUCT : OTHER_PRODUCT,
+              clickedAt: new Date(T0 + spec.offsetMinutes * 60_000),
+              invalidReason: spec.invalid ? 'velocity' : null,
+            }),
+          );
+          const conv = subject({ occurredAt: new Date(T0 + 21 * DAY) });
+          const eligible = touches.filter(
+            (t) =>
+              t.invalidReason === null &&
+              t.targetId === PRODUCT &&
+              touchWindowHolds(t, conv.occurredAt),
+          );
+          const expected = eligible.reduce<AffiliateTouch | null>(
+            (best, t) =>
+              best === null ||
+              t.clickedAt.getTime() > best.clickedAt.getTime() ||
+              (t.clickedAt.getTime() === best.clickedAt.getTime() && t.clickId > best.clickId)
+                ? t
+                : best,
+            null,
+          );
+          expect(lastClickOf(touches, conv)).toBe(expected);
+          expect(lastClickOf(touches.toReversed(), conv)).toBe(expected);
+        },
+      ),
+      { numRuns: 1_000 },
+    );
+  });
+
+  it('a venue link covers anything the venue sells; a product link only its product', () => {
+    const venue = touch({ targetKind: 'venue', targetId: BUSINESS });
+    expect(lastClickOf([venue], subject({ productId: OTHER_PRODUCT }))).toBe(venue);
+    expect(lastClickOf([venue], subject({ businessId: PARTNER_BUSINESS }))).toBeNull();
+    expect(lastClickOf([touch()], subject({ productId: OTHER_PRODUCT }))).toBeNull();
+    expect(lastClickOf([touch()], subject({ productId: null }))).toBeNull();
+  });
+
+  it('a refused last click is never handed to an earlier one (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 10 * 24 * 60 }),
+        fc.constantFrom(
+          'suspended',
+          'pending',
+          'terminated',
+          'self',
+          'fast',
+        ) as fc.Arbitrary<string>,
+        (gapMinutes, refusal) => {
+          const earlier = touch({ clickId: uuidOf(1), partnerId: PARTNER_A });
+          const laterAt = T0 + gapMinutes * 60_000;
+          const later = touch({
+            clickId: uuidOf(2),
+            partnerId: PARTNER_B,
+            clickedAt: new Date(laterAt),
+          });
+          const occurredAt = new Date(refusal === 'fast' ? laterAt + 5_000 : laterAt + DAY);
+          const partners: Record<string, AffiliatePartnerFacts> = {
+            [PARTNER_A]: ACTIVE,
+            [PARTNER_B]:
+              refusal === 'self'
+                ? { state: 'active', businessId: null, userId: BUYER }
+                : refusal === 'fast'
+                  ? ACTIVE
+                  : {
+                      state: refusal as AffiliatePartnerFacts['state'],
+                      businessId: null,
+                      userId: null,
+                    },
+          };
+          const result = verdict([earlier, later], subject({ occurredAt }), partners);
+          expect(result.kind).toBe('refused');
+          if (result.kind === 'refused') expect(result.touch).toBe(later);
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+});
+
+describe('refusals', () => {
+  it('asks partner, then self-referral, then speed — in that order', () => {
+    const fast = subject({ occurredAt: new Date(T0 + 1_000) });
+    const inactiveSelf = { state: 'suspended', businessId: null, userId: BUYER } as const;
+    expect(verdict([touch()], fast, { [PARTNER_A]: inactiveSelf })).toMatchObject({
+      reason: 'partner_inactive',
+    });
+    expect(
+      verdict([touch()], fast, { [PARTNER_A]: { ...inactiveSelf, state: 'active' } }),
+    ).toMatchObject({ reason: 'self_referral' });
+    expect(verdict([touch()], fast)).toMatchObject({ reason: 'too_fast' });
+    expect(verdict([touch()], subject(), {})).toMatchObject({ reason: 'partner_inactive' });
+  });
+
+  it('a self-referral is the partner’s account, its staff, or its own sale', () => {
+    const business = { businessId: PARTNER_BUSINESS, userId: null };
+    expect(
+      isSelfReferral(
+        { businessId: null, userId: BUYER },
+        { userId: BUYER, businessScopes: [] },
+        BUSINESS,
+      ),
+    ).toBe(true);
+    expect(
+      isSelfReferral(business, { userId: BUYER, businessScopes: [PARTNER_BUSINESS] }, BUSINESS),
+    ).toBe(true);
+    expect(isSelfReferral(business, { userId: BUYER, businessScopes: [] }, PARTNER_BUSINESS)).toBe(
+      true,
+    );
+    expect(isSelfReferral(business, { userId: BUYER, businessScopes: [BUSINESS] }, BUSINESS)).toBe(
+      false,
+    );
+    expect(
+      isSelfReferral(
+        { businessId: null, userId: null },
+        { userId: BUYER, businessScopes: [] },
+        BUSINESS,
+      ),
+    ).toBe(false);
+  });
+
+  it('respects the configured threshold exactly', () => {
+    const at = (ms: number) => subject({ occurredAt: new Date(T0 + ms) });
+    expect(verdict([touch()], at(29_999)).kind).toBe('refused');
+    expect(verdict([touch()], at(30_000)).kind).toBe('attributed');
+  });
+});
+
+const pct = (bps: number, extra: Partial<AffiliateFeeTerms> = {}): AffiliateFeeTerms => ({
+  feeScheduleId: '00000000-0000-4000-8000-0000000000f1',
+  feeType: 'pct',
+  value: bps,
+  tiers: null,
+  min: null,
+  max: null,
+  currency: 'USD',
+  ...extra,
+});
+
+describe('the commission', () => {
+  it('applies the row and is never more than the purchase (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 10_000 }),
+        fc.integer({ min: 0, max: 10_000_000 }),
+        fc.option(fc.integer({ min: 0, max: 50_000 }), { nil: null }),
+        (bps, amount, min) => {
+          const commission = affiliateCommissionOf(pct(bps, { min }), amount);
+          expect(Number.isInteger(commission)).toBe(true);
+          expect(commission).toBeGreaterThanOrEqual(0);
+          expect(commission).toBeLessThanOrEqual(amount);
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+    expect(affiliateCommissionOf(pct(500), 10_000)).toBe(500);
+    expect(affiliateCommissionOf(null, 10_000)).toBe(0);
+    expect(affiliateCommissionOf({ ...pct(0), feeType: 'fixed', value: 5_000 }, 1_000)).toBe(1_000);
+  });
+
+  it('nets accruals against reversals', () => {
+    expect(
+      affiliateNetOf([
+        { kind: 'accrual', amountMinor: 500 },
+        { kind: 'reversal', amountMinor: 500 },
+      ]),
+    ).toBe(0);
+    expect(affiliateNetOf([{ kind: 'accrual', amountMinor: 120 }])).toBe(120);
+  });
+
+  it('is a `MON-4` stream nobody’s plan pays', () => {
+    expect(FEE_STREAMS).toContain('affiliate_commission');
+    expect(FEE_STREAM_CATALOGUE.affiliate_commission).toEqual({
+      wave: 'later',
+      named: 'partnerships/affiliates',
+    });
+    expect(payerAudiencesOf('affiliate_commission')).toEqual([]);
+  });
+});
+
+describe('tracking codes', () => {
+  it('draws only from the alphabet, at full length, or asks for more bytes (property)', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 0, maxLength: 40 }), (bytes) => {
+        const code = affiliateCodeFromBytes(bytes);
+        const usable = [...bytes].filter((b) => b < 240).length;
+        if (usable < AFFILIATE_CODE_LENGTH) {
+          expect(code).toBeNull();
+        } else {
+          expect(code).not.toBeNull();
+          expect(AffiliateCodeSchema.safeParse(code).success).toBe(true);
+        }
+      }),
+      { numRuns: 2_000 },
+    );
+    expect(AFFILIATE_CODE_ALPHABET).not.toMatch(/[01ILOU]/u);
+  });
+
+  it('normalises what somebody typed, and refuses what cannot be a code', () => {
+    expect(normalizeAffiliateCode('abcd-efgh 23')).toBe('ABCDEFGH23');
+    expect(normalizeAffiliateCode('ABCDEFGH2O')).toBeNull();
+    expect(normalizeAffiliateCode('SHORT')).toBeNull();
+  });
+});
+
+describe('machines', () => {
+  it('a partner: pending → active ⇄ suspended, terminated from anywhere live, never back', () => {
+    const table = Object.fromEntries(
+      PARTNER_STATES.map((from) => [
+        from,
+        Object.fromEntries(
+          PARTNER_ACTIONS.map((action) => [action, partnerTransition(from, action)]),
+        ),
+      ]),
+    );
+    expect(table).toEqual({
+      pending: { activate: 'active', suspend: null, reinstate: null, terminate: 'terminated' },
+      active: { activate: null, suspend: 'suspended', reinstate: null, terminate: 'terminated' },
+      suspended: { activate: null, suspend: null, reinstate: 'active', terminate: 'terminated' },
+      terminated: { activate: null, suspend: null, reinstate: null, terminate: null },
+    });
+  });
+
+  it('a contract: draft → active → ended', () => {
+    const table = Object.fromEntries(
+      PARTNER_CONTRACT_STATES.map((from) => [
+        from,
+        Object.fromEntries(
+          PARTNER_CONTRACT_ACTIONS.map((action) => [
+            action,
+            partnerContractTransition(from, action),
+          ]),
+        ),
+      ]),
+    );
+    expect(table).toEqual({
+      draft: { activate: 'active', end: 'ended' },
+      active: { activate: null, end: 'ended' },
+      ended: { activate: null, end: null },
+    });
+  });
+
+  it('a contract governs new clicks only while active and inside its dates', () => {
+    const contract = {
+      state: 'active' as const,
+      startsAt: new Date(T0),
+      endsAt: new Date(T0 + 10 * DAY),
+    };
+    expect(partnerContractInForce(contract, new Date(T0 - 1))).toBe(false);
+    expect(partnerContractInForce(contract, new Date(T0))).toBe(true);
+    expect(partnerContractInForce(contract, new Date(T0 + 10 * DAY - 1))).toBe(true);
+    expect(partnerContractInForce(contract, new Date(T0 + 10 * DAY))).toBe(false);
+    expect(partnerContractInForce({ ...contract, endsAt: null }, new Date(T0 + 999 * DAY))).toBe(
+      true,
+    );
+    expect(partnerContractInForce({ ...contract, state: 'ended' }, new Date(T0 + DAY))).toBe(false);
+  });
+});
+
+describe('inputs', () => {
+  it('a partner and a contract are strict, and a contract ends after it starts', () => {
+    const partner = {
+      kind: 'affiliate',
+      name: 'Guide Co',
+      country: 'US',
+      businessId: null,
+      userId: null,
+      website: 'https://guide.example',
+      notes: null,
+    };
+    expect(PartnerInputSchema.safeParse(partner).success).toBe(true);
+    expect(
+      PartnerInputSchema.safeParse({ ...partner, website: 'http://guide.example' }).success,
+    ).toBe(false);
+    expect(PartnerInputSchema.safeParse({ ...partner, rate: 5 }).success).toBe(false);
+
+    const contract = {
+      startsAt: '2026-10-01T00:00:00Z',
+      endsAt: null,
+      cookieWindowDays: 30,
+      attributionModel: 'last_click',
+      terms: null,
+    };
+    expect(PartnerContractInputSchema.safeParse(contract).success).toBe(true);
+    expect(
+      PartnerContractInputSchema.safeParse({ ...contract, cookieWindowDays: 91 }).success,
+    ).toBe(false);
+    expect(
+      PartnerContractInputSchema.safeParse({ ...contract, endsAt: '2026-10-01T00:00:00Z' }).success,
+    ).toBe(false);
+  });
+
+  it('a link and a click carry nothing else', () => {
+    expect(
+      AffiliateLinkInputSchema.safeParse({ targetKind: 'venue', targetId: BUSINESS, label: null })
+        .success,
+    ).toBe(true);
+    expect(
+      AffiliateLinkInputSchema.safeParse({ targetKind: 'event', targetId: BUSINESS, label: null })
+        .success,
+    ).toBe(false);
+    expect(
+      AffiliateClickInputSchema.safeParse({ code: 'ABCDEFGH23', surface: 'web' }).success,
+    ).toBe(true);
+    expect(
+      AffiliateClickInputSchema.safeParse({ code: 'ABCDEFGH23', surface: 'web', userId: BUYER })
+        .success,
+    ).toBe(false);
+  });
+
+  it('a business never reads the administrators’ notes', () => {
+    const partner = {
+      id: PARTNER_A,
+      kind: 'affiliate',
+      name: 'Guide Co',
+      country: 'US',
+      businessId: BUSINESS,
+      userId: null,
+      website: null,
+      state: 'active',
+      stateReason: null,
+      contract: null,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+    };
+    expect(BusinessAffiliateSchema.safeParse({ partner }).success).toBe(true);
+    expect(BusinessAffiliateSchema.safeParse({ partner: { ...partner, notes: 'x' } }).success).toBe(
+      false,
+    );
+  });
+});

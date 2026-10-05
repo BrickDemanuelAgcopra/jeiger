@@ -48,8 +48,11 @@ const CARA = 'aaaaaaaa-0000-4000-8000-00000000001c';
 const DAN = 'aaaaaaaa-0000-4000-8000-00000000001d';
 const EVERYONE = [ALICE, BOB, CARA, DAN];
 
-const NOW = new Date('2026-09-24T12:00:00.000Z');
-const LATER = new Date('2026-10-01T12:00:00.000Z');
+// Anchored to the real clock: `profile_recommendations_expiry_check` compares
+// `expires_at` with the row's `created_at DEFAULT now()`, so fixed dates went
+// red the day `LATER` passed (2026-10-01, found at TASK-106c).
+const NOW = new Date(Math.floor(Date.now() / 1_000) * 1_000 + 86_400_000);
+const LATER = new Date(NOW.getTime() + 7 * 86_400_000);
 
 describe('PROF-6 · recommend a profile', () => {
   let dataSource: DataSource;

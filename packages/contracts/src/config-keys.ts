@@ -8390,6 +8390,37 @@ const partnerBillingKeys = [
 ] as const;
 
 /*
+ * P106c · `MON-4`: affiliate fraud checks (feature map §39 "fraud checks"). No
+ * document states a number; both are working defaults of ADR-164, and each
+ * only ever withholds a commission — neither refuses anybody a purchase.
+ */
+const affiliateKeys = [
+  define({
+    key: 'affiliates.click_velocity_per_hour',
+    schema: z.int().min(1).max(1_000),
+    // A person shares a link, a household follows it a few times; ten clicks
+    // from one network on one link inside an hour is a script.
+    default: 10,
+    scope: 'global',
+    source: 'Feature map §39 ("fraud checks") — P106c working default (ADR-164, PRD §12 q1112)',
+    description:
+      'Clicks on one affiliate link from one network in a clock hour that can still be credited; later ones are recorded and never earn.',
+  }),
+  define({
+    key: 'affiliates.min_seconds_to_convert',
+    schema: z.int().min(0).max(3_600),
+    // Following a link, choosing a gift and paying for it takes longer than
+    // this; a purchase faster than a person can read is a click injected at
+    // checkout (cookie stuffing).
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §39 ("fraud checks") — P106c working default (ADR-164, PRD §12 q1112)',
+    description:
+      'A purchase this soon after the click that would earn it is refused (`too_fast`) and earns nothing.',
+  }),
+] as const;
+
+/*
  * P91c · `INT-1`: the integration provider registry and outbound webhooks
  * (feature map §36 row 1: "rate limits, provider priority, webhooks (retries,
  * logs), error logs"). No document states a number; every one below is a
@@ -8814,6 +8845,7 @@ export const CONFIG_KEYS = [
   ...analyticsKeys,
   ...publicApiKeys,
   ...partnerBillingKeys,
+  ...affiliateKeys,
   ...integrationKeys,
   ...receptionistKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];

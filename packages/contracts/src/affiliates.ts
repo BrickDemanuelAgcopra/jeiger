@@ -1,0 +1,656 @@
+/**
+ * The partner registry and affiliate attribution (TASK-106c · `MON-4`
+ * "partnerships/affiliates"; feature map §39 "Partnerships & affiliates (brand
+ * partnerships, affiliate links on products/venues, co-marketing)": "Affiliate
+ * link generation for businesses" · "Partner registry, affiliate program
+ * (commission rules, tracking codes, cookie windows), payouts, fraud checks").
+ *
+ * Four things live here because a property test can hold them still:
+ *
+ * - a partner's machine and a contract's machine;
+ * - the tracking code (a CSPRNG value over an alphabet without look-alikes);
+ * - **the attribution rule** — {@link affiliateVerdictOf}: of the clicks a
+ *   buyer claimed, the **last** one whose link covers the thing bought and
+ *   whose cookie window holds the purchase instant
+ *   (`clickedAt ≤ occurredAt < expiresAt`) is decisive; it is then refused, not
+ *   replaced, when its partner is not active, when the buyer is the partner
+ *   (self-referral) or when the purchase followed the click too fast;
+ * - the commission: the `affiliate_commission` `fee_schedule` row resolved with
+ *   the partner as `partner_id`, **fixed on the conversion** and capped at the
+ *   amount (the TASK-106a engine, {@link referralCommissionOf}), accrued and
+ *   reversed by append-only entries.
+ *
+ * No number here is a rate. The rate is a `fee_schedule` row (`MON-1`), which
+ * ships empty: an unpriced partner earns nothing (PRD §12 q1110).
+ */
+
+import { z } from 'zod';
+
+import { referralCommissionOf, ReferralFeeTermsSchema } from './certified-partners.js';
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IdSchema,
+  IsoDateTimeSchema,
+  MinorUnitsSchema,
+} from './primitives.js';
+
+const DAY_MS = 86_400_000;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Partners
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Feature map §39 names brand partnerships, affiliates and (in the commissions
+ * row) integration partners such as ordering providers. All three share the
+ * registry `fee_schedule.partner_id` points at (PRD §12 q788); only an
+ * `affiliate` or a `brand` carries affiliate links (q1108).
+ */
+export const PARTNER_KINDS = ['affiliate', 'brand', 'integration'] as const;
+export const PartnerKindSchema = z.enum(PARTNER_KINDS);
+export type PartnerKind = z.infer<typeof PartnerKindSchema>;
+
+/** The kinds that may hold affiliate links. */
+export const LINKING_PARTNER_KINDS: readonly PartnerKind[] = ['affiliate', 'brand'];
+
+/**
+ * `pending` → `active` ⇄ `suspended`, and `terminated` from any of them. A
+ * partner applies or is registered `pending`; only an administrator activates.
+ * Only an `active` partner's links take clicks and earn.
+ */
+export const PARTNER_STATES = ['pending', 'active', 'suspended', 'terminated'] as const;
+export const PartnerStateSchema = z.enum(PARTNER_STATES);
+export type PartnerState = z.infer<typeof PartnerStateSchema>;
+
+export const PARTNER_ACTIONS = ['activate', 'suspend', 'reinstate', 'terminate'] as const;
+export const PartnerActionSchema = z.enum(PARTNER_ACTIONS);
+export type PartnerAction = z.infer<typeof PartnerActionSchema>;
+
+const PARTNER_TRANSITIONS: Readonly<
+  Record<PartnerState, Partial<Record<PartnerAction, PartnerState>>>
+> = {
+  pending: { activate: 'active', terminate: 'terminated' },
+  active: { suspend: 'suspended', terminate: 'terminated' },
+  suspended: { reinstate: 'active', terminate: 'terminated' },
+  terminated: {},
+};
+
+/** The state an action moves a partner to, or `null` when it is not allowed from there. */
+export function partnerTransition(from: PartnerState, action: PartnerAction): PartnerState | null {
+  return PARTNER_TRANSITIONS[from][action] ?? null;
+}
+
+/** An absolute `https:` URL: a partner's site, shown to the people who review it. */
+const HttpsUrlSchema = z.url({ protocol: /^https$/u, hostname: z.regexes.domain }).max(500);
+
+/**
+ * What an administrator registers. A partner may **be** a business (it then
+ * links and earns from that business's dashboard) or **be** one account (an
+ * individual affiliate); either names who a self-referral is (q1111).
+ */
+export const PartnerInputSchema = z
+  .object({
+    kind: PartnerKindSchema,
+    name: z.string().trim().min(1).max(120),
+    country: CountryCodeSchema,
+    businessId: IdSchema.nullable(),
+    userId: IdSchema.nullable(),
+    website: HttpsUrlSchema.nullable(),
+    notes: z.string().trim().max(2000).nullable(),
+  })
+  .strict();
+export type PartnerInput = z.infer<typeof PartnerInputSchema>;
+
+/** An update replaces the descriptive fields; the kind and who the partner is never change. */
+export const PartnerUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    website: HttpsUrlSchema.nullable(),
+    notes: z.string().trim().max(2000).nullable(),
+  })
+  .strict();
+export type PartnerUpdate = z.infer<typeof PartnerUpdateSchema>;
+
+export const PartnerTransitionSchema = z
+  .object({ action: PartnerActionSchema, reason: z.string().trim().min(1).max(1000).nullable() })
+  .strict();
+export type PartnerTransition = z.infer<typeof PartnerTransitionSchema>;
+
+/** A business asking to become an affiliate from its dashboard (feature map §39). */
+export const AffiliateApplicationSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    /** Where the partner is paid and taxed; a listing can have locations in several. */
+    country: CountryCodeSchema,
+    website: HttpsUrlSchema.nullable(),
+  })
+  .strict();
+export type AffiliateApplication = z.infer<typeof AffiliateApplicationSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Contracts
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `draft` → `active` → `ended`. At most one contract per partner is `active`;
+ * activating a second ends the first. A contract states the cookie window a
+ * click is given and the dates it governs; the **rate is not on it** — it is
+ * the `affiliate_commission` `fee_schedule` row keyed on the partner (`MON-1`).
+ */
+export const PARTNER_CONTRACT_STATES = ['draft', 'active', 'ended'] as const;
+export const PartnerContractStateSchema = z.enum(PARTNER_CONTRACT_STATES);
+export type PartnerContractState = z.infer<typeof PartnerContractStateSchema>;
+
+export const PARTNER_CONTRACT_ACTIONS = ['activate', 'end'] as const;
+export const PartnerContractActionSchema = z.enum(PARTNER_CONTRACT_ACTIONS);
+export type PartnerContractAction = z.infer<typeof PartnerContractActionSchema>;
+
+const CONTRACT_TRANSITIONS: Readonly<
+  Record<PartnerContractState, Partial<Record<PartnerContractAction, PartnerContractState>>>
+> = {
+  draft: { activate: 'active', end: 'ended' },
+  active: { end: 'ended' },
+  ended: {},
+};
+
+export function partnerContractTransition(
+  from: PartnerContractState,
+  action: PartnerContractAction,
+): PartnerContractState | null {
+  return CONTRACT_TRANSITIONS[from][action] ?? null;
+}
+
+/** The attribution model. One today; stored on the contract so a second is a value, not a migration. */
+export const AFFILIATE_ATTRIBUTION_MODELS = ['last_click'] as const;
+export const AffiliateAttributionModelSchema = z.enum(AFFILIATE_ATTRIBUTION_MODELS);
+export type AffiliateAttributionModel = z.infer<typeof AffiliateAttributionModelSchema>;
+
+/** Bounds on a cookie window: a day to a quarter (q1109). */
+export const AFFILIATE_COOKIE_WINDOW_MIN_DAYS = 1;
+export const AFFILIATE_COOKIE_WINDOW_MAX_DAYS = 90;
+
+export const PartnerContractInputSchema = z
+  .object({
+    startsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema.nullable(),
+    cookieWindowDays: z
+      .int()
+      .min(AFFILIATE_COOKIE_WINDOW_MIN_DAYS)
+      .max(AFFILIATE_COOKIE_WINDOW_MAX_DAYS),
+    attributionModel: AffiliateAttributionModelSchema,
+    terms: z.string().trim().max(4000).nullable(),
+  })
+  .strict()
+  .refine(
+    (input) => input.endsAt === null || Date.parse(input.endsAt) > Date.parse(input.startsAt),
+    {
+      message: 'A contract ends after it starts.',
+      path: ['endsAt'],
+    },
+  );
+export type PartnerContractInput = z.infer<typeof PartnerContractInputSchema>;
+
+export const PartnerContractTransitionSchema = z
+  .object({ action: PartnerContractActionSchema })
+  .strict();
+export type PartnerContractTransition = z.infer<typeof PartnerContractTransitionSchema>;
+
+export const PartnerContractSchema = z
+  .object({
+    id: IdSchema,
+    partnerId: IdSchema,
+    state: PartnerContractStateSchema,
+    startsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema.nullable(),
+    cookieWindowDays: z.int(),
+    attributionModel: AffiliateAttributionModelSchema,
+    terms: z.string().nullable(),
+    activatedAt: IsoDateTimeSchema.nullable(),
+    endedAt: IsoDateTimeSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type PartnerContract = z.infer<typeof PartnerContractSchema>;
+
+/**
+ * Whether a contract governs new clicks at `at`: `active`, started, and not
+ * past its end date. A contract that has ended still governs the clicks it
+ * gave a window to — that window was fixed on the click.
+ */
+export function partnerContractInForce(
+  contract: {
+    readonly state: PartnerContractState;
+    readonly startsAt: Date;
+    readonly endsAt: Date | null;
+  },
+  at: Date,
+): boolean {
+  if (contract.state !== 'active') return false;
+  if (at.getTime() < contract.startsAt.getTime()) return false;
+  return contract.endsAt === null || at.getTime() < contract.endsAt.getTime();
+}
+
+export const PartnerSchema = z
+  .object({
+    id: IdSchema,
+    kind: PartnerKindSchema,
+    name: z.string(),
+    country: CountryCodeSchema,
+    businessId: IdSchema.nullable(),
+    userId: IdSchema.nullable(),
+    website: z.string().nullable(),
+    notes: z.string().nullable(),
+    state: PartnerStateSchema,
+    stateReason: z.string().nullable(),
+    /** The contract in force now, if any. */
+    contract: PartnerContractSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type Partner = z.infer<typeof PartnerSchema>;
+
+export const PartnerListSchema = z
+  .object({ items: z.array(PartnerSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type PartnerList = z.infer<typeof PartnerListSchema>;
+
+export const PartnerContractListSchema = z
+  .object({ items: z.array(PartnerContractSchema) })
+  .strict();
+export type PartnerContractList = z.infer<typeof PartnerContractListSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Links and tracking codes
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A link points at a product (it covers purchases of that product) or at a
+ * venue — a business listing — (it covers purchases of anything that business
+ * sells). Feature map §39: "affiliate links on products/venues".
+ */
+export const AFFILIATE_TARGET_KINDS = ['product', 'venue'] as const;
+export const AffiliateTargetKindSchema = z.enum(AFFILIATE_TARGET_KINDS);
+export type AffiliateTargetKind = z.infer<typeof AffiliateTargetKindSchema>;
+
+/** Thirty letters and digits with no look-alikes (no 0/O, 1/I/L, U). */
+export const AFFILIATE_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+/** 30¹⁰ ≈ 5.9 × 10¹⁴ codes: unguessable at the click endpoint's throttle. */
+export const AFFILIATE_CODE_LENGTH = 10;
+export const AffiliateCodeSchema = z
+  .string()
+  .regex(new RegExp(`^[${AFFILIATE_CODE_ALPHABET}]{${AFFILIATE_CODE_LENGTH}}$`, 'u'));
+
+/**
+ * A tracking code from random bytes, one byte per character by rejection
+ * sampling (bytes ≥ 240 are skipped, so every letter is equally likely).
+ * `null` when the bytes ran out before the code was complete — the caller
+ * draws again.
+ */
+export function affiliateCodeFromBytes(bytes: Uint8Array): string | null {
+  const limit = Math.floor(256 / AFFILIATE_CODE_ALPHABET.length) * AFFILIATE_CODE_ALPHABET.length;
+  let code = '';
+  for (const byte of bytes) {
+    if (byte >= limit) continue;
+    code += AFFILIATE_CODE_ALPHABET[byte % AFFILIATE_CODE_ALPHABET.length];
+    if (code.length === AFFILIATE_CODE_LENGTH) return code;
+  }
+  return null;
+}
+
+/** A code as somebody typed or pasted it — any case, spaces or dashes — or `null` when it cannot be one. */
+export function normalizeAffiliateCode(input: string): string | null {
+  const cleaned = input.replace(/[\s-]/gu, '').toUpperCase();
+  return AffiliateCodeSchema.safeParse(cleaned).success ? cleaned : null;
+}
+
+export const AffiliateLinkInputSchema = z
+  .object({
+    targetKind: AffiliateTargetKindSchema,
+    targetId: IdSchema,
+    label: z.string().trim().min(1).max(80).nullable(),
+  })
+  .strict();
+export type AffiliateLinkInput = z.infer<typeof AffiliateLinkInputSchema>;
+
+export const AffiliateLinkSchema = z
+  .object({
+    id: IdSchema,
+    partnerId: IdSchema,
+    code: AffiliateCodeSchema,
+    targetKind: AffiliateTargetKindSchema,
+    targetId: IdSchema,
+    /** The business the target belongs to. */
+    businessId: IdSchema,
+    label: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    disabledAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type AffiliateLink = z.infer<typeof AffiliateLinkSchema>;
+
+export const AffiliateLinkListSchema = z
+  .object({ items: z.array(AffiliateLinkSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type AffiliateLinkList = z.infer<typeof AffiliateLinkListSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Clicks
+ * ---------------------------------------------------------------------------
+ */
+
+/** Where a click was followed from — reporting only, never a rule. */
+export const AFFILIATE_CLICK_SURFACES = ['web', 'phone', 'email', 'other'] as const;
+export const AffiliateClickSurfaceSchema = z.enum(AFFILIATE_CLICK_SURFACES);
+export type AffiliateClickSurface = z.infer<typeof AffiliateClickSurfaceSchema>;
+
+/**
+ * Why a recorded click can never be credited. It is answered exactly as a good
+ * click is (q1112): telling a fraudster which clicks count is the tool they lack.
+ *
+ * - `velocity` — more clicks on the link from one network this hour than
+ *   `affiliates.click_velocity_per_hour` allows (or the counter was unreachable:
+ *   the rule fails closed);
+ * - `self_referral` — the account that claimed it is the partner.
+ */
+export const AFFILIATE_CLICK_INVALID_REASONS = ['velocity', 'self_referral'] as const;
+export const AffiliateClickInvalidReasonSchema = z.enum(AFFILIATE_CLICK_INVALID_REASONS);
+export type AffiliateClickInvalidReason = z.infer<typeof AffiliateClickInvalidReasonSchema>;
+
+export const AffiliateClickInputSchema = z
+  .object({ code: z.string().trim().min(1).max(40), surface: AffiliateClickSurfaceSchema })
+  .strict();
+export type AffiliateClickInput = z.infer<typeof AffiliateClickInputSchema>;
+
+/**
+ * What following a link answers: where it goes and the click's id, which the
+ * client keeps (an `HttpOnly` cookie on the web, the secure store on the
+ * phone) until the visitor is signed in and claims it — that is the cookie
+ * window.
+ */
+export const AffiliateClickSchema = z
+  .object({
+    clickId: IdSchema,
+    targetKind: AffiliateTargetKindSchema,
+    targetId: IdSchema,
+    expiresAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AffiliateClick = z.infer<typeof AffiliateClickSchema>;
+
+/** The instant a click's cookie window closes: `clickedAt` plus whole days. */
+export function affiliateClickExpiresAt(clickedAt: Date, cookieWindowDays: number): Date {
+  if (
+    !Number.isInteger(cookieWindowDays) ||
+    cookieWindowDays < AFFILIATE_COOKIE_WINDOW_MIN_DAYS ||
+    cookieWindowDays > AFFILIATE_COOKIE_WINDOW_MAX_DAYS
+  ) {
+    throw new RangeError(`A cookie window is a whole number of days, got ${cookieWindowDays}`);
+  }
+  return new Date(clickedAt.getTime() + cookieWindowDays * DAY_MS);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Attribution
+ * ---------------------------------------------------------------------------
+ */
+
+/** What can convert. Gifts first (a product, at a business); q1113 lists the rest. */
+export const AFFILIATE_CONVERSION_SOURCES = ['gift'] as const;
+export const AffiliateConversionSourceSchema = z.enum(AFFILIATE_CONVERSION_SOURCES);
+export type AffiliateConversionSource = z.infer<typeof AffiliateConversionSourceSchema>;
+
+/**
+ * Why the decisive click earns nothing. A refused conversion is recorded (the
+ * fraud review reads it) and owes nothing; it is never handed to an earlier
+ * click — the last click decides, for better or worse.
+ */
+export const AFFILIATE_REFUSAL_REASONS = ['partner_inactive', 'self_referral', 'too_fast'] as const;
+export const AffiliateRefusalReasonSchema = z.enum(AFFILIATE_REFUSAL_REASONS);
+export type AffiliateRefusalReason = z.infer<typeof AffiliateRefusalReasonSchema>;
+
+/** One click the buyer claimed, as the rule needs it. */
+export interface AffiliateTouch {
+  readonly clickId: string;
+  readonly partnerId: string;
+  readonly targetKind: AffiliateTargetKind;
+  readonly targetId: string;
+  readonly clickedAt: Date;
+  readonly expiresAt: Date;
+  readonly invalidReason: AffiliateClickInvalidReason | null;
+}
+
+/** What was bought, by whom, when. */
+export interface AffiliateConversionSubject {
+  readonly buyerUserId: string;
+  readonly productId: string | null;
+  readonly businessId: string;
+  readonly occurredAt: Date;
+}
+
+/** Who a partner is, as the rule needs it. */
+export interface AffiliatePartnerFacts {
+  readonly state: PartnerState;
+  readonly businessId: string | null;
+  readonly userId: string | null;
+}
+
+/** A link covers a purchase of its product, or of anything its venue sells. */
+export function touchTargets(
+  touch: Pick<AffiliateTouch, 'targetKind' | 'targetId'>,
+  subject: Pick<AffiliateConversionSubject, 'productId' | 'businessId'>,
+): boolean {
+  return touch.targetKind === 'product'
+    ? subject.productId !== null && touch.targetId === subject.productId
+    : touch.targetId === subject.businessId;
+}
+
+/** The cookie window: open at the click, closed at `expiresAt` (`clickedAt ≤ t < expiresAt`). */
+export function touchWindowHolds(
+  touch: Pick<AffiliateTouch, 'clickedAt' | 'expiresAt'>,
+  at: Date,
+): boolean {
+  return touch.clickedAt.getTime() <= at.getTime() && at.getTime() < touch.expiresAt.getTime();
+}
+
+/**
+ * **Last click.** Of the valid clicks that cover the purchase and whose window
+ * holds its instant, the latest; a tie on the instant goes to the larger click
+ * id, so the answer never depends on the order the rows were read in.
+ */
+export function lastClickOf(
+  touches: readonly AffiliateTouch[],
+  subject: AffiliateConversionSubject,
+): AffiliateTouch | null {
+  let best: AffiliateTouch | null = null;
+  for (const touch of touches) {
+    if (touch.invalidReason !== null) continue;
+    if (!touchTargets(touch, subject) || !touchWindowHolds(touch, subject.occurredAt)) continue;
+    if (
+      best === null ||
+      touch.clickedAt.getTime() > best.clickedAt.getTime() ||
+      (touch.clickedAt.getTime() === best.clickedAt.getTime() && touch.clickId > best.clickId)
+    ) {
+      best = touch;
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether the buyer is the partner: its own account, somebody holding a role
+ * at the business it is, or a purchase from that business itself (a business
+ * earning a commission on its own sale).
+ */
+export function isSelfReferral(
+  partner: Pick<AffiliatePartnerFacts, 'businessId' | 'userId'>,
+  buyer: { readonly userId: string; readonly businessScopes: readonly string[] },
+  sellerBusinessId: string | null,
+): boolean {
+  if (partner.userId !== null && partner.userId === buyer.userId) return true;
+  if (partner.businessId === null) return false;
+  return (
+    buyer.businessScopes.includes(partner.businessId) || sellerBusinessId === partner.businessId
+  );
+}
+
+export type AffiliateVerdict =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'attributed'; readonly touch: AffiliateTouch }
+  | {
+      readonly kind: 'refused';
+      readonly touch: AffiliateTouch;
+      readonly reason: AffiliateRefusalReason;
+    };
+
+/**
+ * **The attribution rule.** `none` when no claimed click covers the purchase
+ * inside its window; otherwise the last such click, refused — in this order —
+ * when its partner is not `active` now, when the buyer is the partner, or when
+ * the purchase came less than `minSecondsToConvert` after the click.
+ */
+export function affiliateVerdictOf(input: {
+  readonly touches: readonly AffiliateTouch[];
+  readonly subject: AffiliateConversionSubject;
+  readonly partnerOf: (partnerId: string) => AffiliatePartnerFacts | undefined;
+  readonly buyerBusinessScopes: readonly string[];
+  readonly minSecondsToConvert: number;
+}): AffiliateVerdict {
+  const touch = lastClickOf(input.touches, input.subject);
+  if (touch === null) return { kind: 'none' };
+  const partner = input.partnerOf(touch.partnerId);
+  if (partner?.state !== 'active') return { kind: 'refused', touch, reason: 'partner_inactive' };
+  if (
+    isSelfReferral(
+      partner,
+      { userId: input.subject.buyerUserId, businessScopes: input.buyerBusinessScopes },
+      input.subject.businessId,
+    )
+  ) {
+    return { kind: 'refused', touch, reason: 'self_referral' };
+  }
+  const elapsedMs = input.subject.occurredAt.getTime() - touch.clickedAt.getTime();
+  if (elapsedMs < input.minSecondsToConvert * 1_000) {
+    return { kind: 'refused', touch, reason: 'too_fast' };
+  }
+  return { kind: 'attributed', touch };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Conversions and the commission
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `attributed` earns; `refused` never does; `reversed` is an attributed
+ * conversion whose purchase was refunded, cancelled or charged back — its
+ * commission is reversed by an entry, never by editing one.
+ */
+export const AFFILIATE_CONVERSION_STATES = ['attributed', 'refused', 'reversed'] as const;
+export const AffiliateConversionStateSchema = z.enum(AFFILIATE_CONVERSION_STATES);
+export type AffiliateConversionState = z.infer<typeof AffiliateConversionStateSchema>;
+
+export const AFFILIATE_ENTRY_KINDS = ['accrual', 'reversal'] as const;
+export const AffiliateEntryKindSchema = z.enum(AFFILIATE_ENTRY_KINDS);
+export type AffiliateEntryKind = z.infer<typeof AffiliateEntryKindSchema>;
+
+/** The terms a resolved `affiliate_commission` row fixes on a conversion — the TASK-106a shape. */
+export const AffiliateFeeTermsSchema = ReferralFeeTermsSchema;
+export type AffiliateFeeTerms = z.infer<typeof AffiliateFeeTermsSchema>;
+
+/**
+ * What a conversion of `amountMinor` earns under `terms`: the row applied and
+ * **capped at the amount** (a fixed fee or a `min` never pays an affiliate more
+ * than the purchase brought in). No terms — the partner was unpriced when it
+ * converted — earn nothing.
+ */
+export function affiliateCommissionOf(
+  terms: AffiliateFeeTerms | null,
+  amountMinor: number,
+): number {
+  return referralCommissionOf(terms, amountMinor).feeAmount;
+}
+
+/** The entries' net: accruals less reversals. */
+export function affiliateNetOf(
+  entries: readonly { readonly kind: AffiliateEntryKind; readonly amountMinor: number }[],
+): number {
+  return entries.reduce(
+    (net, entry) => net + (entry.kind === 'accrual' ? entry.amountMinor : -entry.amountMinor),
+    0,
+  );
+}
+
+export const AffiliateEntrySchema = z
+  .object({
+    kind: AffiliateEntryKindSchema,
+    amountMinor: MinorUnitsSchema,
+    currency: CurrencyCodeSchema,
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AffiliateEntry = z.infer<typeof AffiliateEntrySchema>;
+
+/** A conversion as its partner sees it: never who bought. */
+export const AffiliateConversionSchema = z
+  .object({
+    id: IdSchema,
+    partnerId: IdSchema,
+    linkId: IdSchema,
+    source: AffiliateConversionSourceSchema,
+    targetKind: AffiliateTargetKindSchema,
+    productId: IdSchema.nullable(),
+    businessId: IdSchema,
+    region: CountryCodeSchema.nullable(),
+    amountMinor: MinorUnitsSchema,
+    currency: CurrencyCodeSchema,
+    state: AffiliateConversionStateSchema,
+    refusalReason: AffiliateRefusalReasonSchema.nullable(),
+    /** The net commission the conversion earns now. */
+    commissionMinor: MinorUnitsSchema,
+    /** `false` when no `affiliate_commission` row priced the partner at the conversion. */
+    priced: z.boolean(),
+    clickedAt: IsoDateTimeSchema,
+    occurredAt: IsoDateTimeSchema,
+    entries: z.array(AffiliateEntrySchema),
+  })
+  .strict();
+export type AffiliateConversion = z.infer<typeof AffiliateConversionSchema>;
+
+/** The fraud review's view adds the purchase it came from and the buyer. */
+export const AdminAffiliateConversionSchema = AffiliateConversionSchema.extend({
+  sourceId: IdSchema,
+  clickId: IdSchema,
+  /** `null` once the buyer's account was erased. */
+  buyerUserId: IdSchema.nullable(),
+}).strict();
+export type AdminAffiliateConversion = z.infer<typeof AdminAffiliateConversionSchema>;
+
+export const AffiliateConversionListSchema = z
+  .object({ items: z.array(AffiliateConversionSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type AffiliateConversionList = z.infer<typeof AffiliateConversionListSchema>;
+
+export const AdminAffiliateConversionListSchema = z
+  .object({ items: z.array(AdminAffiliateConversionSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type AdminAffiliateConversionList = z.infer<typeof AdminAffiliateConversionListSchema>;
+
+/**
+ * A business's own affiliate standing on its dashboard: the partner it is, if
+ * any, without the administrators' notes.
+ */
+export const BusinessAffiliateSchema = z
+  .object({ partner: PartnerSchema.omit({ notes: true }).strict().nullable() })
+  .strict();
+export type BusinessAffiliate = z.infer<typeof BusinessAffiliateSchema>;

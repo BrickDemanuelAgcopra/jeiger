@@ -201,9 +201,13 @@ describe('attributionCoverageOf', () => {
 });
 
 describe('STREAM_PAYER_AUDIENCES', () => {
-  it('names at least one audience for every stream, and only streams', () => {
+  it('names at least one audience for every stream an account pays, and only streams', () => {
     expect(Object.keys(STREAM_PAYER_AUDIENCES).toSorted()).toEqual([...FEE_STREAMS].toSorted());
-    for (const stream of FEE_STREAMS) expect(payerAudiencesOf(stream).length).toBeGreaterThan(0);
+    for (const stream of FEE_STREAMS) {
+      // P106c: JEIGER pays an affiliate, so no account's plan is in force (q1110).
+      if (stream === 'affiliate_commission') expect(payerAudiencesOf(stream)).toEqual([]);
+      else expect(payerAudiencesOf(stream).length, stream).toBeGreaterThan(0);
+    }
   });
 
   it('asks for no audience when there is no stream', () => {

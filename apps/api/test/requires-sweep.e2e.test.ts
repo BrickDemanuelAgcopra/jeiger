@@ -135,6 +135,10 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'AnalyticsIngestController', handlers: ['events'], reason: 'beacon' },
   // P101p · a clicker asks for its unit's counter code; the unit id is the credential (q987).
   { controller: 'CounterCodesController', handlers: ['issue'], reason: 'beacon' },
+  // P106c · following an affiliate link: the tracking code is the only credential.
+  { controller: 'AffiliateClicksController', handlers: ['click'], reason: 'beacon' },
+  // P106c · any account may be the one who followed a link, and claims it once signed in.
+  { controller: 'AffiliateClicksController', handlers: ['claim'], reason: 'universal' },
   // Authentication. No principal exists until these answer.
   { controller: 'AuthController', handlers: 'all', reason: 'no-principal' },
   { controller: 'MfaController', handlers: 'all', reason: 'no-principal' },

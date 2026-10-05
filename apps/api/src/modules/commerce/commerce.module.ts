@@ -29,6 +29,7 @@
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
+ * | `GIFT_FACTS` | affiliates (P106c) | what a gift's purchase was worth, to whom, and whether it still stands |
  *
  * No store is exported and no service is. A module that wants to charge
  * somebody records a ledger row and calls the gateway; a module that wants to
@@ -157,6 +158,8 @@ import { GIFT_ENTITIES } from './gifts/gift.entity.js';
 import { GiftSweepProcessor, GiftSweepScheduler } from './gifts/gift.jobs.js';
 import { GiftService } from './gifts/gift.service.js';
 import { GiftStore } from './gifts/gift.store.js';
+import { GIFT_FACTS } from './gifts/gift-facts.port.js';
+import { GiftFactsProvider } from './gifts/gift-facts.provider.js';
 import { GiftViewsService } from './gifts/gift-views.service.js';
 import {
   AdminGiftsController,
@@ -356,6 +359,9 @@ export class CommerceModule {
         GiftStore,
         GiftAnnouncer,
         GiftService,
+        // P106c: a gift's purchase, for the affiliate attribution in `monetization`.
+        GiftFactsProvider,
+        { provide: GIFT_FACTS, useExisting: GiftFactsProvider },
         GiftCheckoutService,
         GiftViewsService,
         // P84a · `AI-1`: what to give somebody, from public facts only.
@@ -442,6 +448,8 @@ export class CommerceModule {
         DONATION_BILLING,
         // q1033: what `modules/rsvp` refunds a ticket order through.
         TICKET_BILLING,
+        // P106c: what `monetization/affiliates` reads a gift's purchase through.
+        GIFT_FACTS,
       ],
     };
   }

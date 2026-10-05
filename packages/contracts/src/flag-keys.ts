@@ -1034,6 +1034,22 @@ const sectionGatedKeys = [
     source: 'Feature map §39 ("Certified Partner Program"); PRD MON-3',
     gates: [],
   }),
+  /*
+   * TASK-106c · `MON-4`. §29's matrix sells no tier of an affiliate program
+   * (q543's shape), so the flag gates no feature key and is asked in the
+   * service at the acts that begin something: a business applying, a link
+   * being made, a click being taken and a purchase being attributed.
+   */
+  define({
+    key: 'affiliates',
+    description:
+      'Partnerships & affiliates: partners making affiliate links to products and venues, ' +
+      'clicks on them, and purchases inside a cookie window earning `affiliate_commission`. ' +
+      'Off: no new application, link, click or attribution; a refund still reverses a ' +
+      'commission already earned.',
+    source: 'Feature map §39 ("Partnerships & affiliates"); PRD MON-4',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

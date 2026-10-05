@@ -85,7 +85,7 @@ readonly EARLIER=(
   instant_match profile_recommendations ai_receptionist pro_networks
   registration_form_builder broadcast_segments enterprise_organizations
   enterprise_lead_routing enterprise_data_feeds enterprise_ads ads_offline_attribution
-  ads_audiences ads_creative_engine certified_partners
+  ads_audiences ads_creative_engine certified_partners affiliates
 )
 
 ENVIRONMENT=''

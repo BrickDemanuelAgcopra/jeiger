@@ -88,6 +88,7 @@ import { ReceptionistJobsModule } from './modules/ai/receptionist/receptionist-j
 import { AdsModule } from './modules/ads/ads.module.js';
 import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
 import { PartnersJobsModule } from './modules/monetization/partners/partners-jobs.module.js';
+import { AffiliatesJobsModule } from './modules/monetization/affiliates/affiliates-jobs.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
@@ -435,6 +436,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * data-rights contributor (a member of staff's applications and reports).
      */
     PartnersJobsModule,
+    /*
+     * P106c · `MON-4`. The `gift.updated` listener that attributes a purchase
+     * to an affiliate click (or reverses it), and, through the
+     * `AffiliatesModule` it imports, the data-rights contributor (claimed
+     * clicks, purchases, a partner that is one account).
+     */
+    AffiliatesJobsModule,
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent
