@@ -89,6 +89,7 @@ import { AdsModule } from './modules/ads/ads.module.js';
 import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
 import { PartnersJobsModule } from './modules/monetization/partners/partners-jobs.module.js';
 import { AffiliatesJobsModule } from './modules/monetization/affiliates/affiliates-jobs.module.js';
+import { DataLicensingDataRightsModule } from './modules/monetization/data-licensing/data-licensing.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
@@ -443,6 +444,12 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * clicks, purchases, a partner that is one account).
      */
     AffiliatesJobsModule,
+    /*
+     * P106d · `MON-3`. Here for the erasure reason: consent answers and the
+     * download audit name accounts. No routes and no sources — releases are
+     * made in `api-core`.
+     */
+    DataLicensingDataRightsModule,
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent

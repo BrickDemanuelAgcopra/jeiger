@@ -3070,6 +3070,143 @@
       }
     }
   },
+  "/api/v1/admin/data-licences": {
+    "get": {
+      "operationId": "AdminDataLicensingController_licenceList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:businessId?:string",
+        "query:datasetId?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licences/{licenceId}": {
+    "get": {
+      "operationId": "AdminDataLicensingController_licence_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licences/{licenceId}/decline": {
+    "post": {
+      "operationId": "AdminDataLicensingController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:DataLicenceDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licences/{licenceId}/downloads": {
+    "get": {
+      "operationId": "AdminDataLicensingController_downloads_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licences/{licenceId}/offer": {
+    "post": {
+      "operationId": "AdminDataLicensingController_offer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:DataLicenceOfferDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licences/{licenceId}/releases": {
+    "get": {
+      "operationId": "AdminDataLicensingController_releaseList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licences/{licenceId}/terminate": {
+    "post": {
+      "operationId": "AdminDataLicensingController_terminate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:DataLicenceDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/data-requests": {
     "get": {
       "operationId": "AdminDataRequestsController_list_v1",
@@ -3105,6 +3242,132 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dataset-sources": {
+    "get": {
+      "operationId": "AdminDataLicensingController_sources_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/datasets": {
+    "get": {
+      "operationId": "AdminDataLicensingController_datasetList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminDataLicensingController_createDataset_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:DatasetWriteDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/datasets/{datasetId}": {
+    "get": {
+      "operationId": "AdminDataLicensingController_dataset_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:datasetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminDataLicensingController_updateDataset_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:datasetId!:string"
+      ],
+      "requestBody": "application/json:DatasetWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/datasets/{datasetId}/preview": {
+    "get": {
+      "operationId": "AdminDataLicensingController_preview_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:datasetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/datasets/{datasetId}/transition": {
+    "post": {
+      "operationId": "AdminDataLicensingController_transitionDataset_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:datasetId!:string"
+      ],
+      "requestBody": "application/json:DatasetTransitionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -9482,6 +9745,219 @@
         "200": "application/json:ClosureResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_licenceList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessDataLicensingController_request_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:DataLicenceRequestDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_licence_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/accept": {
+    "post": {
+      "operationId": "BusinessDataLicensingController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/releases": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_releaseList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessDataLicensingController_deliver_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/releases/{releaseId}": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_content_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string",
+        "path:releaseId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/releases/{releaseId}/csv": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_csv_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string",
+        "path:releaseId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/withdraw": {
+    "post": {
+      "operationId": "BusinessDataLicensingController_withdraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/datasets": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_catalogue_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/datasets/{datasetId}": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_dataset_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:datasetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -18416,6 +18892,33 @@
         "200": "application/json:CoinStorePackListResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/data-licensing/consent": {
+    "get": {
+      "operationId": "MeDataLicensingController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "MeDataLicensingController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:DataConsentDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

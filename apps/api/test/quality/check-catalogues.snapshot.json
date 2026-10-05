@@ -669,5 +669,19 @@
   "AFFILIATE_CONVERSION_SOURCES": ["gift"],
   "AFFILIATE_CONVERSION_STATES": ["attributed", "refused", "reversed"],
   "AFFILIATE_REFUSAL_REASONS": ["partner_inactive", "self_referral", "too_fast"],
-  "AFFILIATE_ENTRY_KINDS": ["accrual", "reversal"]
+  "AFFILIATE_ENTRY_KINDS": ["accrual", "reversal"],
+  "DATASET_STATUSES": ["draft", "published", "retired"],
+  "DATA_LICENCE_STATUSES": [
+    "requested",
+    "offered",
+    "active",
+    "declined",
+    "withdrawn",
+    "expired",
+    "terminated"
+  ],
+  "DATA_LICENCE_DELIVERIES": ["export", "feed"],
+  "DATA_FEED_CADENCES": ["weekly", "monthly"],
+  "DATA_LICENSING_CONSENT_BASES": ["opt_in", "opt_out"],
+  "DATA_RELEASE_FORMATS": ["json", "csv"]
 }

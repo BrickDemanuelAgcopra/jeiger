@@ -1050,6 +1050,21 @@ const sectionGatedKeys = [
     source: 'Feature map §39 ("Partnerships & affiliates"); PRD MON-4',
     gates: [],
   }),
+  /*
+   * TASK-106d · `MON-3`. §29's matrix sells no tier of data licensing (q543's
+   * shape), so the flag gates no feature key and is asked in the service at
+   * the acts that begin something: a request, an offer, an acceptance and a
+   * release. Reading what was already delivered is never gated.
+   */
+  define({
+    key: 'data_licensing',
+    description:
+      'Data licensing: businesses requesting anonymised datasets, JEIGER offering licence terms, ' +
+      'and releases delivered as an export or a feed. Off: no request, offer, acceptance or new ' +
+      'release; releases already made can still be downloaded.',
+    source: 'Feature map §39 ("Data licensing"); PRD MON-3',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

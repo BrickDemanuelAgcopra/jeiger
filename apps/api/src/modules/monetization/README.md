@@ -10,7 +10,9 @@ import-free. **P106a** added the Certified Partner Program in [`partners/`](part
 monthly partner statement (membership + commission net of claw-backs) through commerce's
 `PARTNER_BILLING` (ADR-163). **P106c** added the partner registry and affiliate attribution in
 [`affiliates/`](affiliates/README.md) (ADR-164): what `fee_schedule.partner_id` names, links,
-clicks, and gifts attributed to them under `affiliate_commission`.
+clicks, and gifts attributed to them under `affiliate_commission`. **P106d** added data licensing in
+[`data-licensing/`](data-licensing/README.md) (ADR-165): a catalogue over sources owners register,
+k-anonymous releases of consenting people, licences and the download audit.
 
 ## Why the fee engine came first
 

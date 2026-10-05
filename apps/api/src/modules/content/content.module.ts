@@ -176,6 +176,7 @@ import { FfprobeVideoProbe } from './media/transcode/video.probe.js';
 import { FfmpegVideoTranscoder } from './media/transcode/video.transcoder.js';
 import { MediaStagingSeedContributor } from './media/staging-seed.contributor.js';
 import { ContentAnalyticsSource } from './analytics/content-analytics.source.js';
+import { ReviewDatasetSource } from './reviews/review-dataset.source.js';
 import { ReviewerAudienceRules } from './reviews/reviewer-audience-rules.js';
 
 /** The classes only `api-worker` instantiates. */
@@ -263,6 +264,8 @@ export class ContentModule {
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
         ContentAnalyticsSource,
+        // P106d · `MON-3`: published review ratings, offered to the data licensing catalogue.
+        ReviewDatasetSource,
         MediaStore,
         MediaOwnerRegistry,
         MediaPublicationService,

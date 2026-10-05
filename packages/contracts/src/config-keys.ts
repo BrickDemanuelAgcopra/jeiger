@@ -56,6 +56,11 @@ import {
 import { DEFAULT_MARKETING_CAMPAIGN_LIMIT } from './marketing-campaigns.js';
 import { TwoFactorPolicySchema } from './mfa.js';
 import { LifetimeRefundPolicySchema } from './lifetime-plans.js';
+import {
+  DATA_LICENSING_K_CEILING,
+  DATA_LICENSING_K_FLOOR,
+  DataLicensingConsentBasisSchema,
+} from './data-licensing.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES, ModerationThresholdsSchema } from './media.js';
@@ -8421,6 +8426,35 @@ const affiliateKeys = [
 ] as const;
 
 /*
+ * TASK-106d · `MON-3`: data licensing (feature map §39 "anonymization &
+ * consent rules"; ADR-165). The floor below which a cell is withheld is a
+ * privacy decision nobody has made, so it has **no default**: until it is
+ * written, nothing is released (PRD §12 q1116). The consent basis ships the
+ * way that shows less (q1117).
+ */
+const dataLicensingKeys = [
+  define({
+    key: 'data_licensing.k_min',
+    schema: z.int().min(DATA_LICENSING_K_FLOOR).max(DATA_LICENSING_K_CEILING),
+    scope: 'global',
+    source:
+      'Feature map §39 ("anonymization & consent rules") — no default; unset releases nothing (PRD §12 q1116)',
+    description:
+      'The fewest distinct people a released cell may hold; a dataset may ask for more, never fewer. Unset: no dataset can be previewed or released.',
+  }),
+  define({
+    key: 'data_licensing.consent_basis',
+    schema: DataLicensingConsentBasisSchema,
+    // Every privacy setting ships in the direction that shows less (PROF-5).
+    default: 'opt_in',
+    scope: 'global',
+    source: 'Feature map §39 ("consent rules") — P106d working default (ADR-165, PRD §12 q1117)',
+    description:
+      '`opt_in`: a person is counted in a licensed dataset only after saying yes. `opt_out`: everybody is, until they say no.',
+  }),
+] as const;
+
+/*
  * P91c · `INT-1`: the integration provider registry and outbound webhooks
  * (feature map §36 row 1: "rate limits, provider priority, webhooks (retries,
  * logs), error logs"). No document states a number; every one below is a
@@ -8846,6 +8880,7 @@ export const CONFIG_KEYS = [
   ...publicApiKeys,
   ...partnerBillingKeys,
   ...affiliateKeys,
+  ...dataLicensingKeys,
   ...integrationKeys,
   ...receptionistKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];

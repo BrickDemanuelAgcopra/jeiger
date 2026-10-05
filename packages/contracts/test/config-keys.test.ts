@@ -230,6 +230,9 @@ describe('CONFIG_KEYS', () => {
       // answers 503 until an administrator writes one.
       'billing.connect_countries',
       'billing.connect_currencies',
+      // P106d. The fewest people a licensed cell may hold is a privacy decision
+      // no document makes; nothing is released until it is written (q1116).
+      'data_licensing.k_min',
       'dating.daily_like_quota',
       // P68. Feature map §15 names Spotlight's "duration" and "multiplier" and
       // states neither; a Spotlight is refused until both are set (PRD §12 q390).

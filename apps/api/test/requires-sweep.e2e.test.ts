@@ -200,6 +200,11 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'MeSettlementsController', handlers: ['intent'], reason: 'self-service' },
   /*
+   * P106d · `MON-3`. Saying yes or no to being counted in licensed datasets is a
+   * data-protection choice about the account's own activity (q1117).
+   */
+  { controller: 'MeDataLicensingController', handlers: ['set'], reason: 'self-service' },
+  /*
    * P65 · `DATE-2`. The basic filters — age, distance, verified, languages,
    * similar interests — are a self-service preference with no catalogued key;
    * the advanced route beside it carries `@Requires('filters.advanced')`.
