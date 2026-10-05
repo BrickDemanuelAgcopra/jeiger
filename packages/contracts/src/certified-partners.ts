@@ -674,6 +674,15 @@ export const PARTNER_STATEMENT_STATUSES = ['pending', 'paid', 'failed', 'nothing
 export const PartnerStatementStatusSchema = z.enum(PARTNER_STATEMENT_STATUSES);
 export type PartnerStatementStatus = z.infer<typeof PartnerStatementStatusSchema>;
 
+/**
+ * Only a `failed` statement is paid by hand — the way out of `past_due`
+ * (TASK-106b). Asked by `PartnerStatementsService.payByHand` and by the
+ * dashboard before it draws Pay (TASK-106g), so the two cannot drift.
+ */
+export function partnerStatementPayable(status: PartnerStatementStatus): boolean {
+  return status === 'failed';
+}
+
 const STATEMENT_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/u;
 
 /** `YYYY-MM` of an instant, in UTC — the month a statement is for. */
@@ -818,3 +827,35 @@ export const PartnerStatementPaymentSchema = z
   })
   .strict();
 export type PartnerStatementPayment = z.infer<typeof PartnerStatementPaymentSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Refusals (TASK-106g)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Every reason `PartnerRejectedError` carries — moved here from the API so the
+ * dashboard words each one from a table a test sweeps against this list.
+ * `switched_off` reaches the wire as `can()`'s `flag`; `not_found` and
+ * `invalid` as the envelope's 404 and 400; every other reason is the body's
+ * `reason`.
+ */
+export const PARTNER_REJECTIONS = [
+  'not_found',
+  'conflict',
+  'invalid',
+  'invalid_transition',
+  'frozen',
+  'not_open',
+  'not_eligible',
+  'switched_off',
+  'audit_required',
+  // TASK-106b · partner billing.
+  'not_payable',
+  'billing_member_not_allowed',
+  'unknown_method',
+  'payments_frozen',
+  'not_configured',
+] as const;
+export type PartnerRejection = (typeof PARTNER_REJECTIONS)[number];

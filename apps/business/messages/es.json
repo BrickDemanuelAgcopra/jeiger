@@ -42,7 +42,8 @@
     "portfolio": "Portafolio",
     "qa": "Preguntas",
     "menus": "Menús",
-    "receptionist": "Recepcionista IA"
+    "receptionist": "Recepcionista IA",
+    "certified": "Socio certificado"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -4251,6 +4252,202 @@
           "retire": "Retirar"
         }
       }
+    }
+  },
+  "certified": {
+    "title": "Socio certificado",
+    "subtitle": "La certificación en una categoría de servicio, los trabajos que JEIGER te refiere y los estados de cuenta mensuales de ambos.",
+    "fromBilling": "La membresía del Programa de Socios Certificados y su comisión por referidos se cobran en sus propios estados de cuenta mensuales:",
+    "pastDue": "No se pudo cobrar un estado de cuenta, así que tu insignia de certificado y los nuevos trabajos referidos están en pausa hasta que se pague.",
+    "firstPage": "Primera página",
+    "nextPage": "Página siguiente",
+    "tabs": {
+      "label": "Secciones de Socio certificado",
+      "programs": "Programas",
+      "jobs": "Trabajos referidos",
+      "statements": "Estados de cuenta"
+    },
+    "done": {
+      "applied": "Solicitud enviada. Ahora la revisa un administrador.",
+      "withdrawn": "Hecho: este negocio ya no ocupa ese lugar.",
+      "reported": "Valor guardado. La comisión de abajo es lo que el trabajo debe ahora.",
+      "disputed": "Disputa enviada. Un administrador la responderá.",
+      "payer": "Ahora pagas tú los estados de cuenta de socio de este negocio.",
+      "paid": "Pagado. La insignia y los nuevos referidos vuelven cuando se paguen todos los estados de cuenta fallidos."
+    },
+    "states": {
+      "applied": "Solicitado",
+      "under_review": "En revisión",
+      "certified": "Certificado",
+      "suspended": "Suspendido",
+      "rejected": "Rechazado",
+      "revoked": "Revocado",
+      "withdrawn": "Retirado"
+    },
+    "billingStatuses": {
+      "current": "Al día",
+      "past_due": "Pago vencido"
+    },
+    "jobStates": {
+      "awaiting_value": "Esperando su valor",
+      "reported": "Valor informado",
+      "disputed": "En disputa"
+    },
+    "statementStatuses": {
+      "pending": "Pendiente",
+      "paid": "Pagado",
+      "failed": "Fallido: pago vencido",
+      "nothing_due": "Nada que pagar"
+    },
+    "causes": {
+      "reported": "Valor informado",
+      "revised": "Valor corregido",
+      "dispute_upheld": "Disputa aceptada"
+    },
+    "errors": {
+      "no_method": "El miembro que paga no tiene una tarjeta guardada.",
+      "no_billing_member": "Todavía nadie paga los estados de cuenta de socio de este negocio.",
+      "declined": "La tarjeta fue rechazada ({code})."
+    },
+    "refusals": {
+      "not_found": "No se encontró. Puede haber cambiado: vuelve a cargar la página.",
+      "conflict": "Este negocio ya tiene un lugar en ese programa.",
+      "invalid": "Algo de eso no es válido. Revisa los campos marcados.",
+      "invalid_transition": "Esto cambió desde que lo abriste. Vuelve a cargar e inténtalo de nuevo.",
+      "frozen": "Eso ya no se puede cambiar.",
+      "not_open": "Ese programa no acepta solicitudes.",
+      "not_eligible": "Solo un negocio de la categoría del programa puede solicitarlo.",
+      "switched_off": "El Programa de Socios Certificados no está abierto aquí.",
+      "audit_required": "Primero hace falta una auditoría aprobada.",
+      "not_payable": "Ese estado de cuenta no está esperando pago. Vuelve a cargar la página.",
+      "billing_member_not_allowed": "No puedes ser quien paga por este negocio.",
+      "unknown_method": "No se encontró esa tarjeta. Elige otra en Facturación.",
+      "payments_frozen": "Los pagos están en pausa en esta cuenta. Contacta con soporte.",
+      "not_configured": "Los pagos aún no están configurados aquí, así que no se cobró nada.",
+      "flag": "El Programa de Socios Certificados no está abierto aquí.",
+      "geo": "El Programa de Socios Certificados no está disponible en el país de este negocio.",
+      "mode": "El Programa de Socios Certificados no está disponible para la categoría de este negocio.",
+      "plan": "Recibir trabajos referidos necesita Pedir presupuesto, que no forma parte del plan de este negocio. Elige un plan que lo incluya en Facturación.",
+      "role": "Tu rol en este negocio no incluye esto.",
+      "quota": "Este negocio ya usó su cupo por ahora.",
+      "validation_failed": "Algo de eso no es válido. Revisa los campos marcados.",
+      "idempotency_conflict": "Ese pago ya se está haciendo. Vuelve a cargar la página en un momento.",
+      "service_unavailable": "El servicio no pudo responder ahora, así que no se guardó ni se cobró nada. Inténtalo de nuevo en un momento."
+    },
+    "memberships": {
+      "heading": "Tus programas",
+      "hint": "Solicitudes y membresías, de la más reciente a la más antigua.",
+      "empty": "Este negocio todavía no ha solicitado ningún programa.",
+      "badge": "Insignia",
+      "applied": "Solicitado",
+      "certified": "Certificado desde",
+      "reason": "Motivo indicado:",
+      "noAudit": "Aún sin auditar.",
+      "auditPassed": "La última auditoría fue aprobada ({date}).",
+      "auditFailed": "La última auditoría no fue aprobada ({date}).",
+      "met": "cumple",
+      "notMet": "no cumple",
+      "leave": "Salir del programa",
+      "withdraw": "Retirar la solicitud",
+      "leaveConfirm": "Entiendo que la insignia y los referidos se detienen y que volver es una solicitud nueva.",
+      "withdrawConfirm": "Entiendo que volver a solicitarlo es una solicitud nueva."
+    },
+    "programs": {
+      "heading": "Programas que puedes solicitar",
+      "hint": "Programas abiertos en las categorías de este negocio. Un administrador audita cada solicitud según los criterios.",
+      "empty": "Ningún programa abierto cubre las categorías de este negocio, o ya ocupa un lugar en cada uno.",
+      "criteria": "Qué revisa una auditoría:",
+      "apply": "Solicitar",
+      "applyTo": "Solicitar {program}"
+    },
+    "pricing": {
+      "heading": "Cómo se cobra",
+      "membership": "Un miembro certificado paga una membresía mensual, cobrada por adelantado en el estado de cuenta de ese mes.",
+      "commission": "Cada trabajo referido debe una comisión sobre el valor que informes. El precio se fija cuando lo informas por primera vez, así que un cambio posterior en la lista de precios no lo mueve.",
+      "statement": "La comisión se cobra el mes siguiente a su registro, en la tarjeta guardada predeterminada de quien paga. Un estado de cuenta fallido pausa la insignia y los nuevos referidos hasta que se pague."
+    },
+    "jobs": {
+      "heading": "Trabajos referidos",
+      "hint": "Un trabajo se abre cuando ganas un cliente que JEIGER te refirió como miembro certificado. Informa cuánto valió cuando lo sepas.",
+      "empty": "Todavía no hay trabajos referidos.",
+      "won": "Ganado",
+      "state": "Estado",
+      "value": "Valor",
+      "commission": "Comisión",
+      "report": "Informar el valor",
+      "open": "Abrir",
+      "pages": "Páginas de trabajos referidos"
+    },
+    "job": {
+      "title": "Trabajo referido",
+      "back": "Todos los trabajos referidos",
+      "reported": "Informado",
+      "yourDispute": "Tu disputa:",
+      "resolution": "Respuesta del administrador:",
+      "unpriced": "El programa no tenía precio de comisión cuando se informó este trabajo por primera vez, así que no debe nada, se corrija a lo que se corrija su valor.",
+      "entries": "Movimientos de comisión",
+      "entriesHint": "Cada cargo y cada devolución, del más antiguo al más reciente. Nada se edita nunca; un cambio añade un movimiento.",
+      "noEntries": "Todavía no hay comisión registrada.",
+      "when": "Registrado",
+      "cause": "Motivo",
+      "amount": "Importe",
+      "report": "Informar el valor",
+      "revise": "Corregir el valor",
+      "reportHint": "Lo que el cliente pagó por el trabajo. Esto fija el precio de la comisión de este trabajo.",
+      "reviseHint": "Un valor mayor añade un cargo; uno menor devuelve la diferencia.",
+      "value": "Valor",
+      "valueHint": "En unidades enteras, como 1250.50.",
+      "currency": "Moneda",
+      "currencyHint": "Tres letras, como CAD.",
+      "currencyFixed": "Fijada por el primer informe.",
+      "dispute": "Disputar la comisión",
+      "disputeHint": "Cuéntanos por qué este trabajo debería deber menos. El valor no puede cambiar hasta que responda un administrador.",
+      "disputeReason": "Por qué",
+      "waiting": "Esperando a que un administrador responda la disputa."
+    },
+    "payer": {
+      "heading": "Quién paga",
+      "hint": "Los estados de cuenta se cobran en la tarjeta guardada predeterminada de quien paga.",
+      "who": "Quien paga",
+      "nobody": "Nadie todavía: los estados de cuenta fallarán hasta que alguien lo haga.",
+      "you": "Tú",
+      "someone": "Otro miembro de este negocio",
+      "card": "Tarjeta guardada",
+      "hasCard": "Quien paga tiene una tarjeta guardada.",
+      "noCard": "Quien paga no tiene una tarjeta guardada.",
+      "cardLink": "Gestionar tarjetas en Facturación",
+      "become": "Pagar yo estos estados de cuenta",
+      "becomeHint": "Desde ahora se cobrará cada estado de cuenta en tu tarjeta guardada predeterminada."
+    },
+    "statements": {
+      "heading": "Estados de cuenta",
+      "hint": "Uno por programa, mes y moneda, del más reciente al más antiguo.",
+      "empty": "Todavía no hay estados de cuenta.",
+      "month": "Mes",
+      "program": "Programa",
+      "status": "Estado",
+      "amount": "Cobrado",
+      "pay": "Pagar",
+      "open": "Abrir",
+      "pages": "Páginas de estados de cuenta",
+      "payTotal": "Pagar {total}",
+      "noStripe": "Los pagos con tarjeta no están configurados en este panel."
+    },
+    "statement": {
+      "title": "Estado de cuenta de socio",
+      "back": "Todos los estados de cuenta",
+      "heading": "Estado de cuenta de {month}",
+      "attempts": "{count, plural, =0 {Aún sin cobrar} one {# intento de cobro} other {# intentos de cobro}}",
+      "paidOn": "Pagado el {date}",
+      "membership": "Membresía",
+      "commission": "Comisión (neta)",
+      "creditBrought": "Crédito anterior",
+      "charged": "Cobrado",
+      "creditCarried": "Crédito a favor",
+      "lines": "Líneas de comisión",
+      "linesHint": "Los movimientos de comisión que cobra este estado de cuenta, cada uno con su trabajo.",
+      "noLines": "Sin comisión en este estado de cuenta: es solo la membresía.",
+      "openJob": "Abrir el trabajo"
     }
   }
 }

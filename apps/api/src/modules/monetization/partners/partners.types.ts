@@ -2,6 +2,8 @@
  * The Certified Partner Program's port and refusals (TASK-106a · `MON-3`).
  */
 
+import type { PartnerRejection } from '@jeiger/contracts';
+
 /**
  * `CERTIFIED_BUSINESSES` — "which of these listings carry the `certified`
  * badge?", asked by `modules/business`'s badge service without importing this
@@ -18,24 +20,8 @@ export interface CertifiedBusinessesPort {
   certifiedAmong(businessIds: readonly string[]): Promise<ReadonlySet<string>>;
 }
 
-export const PARTNER_REJECTIONS = [
-  'not_found',
-  'conflict',
-  'invalid',
-  'invalid_transition',
-  'frozen',
-  'not_open',
-  'not_eligible',
-  'switched_off',
-  'audit_required',
-  // TASK-106b · partner billing.
-  'not_payable',
-  'billing_member_not_allowed',
-  'unknown_method',
-  'payments_frozen',
-  'not_configured',
-] as const;
-export type PartnerRejection = (typeof PARTNER_REJECTIONS)[number];
+// The reasons live in contracts (TASK-106g), so the dashboard words every one.
+export { PARTNER_REJECTIONS, type PartnerRejection } from '@jeiger/contracts';
 
 /** A write the program's rules refuse. The controller maps the reason to a status. */
 export class PartnerRejectedError extends Error {

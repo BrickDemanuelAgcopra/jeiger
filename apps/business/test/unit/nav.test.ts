@@ -112,7 +112,11 @@ describe('what each business role is drawn', () => {
     expect(visible).not.toContain('team');
     // The three ungated nodes aside, nothing else gated.
     const UNGATED = new Set(['', 'settings', 'qa']);
-    expect(visible.filter((segment) => !UNGATED.has(segment))).toEqual(['billing', 'money']);
+    expect(visible.filter((segment) => !UNGATED.has(segment))).toEqual([
+      'billing',
+      'money',
+      'certified',
+    ]);
   });
 
   it('draws an Owner everything', () => {

@@ -42,7 +42,8 @@
     "portfolio": "Portfolio",
     "qa": "Questions",
     "menus": "Menus",
-    "receptionist": "AI Receptionist"
+    "receptionist": "AI Receptionist",
+    "certified": "Certified Partner"
   },
   "auth": {
     "title": "Sign in",
@@ -4251,6 +4252,202 @@
           "retire": "Retire"
         }
       }
+    }
+  },
+  "certified": {
+    "title": "Certified Partner",
+    "subtitle": "Certification in a service category, the jobs JEIGER refers to you, and the monthly statements for both.",
+    "fromBilling": "A Certified Partner Program membership and its referral commission are billed on their own monthly statements:",
+    "pastDue": "A statement could not be charged, so your certified badge and new referred jobs are paused until it is paid.",
+    "firstPage": "First page",
+    "nextPage": "Next page",
+    "tabs": {
+      "label": "Certified Partner sections",
+      "programs": "Programs",
+      "jobs": "Referred jobs",
+      "statements": "Statements"
+    },
+    "done": {
+      "applied": "Application sent. An administrator reviews it next.",
+      "withdrawn": "Done — this business no longer holds that place.",
+      "reported": "Value saved. The commission below is what the job owes now.",
+      "disputed": "Dispute sent. An administrator will answer it.",
+      "payer": "You now pay this business’s partner statements.",
+      "paid": "Paid. The badge and new referrals return once every failed statement is paid."
+    },
+    "states": {
+      "applied": "Applied",
+      "under_review": "Under review",
+      "certified": "Certified",
+      "suspended": "Suspended",
+      "rejected": "Rejected",
+      "revoked": "Revoked",
+      "withdrawn": "Withdrawn"
+    },
+    "billingStatuses": {
+      "current": "Paid up",
+      "past_due": "Past due"
+    },
+    "jobStates": {
+      "awaiting_value": "Waiting for its value",
+      "reported": "Value reported",
+      "disputed": "Disputed"
+    },
+    "statementStatuses": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed — past due",
+      "nothing_due": "Nothing due"
+    },
+    "causes": {
+      "reported": "Value reported",
+      "revised": "Value revised",
+      "dispute_upheld": "Dispute upheld"
+    },
+    "errors": {
+      "no_method": "The billing member has no saved card.",
+      "no_billing_member": "Nobody pays this business’s partner statements yet.",
+      "declined": "The card was declined ({code})."
+    },
+    "refusals": {
+      "not_found": "That could not be found. It may have changed — reload the page.",
+      "conflict": "This business already has a place in that program.",
+      "invalid": "Some of that is not valid. Check the highlighted fields.",
+      "invalid_transition": "This has changed since you opened it. Reload and try again.",
+      "frozen": "That cannot change any more.",
+      "not_open": "That program is not taking applications.",
+      "not_eligible": "Only a business listed in the program’s category can apply.",
+      "switched_off": "The Certified Partner Program is not open here.",
+      "audit_required": "That needs a passing audit first.",
+      "not_payable": "That statement is not waiting to be paid. Reload the page.",
+      "billing_member_not_allowed": "You cannot be the billing member for this business.",
+      "unknown_method": "That card could not be found. Choose another on Billing.",
+      "payments_frozen": "Payments are paused on this account. Contact support.",
+      "not_configured": "Payments are not set up here yet, so nothing was charged.",
+      "flag": "The Certified Partner Program is not open here.",
+      "geo": "The Certified Partner Program is not available in this listing’s country.",
+      "mode": "The Certified Partner Program is not available for this listing’s category.",
+      "plan": "Taking referred jobs needs Request a Quote, which is not part of this listing’s plan. Choose a plan that includes it on Billing.",
+      "role": "Your role at this listing does not include this.",
+      "quota": "This listing has used its allowance for now.",
+      "validation_failed": "Some of that is not valid. Check the highlighted fields.",
+      "idempotency_conflict": "That payment is already being made. Reload the page in a moment.",
+      "service_unavailable": "The service could not answer just now, so nothing was saved or charged. Try again in a moment."
+    },
+    "memberships": {
+      "heading": "Your programs",
+      "hint": "Applications and memberships, newest first.",
+      "empty": "This business has not applied to a program yet.",
+      "badge": "Badge",
+      "applied": "Applied",
+      "certified": "Certified since",
+      "reason": "Reason given:",
+      "noAudit": "Not audited yet.",
+      "auditPassed": "Latest audit passed ({date}).",
+      "auditFailed": "Latest audit did not pass ({date}).",
+      "met": "met",
+      "notMet": "not met",
+      "leave": "Leave the program",
+      "withdraw": "Withdraw the application",
+      "leaveConfirm": "I understand the badge and referrals stop, and rejoining is a new application.",
+      "withdrawConfirm": "I understand applying again is a new application."
+    },
+    "programs": {
+      "heading": "Programs you can apply to",
+      "hint": "Open programs in this listing’s categories. An administrator audits each application against the criteria.",
+      "empty": "No open program covers this listing’s categories, or this business already holds a place in each one.",
+      "criteria": "What an audit checks:",
+      "apply": "Apply",
+      "applyTo": "Apply to {program}"
+    },
+    "pricing": {
+      "heading": "How it is priced",
+      "membership": "A certified member pays a monthly membership, charged in advance on that month’s statement.",
+      "commission": "Each referred job owes a referral commission on the value you report. The price is fixed when you first report it, so a later change to the price list does not move it.",
+      "statement": "Commission is billed the month after it is recorded, to the billing member’s default saved card. A statement that fails pauses the badge and new referrals until it is paid."
+    },
+    "jobs": {
+      "heading": "Referred jobs",
+      "hint": "A job opens when you win a lead JEIGER referred to you as a certified member. Report what it was worth once you know.",
+      "empty": "No referred jobs yet.",
+      "won": "Won",
+      "state": "State",
+      "value": "Value",
+      "commission": "Commission",
+      "report": "Report value",
+      "open": "Open",
+      "pages": "Referred job pages"
+    },
+    "job": {
+      "title": "Referred job",
+      "back": "All referred jobs",
+      "reported": "Reported",
+      "yourDispute": "Your dispute:",
+      "resolution": "Administrator’s answer:",
+      "unpriced": "The program had no commission price when this job was first reported, so it owes nothing — whatever its value is revised to.",
+      "entries": "Commission entries",
+      "entriesHint": "Every charge and claw-back, oldest first. Nothing is ever edited; a change adds an entry.",
+      "noEntries": "No commission recorded yet.",
+      "when": "Recorded",
+      "cause": "Why",
+      "amount": "Amount",
+      "report": "Report the value",
+      "revise": "Revise the value",
+      "reportHint": "What the customer paid for the job. This fixes the commission’s price for this job.",
+      "reviseHint": "A higher value adds a charge; a lower one claws the difference back.",
+      "value": "Value",
+      "valueHint": "In major units, like 1250.50.",
+      "currency": "Currency",
+      "currencyHint": "Three letters, like CAD.",
+      "currencyFixed": "Fixed by the first report.",
+      "dispute": "Dispute the commission",
+      "disputeHint": "Tell us why this job should owe less. The value cannot change until an administrator answers.",
+      "disputeReason": "Why",
+      "waiting": "Waiting for an administrator to answer the dispute."
+    },
+    "payer": {
+      "heading": "Who pays",
+      "hint": "Statements are charged to the billing member’s default saved card.",
+      "who": "Billing member",
+      "nobody": "Nobody yet — statements will fail until somebody is.",
+      "you": "You",
+      "someone": "Another member of this business",
+      "card": "Saved card",
+      "hasCard": "The billing member has a saved card.",
+      "noCard": "The billing member has no saved card.",
+      "cardLink": "Manage cards on Billing",
+      "become": "Pay these statements myself",
+      "becomeHint": "Your default saved card will be charged for every statement from now on."
+    },
+    "statements": {
+      "heading": "Statements",
+      "hint": "One per program, month and currency, newest first.",
+      "empty": "No statements yet.",
+      "month": "Month",
+      "program": "Program",
+      "status": "Status",
+      "amount": "Charged",
+      "pay": "Pay",
+      "open": "Open",
+      "pages": "Statement pages",
+      "payTotal": "Pay {total}",
+      "noStripe": "Card payments are not set up on this dashboard."
+    },
+    "statement": {
+      "title": "Partner statement",
+      "back": "All statements",
+      "heading": "Statement for {month}",
+      "attempts": "{count, plural, =0 {Not yet charged} one {# charge attempt} other {# charge attempts}}",
+      "paidOn": "Paid {date}",
+      "membership": "Membership",
+      "commission": "Commission (net)",
+      "creditBrought": "Credit brought forward",
+      "charged": "Charged",
+      "creditCarried": "Credit carried forward",
+      "lines": "Commission lines",
+      "linesHint": "The commission entries this statement charges, each linked to its job.",
+      "noLines": "No commission on this statement — it is the membership alone.",
+      "openJob": "Open the job"
     }
   }
 }

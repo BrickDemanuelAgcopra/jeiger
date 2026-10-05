@@ -50,6 +50,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-093c',
   'TASK-098b',
   'TASK-099c',
+  'TASK-106g',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -382,6 +383,23 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.money',
     permission: 'permission.billing.manage',
     task: 'TASK-077',
+  },
+  /*
+   * TASK-106g · `MON-3` (feature map §39 "Apply for certification, pay monthly
+   * membership, accept referred jobs, report job value"): the Certified Partner
+   * Program over P106a/b's routes, every one of which asks
+   * `permission.billing.manage` at the business (PRD §12 q1100) — applying
+   * commits the business to a membership and a commission. So Billing Only
+   * works it, the way it works Money. Named exactly what the seeded
+   * `business.partner_payment_failed` copy tells the member to open. The
+   * sub-pages are `lib/certified-nav.ts`.
+   */
+  {
+    label: 'Certified Partner',
+    segment: 'certified',
+    messageKey: 'nav.certified',
+    permission: 'permission.billing.manage',
+    task: 'TASK-106g',
   },
 ];
 

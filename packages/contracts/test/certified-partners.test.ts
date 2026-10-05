@@ -33,6 +33,9 @@ import {
   fairPriceEstimatesFor,
   LIVE_CERTIFICATION_STATES,
   membershipFeeOf,
+  PARTNER_REJECTIONS,
+  PARTNER_STATEMENT_STATUSES,
+  partnerStatementPayable,
   partnerStatementTermsOf,
   PartnerStatementSchema,
   REFERRAL_JOB_ACTIONS,
@@ -562,5 +565,17 @@ describe('partner statements', () => {
       false,
     );
     expect(PartnerStatementSchema.safeParse({ ...statement, month: '2026-1' }).success).toBe(false);
+  });
+});
+
+describe('paying a statement by hand (TASK-106g)', () => {
+  it('is open to a failed statement only — the service and the dashboard both ask this', () => {
+    expect(PARTNER_STATEMENT_STATUSES.filter(partnerStatementPayable)).toEqual(['failed']);
+  });
+
+  it('lists every refusal once, the billing ones included', () => {
+    expect(new Set(PARTNER_REJECTIONS).size).toBe(PARTNER_REJECTIONS.length);
+    expect(PARTNER_REJECTIONS).toContain('not_payable');
+    expect(PARTNER_REJECTIONS).toContain('switched_off');
   });
 });

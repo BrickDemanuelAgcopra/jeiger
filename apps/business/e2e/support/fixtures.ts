@@ -3073,3 +3073,219 @@ export async function cleanUpDuesFixtures(tag: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------- Certified Partner Program (TASK-106g) */
+
+/**
+ * An open program for a category, as the Super Admin console's builder
+ * (TASK-106f) would have left it after Open — written directly because this
+ * spec is the business's half. Two criteria, no fair-price ranges.
+ */
+export async function plantOpenProgram(options: {
+  readonly categoryId: string;
+  readonly name: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO certified_programs (category_id, name, badge_label, criteria_json, state)
+       VALUES ($1, $2, 'Certified', $3, 'open') RETURNING id`,
+      [
+        options.categoryId,
+        options.name,
+        JSON.stringify([
+          { key: 'licensed', label: 'Holds a trade licence' },
+          { key: 'insured', label: 'Carries liability insurance' },
+        ]),
+      ],
+    );
+    return inserted.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The program's `referral_commission` row: 10 % (1 000 basis points), keyed on
+ * the program as `partner_id` (ADR-162) and tagged by `note` for cleanup.
+ */
+export async function plantReferralCommission(programId: string, note: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO fee_schedule (stream, region, partner_id, effective_date, fee_type, value,
+                                 currency, note)
+       VALUES ('referral_commission', NULL, $1, '2026-01-01', 'pct', 1000, 'GBP', $2)`,
+      [programId, note],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+export async function removeFeeRows(notePrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM fee_schedule WHERE note LIKE $1`, [`${notePrefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The business's live certification in a program, or `undefined`. */
+export async function liveCertification(
+  businessId: string,
+  programId: string,
+): Promise<
+  { readonly id: string; readonly state: string; readonly billingStatus: string } | undefined
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; state: string; billing_status: string }>(
+      `SELECT id, state, billing_status FROM certifications
+        WHERE business_id = $1 AND program_id = $2
+          AND state IN ('applied', 'under_review', 'certified', 'suspended')`,
+      [businessId, programId],
+    );
+    const row = found.rows[0];
+    return row === undefined
+      ? undefined
+      : { id: row.id, state: row.state, billingStatus: row.billing_status };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The business certified in the program — what an administrator's review,
+ * passing audit and Certify leave (TASK-106f's console proves those). Moves a
+ * live application, or plants a certified row when there is none, so every
+ * test can stand alone (`workers: 1` re-runs `beforeAll` after a failure).
+ */
+export async function certifyBusiness(businessId: string, programId: string): Promise<string> {
+  const live = await liveCertification(businessId, programId);
+  const client = await connect();
+  try {
+    if (live !== undefined) {
+      await client.query(
+        `UPDATE certifications SET state = 'certified', certified_at = now(), decided_at = now(),
+                                   updated_at = now()
+          WHERE id = $1`,
+        [live.id],
+      );
+      return live.id;
+    }
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO certifications (program_id, business_id, state, certified_at, decided_at)
+       VALUES ($1, $2, 'certified', now(), now()) RETURNING id`,
+      [programId, businessId],
+    );
+    return inserted.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A referred job waiting for its value, as the won-lead listener opens it on
+ * `api-worker`. Written directly: the listener needs the worker and a whole
+ * Request-a-Quote round, which `quotes.spec.ts` already drives.
+ */
+export async function plantAwaitingJob(input: {
+  readonly programId: string;
+  readonly certificationId: string;
+  readonly businessId: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const job = await client.query<{ id: string }>(
+      `INSERT INTO referral_jobs (program_id, certification_id, business_id, lead_id, region, won_at)
+       VALUES ($1, $2, $3, gen_random_uuid(), 'GB', now() - interval '3 days')
+       RETURNING id`,
+      [input.programId, input.certificationId, input.businessId],
+    );
+    return job.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function referralJobState(id: string): Promise<{
+  readonly state: string;
+  readonly valueMinor: number | null;
+  readonly currency: string | null;
+  readonly entries: readonly { readonly kind: string; readonly amountMinor: number }[];
+}> {
+  const client = await connect();
+  try {
+    const job = await client.query<{
+      state: string;
+      value_minor: string | null;
+      currency: string | null;
+    }>(`SELECT state, value_minor, currency FROM referral_jobs WHERE id = $1`, [id]);
+    const entries = await client.query<{ kind: string; amount_minor: string }>(
+      `SELECT kind, amount_minor FROM referral_commission_entries
+        WHERE job_id = $1 ORDER BY created_at, id`,
+      [id],
+    );
+    const row = job.rows[0]!;
+    return {
+      state: row.state,
+      valueMinor: row.value_minor === null ? null : Number(row.value_minor),
+      currency: row.currency === null ? null : row.currency.trim(),
+      entries: entries.rows.map((entry) => ({
+        kind: entry.kind,
+        amountMinor: Number(entry.amount_minor),
+      })),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A failed membership-only statement and the certification `past_due` — what
+ * the hourly billing run leaves when nobody pays (ADR-163). Written directly:
+ * the run is a worker job. The membership cites a made-up fee row (the CHECK
+ * wants one; nothing reads it back).
+ */
+export async function plantFailedStatement(input: {
+  readonly programId: string;
+  readonly certificationId: string;
+  readonly businessId: string;
+  readonly month: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const statement = await client.query<{ id: string }>(
+      `INSERT INTO partner_statements (certification_id, program_id, business_id, month, currency,
+                                       membership_minor, membership_fee_schedule_id,
+                                       commission_minor, credit_brought_minor, amount_minor,
+                                       credit_carried_minor, status, attempts, last_error)
+       VALUES ($1, $2, $3, $4, 'GBP', 2500, gen_random_uuid(), 0, 0, 2500, 0, 'failed', 1,
+               'no_billing_member')
+       RETURNING id`,
+      [input.certificationId, input.programId, input.businessId, input.month],
+    );
+    await client.query(`UPDATE certifications SET billing_status = 'past_due' WHERE id = $1`, [
+      input.certificationId,
+    ]);
+    return statement.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Who pays the business's partner statements, as stored. */
+export async function partnerBillingUser(businessId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ billing_user_id: string | null }>(
+      `SELECT billing_user_id FROM partner_billing_accounts WHERE business_id = $1`,
+      [businessId],
+    );
+    return found.rows[0]?.billing_user_id ?? null;
+  } finally {
+    await client.end();
+  }
+}

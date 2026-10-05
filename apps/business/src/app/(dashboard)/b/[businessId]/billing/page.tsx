@@ -36,6 +36,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { adsTabPath } from '@/lib/ads-nav';
+import { certifiedTabPath } from '@/lib/certified-nav';
 import { businessDeveloper, developerTabPath } from '@/lib/developer-nav';
 import { can } from '@/lib/membership';
 import {
@@ -62,11 +63,12 @@ export default async function BillingPage({
   readonly params: Promise<{ businessId: string }>;
 }): Promise<React.JSX.Element> {
   const { businessId } = await params;
-  const [mine, t, tAds, tDeveloper, locale] = await Promise.all([
+  const [mine, t, tAds, tDeveloper, tCertified, locale] = await Promise.all([
     membership(businessId),
     getTranslations('billing'),
     getTranslations('ads'),
     getTranslations('developer'),
+    getTranslations('certified'),
     getLocale(),
   ]);
   if (mine === undefined) notFound();
@@ -174,6 +176,21 @@ export default async function BillingPage({
               data-testid="billing-developer-link"
             >
               {tDeveloper('tabs.billing')}
+            </Link>
+          </p>
+          {/*
+           * TASK-106g: a Certified Partner Program membership and its referral
+           * commission are billed on their own monthly statements, under the
+           * same permission.
+           */}
+          <p className="text-sm text-foreground-muted">
+            {tCertified('fromBilling')}{' '}
+            <Link
+              href={certifiedTabPath(businessId, 'statements') as Route}
+              className="text-link underline underline-offset-2"
+              data-testid="billing-certified-link"
+            >
+              {tCertified('tabs.statements')}
             </Link>
           </p>
         </div>

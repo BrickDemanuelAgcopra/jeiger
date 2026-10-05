@@ -38,6 +38,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   commissionNetOf,
   membershipFeeOf,
+  partnerStatementPayable,
   partnerStatementTermsOf,
   statementMonthOf,
   statementMonthStart,
@@ -328,7 +329,7 @@ export class PartnerStatementsService {
     if (statement?.businessId !== businessId) {
       throw new PartnerRejectedError('not_found', 'There is no such statement.');
     }
-    if (statement.status !== 'failed') {
+    if (!partnerStatementPayable(statement.status)) {
       throw new PartnerRejectedError(
         'not_payable',
         `A statement that is ${statement.status} cannot be paid here.`,
