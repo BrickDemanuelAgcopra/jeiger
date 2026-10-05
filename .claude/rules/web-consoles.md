@@ -952,3 +952,20 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   prove the **service's** refusal, satisfy the client schema first (keep two options and drop a stored one),
   or it proves only the schema. With `workers: 1`, a failure restarts the worker and **re-runs
   `beforeAll`**, so a later test must not rely on rows an earlier test made.
+- **A console over a machine with a second precondition, and a guard that lived in the service
+  (`apps/admin` Monetization ▸ Certified Partner Program, TASK-106f).** When the machine allows a
+  move the service still refuses on another fact (certify from `under_review` needs the **latest**
+  audit to have passed — `audit_required`), draw the button only when **both** hold and put a
+  sentence where it would be (`decisionsToDraw` → `certifyWaits`), swept in both directions. A
+  precondition the service kept as a **literal list** (the auditable states) moves into contracts
+  first (`certificationAuditable`), and the service asks it too, so the form and the guard cannot
+  drift. Which decisions need a reason is **read from the write schema** (`safeParse({ action,
+reason: null })`), not restated. A full-replace `PUT` whose frozen field is a list of labelled
+  rows sends it back as **stored JSON in a hidden field**, never re-parsed from text: a label holding
+  the line separator would come back different and be refused as a change. A line editor whose lines
+  carry amounts converts each in **its own line's currency** and names the line it cannot read.
+  When a spec's rows have **append-only children** (audits, commission entries, statement lines),
+  plant them under a run prefix, say so in the header, and let them stay like `admin_audit`; make
+  every later test plant its own subject (`workers: 1` re-runs `beforeAll`). An e2e mutation must
+  still **compile** — `next build` type-checks, and `if (false && …)` failed the webServer rather
+  than the test; rename the field it reads instead.

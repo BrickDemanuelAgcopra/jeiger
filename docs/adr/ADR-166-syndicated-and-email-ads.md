@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-05
-- **Task:** TASK-106e (invoicing of both is TASK-106k, the consoles TASK-106f, the dashboard
+- **Task:** TASK-106e (invoicing of both is TASK-106k, the consoles TASK-106f — TASK-106n since the 2026-10-05 split —, the dashboard
   TASK-106g)
 - **Refs:** PRD `MON-3` ("syndicated and email ads") · feature map §39 rows "Syndicated /
   off-platform advertising" (Businesses "Opt-in to network reach"; Super Admin "Third-party

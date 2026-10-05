@@ -1232,6 +1232,13 @@ trigger event → template lookup → audience resolution → preference & suppr
   `certified_membership` (q1103); a decline makes the certification `past_due` (badge and new
   referrals withheld) until a billing member pays it by hand; `partner.payment.updated` and a ledger
   reconciliation settle it (PRD §12 q1102–q1107).
+- **The program's console (P106f):** §40 Monetization ▸ Certified Partner Program reads
+  `/admin/certified-programs`, `/admin/certifications` (a keyset page, `CertificationPageSchema`),
+  `/admin/referral-jobs` and `/admin/partner-statements` on `permission.services.read`, and draws each
+  write from the contracts' machines (`certifiedProgramTransition`, `certificationTransition`,
+  `certificationAuditable` — now exported and asked by the service too —, `referralJobTransition`);
+  certify is offered only after a passing latest audit, an open program's frozen criteria are sent back
+  as stored, and statements stay read-only (PRD §12 q1132–q1134).
 - **Affiliate commissions (P106c, ADR-164):** a public click on a partner's tracking code fixes a
   cookie window from the active contract (`clicked_at + cookie_window_days`); the signed-in buyer
   claims it. On `gift.updated`, `GIFT_FACTS` says whether the gift is paid and standing or undone:
