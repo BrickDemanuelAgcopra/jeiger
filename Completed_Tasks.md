@@ -13168,3 +13168,102 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - Infra: `infra/helm/jeiger/values.yaml`.
     - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-163 (new), adr/README.md}`, `.claude/rules/api-commerce-ads.md`, both task files.
   - _P106b left:_ PRD §12 q1102–q1107 (proration, the commission's reporting stream, credit refund on leaving, a grace period or retries, one statement per business, an adjustment console, chargebacks on statement payments); the consoles are 106f, the dashboard 106g.
+- [x] TASK-106c · 2026-10-04 · PRD MON-4 (partnerships/affiliates), MON-1 (`affiliate_commission` as a `fee_schedule` row) · feature map §39 row "Partnerships & affiliates" · PDD §4 (`monetization`), §5.2 (six tables), §13 (affiliate commissions) · ADR-164 (new) · PRD §12 q788 (updated), q1108–q1115 (new). **TASK-106c was split before any code (the overflow rule, the 106a/106b precedent): attribution here; payouts over Connect and the ordering-claims reconciliation (q882) are TASK-106i, recorded in Pending_Tasks.md.**
+  - **What shipped:**
+    - **Contracts** `affiliates.ts`:
+      - partner kinds, states and machine;
+      - contract states, machine and `partnerContractInForce`;
+      - the tracking code (`affiliateCodeFromBytes`: 10 characters over 30 letters without look-alikes; `normalizeAffiliateCode`);
+      - the click window (`affiliateClickExpiresAt`);
+      - **the attribution rule** `affiliateVerdictOf` (`touchTargets`, `touchWindowHolds`, `lastClickOf`, `isSelfReferral`);
+      - the commission (`affiliateCommissionOf`, TASK-106a's engine capped at the price; `affiliateNetOf`);
+      - read schemas, including a business view without the admin notes and an admin view with the buyer.
+      - Also: new stream `affiliate_commission` (`FEE_STREAMS`; `FEE_STREAM_CATALOGUE` `wave: 'later'`; no payer audience), flag `affiliates`, config keys `affiliates.click_velocity_per_hour` (10) and `affiliates.min_seconds_to_convert` (30).
+    - **Migration `1789010900000-Affiliates`:**
+      - tables `partners`, `partner_contracts`, `affiliate_links`, `affiliate_clicks`, `affiliate_conversions`, `affiliate_commission_entries`;
+      - one live partner per business and per account; one active contract per partner;
+      - the code's shape as a CHECK; the window fixed at the click (`expires_at > clicked_at`);
+      - `UNIQUE (source, source_id)` (attributed once); `affiliate_conversions_guard` (terms, amount, currency, partner and click frozen; state only `attributed → reversed`);
+      - `UNIQUE (conversion_id, kind)` on append-only entries;
+      - every catalogue CHECK named in the watched form;
+      - the stream CHECKs widened; `down` refuses while an `affiliate_commission` row exists.
+    - **Commerce `GIFT_FACTS`** (`gifts/gift-facts.port.ts`, `gift-facts.provider.ts`): a read-only port giving a gift's price, sender, region, paid instant and whether the money went back (`giftFactsOf`).
+    - **`monetization/affiliates/`:**
+      - `AffiliatePartnersService`: registry, application, contracts, audited.
+      - `AffiliateLinksService`: target checks, `own_target`, codes drawn again on a collision.
+      - `AffiliateClicksService`: public click; window from the contract in force; velocity over a salted per-day network key that fails closed; claim with a self-referral mark.
+      - `AffiliateConversionsService`: applies a gift's state; attribute once or reverse once; fee resolved with the partner as `partner_id` and fixed.
+      - Also `AffiliateGiftsListener` (`gift.updated`, `api-worker` via `AffiliatesJobsModule`), `AffiliatesStore`, `AffiliatesDataRightsContributor`, and the README.
+      - Routes:
+        - `/admin/partners[/:id]`, `…/status`, `…/contracts[/:id/status]`, `…/links[/:id/disable]`, `/admin/affiliate-conversions[/:id]` (read `permission.plan.read`, write `permission.finance.manage`);
+        - `/businesses/:id/affiliate` (read `permission.marketing.manage`, apply `permission.billing.manage`), `…/affiliate-links[/:id/disable]` (`permission.marketing.manage`), `…/affiliate-conversions` (`permission.billing.manage`);
+        - public `POST /affiliate-clicks` (`beacon`, `InvitationThrottle`, claims at once for a signed-in visitor) and `POST /affiliate-clicks/:id/claim` (`universal`, 204 always, never while impersonating).
+    - Wired into `app.module.ts` and `api-worker.module.ts`; `phase4-flags.sh` lists `affiliates` beside `certified_partners`.
+  - **Verification:**
+    - **Start of session:** `turbo run lint typecheck` 23/23, `format:check` clean.
+    - **Contracts** `affiliates.test.ts` (new) **20/20**, including property tests:
+      - the window holds exactly `[click, end)` (2 000 runs);
+      - last click is order-independent (1 000);
+      - a refused last click is never reassigned (500);
+      - the commission is never above the price (2 000);
+      - codes are well-formed (2 000).
+      - Three catalogue tests updated (flag list, `MON-4` text, payer audiences). Contracts **162 files / 3 447**.
+    - **Integration** `affiliates.integration.test.ts` (new) **22/22**: real PostgreSQL with every migration, the real fee resolver and `admin_audit`.
+      - migration down/up and the refusal past a fee row;
+      - the registry and application, transitions and audit;
+      - contracts (activating ends the prior one; the index holds it);
+      - links (`not_active`, `not_linking`, flag, `unknown_target`, `own_target`, code shape);
+      - clicks (one `unknown_code`, window from the contract, velocity incl. failing Redis, first claim wins, closed window, staff marked);
+      - **the acceptance:**
+        - window edges (last millisecond earns, closing instant and before-click do not);
+        - **last click** across two partners with the partner rate capped at the price;
+        - **self-referral** (staff, own account, own sale);
+        - **fraud refusals** (too fast at exactly 29 999 vs 30 000 ms, partner suspended since, velocity click never counts);
+        - **attributed once** (five racing deliveries → one conversion, one accrual; a redelivered event changes nothing);
+        - reversal once, a refund before attribution, unpriced and currency-mismatch fixed unpriced, flag, unpaid, erased buyer;
+        - a click claimed after the purchase never earns (q1115);
+      - the guard trigger, append-only entries and the CHECKs; erasure and export.
+    - **Unit** `test/modules/monetization/affiliates.test.ts` (new) **8/8**: `giftFactsOf`, refusal statuses, the click route's claim and impersonation guard, the listener.
+    - **Mutations** — each file copied aside and restored byte for byte; **all 9 red**:
+      - A: first click wins;
+      - B: window end inclusive;
+      - C: no self-referral at attribution;
+      - D: no too-fast rule;
+      - E: no unique purchase key;
+      - F: velocity never invalid (2 red);
+      - G: reverse anything;
+      - H: claim never marks self (2 red);
+      - I: a claim after the purchase counts.
+      - The restored baseline was 22/22.
+      - The run was once stopped by Claude Code for low memory with D applied; D was restored from its backup and re-run.
+    - **Sweeps:**
+      - OpenAPI digest regenerated (385 insertions, 0 deletions; tier files unchanged).
+      - `check-catalogues` snapshot edited textually: `FEE_STREAMS` plus 11 new catalogues.
+      - `admin-routes` gained `AdminPartnersController`; `requires-sweep` gained two waivers.
+      - Sweep run: admin-routes, requires-sweep, route-shadowing, public-routes, composition-roots, check-catalogues.
+    - **Totals:**
+      - Unit (`VITEST_MAX_WORKERS=6 turbo run test --concurrency=1 --continue --force`): config 68; contracts 3 447; **api 670 files / 11 911 passed, 1 skipped, 1 failed** (`phase4-flags.test.ts`: the new flag in no list — fixed, then 4/4); ui 316; ui-native 340; game 50; web 1 056; business 711; admin 810; mobile 648.
+      - **Full `test:integration`, 98 files:** 97 passed, 1 failed. The failure was `profile-recommendations.integration.test.ts`, 10 tests, a **time bomb unrelated to this diff**: fixed `LATER = 2026-10-01` against `CHECK (expires_at > created_at DEFAULT now())`. Its constants were anchored to the real clock, and the file is now 14/14. All 98 files are therefore green.
+      - A first full run with `VITEST_MAX_WORKERS=3` overrode the project's `fileParallelism: false` and went 81/98 red, all environmental (schema drops racing). It is discarded and recorded in memory.
+    - **End of session:** `turbo run lint typecheck` 23/23, `format:check` clean.
+    - **Not run / incomplete:**
+      - No Playwright or Detox: there is no screen yet (106f, 106g, 106h).
+      - `infra/helm/jeiger/verify.sh` is still inherited red (`CALLS_JITSI_ORIGIN`, TASK-104); this task adds no queue or deployable.
+      - No live `api-core` walk.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{affiliates.ts (new), fees.ts, revenue-streams.ts, revenue-attribution.ts, flag-keys.ts, config-keys.ts, index.ts}`, `test/{affiliates.test.ts (new), flag-keys.test.ts, revenue-streams.test.ts, revenue-attribution.test.ts}`.
+    - API:
+      - `src/migrations/1789010900000-Affiliates.ts` (new);
+      - `src/modules/monetization/affiliates/*` (new);
+      - `src/modules/commerce/gifts/{gift-facts.port.ts, gift-facts.provider.ts}` (new), `commerce.module.ts`, `README.md`;
+      - `monetization/README.md`, `app.module.ts`, `api-worker.module.ts`.
+    - Tests: `test/integration/{affiliates.integration.test.ts (new), profile-recommendations.integration.test.ts}`, `test/modules/monetization/affiliates.test.ts` (new), `test/{admin-routes.e2e.test.ts, requires-sweep.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-164 (new), adr/README.md}`, `.claude/rules/api-commerce-ads.md`, both task files.
+  - _P106c left:_ PRD §12 q1108–q1115:
+    - partner portals for brands and individuals;
+    - venue bookings, tickets and orders as conversion sources;
+    - anomaly detection and filing with Trust & Safety;
+    - the merchant paying instead of JEIGER;
+    - first-click or split credit.
+    - Payouts and the ordering reconciliation are 106i; the consoles 106f; the dashboard and web cookie 106g; the phone 106h.

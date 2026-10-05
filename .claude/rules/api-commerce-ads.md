@@ -309,3 +309,19 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   suite that takes the earlier one **down** per test: take the new one down first and up last, and a
   `TRUNCATE` assertion on a now-referenced table must name the referencing table too, or the foreign
   key refuses it before the trigger the test is about.
+- **Credit for a purchase another module owns, decided by state (`monetization/affiliates`, TASK-106c).**
+  When a commission depends on a purchase someone else records (a gift), take **ids only from the event**
+  and read the rest through a **read-only port on the owner** (`GIFT_FACTS`). The port answers a _state_:
+  paid, and whether the money has since gone back. The listener then does what that state says: attribute
+  once (`UNIQUE (source, source_id)`), or reverse once (`UNIQUE (conversion_id, kind)`). A refund that beats
+  the payment's event attributes nothing, and a replay changes nothing. Fix whatever a later edit could move
+  **at the moment it is given**. For a click, that is its cookie window (`expires_at`). For a conversion, it
+  is the fee row's terms, frozen by a trigger together with the amount, partner and click. Keep the decision
+  as one pure contracts function with **named verdicts** (`none` / `attributed` / `refused`). A refused
+  last click is **recorded, never reassigned** to an earlier one. A fraud check answers exactly like a good
+  click. Every way a code cannot be followed is one reason. A claim answers 204 whatever happened. Two
+  traps the suites caught:
+  - a nullable catalogue column must use the plain `CHECK (col IN (${list(X)}))`, because `NULL` passes a
+    CHECK anyway. `IS NULL OR col IN …` escapes `check-catalogues.test.ts`;
+  - a mutation such as `false && x` does not compile (TS flags an always-falsy expression), so it proves
+    nothing. Mutate a `return` into `void 0;` instead.
