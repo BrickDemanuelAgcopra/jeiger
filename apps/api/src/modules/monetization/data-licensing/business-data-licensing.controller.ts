@@ -2,7 +2,7 @@
  * `/api/v1/businesses/:businessId/datasets` and `…/data-licences` — a business
  * licensing anonymised data (TASK-106d · `MON-3`; feature map §39 "Data
  * licensing": Enterprises "Request dataset / license"; the dashboard is
- * TASK-106g).
+ * TASK-106r).
  *
  * Permissions (PRD §12 q1121):
  *

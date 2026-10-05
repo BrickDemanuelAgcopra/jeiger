@@ -1239,6 +1239,15 @@ trigger event → template lookup → audience resolution → preference & suppr
   `certificationAuditable` — now exported and asked by the service too —, `referralJobTransition`);
   certify is offered only after a passing latest audit, an open program's frozen criteria are sent back
   as stored, and statements stay read-only (PRD §12 q1132–q1134).
+- **The business's half (P106g):** the dashboard's **Certified Partner** node (`/b/:id/certified`,
+  `permission.billing.manage` like every partner route, so Billing Only works it) has three tabs —
+  Programs (apply where no live place is held, `LIVE_CERTIFICATION_STATES`; withdraw where
+  `certificationTransition` moves; standing, billing standing and the latest audit), Referred jobs
+  (report and revise the value in the job's own currency — re-read by the action —, dispute; drawn
+  from `referralJobTransition`) and Statements (become the billing member, the arithmetic and lines,
+  pay a failed one where `partnerStatementPayable` — now in contracts and asked by the service — says).
+  The refusal reasons (`PARTNER_REJECTIONS`) moved to contracts so every one is worded (PRD §12
+  q1135–q1137).
 - **Affiliate commissions (P106c, ADR-164):** a public click on a partner's tracking code fixes a
   cookie window from the active contract (`clicked_at + cookie_window_days`); the signed-in buyer
   claims it. On `gift.updated`, `GIFT_FACTS` says whether the gift is paid and standing or undone:

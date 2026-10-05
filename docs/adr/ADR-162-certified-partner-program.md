@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-04
 - **Task:** TASK-106a (the API and the commission engine; billing is TASK-106b, affiliates 106c, data
-  licensing 106d, syndicated and email ads 106e, the consoles 106f, the dashboard and web 106g, the
+  licensing 106d, syndicated and email ads 106e, the consoles 106f, the dashboard and web 106g — the dashboard; the web badge and estimate 106o since the 2026-10-05 split —, the
   phone 106h)
 - **Refs:** PRD `MON-3` ("Certified Partner Program"), `MON-1` (every fee a `fee_schedule` row) ·
   feature map §39 row "Certified Partner Program" · PDD §4 (`monetization`: "partner programs"), §13 ·

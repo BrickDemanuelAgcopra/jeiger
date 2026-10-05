@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-04
 - **Task:** TASK-106d (licence invoicing is TASK-106j, the console TASK-106f — TASK-106m since the 2026-10-05 split —, the dashboard and
-  consent screens TASK-106g, the phone TASK-106h)
+  consent screens TASK-106g — TASK-106r since the 2026-10-05 split —, the phone TASK-106h)
 - **Refs:** PRD `MON-3` ("data licensing") · feature map §39 row "Data licensing (reviews,
   location data, product/event/attendance insights, anonymized aggregates)": Enterprises
   "Request dataset / license"; Super Admin "Dataset catalog, licensing terms, anonymization &

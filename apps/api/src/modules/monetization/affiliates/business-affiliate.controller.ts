@@ -2,7 +2,7 @@
  * `/api/v1/businesses/:businessId/affiliate`, `…/affiliate-links` and
  * `…/affiliate-conversions` — a business that is an affiliate partner
  * (TASK-106c · `MON-4`; feature map §39 "Affiliate link generation for
- * businesses"; the dashboard is TASK-106g).
+ * businesses"; the dashboard is TASK-106p).
  *
  * Permissions (PRD §12 q1114):
  *

@@ -969,3 +969,17 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   every later test plant its own subject (`workers: 1` re-runs `beforeAll`). An e2e mutation must
   still **compile** — `next build` type-checks, and `if (false && …)` failed the webServer rather
   than the test; rename the field it reads instead.
+- **A member's half of a program an administrator decides, and a section named by a notice (`apps/business`
+  Certified Partner, TASK-106g).** When a seeded notice **names a section in words and links nowhere** ("the
+  Certified Partner section of your business dashboard"), the node's label is a contract with that copy:
+  name it exactly so and hold the label to the seed file in a unit test, the way a linked path is held
+  (q1135). A refusal list and a status check the **service** kept as literals (`PARTNER_REJECTIONS`,
+  `status !== 'failed'`) move to contracts first and the service imports them, so the dashboard's wording
+  table and its Pay button are swept against the same list. Apply is drawn where **no live place** is held
+  (the unique index behind `conflict`), and a form whose first write fixes a field (the job's currency)
+  draws it read-only afterwards while the action **re-reads the record** and reads the box in its
+  exponent. Replace zod's field messages with a sentence per box before they reach a form — a browser
+  showed "Too small: expected string to have >=1 characters" under an empty reason. A press the e2e
+  machine cannot make (no Stripe publishable key, so Pay is disabled) is pinned by an **action test with
+  the guard and `apiFetch` stubbed** — what it sends, the idempotency key, a reasonless 503 — and the
+  spec asserts the disabled button and its sentence.

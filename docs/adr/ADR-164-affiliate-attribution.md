@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-04
 - **Task:** TASK-106c (payouts and the ordering reconciliation are TASK-106i, the consoles TASK-106f — TASK-106l since the 2026-10-05 split —,
-  the dashboard and web TASK-106g)
+  the dashboard and web TASK-106g — TASK-106p since the 2026-10-05 split)
 - **Refs:** PRD `MON-4` ("partnerships/affiliates"), `MON-1` (every fee a `fee_schedule` row) ·
   feature map §39 row "Partnerships & affiliates" ("affiliate links on products/venues",
   "Affiliate link generation for businesses", "Partner registry, affiliate program (commission
@@ -73,7 +73,7 @@ cookie_window_days`) and answers the target and the click id. Every way a link c
   claimed; it answers 204 whatever happened. An impersonating administrator claims nothing.
 
 A purchase is made by an account, so only a claimed click can credit one. The web keeps the click
-id in an `HttpOnly` cookie and the phone in its secure store until sign-in (106g, 106h). That is
+id in an `HttpOnly` cookie and the phone in its secure store until sign-in (106p, 106h). That is
 the cookie window.
 
 ### 4. Attribution: last click, refused rather than reassigned

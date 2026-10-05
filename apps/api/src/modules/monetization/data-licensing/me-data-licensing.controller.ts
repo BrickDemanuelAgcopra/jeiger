@@ -1,7 +1,7 @@
 /**
  * `/api/v1/me/data-licensing/consent` — a person's answer to "may my activity
  * be counted in licensed, anonymised datasets?" (TASK-106d · `MON-3`; feature
- * map §39 "consent rules"; the settings screens are TASK-106g/h).
+ * map §39 "consent rules"; the settings screens are TASK-106r/h).
  *
  * No `@Requires()`, waived `self-service`: this is a data-protection choice
  * about the account's own activity, and a plan that could withhold it would be

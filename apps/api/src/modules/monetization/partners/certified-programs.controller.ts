@@ -1,7 +1,7 @@
 /**
  * `/api/v1/certified-programs/:programId/estimates` — the fair-price
  * estimate (TASK-106a · `MON-3`; feature map §39 "fair-price estimate tool
- * config"; the consumer surfaces are TASK-106g/h).
+ * config"; the consumer surfaces are TASK-106o/h).
  *
  * Public: a typical price range is the kind of thing a visitor deciding
  * whether to ask for a quote should be able to read, and it names nobody —
