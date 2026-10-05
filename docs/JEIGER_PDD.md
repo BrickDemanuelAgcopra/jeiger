@@ -285,6 +285,21 @@ data_releases(id, licence_id, dataset_id, period, k, basis, columns_json, rows_j
   suppressed_cells, checksum, UNIQUE (licence_id, period))  -- append-only
 data_release_downloads(id, release_id, licence_id, user_id, format, downloaded_at)  -- append-only;
                                                    -- erasure may only null user_id
+ad_networks(id, key UNIQUE, name, adapter, status draft|active|retired, activated_at, retired_at)  -- P106e
+ad_syndication_optins(campaign_id PK, business_id, opted_in_by, opted_in_at, withdrawn_by, withdrawn_at)
+ad_syndications(id, campaign_id, network_id, status pending|synced|withdrawn|failed, external_ref,
+  synced_at, withdrawn_at, attempts, last_error, UNIQUE (campaign_id, network_id))
+ad_syndication_daily(id, network_id, campaign_id, day, impressions, clicks, currency, gross_minor,
+  fee_schedule_id, fee_terms_json, network_share_minor, net_minor,
+  UNIQUE (network_id, campaign_id, day))           -- terms fixed at the first report (trigger)
+email_ad_slots(id, template_key, position top|bottom, name, status draft|open|closed,
+  UNIQUE (template_key, position))
+email_ad_bookings(id, slot_id, campaign_id, business_id, starts_on, ends_on, max_sends, sends, clicks,
+  currency, fee_schedule_id, fee_terms_json, price_per_thousand_minor, status in_review|approved|
+  rejected|cancelled, …)                           -- terms frozen; sends ≤ max_sends, only grow
+email_ad_sends(id = click token, booking_id, send_key, day, recipients, clicks,
+  UNIQUE (send_key, booking_id))                   -- names a send group, never a person
+email_ad_slot_daily(slot_id, day, considered, filled, suppressed_premium, capped, unfilled, PK)
                                                    -- the month's membership, decided once
 partner_statement_lines(statement_id, entry_id UNIQUE)            -- append-only; an entry is billed once
 consumable_skus(id, code UNIQUE, kind superswipe|spotlight|note, quantity, expiry_days NULL, active,
@@ -1235,6 +1250,21 @@ trigger event → template lookup → audience resolution → preference & suppr
   requests, an administrator offers terms, the billing member accepts (terms frozen); the licensee
   pulls one release per export or per feed period, and every read is logged in
   `data_release_downloads`. Invoicing is TASK-106j (PRD §12 q1116–q1123).
+- **Syndicated advertising (P106e, ADR-166):** networks are `ad_networks` rows naming an adapter
+  registered in `AdNetworkRegistry` (none ships; no activation without one). A business opts an auction
+  campaign in; the minutely flush syncs every opted-in **live** campaign to every active network and
+  withdraws the rest (`syndicationActionFor`; the `ads_syndication` switch off withdraws everything). The
+  daily run ingests yesterday's parsed delivery; the network's share is
+  `resolveFee('ad_syndication_share', campaign region, —, networkId, day)`, fixed on the day and capped at
+  the gross. Nothing is invoiced until TASK-106k (PRD §12 q1124–q1131).
+- **Email advertising (P106e, ADR-166):** the sender of an email-ad template (`marketing.campaign`) asks
+  `EMAIL_ADS` per page and triggers once per group carrying the same units (`ads` variable). The fill
+  needs `ads` + `email_ads`, `ads.email.frequency_cap` (no default), an open slot and an approved booking
+  whose campaign is live; `allocateEmailAds` suppresses accounts whose plan grants `ads.free`, caps the
+  window, never passes a booking's allowance, never repeats an advertiser in one email. The decision is
+  remembered in Redis before sends are taken, so a retried page keeps its groups and keys. A booking is
+  priced once by a `fixed` `ad_email` row (per 1 000 sends) and reviewed; the link is the subject's page
+  with `?eac=<token>`, reported to `POST /ads/email/clicks`.
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
   - **As built (P77, ADR-085).** `SettlementEventListener` opens a `settlements` row on `event.confirmed` (unique per event;
     terms fixed: `COST_SHARE_SETTLEMENT`'s final cost and parties, the venue and its country, `depositPct`, the stream —

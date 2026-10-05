@@ -341,3 +341,23 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
     table that erasure may only null. A list "newest first" must order by **its own instant**, with
     the cursor's row looked up for the keyset: a random uuid is no order at all, and the integration
     suite caught it.
+- **A decision made per page for a renderer that cannot ask, and a vendor port nobody implements yet
+  (`modules/ads/email`, `modules/ads/syndication`, TASK-106e).** When a per-recipient decision (which
+  sponsored unit an email carries) belongs to a module the rendering process does not compose
+  (`notification-worker`), make it **where the send is triggered**: the sender asks a `@Global()` port
+  (`EMAIL_ADS`, injected `@Optional()`, never throws) and triggers **once per group** of recipients with
+  the same answer. Then three rules keep a retry from sending twice:
+  - **remember the decision before you count it** (a Redis hash per send key over **salted** recipient
+    keys), so a crash under-counts rather than charging for an email nobody got;
+  - **derive each group's trigger key from the remembered decision**, never from what is live now — a
+    booking a page itself exhausted must not regroup its retry;
+  - a page that decided "nobody" leaves **one marker key**, not a field per recipient.
+    A variable a template must always see is supplied always (`{ shown: false }`), and copy that may meet
+    the previous release guards the top level first: strict Handlebars throws on `{{#if a.b}}` with `a`
+    missing but not on `{{#if a}}`. Refresh seeded copy only where `version = 0` and no `updated_by`. For an
+    integration no document names (an ad network), ship **the port and the registry, no adapter**, and refuse
+    to activate a row whose adapter is not registered; parse whatever an adapter answers. A sweep that runs
+    a vendor action from a pure decision (`syndicationActionFor`) must **withdraw** when its switch goes off if
+    the spend is not yet invoiced. Two traps: TypeORM answers a `WITH … UPDATE … RETURNING` at the top level
+    with `[rows, count]` too (put the UPDATE in its own CTE and `SELECT` from it), and oxlint's
+    `no-array-fill-with-reference-type` flags any method called `fill` — name a port method otherwise.

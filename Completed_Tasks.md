@@ -13353,3 +13353,103 @@ subscriptions/me-subscriptions.controller}.ts`, `apps/api/test/modules/commerce/
     - more sources (a location port on `business`);
     - how the price resolves (106j).
     - Invoicing is 106j; the console 106f; the dashboard and consent screens 106g; the phone 106h.
+- [x] TASK-106e · 2026-10-05 · PRD MON-3 ("syndicated and email ads") · feature map §39 rows "Syndicated / off-platform advertising" and "Email & newsletter advertising", §40 Advertising · PDD §4 (`ads`), §5.2 (eight tables), §13 (syndicated and email advertising) · ADR-166 (new) · PRD §12 q1124–q1131 (new). **Invoicing of both streams was split out as TASK-106k (recorded in Pending_Tasks.md): both streams are built and report what they would cost, and neither charges anybody yet.**
+  - **What shipped:**
+    - **Contracts:**
+      - `ads-syndication.ts`: the network machine, `AdNetworkDeliveryRowSchema` (an adapter's answer is parsed), `syndicationWanted`/`syndicationActionFor`, `syndicationShareOf` (the fee engine's arithmetic capped at the gross), wire shapes;
+      - `ads-email.ts`: templates, positions, the slot and booking machines, `EmailAdFrequencyCapSchema`, the booking request (≤ 90 days, 1 000–10 000 000 sends), `emailAdChargeOf`, `emailBookingLiveOn`, **`allocateEmailAds`** (premium suppressed, cap room, allowance, one advertiser per email, pacing), the `ads` template variable;
+      - fee streams `ad_email` and `ad_syndication_share` (catalogues and payer audiences), nine `AD_REJECT_REASONS`, flags `ads_syndication` and `email_ads` (off), config `ads.email.frequency_cap` (region, **no default**), `marketing.campaign` declares `ads`.
+    - **API `modules/ads/syndication`:**
+      - `AdNetworkRegistry` (no adapter ships);
+      - `/admin/ads/networks` (draft → active only with an installed adapter → retired, audited) and `/admin/ads/syndication/report`;
+      - `GET/PUT/DELETE /businesses/:id/ads/campaigns/:cid/network-reach`;
+      - the sweep in the minutely flush (sync live opted-in campaigns, withdraw the rest — everything when the switch is off — and retry a failed sync after an hour);
+      - the ingest in the daily billing run (the network's share fixed per campaign-day, restatements under the frozen terms);
+      - both job steps log their failures rather than failing the flush or the billing run.
+    - **API `modules/ads/email`:**
+      - slots and bookings (`/admin/ads/email/{slots,bookings,report}`, `/businesses/:id/ads/email/{slots,bookings}`): priced once by a `fixed` `ad_email` row, a billable advertiser required, reviewed, cancellable;
+      - `EMAIL_ADS` (`EmailAdFiller`): switch, cap, open slot, live booking; `can(ads.free)` per account, with a throw read as premium; Redis frequency windows and page memories over salted recipient keys; the decision remembered before sends are granted, and group keys derived from it;
+      - `POST /ads/email/clicks`: a public beacon, counted once per viewer and day, always answering 204.
+    - **Notification:**
+      - `MarketingCampaignService` asks `EMAIL_ADS` for each emailing page and triggers once per group (the `none` group keeps the page's key);
+      - the seeded email copy carries two "Sponsored" blocks guarded by `{{#if ads}}{{#if ads.top.shown}}`, so it still renders for the previous release;
+      - migration `MarketingEmailAdCopy` refreshes only rows no administrator has saved.
+    - **Migrations:**
+      - `1789011100000-SyndicatedEmailAds`: eight tables, terms guards, the stream CHECKs widened; `down` refuses to revert past an `ad_email` or `ad_syndication_share` row;
+      - `1789011110000-MarketingEmailAdCopy`.
+    - **Data rights:** opt-ins, networks, slots and bookings forget who acted; the email frequency window is deleted; exports list opt-ins and requested bookings.
+    - **Business app:** en/es sentences for the nine new refusals.
+  - **Verification:**
+    - **Start of session:** `format:check` clean, `turbo run lint typecheck` 23/23.
+    - **Contracts** `ads-email.test.ts` + `ads-syndication.test.ts` (new) **25/25**. Property tests:
+      - **frequency cap** never exceeded, and a capped recipient gets nothing (1 000 runs);
+      - **premium suppressed** in every open slot and given nothing (1 000);
+      - a booking's allowance and own slot (1 000);
+      - one advertiser per email (1 000);
+      - exact per-slot counting (1 000);
+      - determinism;
+      - charge rounding (2 000);
+      - the share splits the gross exactly and never exceeds it (2 000).
+      - Contracts **165 files / 3 491**.
+    - **Integration** `syndicated-email-ads.integration.test.ts` (new) **20/20**, against real PostgreSQL with every migration and real Redis:
+      - migration: down/up and the refusal; booking terms frozen, sends only grow and never pass the allowance; daily sum and unpriced CHECKs;
+      - slots unique and audited;
+      - pricing: switch off, unpriced, `pct`, another currency, not owned, past start, closed campaign, no billing, closed slot; the price frozen against a later row;
+      - review and cancel, audited;
+      - **premium suppression**, and an unreadable plan counted as premium;
+      - **frequency cap across sends**; two slots count as two units from two advertisers;
+      - a retried page answers identical groups and counts nothing twice, even after exhausting its booking;
+      - two concurrent pages never pass an allowance;
+      - cap unset, switch off, campaign not live or another template → nobody, remembered;
+      - the click token links to the page on JEIGER and is counted once per viewer;
+      - erasure;
+      - syndication networks: no adapter → no activation; key taken; adapter locked once active; retiring is final; audited;
+      - opt-in refusals;
+      - sync once, then withdraw on switch off, opt-out or campaign stopped;
+      - a failed sync retried only after the gap;
+      - the ingest fixes 30 % once, restates under it and skips 4 junk rows;
+      - an unpriced day;
+      - the business view never shows the share.
+    - **Unit:**
+      - `campaigns.test.ts` (+3: groups and keys, push-only asks nothing, no ads module);
+      - `renderer.test.ts` (+3: no unit; a unit, escaped and linked; the previous release without `ads`);
+      - `controllers-and-jobs.test.ts`: sweep and ingest failures do not fail the jobs;
+      - `composition-roots.test.ts` (+2: the newsletter sender receives `EMAIL_ADS` in api-core and api-worker).
+    - **Mutations** — each file copied aside and restored byte for byte (checksums compared); **all 11 red**:
+      - contracts: C1 premium ignored, C2 cap ignored, C3 advertiser twice, C4 share over the gross;
+      - API: A1 premium never asked, A2 window not read, A3 page memory ignored, A4 switch not asked in the sweep, A5 restated under fresh terms, A6 activation without an adapter;
+      - A7 grant not capped survived at first — no test asked for more than was left — so the concurrent-pages test was added, and it went red.
+    - **Sweeps:**
+      - OpenAPI digest regenerated (366 insertions, 0 deletions; the tier files unchanged after prettier);
+      - `check-catalogues` snapshot edited textually (six catalogues, two streams);
+      - `admin-routes` gained `AdminAdNetworksController` and `AdminEmailAdsController`;
+      - `requires-sweep` waives `EmailAdClicksController.click` as `beacon`;
+      - route-shadowing, public-routes, phase4-flags (the script gained both flags) and quality all green.
+    - **Totals:**
+      - Unit (`VITEST_MAX_WORKERS=6 turbo run test --concurrency=1 --continue --force`), 13/13: config 68; contracts 3 491; **api 670 files / 11 932 passed, 1 skipped**; ui 316; ui-native 340; game 50; web 1 056; business 711; admin 810; mobile 648.
+      - **Full `test:integration`: 100 files, 1 594 passed, 6 skipped, 1 failed.** The failure is `services.integration.test.ts` › "refuses a quote row whose shape its schema refuses": the documented container clock-skew failure (memory `postgres-container-clock-skew`: PostgreSQL's `now()` against a Node timestamp). It fails alone too, and the test touches only `service_leads`, which this task does not change. No stash proof was run this time.
+    - **End of session:** `turbo run lint typecheck` 23/23, `format:check` clean.
+    - **Not run / incomplete:**
+      - No Playwright or Detox: there is no screen yet (106f, 106g).
+      - No live `api-core` walk.
+      - No real network adapter exists to exercise.
+      - `infra/helm/jeiger/verify.sh` still inherited red (`CALLS_JITSI_ORIGIN`); this task adds no queue or deployable.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{ads-email.ts (new), ads-syndication.ts (new), ads.ts, fees.ts, revenue-streams.ts, revenue-attribution.ts, flag-keys.ts, config-keys.ts, notification-templates.ts, index.ts}`, `test/{ads-email.test.ts (new), ads-syndication.test.ts (new), flag-keys.test.ts, config-keys.test.ts, revenue-attribution.test.ts}`.
+    - API:
+      - `src/migrations/{1789011100000-SyndicatedEmailAds.ts, 1789011110000-MarketingEmailAdCopy.ts}` (new);
+      - `src/modules/ads/syndication/*`, `src/modules/ads/email/*` (new);
+      - `ads.module.ts`, `ads.jobs.ts`, `ads-data-rights.contributor.ts`, `README.md`;
+      - `notification/campaigns/campaign.service.ts`, `notification/seed/marketing-copy.ts`, `notification/README.md`.
+    - Tests: `test/integration/syndicated-email-ads.integration.test.ts` (new); `test/modules/notification/{campaigns,renderer}.test.ts`, `test/modules/ads/controllers-and-jobs.test.ts`, `test/{composition-roots,admin-routes.e2e,requires-sweep.e2e}.test.ts`, `test/contract/openapi-surface.json`, `test/quality/check-catalogues.snapshot.json`.
+    - Business: `apps/business/messages/{en,es}.json`. Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-166 (new), adr/README.md}`, `.claude/rules/api-commerce-ads.md`, both task files.
+  - _P106e left:_ PRD §12 q1124–q1131:
+    - the cap's numbers;
+    - which networks and adapters;
+    - how the share is paid;
+    - invoicing syndicated spend and email sends (TASK-106k);
+    - which other emails may carry ads;
+    - scanner-inflated clicks, and newsletter readers who are not consumers;
+    - automatic booking approval and local-day bookings.
+    - The consoles are 106f; the dashboard 106g.
