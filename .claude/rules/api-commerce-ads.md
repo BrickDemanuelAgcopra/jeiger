@@ -325,3 +325,19 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
     CHECK anyway. `IS NULL OR col IN …` escapes `check-catalogues.test.ts`;
   - a mutation such as `false && x` does not compile (TS flags an always-falsy expression), so it proves
     nothing. Mutate a `return` into `void 0;` instead.
+- **Selling data about people, k-anonymous by construction (`monetization/data-licensing`, TASK-106d).**
+  When a product releases aggregates over rows other modules own, make each owner a **source** in a
+  dependency-free `@Global()` registry. A source answers one **fact** per person and thing: the
+  subject id, dimensions already coarse (a month, not an instant) and integer measures. The seller
+  then does three things in one pure, property-tested accumulator:
+  - **consent first** — the page's people are looked up and a no is _not in the input_;
+  - **distinct people per cell** — never rows, which is q569's trap;
+  - **a cell below `k` withheld whole**, reporting how many cells were withheld and never how many
+    people were in them.
+    Refuse identifier-looking column names at **every** layer (source schema, write, accumulator, a
+    CHECK). A `k` floor is a number that decides against people, so it ships with **no default** and
+    the product releases nothing until it is set. A delivery that is "a feed" can be **pulled once
+    per period** under `UNIQUE (licence, period)` with no queue. Log every read in an append-only
+    table that erasure may only null. A list "newest first" must order by **its own instant**, with
+    the cursor's row looked up for the keyset: a random uuid is no order at all, and the integration
+    suite caught it.

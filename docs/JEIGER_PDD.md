@@ -275,6 +275,16 @@ affiliate_conversions(id, source gift, source_id, click_id, link_id, partner_id,
   UNIQUE (source, source_id))                     -- terms fixed when written (trigger)
 affiliate_commission_entries(id, conversion_id, partner_id, kind accrual|reversal, amount_minor,
   currency, fee_schedule_id, UNIQUE (conversion_id, kind))  -- append-only
+datasets(id, key UNIQUE, title, description, source, dimensions[], measures[], k, status
+  draft|published|retired)                         -- P106d: no identifier column (CHECK)
+data_licensing_consents(user_id PK, granted, decided_at)       -- the person's own answer
+data_licences(id, dataset_id, business_id, status requested|offered|active|declined|withdrawn|
+  expired|terminated, purpose, delivery export|feed, cadence, starts_at, ends_at, price_minor,
+  currency, terms, …)                              -- one open per business+dataset; agreed terms frozen
+data_releases(id, licence_id, dataset_id, period, k, basis, columns_json, rows_json, row_count,
+  suppressed_cells, checksum, UNIQUE (licence_id, period))  -- append-only
+data_release_downloads(id, release_id, licence_id, user_id, format, downloaded_at)  -- append-only;
+                                                   -- erasure may only null user_id
                                                    -- the month's membership, decided once
 partner_statement_lines(statement_id, entry_id UNIQUE)            -- append-only; an entry is billed once
 consumable_skus(id, code UNIQUE, kind superswipe|spotlight|note, quantity, expiry_days NULL, active,
@@ -1216,6 +1226,15 @@ trigger event → template lookup → audience resolution → preference & suppr
   `resolveFee('affiliate_commission', gift region, —, partnerId, paid_at)` is fixed on the conversion
   and capped at the price; an undone purchase reverses it once. JEIGER pays it; nothing is paid out
   until TASK-106i (PRD §12 q1108–q1115).
+- **Data licensing (P106d, ADR-165):** a dataset selects dimensions and measures from a source an
+  owner registers in `DatasetSourceRegistry` (`content.reviews` first) and carries a `k`, never
+  below `data_licensing.k_min` (no default: nothing is released until it is set). A release reads
+  the source page by page, keeps only people `dataLicensingIncludes` admits under
+  `data_licensing.consent_basis` (`opt_in` shipped), and `DatasetAccumulator` withholds every
+  cell with fewer than `k` distinct people; no column is an identifier. A business's billing member
+  requests, an administrator offers terms, the billing member accepts (terms frozen); the licensee
+  pulls one release per export or per feed period, and every read is logged in
+  `data_release_downloads`. Invoicing is TASK-106j (PRD §12 q1116–q1123).
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
   - **As built (P77, ADR-085).** `SettlementEventListener` opens a `settlements` row on `event.confirmed` (unique per event;
     terms fixed: `COST_SHARE_SETTLEMENT`'s final cost and parties, the venue and its country, `depositPct`, the stream —
