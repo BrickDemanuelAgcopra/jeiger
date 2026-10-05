@@ -97,7 +97,7 @@ export function CreateFeeRowForm({
           name="partnerId"
           label="Partner id"
           mono
-          hint="Optional. There is no partner registry yet (TASK-106)."
+          hint="Optional. A Certified Partner Program’s id (referral_commission, certified_membership) or an affiliate partner’s id (affiliate_commission); a partner-keyed row outranks every other."
           error={fieldErrorOf(result, 'partnerId')}
         />
         <Input

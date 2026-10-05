@@ -3,7 +3,7 @@
  * licence terms and the delivery audit (TASK-106d · `MON-3`; feature map §39
  * "Dataset catalog, licensing terms, anonymization & consent rules, delivery
  * (feed/export), license invoicing, audit"; §40 Monetization ▸ Data
- * Licensing; the console is TASK-106f).
+ * Licensing; the console is TASK-106m).
  *
  * Permissions (PRD §12 q1121): reading is `permission.plan.read`, the fee
  * schedule's read; every write commits JEIGER to delivering data about people

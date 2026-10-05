@@ -12,11 +12,15 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AUDITABLE_CERTIFICATION_STATES,
   CERTIFICATION_DECISIONS,
+  certificationAuditable,
   CERTIFICATION_STATES,
   CERTIFIED_PROGRAM_ACTIONS,
   CERTIFIED_PROGRAM_STATES,
   CertificationDecisionInputSchema,
+  CertificationListSchema,
+  CertificationPageSchema,
   CertifiedProgramInputSchema,
   computeBusinessBadges,
   certificationAuditIssue,
@@ -217,6 +221,46 @@ describe('certifications', () => {
     expect(certificationAuditPassed([result('licensed'), result('insured')])).toBe(true);
     expect(certificationAuditPassed([result('licensed'), result('insured', false)])).toBe(false);
     expect(certificationAuditPassed([])).toBe(false);
+  });
+
+  it('audits only a review or a member, never an application or a closed row', () => {
+    expect(CERTIFICATION_STATES.filter((state) => certificationAuditable(state))).toEqual([
+      ...AUDITABLE_CERTIFICATION_STATES,
+    ]);
+    // Every auditable state is live, and `applied` needs a review first.
+    for (const state of AUDITABLE_CERTIFICATION_STATES) {
+      expect(LIVE_CERTIFICATION_STATES).toContain(state);
+    }
+    expect(certificationAuditable('applied')).toBe(false);
+  });
+
+  it('reads the admin page with its cursor and a business list without one (TASK-106f)', () => {
+    const certification = {
+      id: '11111111-1111-4111-8111-111111111111',
+      programId: '22222222-2222-4222-8222-222222222222',
+      programName: 'Certified plumbing',
+      badgeLabel: 'Certified',
+      businessId: '33333333-3333-4333-8333-333333333333',
+      state: 'applied',
+      reason: null,
+      appliedAt: '2026-10-05T10:00:00.000Z',
+      certifiedAt: null,
+      decidedAt: null,
+      billingStatus: 'current',
+      audits: [],
+    };
+    expect(
+      CertificationPageSchema.safeParse({ items: [certification], nextAfter: null }).success,
+    ).toBe(true);
+    expect(
+      CertificationPageSchema.safeParse({ items: [certification], nextAfter: certification.id })
+        .success,
+    ).toBe(true);
+    // The two strict schemas refuse each other's shape: the admin page carries a cursor.
+    expect(
+      CertificationListSchema.safeParse({ items: [certification], nextAfter: null }).success,
+    ).toBe(false);
+    expect(CertificationPageSchema.safeParse({ items: [certification] }).success).toBe(false);
   });
 
   it('awards the certified badge only when told so', () => {

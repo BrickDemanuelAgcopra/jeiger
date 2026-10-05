@@ -17,6 +17,7 @@
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  certificationAuditable,
   certificationAuditIssue,
   certificationAuditPassed,
   certificationTransition,
@@ -285,7 +286,7 @@ export class CertifiedProgramsService implements CertifiedBusinessesPort {
     await this.store.transaction(async (manager) => {
       const row = await this.store.certification(certificationId, manager, true);
       if (row === null) throw notFound('certification');
-      if (!['under_review', 'certified', 'suspended'].includes(row.state)) {
+      if (!certificationAuditable(row.state)) {
         throw new PartnerRejectedError(
           'invalid_transition',
           `A ${row.state} application cannot be audited; start a review first.`,

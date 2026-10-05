@@ -31,6 +31,7 @@ import {
   CertifiedProgramUpdateSchema,
   ReferralDisputeResolutionSchema,
   type Certification,
+  type CertificationPage,
   type CertifiedProgram,
   type CertifiedProgramList,
   type ReferralJob,
@@ -148,10 +149,8 @@ export class AdminCertifiedProgramsController {
   @Get('certifications')
   @RequiresPermission('permission.services.read')
   @ApiOperation({ summary: 'Applications and members, newest first, by program and state.' })
-  @ApiOkResponse({ description: '`{ items: Certification[], nextAfter }`.' })
-  async certifications(
-    @Query() query: CertificationListQueryDto,
-  ): Promise<{ items: Certification[]; nextAfter: string | null }> {
+  @ApiOkResponse({ description: 'A `CertificationPage`.' })
+  async certifications(@Query() query: CertificationListQueryDto): Promise<CertificationPage> {
     return this.programs.listCertifications({
       programId: query.programId ?? null,
       state: query.state ?? null,

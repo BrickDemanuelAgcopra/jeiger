@@ -198,6 +198,12 @@ describe("'use server' modules", () => {
         // list and countries (permission.flag.edit).
         'actions/bee.actions.ts',
         'actions/businesses.actions.ts',
+        /*
+         * P106f · the Certified Partner Program: programs, audits and decisions
+         * (permission.services.manage) and a dispute's answer
+         * (permission.finance.manage).
+         */
+        'actions/certified-partners.actions.ts',
         // P90e · email and push campaigns: the audience count (permission.notification.read)
         // and the send (permission.campaign.send).
         'actions/campaigns.actions.ts',

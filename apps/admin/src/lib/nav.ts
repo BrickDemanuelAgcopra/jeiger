@@ -184,6 +184,12 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * are three digits: both nodes named the task before it was split into a…e.
    */
   'TASK-105',
+  /*
+   * P106f · Monetization ▸ Certified Partner Program. Named with its letter for
+   * 091d's reason: TASK-106 was split before the node was built, and its
+   * siblings now name 106l and 106m.
+   */
+  'TASK-106f',
 ];
 
 /** This task, for the sections it introduces. */
@@ -671,19 +677,31 @@ const SECTIONS: readonly SectionSource[] = [
       // P95 · explained from `GET /admin/ads/rules`, which asks `permission.ad.read`.
       { label: 'Ad Auction & CPC', task: 'TASK-095', permission: 'permission.ad.read' },
       // The commission engine per partner, partner contracts and reconciliation
-      // (feature map §39) — TASK-106's. Commission *rows* are priced on Revenue
-      // Streams today, like every other fee.
-      { label: 'Commissions & Rev-Share', task: 'TASK-106' },
-      // TASK-106a built its API (`/admin/certified-programs`, `/admin/certifications`,
-      // `/admin/referral-jobs`); TASK-106f draws it.
-      { label: 'Certified Partner Program', task: 'TASK-106' },
-      { label: 'Data Licensing', task: 'TASK-106' },
+      // (feature map §39) — TASK-106l's, with Partnerships/Affiliates (P106f's
+      // split). Commission *rows* are priced on Revenue Streams, like every other fee.
+      { label: 'Commissions & Rev-Share', task: 'TASK-106l' },
+      /*
+       * P106f · programs, applications and audits, referred jobs and the
+       * dispute queue, and statements over P106a/b's `/admin/certified-programs`,
+       * `/admin/certifications`, `/admin/referral-jobs` and
+       * `/admin/partner-statements`. Every read asks `permission.services.read`
+       * (q1100), not the section's `…finance.manage`; the dispute answer asks
+       * `…finance.manage` and says so.
+       */
+      {
+        label: 'Certified Partner Program',
+        task: 'TASK-106f',
+        permission: 'permission.services.read',
+      },
+      // P106d's `/admin/datasets` and `/admin/data-licences`; drawn by TASK-106m.
+      { label: 'Data Licensing', task: 'TASK-106m' },
       // P91d · the plan builder, invoices and findings over P91a/b's
       // `/admin/api/*`, ahead of the rest of Monetization (TASK-092) — `api_plans`
       // ships empty and nothing else writes a tier. Its reads ask
       // `permission.api.read`, not the section's `…finance.manage`.
       { label: 'API Plans & Metering', task: 'TASK-091d', permission: 'permission.api.read' },
-      { label: 'Partnerships/Affiliates', task: 'TASK-106' },
+      // P106c's `/admin/partners` and `/admin/affiliate-conversions`; TASK-106l.
+      { label: 'Partnerships/Affiliates', task: 'TASK-106l' },
       // P92e · the price book, price tests, quote and parity: every read asks
       // `permission.plan.read`, every write `…plan.edit`.
       { label: 'Dynamic Pricing', permission: 'permission.plan.read' },

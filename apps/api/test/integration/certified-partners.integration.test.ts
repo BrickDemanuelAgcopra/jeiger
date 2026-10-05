@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  CertificationPageSchema,
   CertificationSchema,
   CertifiedProgramSchema,
   configKey,
@@ -458,6 +459,15 @@ describe('programs and certification', () => {
     CertificationSchema.parse(certified);
     CertifiedProgramSchema.parse(await programs.getProgram(program.id));
     FairPriceEstimatesSchema.parse(await programs.estimates(program.id, 'CA'));
+    // The admin list is a keyset page (TASK-106f's console reads it with this schema).
+    CertificationPageSchema.parse(
+      await programs.listCertifications({
+        programId: program.id,
+        state: null,
+        after: null,
+        limit: 10,
+      }),
+    );
     expect(certified.state).toBe('certified');
     expect(certified.audits.map((audit) => audit.passed)).toEqual([false, true]);
     expect(await programs.certifiedAmong([PLUMBER, BAKERY])).toEqual(new Set([PLUMBER]));

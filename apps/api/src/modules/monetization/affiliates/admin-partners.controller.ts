@@ -3,7 +3,7 @@
  * registry, contracts, links made on a partner's behalf, and the fraud review
  * (TASK-106c · `MON-4`; feature map §39 "Partner registry, affiliate program
  * (commission rules, tracking codes, cookie windows) … fraud checks", §40
- * Monetization ▸ Partnerships/Affiliates; the console is TASK-106f).
+ * Monetization ▸ Partnerships/Affiliates; the console is TASK-106l).
  *
  * Permissions (PRD §12 q1114): reading is `permission.plan.read`, the fee
  * schedule's read; every write commits JEIGER to paying somebody, so it is

@@ -263,6 +263,20 @@ export const LIVE_CERTIFICATION_STATES = [
   'suspended',
 ] as const satisfies readonly CertificationState[];
 
+/**
+ * The states an audit may be recorded in: a review has started, or the
+ * business is a member being re-checked. `applied` needs `review` first.
+ */
+export const AUDITABLE_CERTIFICATION_STATES = [
+  'under_review',
+  'certified',
+  'suspended',
+] as const satisfies readonly CertificationState[];
+
+export function certificationAuditable(state: CertificationState): boolean {
+  return (AUDITABLE_CERTIFICATION_STATES as readonly CertificationState[]).includes(state);
+}
+
 /** What an administrator decides. `withdraw` is the business's own and is not in this list. */
 export const CERTIFICATION_DECISIONS = [
   'review',
@@ -395,6 +409,17 @@ export type Certification = z.infer<typeof CertificationSchema>;
 
 export const CertificationListSchema = z.object({ items: z.array(CertificationSchema) }).strict();
 export type CertificationList = z.infer<typeof CertificationListSchema>;
+
+/**
+ * `GET /admin/certifications` — the console's keyset page (TASK-106f). A
+ * business's own list (`GET /businesses/:id/certifications`) is unpaged and
+ * stays {@link CertificationListSchema}; the strict schemas differ by the
+ * cursor, so each read is parsed with its own.
+ */
+export const CertificationPageSchema = z
+  .object({ items: z.array(CertificationSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type CertificationPage = z.infer<typeof CertificationPageSchema>;
 
 export const CertificationApplySchema = z.object({ programId: IdSchema }).strict();
 

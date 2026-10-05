@@ -3345,3 +3345,175 @@ export async function removeBeeQuestions(keyPrefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* --------------------------------------- Certified Partner Program (P106f) */
+
+/**
+ * A business's application to a program, as `POST /businesses/:id/certifications`
+ * would have left it — written directly because the dashboard that applies is
+ * TASK-106g's and the spec's business has no listing. `decide` and
+ * `recordAudit` never read the business, so a fresh id is enough.
+ */
+export async function plantCertification(programId: string): Promise<{
+  readonly certificationId: string;
+  readonly businessId: string;
+}> {
+  const client = await connect();
+  try {
+    const businessId = randomUUID();
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO certifications (program_id, business_id) VALUES ($1, $2) RETURNING id`,
+      [programId, businessId],
+    );
+    return { certificationId: inserted.rows[0]!.id, businessId };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function certificationRow(id: string): Promise<{
+  readonly state: string;
+  readonly reason: string | null;
+  readonly audits: number;
+}> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ state: string; reason: string | null; audits: string }>(
+      `SELECT c.state, c.reason,
+              (SELECT count(*) FROM certification_audits a WHERE a.certification_id = c.id) AS audits
+         FROM certifications c WHERE c.id = $1`,
+      [id],
+    );
+    const row = found.rows[0]!;
+    return { state: row.state, reason: row.reason, audits: Number(row.audits) };
+  } finally {
+    await client.end();
+  }
+}
+
+export interface PlantedDispute {
+  readonly jobId: string;
+  readonly statementId: string;
+}
+
+/**
+ * A referred job a won lead opened, reported at CAD 500.00 under fixed 10 %
+ * terms (one 50.00 charge) and then disputed by the member — and the failed
+ * September statement carrying that charge. Written directly: a job opens only
+ * from a won Request-a-Quote lead on `api-worker`, and a statement only on the
+ * hourly billing run. The terms name a made-up fee row (nothing reads it back).
+ */
+export async function plantDisputedJob(input: {
+  readonly programId: string;
+  readonly certificationId: string;
+  readonly businessId: string;
+}): Promise<PlantedDispute> {
+  const client = await connect();
+  try {
+    const terms = {
+      feeScheduleId: randomUUID(),
+      feeType: 'pct',
+      value: 1000,
+      tiers: null,
+      min: null,
+      max: null,
+      currency: 'CAD',
+    };
+    const job = await client.query<{ id: string }>(
+      `INSERT INTO referral_jobs (program_id, certification_id, business_id, lead_id, state, region,
+                                  value_minor, currency, fee_terms_json, reported_at,
+                                  dispute_reason, disputed_at, won_at)
+       VALUES ($1, $2, $3, gen_random_uuid(), 'disputed', 'CA', 50000, 'CAD', $4,
+               now() - interval '20 days', 'The job was smaller than reported.', now(),
+               now() - interval '21 days')
+       RETURNING id`,
+      [input.programId, input.certificationId, input.businessId, JSON.stringify(terms)],
+    );
+    const jobId = job.rows[0]!.id;
+    const entry = await client.query<{ id: string }>(
+      `INSERT INTO referral_commission_entries (job_id, kind, cause, amount_minor, currency,
+                                                fee_schedule_id, created_at)
+       VALUES ($1, 'charge', 'reported', 5000, 'CAD', $2, now() - interval '20 days')
+       RETURNING id`,
+      [jobId, terms.feeScheduleId],
+    );
+    const statement = await client.query<{ id: string }>(
+      `INSERT INTO partner_statements (certification_id, program_id, business_id, month, currency,
+                                       membership_minor, commission_minor, credit_brought_minor,
+                                       amount_minor, credit_carried_minor, status, attempts,
+                                       last_error)
+       VALUES ($1, $2, $3, '2026-09', 'CAD', 0, 5000, 0, 5000, 0, 'failed', 1, 'no_method')
+       RETURNING id`,
+      [input.certificationId, input.programId, input.businessId],
+    );
+    const statementId = statement.rows[0]!.id;
+    await client.query(
+      `INSERT INTO partner_statement_lines (statement_id, entry_id) VALUES ($1, $2)`,
+      [statementId, entry.rows[0]!.id],
+    );
+    return { jobId, statementId };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function referralJobRow(id: string): Promise<{
+  readonly state: string;
+  readonly valueMinor: number | null;
+  readonly entries: readonly {
+    readonly kind: string;
+    readonly cause: string;
+    readonly amountMinor: number;
+  }[];
+}> {
+  const client = await connect();
+  try {
+    const job = await client.query<{ state: string; value_minor: string | null }>(
+      `SELECT state, value_minor FROM referral_jobs WHERE id = $1`,
+      [id],
+    );
+    const entries = await client.query<{ kind: string; cause: string; amount_minor: string }>(
+      `SELECT kind, cause, amount_minor FROM referral_commission_entries
+        WHERE job_id = $1 ORDER BY created_at, id`,
+      [id],
+    );
+    const row = job.rows[0]!;
+    return {
+      state: row.state,
+      valueMinor: row.value_minor === null ? null : Number(row.value_minor),
+      entries: entries.rows.map((entry) => ({
+        kind: entry.kind,
+        cause: entry.cause,
+        amountMinor: Number(entry.amount_minor),
+      })),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function certifiedProgramRow(categoryId: string): Promise<{
+  readonly id: string;
+  readonly state: string;
+  readonly criteria: readonly { readonly key: string; readonly label: string }[];
+  readonly badgeLabel: string;
+} | null> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      state: string;
+      criteria_json: { key: string; label: string }[];
+      badge_label: string;
+    }>(
+      `SELECT id, state, criteria_json, badge_label FROM certified_programs WHERE category_id = $1`,
+      [categoryId],
+    );
+    const row = found.rows[0];
+    return row === undefined
+      ? null
+      : { id: row.id, state: row.state, criteria: row.criteria_json, badgeLabel: row.badge_label };
+  } finally {
+    await client.end();
+  }
+}
