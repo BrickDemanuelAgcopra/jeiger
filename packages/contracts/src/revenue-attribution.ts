@@ -265,6 +265,9 @@ export const STREAM_PAYER_AUDIENCES = {
   commission_ordering: ['business'],
   // JEIGER pays the affiliate; no account pays, so no plan is ever in force.
   affiliate_commission: [],
+  ad_email: ['business'],
+  // JEIGER pays the network; no account pays, so no plan is ever in force (q1126).
+  ad_syndication_share: [],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
 /**

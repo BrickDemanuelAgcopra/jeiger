@@ -211,6 +211,9 @@ describe('CONFIG_KEYS', () => {
       // commercial decision (PRD §12 q506). Campaigns cannot be submitted
       // until it is set.
       'ads.budget_limits',
+      // P106e. How many email ad units one person may receive, and over how
+      // long, is a decision about people's inboxes no document makes (q1124).
+      'ads.email.frequency_cap',
       // P21's entry, typed by P79: the auction's weights and CTR prior. An
       // unweighted auction serves nothing (PRD §12 q500).
       'ads.weights',

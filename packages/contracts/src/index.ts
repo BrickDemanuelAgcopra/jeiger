@@ -147,6 +147,8 @@ export * from './ads-attribution.js';
 // P101g · `ADS-3`: audiences, retargeting and the creative engine (ADR-145).
 export * from './ads-audiences.js';
 export * from './ads-creatives.js';
+export * from './ads-email.js';
+export * from './ads-syndication.js';
 export * from './services.js';
 export * from './reservations.js';
 export * from './waitlist.js';

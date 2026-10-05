@@ -698,6 +698,11 @@ describe('AdsProcessor and AdsScheduler', () => {
     const queues = new FakeQueues();
     const stats = { flush: vi.fn(async () => ({ flushed: 3, more: true })) };
     const campaigns = { completeDue: vi.fn(async () => 2) };
+    // P106e · the flush also sweeps syndication; its failure never fails the flush.
+    const syndication = {
+      sweep: vi.fn(async () => ({ synced: 1, withdrawn: 1, failed: 0 })),
+      ingest: vi.fn(),
+    };
     const processor = new AdsProcessor(
       queues as never,
       stats as never,
@@ -706,12 +711,15 @@ describe('AdsProcessor and AdsScheduler', () => {
       { endPastTerm: vi.fn(async () => 0) } as never,
       { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
       {} as never,
+      syndication as never,
     );
-    expect(await processor.process(job(ADS_FLUSH_JOB))).toEqual({ job: ADS_FLUSH_JOB, count: 5 });
+    expect(await processor.process(job(ADS_FLUSH_JOB))).toEqual({ job: ADS_FLUSH_JOB, count: 7 });
     expect(queues.added).toHaveLength(1);
     stats.flush.mockResolvedValueOnce({ flushed: 0, more: false });
-    await processor.process(job(ADS_FLUSH_JOB));
+    syndication.sweep.mockRejectedValueOnce(new Error('database down'));
+    expect(await processor.process(job(ADS_FLUSH_JOB))).toEqual({ job: ADS_FLUSH_JOB, count: 2 });
     expect(queues.added).toHaveLength(1);
+    expect(syndication.sweep).toHaveBeenCalledTimes(2);
   });
 
   it('drains the dirty set before billing', async () => {
@@ -723,6 +731,8 @@ describe('AdsProcessor and AdsScheduler', () => {
     };
     const invoices = { run: vi.fn(async () => ({ advertisers: 1, invoices: 4, failed: 0 })) };
     const calls = { releaseEnded: vi.fn(async () => 1) };
+    // P106e · yesterday's syndicated delivery is ingested after the money; its failure is logged.
+    const syndication = { ingest: vi.fn(async () => Promise.reject(new Error('network down'))) };
     const processor = new AdsProcessor(
       new FakeQueues() as never,
       stats as never,
@@ -731,12 +741,14 @@ describe('AdsProcessor and AdsScheduler', () => {
       { endPastTerm: vi.fn(async () => 0) } as never,
       { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
       calls as never,
+      syndication as never,
     );
     expect(await processor.process(job(ADS_BILLING_JOB))).toEqual({
       job: ADS_BILLING_JOB,
       count: 4,
     });
     expect(stats.flush).toHaveBeenCalledTimes(2);
+    expect(syndication.ingest).toHaveBeenCalledTimes(1);
     // P101d · the daily run releases the tracking numbers of ended campaigns.
     expect(calls.releaseEnded).toHaveBeenCalledOnce();
   });
@@ -749,6 +761,7 @@ describe('AdsProcessor and AdsScheduler', () => {
       {} as never,
       { endPastTerm: vi.fn(async () => 0) } as never,
       { run: vi.fn(async () => ({ contracts: 0, invoices: 0, charged: 0, failed: 0 })) } as never,
+      {} as never,
       {} as never,
     );
     await expect(processor.process(job('nope'))).rejects.toThrow('unknown job name');

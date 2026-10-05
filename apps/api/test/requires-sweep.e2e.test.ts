@@ -133,6 +133,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'AdsController', handlers: ['click'], reason: 'beacon' },
   // P89 · `ANA-1`. Page views and clicks a surface reports. See `beacon` above.
   { controller: 'AnalyticsIngestController', handlers: ['events'], reason: 'beacon' },
+  // P106e · a click on an email ad unit: the send group's token is the only credential.
+  { controller: 'EmailAdClicksController', handlers: ['click'], reason: 'beacon' },
   // P101p · a clicker asks for its unit's counter code; the unit id is the credential (q987).
   { controller: 'CounterCodesController', handlers: ['issue'], reason: 'beacon' },
   // P106c · following an affiliate link: the tracking code is the only credential.

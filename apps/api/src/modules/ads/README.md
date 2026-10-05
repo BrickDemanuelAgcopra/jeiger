@@ -1,6 +1,6 @@
 # `ads` module
 
-**PRD areas:** `ADS-1`, `ADS-2` (touching `SRCH-5`, `BIZ-6`, `HOME-1`, `MON-1`) · **Implemented by:** P79 ·
+**PRD areas:** `ADS-1`, `ADS-2`, `MON-3` (touching `SRCH-5`, `BIZ-6`, `HOME-1`, `MON-1`) · **Implemented by:** P79 ·
 TASK-079 · **Source of truth:** PDD §4, §13 "Ad auction" · feature map §26, §39 · ADR-087
 
 Campaigns, promotions, placements, the auction, pacing, invalid clicks, attribution, reporting and
@@ -21,7 +21,12 @@ added offline attribution (`attribution/`, ADR-144). **P101g** added audiences, 
 creative engine (`audiences/`, `creatives/`, ADR-145): an organization's rules about its own customers,
 answered for one viewer at a serve by the modules that own each fact; Redis-only retargeting; standard,
 co-branded and dynamic variants, each reviewed. The `ads_audiences` and `ads_creative_engine` flags ship
-off.
+off. **P106e** added syndicated and email advertising (`syndication/`, `email/`, ADR-166): networks behind
+`AdNetworkRegistry` (no adapter ships), businesses opting auction campaigns in to network reach, the
+network's `ad_syndication_share` fixed per campaign-day; email slots in the newsletter filled per page by
+its sender through `EMAIL_ADS`, premium (`ads.free`) suppressed and `ads.email.frequency_cap` capped,
+bookings priced once by `ad_email` and reviewed. The `ads_syndication` and `email_ads` flags ship off,
+and neither stream invoices anybody until TASK-106k.
 
 ## The shape
 
@@ -42,6 +47,8 @@ off.
 | Audiences    | `audiences/`                                                   | `AudienceRuleRegistry` (owners register resolvers), saved rules, Redis retargeting (P101g)                           |
 | Creatives    | `creatives/`                                                   | variants: organization → partner → review → approved, rotated at the serve; dynamic fills (P101g)                    |
 | Listener     | `ads.listener.ts`                                              | `ad.payment.updated`, and leads/conversions from `conversation.updated` / `rsvp.updated`                             |
+| Syndication  | `syndication/`                                                 | networks and their adapters, opt-in reach, the sweep (flush) and the ingest (billing run), the share report (P106e)  |
+| Email ads    | `email/`                                                       | slots, bookings, `EMAIL_ADS` (the fill: premium, cap, allowance, memory), clicks, the slot report (P106e)            |
 
 Every rule the service applies is a pure function in `@jeiger/contracts` (`ads.ts`): targeting,
 relevance, eCPM, the rank and its tie-break, the floor/ceiling clamp, pacing, the campaign day, click
@@ -77,7 +84,8 @@ classification, slot positions and the campaign lifecycle table.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Other modules reach this one through `SPONSORED_UNITS` only. Nothing reads `advertisers`,
+- Other modules reach this one through `SPONSORED_UNITS` only — and, since P106e, the newsletter's
+  sender through `EMAIL_ADS` and network adapters through `AdNetworkRegistry`. Nothing reads `advertisers`,
   `ad_campaigns`, `ad_packages`, `ad_daily_stats` or `ad_invoices` from outside.
 - This module reads businesses, products, events, media and profiles only through their exported services
   and ports (`BusinessService`, `HoursService`, `ProductService`, `EVENT_BOOKINGS`, `MEDIA_LOOKUP`,

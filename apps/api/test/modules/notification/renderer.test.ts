@@ -16,7 +16,10 @@ import {
   templateCacheSize,
   TemplateRenderError,
 } from '../../../src/modules/notification/pipeline/renderer.js';
+import { NO_EMAIL_ADS } from '@jeiger/contracts';
+
 import { TEMPLATE_CACHE_SIZE } from '../../../src/modules/notification/notification.constants.js';
+import { MARKETING_COPY } from '../../../src/modules/notification/seed/marketing-copy.js';
 
 beforeEach(() => {
   clearTemplateCache();
@@ -201,5 +204,56 @@ describe('htmlToPlainText', () => {
       'email',
     );
     expect(htmlToPlainText(result.body)).toContain('Verify your email');
+  });
+});
+
+// P106e · the newsletter's seeded email copy, rendered the way dispatch renders it.
+describe('marketing.campaign email ad slots', () => {
+  const copy = MARKETING_COPY['marketing.campaign']?.email?.body ?? '';
+  const values = {
+    title: 'Spring in the city',
+    body: 'Forty new places opened.',
+    campaignId: 'c',
+    siteName: 'JEIGER',
+    subject: 'Spring in the city',
+    unsubscribeUrl: 'https://jeiger.app/notifications/unsubscribe?token=t',
+  };
+
+  it('renders no sponsored block when no unit was bought', async () => {
+    const { body, isHtml } = await renderBody(
+      'mc:none',
+      copy,
+      { ...values, ads: NO_EMAIL_ADS },
+      'email',
+    );
+    expect(isHtml).toBe(true);
+    expect(body).toContain('Spring in the city');
+    expect(body).not.toContain('Sponsored');
+  });
+
+  it('still renders for the release before P106e, which sends no `ads` at all', async () => {
+    const { body } = await renderBody('mc:rollback', copy, values, 'email');
+    expect(body).toContain('Forty new places opened.');
+    expect(body).not.toContain('Sponsored');
+  });
+
+  it('renders a labelled, linked unit in its own position', async () => {
+    const ads = {
+      top: { shown: false },
+      bottom: {
+        shown: true,
+        headline: 'Fresh bread & rolls',
+        body: '',
+        cta: 'view',
+        url: 'https://jeiger.app/products/p?eac=tok',
+      },
+    };
+    const { body } = await renderBody('mc:bottom', copy, { ...values, ads }, 'email');
+    expect(body.match(/Sponsored/gu)).toHaveLength(1);
+    // Escaped like any value (`=` → `&#x3D;`); an HTML parser decodes it back in an `href`.
+    expect(body).toContain('href="https://jeiger.app/products/p?eac&#x3D;tok"');
+    // Escaped like every other value.
+    expect(body).toContain('Fresh bread &amp; rolls');
+    expect(body.indexOf('Forty new places')).toBeLessThan(body.indexOf('Sponsored'));
   });
 });

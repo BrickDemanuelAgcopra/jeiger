@@ -1628,7 +1628,9 @@ const marketingTemplates = [
     source:
       'Feature map §35 row 6 ("Email/push/app announcements, seasonal campaigns"); PRD CMS-1; PRD §12 q731',
     channels: ['email', 'push', 'inbox'],
-    variables: ['title', 'body', 'campaignId'],
+    // P106e · `ads` is the email ad slots (`EmailAdsVariablesSchema`): always present,
+    // `{ top, bottom }`, each `{ shown: false }` or a unit — copy guards with `{{#if ads.top.shown}}`.
+    variables: ['title', 'body', 'campaignId', 'ads'],
     transactional: false,
     placeholder: false,
   }),

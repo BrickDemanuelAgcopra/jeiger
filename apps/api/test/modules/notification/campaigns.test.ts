@@ -12,7 +12,7 @@ import {
   HttpStatus,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { MarketingCampaignChannel } from '@jeiger/contracts';
+import { NO_EMAIL_ADS, type MarketingCampaignChannel } from '@jeiger/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { AccountContactsPort } from '../../../src/modules/identity/account/account-contacts.port.js';
@@ -25,6 +25,10 @@ import type {
   NewCampaign,
 } from '../../../src/modules/notification/campaigns/campaign.store.js';
 import type { NotificationTrigger } from '../../../src/modules/notification/notification.types.js';
+import type {
+  EmailAdFillRequest,
+  EmailAdsPort,
+} from '../../../src/modules/ads/email/email-ads.port.js';
 
 const NOW = new Date('2026-09-26T12:00:00.000Z');
 const HOUR = 3_600_000;
@@ -132,7 +136,11 @@ class Recorder {
 /** Who lives where: an account's place and every place above it. */
 const HOMES = new Map<string, readonly string[]>();
 
-function build(store: FakeStore, recorder: Recorder): MarketingCampaignService {
+function build(
+  store: FakeStore,
+  recorder: Recorder,
+  emailAds?: EmailAdsPort,
+): MarketingCampaignService {
   const residents: PlaceResidentsPort = {
     among: async (placeId, userIds) =>
       new Set(userIds.filter((userId) => (HOMES.get(userId) ?? []).includes(placeId))),
@@ -194,6 +202,7 @@ function build(store: FakeStore, recorder: Recorder): MarketingCampaignService {
     } as never,
     residents,
     contacts,
+    emailAds,
   );
 }
 
@@ -377,6 +386,83 @@ describe('MarketingCampaignService', () => {
         `campaign:${campaign.id}:page:0`,
         `campaign:${campaign.id}:page:0`,
       ]);
+    });
+
+    // P106e · email ads: one trigger per group the fill answers.
+    it('hands an emailing page’s groups their own `ads` and their own keys', async () => {
+      const asked: EmailAdFillRequest[] = [];
+      const unit = {
+        shown: true as const,
+        headline: 'Fresh bread',
+        body: '',
+        cta: 'learn_more' as const,
+        url: 'https://jeiger.app/products/p?eac=t',
+      };
+      const emailAds: EmailAdsPort = {
+        unitsFor: async (request) => {
+          asked.push(request);
+          return {
+            groups: [
+              { key: 'none', userIds: [account(2)], ads: NO_EMAIL_ADS },
+              { key: 'b1.-', userIds: [account(1)], ads: { top: unit, bottom: { shown: false } } },
+            ],
+          };
+        },
+      };
+      service = build(store, recorder, emailAds);
+      const campaign = await service.send(OPERATOR, REQUEST, NOW);
+      await service.fanOutPage({ campaignId: campaign.id, cursor: null, page: 0 }, NOW);
+
+      expect(asked).toEqual([
+        {
+          templateKey: 'marketing.campaign',
+          sendKey: `campaign:${campaign.id}:page:0`,
+          userIds: [account(1), account(2)],
+          country: 'GB',
+        },
+      ]);
+      expect(
+        recorder.triggers.map((trigger) => ({
+          key: trigger.idempotencyKey,
+          to: trigger.recipients.map((recipient) => recipient.userId),
+          ads: trigger.variables?.['ads'],
+        })),
+      ).toEqual([
+        { key: `campaign:${campaign.id}:page:0`, to: [account(2)], ads: NO_EMAIL_ADS },
+        {
+          key: `campaign:${campaign.id}:page:0:ads:b1.-`,
+          to: [account(1)],
+          ads: { top: unit, bottom: { shown: false } },
+        },
+      ]);
+    });
+
+    it('asks for no ads when the campaign does not email, and sends `ads` empty', async () => {
+      let asked = 0;
+      service = build(store, recorder, {
+        unitsFor: async () => {
+          asked += 1;
+          return { groups: [] };
+        },
+      });
+      const campaign = await service.send(OPERATOR, { ...REQUEST, channels: ['push'] }, NOW);
+      await service.fanOutPage({ campaignId: campaign.id, cursor: null, page: 0 }, NOW);
+      expect(asked).toBe(0);
+      expect(recorder.triggers).toHaveLength(1);
+      expect(recorder.triggers[0]?.variables?.['ads']).toEqual(NO_EMAIL_ADS);
+      expect(recorder.triggers[0]?.idempotencyKey).toBe(`campaign:${campaign.id}:page:0`);
+    });
+
+    it('sends every page with empty `ads` when no ads module is composed', async () => {
+      const campaign = await service.send(OPERATOR, REQUEST, NOW);
+      await service.fanOutPage({ campaignId: campaign.id, cursor: null, page: 0 }, NOW);
+      expect(recorder.triggers).toHaveLength(1);
+      expect(recorder.triggers[0]?.variables).toEqual({
+        title: REQUEST.title,
+        body: REQUEST.body,
+        campaignId: campaign.id,
+        ads: NO_EMAIL_ADS,
+      });
     });
 
     it('does nothing for a campaign that already finished', async () => {

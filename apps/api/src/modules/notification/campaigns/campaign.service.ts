@@ -32,10 +32,21 @@
  * in one transaction → **after commit**, enqueue page 0. Each page records its
  * count once (`marketing_campaign_pages`), and its trigger is keyed on the page,
  * so a redelivered page sends nothing twice.
+ *
+ * ## Email ads (P106e · ADR-166 §4)
+ *
+ * An emailing page asks the ads module's `EMAIL_ADS` which recipients get
+ * which sponsored units, and triggers **once per group** with that group's
+ * `ads` variable. The recipients given none keep the page's own key; every
+ * other group's key is the page's plus the group's, and the fill answers a
+ * retried page the same groups, so nothing is sent twice. Without the port (a
+ * root with no ads module) or for a push-only campaign, every page is one
+ * trigger with no units, as before.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  NO_EMAIL_ADS,
   MARKETING_BODY_MAX,
   MARKETING_CAMPAIGN_CHANNELS,
   MARKETING_CAMPAIGN_TEMPLATE_KEY,
@@ -78,6 +89,12 @@ import {
   type CampaignFieldError,
 } from './campaign-errors.js';
 import { MARKETING_FANOUT_JOB, MARKETING_QUEUE, type MarketingFanoutJob } from './campaign.jobs.js';
+import {
+  EMAIL_ADS,
+  NO_EMAIL_AD_GROUP,
+  type EmailAdGroup,
+  type EmailAdsPort,
+} from '../../ads/email/email-ads.port.js';
 import { CampaignStore, type CampaignRow } from './campaign.store.js';
 
 export const CAMPAIGN_AUDIT_ACTION = 'marketing.campaign.send';
@@ -107,6 +124,8 @@ export class MarketingCampaignService {
     private readonly notifications: NotificationsService,
     @Inject(PLACE_RESIDENTS) private readonly residents: PlaceResidentsPort,
     @Inject(ACCOUNT_CONTACTS) private readonly contacts: AccountContactsPort,
+    // P106e. Optional: a root without the ads module sends without advertising.
+    @Optional() @Inject(EMAIL_ADS) private readonly emailAds?: EmailAdsPort,
   ) {}
 
   /* ------------------------------------------------------------------ reads */
@@ -257,13 +276,16 @@ export class MarketingCampaignService {
     // Triggered on every live attempt, not only the first: a worker that died
     // after recording the page must still send it on the retry. The trigger's
     // key is the page, so the engine enqueues it once either way.
-    if (recipients.length > 0) {
+    const pageKey = marketingFanoutKey(row.id, job.page);
+    for (const group of await this.adGroupsOf(row, pageKey, recipients)) {
+      const members = new Set(group.userIds);
+      // oxlint-disable-next-line no-await-in-loop -- one trigger per group, each keyed.
       await this.notifications.trigger({
         templateKey: MARKETING_CAMPAIGN_TEMPLATE_KEY,
-        recipients,
+        recipients: recipients.filter((recipient) => members.has(recipient.userId ?? '')),
         channels: [...row.channels],
-        variables: { title: row.title, body: row.body, campaignId: row.id },
-        idempotencyKey: marketingFanoutKey(row.id, job.page),
+        variables: { title: row.title, body: row.body, campaignId: row.id, ads: group.ads },
+        idempotencyKey: group.key === NO_EMAIL_AD_GROUP ? pageKey : `${pageKey}:ads:${group.key}`,
         correlationId: row.id,
       });
     }
@@ -285,6 +307,34 @@ export class MarketingCampaignService {
   }
 
   /* -------------------------------------------------------------- helpers */
+
+  /**
+   * The page's recipients by the email ad units they carry (P106e). One group
+   * with none when the campaign does not email or there is no ads module.
+   */
+  private async adGroupsOf(
+    row: {
+      readonly channels: readonly MarketingCampaignChannel[];
+      readonly placeCountry: string | null;
+    },
+    pageKey: string,
+    recipients: readonly NotificationRecipient[],
+  ): Promise<readonly EmailAdGroup[]> {
+    const userIds = recipients.flatMap((recipient) =>
+      recipient.userId === undefined ? [] : [recipient.userId],
+    );
+    if (userIds.length === 0) return [];
+    if (this.emailAds === undefined || !row.channels.includes('email')) {
+      return [{ key: NO_EMAIL_AD_GROUP, userIds, ads: NO_EMAIL_ADS }];
+    }
+    const fill = await this.emailAds.unitsFor({
+      templateKey: MARKETING_CAMPAIGN_TEMPLATE_KEY,
+      sendKey: pageKey,
+      userIds,
+      country: row.placeCountry,
+    });
+    return fill.groups.filter((group) => group.userIds.length > 0);
+  }
 
   /**
    * Each recipient by id, with the verified address and language when the

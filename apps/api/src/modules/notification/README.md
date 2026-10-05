@@ -193,6 +193,12 @@ lives in one country or city.
   The send is `@RequiresIdempotencyKey()`, asks `permission.campaign.send`, and is refused while the flag
   `marketing_campaigns` is off for the place's country.
 - **No table names a recipient.** Erasure detaches the operator who sent a campaign and keeps it.
+- **Email ads (P106e, ADR-166).** An emailing page asks the ads module's `EMAIL_ADS` (`@Optional()`)
+  which recipients carry which sponsored units and triggers once per group with its `ads` variable
+  (`{ top, bottom }`, always present). The group with none keeps the page's key, the others append
+  their group's; the fill remembers its decision, so a retried page keeps its groups and keys. The
+  seeded copy guards with `{{#if ads}}{{#if ads.top.shown}}`, which renders for a release that sends
+  no `ads` at all.
 
 ## Outbound webhooks (P91c · `INT-1`, ADR-120)
 

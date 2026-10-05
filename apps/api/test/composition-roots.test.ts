@@ -28,6 +28,8 @@ import { ApiWorkerModule } from '../src/api-worker.module.js';
 import { AppModule } from '../src/app.module.js';
 import { IndexerModule } from '../src/indexer.module.js';
 import { NotificationWorkerModule } from '../src/notification-worker.module.js';
+import { EMAIL_ADS } from '../src/modules/ads/email/email-ads.port.js';
+import { MarketingCampaignService } from '../src/modules/notification/campaigns/campaign.service.js';
 
 /** Every deployable whose graph is a Nest module, and the image it becomes. */
 const ROOTS = [
@@ -55,6 +57,27 @@ describe('composition roots (PDD §16)', () => {
       // index of the argument it could not satisfy — which is the whole value.
       compiled = await Test.createTestingModule({ imports: [root] }).compile();
       expect(compiled).toBeDefined();
+    },
+    60_000,
+  );
+});
+
+/*
+ * P106e · `EMAIL_ADS` is injected `@Optional()` by the newsletter's sender, so a
+ * root that failed to supply it would still compile — and send every newsletter
+ * without the advertising it sold. Both roots that send it must hand it over.
+ */
+describe('the newsletter sender gets EMAIL_ADS', () => {
+  it.each([
+    ['api-core', AppModule],
+    ['api-worker', ApiWorkerModule],
+  ] as const)(
+    '%s',
+    async (_image, root) => {
+      const moduleRef = await Test.createTestingModule({ imports: [root] }).compile();
+      compiled = moduleRef;
+      const sender = moduleRef.get(MarketingCampaignService);
+      expect(Reflect.get(sender, 'emailAds')).toBe(moduleRef.get(EMAIL_ADS));
     },
     60_000,
   );

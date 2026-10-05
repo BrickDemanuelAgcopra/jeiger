@@ -165,6 +165,21 @@ export const FEE_STREAMS = [
    * one is written.
    */
   'affiliate_commission',
+  /**
+   * `MON-3` "syndicated and email ads"; feature map §39 "Email & newsletter
+   * advertising". P106e. The per-thousand-sends price of a booking in an email
+   * slot — a `fixed` row whose value is the price of 1 000 sends, fixed on the
+   * booking when it is requested. Ships with no row: nothing is sold unpriced.
+   */
+  'ad_email',
+  /**
+   * `MON-3` "syndicated and email ads"; feature map §39 "Syndicated /
+   * off-platform advertising" ("revenue-share with networks"). P106e. What a
+   * network keeps of the gross it reports for a syndicated campaign — a row
+   * keyed on the network (`partner_id`), capped at the gross. JEIGER is the
+   * payer, as with `affiliate_commission` (PRD §12 q1126).
+   */
+  'ad_syndication_share',
 ] as const;
 export const FeeStreamSchema = z.enum(FEE_STREAMS);
 export type FeeStream = z.infer<typeof FeeStreamSchema>;

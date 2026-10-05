@@ -33,7 +33,10 @@ import { AdsStore } from './ads.store.js';
 import { AudienceStore } from './audiences/audience.store.js';
 import { RetargetingService } from './audiences/retargeting.service.js';
 import { CreativeVariantStore } from './creatives/creative-variant.store.js';
+import { EmailAdMemory } from './email/email-ad-memory.service.js';
+import { EmailAdStore } from './email/email-ad.store.js';
 import { EnterpriseAdsStore } from './enterprise/enterprise-ads.store.js';
+import { SyndicationStore } from './syndication/syndication.store.js';
 
 @Injectable()
 export class AdsDataRightsContributor implements OnModuleInit {
@@ -45,6 +48,10 @@ export class AdsDataRightsContributor implements OnModuleInit {
     @Optional() private readonly audiences?: AudienceStore,
     @Optional() private readonly variants?: CreativeVariantStore,
     @Optional() private readonly retargeting?: RetargetingService,
+    // P106e. Optional for the same reason.
+    @Optional() private readonly syndication?: SyndicationStore,
+    @Optional() private readonly email?: EmailAdStore,
+    @Optional() private readonly emailMemory?: EmailAdMemory,
   ) {}
 
   onModuleInit(): void {
@@ -66,9 +73,18 @@ export class AdsDataRightsContributor implements OnModuleInit {
     const audiences = await this.audiences?.forgetAuthor(userId);
     const variants = await this.variants?.forgetPerson(userId);
     const retargeting = await this.retargeting?.forget(userId);
+    // P106e · opt-ins, networks, slots and bookings forget who acted; the email frequency window goes.
+    const syndication = await this.syndication?.forgetPerson(userId);
+    const bookings = await this.email?.forgetPerson(userId);
+    const frequency = await this.emailMemory?.forget(userId);
     return {
-      removed: retargeting === undefined ? {} : { retargeting_memberships: retargeting },
+      removed: {
+        ...(retargeting === undefined ? {} : { retargeting_memberships: retargeting }),
+        ...(frequency === undefined ? {} : { email_ad_frequency_windows: frequency }),
+      },
       retained: {
+        ...(syndication === undefined ? {} : { ad_syndication_rows_named: syndication }),
+        ...(bookings === undefined ? {} : { email_ad_rows_named: bookings }),
         advertisers_billed: detached,
         event_boosts_cancelled: boosts.detached,
         ad_contracts_named: contracts,
@@ -79,13 +95,16 @@ export class AdsDataRightsContributor implements OnModuleInit {
   }
 
   private async exportFor(userId: string): Promise<Record<string, unknown>> {
-    const [advertisers, boosts, contracts, audiences, variants] = await Promise.all([
-      this.store.advertisersBilledBy(userId),
-      this.store.campaignsOfOrganizer(userId, 500),
-      this.enterprise.contractsAcceptedBy(userId),
-      this.audiences?.writtenBy(userId) ?? Promise.resolve([]),
-      this.variants?.writtenBy(userId) ?? Promise.resolve([]),
-    ]);
+    const [advertisers, boosts, contracts, audiences, variants, optIns, bookings] =
+      await Promise.all([
+        this.store.advertisersBilledBy(userId),
+        this.store.campaignsOfOrganizer(userId, 500),
+        this.enterprise.contractsAcceptedBy(userId),
+        this.audiences?.writtenBy(userId) ?? Promise.resolve([]),
+        this.variants?.writtenBy(userId) ?? Promise.resolve([]),
+        this.syndication?.optInsBy(userId) ?? Promise.resolve([]),
+        this.email?.requestedBy(userId) ?? Promise.resolve([]),
+      ]);
     return {
       advertising: advertisers.map((row) => ({
         businessId: row.businessId,
@@ -124,6 +143,23 @@ export class AdsDataRightsContributor implements OnModuleInit {
         status: row.status,
         headline: row.headline,
         createdAt: row.createdAt.toISOString(),
+      })),
+      // P106e · campaigns this account opted in to (or withdrew from) partner networks.
+      adNetworkReach: optIns.map((row) => ({
+        campaignId: row.campaignId,
+        businessId: row.businessId,
+        optedInAt: row.optedInAt.toISOString(),
+        withdrawnAt: row.withdrawnAt?.toISOString() ?? null,
+      })),
+      // P106e · email placements this account requested for a business.
+      emailAdBookings: bookings.map((row) => ({
+        bookingId: row.id,
+        businessId: row.businessId,
+        campaignId: row.campaignId,
+        status: row.status,
+        startsOn: row.startsOn,
+        endsOn: row.endsOn,
+        requestedAt: row.createdAt.toISOString(),
       })),
     };
   }

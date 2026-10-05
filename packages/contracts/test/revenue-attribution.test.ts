@@ -205,7 +205,8 @@ describe('STREAM_PAYER_AUDIENCES', () => {
     expect(Object.keys(STREAM_PAYER_AUDIENCES).toSorted()).toEqual([...FEE_STREAMS].toSorted());
     for (const stream of FEE_STREAMS) {
       // P106c: JEIGER pays an affiliate, so no account's plan is in force (q1110).
-      if (stream === 'affiliate_commission') expect(payerAudiencesOf(stream)).toEqual([]);
+      if (stream === 'affiliate_commission' || stream === 'ad_syndication_share')
+        expect(payerAudiencesOf(stream)).toEqual([]);
       else expect(payerAudiencesOf(stream).length, stream).toBeGreaterThan(0);
     }
   });

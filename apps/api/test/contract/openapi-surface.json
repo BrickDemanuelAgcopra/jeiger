@@ -323,6 +323,126 @@
       }
     }
   },
+  "/api/v1/admin/ads/email/bookings": {
+    "get": {
+      "operationId": "AdminEmailAdsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/email/bookings/{bookingId}/approve": {
+    "post": {
+      "operationId": "AdminEmailAdsController_approve_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string"
+      ],
+      "requestBody": "application/json:EmailAdDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/email/bookings/{bookingId}/reject": {
+    "post": {
+      "operationId": "AdminEmailAdsController_reject_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string"
+      ],
+      "requestBody": "application/json:EmailAdRejectionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/email/report": {
+    "get": {
+      "operationId": "AdminEmailAdsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/email/slots": {
+    "get": {
+      "operationId": "AdminEmailAdsController_slots_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminEmailAdsController_createSlot_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:EmailAdSlotWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/email/slots/{slotId}": {
+    "put": {
+      "operationId": "AdminEmailAdsController_updateSlot_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:slotId!:string"
+      ],
+      "requestBody": "application/json:EmailAdSlotPatchDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/enterprise-products": {
     "get": {
       "operationId": "AdminAdContractsController_products_v1",
@@ -330,6 +450,87 @@
         "bearer"
       ],
       "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/networks": {
+    "get": {
+      "operationId": "AdminAdNetworksController_networks_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminAdNetworksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AdNetworkWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/networks/{networkId}": {
+    "put": {
+      "operationId": "AdminAdNetworksController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": "application/json:AdNetworkPatchDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/networks/{networkId}/activate": {
+    "post": {
+      "operationId": "AdminAdNetworksController_activate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/networks/{networkId}/retire": {
+    "post": {
+      "operationId": "AdminAdNetworksController_retire_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:networkId!:string"
+      ],
       "requestBody": null,
       "responses": {
         "200": "empty",
@@ -410,6 +611,25 @@
         "bearer"
       ],
       "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/syndication/report": {
+    "get": {
+      "operationId": "AdminAdNetworksController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:from!:string",
+        "query:networkId?:string",
+        "query:to!:string"
+      ],
       "requestBody": null,
       "responses": {
         "200": "empty",
@@ -8251,6 +8471,18 @@
       }
     }
   },
+  "/api/v1/ads/email/clicks": {
+    "post": {
+      "operationId": "EmailAdClicksController_click_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:EmailAdClickDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/ads/packages": {
     "get": {
       "operationId": "AdsController_packages_v1",
@@ -9156,6 +9388,56 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/network-reach": {
+    "get": {
+      "operationId": "BusinessNetworkReachController_reach_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessNetworkReachController_optIn_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "BusinessNetworkReachController_withdraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/pause": {
     "post": {
       "operationId": "BusinessAdsController_pause_v1",
@@ -9332,6 +9614,90 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/email/bookings": {
+    "get": {
+      "operationId": "BusinessEmailAdsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessEmailAdsController_request_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:EmailAdBookingRequestDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/email/bookings/{bookingId}": {
+    "get": {
+      "operationId": "BusinessEmailAdsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/email/bookings/{bookingId}/cancel": {
+    "post": {
+      "operationId": "BusinessEmailAdsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/email/slots": {
+    "get": {
+      "operationId": "BusinessEmailAdsController_slots_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

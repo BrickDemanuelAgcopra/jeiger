@@ -866,6 +866,22 @@ export const AD_REJECT_REASONS = [
   /* P101p. No clicked unit drawn at this location has that counter code (mistyped,
      spent, expired, or another location's); a 422 (q987). */
   'unknown_code',
+  /* P106e. The `ads_syndication` or `email_ads` flag (or `ads`) is off; a 404. */
+  'syndication_unavailable',
+  'email_ads_unavailable',
+  /* P106e. The network's adapter is not registered in this process, so it cannot be activated. */
+  'no_adapter',
+  /* P106e. Another network already has the key; another slot the template and position. */
+  'network_key_taken',
+  'slot_taken',
+  /* P106e. The email slot is not open for bookings. */
+  'slot_closed',
+  /* P106e. No `fixed` `ad_email` row prices a booking for the campaign's country. */
+  'not_priced',
+  /* P106e. Only a business's own auction campaign that can still run may be syndicated or booked. */
+  'campaign_not_eligible',
+  /* P106e. A booking that starts in the past; a 400. */
+  'booking_out_of_range',
 ] as const;
 export type AdRejectReason = (typeof AD_REJECT_REASONS)[number];
 

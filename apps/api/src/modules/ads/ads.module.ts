@@ -24,6 +24,7 @@
  * | `ORGANIZATION_LOCATIONS` | an organization's status, founder and active locations (P101c), and their public phones (P101d) | `@Global()` `BusinessModule` |
  * | `AudienceRuleRegistry` (its own, exported) | `followers`, `reviewers`, `diners` and `service_customers` resolvers registered by `social`, `content`, `restaurant` and `services` (P101g) | this module |
  * | `TelephonyRegistry`, `CREDENTIAL_VAULT` | call-tracking numbers; Conversion API keys (P101d) | `ReceptionistModule` (imported, in both roots already); `@Global()` `IdentityModule` |
+ * | `AdNetworkRegistry` (its own, exported) | third-party network adapters — none ships (P106e) | this module |
  *
  * Nothing here reads another module's table, and no other module reads these.
  *
@@ -99,6 +100,19 @@ import { BusinessCoBrandingController } from './creatives/business-co-branding.c
 import { CoBrandNotifier } from './creatives/co-brand-notifier.js';
 import { CreativeVariantService } from './creatives/creative-variant.service.js';
 import { CreativeVariantStore } from './creatives/creative-variant.store.js';
+import { AdminEmailAdsController } from './email/admin-email-ads.controller.js';
+import { BusinessEmailAdsController } from './email/business-email-ads.controller.js';
+import { EmailAdBookingsService } from './email/email-ad-bookings.service.js';
+import { EmailAdClicksController } from './email/email-ad-clicks.controller.js';
+import { EmailAdFiller } from './email/email-ad-filler.service.js';
+import { EmailAdMemory } from './email/email-ad-memory.service.js';
+import { EmailAdStore } from './email/email-ad.store.js';
+import { EMAIL_ADS } from './email/email-ads.port.js';
+import { AdNetworkRegistry } from './syndication/ad-network.registry.js';
+import { AdminAdNetworksController } from './syndication/admin-ad-networks.controller.js';
+import { BusinessNetworkReachController } from './syndication/business-network-reach.controller.js';
+import { SyndicationService } from './syndication/syndication.service.js';
+import { SyndicationStore } from './syndication/syndication.store.js';
 
 export interface AdsModuleOptions {
   /** `true` in `api-worker`: drain the `ads` queue and schedule its jobs. */
@@ -137,6 +151,12 @@ export class AdsModule {
         OrganizationAudiencesController,
         BusinessCoBrandingController,
         AdminAdAudiencesController,
+        // P106e · syndicated and email advertising (ADR-166).
+        AdminAdNetworksController,
+        BusinessNetworkReachController,
+        AdminEmailAdsController,
+        BusinessEmailAdsController,
+        EmailAdClicksController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -183,12 +203,29 @@ export class AdsModule {
         CreativeVariantStore,
         CreativeVariantService,
         CoBrandNotifier,
+        // P106e · syndicated and email advertising (ADR-166).
+        AdNetworkRegistry,
+        SyndicationStore,
+        SyndicationService,
+        EmailAdStore,
+        EmailAdMemory,
+        EmailAdBookingsService,
+        EmailAdFiller,
+        { provide: EMAIL_ADS, useExisting: EmailAdFiller },
         AdsEventListener,
         AdsDataRightsContributor,
         ...(options.processors ? [AdsProcessor, AdsScheduler] : []),
       ],
       // P101g · `AudienceRuleRegistry`, so the modules that own a rule's fact register its resolver.
-      exports: [SPONSORED_UNITS, SPONSORED_SUBJECTS, AD_UPGRADE_PROMPTS, AudienceRuleRegistry],
+      // P106e · `EMAIL_ADS` for the senders of email-ad templates, `AdNetworkRegistry` for adapters.
+      exports: [
+        SPONSORED_UNITS,
+        SPONSORED_SUBJECTS,
+        AD_UPGRADE_PROMPTS,
+        AudienceRuleRegistry,
+        EMAIL_ADS,
+        AdNetworkRegistry,
+      ],
     };
   }
 }

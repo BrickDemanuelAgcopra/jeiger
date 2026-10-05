@@ -113,6 +113,7 @@ import {
   DEFAULT_OFFLINE_ATTRIBUTION_RULES,
 } from './ads-attribution.js';
 import { AdsAudienceRulesSchema, DEFAULT_AD_AUDIENCE_RULES } from './ads-audiences.js';
+import { EmailAdFrequencyCapSchema } from './ads-email.js';
 import {
   AppointmentRulesSchema,
   DEFAULT_APPOINTMENT_RULES,
@@ -4057,6 +4058,16 @@ const adsKeys = [
       'Feature map §26 row 4 ("Audiences, retargeting, co-branded, dynamic content ads") — TASK-101g working default (PRD §12 q995)',
     description:
       'Enterprise audiences and creatives: how many audiences an organization may keep, how many days retargeting remembers a viewer, and how many creative variants a campaign may rotate.',
+  }),
+  define({
+    key: 'ads.email.frequency_cap',
+    schema: EmailAdFrequencyCapSchema,
+    // P106e. No document states either number, so an unset cap fills no email (PRD §12 q1124).
+    scope: 'region',
+    source:
+      'Feature map §39 ("Email & newsletter advertising": "frequency caps") — no default; unset fills nothing (PRD §12 q1124)',
+    description:
+      'The most email ad units one person receives in a rolling window of days. Unset: no email carries an ad.',
   }),
   define({
     key: 'ads.review_mode',

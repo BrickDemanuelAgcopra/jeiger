@@ -2442,7 +2442,16 @@
       "role": "Tu función aquí no incluye la publicidad.",
       "quota": "Este negocio ha agotado por ahora su asignación de publicidad.",
       "service_unavailable": "La publicidad no está totalmente configurada en esta instalación, así que no se ha podido hacer. No se ha cobrado nada.",
-      "unknown_code": "Ese código no es de una oferta patrocinada de este local, o ha caducado o ya se usó. Compruébalo con el cliente."
+      "unknown_code": "Ese código no es de una oferta patrocinada de este local, o ha caducado o ya se usó. Compruébalo con el cliente.",
+      "syndication_unavailable": "El alcance en redes asociadas aún no está disponible aquí.",
+      "email_ads_unavailable": "Las ubicaciones en correos aún no están disponibles aquí.",
+      "no_adapter": "Esa red publicitaria aún no está conectada a JEIGER.",
+      "network_key_taken": "Otra red publicitaria ya usa esa clave.",
+      "slot_taken": "Ese correo ya tiene un espacio en esa posición.",
+      "slot_closed": "Ese espacio del correo no acepta reservas ahora. Elige otro.",
+      "not_priced": "Las ubicaciones en correos aún no tienen precio en tu país, así que no se pueden reservar.",
+      "campaign_not_eligible": "Aquí solo se puede usar una campaña de subasta que aún pueda publicarse.",
+      "booking_out_of_range": "Una reserva tiene que empezar hoy o más adelante."
     },
     "coBranding": {
       "title": "Solicitudes de marca compartida",

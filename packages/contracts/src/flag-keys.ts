@@ -734,6 +734,31 @@ const sectionGatedKeys = [
     gates: [],
   }),
   /*
+   * TASK-106e · `MON-3`. Syndicated and email advertising — two flags, the
+   * P101g shape: §29's matrix sells no tier of either (q543), so each gates no
+   * feature key and is asked in the service, under `ads`. Off, syndication
+   * syncs nothing and **withdraws** every synced campaign at the next sweep
+   * (spend at a network is not invoiced yet, q1127); off, an email carries no
+   * unit and no booking is requested. Withdrawing, cancelling and reading are
+   * never gated.
+   */
+  define({
+    key: 'ads_syndication',
+    description:
+      'Syndicated advertising (P106e): businesses opting campaigns in to third-party ad networks. ' +
+      'Off: nothing is opted in or synced, and campaigns already at a network are withdrawn.',
+    source: 'Feature map §39 ("Syndicated / off-platform advertising"); PRD MON-3',
+    gates: [],
+  }),
+  define({
+    key: 'email_ads',
+    description:
+      'Email & newsletter advertising (P106e): sponsored units inside platform emails to free ' +
+      'members, and the bookings that buy them. Off: no email carries a unit and no booking is requested.',
+    source: 'Feature map §39 ("Email & newsletter advertising"); PRD MON-3',
+    gates: [],
+  }),
+  /*
    * P83a · `QA-1`. Two flags, because they fail differently and an operator
    * needs to switch them off separately: a vendor incident is a reason to stop
    * sending review text to a model, and not a reason to stop people answering

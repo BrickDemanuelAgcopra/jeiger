@@ -275,6 +275,10 @@ describe('the admin surface', () => {
         'AdminAdsController',
         'AdminAdAudiencesController',
         'AdminAdContractsController',
+        // P106e · `MON-3`: ad networks, syndication reporting and the email
+        // slot manager — reads on `permission.ad.read`, writes on `.manage`.
+        'AdminAdNetworksController',
+        'AdminEmailAdsController',
         // P80 · `SVC-1`: §40's Services Marketplace — questionnaires, projects,
         // leads and quotes, appointments, and the explained matching rules.
         'AdminServicesController',

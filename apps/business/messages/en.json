@@ -2442,7 +2442,16 @@
       "role": "Your role here does not include advertising.",
       "quota": "This listing has used its advertising allowance for now.",
       "service_unavailable": "Advertising is not fully set up on this deployment, so this could not be done. Nothing was charged.",
-      "unknown_code": "That code isn’t a sponsored offer’s code for this location, or it has expired or been used. Check it with the customer."
+      "unknown_code": "That code isn’t a sponsored offer’s code for this location, or it has expired or been used. Check it with the customer.",
+      "syndication_unavailable": "Partner network reach isn’t available here yet.",
+      "email_ads_unavailable": "Email placements aren’t available here yet.",
+      "no_adapter": "That ad network isn’t connected to JEIGER yet.",
+      "network_key_taken": "Another ad network already uses that key.",
+      "slot_taken": "That email already has a slot in that position.",
+      "slot_closed": "That email slot isn’t taking bookings right now. Choose another one.",
+      "not_priced": "Email placements haven’t been priced in your country yet, so they can’t be booked.",
+      "campaign_not_eligible": "Only an auction campaign that can still run can be used here.",
+      "booking_out_of_range": "A booking has to start today or later."
     },
     "coBranding": {
       "title": "Co-branding requests",

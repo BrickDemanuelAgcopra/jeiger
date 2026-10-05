@@ -256,7 +256,9 @@
     "virtual_goods",
     "boost",
     "commission_ordering",
-    "affiliate_commission"
+    "affiliate_commission",
+    "ad_email",
+    "ad_syndication_share"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
@@ -683,5 +685,11 @@
   "DATA_LICENCE_DELIVERIES": ["export", "feed"],
   "DATA_FEED_CADENCES": ["weekly", "monthly"],
   "DATA_LICENSING_CONSENT_BASES": ["opt_in", "opt_out"],
-  "DATA_RELEASE_FORMATS": ["json", "csv"]
+  "DATA_RELEASE_FORMATS": ["json", "csv"],
+  "AD_NETWORK_STATUSES": ["draft", "active", "retired"],
+  "AD_SYNDICATION_STATUSES": ["pending", "synced", "withdrawn", "failed"],
+  "EMAIL_AD_TEMPLATES": ["marketing.campaign"],
+  "EMAIL_AD_POSITIONS": ["top", "bottom"],
+  "EMAIL_AD_SLOT_STATUSES": ["draft", "open", "closed"],
+  "EMAIL_AD_BOOKING_STATUSES": ["in_review", "approved", "rejected", "cancelled"]
 }
