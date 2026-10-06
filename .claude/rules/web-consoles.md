@@ -983,3 +983,15 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   machine cannot make (no Stripe publishable key, so Pay is disabled) is pinned by an **action test with
   the guard and `apiFetch` stubbed** — what it sends, the idempotency key, a reasonless 503 — and the
   spec asserts the disabled button and its sentence.
+- **A badge answered per request on a page and on a card, and a range read for the right country
+  (`apps/web` Certified Partner badge and fair-price estimate, TASK-106o).** A badge whose truth changes
+  without the listing changing (a suspension, a failed statement) is **never indexed**: search applies it
+  after the page is built through the owner's port, one batch per page, beside `decorateWithDigests`
+  (`decorateWithCertifications`), and the decorator also **strips** the key from an older document so a
+  card cannot disagree with itself — the indexed `badges` filter then cannot find it, which is a question
+  (q1138), not a reindex. When the owner gives a badge its own words, the read carries them
+  (`certifiedPrograms`) and both the header and the card map the key to them, keeping the generic word
+  only for a response without them. A **per-country public read** is asked for the country the owner's
+  rules resolve at — the API's `region` from the listing's location, the same one a commission is
+  priced in — never the free-text address. A search spec narrows to `types=business`: a listing's
+  products are cards carrying its name too (strict-mode violation).

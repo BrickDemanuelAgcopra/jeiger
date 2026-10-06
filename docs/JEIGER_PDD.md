@@ -1248,6 +1248,13 @@ trigger event → template lookup → audience resolution → preference & suppr
   pay a failed one where `partnerStatementPayable` — now in contracts and asked by the service — says).
   The refusal reasons (`PARTNER_REJECTIONS`) moved to contracts so every one is worded (PRD §12
   q1135–q1137).
+- **The consumer's half (P106o):** `GET /businesses/:idOrSlug` names the programs behind the
+  `certified` badge (`certifiedPrograms`, `CertifiedProgramBadge` = `{ programId, badgeLabel }`, through
+  the port's `certifiedProgramsAmong`) and the listing's `region`; the page shows each program's label
+  and its public fair-price ranges for that region beside Request Quote. Search cards gain
+  `business.certifiedPrograms` and the `certified` badge from `decorateWithCertifications` — one
+  batched port read per page after `decorateWithDigests`, never indexed, so a suspension shows on the
+  next read (PRD §12 q1101, q1138).
 - **Affiliate commissions (P106c, ADR-164):** a public click on a partner's tracking code fixes a
   cookie window from the active contract (`clicked_at + cookie_window_days`); the signed-in buyer
   claims it. On `gift.updated`, `GIFT_FACTS` says whether the gift is paid and standing or undone:

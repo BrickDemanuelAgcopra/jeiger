@@ -112,4 +112,7 @@ writes the `transactions` rows. Until then a claw-back reduces the amount owed a
 - A member's staff appear only as `applied_by` and `reported_by`. Erasure detaches them, because the
   standing and the money owed are the business's (`retained`, not `removed`).
 - The fair-price read is public, and only for an `open` program. It names no member and no criterion.
+- TASK-106o: the port also answers `certifiedProgramsAmong` (each member's programs with their badge
+  labels), so the listing and its search cards show the program's label; search decorates per page
+  and never indexes the badge, keeping "answered per request" true on every surface (q1101, q1138).
 - Open questions: q1095–q1101.
