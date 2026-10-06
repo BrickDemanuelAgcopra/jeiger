@@ -115,4 +115,8 @@ writes the `transactions` rows. Until then a claw-back reduces the amount owed a
 - TASK-106o: the port also answers `certifiedProgramsAmong` (each member's programs with their badge
   labels), so the listing and its search cards show the program's label; search decorates per page
   and never indexes the badge, keeping "answered per request" true on every surface (q1101, q1138).
+- TASK-106h: the phone shows the same label on its listing and search cards and the same ranges
+  beside Request a quote; the two rules a second copy could get wrong — what `certified` reads as and
+  which programs' ranges are shown — are contracts' `businessBadgeWords` and `fairPricesShown`, which
+  the web now calls too (q1147).
 - Open questions: q1095–q1101.

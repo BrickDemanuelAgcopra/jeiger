@@ -73,7 +73,7 @@ cookie_window_days`) and answers the target and the click id. Every way a link c
   claimed; it answers 204 whatever happened. An impersonating administrator claims nothing.
 
 A purchase is made by an account, so only a claimed click can credit one. The web keeps the click
-id in an `HttpOnly` cookie and the phone in its secure store until sign-in (106p, 106h). That is
+id in an `HttpOnly` cookie and the phone in its secure store until sign-in (106p, 106s — split from 106h on 2026-10-06). That is
 the cookie window.
 
 **As built at TASK-106p:** the shared address is `/a/<code>` on `notification.web_base_url`

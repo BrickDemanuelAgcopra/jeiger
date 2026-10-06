@@ -1254,7 +1254,10 @@ trigger event → template lookup → audience resolution → preference & suppr
   and its public fair-price ranges for that region beside Request Quote. Search cards gain
   `business.certifiedPrograms` and the `certified` badge from `decorateWithCertifications` — one
   batched port read per page after `decorateWithDigests`, never indexed, so a suspension shows on the
-  next read (PRD §12 q1101, q1138).
+  next read (PRD §12 q1101, q1138). **P106h:** the phone draws the same on its listing (the labels in
+  the badge row; a Fair-price estimate card with Request a quote exactly when the action row draws it)
+  and its search cards; what `certified` reads as (`businessBadgeWords`) and which programs' ranges are
+  shown (`fairPricesShown`) moved to contracts first, and the web calls them (PRD §12 q1147).
 - **Affiliate commissions (P106c, ADR-164):** a public click on a partner's tracking code fixes a
   cookie window from the active contract (`clicked_at + cookie_window_days`); the signed-in buyer
   claims it. On `gift.updated`, `GIFT_FACTS` says whether the gift is paid and standing or undone:
@@ -1285,7 +1288,8 @@ trigger event → template lookup → audience resolution → preference & suppr
   and the period's release drawn only for members also holding `permission.billing.manage`; the table
   page is itself a recorded read and the CSV goes through the dashboard's
   `/api/data-licensing/release-csv`. The person's answer is the switch on the web's
-  `/settings/privacy` (PRD §12 q1145–q1146).
+  `/settings/privacy` and the phone's Settings ▸ Privacy (P106h), each sentence chosen by contracts'
+  `dataLicensingConsentState` (PRD §12 q1117, q1145–q1146).
 - **Syndicated advertising (P106e, ADR-166):** networks are `ad_networks` rows naming an adapter
   registered in `AdNetworkRegistry` (none ships; no activation without one). A business opts an auction
   campaign in; the minutely flush syncs every opted-in **live** campaign to every active network and

@@ -156,7 +156,9 @@ downloading, withdrawing and the consent answer are never gated.
 - **The consent switch** is on the web's `/settings/privacy`, beside the data export. It is drawn
   checked exactly when `included` (a release made now would count the person), says whether that is
   their answer or the rule for silence, and stores the switch's state as their answer under either
-  basis. A refusal that is a deliberate 503 (`not_configured`, `source_unavailable`) reaches the
+  basis. The phone's Settings ▸ Privacy carries the same switch (TASK-106h), its sentence chosen by
+  contracts' `dataLicensingConsentState` — the web's rule, moved — so the two cannot explain one answer
+  differently. A refusal that is a deliberate 503 (`not_configured`, `source_unavailable`) reaches the
   dashboard without its reason (q680), so it is worded by its status (q1146).
 
 ## References

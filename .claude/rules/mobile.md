@@ -194,3 +194,18 @@ Loaded only when Claude works with files matching the paths above.
   is answered — a test that answers everything cannot tell them apart, so leave an optional one out. When a
   control arm already looks like the variant on a phone (full Liked You cards are one per row), keep the
   control as today's screen and record it (q1093) rather than inventing a phone-only layout.
+- **A decoration the web draws, carried to the phone (`apps/mobile` certified badge, fair prices, consent,
+  TASK-106h).** Before the phone's copy, the web's three small rules moved to contracts and the web calls
+  them (`businessBadgeWords`, `fairPricesShown`, `dataLicensingConsentState`) — a badge expansion a second
+  copy de-duplicated differently would label one listing two ways. **A required field added to a schema
+  the phone parses must be added to every fixture of a screen that reads it**: Jest mocks
+  `@/lib/api/discovery` whole, so the parse is skipped and a fixture without `badges` is a TypeError in
+  the render, not a parse failure — `listing-schema.test.ts` holds the real projection, the screen tests
+  hold the fields. A section built from a **public read that may 404** (an estimate for a closed program)
+  is one function that never throws and returns what to draw; the screen adds it to the listing's
+  `Promise.all` with no catch of its own. A consent switch is **controlled by the stored answer**
+  (`checked={consent.included}`) and disabled while saving: a refusal needs no rollback because nothing
+  moved. The words are the web's English held **word for word** by a test that reads
+  `apps/web/messages/en.json` — but only the sentences that mean the same on both (the web's "Reload the
+  page" is not the phone's). A device proves the parse of the running API's projection — P89's class of
+  bug — which no Jest fixture can.
