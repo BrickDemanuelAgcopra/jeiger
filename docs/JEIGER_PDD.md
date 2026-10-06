@@ -1273,7 +1273,11 @@ trigger event → template lookup → audience resolution → preference & suppr
   refresh ends — claims them. The dashboard has two sections because the routes ask two
   permissions: **Affiliate program** (`permission.billing.manage`: apply, earnings) and **Affiliate
   links** (`permission.marketing.manage`: standing, find a listing by its address, make, disable)
-  (PRD §12 q1139–q1142).
+  (PRD §12 q1139–q1142). **P106s:** the phone opens the same address — `/a/*` is in the iOS
+  association — at `app/a/[code].tsx`, which records the click without a session
+  (`surface = 'phone'`), keeps its id in the secure store under the cookie's rules (contracts'
+  kept-clicks codec, which the web now re-exports) and lands on the product or venue;
+  `adoptSession`, where every phone sign-in and refresh ends, claims them (PRD §12 q1148).
 - **Data licensing (P106d, ADR-165):** a dataset selects dimensions and measures from a source an
   owner registers in `DatasetSourceRegistry` (`content.reviews` first) and carries a `k`, never
   below `data_licensing.k_min` (no default: nothing is released until it is set). A release reads

@@ -83,6 +83,13 @@ ten click ids, each until its own window closes, because the rule below picks th
 **covering** the purchase and a later link to another product must not erase an earlier one; and
 `writeSession`, where every web sign-in and refresh ends, claims them (PRD §12 q1139–q1142).
 
+**As built at TASK-106s:** `/a/*` is claimed in the iOS association, and the phone's
+`app/a/[code].tsx` records the click itself — `surface = 'phone'`, **no session sent** — then keeps
+the id in the secure store under the same rules (the codec moved to contracts:
+`keepAffiliateClick`, `affiliateClaimAnswered`) and claims it in a second call: at once when signed
+in, otherwise at `adoptSession`, where every phone sign-in and refresh ends. Kept clicks survive
+sign-out on both surfaces (PRD §12 q1148).
+
 ### 4. Attribution: last click, refused rather than reassigned
 
 The buyer's claimed clicks from the last 90 days go to `affiliateVerdictOf` (contracts, property

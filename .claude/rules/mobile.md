@@ -209,3 +209,20 @@ Loaded only when Claude works with files matching the paths above.
   `apps/web/messages/en.json` — but only the sentences that mean the same on both (the web's "Reload the
   page" is not the phone's). A device proves the parse of the running API's projection — P89's class of
   bug — which no Jest fixture can.
+- **A link the OS hands the app that writes, and a credential-time claim (`apps/mobile` affiliate links,
+  TASK-106s).** The web's cookie codec moved to contracts before the phone kept the same list in the
+  secure store (`keepAffiliateClick`, `affiliateClaimAnswered`; the web re-exports) — a second copy of the
+  cap or the re-follow rule would keep different clicks on two surfaces, and the property test that
+  came with the move found a window closing inside the current second kept as an instant already past.
+  **A screen whose open is a write** (`app/a/[code].tsx` records a click) follows once **per attempt**,
+  armed in a `useRef` keyed by the attempt, never on focus, with a separate mounted ref for the late
+  answer — a cleanup-cancelled effect would let React's development double-mount record nothing at all.
+  It `router.replace`s itself with the target so Back does not follow the link again. **A public write
+  sends no session** (`fetchJson`, not `api`) and the signed-in case is a **second call** with the token,
+  so the public route never needs a refresh-and-retry. **`adoptSession` is the phone's `writeSession`**:
+  every sign-in, registration, MFA, phone sign-in and refresh ends there, so a credential-time side effect
+  goes there, **not awaited** and never throwing. A secure-store entry that two flows read-modify-write
+  (a click kept while a claim writes back its remainder) goes through **one promise queue** in its module,
+  with a `…Settled()` seam the tests await; the Jest case that proves it routes the mock **by URL**,
+  because the queued call's request goes out _after_ the unqueued one's. A Detox `launchApp({ url })`
+  proves the route, the API's projection and the claim, **not** the OS association — say so in the spec.
