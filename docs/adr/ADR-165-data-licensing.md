@@ -143,6 +143,22 @@ downloading, withdrawing and the consent answer are never gated.
   release. It detaches licences, downloads and datasets from the account. A release names nobody,
   so there is nothing in one to erase.
 
+## As built on the dashboard and the web (TASK-106r)
+
+- **One node, on the read.** Every write is taken on a dataset or licence only the read shows, so
+  the dashboard's **Data licensing** node is drawn on `permission.business.analytics`, and Request,
+  Accept, Withdraw and "Get this period's release" are drawn only for a member who also holds
+  `permission.billing.manage`; others see a sentence naming it. Of the shipped business roles only
+  the Owner holds both, and Billing Only — which holds the write alone — gets no node (PRD §12 q1145).
+- **A read that is a download is opened on purpose.** Asking for a release lands on the licence, not
+  on the table; the table page and the CSV (proxied by the dashboard's own route) are the only
+  callers of the recorded reads, and each says it is recorded.
+- **The consent switch** is on the web's `/settings/privacy`, beside the data export. It is drawn
+  checked exactly when `included` (a release made now would count the person), says whether that is
+  their answer or the rule for silence, and stores the switch's state as their answer under either
+  basis. A refusal that is a deliberate 503 (`not_configured`, `source_unavailable`) reaches the
+  dashboard without its reason (q680), so it is worded by its status (q1146).
+
 ## References
 
 `packages/contracts/src/data-licensing.ts`; `apps/api/src/migrations/1789011000000-DataLicensing.ts`;

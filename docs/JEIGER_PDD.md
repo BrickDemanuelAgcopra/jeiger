@@ -1279,7 +1279,13 @@ trigger event → template lookup → audience resolution → preference & suppr
   cell with fewer than `k` distinct people; no column is an identifier. A business's billing member
   requests, an administrator offers terms, the billing member accepts (terms frozen); the licensee
   pulls one release per export or per feed period, and every read is logged in
-  `data_release_downloads`. Invoicing is TASK-106j (PRD §12 q1116–q1123).
+  `data_release_downloads`. Invoicing is TASK-106j (PRD §12 q1116–q1123). The business works it
+  under **Data licensing** (P106r, `/b/:id/data-licensing[/datasets/:id|/licences/:id[/releases/:id]]`),
+  one node on `permission.business.analytics` with Request, Accept/Withdraw (`dataLicenceLicenseeMoves`)
+  and the period's release drawn only for members also holding `permission.billing.manage`; the table
+  page is itself a recorded read and the CSV goes through the dashboard's
+  `/api/data-licensing/release-csv`. The person's answer is the switch on the web's
+  `/settings/privacy` (PRD §12 q1145–q1146).
 - **Syndicated advertising (P106e, ADR-166):** networks are `ad_networks` rows naming an adapter
   registered in `AdNetworkRegistry` (none ships; no activation without one). A business opts an auction
   campaign in; the minutely flush syncs every opted-in **live** campaign to every active network and
