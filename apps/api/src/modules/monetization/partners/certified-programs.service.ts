@@ -30,6 +30,7 @@ import {
   type CertificationState,
   type CertifiedProgram,
   type CertifiedProgramAction,
+  type CertifiedProgramBadge,
   type CertifiedProgramInput,
   type CertifiedProgramUpdate,
   type FairPriceEstimates,
@@ -366,14 +367,33 @@ export class CertifiedProgramsService implements CertifiedBusinessesPort {
   /* ----------------------------------------------------------------- the port */
 
   async certifiedAmong(businessIds: readonly string[]): Promise<ReadonlySet<string>> {
+    return new Set((await this.certifiedProgramsAmong(businessIds)).keys());
+  }
+
+  /** Each member's programs in program-id order, so two reads of one page agree. */
+  async certifiedProgramsAmong(
+    businessIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly CertifiedProgramBadge[]>> {
     try {
       const rows = await this.store.certifiedOf(businessIds);
-      return new Set(rows.map((row) => row.businessId));
+      if (rows.length === 0) return new Map();
+      const programs = await this.store.programsByIds([...new Set(rows.map((r) => r.programId))]);
+      const labelOf = new Map(programs.map((program) => [program.id, program.badgeLabel]));
+      const found = new Map<string, CertifiedProgramBadge[]>();
+      for (const row of rows.toSorted((a, b) => a.programId.localeCompare(b.programId))) {
+        const badgeLabel = labelOf.get(row.programId);
+        if (badgeLabel === undefined) continue;
+        found.set(row.businessId, [
+          ...(found.get(row.businessId) ?? []),
+          { programId: row.programId, badgeLabel },
+        ]);
+      }
+      return found;
     } catch (error) {
       this.logger.warn(
         `could not read certified members: ${error instanceof Error ? error.message : String(error)}`,
       );
-      return new Set();
+      return new Map();
     }
   }
 

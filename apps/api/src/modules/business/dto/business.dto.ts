@@ -38,7 +38,12 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import type { BusinessDigest, CustomCta, PageUpgrades } from '@jeiger/contracts';
+import type {
+  BusinessDigest,
+  CertifiedProgramBadge,
+  CustomCta,
+  PageUpgrades,
+} from '@jeiger/contracts';
 import {
   BUSINESS_BADGES,
   BUSINESS_STATUSES,
@@ -445,6 +450,24 @@ export class BusinessResponse {
   @ApiProperty({ nullable: true }) cta!: CustomCta | null;
   @ApiProperty({ type: [String], format: 'uuid' }) slideshowMediaIds!: string[];
   @ApiProperty({ type: [String], enum: BUSINESS_BADGES }) badges!: string[];
+  @ApiProperty({
+    type: [Object],
+    description:
+      'TASK-106o · PRD §12 q1101. The Certified Partner programs this listing holds the ' +
+      '`certified` badge in, each `{ programId, badgeLabel }` — the label the badge shows and ' +
+      'the id `GET /certified-programs/:id/estimates` reads. Empty exactly when `badges` has ' +
+      'no `certified`; answered per request, so a suspension removes it at once.',
+  })
+  certifiedPrograms!: CertifiedProgramBadge[];
+  @ApiProperty({
+    nullable: true,
+    example: 'GB',
+    description:
+      'TASK-106o. The country the listing’s rules resolve at (its location’s, as every ' +
+      'per-region rule reads it) — the `region` a fair-price estimate is asked for, the same ' +
+      'country a referral commission is priced in. `null` for a listing with no location.',
+  })
+  region!: string | null;
   @ApiProperty({
     nullable: true,
     type: Object,

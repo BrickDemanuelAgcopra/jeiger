@@ -684,6 +684,12 @@
       "portfolio": "Portfolio",
       "qa": "Questions"
     },
+    "fairPrice": {
+      "heading": "Fair-price estimate",
+      "explainer": "Typical prices for these jobs in this country, published by the certification program. A guide, not a quote — the business sets its own price.",
+      "range": "{low} – {high}",
+      "requestQuote": "Request a quote"
+    },
     "venue": {
       "heading": "As a venue",
       "available": "Available to host events",

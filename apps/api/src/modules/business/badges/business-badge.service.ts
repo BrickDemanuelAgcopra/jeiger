@@ -29,7 +29,12 @@
  */
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { computeBusinessBadges, type BusinessBadge, type ConfigContext } from '@jeiger/contracts';
+import {
+  computeBusinessBadges,
+  type BusinessBadge,
+  type CertifiedProgramBadge,
+  type ConfigContext,
+} from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import {
@@ -118,6 +123,17 @@ export class BusinessBadgeService {
         at,
       ),
     );
+  }
+
+  /**
+   * The programs one listing holds the `certified` badge in, with each badge's
+   * own label (TASK-106o · q1101) — what the page shows in place of the
+   * generic word, and the ids it reads the fair-price ranges by. Empty when
+   * the port is absent; the port itself never throws.
+   */
+  async certifiedProgramsOf(businessId: string): Promise<readonly CertifiedProgramBadge[]> {
+    if (this.certified === undefined) return [];
+    return (await this.certified.certifiedProgramsAmong([businessId])).get(businessId) ?? [];
   }
 
   /** The subjects that are certified now; none when the port is absent. */

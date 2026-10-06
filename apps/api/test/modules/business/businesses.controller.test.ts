@@ -91,7 +91,11 @@ const controllerWith = (parts: {
       ...parts.hours,
     } as never,
     { isEligibleVenue: async () => true, ...parts.venues } as never,
-    { badgesOf: async () => ['verified'], ...parts.badges } as never,
+    {
+      badgesOf: async () => ['verified'],
+      certifiedProgramsOf: async () => [],
+      ...parts.badges,
+    } as never,
     { upgradesFor: async () => NO_UPGRADES, ...parts.upgrades } as never,
     { listPublic: async () => ({ items: [], total: 0 }), ...parts.posts } as never,
     { listFor: async () => [], ...parts.portfolio } as never,
@@ -137,6 +141,22 @@ describe('the public projection', () => {
       },
     });
     expect((await plain.get({ idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
+  });
+
+  // TASK-106o · q1101: the page shows each program's label and reads its
+  // fair-price ranges in the country the listing's rules resolve at.
+  it('names the programs behind a certified badge, and the listing’s region', async () => {
+    const program = { programId: 'p1', badgeLabel: 'Certified Plumber' };
+    const controller = controllerWith({
+      businesses: { getByIdOrSlug: async () => businessRow() },
+      badges: {
+        badgesOf: async () => ['certified'],
+        certifiedProgramsOf: async (id: string) => (id === 'b1' ? [program] : []),
+      },
+    });
+    const response = await controller.get({ idOrSlug: 'b1' } as never);
+    expect(response.certifiedPrograms).toEqual([program]);
+    expect(response.region).toBe('PT');
   });
 
   it('never publishes who owns the listing', async () => {

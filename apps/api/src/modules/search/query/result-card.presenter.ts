@@ -107,6 +107,9 @@ export function toResultCard(hit: SearchHit, context: CardContext): SearchResult
             // own schedule, and this function's property is that a hit becomes
             // a card with no second read of any store.
             popularOfferings: [],
+            // Filled by `decorateWithCertifications`: the badge is answered per
+            // request and never indexed (q1101).
+            certifiedPrograms: [],
           },
         }
       : {}),

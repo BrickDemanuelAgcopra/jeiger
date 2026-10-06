@@ -107,6 +107,11 @@ import {
   type BusinessDigestsPort,
 } from '../../business/digest/business-digest.port.js';
 import { decorateWithDigests } from './digest-decorator.js';
+import { decorateWithCertifications } from './certified-decorator.js';
+import {
+  CERTIFIED_BUSINESSES,
+  type CertifiedBusinessesPort,
+} from '../../monetization/partners/partners.types.js';
 import { toResultCard } from './result-card.presenter.js';
 
 /** A query the caller can fix — a 400 by the time it reaches the controller. */
@@ -211,6 +216,13 @@ export class SearchService {
      * fragments, which is what every card looked like before this existed.
      */
     @Optional() @Inject(BUSINESS_DIGESTS) private readonly digests?: BusinessDigestsPort,
+    /*
+     * TASK-106o · q1101. The Certified Partner badge, asked per page and never
+     * indexed. `@Optional()`: a graph without the program certifies nobody.
+     */
+    @Optional()
+    @Inject(CERTIFIED_BUSINESSES)
+    private readonly certified?: CertifiedBusinessesPort,
   ) {}
 
   /**
@@ -375,7 +387,11 @@ export class SearchService {
 
     // `BIZ-6`'s AI snippet and §9's popular offerings, in one batched read for
     // the whole page — never one per card. See `digest-decorator.ts`.
-    const items = await decorateWithDigests([...sponsored, ...organic], this.digests);
+    // TASK-106o: the Certified Partner badge, the same way. See `certified-decorator.ts`.
+    const items = await decorateWithCertifications(
+      await decorateWithDigests([...sponsored, ...organic], this.digests),
+      this.certified,
+    );
 
     // Never awaited: a search must not fail because a counter could not move.
     void this.analytics.record({

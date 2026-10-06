@@ -46,6 +46,7 @@ function card(overrides: Partial<SearchResultCard> = {}): SearchResultCard {
       claimed: true,
       verified: false,
       popularOfferings: [],
+      certifiedPrograms: [],
     },
     ...overrides,
   } as SearchResultCard;

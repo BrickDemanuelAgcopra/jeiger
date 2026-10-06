@@ -471,9 +471,14 @@ describe('programs and certification', () => {
     expect(certified.state).toBe('certified');
     expect(certified.audits.map((audit) => audit.passed)).toEqual([false, true]);
     expect(await programs.certifiedAmong([PLUMBER, BAKERY])).toEqual(new Set([PLUMBER]));
+    // TASK-106o · q1101: the page and the search card show the program's own label.
+    expect(await programs.certifiedProgramsAmong([PLUMBER, BAKERY])).toEqual(
+      new Map([[PLUMBER, [{ programId: program.id, badgeLabel: program.badgeLabel }]]]),
+    );
 
     await programs.decide(applied.id, { action: 'suspend', reason: 'complaints' }, ADMIN);
     expect(await programs.certifiedAmong([PLUMBER])).toEqual(new Set());
+    expect(await programs.certifiedProgramsAmong([PLUMBER])).toEqual(new Map());
     await programs.decide(applied.id, { action: 'reinstate', reason: null }, ADMIN);
     expect(await programs.certifiedAmong([PLUMBER])).toEqual(new Set([PLUMBER]));
 

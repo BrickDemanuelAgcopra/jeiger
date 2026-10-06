@@ -57,6 +57,11 @@ import {
   type BusinessDigestsPort,
 } from '../../business/digest/business-digest.port.js';
 import { decorateWithDigests } from '../query/digest-decorator.js';
+import { decorateWithCertifications } from '../query/certified-decorator.js';
+import {
+  CERTIFIED_BUSINESSES,
+  type CertifiedBusinessesPort,
+} from '../../monetization/partners/partners.types.js';
 import { toResultCard } from '../query/result-card.presenter.js';
 import {
   buildShelfBody,
@@ -98,6 +103,10 @@ export class DiscoveryService {
     @Optional() private readonly affinity?: ViewerAffinityService,
     /** P84b · `BIZ-6`: the AI snippet and the popular offerings. Optional again. */
     @Optional() @Inject(BUSINESS_DIGESTS) private readonly digests?: BusinessDigestsPort,
+    /** TASK-106o · q1101: the Certified Partner badge, per shelf. Optional again. */
+    @Optional()
+    @Inject(CERTIFIED_BUSINESSES)
+    private readonly certified?: CertifiedBusinessesPort,
   ) {}
 
   async shelves(
@@ -138,7 +147,10 @@ export class DiscoveryService {
         // P84b: one batched read **per shelf**, not per page — a shelf is
         // drawn on its own and fails on its own, and threading one read
         // through six concurrent draws would make them wait for each other.
-        items: await decorateWithDigests(cards, this.digests),
+        items: await decorateWithCertifications(
+          await decorateWithDigests(cards, this.digests),
+          this.certified,
+        ),
         unavailableReason,
       };
     } catch (error) {

@@ -123,11 +123,25 @@ export async function BusinessHeader({
               badge added there without a translation is a **compile** error
               here rather than a raw `verified_license` shown to a reader.
             */}
-            {business.badges.filter(isBadge).map((badge) => (
-              <Badge key={badge} tone="solid" mono size="sm">
-                {t(BADGE_KEYS[badge])}
-              </Badge>
-            ))}
+            {business.badges.filter(isBadge).flatMap((badge) =>
+              /*
+                TASK-106o · q1101: `certified` reads as each program's own
+                label ("Certified Plumber"), which is what the program
+                certified; the generic word is left for a response without
+                the programs.
+              */
+              badge === 'certified' && business.certifiedPrograms.length > 0 ? (
+                business.certifiedPrograms.map((program) => (
+                  <Badge key={`certified:${program.programId}`} tone="solid" mono size="sm">
+                    {program.badgeLabel}
+                  </Badge>
+                ))
+              ) : (
+                <Badge key={badge} tone="solid" mono size="sm">
+                  {t(BADGE_KEYS[badge])}
+                </Badge>
+              ),
+            )}
           </div>
 
           <p className="text-sm text-foreground-muted">

@@ -94,7 +94,7 @@ export function toBusinessSummary(
       : { priceLevel: result.business.priceLevel }),
     ...(openState(result, options) === undefined ? {} : { openState: openState(result, options)! }),
     ...(result.sponsored ? { sponsored: true } : {}),
-    ...(result.badges.length === 0 ? {} : { badges: result.badges }),
+    ...(cardBadges(result).length === 0 ? {} : { badges: cardBadges(result) }),
     // `BIZ-6`'s "AI snippet". P84b replaced the *contents* of this field with
     // the listing's generated summary wherever there is one (PRD §12 q589), so
     // what arrives is either one summary or the matched fragments — and the
@@ -110,6 +110,23 @@ export function toBusinessSummary(
     ...(offerings.length === 0 ? {} : { popularOfferings: offerings }),
     ...promotionOf(result, options),
   };
+}
+
+/**
+ * TASK-106o · q1101: `certified` reads as each program's own label, as it does
+ * in the listing header. The API puts `certified` in `badges` exactly when
+ * `certifiedPrograms` names a program; a card without the programs keeps the
+ * word. Labels are de-duplicated — two programs may share one, and the card
+ * keys its badges by text.
+ */
+function cardBadges(result: SearchResultView): string[] {
+  const programs = result.business?.certifiedPrograms ?? [];
+  const badges = result.badges.flatMap((badge) =>
+    badge === 'certified' && programs.length > 0
+      ? programs.map((program) => program.badgeLabel)
+      : [badge],
+  );
+  return [...new Set(badges)];
 }
 
 /** q996 · an enterprise unit's creative, drawn in place of the snippet. */

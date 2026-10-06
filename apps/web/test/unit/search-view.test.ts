@@ -114,6 +114,7 @@ describe('the BIZ-6 extras', () => {
           verified: true,
           // P84b: §9's popular offerings, empty until a business has a digest.
           popularOfferings: [],
+          certifiedPrograms: [],
         },
       }),
       OPTIONS,
@@ -124,6 +125,39 @@ describe('the BIZ-6 extras', () => {
     expect(summary.priceLevel).toBe(2);
     expect(summary.venueCapable).toBe(true);
     expect(summary.capacity).toBe(24);
+  });
+
+  it('reads `certified` as each program’s own label, once per label (TASK-106o · q1101)', () => {
+    const business = {
+      priceLevel: null,
+      openState: null,
+      venueCapable: false,
+      venueCapacity: null,
+      claimed: true,
+      verified: false,
+      popularOfferings: [],
+    };
+    const certified = toBusinessSummary(
+      result({
+        badges: ['claimed', 'certified'],
+        business: {
+          ...business,
+          certifiedPrograms: [
+            { programId: '11111111-1111-4111-8111-111111111111', badgeLabel: 'Certified Plumber' },
+            { programId: '22222222-2222-4222-8222-222222222222', badgeLabel: 'Certified Plumber' },
+          ],
+        },
+      }),
+      OPTIONS,
+    );
+    expect(certified.badges).toEqual(['claimed', 'Certified Plumber']);
+
+    // A card without the programs keeps the word rather than dropping the badge.
+    const bare = toBusinessSummary(
+      result({ badges: ['certified'], business: { ...business, certifiedPrograms: [] } }),
+      OPTIONS,
+    );
+    expect(bare.badges).toEqual(['certified']);
   });
 
   it('omits the sponsored flag entirely when it is false', () => {
@@ -161,6 +195,7 @@ describe('the BIZ-6 extras', () => {
           claimed: true,
           verified: false,
           popularOfferings: ['Tonkotsu ramen', 'Gyoza'],
+          certifiedPrograms: [],
         },
       }),
       OPTIONS,
@@ -183,6 +218,7 @@ describe('the BIZ-6 extras', () => {
           claimed: true,
           verified: false,
           popularOfferings: [],
+          certifiedPrograms: [],
         },
       }),
       OPTIONS,
@@ -208,6 +244,7 @@ describe('the BIZ-6 extras', () => {
           venueCapable: false,
           venueCapacity: null,
           popularOfferings: [],
+          certifiedPrograms: [],
           claimed: false,
           verified: false,
         },

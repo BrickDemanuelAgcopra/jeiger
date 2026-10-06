@@ -55,7 +55,9 @@ import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import {
   BusinessDigestSchema,
+  CertifiedProgramBadgeSchema,
   CustomCtaSchema,
+  FairPriceEstimatesSchema,
   isSupportedTimezone,
   OpenStateNameSchema,
   PageUpgradesSchema,
@@ -64,6 +66,7 @@ import {
   resolveBusinessActions,
   type AttributeGroupWithAttributes,
   type DietaryMark,
+  type FairPriceEstimates,
   type BusinessAction,
   type BusinessActionContext,
   type BusinessActionOutcome,
@@ -127,6 +130,19 @@ const ApiBusinessSchema = z.object({
   verifiedAt: z.string().nullable(),
   licenseVerifiedAt: z.string().nullable(),
   badges: z.array(z.string()),
+  /**
+   * TASK-106o · q1101. The Certified Partner programs behind a `certified`
+   * badge, each with the label its administrator gave it — what the header
+   * shows in place of the generic word, and the ids the fair-price ranges are
+   * read by. Empty exactly when `badges` has no `certified`.
+   */
+  certifiedPrograms: z.array(CertifiedProgramBadgeSchema),
+  /**
+   * TASK-106o. The country the listing's rules resolve at — its location's,
+   * never the free-text address. The fair-price ranges are read for it, the
+   * country a referral commission is priced in.
+   */
+  region: z.string().nullable(),
   openState: ApiOpenStateSchema.nullable(),
   timezone: z.string().nullable(),
   /**
@@ -264,6 +280,28 @@ export async function schedule(idOrSlug: string): Promise<ApiSchedule | null> {
       forward: await forwardedFromHeaders(),
       path: `/businesses/${encodeURIComponent(idOrSlug)}/hours`,
     });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-106o · feature map §39 "fair-price estimate". An open program's typical
+ * price ranges in one country — public, naming no member. `null` for a program
+ * that is not open (the API's 404) and for any failure: the ranges are one
+ * section of a page, and a listing without them is still a listing.
+ */
+export async function fairPriceEstimates(
+  programId: string,
+  region: string,
+): Promise<FairPriceEstimates | null> {
+  try {
+    const payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: `/certified-programs/${encodeURIComponent(programId)}/estimates?${new URLSearchParams({ region }).toString()}`,
+    });
+    const parsed = FairPriceEstimatesSchema.safeParse(payload);
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

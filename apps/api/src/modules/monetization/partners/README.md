@@ -46,7 +46,8 @@ commission**.
 ## Boundary rules
 
 - Other modules ask `CERTIFIED_BUSINESSES` (exported by this `@Global()` module) and never read these
-  tables.
+  tables: `certifiedAmong` for the badge, `certifiedProgramsAmong` for each member's programs and badge
+  labels — the business read and search's `decorateWithCertifications` (TASK-106o).
 - Admin routes carry `@AdminOnly()` and name their permission:
   - `permission.services.read` / `.manage` for programs, applications and audits;
   - `permission.finance.manage` to answer a dispute.

@@ -2,7 +2,7 @@
  * The Certified Partner Program's port and refusals (TASK-106a · `MON-3`).
  */
 
-import type { PartnerRejection } from '@jeiger/contracts';
+import type { CertifiedProgramBadge, PartnerRejection } from '@jeiger/contracts';
 
 /**
  * `CERTIFIED_BUSINESSES` — "which of these listings carry the `certified`
@@ -18,6 +18,14 @@ export const CERTIFIED_BUSINESSES = Symbol.for('jeiger:monetization:certified-bu
 
 export interface CertifiedBusinessesPort {
   certifiedAmong(businessIds: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
+   * TASK-106o · q1101: the same members, each with the programs it holds the
+   * badge in — the id a page reads the fair-price ranges by, and the label the
+   * badge shows. A listing with none is absent from the map.
+   */
+  certifiedProgramsAmong(
+    businessIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly CertifiedProgramBadge[]>>;
 }
 
 // The reasons live in contracts (TASK-106g), so the dashboard words every one.

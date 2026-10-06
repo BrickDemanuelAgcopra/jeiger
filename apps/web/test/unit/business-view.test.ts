@@ -65,6 +65,8 @@ function listing(overrides: Partial<ApiBusiness> = {}): ApiBusiness {
     verifiedAt: null,
     licenseVerifiedAt: null,
     badges: [],
+    certifiedPrograms: [],
+    region: null,
     openState: null,
     timezone: null,
     // `AI-1`/P84b. `null` on every listing until an operator turns

@@ -43,6 +43,7 @@
 import { z } from 'zod';
 import { AdTrackingSchema } from './ad-tracking.js';
 import { BUSINESS_OFFERING_COUNT } from './derived-text.js';
+import { CertifiedProgramBadgeSchema } from './certified-partners.js';
 import { CoordinatesSchema } from './geo.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { OpenStateNameSchema } from './business-hours.js';
@@ -632,6 +633,14 @@ export const SearchResultCardSchema = z
          * an operator turns `ai_business_digest` on.
          */
         popularOfferings: z.array(z.string()).max(BUSINESS_OFFERING_COUNT),
+        /**
+         * TASK-106o · q1101: the Certified Partner programs this listing is a
+         * member in good standing of, with each badge's own label. A
+         * decoration like `popularOfferings` — read per page, never indexed,
+         * so a suspension takes the badge off the next search. `badges` holds
+         * `certified` exactly when this is non-empty.
+         */
+        certifiedPrograms: z.array(CertifiedProgramBadgeSchema),
       })
       .strict()
       .optional(),

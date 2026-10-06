@@ -22,12 +22,14 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
 import { BusinessAiDigest } from '@/components/business/ai-digest';
+import { FairPrice } from '@/components/business/fair-price';
 import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
-import { business, gallery, products } from '@/lib/server/business';
+import { business, fairPriceEstimates, gallery, products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { cachedImages, drawableUnasked, toResolvedImage } from '@/lib/server/media';
 import { absoluteUrl } from '@/lib/server/site';
+import { businessQuotePath } from '@/lib/services-view';
 
 /**
  * `generateMetadata` reads the listing again, and that is free.
@@ -102,7 +104,8 @@ export default async function BusinessOverviewPage({
   const { business: listing } = data;
   const path = `/biz/${listing.slug}`;
 
-  const [photos, catalogue, slideshow] = await Promise.all([
+  const country = listing.region;
+  const [photos, catalogue, slideshow, fairPrices] = await Promise.all([
     gallery('business', listing.id, { order: 'popular', limit: 6 }),
     products(listing.id, { limit: 4 }),
     /*
@@ -111,7 +114,35 @@ export default async function BusinessOverviewPage({
      * so a page with no upgrade costs no round trip here.
      */
     cachedImages(listing.slideshowMediaIds),
+    /*
+     * TASK-106o · §39's fair-price estimate: each program the listing is
+     * certified in, for the country its rules resolve at — where the job is
+     * done and the currency it is priced in (the API's `region`, never the
+     * address). No region, no ranges; a program that is not open, or has none
+     * for this country, drops out.
+     */
+    country === null
+      ? Promise.resolve([])
+      : Promise.all(
+          listing.certifiedPrograms.map(async (program) =>
+            fairPriceEstimates(program.programId, country),
+          ),
+        ).then((found) =>
+          found.filter(
+            (estimates): estimates is NonNullable<typeof estimates> =>
+              estimates !== null && estimates.estimates.length > 0,
+          ),
+        ),
   ]);
+
+  // The same answer the action row's Request Quote has, so the two never disagree.
+  const quotePath = businessQuotePath(listing.slug);
+  const quoteHref =
+    data.actions.request_quote === 'allow'
+      ? quotePath
+      : data.actions.request_quote === 'signin'
+        ? `/login?next=${encodeURIComponent(quotePath)}`
+        : undefined;
 
   const photoUrls = photos
     // §25's slideshow advances on its own, so a covered photograph would be
@@ -250,6 +281,8 @@ export default async function BusinessOverviewPage({
         </div>
 
         <aside className="flex w-full flex-col gap-6 lg:w-72 lg:shrink-0">
+          <FairPrice programs={fairPrices} quoteHref={quoteHref} />
+
           {data.schedule === null ? null : <HoursTable schedule={data.schedule} />}
 
           {listing.venueCapable ? (

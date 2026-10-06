@@ -223,17 +223,19 @@ export class BusinessesController {
   private async project(row: BusinessRow): Promise<BusinessResponse> {
     const aggregate = await this.businesses.aggregate(row);
     const context: ConfigContext = await this.businesses.configContext(row.locationId);
-    const [badges, openState, timezone, venueBookable, upgrades, digest] = await Promise.all([
-      this.badges.badgesOf(row, context),
-      this.hours.openState(row),
-      this.hours.timezoneOf(row),
-      row.venueCapable ? this.venues.isEligibleVenue(row.id) : Promise.resolve(false),
-      // P82 · `PAGE-1`: asked on the *owner's* plan, never the reader's, and
-      // never throwing — a page whose upgrades could not be resolved renders
-      // none of them rather than failing to load.
-      this.upgrades.upgradesFor(row),
-      this.digests.digestFor(row.id),
-    ]);
+    const [badges, certifiedPrograms, openState, timezone, venueBookable, upgrades, digest] =
+      await Promise.all([
+        this.badges.badgesOf(row, context),
+        this.badges.certifiedProgramsOf(row.id),
+        this.hours.openState(row),
+        this.hours.timezoneOf(row),
+        row.venueCapable ? this.venues.isEligibleVenue(row.id) : Promise.resolve(false),
+        // P82 · `PAGE-1`: asked on the *owner's* plan, never the reader's, and
+        // never throwing — a page whose upgrades could not be resolved renders
+        // none of them rather than failing to load.
+        this.upgrades.upgradesFor(row),
+        this.digests.digestFor(row.id),
+      ]);
 
     return {
       id: row.id,
@@ -280,6 +282,8 @@ export class BusinessesController {
       cta: upgrades.branding ? row.cta : null,
       slideshowMediaIds: upgrades.branding ? row.slideshowMediaIds : [],
       badges,
+      certifiedPrograms: [...certifiedPrograms],
+      region: context.region ?? null,
       /*
        * Beside `description` and `highlights`, never instead of them: the
        * listing's own words are the business's and the digest is a machine's

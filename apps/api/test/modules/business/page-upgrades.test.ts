@@ -172,7 +172,7 @@ function controllerWith(upgrades: Record<string, boolean>, listing = row()): Bus
     } as never,
     { openState: async () => null, timezoneOf: async () => 'Europe/London' } as never,
     { isEligibleVenue: async () => false } as never,
-    { badgesOf: async () => [] } as never,
+    { badgesOf: async () => [], certifiedProgramsOf: async () => [] } as never,
     { upgradesFor: async () => upgrades } as never,
     { listPublic: async () => ({ items: [], total: 0 }) } as never,
     { listFor: async () => [] } as never,

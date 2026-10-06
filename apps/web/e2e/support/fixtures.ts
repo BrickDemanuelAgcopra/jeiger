@@ -4397,3 +4397,83 @@ export async function matchOriginBetween(a: string, b: string): Promise<string |
     await client.end();
   }
 }
+
+/* ------------------------------------------- the Certified Partner Program */
+
+/**
+ * TASK-106o. An **open** Certified Partner program for a category, with
+ * fair-price ranges in two countries, and the listing certified in it — what
+ * an administrator's builder, audit and decision leave behind (TASK-106f's
+ * spec drives those). Named by `prefix` for cleanup; no audit is planted, so
+ * nothing append-only is left.
+ */
+export async function plantCertifiedListing(options: {
+  readonly prefix: string;
+  readonly businessId: string;
+  readonly categoryId: string;
+  readonly badgeLabel: string;
+  readonly estimates: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly region: string;
+    readonly currency: string;
+    readonly lowMinor: number;
+    readonly highMinor: number;
+  }[];
+}): Promise<{ programId: string; certificationId: string }> {
+  const client = await connect();
+  try {
+    const program = await client.query<{ id: string }>(
+      `INSERT INTO certified_programs (category_id, name, badge_label, criteria_json,
+                                       estimates_json, state)
+       VALUES ($1, $2, $3, $4, $5, 'open') RETURNING id`,
+      [
+        options.categoryId,
+        `${options.prefix} Plumbing`,
+        options.badgeLabel,
+        JSON.stringify([{ key: 'licensed', label: 'Holds a trade licence' }]),
+        JSON.stringify(options.estimates),
+      ],
+    );
+    const programId = program.rows[0]!.id;
+    const certification = await client.query<{ id: string }>(
+      `INSERT INTO certifications (program_id, business_id, state, certified_at, decided_at)
+       VALUES ($1, $2, 'certified', now(), now()) RETURNING id`,
+      [programId, options.businessId],
+    );
+    return { programId, certificationId: certification.rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Move a planted certification, as an administrator's suspend or reinstate does. */
+export async function setCertificationState(
+  certificationId: string,
+  state: 'certified' | 'suspended',
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE certifications SET state = $2, updated_at = now() WHERE id = $1`, [
+      certificationId,
+      state,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** This run's programs and their certifications (neither has an append-only child here). */
+export async function cleanUpCertifiedPrograms(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM certifications
+        WHERE program_id IN (SELECT id FROM certified_programs WHERE name LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM certified_programs WHERE name LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}

@@ -208,6 +208,20 @@ export const FairPriceEstimatesSchema = z
   .strict();
 export type FairPriceEstimates = z.infer<typeof FairPriceEstimatesSchema>;
 
+/**
+ * What a listing shows of a program it is certified in (TASK-106o · PRD §12
+ * q1101): the program's id, so a page can read its fair-price ranges, and the
+ * label the administrator gave its badge. Answered per request, never indexed —
+ * a suspension removes it from the next read.
+ */
+export const CertifiedProgramBadgeSchema = z
+  .object({
+    programId: IdSchema,
+    badgeLabel: z.string(),
+  })
+  .strict();
+export type CertifiedProgramBadge = z.infer<typeof CertifiedProgramBadgeSchema>;
+
 /** An open program's ranges for one country, in the order the administrator wrote them. */
 export function fairPriceEstimatesFor(
   program: Pick<CertifiedProgram, 'id' | 'categoryId' | 'name' | 'badgeLabel' | 'estimates'>,

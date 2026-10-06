@@ -684,6 +684,12 @@
       "portfolio": "Portafolio",
       "qa": "Preguntas"
     },
+    "fairPrice": {
+      "heading": "Estimación de precio justo",
+      "explainer": "Precios habituales de estos trabajos en este país, publicados por el programa de certificación. Una guía, no un presupuesto: el negocio fija su propio precio.",
+      "range": "{low} – {high}",
+      "requestQuote": "Pedir un presupuesto"
+    },
     "venue": {
       "heading": "Como espacio",
       "available": "Disponible para alojar eventos",

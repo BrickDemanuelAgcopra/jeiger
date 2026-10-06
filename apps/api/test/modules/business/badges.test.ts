@@ -86,6 +86,8 @@ describe('a page of listings', () => {
   });
 });
 
+const PROGRAM = 'c0000000-0000-4000-8000-000000000001';
+
 /** A `CERTIFIED_BUSINESSES` stand-in that records what it was asked. */
 function portAnswering(certified: readonly string[]) {
   const asked: string[][] = [];
@@ -95,6 +97,14 @@ function portAnswering(certified: readonly string[]) {
       async certifiedAmong(ids: readonly string[]) {
         asked.push([...ids]);
         return new Set(ids.filter((id) => certified.includes(id)));
+      },
+      async certifiedProgramsAmong(ids: readonly string[]) {
+        asked.push([...ids]);
+        return new Map(
+          ids
+            .filter((id) => certified.includes(id))
+            .map((id) => [id, [{ programId: PROGRAM, badgeLabel: 'RepairPal Certified' }]]),
+        );
       },
     },
   };
@@ -140,5 +150,16 @@ describe('the certified badge', () => {
     const { port, asked } = portAnswering([PLUMBER]);
     expect(await new BusinessBadgeService(fakeConfig(), port).badgesOf(old, {})).toEqual([]);
     expect(asked).toEqual([]);
+  });
+
+  // TASK-106o · q1101: the page shows the program's own label and reads its ranges by id.
+  it('names the programs a listing holds the badge in, and none without the port', async () => {
+    const { port } = portAnswering([PLUMBER]);
+    const badges = new BusinessBadgeService(fakeConfig(), port);
+    expect(await badges.certifiedProgramsOf(PLUMBER)).toEqual([
+      { programId: PROGRAM, badgeLabel: 'RepairPal Certified' },
+    ]);
+    expect(await badges.certifiedProgramsOf(BAKERY)).toEqual([]);
+    expect(await new BusinessBadgeService(fakeConfig()).certifiedProgramsOf(PLUMBER)).toEqual([]);
   });
 });
