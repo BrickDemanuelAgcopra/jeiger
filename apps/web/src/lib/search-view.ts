@@ -23,6 +23,7 @@
 
 import {
   adCardPromotionOf,
+  businessBadgeWords,
   handoffUnitOf,
   withAdUnit,
   withTrafficSource,
@@ -117,16 +118,12 @@ export function toBusinessSummary(
  * in the listing header. The API puts `certified` in `badges` exactly when
  * `certifiedPrograms` names a program; a card without the programs keeps the
  * word. Labels are de-duplicated — two programs may share one, and the card
- * keys its badges by text.
+ * keys its badges by text. The expansion is contracts' `businessBadgeWords`,
+ * the phone's rule too (TASK-106h).
  */
 function cardBadges(result: SearchResultView): string[] {
-  const programs = result.business?.certifiedPrograms ?? [];
-  const badges = result.badges.flatMap((badge) =>
-    badge === 'certified' && programs.length > 0
-      ? programs.map((program) => program.badgeLabel)
-      : [badge],
-  );
-  return [...new Set(badges)];
+  const words = businessBadgeWords(result.badges, result.business?.certifiedPrograms ?? []);
+  return [...new Set(words.map((word) => (word.kind === 'program' ? word.label : word.badge)))];
 }
 
 /** q996 · an enterprise unit's creative, drawn in place of the snippet. */

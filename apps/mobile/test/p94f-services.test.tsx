@@ -686,6 +686,9 @@ describe('the listing’s Request Quote and Book', () => {
       verifiedAt: null,
       venueCapable: false,
       primaryCategoryId: null,
+      badges: [],
+      certifiedPrograms: [],
+      region: null,
       categoryIds: [],
       attributes,
     };

@@ -29,7 +29,7 @@
 import { useActionState, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Switch } from '@jeiger/ui';
-import type { DataLicensingConsent } from '@jeiger/contracts';
+import { dataLicensingConsentState, type DataLicensingConsent } from '@jeiger/contracts';
 
 import { setDataLicensingConsentAction } from '@/actions/data-licensing.actions';
 import type { ActionResult } from '@/actions/action-result';
@@ -40,14 +40,12 @@ export interface DataLicensingConsentSwitchProps {
   readonly initial: DataLicensingConsent;
 }
 
-/** Which sentence explains the switch: the person's own answer, or the rule for silence. */
-export function consentStateOf(
-  consent: Pick<DataLicensingConsent, 'granted' | 'basis'>,
-): 'said_yes' | 'said_no' | 'silent_opt_in' | 'silent_opt_out' {
-  if (consent.granted === true) return 'said_yes';
-  if (consent.granted === false) return 'said_no';
-  return consent.basis === 'opt_in' ? 'silent_opt_in' : 'silent_opt_out';
-}
+/**
+ * Which sentence explains the switch: the person's own answer, or the rule for
+ * silence. Contracts' `dataLicensingConsentState`, the phone's rule too
+ * (TASK-106h); kept under its old name.
+ */
+export const consentStateOf = dataLicensingConsentState;
 
 export function DataLicensingConsentSwitch({
   csrf,

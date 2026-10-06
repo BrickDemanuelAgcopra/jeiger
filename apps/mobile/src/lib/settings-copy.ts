@@ -9,6 +9,7 @@
 
 import type {
   ConsumableKind,
+  DataLicensingConsentState,
   OrganizerVerificationStanding,
   SupportRequest,
   WalletAllowanceSummary,
@@ -227,3 +228,27 @@ export function expiryOf(value: string): string | null | false {
   // `2026-02-31` rolls into March; a date that does not round-trip is not a date.
   return instant.toISOString().slice(0, 10) === trimmed ? instant.toISOString() : false;
 }
+
+/**
+ * TASK-106h · the data licensing consent switch on Privacy, in the web's
+ * English (`settings.dataLicensing.*`, TASK-106r). The sentence under the
+ * switch is chosen by contracts' `dataLicensingConsentState`, the web's rule.
+ */
+export const DATA_LICENSING_COPY = {
+  title: 'Anonymised data licensing',
+  description:
+    'JEIGER licenses counts to businesses, such as how many people reviewed a kind of place in a month. Each count covers a group of several people at the least, and never includes anything that names you. You decide whether your activity is counted.',
+  label: 'Count my activity in anonymised datasets',
+  unread: 'Your answer could not be read just now. Open this screen again to change it.',
+  afterwards:
+    'Changing your answer applies to releases made after it. A release already made names nobody, so it cannot be recalled.',
+} as const;
+
+export const DATA_LICENSING_STATE_WORDS = {
+  said_yes: 'You said yes: your activity is counted in releases made from now on.',
+  said_no: 'You said no: your activity is left out of every release made from now on.',
+  silent_opt_in:
+    'You have not answered, so your activity is not counted. It is only counted if you say yes.',
+  silent_opt_out:
+    'You have not answered, so your activity is counted. Turn this off to leave it out.',
+} as const satisfies Record<DataLicensingConsentState, string>;

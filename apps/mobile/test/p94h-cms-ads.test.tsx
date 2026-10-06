@@ -253,6 +253,7 @@ describe('search', () => {
       name: slug === 'promoted' ? 'Promoted bakery' : 'Plain bakery',
       description: null,
       categories: [],
+      badges: [],
       sponsored,
       ...(sponsored ? { ad: { impressionId: IMPRESSION } } : {}),
     });

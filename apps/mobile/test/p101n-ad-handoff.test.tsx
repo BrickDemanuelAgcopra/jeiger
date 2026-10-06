@@ -162,6 +162,7 @@ describe('search', () => {
           name: 'Brand Leeds',
           description: 'Matched words',
           categories: [],
+          badges: [],
           sponsored: true,
           ad: { impressionId: UNIT, trackingPhone: PHONE, creative: CREATIVE },
         },

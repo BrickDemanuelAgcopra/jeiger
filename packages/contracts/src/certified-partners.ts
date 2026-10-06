@@ -245,6 +245,58 @@ export function fairPriceEstimatesFor(
   };
 }
 
+/**
+ * What a business's badges read as (TASK-106o · q1101; moved here for the
+ * phone, TASK-106h): `certified` becomes each program's own label, in the
+ * programs' order, and every other badge stays itself. The API puts
+ * `certified` in `badges` exactly when `certifiedPrograms` names a program; a
+ * response without the programs keeps the badge, for the surface's generic
+ * word. De-duplicated by what is drawn — two programs may share a label.
+ */
+export type BusinessBadgeWord =
+  | { readonly kind: 'badge'; readonly badge: string }
+  | { readonly kind: 'program'; readonly programId: string; readonly label: string };
+
+export function businessBadgeWords(
+  badges: readonly string[],
+  programs: readonly CertifiedProgramBadge[],
+): BusinessBadgeWord[] {
+  const seen = new Set<string>();
+  const words: BusinessBadgeWord[] = [];
+  for (const badge of badges) {
+    const expanded: BusinessBadgeWord[] =
+      badge === 'certified' && programs.length > 0
+        ? programs.map((program) => ({
+            kind: 'program',
+            programId: program.programId,
+            label: program.badgeLabel,
+          }))
+        : [{ kind: 'badge', badge }];
+    for (const word of expanded) {
+      const key = word.kind === 'program' ? `program:${word.label}` : `badge:${word.badge}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      words.push(word);
+    }
+  }
+  return words;
+}
+
+/**
+ * The fair-price blocks a listing shows (TASK-106o; moved here for the phone,
+ * TASK-106h): each program's answer for the listing's region, in the programs'
+ * order, without a program that answered nothing (`null`: not open, or the read
+ * failed) or has no range for that country.
+ */
+export function fairPricesShown(
+  found: readonly (FairPriceEstimates | null)[],
+): FairPriceEstimates[] {
+  return found.filter(
+    (estimates): estimates is FairPriceEstimates =>
+      estimates !== null && estimates.estimates.length > 0,
+  );
+}
+
 /*
  * ---------------------------------------------------------------------------
  * Certifications — a business's application, its audits and its standing

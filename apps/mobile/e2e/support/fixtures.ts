@@ -3491,3 +3491,179 @@ export async function acceptBeeProposalThroughApi(
     body: { response: 'accept' },
   });
 }
+
+/* ------------- TASK-106h: the Certified Partner badge, fair-price ranges, consent */
+
+export interface CertifiedListing {
+  readonly businessId: string;
+  readonly slug: string;
+  readonly programId: string;
+  readonly certificationId: string;
+}
+
+/**
+ * A published listing in a US city, certified in an **open** program whose
+ * fair-price ranges cover the US (USD) and Great Britain (GBP) — what an
+ * administrator's builder, audit and decision leave behind (TASK-106f's admin
+ * spec drives those). Named by `prefix` for cleanup; no audit is planted, so
+ * nothing append-only is left. The listing's `region` is the city's country,
+ * `US`, so the phone must show the USD ranges and not the GBP one.
+ */
+export async function openCertifiedListing(prefix: string): Promise<CertifiedListing> {
+  const client = await connect();
+  try {
+    const run = Date.now().toString(36);
+    const country = await client.query<{ id: string }>(
+      `INSERT INTO locations (kind, parent_id, name, slug, code)
+       VALUES ('country', NULL, 'United States', $1, 'US') RETURNING id`,
+      [`${prefix}-us-${run}`],
+    );
+    const city = await client.query<{ id: string }>(
+      `INSERT INTO locations (kind, parent_id, name, slug, code)
+       VALUES ('city', $1, 'Portland', $2, NULL) RETURNING id`,
+      [country.rows[0]?.id, `${prefix}-portland-${run}`],
+    );
+    const category = await client.query<{ id: string }>(
+      `INSERT INTO categories (kind, name, slug) VALUES ('business', 'Plumbing', $1) RETURNING id`,
+      [`${prefix}-plumbing-${run}`],
+    );
+    const categoryId = category.rows[0]?.id ?? '';
+    const slug = `${prefix}-pipes-${run}`;
+    const business = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status, location_id, timezone)
+       VALUES ($1, $2, 'published', $3, 'America/Los_Angeles') RETURNING id`,
+      [slug, `${prefix} Pipe Works`, city.rows[0]?.id],
+    );
+    const businessId = business.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO business_categories (business_id, category_id, is_primary) VALUES ($1, $2, true)`,
+      [businessId, categoryId],
+    );
+    const program = await client.query<{ id: string }>(
+      `INSERT INTO certified_programs (category_id, name, badge_label, criteria_json,
+                                       estimates_json, state)
+       VALUES ($1, $2, 'Certified Plumber', $3, $4, 'open') RETURNING id`,
+      [
+        categoryId,
+        `${prefix} Plumbing`,
+        JSON.stringify([{ key: 'licensed', label: 'Holds a trade licence' }]),
+        JSON.stringify([
+          {
+            key: 'drain',
+            label: 'Unclog a drain',
+            region: 'US',
+            currency: 'USD',
+            lowMinor: 12_000,
+            highMinor: 25_000,
+          },
+          {
+            key: 'tap',
+            label: 'Replace a tap',
+            region: 'US',
+            currency: 'USD',
+            lowMinor: 8_000,
+            highMinor: 8_000,
+          },
+          {
+            key: 'boiler',
+            label: 'Service a boiler',
+            region: 'GB',
+            currency: 'GBP',
+            lowMinor: 9_000,
+            highMinor: 15_000,
+          },
+        ]),
+      ],
+    );
+    const programId = program.rows[0]?.id ?? '';
+    const certification = await client.query<{ id: string }>(
+      `INSERT INTO certifications (program_id, business_id, state, certified_at, decided_at)
+       VALUES ($1, $2, 'certified', now(), now()) RETURNING id`,
+      [programId, businessId],
+    );
+    return { businessId, slug, programId, certificationId: certification.rows[0]?.id ?? '' };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Move a planted certification, as an administrator's suspend does. */
+export async function setCertificationState(
+  certificationId: string,
+  state: 'certified' | 'suspended',
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE certifications SET state = $2, updated_at = now() WHERE id = $1`, [
+      certificationId,
+      state,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The run's programs, certifications, listings, categories and places. */
+export async function closeCertifiedListings(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM certifications
+        WHERE program_id IN (SELECT id FROM certified_programs WHERE name LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM certified_programs WHERE name LIKE $1`, [`${prefix}%`]);
+    await client.query(
+      `DELETE FROM business_categories
+        WHERE business_id IN (SELECT id FROM businesses WHERE slug LIKE $1)`,
+      [`${prefix}-%`],
+    );
+    await client.query(`DELETE FROM businesses WHERE slug LIKE $1`, [`${prefix}-%`]);
+    await client.query(`DELETE FROM categories WHERE slug LIKE $1`, [`${prefix}-%`]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1 AND kind = 'city'`, [
+      `${prefix}-%`,
+    ]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, [`${prefix}-%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** The data licensing basis in force: the stored global row, or the catalogued `opt_in`. */
+export async function dataLicensingBasis(): Promise<'opt_in' | 'opt_out'> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = 'data_licensing.consent_basis' AND scope = 'global'`,
+    );
+    return rows[0]?.value_json === 'opt_out' ? 'opt_out' : 'opt_in';
+  } finally {
+    await client.end();
+  }
+}
+
+/** This account's stored consent answer, or `null` when it never answered. */
+export async function dataLicensingConsentOf(userId: string): Promise<boolean | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ granted: boolean }>(
+      `SELECT granted FROM data_licensing_consents WHERE user_id = $1`,
+      [userId],
+    );
+    return rows[0]?.granted ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The run's answers (the accounts themselves stay, as every phone spec's do). */
+export async function cleanUpDataLicensingConsents(userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM data_licensing_consents WHERE user_id = ANY($1::uuid[])`, [
+      userIds,
+    ]);
+  } finally {
+    await client.end();
+  }
+}

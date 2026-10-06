@@ -362,6 +362,27 @@ export const DataLicensingConsentSchema = z
   .strict();
 export type DataLicensingConsent = z.infer<typeof DataLicensingConsentSchema>;
 
+/**
+ * Which sentence explains a person's consent switch (TASK-106r; moved here for
+ * the phone, TASK-106h): their own answer, or — never answered — the basis's
+ * rule for silence. The switch itself shows `included`.
+ */
+export const DATA_LICENSING_CONSENT_STATES = [
+  'said_yes',
+  'said_no',
+  'silent_opt_in',
+  'silent_opt_out',
+] as const;
+export type DataLicensingConsentState = (typeof DATA_LICENSING_CONSENT_STATES)[number];
+
+export function dataLicensingConsentState(
+  consent: Pick<DataLicensingConsent, 'granted' | 'basis'>,
+): DataLicensingConsentState {
+  if (consent.granted === true) return 'said_yes';
+  if (consent.granted === false) return 'said_no';
+  return consent.basis === 'opt_in' ? 'silent_opt_in' : 'silent_opt_out';
+}
+
 /** `PUT /me/data-licensing/consent`. */
 export const DataLicensingConsentWriteSchema = z.object({ granted: z.boolean() }).strict();
 export type DataLicensingConsentWrite = z.infer<typeof DataLicensingConsentWriteSchema>;

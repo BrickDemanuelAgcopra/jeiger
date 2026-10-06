@@ -33,12 +33,14 @@ import {
   AD_UNIT_PARAM,
   declaredAttributeKeys,
   resolveBusinessActions,
+  type FairPriceEstimates,
   type VisibleAggregate,
 } from '@jeiger/contracts';
 import { Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
+import { FairPrice } from '@/components/FairPrice';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import {
@@ -49,9 +51,11 @@ import {
   type Listing,
   type Schedule,
 } from '@/lib/api/discovery';
+import { listingFairPrices } from '@/lib/api/certified';
 import { reviewSummary } from '@/lib/api/content';
 import { createConversation } from '@/lib/api/social';
 import { rememberAdHandoff, websiteFor } from '@/lib/ad-handoff';
+import { certifiedWordsOf } from '@/lib/certified-copy';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
 import { qaScreenPath } from '@/lib/qa-routes';
@@ -72,6 +76,8 @@ interface Loaded {
   readonly orderable: boolean;
   /** P98c: a published menu or an ordering link, so the Menu screen has something to show. */
   readonly hasMenu: boolean;
+  /** TASK-106h: each Certified Partner program's ranges for the listing's region. */
+  readonly fairPrices: readonly FairPriceEstimates[];
 }
 
 export default function BusinessScreen() {
@@ -104,17 +110,21 @@ export default function BusinessScreen() {
        * blank the page: the name, the address and the phone number are the
        * reason somebody opened this screen.
        */
-      const [schedule, summary, products, keysById, menus, options] = await Promise.all([
-        businessHours(slug).catch(() => null),
-        reviewSummary('business', listing.id).catch(() => null),
-        productSearch({ businessId: listing.id, limit: 6 })
-          .then((page) => page.items)
-          .catch(() => []),
-        attributeKeysById(),
-        // P98c: both answer empty — never an error — off a restaurant.
-        publicMenus(listing.id),
-        orderingOptions(listing.id),
-      ]);
+      const [schedule, summary, products, keysById, menus, options, fairPrices] = await Promise.all(
+        [
+          businessHours(slug).catch(() => null),
+          reviewSummary('business', listing.id).catch(() => null),
+          productSearch({ businessId: listing.id, limit: 6 })
+            .then((page) => page.items)
+            .catch(() => []),
+          attributeKeysById(),
+          // P98c: both answer empty — never an error — off a restaurant.
+          publicMenus(listing.id),
+          orderingOptions(listing.id),
+          // TASK-106h · §39: never throws — a program without ranges drops out.
+          listingFairPrices(listing),
+        ],
+      );
 
       setData({
         listing,
@@ -128,6 +138,7 @@ export default function BusinessScreen() {
         attributeKeys: declaredAttributeKeys(listing, keysById),
         orderable: options.length > 0,
         hasMenu: menus.length > 0 || options.length > 0,
+        fairPrices,
       });
     } catch (caught) {
       setError(describeError(caught));
@@ -219,6 +230,17 @@ export default function BusinessScreen() {
             </Badge>
           )}
           {listing.verifiedAt === null ? null : <Badge tone="uv">Verified</Badge>}
+          {/*
+            TASK-106h · q1101: `certified` reads as each program's own label
+            ("Certified Plumber"), the web header's rule; the generic word only
+            for a response that names no program. Answered per read, so a
+            suspension takes it off the next one.
+          */}
+          {certifiedWordsOf(listing.badges, listing.certifiedPrograms).map((word, index) => (
+            <Badge key={word} tone="solid" testID={`biz-certified-${String(index)}`}>
+              {word}
+            </Badge>
+          ))}
           {listing.venueCapable ? <Badge tone="ember">Can host events</Badge> : null}
           {/*
             The primary category only, and as a marker rather than a name:
@@ -368,6 +390,16 @@ export default function BusinessScreen() {
             testID="biz-share"
           />
         </View>
+
+        {/* TASK-106h · §39: where somebody decides whether to ask for a quote. */}
+        <FairPrice
+          programs={data.fairPrices}
+          onRequestQuote={
+            outcomes.request_quote === 'hide'
+              ? undefined
+              : () => router.push(businessQuotePath(listing.slug))
+          }
+        />
 
         {/* q987 · TASK-101p: a sponsored visit's code to show at the till; nothing otherwise. */}
         <CounterCodeCard businessId={listing.id} />

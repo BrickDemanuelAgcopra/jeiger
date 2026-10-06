@@ -18,6 +18,7 @@ import {
   DATA_LICENCE_ACTIONS,
   DATA_LICENCE_ACTORS,
   DATA_LICENCE_STATUSES,
+  DATA_LICENSING_CONSENT_BASES,
   DATA_LICENSING_K_FLOOR,
   DATASET_ACTIONS,
   DATASET_STATUSES,
@@ -33,6 +34,7 @@ import {
   dataLicenceInForce,
   dataLicenceLicenseeMoves,
   dataLicenceTransition,
+  dataLicensingConsentState,
   dataLicensingIncludes,
   dataReleaseCanonical,
   dataReleaseCsv,
@@ -434,5 +436,23 @@ describe('delivery', () => {
       ],
     });
     expect(csv).toBe('label,subjects\r\n"\'=HYPERLINK(""x"")",5\r\n"a, ""b""",6\r\n,7\r\n');
+  });
+});
+
+describe('the sentence beside a consent switch (TASK-106h: one rule for the web and the phone)', () => {
+  it('names the answer when there is one, and the basis rule for silence when there is not', () => {
+    for (const basis of DATA_LICENSING_CONSENT_BASES) {
+      expect(dataLicensingConsentState({ basis, granted: true })).toBe('said_yes');
+      expect(dataLicensingConsentState({ basis, granted: false })).toBe('said_no');
+    }
+    expect(dataLicensingConsentState({ basis: 'opt_in', granted: null })).toBe('silent_opt_in');
+    expect(dataLicensingConsentState({ basis: 'opt_out', granted: null })).toBe('silent_opt_out');
+  });
+
+  it('never contradicts the switch: a silent state says counted exactly when the basis includes silence', () => {
+    for (const basis of DATA_LICENSING_CONSENT_BASES) {
+      const state = dataLicensingConsentState({ basis, granted: null });
+      expect(state === 'silent_opt_out').toBe(dataLicensingIncludes(basis, null));
+    }
   });
 });

@@ -512,6 +512,9 @@ describe('the listing’s Reserve and Join Waitlist', () => {
       verifiedAt: null,
       venueCapable: false,
       primaryCategoryId: null,
+      badges: [],
+      certifiedPrograms: [],
+      region: null,
       categoryIds: [],
       attributes,
     };

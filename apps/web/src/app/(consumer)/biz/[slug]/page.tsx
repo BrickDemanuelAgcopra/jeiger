@@ -20,6 +20,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import { fairPricesShown } from '@jeiger/contracts';
 
 import { BusinessAiDigest } from '@/components/business/ai-digest';
 import { FairPrice } from '@/components/business/fair-price';
@@ -127,12 +128,7 @@ export default async function BusinessOverviewPage({
           listing.certifiedPrograms.map(async (program) =>
             fairPriceEstimates(program.programId, country),
           ),
-        ).then((found) =>
-          found.filter(
-            (estimates): estimates is NonNullable<typeof estimates> =>
-              estimates !== null && estimates.estimates.length > 0,
-          ),
-        ),
+        ).then(fairPricesShown),
   ]);
 
   // The same answer the action row's Request Quote has, so the two never disagree.

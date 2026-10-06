@@ -52,6 +52,9 @@ const PUBLISHED = {
   cta: null,
   slideshowMediaIds: [],
   badges: ['hot_and_new'],
+  // TASK-106o's additions to the projection, which the phone reads since TASK-106h.
+  certifiedPrograms: [],
+  region: 'GB',
   digest: null,
   openState: {
     state: 'closed',

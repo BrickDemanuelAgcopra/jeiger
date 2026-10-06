@@ -38,6 +38,7 @@ import { File } from 'expo-file-system';
 import {
   BusinessSchema,
   CategorySchema,
+  CertifiedProgramBadgeSchema,
   ProductSchema,
   ProductSummarySchema,
   SearchFilterPanelSchema,
@@ -279,6 +280,19 @@ export const ListingSchema = BusinessSchema.omit({ categories: true })
   .extend({
     categoryIds: z.array(z.string()),
     primaryCategoryId: z.string().nullable(),
+    /**
+     * TASK-106h · q1101. The badges the API computed, and the Certified Partner
+     * programs behind a `certified` one — each with its own label, and the id
+     * its fair-price ranges are read by. Empty exactly when there is no
+     * `certified` badge.
+     */
+    badges: z.array(z.string()),
+    certifiedPrograms: z.array(CertifiedProgramBadgeSchema),
+    /**
+     * The country the listing's rules resolve at — its location's, never the
+     * free-text address — which the fair-price ranges are read for (q1138).
+     */
+    region: z.string().nullable(),
   })
   .loose();
 export type Listing = z.infer<typeof ListingSchema>;

@@ -15,17 +15,35 @@
  * unlike the per-field visibility, where a full-document write would revert
  * another device's change. Four switches is one screenful, and the user sees
  * the state they are saving.
+ *
+ * ## The data licensing answer is the person's, not the profile's
+ *
+ * TASK-106h (`MON-3`; PRD §12 q1117, the web's `/settings/privacy` at
+ * TASK-106r): whether their activity may be counted in licensed, anonymised
+ * datasets. It is its own row (`GET`/`PUT /me/data-licensing/consent`), asked
+ * of no plan and no flag. The switch shows `included` — whether a release made
+ * now would count them — and the sentence under it says whether that is their
+ * own answer or the basis's rule for silence (`dataLicensingConsentState`).
+ * Turning it stores the switch's state as their answer; nothing is optimistic,
+ * so a refused change leaves the switch where the stored answer is.
  */
 
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import type { ProfilePrivacy, ProfileView } from '@jeiger/contracts';
+import {
+  dataLicensingConsentState,
+  type DataLicensingConsent,
+  type ProfilePrivacy,
+  type ProfileView,
+} from '@jeiger/contracts';
 import { Card, Select, Switch, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
+import { myDataLicensingConsent, setDataLicensingConsent } from '@/lib/api/data-licensing';
 import { myProfile, updateMyProfile } from '@/lib/api/profile';
+import { DATA_LICENSING_COPY, DATA_LICENSING_STATE_WORDS } from '@/lib/settings-copy';
 
 /**
  * Who may start a direct message.
@@ -45,11 +63,19 @@ export default function PrivacyScreen() {
   const [profile, setProfile] = useState<ProfileView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // `undefined` while reading; `null` when the answer could not be read.
+  const [consent, setConsent] = useState<DataLicensingConsent | null | undefined>(undefined);
+  const [consentNotice, setConsentNotice] = useState<string | null>(null);
+  const [savingConsent, setSavingConsent] = useState(false);
 
   const read = useCallback(async (): Promise<void> => {
     setError(null);
     try {
-      setProfile(await myProfile());
+      // The consent read never throws: a missing answer is this section's
+      // sentence, never the screen's error.
+      const [nextProfile, nextConsent] = await Promise.all([myProfile(), myDataLicensingConsent()]);
+      setProfile(nextProfile);
+      setConsent(nextConsent);
     } catch (caught) {
       setError(describeError(caught));
     }
@@ -89,11 +115,24 @@ export default function PrivacyScreen() {
     }
   };
 
+  const answer = async (granted: boolean): Promise<void> => {
+    setSavingConsent(true);
+    const result = await setDataLicensingConsent(granted);
+    setSavingConsent(false);
+    if (result.ok) {
+      setConsent(result.consent);
+      setConsentNotice('Saved.');
+    } else {
+      setConsentNotice(result.message);
+    }
+  };
+
   return (
     <Screen testID="privacy-screen">
       <ScreenHeader title="Privacy" subtitle="Who can find you, and who can write to you." />
 
       <ScrollView
+        testID="privacy-scroll"
         contentContainerStyle={{
           paddingHorizontal: theme.space[4],
           paddingBottom: theme.space[10],
@@ -161,6 +200,56 @@ export default function PrivacyScreen() {
             {notice}
           </Text>
         )}
+
+        <Card testID="privacy-data-licensing">
+          <View style={{ gap: theme.space[3] }}>
+            <Text
+              accessibilityRole="header"
+              style={{ ...theme.type.title, color: theme.colors.foreground }}
+            >
+              {DATA_LICENSING_COPY.title}
+            </Text>
+            <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+              {DATA_LICENSING_COPY.description}
+            </Text>
+            {consent === undefined ? null : consent === null ? (
+              <Text
+                style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+                testID="data-licensing-consent-unread"
+              >
+                {DATA_LICENSING_COPY.unread}
+              </Text>
+            ) : (
+              <>
+                <Switch
+                  label={DATA_LICENSING_COPY.label}
+                  checked={consent.included}
+                  disabled={savingConsent}
+                  onChange={(next) => void answer(next)}
+                  testID="data-licensing-consent"
+                />
+                <Text
+                  style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+                  testID={`data-licensing-consent-state-${dataLicensingConsentState(consent)}`}
+                >
+                  {DATA_LICENSING_STATE_WORDS[dataLicensingConsentState(consent)]}
+                </Text>
+              </>
+            )}
+            {consentNotice === null ? null : (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+                testID="data-licensing-consent-notice"
+              >
+                {consentNotice}
+              </Text>
+            )}
+            <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+              {DATA_LICENSING_COPY.afterwards}
+            </Text>
+          </View>
+        </Card>
       </ScrollView>
     </Screen>
   );

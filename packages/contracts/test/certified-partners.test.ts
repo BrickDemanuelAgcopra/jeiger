@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUDITABLE_CERTIFICATION_STATES,
+  businessBadgeWords,
   CERTIFICATION_DECISIONS,
   certificationAuditable,
   CERTIFICATION_STATES,
@@ -31,6 +32,7 @@ import {
   commissionNetOf,
   commissionStepTo,
   fairPriceEstimatesFor,
+  fairPricesShown,
   LIVE_CERTIFICATION_STATES,
   membershipFeeOf,
   PARTNER_REJECTIONS,
@@ -579,3 +581,67 @@ describe('paying a statement by hand (TASK-106g)', () => {
     expect(PARTNER_REJECTIONS).toContain('switched_off');
   });
 });
+
+describe('what a listing shows of its programs (TASK-106h: one rule for the web and the phone)', () => {
+  const PLUMBER = {
+    programId: '00000000-0000-4000-8000-000000000001',
+    badgeLabel: 'Certified Plumber',
+  };
+  const HEATING = { programId: '00000000-0000-4000-8000-000000000002', badgeLabel: 'Gas Safe' };
+  const TWIN = {
+    programId: '00000000-0000-4000-8000-000000000003',
+    badgeLabel: 'Certified Plumber',
+  };
+
+  it('reads `certified` as each program label, in place, and leaves every other badge alone', () => {
+    expect(businessBadgeWords(['claimed', 'certified', 'verified'], [PLUMBER, HEATING])).toEqual([
+      { kind: 'badge', badge: 'claimed' },
+      { kind: 'program', programId: PLUMBER.programId, label: 'Certified Plumber' },
+      { kind: 'program', programId: HEATING.programId, label: 'Gas Safe' },
+      { kind: 'badge', badge: 'verified' },
+    ]);
+  });
+
+  it('keeps the badge for the generic word when no program is named', () => {
+    expect(businessBadgeWords(['certified'], [])).toEqual([{ kind: 'badge', badge: 'certified' }]);
+  });
+
+  it('names no program without the badge, and draws one label once', () => {
+    expect(businessBadgeWords(['claimed'], [PLUMBER])).toEqual([
+      { kind: 'badge', badge: 'claimed' },
+    ]);
+    expect(
+      businessBadgeWords(['certified', 'certified'], [PLUMBER, TWIN]).map((word) =>
+        word.kind === 'program' ? word.label : word.badge,
+      ),
+    ).toEqual(['Certified Plumber']);
+  });
+
+  it('shows only programs that answered with a range, in their order', () => {
+    const shown = fairPricesShown([
+      rangesBlock('a', 1),
+      null,
+      rangesBlock('b', 0),
+      rangesBlock('c', 2),
+    ]);
+    expect(shown.map((estimates) => estimates.programId)).toEqual(['a', 'c']);
+  });
+});
+
+/** A program's answer for one region with `ranges` ranges. */
+function rangesBlock(programId: string, ranges: number) {
+  return {
+    programId,
+    categoryId: '00000000-0000-4000-8000-000000000009',
+    name: programId,
+    badgeLabel: 'x',
+    region: 'GB',
+    estimates: Array.from({ length: ranges }, (_, index) => ({
+      key: `k${String(index)}`,
+      label: 'Job',
+      currency: 'GBP',
+      lowMinor: 100,
+      highMinor: 200,
+    })),
+  };
+}

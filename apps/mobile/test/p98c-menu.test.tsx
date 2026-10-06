@@ -90,6 +90,9 @@ const LISTING = {
   verifiedAt: null,
   venueCapable: false,
   primaryCategoryId: null,
+  badges: [],
+  certifiedPrograms: [],
+  region: null,
   categoryIds: [],
   attributes: [{ attributeId: 'a1', value: true }],
 };

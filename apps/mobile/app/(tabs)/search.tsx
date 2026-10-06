@@ -58,6 +58,7 @@ import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/compone
 import { AdCallButton, AdPromotion } from '@/components/ads/AdCreative';
 import { unitParams } from '@/lib/ad-handoff';
 import { reportAdClick } from '@/lib/api/ads';
+import { certifiedWordsOf } from '@/lib/certified-copy';
 import { AD_COPY } from '@/lib/cms-copy';
 import { describeError } from '@/lib/api/describe';
 import { search, searchFilters, type SearchInput } from '@/lib/api/discovery';
@@ -418,6 +419,23 @@ function Results({
             )}
 
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+              {/*
+                TASK-106h · q1101: the program labels behind `certified`, the
+                web card's rule — decorated by the API at query time, never
+                indexed, so a suspension leaves the next search.
+              */}
+              {certifiedWordsOf(result.badges, result.business?.certifiedPrograms ?? []).map(
+                (word, index) => (
+                  <Badge
+                    key={`certified:${word}`}
+                    size="sm"
+                    tone="solid"
+                    testID={`search-result-certified-${result.slug}-${String(index)}`}
+                  >
+                    {word}
+                  </Badge>
+                ),
+              )}
               {result.categories.slice(0, 3).map((category) => (
                 <Badge key={category.id} size="sm">
                   {category.label}
