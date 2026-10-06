@@ -995,3 +995,23 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   rules resolve at — the API's `region` from the listing's location, the same one a commission is
   priced in — never the free-text address. A search spec narrows to `types=business`: a listing's
   products are cards carrying its name too (strict-mode violation).
+- **A program whose routes ask two permissions, and a tracking id kept until sign-in (`apps/business`
+  Affiliate program and Affiliate links, `apps/web` `/a/:code`, TASK-106p).** When one API's
+  dashboard routes ask **two** permissions (applying and earnings on billing, links and standing on
+  marketing — q1114), draw **two nodes named after what each one's routes ask**, never one node
+  hiding half its panels, and hold each node to its routes by reading the **controller's own source**
+  in the unit test (`@Post('affiliate')…@RequiresPermission(BILLING`). A read the viewer's section
+  lacks (the standing) is a sentence naming the permission, and a fact it still needs ("is this
+  business a partner?") is read from a route it does hold (the earnings list's 404). A **shared
+  address** whose origin is a config row is answered by the API on the record (`url`, the booking
+  link's rule) from a contracts path helper the web route also uses (`affiliateLinkPath`), so the
+  copy and the route cannot drift. A **picker over ids no page shows** reads the public routes a
+  visitor reads from an address they can copy (`/biz/<slug>` → the listing and its products), as a
+  GET form, and shows the business's own targets with a sentence instead of a button. A **tracking
+  id that must survive until sign-in** goes in an `HttpOnly` cookie written by a route handler
+  (a page cannot set one), keeps **several** entries each with its own expiry when the rule that
+  consumes them picks by coverage rather than recency, and is claimed in the **one function every
+  session write passes through** (`writeSession`, refresh included) — never in each sign-in path,
+  and never in a way that can fail the sign-in. A GET that records something is the shape of every
+  affiliate redirect; it forwards the client (`forwardedFrom`) because the fraud rule keys on the
+  network, and every failure lands on one sentence so a code cannot be probed.

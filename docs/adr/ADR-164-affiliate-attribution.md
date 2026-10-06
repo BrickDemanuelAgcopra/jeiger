@@ -76,6 +76,13 @@ A purchase is made by an account, so only a claimed click can credit one. The we
 id in an `HttpOnly` cookie and the phone in its secure store until sign-in (106p, 106h). That is
 the cookie window.
 
+**As built at TASK-106p:** the shared address is `/a/<code>` on `notification.web_base_url`
+(`affiliateLinkUrl`, answered as the link's `url`). The web's `/a/:code` route records the click
+with the forwarded client and lands on the target's public page; the cookie (`jg_aff`) keeps up to
+ten click ids, each until its own window closes, because the rule below picks the last valid click
+**covering** the purchase and a later link to another product must not erase an earlier one; and
+`writeSession`, where every web sign-in and refresh ends, claims them (PRD §12 q1139–q1142).
+
 ### 4. Attribution: last click, refused rather than reassigned
 
 The buyer's claimed clicks from the last 90 days go to `affiliateVerdictOf` (contracts, property

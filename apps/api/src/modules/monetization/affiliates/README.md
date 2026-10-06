@@ -48,4 +48,9 @@ pays it; paying it out is TASK-106i.
 - Admin routes carry `@AdminOnly()`. They read on `permission.plan.read` and write on
   `permission.finance.manage`, each write audited in its own transaction.
 - Dashboard routes ask `permission.billing.manage` (apply, earnings) or
-  `permission.marketing.manage` (links, standing) at the business (PRD §12 q1114).
+  `permission.marketing.manage` (links, standing) at the business (PRD §12 q1114). `apps/business`
+  draws them as two sections, **Affiliate program** and **Affiliate links** (TASK-106p, q1142).
+- Every link is answered with its shared `url` — `notification.web_base_url` + `/a/<code>`
+  (`affiliateLinkUrl`, TASK-106p). That path is a contract with the web route that records the click
+  and keeps its id in an `HttpOnly` cookie until sign-in (q1139, q1141); change it in contracts or
+  not at all. The refusals (`AFFILIATE_REJECTIONS`) live in contracts so the dashboard words them.

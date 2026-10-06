@@ -1263,7 +1263,14 @@ trigger event → template lookup → audience resolution → preference & suppr
   (`self_referral`) or faster than `affiliates.min_seconds_to_convert` — and
   `resolveFee('affiliate_commission', gift region, —, partnerId, paid_at)` is fixed on the conversion
   and capped at the price; an undone purchase reverses it once. JEIGER pays it; nothing is paid out
-  until TASK-106i (PRD §12 q1108–q1115).
+  until TASK-106i (PRD §12 q1108–q1115). **P106p:** a link is answered with the `url` a partner
+  shares — `notification.web_base_url` + `affiliateLinkPath(code)` (`/a/<code>`). On the web, that
+  route records the click with the forwarded client and keeps up to ten click ids, each until its
+  window closes, in the `HttpOnly` `jg_aff` cookie; `writeSession` — where every web sign-in and
+  refresh ends — claims them. The dashboard has two sections because the routes ask two
+  permissions: **Affiliate program** (`permission.billing.manage`: apply, earnings) and **Affiliate
+  links** (`permission.marketing.manage`: standing, find a listing by its address, make, disable)
+  (PRD §12 q1139–q1142).
 - **Data licensing (P106d, ADR-165):** a dataset selects dimensions and measures from a source an
   owner registers in `DatasetSourceRegistry` (`content.reviews` first) and carries a `k`, never
   below `data_licensing.k_min` (no default: nothing is released until it is set). A release reads
