@@ -3667,3 +3667,100 @@ export async function cleanUpDataLicensingConsents(userIds: readonly string[]): 
     await client.end();
   }
 }
+
+/* ------------------------------------------- affiliate links (TASK-106s · MON-4) */
+
+const AFFILIATE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+export interface PlantedAffiliateLink {
+  readonly partnerId: string;
+  readonly linkId: string;
+  /** The minted code, as the dashboard shows it. */
+  readonly code: string;
+}
+
+/**
+ * An active individual affiliate with a 30-day contract and one link to a
+ * product — what an administrator's console leaves (the web's
+ * `plantAffiliate`). The partner is on a made-up account id, so nobody
+ * signing in here is the partner (no self-referral). Named by `prefix`.
+ */
+export async function plantAffiliateLink(options: {
+  readonly prefix: string;
+  readonly businessId: string;
+  readonly productId: string;
+}): Promise<PlantedAffiliateLink> {
+  const client = await connect();
+  try {
+    const partner = await client.query<{ id: string }>(
+      `INSERT INTO partners (kind, name, country, user_id, state)
+       VALUES ('affiliate', $1, 'GB', gen_random_uuid(), 'active') RETURNING id`,
+      [`${options.prefix} partner`],
+    );
+    const partnerId = partner.rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO partner_contracts (partner_id, state, starts_at, cookie_window_days,
+                                      attribution_model, activated_at)
+       VALUES ($1, 'active', now() - interval '1 day', 30, 'last_click', now())`,
+      [partnerId],
+    );
+    const code = Array.from(randomBytes(10), (byte) => AFFILIATE_ALPHABET[byte % 30]).join('');
+    const link = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_links (partner_id, code, target_kind, target_id, business_id)
+       VALUES ($1, $2, 'product', $3, $4) RETURNING id`,
+      [partnerId, code, options.productId, options.businessId],
+    );
+    return { partnerId, linkId: link.rows[0]?.id ?? '', code };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The clicks a link took, oldest first: who claimed each, its surface and window. */
+export async function affiliateClicksOf(linkId: string): Promise<
+  readonly {
+    readonly userId: string | null;
+    readonly surface: string;
+    readonly windowDays: number;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      user_id: string | null;
+      surface: string;
+      window_days: number;
+    }>(
+      `SELECT user_id, surface,
+              round(extract(epoch FROM expires_at - clicked_at) / 86400)::int AS window_days
+         FROM affiliate_clicks WHERE link_id = $1 ORDER BY clicked_at, id`,
+      [linkId],
+    );
+    return found.rows.map((row) => ({
+      userId: row.user_id,
+      surface: row.surface,
+      windowDays: row.window_days,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's partners, contracts, links and clicks (no conversion is planted). */
+export async function cleanUpAffiliates(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const partners = await client.query<{ id: string }>(
+      `SELECT id FROM partners WHERE name LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = partners.rows.map((row) => row.id);
+    if (ids.length === 0) return;
+    await client.query(`DELETE FROM affiliate_clicks WHERE partner_id = ANY($1::uuid[])`, [ids]);
+    await client.query(`DELETE FROM affiliate_links WHERE partner_id = ANY($1::uuid[])`, [ids]);
+    await client.query(`DELETE FROM partner_contracts WHERE partner_id = ANY($1::uuid[])`, [ids]);
+    await client.query(`DELETE FROM partners WHERE id = ANY($1::uuid[])`, [ids]);
+  } finally {
+    await client.end();
+  }
+}

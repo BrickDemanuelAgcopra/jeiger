@@ -17,57 +17,28 @@
  * {@link MAX_KEPT_CLICKS}, newest last, each with its own window, and drops a
  * click whose window has closed (a closed window cannot be claimed anyway).
  *
- * Pure and free of `server-only`, so the codec is unit-tested on its own; the
- * value is never read by script (the cookie is `HttpOnly`).
+ * Pure and free of `server-only`; the codec itself is contracts' (TASK-106s),
+ * and the value is never read by script (the cookie is `HttpOnly`).
  */
 
-import { IdSchema } from '@jeiger/contracts';
+import {
+  MAX_KEPT_AFFILIATE_CLICKS,
+  keepAffiliateClick,
+  parseKeptAffiliateClicks,
+  serializeKeptAffiliateClicks,
+  type KeptAffiliateClick,
+} from '@jeiger/contracts';
 
-/** The most clicks one browser keeps; the oldest is dropped first. */
-export const MAX_KEPT_CLICKS = 10;
-
-export interface KeptClick {
-  readonly clickId: string;
-  /** When the click's cookie window closes, in epoch milliseconds. */
-  readonly expiresAt: number;
-}
-
-/** `<click id>.<expiry in epoch seconds>`, comma-separated. */
-const ENTRY = /^([0-9a-f-]{36})\.(\d{1,12})$/u;
-
-/** The kept clicks in a cookie value, open windows only; anything unreadable is dropped. */
-export function parseKeptClicks(value: string | undefined, now: number): readonly KeptClick[] {
-  if (value === undefined || value.length === 0 || value.length > 2_000) return [];
-  const kept: KeptClick[] = [];
-  for (const entry of value.split(',')) {
-    const match = ENTRY.exec(entry);
-    if (match === null) continue;
-    const [, clickId = '', seconds = ''] = match;
-    if (!IdSchema.safeParse(clickId).success) continue;
-    const expiresAt = Number(seconds) * 1_000;
-    if (expiresAt > now && !kept.some((click) => click.clickId === clickId)) {
-      kept.push({ clickId, expiresAt });
-    }
-  }
-  return kept.slice(-MAX_KEPT_CLICKS);
-}
-
-/** Add a click (moved to the end if already kept), dropping closed windows and the oldest past the cap. */
-export function keepClick(
-  kept: readonly KeptClick[],
-  click: KeptClick,
-  now: number,
-): readonly KeptClick[] {
-  if (!IdSchema.safeParse(click.clickId).success || click.expiresAt <= now) return kept;
-  return [
-    ...kept.filter((entry) => entry.clickId !== click.clickId && entry.expiresAt > now),
-    { clickId: click.clickId, expiresAt: Math.floor(click.expiresAt / 1_000) * 1_000 },
-  ].slice(-MAX_KEPT_CLICKS);
-}
-
-export function serializeKeptClicks(kept: readonly KeptClick[]): string {
-  return kept.map((click) => `${click.clickId}.${Math.floor(click.expiresAt / 1_000)}`).join(',');
-}
+/*
+ * The codec moved to contracts at TASK-106s: the phone keeps the same list in
+ * its secure store, and a second copy of the cap or the re-follow rule would
+ * keep different clicks on the two surfaces. The old names stay.
+ */
+export const MAX_KEPT_CLICKS = MAX_KEPT_AFFILIATE_CLICKS;
+export type KeptClick = KeptAffiliateClick;
+export const parseKeptClicks = parseKeptAffiliateClicks;
+export const keepClick = keepAffiliateClick;
+export const serializeKeptClicks = serializeKeptAffiliateClicks;
 
 /** The cookie's `Max-Age`: until the last window closes, whole seconds, at least one. */
 export function keptClicksMaxAge(kept: readonly KeptClick[], now: number): number {

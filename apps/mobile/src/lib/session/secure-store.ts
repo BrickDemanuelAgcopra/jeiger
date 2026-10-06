@@ -36,6 +36,15 @@
  *   `AsyncStorage`), and a preference that vanished on every cold start would
  *   be no preference at all.
  *
+ * TASK-106s added one more:
+ *
+ * - **The affiliate clicks kept until sign-in** (`jeiger.v1.affiliate_clicks`):
+ *   the ids `POST /affiliate-clicks` answered, each until its own window
+ *   closes, in contracts' kept-clicks format (the web's `HttpOnly` cookie, kept
+ *   here instead). A click id claims a partner's commission for whoever signs
+ *   in next, so it is not left where any other code can read it.
+ *   `lib/affiliate-clicks.ts` is its only caller.
+ *
  * ## `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, and why both halves matter
  *
  * `WHEN_UNLOCKED` keeps the entry unreadable while the handset is locked, which
@@ -83,6 +92,7 @@ const KEYS = {
     `jeiger.v1.rps.${gameId}.${String(cycleNo)}`,
   preference: (name: string): string => `jeiger.v1.pref.${name}`,
   roomSeat: (gameId: string): string => `jeiger.v1.rps_seat.${gameId}`,
+  affiliateClicks: 'jeiger.v1.affiliate_clicks',
 } as const;
 
 /**
@@ -236,6 +246,25 @@ export async function forgetRoomSeat(gameId: string): Promise<void> {
     await remove(KEYS.roomSeat(gameId));
   } catch {
     // An entry that outlives its room is refused by the server and then removed.
+  }
+}
+
+/** The kept affiliate clicks as stored (contracts' format), or `null` when none. */
+export async function loadAffiliateClicks(): Promise<string | null> {
+  return read(KEYS.affiliateClicks);
+}
+
+/**
+ * Keep the affiliate clicks; `null` forgets them. Guarded like a sealed pick: a
+ * keychain that refuses costs a partner one click's credit, never the link
+ * opening or a sign-in finishing.
+ */
+export async function saveAffiliateClicks(value: string | null): Promise<void> {
+  try {
+    if (value === null) await remove(KEYS.affiliateClicks);
+    else await write(KEYS.affiliateClicks, value);
+  } catch {
+    // The click stays recorded on the API; only its claim is lost.
   }
 }
 

@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AFFILIATE_CODE_ALPHABET,
   AFFILIATE_CODE_LENGTH,
+  MAX_KEPT_AFFILIATE_CLICKS,
   AffiliateClickInputSchema,
   AffiliateCodeSchema,
   AffiliateLinkInputSchema,
@@ -27,6 +28,7 @@ import {
   PARTNER_STATES,
   PartnerContractInputSchema,
   PartnerInputSchema,
+  affiliateClaimAnswered,
   affiliateClickExpiresAt,
   affiliateCodeFromBytes,
   affiliateCommissionOf,
@@ -36,8 +38,11 @@ import {
   affiliateTargetPath,
   affiliateVerdictOf,
   isSelfReferral,
+  keepAffiliateClick,
   lastClickOf,
   normalizeAffiliateCode,
+  parseKeptAffiliateClicks,
+  serializeKeptAffiliateClicks,
   partnerContractInForce,
   partnerContractTransition,
   partnerTransition,
@@ -534,5 +539,99 @@ describe('the shared link (TASK-106p)', () => {
     expect(AffiliateLinkSchema.safeParse(link).success).toBe(true);
     const { url: _url, ...withoutUrl } = link;
     expect(AffiliateLinkSchema.safeParse(withoutUrl).success).toBe(false);
+  });
+});
+
+const KEPT_CLICK = (n: number): string => `0b6c0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+describe('the kept clicks (the web cookie, the phone secure store)', () => {
+  const NOW = Date.parse('2026-10-05T12:00:00.000Z');
+
+  it('round-trips, newest last, whole seconds', () => {
+    const kept = keepAffiliateClick(
+      keepAffiliateClick([], { clickId: KEPT_CLICK(1), expiresAt: NOW + DAY + 456 }, NOW),
+      { clickId: KEPT_CLICK(2), expiresAt: NOW + 2 * DAY },
+      NOW,
+    );
+    expect(parseKeptAffiliateClicks(serializeKeptAffiliateClicks(kept), NOW)).toEqual([
+      { clickId: KEPT_CLICK(1), expiresAt: NOW + DAY },
+      { clickId: KEPT_CLICK(2), expiresAt: NOW + 2 * DAY },
+    ]);
+  });
+
+  it('moves a click followed again to the end rather than keeping it twice', () => {
+    let kept = keepAffiliateClick([], { clickId: KEPT_CLICK(1), expiresAt: NOW + DAY }, NOW);
+    kept = keepAffiliateClick(kept, { clickId: KEPT_CLICK(2), expiresAt: NOW + DAY }, NOW);
+    kept = keepAffiliateClick(kept, { clickId: KEPT_CLICK(1), expiresAt: NOW + 3 * DAY }, NOW);
+    expect(kept.map((click) => click.clickId)).toEqual([KEPT_CLICK(2), KEPT_CLICK(1)]);
+  });
+
+  it('drops closed windows, unparseable instants and the oldest past the cap', () => {
+    let kept = keepAffiliateClick([], { clickId: KEPT_CLICK(0), expiresAt: NOW + 1_000 }, NOW);
+    for (let n = 1; n <= MAX_KEPT_AFFILIATE_CLICKS; n += 1) {
+      kept = keepAffiliateClick(kept, { clickId: KEPT_CLICK(n), expiresAt: NOW + DAY }, NOW);
+    }
+    expect(kept).toHaveLength(MAX_KEPT_AFFILIATE_CLICKS);
+    expect(kept[0]?.clickId).toBe(KEPT_CLICK(1));
+    expect(parseKeptAffiliateClicks(serializeKeptAffiliateClicks(kept), NOW + 2 * DAY)).toEqual([]);
+    expect(keepAffiliateClick([], { clickId: KEPT_CLICK(1), expiresAt: NOW }, NOW)).toEqual([]);
+    // `Date.parse` of a bad answer is NaN, which no comparison passes.
+    expect(keepAffiliateClick([], { clickId: KEPT_CLICK(1), expiresAt: Number.NaN }, NOW)).toEqual(
+      [],
+    );
+    expect(keepAffiliateClick([], { clickId: 'not-a-click', expiresAt: NOW + DAY }, NOW)).toEqual(
+      [],
+    );
+  });
+
+  it('reads nothing it cannot read', () => {
+    for (const value of [
+      undefined,
+      null,
+      '',
+      'garbage',
+      `${KEPT_CLICK(1)}`,
+      `not-a-uuid-at-all-not-a-uuid-at-all.9999999999`,
+      `${KEPT_CLICK(1)}.abc`,
+      'x'.repeat(2_001),
+    ]) {
+      expect(parseKeptAffiliateClicks(value, NOW), String(value)).toEqual([]);
+    }
+    const good = `${KEPT_CLICK(1)}.${(NOW + DAY) / 1_000}`;
+    expect(parseKeptAffiliateClicks(`junk,${good},${good}`, NOW)).toHaveLength(1);
+  });
+
+  it('never keeps more than the cap, a closed window or one id twice, whatever is followed', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.tuple(fc.integer({ min: 0, max: 14 }), fc.integer({ min: -DAY, max: 90 * DAY })),
+        ),
+        (follows) => {
+          let kept: ReturnType<typeof keepAffiliateClick> = [];
+          for (const [n, offset] of follows) {
+            kept = keepAffiliateClick(
+              kept,
+              { clickId: KEPT_CLICK(n), expiresAt: NOW + offset },
+              NOW,
+            );
+          }
+          const ids = kept.map((click) => click.clickId);
+          expect(kept.length).toBeLessThanOrEqual(MAX_KEPT_AFFILIATE_CLICKS);
+          expect(new Set(ids).size).toBe(ids.length);
+          expect(kept.every((click) => click.expiresAt > NOW)).toBe(true);
+          expect(parseKeptAffiliateClicks(serializeKeptAffiliateClicks(kept), NOW)).toEqual(kept);
+        },
+      ),
+    );
+  });
+
+  it('drops a claim the API answered and keeps one it could not be asked about', () => {
+    for (const status of [200, 204, 400, 401, 403, 404, 409, 410, 429]) {
+      expect(affiliateClaimAnswered(status), String(status)).toBe(true);
+    }
+    for (const status of [null, 500, 502, 503, 504]) {
+      expect(affiliateClaimAnswered(status), String(status)).toBe(false);
+    }
   });
 });

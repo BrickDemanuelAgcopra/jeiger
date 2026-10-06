@@ -21,6 +21,7 @@ import 'server-only';
  */
 
 import { cookies } from 'next/headers';
+import { affiliateClaimAnswered } from '@jeiger/contracts';
 
 import { keptClicksMaxAge, parseKeptClicks, serializeKeptClicks } from '@/lib/affiliate-clicks';
 import { AFFILIATE_CLICKS_COOKIE, cookiesAreSecure, httpOnlyFlags } from '@/lib/cookies';
@@ -50,9 +51,9 @@ export async function claimKeptClicks(accessToken: string): Promise<void> {
             accessToken,
             forward,
           });
-          return response.status < 500;
+          return affiliateClaimAnswered(response.status);
         } catch {
-          return false;
+          return affiliateClaimAnswered(null);
         }
       }),
     );

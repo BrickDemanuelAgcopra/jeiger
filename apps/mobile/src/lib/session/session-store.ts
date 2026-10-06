@@ -43,6 +43,7 @@ import {
   type AuthTokens,
 } from '@jeiger/contracts';
 
+import { claimKeptClicks } from '../affiliate-clicks';
 import { ApiError, fetchJson, NetworkError } from '../api/http';
 import { clearSession, loadSession, saveSession } from './secure-store';
 
@@ -122,7 +123,16 @@ export async function hydrateSession(): Promise<SessionState> {
   return state;
 }
 
-/** Adopt a freshly issued session — sign-in, register, MFA verify. */
+/**
+ * Adopt a freshly issued session — sign-in, register, MFA verify, the phone
+ * flow, and every refresh.
+ *
+ * Also the moment the affiliate clicks this phone kept are claimed for the
+ * account (TASK-106s; the web's `writeSession`). A refresh claims too, and
+ * should: a click followed while the access token had lapsed is claimed when
+ * the account is known again. Not awaited — a partner's click never delays or
+ * fails a sign-in.
+ */
 export async function adoptSession(session: {
   user: AuthenticatedUser;
   tokens: AuthTokens;
@@ -132,6 +142,7 @@ export async function adoptSession(session: {
     refreshToken: session.tokens.refreshToken,
   });
   publish({ status: 'signed-in', user: session.user, tokens: session.tokens });
+  void claimKeptClicks(session.tokens.accessToken);
 }
 
 /** Attach the profile once the root layout has read it. */

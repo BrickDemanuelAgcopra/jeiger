@@ -346,7 +346,7 @@ export function normalizeAffiliateCode(input: string): string | null {
  * contract between three things that never import each other: the API, which
  * answers a link's absolute {@link AffiliateLinkSchema} `url` on
  * `notification.web_base_url`; the web route that records the click and keeps
- * its id until sign-in; and the phone's deep link (TASK-106h).
+ * its id until sign-in; and the phone's `app/a/[code].tsx` (TASK-106s).
  */
 export const AFFILIATE_LINK_PATH_PREFIX = '/a';
 
@@ -476,6 +476,80 @@ export function affiliateClickExpiresAt(clickedAt: Date, cookieWindowDays: numbe
     throw new RangeError(`A cookie window is a whole number of days, got ${cookieWindowDays}`);
   }
   return new Date(clickedAt.getTime() + cookieWindowDays * DAY_MS);
+}
+
+/*
+ * The clicks a client keeps until sign-in (TASK-106p's cookie, moved here at
+ * TASK-106s for the phone's secure store). Attribution picks the last valid
+ * click **covering** the purchase (`affiliateVerdictOf`), so a client keeps
+ * several — newest last, each until its own window closes — and a later link to
+ * another product never erases an earlier one. Two copies of the cap or the
+ * re-follow rule would keep different clicks on the two surfaces.
+ */
+
+/** The most clicks one client keeps; the oldest is dropped first. */
+export const MAX_KEPT_AFFILIATE_CLICKS = 10;
+
+export interface KeptAffiliateClick {
+  readonly clickId: string;
+  /** When the click's cookie window closes, in epoch milliseconds. */
+  readonly expiresAt: number;
+}
+
+/** `<click id>.<expiry in epoch seconds>`, comma-separated. */
+const KEPT_CLICK_ENTRY = /^([0-9a-f-]{36})\.(\d{1,12})$/u;
+
+/** The kept clicks in a stored value, open windows only; anything unreadable is dropped. */
+export function parseKeptAffiliateClicks(
+  value: string | null | undefined,
+  now: number,
+): readonly KeptAffiliateClick[] {
+  if (value === undefined || value === null || value.length === 0 || value.length > 2_000) {
+    return [];
+  }
+  const kept: KeptAffiliateClick[] = [];
+  for (const entry of value.split(',')) {
+    const match = KEPT_CLICK_ENTRY.exec(entry);
+    if (match === null) continue;
+    const [, clickId = '', seconds = ''] = match;
+    if (!IdSchema.safeParse(clickId).success) continue;
+    const expiresAt = Number(seconds) * 1_000;
+    if (expiresAt > now && !kept.some((click) => click.clickId === clickId)) {
+      kept.push({ clickId, expiresAt });
+    }
+  }
+  return kept.slice(-MAX_KEPT_AFFILIATE_CLICKS);
+}
+
+/** Add a click (moved to the end if already kept), dropping closed windows and the oldest past the cap. */
+export function keepAffiliateClick(
+  kept: readonly KeptAffiliateClick[],
+  click: KeptAffiliateClick,
+  now: number,
+): readonly KeptAffiliateClick[] {
+  // Whole seconds first, because that is what is stored: a window closing
+  // within this second would otherwise be kept as an instant already past.
+  const expiresAt = Math.floor(click.expiresAt / 1_000) * 1_000;
+  if (!IdSchema.safeParse(click.clickId).success || !(expiresAt > now)) return kept;
+  return [
+    ...kept.filter((entry) => entry.clickId !== click.clickId && entry.expiresAt > now),
+    { clickId: click.clickId, expiresAt },
+  ].slice(-MAX_KEPT_AFFILIATE_CLICKS);
+}
+
+export function serializeKeptAffiliateClicks(kept: readonly KeptAffiliateClick[]): string {
+  return kept.map((click) => `${click.clickId}.${Math.floor(click.expiresAt / 1_000)}`).join(',');
+}
+
+/**
+ * Whether a claim (`POST /affiliate-clicks/:id/claim`) was answered, so the
+ * kept id can be dropped. The route answers 204 whatever happened (the first
+ * claim wins; a closed window or another's click changes nothing), and a 4xx
+ * will not change on a retry; only no answer (`null`) or a 5xx keeps the id
+ * for the next sign-in.
+ */
+export function affiliateClaimAnswered(status: number | null): boolean {
+  return status !== null && status < 500;
 }
 
 /*

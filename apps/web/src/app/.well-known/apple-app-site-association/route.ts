@@ -59,6 +59,13 @@ const CLAIMED_PATHS: readonly string[] = [
    * the one not claimed, and would have opened Safari rather than the app.
    */
   '/play/*',
+  /*
+   * TASK-106s: an affiliate link (`affiliateLinkPath`). The phone records the
+   * click itself and keeps its id in the secure store until sign-in, so the
+   * shared address opens the app where it is installed — the link a partner
+   * copies is always the `https` one (ADR-164 §3, PRD §12 q1139).
+   */
+  '/a/*',
 ];
 
 /** Paths the app must never claim, listed first because iOS matches in order. */
