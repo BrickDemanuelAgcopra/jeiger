@@ -1015,3 +1015,19 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   and never in a way that can fail the sign-in. A GET that records something is the shape of every
   affiliate redirect; it forwards the client (`forwardedFrom`) because the fraud rule keys on the
   network, and every failure lands on one sentence so a code cannot be probed.
+- **A dashboard over two streams a service gates per campaign, and a form no read can pre-judge
+  (`apps/business` network reach, Ads ▸ Email, TASK-106q).** When the service's eligibility rule is a
+  **private set** (`CLOSED_CAMPAIGN_STATUSES`), move it to contracts as a predicate
+  (`campaignCanSyndicate`) and make **both** services ask it before the dashboard draws from it; then
+  the one control is a pure function of that predicate, the read's own switch (`available`) and the
+  gate (`reachControlOf`), swept over every kind × status × switch × gate, with the stop verb
+  (Withdraw, Cancel) **never** gated. When the switch and the price are resolved **per campaign at
+  write time** and no read answers them, draw the form, word the refusal
+  (`email_ads_unavailable`), show the price on the record once it exists, and record the missing
+  quote read as a question rather than inventing a route. A record that names a child only by id
+  while the list read drops closed children (a booking's slot) names it from the list and says
+  "no longer taking bookings" otherwise. Hold each section to its routes by reading the controller
+  source for **both** the permission and `@Requires` (buying gated, stopping not). An axe
+  `definition-list` failure means a bare text `<div>` inside a `<dl>` — put footnotes after it.
+  Never mutate source for a mutation check while Playwright's `webServer` is building: the build
+  reads the mutated file and the run proves nothing.

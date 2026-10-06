@@ -1286,7 +1286,10 @@ trigger event → template lookup → audience resolution → preference & suppr
   withdraws the rest (`syndicationActionFor`; the `ads_syndication` switch off withdraws everything). The
   daily run ingests yesterday's parsed delivery; the network's share is
   `resolveFee('ad_syndication_share', campaign region, —, networkId, day)`, fixed on the day and capped at
-  the gross. Nothing is invoiced until TASK-106k (PRD §12 q1124–q1131).
+  the gross. Nothing is invoiced until TASK-106k (PRD §12 q1124–q1131). The business opts in and out
+  on the campaign's own dashboard page (P106q, `NetworkReachPanel`): Opt in only for a campaign that
+  `campaignCanSyndicate` (contracts, also asked by both services) while the switch is on and
+  `can('ads.campaigns')` allows; Withdraw always.
 - **Email advertising (P106e, ADR-166):** the sender of an email-ad template (`marketing.campaign`) asks
   `EMAIL_ADS` per page and triggers once per group carrying the same units (`ads` variable). The fill
   needs `ads` + `email_ads`, `ads.email.frequency_cap` (no default), an open slot and an approved booking
@@ -1294,7 +1297,9 @@ trigger event → template lookup → audience resolution → preference & suppr
   window, never passes a booking's allowance, never repeats an advertiser in one email. The decision is
   remembered in Redis before sends are taken, so a retried page keeps its groups and keys. A booking is
   priced once by a `fixed` `ad_email` row (per 1 000 sends) and reviewed; the link is the subject's page
-  with `?eac=<token>`, reported to `POST /ads/email/clicks`.
+  with `?eac=<token>`, reported to `POST /ads/email/clicks`. The business books, reads and cancels under
+  Ads ▸ Email (P106q, `/b/:id/ads/email`, `…/:bookingId`), all on `permission.marketing.manage`; the price
+  is shown once requested (PRD §12 q1143, q1144).
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
   - **As built (P77, ADR-085).** `SettlementEventListener` opens a `settlements` row on `event.confirmed` (unique per event;
     terms fixed: `COST_SHARE_SETTLEMENT`'s final cost and parties, the venue and its country, `depositPct`, the stream —
