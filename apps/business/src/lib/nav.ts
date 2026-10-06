@@ -52,6 +52,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-099c',
   'TASK-106g',
   'TASK-106p',
+  'TASK-106r',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -424,6 +425,22 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.affiliateLinks',
     permission: 'permission.marketing.manage',
     task: 'TASK-106p',
+  },
+  /*
+   * TASK-106r · `MON-3` (feature map §39 "Data licensing": Enterprises
+   * "Request dataset / license"): P106d's routes read on
+   * `permission.business.analytics` and commit on `permission.billing.manage`
+   * (PRD §12 q1121), but both halves act on one record only the read can
+   * show, so one node, drawn on the read, with the writes drawn for members
+   * who also hold billing (`lib/data-licensing-view.ts`). Billing Only reads
+   * nothing here and gets no node (q1145).
+   */
+  {
+    label: 'Data licensing',
+    segment: 'data-licensing',
+    messageKey: 'nav.dataLicensing',
+    permission: 'permission.business.analytics',
+    task: 'TASK-106r',
   },
 ];
 

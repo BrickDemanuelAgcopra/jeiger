@@ -199,7 +199,7 @@
       },
       "privacy": {
         "title": "Tus datos",
-        "detail": "Descarga una copia y consulta tu actividad."
+        "detail": "Descarga una copia, mira tu actividad y elige si los recuentos anonimizados te incluyen."
       },
       "profilePrivacy": {
         "title": "Privacidad del perfil",
@@ -457,6 +457,20 @@
         "decided": "Decidida el {date}",
         "note": "Nota de quien revisó:"
       }
+    },
+    "dataLicensing": {
+      "title": "Licencias de datos anonimizados",
+      "description": "JEIGER licencia recuentos a negocios, como cuántas personas reseñaron un tipo de lugar en un mes. Cada recuento abarca un grupo de varias personas como mínimo y nunca incluye nada que te identifique. Tú decides si tu actividad se cuenta.",
+      "label": "Contar mi actividad en conjuntos de datos anonimizados",
+      "save": "Guardar",
+      "unread": "No se pudo leer tu respuesta ahora. Vuelve a cargar la página para cambiarla.",
+      "states": {
+        "said_yes": "Dijiste que sí: tu actividad se cuenta en las entregas hechas a partir de ahora.",
+        "said_no": "Dijiste que no: tu actividad queda fuera de todas las entregas hechas a partir de ahora.",
+        "silent_opt_in": "No has respondido, así que tu actividad no se cuenta. Solo se cuenta si dices que sí.",
+        "silent_opt_out": "No has respondido, así que tu actividad se cuenta. Desactívalo para dejarla fuera."
+      },
+      "afterwards": "Cambiar tu respuesta se aplica a las entregas hechas después. Una entrega ya hecha no identifica a nadie, así que no se puede retirar."
     }
   },
   "errors": {

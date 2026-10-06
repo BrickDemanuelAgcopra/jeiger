@@ -45,7 +45,8 @@
     "receptionist": "Recepcionista IA",
     "certified": "Socio certificado",
     "affiliate": "Programa de afiliados",
-    "affiliateLinks": "Enlaces de afiliado"
+    "affiliateLinks": "Enlaces de afiliado",
+    "dataLicensing": "Licencias de datos"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -4726,5 +4727,202 @@
     },
     "firstPage": "Primera página",
     "nextPage": "Página siguiente"
+  },
+  "dataLicensing": {
+    "title": "Licencias de datos",
+    "subtitle": "Licencia recuentos anonimizados de los conjuntos de datos de JEIGER: solicita uno, acepta las condiciones ofrecidas y recoge cada entrega.",
+    "back": "Volver a licencias de datos",
+    "needsBilling": "Solicitar un conjunto de datos, aceptar condiciones y pedir una entrega requieren {permission}, que no tienes aquí. Puedes leer todo lo que hay en esta página.",
+    "firstPage": "Primera página",
+    "nextPage": "Página siguiente",
+    "how": {
+      "heading": "Cómo funcionan las licencias de datos",
+      "counts": "Un conjunto de datos son recuentos, nunca personas: cada fila es un grupo de al menos k personas distintas, y un grupo con menos se retiene entero.",
+      "consent": "Solo se cuenta a las personas cuya respuesta lo permite. Quien dijo que no nunca está en una entrega.",
+      "delivery": "Una exportación es una sola entrega. Un flujo es una entrega por semana o por mes mientras la licencia está vigente, hecha la primera vez que alguien la pide en ese periodo.",
+      "recorded": "Cada vez que alguien de aquí abre o descarga una entrega, JEIGER registra quién y cuándo.",
+      "price": "El precio forma parte de las condiciones que ofrece JEIGER. Todavía no se cobra en esta página."
+    },
+    "catalogue": {
+      "heading": "Conjuntos de datos",
+      "hint": "Los conjuntos de datos que JEIGER licencia. Abre uno para ver qué contiene y solicitarlo.",
+      "empty": "Todavía no se ofrece ningún conjunto de datos.",
+      "pages": "Páginas de conjuntos de datos",
+      "columns": {
+        "title": "Conjunto de datos",
+        "description": "Qué es",
+        "k": "Mínimo de personas por fila",
+        "published": "Ofrecido desde"
+      }
+    },
+    "licences": {
+      "heading": "Tus licencias",
+      "hint": "Cada solicitud de este negocio, de la más reciente a la más antigua.",
+      "empty": "Este negocio todavía no ha solicitado ningún conjunto de datos.",
+      "pages": "Páginas de licencias",
+      "columns": {
+        "dataset": "Conjunto de datos",
+        "status": "Estado",
+        "delivery": "Entrega",
+        "requested": "Solicitada"
+      }
+    },
+    "statuses": {
+      "requested": "Esperando condiciones",
+      "offered": "Condiciones ofrecidas",
+      "active": "Activa",
+      "declined": "Rechazada",
+      "withdrawn": "Retirada",
+      "expired": "Vencida",
+      "terminated": "Terminada por JEIGER"
+    },
+    "roles": {
+      "dimension": "agrupado por",
+      "subjects": "personas contadas",
+      "measure": "sumado"
+    },
+    "bases": {
+      "opt_in": "solo a quienes dijeron que sí",
+      "opt_out": "a todos menos a quienes dijeron que no"
+    },
+    "periods": {
+      "export": "La exportación",
+      "week": "Semana {week} de {year}"
+    },
+    "dataset": {
+      "title": "Conjunto de datos",
+      "holds": "Qué contiene una entrega",
+      "holdsHint": "Una fila por grupo. Cada fila nombra su grupo, cuántas personas hay en él y las sumas.",
+      "k": "Cada fila cuenta al menos {k} personas distintas; un grupo más pequeño se retiene.",
+      "publishedOn": "Ofrecido desde el {date}.",
+      "earlier": "Solicitudes anteriores de este conjunto de datos",
+      "requestedOn": "Solicitada el {date}"
+    },
+    "request": {
+      "heading": "Solicitar este conjunto de datos",
+      "hint": "JEIGER lee para qué lo necesitas y responde con condiciones (fechas, un precio y cómo puedes usarlo) o con un rechazo.",
+      "label": "Solicitar este conjunto de datos",
+      "purpose": "¿Para qué son los datos?",
+      "purposeHint": "Explica cómo los usarás, en 10 a 2.000 caracteres. Lo leen quienes deciden.",
+      "delivery": "Entrega",
+      "deliveryHint": "Una exportación es una sola entrega. Un flujo es una entrega nueva cada periodo mientras la licencia está vigente.",
+      "choices": {
+        "export": "Una exportación",
+        "feed_weekly": "Un flujo semanal",
+        "feed_monthly": "Un flujo mensual"
+      },
+      "submit": "Solicitarlo",
+      "open": "Este negocio ya tiene una licencia de este conjunto de datos ({status}).",
+      "openLink": "Abrirla"
+    },
+    "licence": {
+      "title": "Licencia de datos",
+      "details": "La solicitud",
+      "fields": {
+        "status": "Estado",
+        "dataset": "Conjunto de datos",
+        "delivery": "Entrega",
+        "inForce": "Entregas",
+        "purpose": "Para qué es",
+        "note": "Nota de JEIGER"
+      },
+      "inForce": "Se pueden pedir ahora",
+      "notInForce": "No se pueden pedir ahora",
+      "requestedOn": "Solicitada el {date}",
+      "offeredOn": "condiciones ofrecidas el {date}",
+      "acceptedOn": "aceptada el {date}",
+      "endedOn": "terminada el {date}"
+    },
+    "terms": {
+      "heading": "Condiciones",
+      "offered": "Condiciones ofrecidas",
+      "hint": "Una vez aceptadas, las condiciones no cambian nunca.",
+      "none": "JEIGER todavía no ha ofrecido condiciones.",
+      "dates": "Vigencia",
+      "from": "Del {from} al {to}",
+      "price": "Precio",
+      "use": "Cómo puedes usarlos",
+      "notCharged": "El precio todavía no se cobra aquí: JEIGER lo facturará por separado."
+    },
+    "moves": {
+      "heading": "Tu respuesta",
+      "accept": {
+        "label": "Aceptar estas condiciones",
+        "hint": "Aceptar es el acuerdo: la licencia pasa a estar activa y sus condiciones quedan fijadas.",
+        "confirm": "Acepto estas condiciones para este negocio",
+        "submit": "Aceptar las condiciones"
+      },
+      "withdraw": {
+        "label": "Retirar esta solicitud",
+        "hint": "Retirarla la cierra para siempre. Después puedes volver a solicitar el conjunto de datos.",
+        "confirm": "Sí, cerrar esta solicitud",
+        "submit": "Retirar"
+      }
+    },
+    "settled": {
+      "requested": "Esperando las condiciones de JEIGER.",
+      "offered": "Hay condiciones ofrecidas.",
+      "active": "Esta licencia está activa. Solo JEIGER puede terminarla antes; termina sola al final de sus condiciones.",
+      "declined": "JEIGER rechazó esta solicitud.",
+      "withdrawn": "Esta solicitud se retiró.",
+      "expired": "Esta licencia llegó al final de sus condiciones.",
+      "terminated": "JEIGER terminó esta licencia."
+    },
+    "releases": {
+      "heading": "Entregas",
+      "hint": "Cada entrega son los datos tal como estaban la primera vez que se pidió. Pedirla otra vez en el mismo periodo da la misma entrega.",
+      "ask": "Obtener la entrega de este periodo",
+      "notInForce": "Las entregas solo se pueden pedir mientras la licencia está activa y dentro de sus fechas.",
+      "empty": "Todavía no se ha entregado nada con esta licencia.",
+      "recorded": "Abrir o descargar una entrega queda registrado, con tu nombre y la hora.",
+      "view": "Abrir",
+      "csv": "Descargar CSV",
+      "pages": "Páginas de entregas",
+      "columns": {
+        "period": "Periodo",
+        "made": "Hecha",
+        "rows": "Filas",
+        "withheld": "Grupos retenidos",
+        "k": "Mínimo de personas por fila",
+        "open": "Leerla"
+      }
+    },
+    "release": {
+      "title": "Entrega de datos",
+      "back": "Volver a la licencia",
+      "recorded": "Abrir esta página quedó registrado como una descarga, con tu nombre y la hora.",
+      "about": "Sobre esta entrega",
+      "rule": "Hecha con",
+      "ruleText": "Al menos {k} personas por fila, contando {basis}",
+      "checksum": "SHA-256",
+      "withheldHint": "Un grupo retenido era demasiado pequeño para entregarlo. Nunca se muestra cuántas personas había en él.",
+      "table": "Los datos",
+      "whole": "Todas las filas de esta entrega.",
+      "truncated": "Las primeras {shown} de {total} filas. El CSV las contiene todas."
+    },
+    "done": {
+      "requested": "Tu solicitud se envió. JEIGER responderá con condiciones o con un rechazo.",
+      "accepted": "Aceptaste las condiciones. La licencia está activa.",
+      "withdrawn": "La solicitud se retiró.",
+      "released": "La entrega de este periodo está lista abajo."
+    },
+    "refusals": {
+      "not_found": "No se encontró. Vuelve a cargar la página.",
+      "invalid": "La solicitud no está completa. Revisa el formulario.",
+      "invalid_transition": "Esta licencia ha cambiado desde que se dibujó la página. Vuelve a cargarla.",
+      "switched_off": "Las licencias de datos están desactivadas en este momento.",
+      "flag": "Las licencias de datos están desactivadas en este momento.",
+      "not_configured": "Todavía no se pueden hacer entregas: JEIGER no ha fijado cuántas personas debe contar como mínimo una fila.",
+      "source_unavailable": "Los datos de este conjunto no se pueden leer ahora. Inténtalo más tarde.",
+      "not_published": "Este conjunto de datos ya no se ofrece.",
+      "duplicate_key": "Ese conjunto de datos ya existe.",
+      "already_licensed": "Este negocio ya tiene una licencia de este conjunto de datos.",
+      "not_in_force": "Esta licencia no está vigente, así que no se puede entregar nada con ella.",
+      "too_large": "Esta entrega sería demasiado grande. Habla con JEIGER sobre un conjunto de datos más acotado.",
+      "forbidden": "No tienes el permiso que esto requiere aquí.",
+      "validation_failed": "Revisa el campo marcado.",
+      "service_unavailable": "No se entregó ni se cambió nada: JEIGER no pudo hacerlo ahora. Una entrega también espera a que JEIGER fije cuántas personas debe contar como mínimo una fila. Inténtalo más tarde.",
+      "unavailable": "No se pudo guardar. Inténtalo de nuevo."
+    }
   }
 }

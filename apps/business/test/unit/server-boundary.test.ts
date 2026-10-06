@@ -194,6 +194,8 @@ describe("'use server' modules", () => {
         'actions/certified.actions.ts',
         'actions/co-branding.actions.ts',
         'actions/counter-code.actions.ts',
+        // TASK-106r · requesting, accepting, withdrawing and a release, all on billing (q1121).
+        'actions/data-licensing.actions.ts',
         'actions/developer.actions.ts',
         // TASK-103d · a group's dues: plan, retire, waive, refund, and the organizer's own payouts.
         'actions/dues.actions.ts',

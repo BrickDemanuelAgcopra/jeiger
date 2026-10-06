@@ -199,7 +199,7 @@
       },
       "privacy": {
         "title": "Your data",
-        "detail": "Download a copy, and see your activity."
+        "detail": "Download a copy, see your activity, and choose whether anonymised counts include you."
       },
       "profilePrivacy": {
         "title": "Profile privacy",
@@ -457,6 +457,20 @@
         "decided": "Decided {date}",
         "note": "Reviewer’s note:"
       }
+    },
+    "dataLicensing": {
+      "title": "Anonymised data licensing",
+      "description": "JEIGER licenses counts to businesses, such as how many people reviewed a kind of place in a month. Each count covers a group of several people at the least, and never includes anything that names you. You decide whether your activity is counted.",
+      "label": "Count my activity in anonymised datasets",
+      "save": "Save",
+      "unread": "Your answer could not be read just now. Reload the page to change it.",
+      "states": {
+        "said_yes": "You said yes: your activity is counted in releases made from now on.",
+        "said_no": "You said no: your activity is left out of every release made from now on.",
+        "silent_opt_in": "You have not answered, so your activity is not counted. It is only counted if you say yes.",
+        "silent_opt_out": "You have not answered, so your activity is counted. Turn this off to leave it out."
+      },
+      "afterwards": "Changing your answer applies to releases made after it. A release already made names nobody, so it cannot be recalled."
     }
   },
   "errors": {

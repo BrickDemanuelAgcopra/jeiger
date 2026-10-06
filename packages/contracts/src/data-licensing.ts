@@ -634,6 +634,42 @@ export const DataLicenceDecisionSchema = z
   .strict();
 export type DataLicenceDecision = z.infer<typeof DataLicenceDecisionSchema>;
 
+/** The acts a licensee may take on a licence in this status (accept, withdraw), in that order. */
+export function dataLicenceLicenseeMoves(status: DataLicenceStatus): ('accept' | 'withdraw')[] {
+  return (['accept', 'withdraw'] as const).filter(
+    (action) => dataLicenceTransition(status, action) !== null,
+  );
+}
+
+/**
+ * Data licensing's refusals, as the module answers them in `reason`
+ * (TASK-106d; moved here at TASK-106r so the dashboard words every one).
+ * `not_found` reaches the wire as 404, `invalid` as 400, `switched_off` as
+ * `can()`'s `flag` (403), `not_configured` and `source_unavailable` as 503,
+ * and every other reason as a 409 carrying it.
+ */
+export const DATA_LICENSING_REJECTIONS = [
+  'not_found',
+  'invalid',
+  'invalid_transition',
+  'switched_off',
+  /** `data_licensing.k_min` has never been written: nothing can be released. */
+  'not_configured',
+  /** The dataset's source is not registered in this process, or no longer has its columns. */
+  'source_unavailable',
+  /** Only a draft dataset is edited; only a published one is requested or offered. */
+  'not_published',
+  /** A dataset key already taken. */
+  'duplicate_key',
+  /** The business already holds an open licence for this dataset. */
+  'already_licensed',
+  /** A release asked for outside the licence's dates, or of a licence that is not active. */
+  'not_in_force',
+  /** A release would hold more rows than one may. */
+  'too_large',
+] as const;
+export type DataLicensingRejection = (typeof DATA_LICENSING_REJECTIONS)[number];
+
 /** Is a licence in force at `at`: active, and `startsAt ≤ at < endsAt`. */
 export function dataLicenceInForce(
   licence: { status: DataLicenceStatus; startsAt: Date | null; endsAt: Date | null },

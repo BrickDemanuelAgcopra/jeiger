@@ -4597,3 +4597,66 @@ export async function cleanUpAffiliates(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------------- data licensing (TASK-106r · MON-3) */
+
+/** The stored consent answer of the account with this display name, or `null` if none. */
+export async function dataLicensingConsentOf(
+  displayName: string,
+): Promise<{ readonly granted: boolean } | null> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ granted: boolean }>(
+      `SELECT c.granted FROM data_licensing_consents c
+         JOIN users u ON u.id = c.user_id
+        WHERE u.display_name = $1`,
+      [displayName],
+    );
+    const row = rows.rows[0];
+    return row === undefined ? null : { granted: row.granted };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Forget that answer, as if the account had never been asked. */
+export async function forgetDataLicensingConsent(displayName: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM data_licensing_consents
+        WHERE user_id IN (SELECT id FROM users WHERE display_name = $1)`,
+      [displayName],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** The answers of every account with this prefix, before `cleanUpAccounts` drops the accounts. */
+export async function cleanUpDataLicensingConsents(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM data_licensing_consents
+        WHERE user_id IN (SELECT id FROM users WHERE display_name LIKE $1)`,
+      [`${prefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** A global config row's stored value, `undefined` when there is no row — for an exact restore. */
+export async function globalConfigValue(key: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = $1 AND scope = 'global'`,
+      [key],
+    );
+    return rows.rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+}

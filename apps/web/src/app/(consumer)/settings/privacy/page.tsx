@@ -2,8 +2,9 @@
  * `/settings/privacy` — data rights and the activity trail (`AUTH-6`, `AUTH-8`).
  *
  * Two of feature map §1's rows: "Data download / export (GDPR/CCPA)" and
- * "Activity / audit trail". Profile privacy is a different question against a
- * different module and lives at `/profile/privacy`.
+ * "Activity / audit trail", and §39's data licensing consent (TASK-106r).
+ * Profile privacy is a different question against a different module and
+ * lives at `/profile/privacy`.
  *
  * ## The trail carries no IP address, in any form
  *
@@ -21,8 +22,10 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { DataLicensingConsentSwitch } from '@/components/settings/data-licensing-consent';
 import { ExportRequest } from '@/components/settings/export-request';
 import { activity, dataRequests } from '@/lib/server/account';
+import { dataLicensingConsent } from '@/lib/server/data-licensing';
 import { csrfToken } from '@/lib/server/csrf';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -32,12 +35,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacySettingsPage(): Promise<React.JSX.Element> {
-  const [t, signedIn, requests, trail, csrf] = await Promise.all([
+  const [t, tLicensing, signedIn, requests, trail, csrf, consent] = await Promise.all([
     getTranslations('settings.privacy'),
+    getTranslations('settings.dataLicensing'),
     hasSessionCookie(),
     dataRequests(),
     activity({ limit: 20 }),
     csrfToken(),
+    dataLicensingConsent(),
   ]);
 
   if (!signedIn) {
@@ -59,6 +64,26 @@ export default async function PrivacySettingsPage(): Promise<React.JSX.Element> 
         </h2>
         <p className="type-body-sm text-foreground-muted">{t('exportHint')}</p>
         <ExportRequest csrf={csrf} />
+      </section>
+
+      {/*
+        TASK-106r · `MON-3` (PRD §12 q1117): whether this person's activity may
+        be counted in licensed, anonymised datasets. Here, beside the data
+        export, because it is a choice about the account's own data; never
+        gated by a plan or a flag.
+      */}
+      <section aria-labelledby="data-licensing-heading" className="flex flex-col gap-3">
+        <h2 id="data-licensing-heading" className="type-h3">
+          {tLicensing('title')}
+        </h2>
+        <p className="type-body-sm text-foreground-muted">{tLicensing('description')}</p>
+        {consent === undefined ? (
+          <p className="type-body-sm text-foreground-muted" data-testid="data-licensing-unread">
+            {tLicensing('unread')}
+          </p>
+        ) : (
+          <DataLicensingConsentSwitch csrf={csrf} initial={consent} />
+        )}
       </section>
 
       <section aria-labelledby="requests-heading" className="flex flex-col gap-3">

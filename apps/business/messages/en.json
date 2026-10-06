@@ -45,7 +45,8 @@
     "receptionist": "AI Receptionist",
     "certified": "Certified Partner",
     "affiliate": "Affiliate program",
-    "affiliateLinks": "Affiliate links"
+    "affiliateLinks": "Affiliate links",
+    "dataLicensing": "Data licensing"
   },
   "auth": {
     "title": "Sign in",
@@ -4726,5 +4727,202 @@
     },
     "firstPage": "First page",
     "nextPage": "Next page"
+  },
+  "dataLicensing": {
+    "title": "Data licensing",
+    "subtitle": "License anonymised counts from JEIGER's datasets: ask for one, agree the terms offered, and collect each release.",
+    "back": "Back to data licensing",
+    "needsBilling": "Requesting a dataset, accepting terms and asking for a release need {permission}, which you do not hold here. You can read everything on this page.",
+    "firstPage": "First page",
+    "nextPage": "Next page",
+    "how": {
+      "heading": "How data licensing works",
+      "counts": "A dataset is counts, never people: each row is a group of at least k different people, and a group with fewer is withheld whole.",
+      "consent": "Only people whose answer allows it are counted. Somebody who said no is never in a release.",
+      "delivery": "An export is one release. A feed is one release per week or per month while the licence is in force, made the first time somebody asks for it in that period.",
+      "recorded": "Every time somebody here opens or downloads a release, JEIGER records who and when.",
+      "price": "The price is part of the terms JEIGER offers. It is not charged on this page yet."
+    },
+    "catalogue": {
+      "heading": "Datasets",
+      "hint": "The datasets JEIGER licenses. Open one to see what it holds and to ask for it.",
+      "empty": "No dataset is offered yet.",
+      "pages": "Dataset pages",
+      "columns": {
+        "title": "Dataset",
+        "description": "What it is",
+        "k": "Fewest people per row",
+        "published": "Offered since"
+      }
+    },
+    "licences": {
+      "heading": "Your licences",
+      "hint": "Every request this business made, newest first.",
+      "empty": "This business has not asked for a dataset yet.",
+      "pages": "Licence pages",
+      "columns": {
+        "dataset": "Dataset",
+        "status": "Status",
+        "delivery": "Delivery",
+        "requested": "Requested"
+      }
+    },
+    "statuses": {
+      "requested": "Waiting for terms",
+      "offered": "Terms offered",
+      "active": "Active",
+      "declined": "Declined",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired",
+      "terminated": "Ended by JEIGER"
+    },
+    "roles": {
+      "dimension": "grouped by",
+      "subjects": "people counted",
+      "measure": "summed"
+    },
+    "bases": {
+      "opt_in": "only people who said yes",
+      "opt_out": "everybody except people who said no"
+    },
+    "periods": {
+      "export": "The export",
+      "week": "Week {week}, {year}"
+    },
+    "dataset": {
+      "title": "Dataset",
+      "holds": "What a release holds",
+      "holdsHint": "One row per group. Each row names its group, how many people are in it, and the sums.",
+      "k": "Every row counts at least {k} different people; a smaller group is withheld.",
+      "publishedOn": "Offered since {date}.",
+      "earlier": "Earlier requests for this dataset",
+      "requestedOn": "Requested {date}"
+    },
+    "request": {
+      "heading": "Ask for this dataset",
+      "hint": "JEIGER reads what you need it for and answers with terms (dates, a price and how you may use it) or a decline.",
+      "label": "Ask for this dataset",
+      "purpose": "What is the data for?",
+      "purposeHint": "Say how you will use it, in 10 to 2,000 characters. The people who decide read this.",
+      "delivery": "Delivery",
+      "deliveryHint": "An export is one release. A feed is a new release every period while the licence is in force.",
+      "choices": {
+        "export": "One export",
+        "feed_weekly": "A weekly feed",
+        "feed_monthly": "A monthly feed"
+      },
+      "submit": "Ask for it",
+      "open": "This business already holds a licence to this dataset ({status}).",
+      "openLink": "Open it"
+    },
+    "licence": {
+      "title": "Data licence",
+      "details": "The request",
+      "fields": {
+        "status": "Status",
+        "dataset": "Dataset",
+        "delivery": "Delivery",
+        "inForce": "Releases",
+        "purpose": "What it is for",
+        "note": "JEIGER's note"
+      },
+      "inForce": "Can be asked for now",
+      "notInForce": "Cannot be asked for now",
+      "requestedOn": "Requested {date}",
+      "offeredOn": "terms offered {date}",
+      "acceptedOn": "accepted {date}",
+      "endedOn": "ended {date}"
+    },
+    "terms": {
+      "heading": "Terms",
+      "offered": "Terms offered",
+      "hint": "Once accepted, the terms never change.",
+      "none": "JEIGER has not offered terms yet.",
+      "dates": "Runs",
+      "from": "From {from} until {to}",
+      "price": "Price",
+      "use": "How you may use it",
+      "notCharged": "The price is not charged here yet: JEIGER will invoice it separately."
+    },
+    "moves": {
+      "heading": "Your answer",
+      "accept": {
+        "label": "Accept these terms",
+        "hint": "Accepting is the agreement: the licence becomes active and its terms are fixed.",
+        "confirm": "I agree to these terms for this business",
+        "submit": "Accept the terms"
+      },
+      "withdraw": {
+        "label": "Withdraw this request",
+        "hint": "Withdrawing closes this request for good. You can ask for the dataset again afterwards.",
+        "confirm": "Yes, close this request",
+        "submit": "Withdraw"
+      }
+    },
+    "settled": {
+      "requested": "Waiting for JEIGER's terms.",
+      "offered": "Terms are on offer.",
+      "active": "This licence is active. Only JEIGER can end it early; it ends on its own at the end of its terms.",
+      "declined": "JEIGER declined this request.",
+      "withdrawn": "This request was withdrawn.",
+      "expired": "This licence ran to the end of its terms.",
+      "terminated": "JEIGER ended this licence."
+    },
+    "releases": {
+      "heading": "Releases",
+      "hint": "Each release is the data as it stood when it was first asked for. Asking again in the same period gives the same release.",
+      "ask": "Get this period's release",
+      "notInForce": "Releases can be asked for only while the licence is active and inside its dates.",
+      "empty": "Nothing has been released under this licence yet.",
+      "recorded": "Opening or downloading a release is recorded, with your name and the time.",
+      "view": "Open",
+      "csv": "Download CSV",
+      "pages": "Release pages",
+      "columns": {
+        "period": "Period",
+        "made": "Made",
+        "rows": "Rows",
+        "withheld": "Groups withheld",
+        "k": "Fewest people per row",
+        "open": "Read it"
+      }
+    },
+    "release": {
+      "title": "Data release",
+      "back": "Back to the licence",
+      "recorded": "Opening this page was recorded as a download, with your name and the time.",
+      "about": "About this release",
+      "rule": "Made under",
+      "ruleText": "At least {k} people per row, counting {basis}",
+      "checksum": "SHA-256",
+      "withheldHint": "A withheld group was too small to release. How many people were in it is never shown.",
+      "table": "The data",
+      "whole": "Every row of this release.",
+      "truncated": "The first {shown} of {total} rows. The CSV holds them all."
+    },
+    "done": {
+      "requested": "Your request was sent. JEIGER will answer with terms or a decline.",
+      "accepted": "You accepted the terms. The licence is active.",
+      "withdrawn": "The request was withdrawn.",
+      "released": "This period's release is ready below."
+    },
+    "refusals": {
+      "not_found": "That could not be found. Reload the page.",
+      "invalid": "That request is not complete. Check the form.",
+      "invalid_transition": "This licence has moved on since the page was drawn. Reload it.",
+      "switched_off": "Data licensing is switched off at the moment.",
+      "flag": "Data licensing is switched off at the moment.",
+      "not_configured": "Releases cannot be made yet: JEIGER has not set how few people a row may count.",
+      "source_unavailable": "The data behind this dataset cannot be read right now. Try again later.",
+      "not_published": "This dataset is no longer offered.",
+      "duplicate_key": "That dataset already exists.",
+      "already_licensed": "This business already holds a licence to this dataset.",
+      "not_in_force": "This licence is not in force, so nothing can be released under it.",
+      "too_large": "This release would be too large to deliver. Contact JEIGER about a narrower dataset.",
+      "forbidden": "You do not hold the permission this needs here.",
+      "validation_failed": "Check the highlighted field.",
+      "service_unavailable": "Nothing was released or changed: JEIGER could not do that right now. A release also waits until JEIGER has set how few people a row may count. Try again later.",
+      "unavailable": "That could not be saved. Please try again."
+    }
   }
 }

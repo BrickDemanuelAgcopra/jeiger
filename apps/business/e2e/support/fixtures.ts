@@ -3701,3 +3701,207 @@ export async function rejectEmailBooking(bookingId: string, note: string): Promi
     await client.end();
   }
 }
+
+/* ------------------------------------------- data licensing (TASK-106r · MON-3) */
+
+/**
+ * A published dataset over `content.reviews`, as the console would publish it
+ * (TASK-106m draws that console). Licences and releases reference it and are
+ * append-only, so it is retired rather than deleted (`retirePlantedDatasets`).
+ */
+export async function plantPublishedDataset(options: {
+  readonly key: string;
+  readonly title: string;
+  readonly dimensions: readonly string[];
+  readonly k: number;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ id: string }>(
+      `INSERT INTO datasets (key, title, description, source, dimensions, measures, k, status, published_at)
+       VALUES ($1, $2, 'Published reviews, counted by kind and rating.', 'content.reviews',
+               $3::text[], ARRAY['reviews'], $4, 'published', now())
+       RETURNING id`,
+      [options.key, options.title, options.dimensions, options.k],
+    );
+    const id = rows.rows[0]?.id;
+    if (id === undefined) throw new Error('No dataset was planted.');
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function retirePlantedDatasets(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE datasets SET status = 'retired', retired_at = now(), updated_at = now()
+        WHERE key LIKE $1 AND status <> 'retired'`,
+      [`${keyPrefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Published reviews by people who are not accounts, each with a consent answer
+ * (`null`: never answered). Reviews and consents name no account by foreign
+ * key, so made-up subjects keep the release's counts this run's own.
+ */
+export async function plantConsentedReviews(
+  reviews: readonly {
+    readonly userId: string;
+    readonly entityType: 'business' | 'product' | 'event' | 'group';
+    readonly entityId: string;
+    readonly rating: number;
+    readonly granted: boolean | null;
+  }[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const review of reviews) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of rows, in order.
+      await client.query(
+        `INSERT INTO reviews (entity_type, entity_id, user_id, rating, status)
+         VALUES ($1, $2, $3, $4, 'published')`,
+        [review.entityType, review.entityId, review.userId, review.rating],
+      );
+      if (review.granted !== null) {
+        // oxlint-disable-next-line no-await-in-loop -- a handful of rows, in order.
+        await client.query(
+          `INSERT INTO data_licensing_consents (user_id, granted) VALUES ($1, $2)
+           ON CONFLICT (user_id) DO UPDATE SET granted = EXCLUDED.granted, decided_at = now()`,
+          [review.userId, review.granted],
+        );
+      }
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpConsentedReviews(userIds: readonly string[]): Promise<void> {
+  if (userIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM reviews WHERE user_id = ANY($1::uuid[])`, [userIds]);
+    await client.query(`DELETE FROM data_licensing_consents WHERE user_id = ANY($1::uuid[])`, [
+      userIds,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** An administrator's offer on a requested licence, as the console would make it (TASK-106m). */
+export async function offerDataLicence(
+  licenceId: string,
+  terms: { readonly priceMinor: number; readonly currency: string; readonly text: string },
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE data_licences
+          SET status = 'offered', starts_at = now() - interval '1 day',
+              ends_at = now() + interval '90 days', price_minor = $2, currency = $3, terms = $4,
+              offered_at = now(), updated_at = now()
+        WHERE id = $1`,
+      [licenceId, terms.priceMinor, terms.currency, terms.text],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** A business's licences as stored, newest first. */
+export async function dataLicenceRows(businessId: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly datasetId: string;
+    readonly status: string;
+    readonly purpose: string;
+    readonly delivery: string;
+    readonly cadence: string | null;
+    readonly requestedBy: string | null;
+    readonly acceptedBy: string | null;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{
+      id: string;
+      dataset_id: string;
+      status: string;
+      purpose: string;
+      delivery: string;
+      cadence: string | null;
+      requested_by: string | null;
+      accepted_by: string | null;
+    }>(
+      `SELECT id, dataset_id, status, purpose, delivery, cadence, requested_by, accepted_by
+         FROM data_licences WHERE business_id = $1 ORDER BY requested_at DESC, id DESC`,
+      [businessId],
+    );
+    return rows.rows.map((row) => ({
+      id: row.id,
+      datasetId: row.dataset_id,
+      status: row.status,
+      purpose: row.purpose,
+      delivery: row.delivery,
+      cadence: row.cadence,
+      requestedBy: row.requested_by,
+      acceptedBy: row.accepted_by,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** A licence's releases as stored, and every recorded read of them. */
+export async function dataReleaseRows(licenceId: string): Promise<{
+  readonly releases: readonly {
+    readonly id: string;
+    readonly period: string;
+    readonly rowCount: number;
+    readonly suppressedCells: number;
+    readonly checksum: string;
+    readonly rows: unknown;
+  }[];
+  readonly downloads: readonly { readonly userId: string | null; readonly format: string }[];
+}> {
+  const client = await connect();
+  try {
+    const releases = await client.query<{
+      id: string;
+      period: string;
+      row_count: number;
+      suppressed_cells: number;
+      checksum: string;
+      rows_json: unknown;
+    }>(
+      `SELECT id, period, row_count, suppressed_cells, checksum, rows_json
+         FROM data_releases WHERE licence_id = $1 ORDER BY created_at DESC`,
+      [licenceId],
+    );
+    const downloads = await client.query<{ user_id: string | null; format: string }>(
+      `SELECT user_id, format FROM data_release_downloads WHERE licence_id = $1
+        ORDER BY downloaded_at ASC, id ASC`,
+      [licenceId],
+    );
+    return {
+      releases: releases.rows.map((row) => ({
+        id: row.id,
+        period: row.period,
+        rowCount: row.row_count,
+        suppressedCells: row.suppressed_cells,
+        checksum: row.checksum,
+        rows: row.rows_json,
+      })),
+      downloads: downloads.rows.map((row) => ({ userId: row.user_id, format: row.format })),
+    };
+  } finally {
+    await client.end();
+  }
+}

@@ -31,6 +31,7 @@ import {
   DatasetWriteSchema,
   anonymiseFacts,
   dataLicenceInForce,
+  dataLicenceLicenseeMoves,
   dataLicenceTransition,
   dataLicensingIncludes,
   dataReleaseCanonical,
@@ -332,6 +333,20 @@ describe('machines', () => {
     }
     expect(DATA_LICENCE_ACTORS.accept).toBe('licensee');
     expect(DATA_LICENCE_ACTORS.offer).toBe('admin');
+  });
+
+  it('offers a licensee exactly the acts the machine lets a licensee take', () => {
+    for (const status of DATA_LICENCE_STATUSES) {
+      const moves = dataLicenceLicenseeMoves(status);
+      for (const action of DATA_LICENCE_ACTIONS) {
+        const licensee = DATA_LICENCE_ACTORS[action] === 'licensee';
+        const allowed = dataLicenceTransition(status, action) !== null;
+        expect(moves.includes(action as 'accept' | 'withdraw')).toBe(licensee && allowed);
+      }
+    }
+    expect(dataLicenceLicenseeMoves('offered')).toEqual(['accept', 'withdraw']);
+    expect(dataLicenceLicenseeMoves('requested')).toEqual(['withdraw']);
+    expect(dataLicenceLicenseeMoves('active')).toEqual([]);
   });
 
   it('holds a licence in force from its start up to, not including, its end', () => {
