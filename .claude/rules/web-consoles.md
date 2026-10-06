@@ -1031,3 +1031,21 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   `definition-list` failure means a bare text `<div>` inside a `<dl>` — put footnotes after it.
   Never mutate source for a mutation check while Playwright's `webServer` is building: the build
   reads the mutated file and the run proves nothing.
+- **One record two permissions act on, a read that is a download, and a switch drawn as its effect
+  (`apps/business` Data licensing, `apps/web` consent, TASK-106r).** When a module's routes read on one
+  key and commit on another **over the same record** (a licence is requested, accepted and released on
+  billing, but only the analytics read can show it), draw **one node on the read** and each write only
+  where the member **also** holds the write key, with a sentence naming it — two nodes would give the
+  write-only role (Billing Only) buttons over ids it cannot see; record that gap as a question rather
+  than inventing a read. Hold the node to the controller source by sweeping **every** route
+  (`GET` ⇒ read key, else write key) and asserting no `@Requires` at **line start** (a header comment
+  saying "No `@Requires()`" matches a bare regex). A read the API **records as a download** (a
+  release's table) is called only from the page that shows it: the write that makes it lands on the
+  parent, the list reads metadata only, and the CSV goes through a dashboard route handler that
+  re-checks membership and passes the API's file through — the e2e asserts the download rows (none
+  after listing, one per read after). A refusal the module raises as a deliberate **503** reaches the
+  client reasonless (q680), so word the status. A consent switch is drawn **checked exactly when the
+  API says the person is counted** (`included`), with a sentence saying whether that is their own
+  answer or the rule for silence, and stores the switch's state as their answer; a refusal remounts
+  it (`key`) back to the stored state. A form's name and its confirm tick must not share words —
+  `getByLabelText` found two, and so would a screen reader.
