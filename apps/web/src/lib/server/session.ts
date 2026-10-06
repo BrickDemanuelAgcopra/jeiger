@@ -42,6 +42,7 @@ import {
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
 } from '@/lib/cookies';
+import { claimKeptClicks } from '@/lib/server/affiliate-clicks';
 import { serverEnv } from '@/lib/server/env';
 
 /**
@@ -84,6 +85,10 @@ export async function hasSessionCookie(): Promise<boolean> {
  *
  * Takes the API's payload and returns the `Viewer`, so a caller physically
  * cannot forward the tokens: the only value it is handed back is the safe one.
+ *
+ * Every way of signing in on the web ends here, so it is also where the
+ * affiliate clicks this browser kept are claimed for the account
+ * (`claimKeptClicks`, TASK-106p).
  */
 export async function writeSession(session: ApiSession): Promise<Viewer> {
   const store = await cookies();
@@ -110,6 +115,10 @@ export async function writeSession(session: ApiSession): Promise<Viewer> {
     String(Date.parse(session.tokens.accessTokenExpiresAt)),
     readableFlags({ secure, maxAge: refreshMaxAge }),
   );
+
+  // TASK-106p · the affiliate clicks this browser kept are claimed for the
+  // account now signed in here; it never fails the sign-in.
+  await claimKeptClicks(session.tokens.accessToken);
 
   return toViewer(session);
 }

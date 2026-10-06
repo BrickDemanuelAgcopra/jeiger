@@ -4688,5 +4688,13 @@
       "unavailable": "Los pagos no están disponibles ahora. No se cobró nada.",
       "server_error": "Algo salió mal por nuestra parte. Actualiza la página para ver en qué punto está."
     }
+  },
+  "affiliateLink": {
+    "heading": "No se puede abrir este enlace",
+    "ends": {
+      "unavailable": "El enlace que seguiste ya no está activo.",
+      "failed": "No pudimos abrir ese enlace ahora. Inténtalo de nuevo en un momento."
+    },
+    "browse": "Explorar negocios"
   }
 }

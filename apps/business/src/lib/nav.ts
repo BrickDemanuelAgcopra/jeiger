@@ -51,6 +51,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-098b',
   'TASK-099c',
   'TASK-106g',
+  'TASK-106p',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -400,6 +401,29 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.certified',
     permission: 'permission.billing.manage',
     task: 'TASK-106g',
+  },
+  /*
+   * TASK-106p · `MON-4` (feature map §39 "Affiliate link generation for
+   * businesses"): P106c's dashboard routes ask two permissions (PRD §12
+   * q1114) — applying and the earnings `permission.billing.manage`, the links
+   * and the standing `permission.marketing.manage` — so two nodes, each named
+   * after what its routes ask (the TASK-054 rule). An owner sees both; Billing
+   * Only the program, Marketing the links. `lib/affiliate-view.ts` holds both
+   * keys so a test can hold each node to its routes.
+   */
+  {
+    label: 'Affiliate program',
+    segment: 'affiliate',
+    messageKey: 'nav.affiliate',
+    permission: 'permission.billing.manage',
+    task: 'TASK-106p',
+  },
+  {
+    label: 'Affiliate links',
+    segment: 'affiliate-links',
+    messageKey: 'nav.affiliateLinks',
+    permission: 'permission.marketing.manage',
+    task: 'TASK-106p',
   },
 ];
 

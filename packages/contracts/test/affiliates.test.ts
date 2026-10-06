@@ -17,6 +17,7 @@ import {
   AffiliateClickInputSchema,
   AffiliateCodeSchema,
   AffiliateLinkInputSchema,
+  AffiliateLinkSchema,
   BusinessAffiliateSchema,
   FEE_STREAM_CATALOGUE,
   FEE_STREAMS,
@@ -29,7 +30,10 @@ import {
   affiliateClickExpiresAt,
   affiliateCodeFromBytes,
   affiliateCommissionOf,
+  affiliateLinkPath,
+  affiliateLinkUrl,
   affiliateNetOf,
+  affiliateTargetPath,
   affiliateVerdictOf,
   isSelfReferral,
   lastClickOf,
@@ -488,5 +492,47 @@ describe('inputs', () => {
     expect(BusinessAffiliateSchema.safeParse({ partner: { ...partner, notes: 'x' } }).success).toBe(
       false,
     );
+  });
+});
+
+describe('the shared link (TASK-106p)', () => {
+  const CODE = 'ABCDEFGHJK';
+  const ID = '0b6c0000-0000-4000-8000-000000000001';
+
+  it('is /a/<code> on the consumer origin, built from a minted code only', () => {
+    expect(affiliateLinkPath(CODE)).toBe('/a/ABCDEFGHJK');
+    expect(affiliateLinkUrl('https://jeiger.app', CODE)).toBe('https://jeiger.app/a/ABCDEFGHJK');
+    expect(affiliateLinkUrl('https://jeiger.app/', CODE)).toBe('https://jeiger.app/a/ABCDEFGHJK');
+    expect(affiliateLinkUrl('http://127.0.0.1:3000', CODE)).toBe(
+      'http://127.0.0.1:3000/a/ABCDEFGHJK',
+    );
+    for (const bad of ['abcdefghjk', '../admin', 'ABCDEFGHJ', 'ABCDEFGHJ0', '']) {
+      expect(() => affiliateLinkPath(bad)).toThrow(TypeError);
+    }
+    expect(() => affiliateLinkUrl('ftp://jeiger.app', CODE)).toThrow(TypeError);
+  });
+
+  it('lands a product on /products/:id and a venue on /businesses/:id', () => {
+    expect(affiliateTargetPath({ targetKind: 'product', targetId: ID })).toBe(`/products/${ID}`);
+    expect(affiliateTargetPath({ targetKind: 'venue', targetId: ID })).toBe(`/businesses/${ID}`);
+    expect(() => affiliateTargetPath({ targetKind: 'venue', targetId: '../x' })).toThrow(TypeError);
+  });
+
+  it('a link on the wire carries its url', () => {
+    const link = {
+      id: ID,
+      partnerId: ID,
+      code: CODE,
+      targetKind: 'product',
+      targetId: ID,
+      businessId: ID,
+      label: null,
+      url: affiliateLinkUrl('https://jeiger.app', CODE),
+      createdAt: '2026-10-05T10:00:00.000Z',
+      disabledAt: null,
+    };
+    expect(AffiliateLinkSchema.safeParse(link).success).toBe(true);
+    const { url: _url, ...withoutUrl } = link;
+    expect(AffiliateLinkSchema.safeParse(withoutUrl).success).toBe(false);
   });
 });

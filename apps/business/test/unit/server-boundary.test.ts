@@ -183,6 +183,8 @@ describe("'use server' modules", () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
         'actions/ads.actions.ts',
+        // TASK-106p · apply on billing, links on marketing (q1114).
+        'actions/affiliate.actions.ts',
         'actions/billing.actions.ts',
         // P88d's: `authoriseGroup` at `permission.group.broadcast`.
         'actions/broadcast.actions.ts',

@@ -42,6 +42,15 @@ export const REFRESH_COOKIE_PATH = '/api/auth';
  */
 export const EXPIRES_COOKIE = 'jg_at_exp';
 
+/**
+ * The affiliate clicks this browser followed, kept until its visitor signs in
+ * and they are claimed (TASK-106p, ADR-164 §3 — `lib/affiliate-clicks.ts`).
+ *
+ * `HttpOnly`: a click id is the one thing that binds a partner's click to an
+ * account, so no script — a partner's own included — may read or plant it.
+ */
+export const AFFILIATE_CLICKS_COOKIE = 'jg_aff';
+
 /** The chosen locale, so a returning visitor gets the language they picked. */
 export const LOCALE_COOKIE = 'jg_locale';
 

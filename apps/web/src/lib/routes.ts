@@ -136,6 +136,15 @@ const PUBLIC_PREFIXES: readonly string[] = [
    * checkout on it asks for a session itself.
    */
   '/plans',
+  /*
+   * An affiliate link (TASK-106p · `MON-4`). `/a/:code` records the click and
+   * moves the visitor to a public product or listing, and `/a?link=` is the
+   * sentence for a link that cannot be followed. A partner's link is followed
+   * by somebody who is usually signed out — the click is kept in an
+   * `HttpOnly` cookie until they sign in (ADR-164 §3) — so a sign-in wall
+   * here would break every link.
+   */
+  '/a',
 ];
 
 /**

@@ -13,6 +13,10 @@
  *
  * A code is drawn from a CSPRNG (`affiliateCodeFromBytes`) and its uniqueness
  * is the database's: a collision draws again.
+ *
+ * Every link is answered with the absolute `url` a partner shares, on the
+ * consumer origin `notification.web_base_url` (TASK-106p, the booking link's
+ * precedent): `/a/<code>` on the web records the click.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -22,6 +26,7 @@ import {
   LINKING_PARTNER_KINDS,
   partnerContractInForce,
   affiliateCodeFromBytes,
+  affiliateLinkUrl,
   type AffiliateLink,
   type AffiliateLinkInput,
 } from '@jeiger/contracts';
@@ -29,6 +34,7 @@ import {
 import { BusinessService } from '../../business/listing/business.service.js';
 import { ProductService } from '../../business/products/product.service.js';
 import { AuditService } from '../../config/audit.service.js';
+import { ConfigStore } from '../../config/config-store.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import { AFFILIATE_AUDIT_ACTIONS, AFFILIATE_AUDIT_ENTITY_TYPES } from './affiliates.constants.js';
 import {
@@ -50,6 +56,7 @@ export class AffiliateLinksService {
     private readonly flags: FlagsService,
     private readonly businesses: BusinessService,
     private readonly products: ProductService,
+    private readonly config: ConfigStore,
   ) {}
 
   /**
@@ -78,6 +85,7 @@ export class AffiliateLinksService {
       );
     }
 
+    const webBaseUrl = await this.webBaseUrl();
     for (let attempt = 1; ; attempt += 1) {
       const code = mintCode();
       try {
@@ -122,7 +130,7 @@ export class AffiliateLinksService {
           }
           return row;
         });
-        return linkView(link);
+        return linkView(link, webBaseUrl);
       } catch (error) {
         const constraint = (error as { constraint?: unknown }).constraint;
         if (constraint !== LINK_CODE_CONSTRAINT || attempt >= CODE_ATTEMPTS) throw error;
@@ -136,8 +144,9 @@ export class AffiliateLinksService {
   ): Promise<{ items: AffiliateLink[]; nextAfter: string | null }> {
     const rows = await this.store.links({ partnerId, ...page, limit: page.limit + 1 });
     const items = rows.slice(0, page.limit);
+    const webBaseUrl = await this.webBaseUrl();
     return {
-      items: items.map(linkView),
+      items: items.map((row) => linkView(row, webBaseUrl)),
       nextAfter: rows.length > page.limit ? (items.at(-1)?.id ?? null) : null,
     };
   }
@@ -171,7 +180,12 @@ export class AffiliateLinksService {
       }
       return disabled ?? link;
     });
-    return linkView(row);
+    return linkView(row, await this.webBaseUrl());
+  }
+
+  /** The consumer origin every shared link is built on. */
+  private async webBaseUrl(): Promise<string> {
+    return this.config.get('notification.web_base_url');
   }
 
   /** The business a target belongs to; a product must be public and a venue published. */
@@ -204,7 +218,7 @@ function unknownTarget(): AffiliateRejectedError {
   return new AffiliateRejectedError('unknown_target', 'No such public product or listing.');
 }
 
-export function linkView(row: LinkRow): AffiliateLink {
+export function linkView(row: LinkRow, webBaseUrl: string): AffiliateLink {
   return {
     id: row.id,
     partnerId: row.partnerId,
@@ -213,6 +227,7 @@ export function linkView(row: LinkRow): AffiliateLink {
     targetId: row.targetId,
     businessId: row.businessId,
     label: row.label,
+    url: affiliateLinkUrl(webBaseUrl, row.code),
     createdAt: row.createdAt.toISOString(),
     disabledAt: row.disabledAt?.toISOString() ?? null,
   };

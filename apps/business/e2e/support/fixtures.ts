@@ -3289,3 +3289,204 @@ export async function partnerBillingUser(businessId: string): Promise<string | n
     await client.end();
   }
 }
+
+/* ------------------------------------------------ Affiliate links (TASK-106p) */
+
+/** A live product on a listing — what a visitor can buy and a partner can link. */
+export async function plantLiveProduct(options: {
+  readonly businessId: string;
+  readonly slug: string;
+  readonly name: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO products (business_id, slug, name, currency, price_minor, status, featured,
+                             images, description)
+       VALUES ($1, $2, $3, 'GBP', 2000, 'active', false, '{}'::uuid[], 'A thing you can buy.')
+       RETURNING id`,
+      [options.businessId, options.slug, options.name],
+    );
+    return inserted.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The business's live (not terminated) affiliate partner, or `undefined`. */
+export async function livePartnerOf(
+  businessId: string,
+): Promise<{ readonly id: string; readonly state: string; readonly country: string } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; state: string; country: string }>(
+      `SELECT id, state, country FROM partners WHERE business_id = $1 AND state <> 'terminated'`,
+      [businessId],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The business an active affiliate partner with a contract in force — what an
+ * administrator's Activate and a contract's Activate leave (TASK-106l's
+ * console proves those). Moves a live application, or plants an active
+ * partner when there is none, so every test can stand alone (`workers: 1`
+ * re-runs `beforeAll` after a failure).
+ */
+export async function activateAffiliatePartner(
+  businessId: string,
+  cookieWindowDays = 30,
+): Promise<string> {
+  const live = await livePartnerOf(businessId);
+  const client = await connect();
+  try {
+    let partnerId = live?.id;
+    if (partnerId === undefined) {
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO partners (kind, name, country, business_id, state)
+         VALUES ('affiliate', 'p106p partner', 'GB', $1, 'active') RETURNING id`,
+        [businessId],
+      );
+      partnerId = inserted.rows[0]!.id;
+    } else {
+      await client.query(
+        `UPDATE partners SET state = 'active', state_reason = NULL, updated_at = now() WHERE id = $1`,
+        [partnerId],
+      );
+    }
+    const contract = await client.query(
+      `SELECT 1 FROM partner_contracts WHERE partner_id = $1 AND state = 'active'`,
+      [partnerId],
+    );
+    if (contract.rowCount === 0) {
+      await client.query(
+        `INSERT INTO partner_contracts (partner_id, state, starts_at, cookie_window_days,
+                                        attribution_model, activated_at)
+         VALUES ($1, 'active', now() - interval '1 day', $2, 'last_click', now())`,
+        [partnerId, cookieWindowDays],
+      );
+    }
+    return partnerId;
+  } finally {
+    await client.end();
+  }
+}
+
+export interface AffiliateLinkRow {
+  readonly id: string;
+  readonly code: string;
+  readonly targetKind: string;
+  readonly targetId: string;
+  readonly label: string | null;
+  readonly disabled: boolean;
+}
+
+/** A partner's links, newest first. */
+export async function affiliateLinkRows(partnerId: string): Promise<readonly AffiliateLinkRow[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      code: string;
+      target_kind: string;
+      target_id: string;
+      label: string | null;
+      disabled_at: Date | null;
+    }>(
+      `SELECT id, code, target_kind, target_id, label, disabled_at FROM affiliate_links
+        WHERE partner_id = $1 ORDER BY created_at DESC, id DESC`,
+      [partnerId],
+    );
+    return found.rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      targetKind: row.target_kind,
+      targetId: row.target_id,
+      label: row.label,
+      disabled: row.disabled_at !== null,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Two conversions on a planted link, as the gift listener on `api-worker`
+ * leaves them (ADR-164 §5): a £20.00 gift **credited** with a £2.00 accrual
+ * under made-up 10 % terms, and a £15.00 gift **refused** as a self-referral.
+ * Written directly: attribution needs a paid gift and the worker. The
+ * conversions and the accrual are append-only and stay (the run's own partner
+ * and business carry them).
+ */
+export async function plantAffiliateConversions(input: {
+  readonly partnerId: string;
+  readonly productId: string;
+  readonly sellerBusinessId: string;
+  readonly code: string;
+}): Promise<{ readonly credited: string; readonly refused: string }> {
+  const client = await connect();
+  try {
+    const link = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_links (partner_id, code, target_kind, target_id, business_id, label)
+       VALUES ($1, $2, 'product', $3, $4, 'planted') RETURNING id`,
+      [input.partnerId, input.code, input.productId, input.sellerBusinessId],
+    );
+    const linkId = link.rows[0]!.id;
+    const click = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_clicks (link_id, partner_id, surface, clicked_at, expires_at)
+       VALUES ($1, $2, 'web', now() - interval '2 days', now() + interval '28 days')
+       RETURNING id`,
+      [linkId, input.partnerId],
+    );
+    const clickId = click.rows[0]!.id;
+    const terms = {
+      feeScheduleId: '00000000-0000-4000-8000-0000000106a0',
+      feeType: 'pct',
+      value: 1000,
+      tiers: null,
+      min: null,
+      max: null,
+      currency: 'GBP',
+    };
+    const credited = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_conversions (source, source_id, click_id, link_id, partner_id,
+                                          target_kind, product_id, business_id, region,
+                                          amount_minor, currency, clicked_at, occurred_at,
+                                          state, fee_terms_json)
+       VALUES ('gift', gen_random_uuid(), $1, $2, $3, 'product', $4, $5, 'GB', 2000, 'GBP',
+               now() - interval '2 days', now() - interval '1 day', 'attributed', $6)
+       RETURNING id`,
+      [
+        clickId,
+        linkId,
+        input.partnerId,
+        input.productId,
+        input.sellerBusinessId,
+        JSON.stringify(terms),
+      ],
+    );
+    const creditedId = credited.rows[0]!.id;
+    await client.query(
+      `INSERT INTO affiliate_commission_entries (conversion_id, partner_id, kind, amount_minor,
+                                                 currency)
+       VALUES ($1, $2, 'accrual', 200, 'GBP')`,
+      [creditedId, input.partnerId],
+    );
+    const refused = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_conversions (source, source_id, click_id, link_id, partner_id,
+                                          target_kind, product_id, business_id, region,
+                                          amount_minor, currency, clicked_at, occurred_at,
+                                          state, refusal_reason)
+       VALUES ('gift', gen_random_uuid(), $1, $2, $3, 'product', $4, $5, 'GB', 1500, 'GBP',
+               now() - interval '2 days', now() - interval '12 hours', 'refused', 'self_referral')
+       RETURNING id`,
+      [clickId, linkId, input.partnerId, input.productId, input.sellerBusinessId],
+    );
+    return { credited: creditedId, refused: refused.rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}

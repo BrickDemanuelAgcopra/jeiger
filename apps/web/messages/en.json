@@ -4688,5 +4688,13 @@
       "unavailable": "Payments aren't available right now. Nothing was charged.",
       "server_error": "Something went wrong on our side. Refresh the page to see where things stand."
     }
+  },
+  "affiliateLink": {
+    "heading": "This link can’t be opened",
+    "ends": {
+      "unavailable": "The link you followed is no longer active.",
+      "failed": "We couldn’t open that link just now. Try it again in a moment."
+    },
+    "browse": "Browse businesses instead"
   }
 }

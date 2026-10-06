@@ -43,7 +43,9 @@
     "qa": "Preguntas",
     "menus": "Menús",
     "receptionist": "Recepcionista IA",
-    "certified": "Socio certificado"
+    "certified": "Socio certificado",
+    "affiliate": "Programa de afiliados",
+    "affiliateLinks": "Enlaces de afiliado"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -4449,5 +4451,151 @@
       "noLines": "Sin comisión en este estado de cuenta: es solo la membresía.",
       "openJob": "Abrir el trabajo"
     }
+  },
+  "affiliate": {
+    "program": {
+      "title": "Programa de afiliados",
+      "subtitle": "Gana una comisión cuando quienes siguieron tus enlaces a otros negocios compran allí. Solicita aquí y consulta lo que ganó cada enlace.",
+      "toLinks": "Tus enlaces de afiliado"
+    },
+    "links": {
+      "title": "Enlaces de afiliado",
+      "subtitle": "Enlaces a productos y locales de otros negocios, con un código de seguimiento. Comparte la dirección; una compra hecha a través de ella puede generar una comisión para este negocio.",
+      "toProgram": "Programa de afiliados y ganancias",
+      "notPartnerApply": "Este negocio no es socio afiliado. Solicítalo primero en Programa de afiliados.",
+      "notPartnerAsk": "Este negocio no es socio afiliado. Quien gestiona su facturación puede solicitarlo en Programa de afiliados.",
+      "heading": "Tus enlaces",
+      "hint": "Los más recientes primero. Un enlace desactivado no recibe más clics; los clics que ya recibió conservan su plazo.",
+      "pages": "Páginas de enlaces",
+      "empty": "Aún no hay enlaces.",
+      "labelColumn": "Enlace",
+      "share": "Dirección para compartir",
+      "created": "Creado",
+      "state": "Estado",
+      "opens": "Abre el {kind}",
+      "code": "Código de seguimiento",
+      "live": "Activo",
+      "disabledOn": "Desactivado el {date}",
+      "makeFor": "Crear un enlace a {target}",
+      "label": "Etiqueta (opcional)",
+      "make": "Crear enlace",
+      "disableFor": "Desactivar el enlace {code}",
+      "disableConfirm": "No recibirá más clics y no se puede volver a activar.",
+      "disable": "Desactivar"
+    },
+    "standing": {
+      "heading": "Situación",
+      "needsMarketing": "Si este negocio es socio, y su contrato, se muestran a quienes gestionan su marketing (permission.marketing.manage).",
+      "none": "Este negocio no es socio afiliado.",
+      "reason": "Motivo indicado:",
+      "noContract": "No hay ningún contrato vigente, así que no se pueden crear enlaces y los existentes no reciben clics.",
+      "window": "Un clic cuenta durante",
+      "windowDays": "{days, plural, one {# día} other {# días}}",
+      "starts": "El contrato empieza",
+      "ends": "El contrato termina",
+      "noEnd": "Sin fecha de fin"
+    },
+    "states": {
+      "pending": "Pendiente",
+      "active": "Activo",
+      "suspended": "Suspendido",
+      "terminated": "Terminado"
+    },
+    "stateHints": {
+      "pending": "Un administrador revisa la solicitud y redacta el contrato.",
+      "active": "Se pueden crear enlaces mientras haya un contrato vigente.",
+      "suspended": "Los enlaces no reciben clics ni generan nada hasta que un administrador reactive al socio.",
+      "terminated": "Esta asociación ha terminado."
+    },
+    "apply": {
+      "heading": "Solicitar",
+      "hint": "Un administrador revisa la solicitud, la activa y redacta el contrato que fija cuánto tiempo cuenta un clic.",
+      "name": "Nombre del socio",
+      "nameHint": "Cómo conocerá el programa a este negocio.",
+      "country": "País",
+      "countryHint": "Dónde se pagan y tributan las comisiones, como código de dos letras.",
+      "website": "Sitio web (opcional)",
+      "websiteHint": "Una dirección https:// completa.",
+      "submit": "Solicitar el programa de afiliados"
+    },
+    "earnings": {
+      "heading": "Ganancias",
+      "hint": "Cada compra atribuida a tus enlaces, lo que genera ahora y por qué alguna no generó nada. Nunca se muestra quién compró.",
+      "notPartner": "Nada todavía: este negocio no es socio afiliado.",
+      "empty": "Aún no ha llegado ninguna compra a través de tus enlaces.",
+      "when": "Comprado",
+      "what": "A través de",
+      "amount": "Compra",
+      "state": "Estado",
+      "commission": "Comisión",
+      "pages": "Páginas de ganancias",
+      "unpriced": "No se aplicaba ninguna tarifa de comisión cuando se compró, así que no genera nada.",
+      "reversedFrom": "Revertida desde {accrued}"
+    },
+    "targetKinds": {
+      "product": "Enlace a producto",
+      "venue": "Enlace a local"
+    },
+    "conversionStates": {
+      "attributed": "Atribuida",
+      "refused": "Rechazada",
+      "reversed": "Revertida"
+    },
+    "refusalReasons": {
+      "partner_inactive": "El socio no estaba activo cuando se compró.",
+      "self_referral": "La compró este negocio o su personal.",
+      "too_fast": "Se compró demasiado pronto después del clic para contar."
+    },
+    "how": {
+      "heading": "Cómo funciona",
+      "links": "Un enlace apunta a un producto de otro negocio o a su local (que cubre todo lo que vende). Hoy un enlace genera comisión con los regalos comprados en JEIGER.",
+      "window": "Un clic cuenta durante los días que da tu contrato, desde el momento en que se sigue. Decide el último clic válido antes de la compra.",
+      "rate": "JEIGER fija la tarifa de comisión de cada socio y la aplica a una compra cuando se atribuye; un reembolso o un contracargo la revierte.",
+      "refused": "Las compras de este negocio o su personal, las hechas segundos después de un clic y las hechas mientras el socio no está activo no generan nada.",
+      "payouts": "El pago de comisiones aún no está disponible; lo que hayas ganado se guarda aquí hasta entonces."
+    },
+    "find": {
+      "heading": "Crear un enlace",
+      "hint": "Pega la dirección de la página de un negocio en JEIGER (o de uno de sus productos) y elige el local o un producto.",
+      "label": "Dirección del negocio o producto",
+      "example": "Por ejemplo https://jeiger.app/biz/corner-bakery",
+      "submit": "Buscar",
+      "unreadable": "Esa no es la dirección de un negocio o producto de JEIGER.",
+      "none": "No se encontró nada público en esa dirección.",
+      "own": "Es tu propio negocio. Un socio no puede ganar con sus propios productos o local.",
+      "venue": "El local: {name}",
+      "noProducts": "Este negocio no tiene productos activos que enlazar.",
+      "products": "O uno de sus productos:"
+    },
+    "waits": {
+      "not_partner": "Este negocio no es socio afiliado.",
+      "pending": "Se podrán crear enlaces cuando un administrador active la asociación.",
+      "suspended": "La asociación no está activa, así que no se pueden crear enlaces.",
+      "no_contract": "No hay ningún contrato vigente, así que no se pueden crear enlaces."
+    },
+    "refusals": {
+      "not_found": "No se encontró. Vuelve a cargar la página.",
+      "invalid": "El programa de afiliados no acepta eso.",
+      "invalid_transition": "Eso no se puede hacer en este estado.",
+      "switched_off": "El programa de afiliados no está abierto en este país.",
+      "already_partner": "Este negocio ya es socio afiliado.",
+      "not_linking": "Este tipo de socio no crea enlaces.",
+      "not_active": "La asociación no está activa o no hay ningún contrato vigente.",
+      "own_target": "Un socio no puede ganar con sus propios productos o local.",
+      "unknown_target": "Ese producto o local ya no es público.",
+      "unknown_code": "Ese enlace no se puede seguir.",
+      "flag": "El programa de afiliados no está abierto en este país.",
+      "forbidden": "Tu rol aquí no lo permite.",
+      "validation_failed": "Revisa el campo resaltado.",
+      "service_unavailable": "El programa de afiliados no está disponible ahora. Inténtalo de nuevo en breve.",
+      "unavailable": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "done": {
+      "applied": "Solicitud enviada. Un administrador la revisará.",
+      "linked": "Enlace creado. Comparte su dirección abajo.",
+      "disabled": "Enlace desactivado."
+    },
+    "firstPage": "Primera página",
+    "nextPage": "Página siguiente"
   }
 }

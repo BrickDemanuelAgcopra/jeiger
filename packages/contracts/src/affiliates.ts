@@ -130,6 +130,36 @@ export const AffiliateApplicationSchema = z
   .strict();
 export type AffiliateApplication = z.infer<typeof AffiliateApplicationSchema>;
 
+/**
+ * The affiliate program's refusals (moved from the API at TASK-106p, the
+ * `PARTNER_REJECTIONS` precedent, so the dashboard words every one from a
+ * swept table). `not_found` and `unknown_code` reach the wire as 404,
+ * `invalid` and `unknown_target` as 400, `switched_off` as `can()`'s `flag`
+ * (403), and every other reason as a 409 carrying it.
+ */
+export const AFFILIATE_REJECTIONS = [
+  'not_found',
+  'invalid',
+  'invalid_transition',
+  'switched_off',
+  /** A business or an account that is already a live partner. */
+  'already_partner',
+  /** An `integration` partner carries no links. */
+  'not_linking',
+  /** The partner is not `active`, or no contract is in force. */
+  'not_active',
+  /** A link to the partner's own product or venue. */
+  'own_target',
+  /** No such public product or published listing. */
+  'unknown_target',
+  /**
+   * Following a link: no such code, a disabled link, or a partner or contract
+   * that is not active — one reason, so a code cannot be probed for which.
+   */
+  'unknown_code',
+] as const;
+export type AffiliateRejection = (typeof AFFILIATE_REJECTIONS)[number];
+
 /*
  * ---------------------------------------------------------------------------
  * Contracts
@@ -311,6 +341,49 @@ export function normalizeAffiliateCode(input: string): string | null {
   return AffiliateCodeSchema.safeParse(cleaned).success ? cleaned : null;
 }
 
+/**
+ * The consumer web's path a tracking code is followed at (TASK-106p). A
+ * contract between three things that never import each other: the API, which
+ * answers a link's absolute {@link AffiliateLinkSchema} `url` on
+ * `notification.web_base_url`; the web route that records the click and keeps
+ * its id until sign-in; and the phone's deep link (TASK-106h).
+ */
+export const AFFILIATE_LINK_PATH_PREFIX = '/a';
+
+/** `/a/<code>`, from a minted code only — a path is never built from arbitrary text. */
+export function affiliateLinkPath(code: string): string {
+  if (!AffiliateCodeSchema.safeParse(code).success) {
+    throw new TypeError('An affiliate link is built from a minted code only.');
+  }
+  return `${AFFILIATE_LINK_PATH_PREFIX}/${code}`;
+}
+
+/** The absolute link a partner shares, on the consumer origin (`notification.web_base_url`). */
+export function affiliateLinkUrl(webBaseUrl: string, code: string): string {
+  const url = new URL(affiliateLinkPath(code), webBaseUrl);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new TypeError('notification.web_base_url must be an http(s) origin.');
+  }
+  return url.toString();
+}
+
+/**
+ * Where a followed link lands on the consumer web: the public
+ * `/products/:id` and `/businesses/:id` paths, each of which moves the visitor
+ * on to the listing (the sponsored unit's destinations, `adDestinationOf`).
+ */
+export function affiliateTargetPath(target: {
+  readonly targetKind: AffiliateTargetKind;
+  readonly targetId: string;
+}): string {
+  if (!IdSchema.safeParse(target.targetId).success) {
+    throw new TypeError('An affiliate target is a uuid.');
+  }
+  return target.targetKind === 'product'
+    ? `/products/${target.targetId}`
+    : `/businesses/${target.targetId}`;
+}
+
 export const AffiliateLinkInputSchema = z
   .object({
     targetKind: AffiliateTargetKindSchema,
@@ -330,6 +403,13 @@ export const AffiliateLinkSchema = z
     /** The business the target belongs to. */
     businessId: IdSchema,
     label: z.string().nullable(),
+    /**
+     * The absolute URL the partner shares ({@link affiliateLinkUrl}). Answered
+     * by the API rather than built by a dashboard, because the consumer origin
+     * is a config row (`notification.web_base_url`) — the booking link's
+     * reasoning (`BookingLinkSchema.url`).
+     */
+    url: z.url(),
     createdAt: IsoDateTimeSchema,
     disabledAt: IsoDateTimeSchema.nullable(),
   })

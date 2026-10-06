@@ -43,7 +43,9 @@
     "qa": "Questions",
     "menus": "Menus",
     "receptionist": "AI Receptionist",
-    "certified": "Certified Partner"
+    "certified": "Certified Partner",
+    "affiliate": "Affiliate program",
+    "affiliateLinks": "Affiliate links"
   },
   "auth": {
     "title": "Sign in",
@@ -4449,5 +4451,151 @@
       "noLines": "No commission on this statement — it is the membership alone.",
       "openJob": "Open the job"
     }
+  },
+  "affiliate": {
+    "program": {
+      "title": "Affiliate program",
+      "subtitle": "Earn a commission when people who followed your links to other businesses buy there. Apply here, and see what each link earned.",
+      "toLinks": "Your affiliate links"
+    },
+    "links": {
+      "title": "Affiliate links",
+      "subtitle": "Links to other businesses’ products and venues, with a tracking code. Share the address; a purchase made through it can earn this business a commission.",
+      "toProgram": "Affiliate program and earnings",
+      "notPartnerApply": "This business is not an affiliate partner. Apply under Affiliate program first.",
+      "notPartnerAsk": "This business is not an affiliate partner. Someone who manages its billing can apply under Affiliate program.",
+      "heading": "Your links",
+      "hint": "Newest first. A disabled link takes no more clicks; clicks it already took keep their window.",
+      "pages": "Link pages",
+      "empty": "No links yet.",
+      "labelColumn": "Link",
+      "share": "Address to share",
+      "created": "Made",
+      "state": "State",
+      "opens": "Opens the {kind}",
+      "code": "Tracking code",
+      "live": "Live",
+      "disabledOn": "Disabled {date}",
+      "makeFor": "Make a link to {target}",
+      "label": "Label (optional)",
+      "make": "Make link",
+      "disableFor": "Disable link {code}",
+      "disableConfirm": "It takes no more clicks, and cannot be turned back on.",
+      "disable": "Disable"
+    },
+    "standing": {
+      "heading": "Standing",
+      "needsMarketing": "Whether this business is a partner, and its contract, are shown to people who manage its marketing (permission.marketing.manage).",
+      "none": "This business is not an affiliate partner.",
+      "reason": "Reason given:",
+      "noContract": "No contract is in force, so no links can be made and existing links take no clicks.",
+      "window": "A click counts for",
+      "windowDays": "{days, plural, one {# day} other {# days}}",
+      "starts": "Contract starts",
+      "ends": "Contract ends",
+      "noEnd": "No end date"
+    },
+    "states": {
+      "pending": "Pending",
+      "active": "Active",
+      "suspended": "Suspended",
+      "terminated": "Terminated"
+    },
+    "stateHints": {
+      "pending": "An administrator reviews the application and writes the contract.",
+      "active": "Links can be made while a contract is in force.",
+      "suspended": "Links take no clicks and earn nothing until an administrator reinstates the partner.",
+      "terminated": "This partnership has ended."
+    },
+    "apply": {
+      "heading": "Apply",
+      "hint": "An administrator reviews the application, then activates it and writes the contract that sets how long a click counts.",
+      "name": "Partner name",
+      "nameHint": "How the program will know this business.",
+      "country": "Country",
+      "countryHint": "Where commissions are paid and taxed, as a two-letter code.",
+      "website": "Website (optional)",
+      "websiteHint": "A full https:// address.",
+      "submit": "Apply to the affiliate program"
+    },
+    "earnings": {
+      "heading": "Earnings",
+      "hint": "Each purchase your links were credited with, what it earns now, and why one earned nothing. Who bought is never shown.",
+      "notPartner": "Nothing yet: this business is not an affiliate partner.",
+      "empty": "No purchases have come through your links yet.",
+      "when": "Bought",
+      "what": "Through",
+      "amount": "Purchase",
+      "state": "State",
+      "commission": "Commission",
+      "pages": "Earnings pages",
+      "unpriced": "No commission rate applied when this was bought, so it earns nothing.",
+      "reversedFrom": "Reversed from {accrued}"
+    },
+    "targetKinds": {
+      "product": "Product link",
+      "venue": "Venue link"
+    },
+    "conversionStates": {
+      "attributed": "Credited",
+      "refused": "Refused",
+      "reversed": "Reversed"
+    },
+    "refusalReasons": {
+      "partner_inactive": "The partner was not active when it was bought.",
+      "self_referral": "Bought by this business or its people.",
+      "too_fast": "Bought too soon after the click to count."
+    },
+    "how": {
+      "heading": "How it works",
+      "links": "A link points at another business’s product, or at its venue (which covers anything it sells). Today a link earns on gifts bought on JEIGER.",
+      "window": "A click counts for the days your contract gives, from the moment it is followed. The last valid click before a purchase decides.",
+      "rate": "JEIGER sets the commission rate for each partner and fixes it on a purchase when the purchase is credited; a refund or chargeback reverses it.",
+      "refused": "Purchases by this business or its people, purchases made seconds after a click, and purchases while the partner is not active earn nothing.",
+      "payouts": "Paying commissions out is not available yet; what you have earned is kept here until it is."
+    },
+    "find": {
+      "heading": "Make a link",
+      "hint": "Paste the address of a business’s page on JEIGER (or of one of its products), then pick the venue or a product.",
+      "label": "Business or product address",
+      "example": "For example https://jeiger.app/biz/corner-bakery",
+      "submit": "Find",
+      "unreadable": "That is not a JEIGER business or product address.",
+      "none": "Nothing public was found at that address.",
+      "own": "This is your own business. A partner cannot earn on its own products or venue.",
+      "venue": "The venue: {name}",
+      "noProducts": "This business has no live products to link.",
+      "products": "Or one of its products:"
+    },
+    "waits": {
+      "not_partner": "This business is not an affiliate partner.",
+      "pending": "Links can be made once an administrator activates the partnership.",
+      "suspended": "The partnership is not active, so no links can be made.",
+      "no_contract": "No contract is in force, so no links can be made."
+    },
+    "refusals": {
+      "not_found": "That could not be found. Reload the page.",
+      "invalid": "That is not something the affiliate program accepts.",
+      "invalid_transition": "That cannot be done in this state.",
+      "switched_off": "The affiliate program is not open in this country.",
+      "already_partner": "This business is already an affiliate partner.",
+      "not_linking": "This kind of partner makes no links.",
+      "not_active": "The partnership is not active, or no contract is in force.",
+      "own_target": "A partner cannot earn on its own products or venue.",
+      "unknown_target": "That product or venue is no longer public.",
+      "unknown_code": "That link cannot be followed.",
+      "flag": "The affiliate program is not open in this country.",
+      "forbidden": "Your role here does not allow this.",
+      "validation_failed": "Check the highlighted field.",
+      "service_unavailable": "The affiliate program is unavailable right now. Try again shortly.",
+      "unavailable": "That could not be saved. Please try again."
+    },
+    "done": {
+      "applied": "Application sent. An administrator will review it.",
+      "linked": "Link made. Share its address below.",
+      "disabled": "Link disabled."
+    },
+    "firstPage": "First page",
+    "nextPage": "Next page"
   }
 }

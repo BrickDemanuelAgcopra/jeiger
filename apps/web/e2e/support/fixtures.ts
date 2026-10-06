@@ -4477,3 +4477,123 @@ export async function cleanUpCertifiedPrograms(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ------------------------------------------------ Affiliate links (TASK-106p) */
+
+const AFFILIATE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** A tracking code of the minted shape, drawn here (the API's own draw is not reachable). */
+function plantedAffiliateCode(): string {
+  return Array.from(randomBytes(10), (byte) => AFFILIATE_ALPHABET[byte % 30]).join('');
+}
+
+export interface PlantedAffiliate {
+  readonly partnerId: string;
+  readonly productLink: { readonly id: string; readonly code: string };
+  readonly venueLink: { readonly id: string; readonly code: string };
+  readonly disabledLink: { readonly id: string; readonly code: string };
+}
+
+/**
+ * An active affiliate partner with a 30-day contract and three links to the
+ * listing — its product, its venue, and a disabled one — as an
+ * administrator's console (TASK-106l) and a partner's dashboard (the
+ * business spec) leave them. The partner is an individual affiliate on a
+ * made-up account id, so nobody signing in here is the partner (no
+ * self-referral). Named with the prefix, so `cleanUpAffiliates` finds it.
+ */
+export async function plantAffiliate(options: {
+  readonly prefix: string;
+  readonly businessId: string;
+  readonly productId: string;
+}): Promise<PlantedAffiliate> {
+  const client = await connect();
+  try {
+    const partner = await client.query<{ id: string }>(
+      `INSERT INTO partners (kind, name, country, user_id, state)
+       VALUES ('affiliate', $1, 'GB', gen_random_uuid(), 'active') RETURNING id`,
+      [`${options.prefix} partner`],
+    );
+    const partnerId = partner.rows[0]!.id;
+    await client.query(
+      `INSERT INTO partner_contracts (partner_id, state, starts_at, cookie_window_days,
+                                      attribution_model, activated_at)
+       VALUES ($1, 'active', now() - interval '1 day', 30, 'last_click', now())`,
+      [partnerId],
+    );
+    const link = async (
+      kind: 'product' | 'venue',
+      targetId: string,
+      disabled: boolean,
+    ): Promise<{ id: string; code: string }> => {
+      const code = plantedAffiliateCode();
+      const row = await client.query<{ id: string }>(
+        `INSERT INTO affiliate_links (partner_id, code, target_kind, target_id, business_id,
+                                      disabled_at)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END) RETURNING id`,
+        [partnerId, code, kind, targetId, options.businessId, disabled],
+      );
+      return { id: row.rows[0]!.id, code };
+    };
+    return {
+      partnerId,
+      productLink: await link('product', options.productId, false),
+      venueLink: await link('venue', options.businessId, false),
+      disabledLink: await link('product', options.productId, true),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The clicks a link took, oldest first: who claimed each, and the window it was given. */
+export async function affiliateClicksOf(linkId: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly userId: string | null;
+    readonly surface: string;
+    readonly windowDays: number;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      user_id: string | null;
+      surface: string;
+      window_days: number;
+    }>(
+      `SELECT id, user_id, surface,
+              round(extract(epoch FROM expires_at - clicked_at) / 86400)::int AS window_days
+         FROM affiliate_clicks WHERE link_id = $1 ORDER BY clicked_at, id`,
+      [linkId],
+    );
+    return found.rows.map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      surface: row.surface,
+      windowDays: row.window_days,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's partners, contracts, links and clicks (no conversion is planted here). */
+export async function cleanUpAffiliates(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const partners = await client.query<{ id: string }>(
+      `SELECT id FROM partners WHERE name LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = partners.rows.map((row) => row.id);
+    if (ids.length === 0) return;
+    await client.query(`DELETE FROM affiliate_clicks WHERE partner_id = ANY($1::uuid[])`, [ids]);
+    await client.query(`DELETE FROM affiliate_links WHERE partner_id = ANY($1::uuid[])`, [ids]);
+    await client.query(`DELETE FROM partner_contracts WHERE partner_id = ANY($1::uuid[])`, [ids]);
+    await client.query(`DELETE FROM partners WHERE id = ANY($1::uuid[])`, [ids]);
+  } finally {
+    await client.end();
+  }
+}

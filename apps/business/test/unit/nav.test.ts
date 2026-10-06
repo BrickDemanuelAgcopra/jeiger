@@ -116,6 +116,8 @@ describe('what each business role is drawn', () => {
       'billing',
       'money',
       'certified',
+      // TASK-106p · applying to the affiliate program and its earnings ask billing (q1114).
+      'affiliate',
     ]);
   });
 
