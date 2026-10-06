@@ -7,11 +7,14 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AD_CAMPAIGN_KINDS,
+  AD_CAMPAIGN_STATUSES,
   AD_NETWORK_STATUSES,
   AD_SYNDICATION_STATUSES,
   AdNetworkDeliveryRowSchema,
   AdNetworkPatchSchema,
   AdNetworkWriteSchema,
+  campaignCanSyndicate,
   canTransitionAdNetwork,
   syndicationActionFor,
   syndicationShareOf,
@@ -156,5 +159,20 @@ describe('networks', () => {
     expect(AdNetworkDeliveryRowSchema.safeParse({ ...row, grossMinor: -1 }).success).toBe(false);
     expect(AdNetworkDeliveryRowSchema.safeParse({ ...row, grossMinor: 2.5 }).success).toBe(false);
     expect(AdNetworkDeliveryRowSchema.safeParse({ ...row, userId: 'u' }).success).toBe(false);
+  });
+});
+
+describe('which campaigns may reach networks or be booked (P106q)', () => {
+  it('is an auction campaign that is not rejected, cancelled or completed', () => {
+    for (const kind of AD_CAMPAIGN_KINDS) {
+      for (const campaignStatus of AD_CAMPAIGN_STATUSES) {
+        const expected =
+          kind === 'auction' && !['rejected', 'cancelled', 'completed'].includes(campaignStatus);
+        expect(
+          campaignCanSyndicate({ kind, status: campaignStatus }),
+          `${kind} ${campaignStatus}`,
+        ).toBe(expected);
+      }
+    }
   });
 });

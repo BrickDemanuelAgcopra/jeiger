@@ -2148,7 +2148,8 @@
       "new": "New campaign",
       "promotions": "Promotions",
       "billing": "Billing",
-      "coBranding": "Co-branding"
+      "coBranding": "Co-branding",
+      "email": "Email"
     },
     "done": {
       "saved": "Campaign saved.",
@@ -2171,7 +2172,11 @@
       "variant_retired": "Variant retired.",
       "co_brand_approved": "Approved. It goes to review next.",
       "co_brand_declined": "Declined.",
-      "co_brand_withdrawn": "Consent withdrawn. It stops serving."
+      "co_brand_withdrawn": "Consent withdrawn. It stops serving.",
+      "reach_on": "Opted in. While the campaign is live it is carried to partner networks.",
+      "reach_off": "Withdrawn. It is taken off every partner network at the next sync.",
+      "email_requested": "Booking requested. It runs once JEIGER has reviewed it.",
+      "email_cancelled": "Booking cancelled. Sends already made stay counted."
     },
     "pastDue": "An advertising invoice failed, so campaigns are paused until it is paid.",
     "pastDueLink": "Pay it on the Billing tab",
@@ -2467,6 +2472,130 @@
         "approve": "Approve",
         "decline": "Decline",
         "withdraw": "Withdraw consent"
+      }
+    },
+    "reach": {
+      "heading": "Partner network reach",
+      "hint": "Carry this campaign beyond JEIGER, to the ad networks JEIGER works with. It spends from the campaign’s own daily budget.",
+      "optedInSince": "Opted in since {date}.",
+      "withdrawnOn": "Withdrawn on {date}.",
+      "notOptedIn": "Not opted in.",
+      "notBilled": "Spend at partner networks is reported here. It is not billed yet.",
+      "withdrawHint": "Withdrawing takes the campaign off every partner network at the next sync.",
+      "withdrawSwitchedOff": "Partner network reach is switched off here, so the campaign is not carried anywhere. You can still withdraw it.",
+      "moves": {
+        "opt_in": "Opt in to partner networks",
+        "withdraw": "Withdraw from partner networks"
+      },
+      "waits": {
+        "not_eligible": "Only an auction campaign that can still run can reach partner networks.",
+        "unavailable": "Partner network reach isn’t available here yet."
+      },
+      "networks": "Networks",
+      "noNetworks": "Not carried to any network.",
+      "noNetworksYet": "Not carried to any network yet. A live campaign is sent to each active network at the next sync.",
+      "syncStatuses": {
+        "pending": "Waiting to sync",
+        "synced": "Running",
+        "withdrawn": "Withdrawn",
+        "failed": "Sync failed — retried later"
+      },
+      "syncedAt": "since {date}",
+      "days": "Delivery by day",
+      "noDays": "No network has reported delivery yet.",
+      "daysCaption": "Delivery at partner networks by day, spend in {currency}",
+      "networkGone": "A network no longer listed",
+      "columns": {
+        "day": "Day",
+        "network": "Network",
+        "impressions": "Impressions",
+        "clicks": "Clicks",
+        "spend": "Spend"
+      }
+    },
+    "email": {
+      "howTitle": "How email placements work",
+      "how": {
+        "where": "Your campaign’s reviewed ad appears in JEIGER’s newsletter, sent to members who chose to receive marketing email. Its link opens your page on JEIGER.",
+        "who": "Members whose plan is ad-free never see it, and nobody receives more than a set number of ads in a period.",
+        "price": "Each booking is priced per thousand sends at the rate in force when you request it. The price is shown on the booking and does not change afterwards.",
+        "review": "JEIGER reviews every booking before it runs. You can cancel a booking until it has finished.",
+        "notCharged": "Email placements are not charged yet."
+      },
+      "bookTitle": "Book a placement",
+      "bookHint": "Days are UTC days. A booking runs for at most 90 days and stops when it reaches its sends.",
+      "waits": {
+        "no_slots": "No email slot is taking bookings right now.",
+        "no_campaigns": "None of this listing’s campaigns can be booked. A booking uses an auction campaign that can still run — create one under New campaign."
+      },
+      "slotOption": "{name} ({position})",
+      "positions": {
+        "top": "top of the email",
+        "bottom": "bottom of the email"
+      },
+      "form": {
+        "label": "Book an email placement",
+        "slot": "Email slot",
+        "campaign": "Campaign",
+        "campaignHint": "The email shows this campaign’s reviewed ad.",
+        "startsOn": "First day",
+        "endsOn": "Last day",
+        "endsOnHint": "Included. At most 90 days after the first.",
+        "maxSends": "Most sends",
+        "maxSendsHint": "From 1,000 to 10,000,000. The booking stops when it reaches this number.",
+        "submit": "Request booking"
+      },
+      "bookingsTitle": "Your bookings",
+      "noBookings": "No bookings yet.",
+      "campaignGone": "A campaign no longer listed",
+      "slotClosed": "a slot no longer taking bookings",
+      "bookingLine": "{slot} · {from} to {to}",
+      "sendsLine": "{sends, number} of {maxSends, number} sends · {clicks, number} clicks · {price} per thousand",
+      "statuses": {
+        "in_review": "In review",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Cancelled"
+      },
+      "back": "All email placements",
+      "bookingTitle": "Email booking",
+      "fields": {
+        "status": "Status",
+        "campaign": "Campaign",
+        "slot": "Slot",
+        "dates": "Days (UTC)",
+        "sends": "Sends",
+        "clicks": "Clicks",
+        "price": "Price",
+        "cost": "Cost",
+        "note": "Note from JEIGER"
+      },
+      "dates": "{from} to {to}",
+      "sends": "{sends, number} of {maxSends, number}",
+      "sendsMeter": "Share of the booking’s sends made",
+      "perThousand": "{price} per thousand sends",
+      "cost": "{soFar} so far, {max} if every send is made",
+      "requestedOn": "Requested on {date}",
+      "decidedOn": "reviewed on {date}",
+      "cancelledOn": "cancelled on {date}",
+      "cancel": {
+        "title": "Cancel",
+        "hint": "Cancelling stops the booking straight away. Sends already made stay counted.",
+        "label": "Cancel this booking",
+        "confirm": "I understand a cancelled booking cannot be reopened.",
+        "submit": "Cancel booking"
+      },
+      "settled": {
+        "rejected": "This booking was rejected, so it never runs.",
+        "cancelled": "This booking was cancelled."
+      },
+      "daysTitle": "Sends by day",
+      "daysHint": "Days are UTC days.",
+      "noDays": "Nothing has been sent yet.",
+      "columns": {
+        "day": "Day",
+        "sends": "Sends",
+        "clicks": "Clicks"
       }
     }
   },

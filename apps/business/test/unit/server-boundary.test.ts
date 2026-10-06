@@ -183,6 +183,8 @@ describe("'use server' modules", () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
         'actions/ads.actions.ts',
+        // TASK-106q · network reach and email placements, all on marketing.
+        'actions/ads-placements.actions.ts',
         // TASK-106p · apply on billing, links on marketing (q1114).
         'actions/affiliate.actions.ts',
         'actions/billing.actions.ts',

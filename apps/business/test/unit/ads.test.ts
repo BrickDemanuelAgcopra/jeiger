@@ -256,12 +256,13 @@ describe('the tabs', () => {
     }
     // The three shapes the e2e walks, named so a catalogue change is seen here first.
     // Marketing reads who pays, so it is drawn the Billing tab too (TASK-093d).
-    // …and answers co-brand requests naming the listing (P101l).
+    // …and answers co-brand requests naming the listing (P101l), and books email placements (P106q).
     expect(tabsOf('business.marketing')).toEqual([
       '',
       'new',
       'promotions',
       'co-branding',
+      'email',
       'billing',
     ]);
     expect(tabsOf('business.billing_only')).toEqual(['billing']);

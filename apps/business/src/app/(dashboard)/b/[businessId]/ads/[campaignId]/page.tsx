@@ -9,6 +9,9 @@
  * is configured (PRD §12 q517); and the editor in whichever mode the service
  * allows (`campaignEditMode`).
  *
+ * An auction campaign also draws its partner network reach (P106q,
+ * `NetworkReachPanel`).
+ *
  * The report's default range is computed from the server's clock, after the
  * query string has been read — a page that reads the clock before anything
  * dynamic fails `next build` prerendering (P89c).
@@ -26,6 +29,7 @@ import { AdReportTable } from '@/components/ads/ad-report';
 import { AdsHeader, AdsStartNotice } from '@/components/ads/ads-header';
 import { CampaignActions } from '@/components/ads/campaign-actions';
 import { CampaignForm } from '@/components/ads/campaign-form';
+import { NetworkReachPanel } from '@/components/ads/network-reach-panel';
 import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
@@ -33,6 +37,7 @@ import { adsTabPath } from '@/lib/ads-nav';
 import { campaignEditMode, defaultReportRange, reportRangeOf } from '@/lib/ads-view';
 import { can } from '@/lib/membership';
 import { campaign as readCampaign, campaignReport, campaignSuggestions } from '@/lib/server/ads';
+import { networkReach } from '@/lib/server/ads-placements';
 import { adSubjectOptions } from '@/lib/server/ads-subjects';
 import { businessDetail } from '@/lib/server/business';
 import { can as canDo } from '@/lib/server/can';
@@ -92,9 +97,11 @@ export default async function CampaignPage({
   const mode = campaignEditMode(item);
   const editable = mode !== 'none' && outcome === 'allow';
 
-  const [report, suggestions, detail, photos] = await Promise.all([
+  const [report, suggestions, reach, detail, photos] = await Promise.all([
     campaignReport(businessId, campaignId, range),
     campaignSuggestions(businessId, campaignId),
+    // P106q · only an auction campaign can reach partner networks.
+    item.kind === 'auction' ? networkReach(businessId, campaignId) : Promise.resolve(undefined),
     businessDetail(businessId),
     editable ? gallery(businessId) : Promise.resolve(undefined),
   ]);
@@ -195,6 +202,16 @@ export default async function CampaignPage({
           )}
         </div>
       </Panel>
+
+      {reach === undefined ? null : (
+        <NetworkReachPanel
+          businessId={businessId}
+          campaign={item}
+          reach={reach}
+          gate={outcome}
+          locale={locale}
+        />
+      )}
 
       <Panel title={t('suggestions.heading')} description={t('suggestions.adviceOnly')}>
         {!suggestions.ok ? (

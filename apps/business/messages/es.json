@@ -2148,7 +2148,8 @@
       "new": "Nueva campaña",
       "promotions": "Promociones",
       "billing": "Facturación",
-      "coBranding": "Marca compartida"
+      "coBranding": "Marca compartida",
+      "email": "Email"
     },
     "done": {
       "saved": "Campaña guardada.",
@@ -2171,7 +2172,11 @@
       "variant_retired": "Variante retirada.",
       "co_brand_approved": "Aprobada. Pasa a revisión.",
       "co_brand_declined": "Rechazada.",
-      "co_brand_withdrawn": "Consentimiento retirado. Deja de servirse."
+      "co_brand_withdrawn": "Consentimiento retirado. Deja de servirse.",
+      "reach_on": "Activado. Mientras la campaña esté activa, se lleva a las redes asociadas.",
+      "reach_off": "Retirada. Se quita de todas las redes asociadas en la próxima sincronización.",
+      "email_requested": "Reserva solicitada. Se publica cuando JEIGER la haya revisado.",
+      "email_cancelled": "Reserva cancelada. Los envíos ya hechos siguen contando."
     },
     "pastDue": "Una factura de publicidad no se pudo cobrar, así que las campañas están en pausa hasta pagarla.",
     "pastDueLink": "Págala en la pestaña Facturación",
@@ -2467,6 +2472,130 @@
         "approve": "Aprobar",
         "decline": "Rechazar",
         "withdraw": "Retirar el consentimiento"
+      }
+    },
+    "reach": {
+      "heading": "Alcance en redes asociadas",
+      "hint": "Lleva esta campaña más allá de JEIGER, a las redes publicitarias con las que trabaja JEIGER. Gasta del presupuesto diario de la propia campaña.",
+      "optedInSince": "Activado desde el {date}.",
+      "withdrawnOn": "Retirada el {date}.",
+      "notOptedIn": "No activado.",
+      "notBilled": "El gasto en redes asociadas se muestra aquí. Todavía no se factura.",
+      "withdrawHint": "Al retirarla, la campaña se quita de todas las redes asociadas en la próxima sincronización.",
+      "withdrawSwitchedOff": "El alcance en redes asociadas está desactivado aquí, así que la campaña no se lleva a ninguna parte. Aun así puedes retirarla.",
+      "moves": {
+        "opt_in": "Activar en redes asociadas",
+        "withdraw": "Retirar de las redes asociadas"
+      },
+      "waits": {
+        "not_eligible": "Solo una campaña de subasta que todavía pueda publicarse puede llegar a redes asociadas.",
+        "unavailable": "El alcance en redes asociadas todavía no está disponible aquí."
+      },
+      "networks": "Redes",
+      "noNetworks": "No se lleva a ninguna red.",
+      "noNetworksYet": "Todavía no se lleva a ninguna red. Una campaña activa se envía a cada red activa en la próxima sincronización.",
+      "syncStatuses": {
+        "pending": "Esperando sincronización",
+        "synced": "En publicación",
+        "withdrawn": "Retirada",
+        "failed": "Falló la sincronización — se reintenta más tarde"
+      },
+      "syncedAt": "desde el {date}",
+      "days": "Entrega por día",
+      "noDays": "Ninguna red ha informado entregas todavía.",
+      "daysCaption": "Entrega en redes asociadas por día, gasto en {currency}",
+      "networkGone": "Una red que ya no figura",
+      "columns": {
+        "day": "Día",
+        "network": "Red",
+        "impressions": "Impresiones",
+        "clicks": "Clics",
+        "spend": "Gasto"
+      }
+    },
+    "email": {
+      "howTitle": "Cómo funcionan las ubicaciones en email",
+      "how": {
+        "where": "El anuncio revisado de tu campaña aparece en el boletín de JEIGER, enviado a los miembros que eligieron recibir emails de marketing. Su enlace abre tu página en JEIGER.",
+        "who": "Los miembros con un plan sin anuncios nunca lo ven, y nadie recibe más de un número fijado de anuncios en un periodo.",
+        "price": "Cada reserva se cobra por cada mil envíos según la tarifa vigente al solicitarla. El precio se muestra en la reserva y no cambia después.",
+        "review": "JEIGER revisa cada reserva antes de publicarla. Puedes cancelar una reserva hasta que haya terminado.",
+        "notCharged": "Las ubicaciones en email todavía no se cobran."
+      },
+      "bookTitle": "Reservar una ubicación",
+      "bookHint": "Los días son días UTC. Una reserva dura como máximo 90 días y se detiene al alcanzar sus envíos.",
+      "waits": {
+        "no_slots": "Ningún espacio de email acepta reservas ahora mismo.",
+        "no_campaigns": "Ninguna campaña de este negocio se puede reservar. Una reserva usa una campaña de subasta que todavía pueda publicarse: crea una en Nueva campaña."
+      },
+      "slotOption": "{name} ({position})",
+      "positions": {
+        "top": "parte superior del email",
+        "bottom": "parte inferior del email"
+      },
+      "form": {
+        "label": "Reservar una ubicación en email",
+        "slot": "Espacio de email",
+        "campaign": "Campaña",
+        "campaignHint": "El email muestra el anuncio revisado de esta campaña.",
+        "startsOn": "Primer día",
+        "endsOn": "Último día",
+        "endsOnHint": "Incluido. Como máximo 90 días después del primero.",
+        "maxSends": "Máximo de envíos",
+        "maxSendsHint": "De 1.000 a 10.000.000. La reserva se detiene al alcanzar este número.",
+        "submit": "Solicitar reserva"
+      },
+      "bookingsTitle": "Tus reservas",
+      "noBookings": "Todavía no hay reservas.",
+      "campaignGone": "Una campaña que ya no figura",
+      "slotClosed": "un espacio que ya no acepta reservas",
+      "bookingLine": "{slot} · del {from} al {to}",
+      "sendsLine": "{sends, number} de {maxSends, number} envíos · {clicks, number} clics · {price} por mil",
+      "statuses": {
+        "in_review": "En revisión",
+        "approved": "Aprobada",
+        "rejected": "Rechazada",
+        "cancelled": "Cancelada"
+      },
+      "back": "Todas las ubicaciones en email",
+      "bookingTitle": "Reserva de email",
+      "fields": {
+        "status": "Estado",
+        "campaign": "Campaña",
+        "slot": "Espacio",
+        "dates": "Días (UTC)",
+        "sends": "Envíos",
+        "clicks": "Clics",
+        "price": "Precio",
+        "cost": "Coste",
+        "note": "Nota de JEIGER"
+      },
+      "dates": "del {from} al {to}",
+      "sends": "{sends, number} de {maxSends, number}",
+      "sendsMeter": "Parte de los envíos de la reserva ya hechos",
+      "perThousand": "{price} por cada mil envíos",
+      "cost": "{soFar} hasta ahora, {max} si se hacen todos los envíos",
+      "requestedOn": "Solicitada el {date}",
+      "decidedOn": "revisada el {date}",
+      "cancelledOn": "cancelada el {date}",
+      "cancel": {
+        "title": "Cancelar",
+        "hint": "Al cancelar, la reserva se detiene de inmediato. Los envíos ya hechos siguen contando.",
+        "label": "Cancelar esta reserva",
+        "confirm": "Entiendo que una reserva cancelada no se puede reabrir.",
+        "submit": "Cancelar reserva"
+      },
+      "settled": {
+        "rejected": "Esta reserva fue rechazada, así que nunca se publica.",
+        "cancelled": "Esta reserva fue cancelada."
+      },
+      "daysTitle": "Envíos por día",
+      "daysHint": "Los días son días UTC.",
+      "noDays": "Todavía no se ha enviado nada.",
+      "columns": {
+        "day": "Día",
+        "sends": "Envíos",
+        "clicks": "Clics"
       }
     }
   },

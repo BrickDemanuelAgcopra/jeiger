@@ -21,6 +21,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  campaignCanSyndicate,
   canTransitionEmailBooking,
   emailAdChargeOf,
   referralFeeTermsOf,
@@ -47,7 +48,7 @@ import { AdsStore } from '../ads.store.js';
 import { AdvertiserService } from '../campaigns/advertiser.service.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
 import { ViewerKeysService } from '../serving/viewer-keys.service.js';
-import { CLOSED_CAMPAIGN_STATUSES, isUniqueViolation } from '../syndication/syndication.service.js';
+import { isUniqueViolation } from '../syndication/syndication.service.js';
 import { EmailAdMemory } from './email-ad-memory.service.js';
 import {
   EmailAdStore,
@@ -174,7 +175,7 @@ export class EmailAdBookingsService {
         'Email placements are not available here.',
       );
     }
-    if (campaign.kind !== 'auction' || CLOSED_CAMPAIGN_STATUSES.has(campaign.status)) {
+    if (!campaignCanSyndicate(campaign)) {
       throw new AdsRejectedError(
         'campaign_not_eligible',
         'Only an auction campaign that can still run may be placed in an email.',

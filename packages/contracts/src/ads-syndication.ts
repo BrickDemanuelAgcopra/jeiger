@@ -24,6 +24,7 @@
 
 import { z } from 'zod';
 
+import type { AdCampaign, AdCampaignStatus } from './ads.js';
 import { referralCommissionOf, type ReferralFeeTerms } from './certified-partners.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 
@@ -58,6 +59,29 @@ export type AdSyndicationStatus = z.infer<typeof AdSyndicationStatusSchema>;
 export const AD_NETWORK_KEY_PATTERN = /^[a-z][a-z0-9_]{1,39}$/u;
 export const AD_NETWORK_NAME_MAX = 80;
 export const AD_NETWORK_REF_MAX = 200;
+
+/**
+ * A campaign that can never run again: it is neither carried to a network nor
+ * booked into an email. Here rather than in the service (P106q) so the
+ * dashboard draws Opt in and the booking form's campaigns from the list the
+ * service refuses on.
+ */
+export const AD_CLOSED_CAMPAIGN_STATUSES = [
+  'rejected',
+  'cancelled',
+  'completed',
+] as const satisfies readonly AdCampaignStatus[];
+
+/**
+ * Whether a campaign may reach partner networks or be booked into an email —
+ * an auction campaign that can still run (`campaign_not_eligible` otherwise).
+ */
+export function campaignCanSyndicate(campaign: Pick<AdCampaign, 'kind' | 'status'>): boolean {
+  return (
+    campaign.kind === 'auction' &&
+    !(AD_CLOSED_CAMPAIGN_STATUSES as readonly AdCampaignStatus[]).includes(campaign.status)
+  );
+}
 
 /*
  * ---------------------------------------------------------------------------

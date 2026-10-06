@@ -1,7 +1,7 @@
 /**
  * The Ads section's own link row (P93a · `ADS-1`, `ADS-2`).
  *
- * Four routes under one sidebar node, the Reservations arrangement (P81b): the
+ * Routes under one sidebar node, the Reservations arrangement (P81b): the
  * campaigns, a new one, the promotions a business buys outright, and who pays.
  *
  * ## Two permissions, one node
@@ -47,6 +47,8 @@ export const ADS_TABS: readonly AdsTab[] = [
   { segment: 'promotions', messageKey: 'ads.tabs.promotions', anyOf: [MARKETING] },
   // P101l · creatives naming this listing as an organization's co-brand partner.
   { segment: 'co-branding', messageKey: 'ads.tabs.coBranding', anyOf: [MARKETING] },
+  // P106q · email placements: every `…/ads/email/*` route asks marketing (ADR-166 §4).
+  { segment: 'email', messageKey: 'ads.tabs.email', anyOf: [MARKETING] },
   // Billing's own routes first: a member holding neither is refused naming it.
   { segment: 'billing', messageKey: 'ads.tabs.billing', anyOf: [BILLING, MARKETING] },
 ];

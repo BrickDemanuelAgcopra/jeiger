@@ -206,6 +206,11 @@ export const ADS_OUTCOMES = [
   'co_brand_approved',
   'co_brand_declined',
   'co_brand_withdrawn',
+  /** P106q · a campaign opted in to or withdrawn from partner networks; an email booking requested or cancelled. */
+  'reach_on',
+  'reach_off',
+  'email_requested',
+  'email_cancelled',
 ] as const;
 export type AdsOutcome = (typeof ADS_OUTCOMES)[number];
 

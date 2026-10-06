@@ -3490,3 +3490,214 @@ export async function plantAffiliateConversions(input: {
     await client.end();
   }
 }
+
+/* ------------------------- network reach and email placements (P106q · MON-3) */
+
+/**
+ * A draft auction campaign of the listing's own, in GBP — what a booking and
+ * an opt-in name. Drafts can still run, so both accept it; the wizard that
+ * would make one is `ads.spec.ts`'s criterion, not this spec's.
+ */
+export async function plantAuctionCampaign(options: {
+  readonly businessId: string;
+  readonly name: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (business_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, bid_model, bid_minor, daily_budget_minor, currency, timezone, headline, cta)
+       VALUES ($1, 'auction', 'draft', $2, 'awareness', 'business', $1, ARRAY['search'],
+               '{}'::jsonb, 'cpc', 50, 1000, 'GBP', 'Europe/London', $2, 'learn_more')
+       RETURNING id`,
+      [options.businessId, options.name],
+    );
+    return inserted.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** What `openEmailSlot` found, so `restoreEmailSlot` can put exactly that back. */
+export interface EmailSlotRestore {
+  readonly slotId: string;
+  /** `null` when this run created the slot. */
+  readonly previousStatus: string | null;
+  readonly previousName: string;
+}
+
+/**
+ * The newsletter's top slot, open under a run name. There is one slot per
+ * template and position (a unique index), so an existing one is reused and
+ * restored; a slot this run created is left **closed** afterwards, because
+ * bookings — never deleted — reference it.
+ */
+export async function openEmailSlot(name: string): Promise<EmailSlotRestore> {
+  const client = await connect();
+  try {
+    const before = await client.query<{ id: string; status: string; name: string }>(
+      `SELECT id, status, name FROM email_ad_slots
+        WHERE template_key = 'marketing.campaign' AND position = 'top'`,
+    );
+    const found = before.rows[0];
+    if (found !== undefined) {
+      await client.query(`UPDATE email_ad_slots SET status = 'open', name = $2 WHERE id = $1`, [
+        found.id,
+        name,
+      ]);
+      return { slotId: found.id, previousStatus: found.status, previousName: found.name };
+    }
+    const created = await client.query<{ id: string }>(
+      `INSERT INTO email_ad_slots (template_key, position, name, status)
+       VALUES ('marketing.campaign', 'top', $1, 'open') RETURNING id`,
+      [name],
+    );
+    return { slotId: created.rows[0]!.id, previousStatus: null, previousName: name };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function restoreEmailSlot(previous: EmailSlotRestore): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE email_ad_slots SET status = $2, name = $3 WHERE id = $1`, [
+      previous.slotId,
+      previous.previousStatus ?? 'closed',
+      previous.previousName,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The global `ad_email` row: £4.00 per thousand sends, `fixed`, tagged by
+ * `note` for `removeFeeRows` (a booking keeps its own copy of the terms).
+ */
+export async function plantAdEmailPrice(note: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO fee_schedule (stream, region, effective_date, fee_type, value, currency, note)
+       VALUES ('ad_email', NULL, '2026-01-01', 'fixed', 400, 'GBP', $1)`,
+      [note],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** The campaign's opt-in row, or `undefined` — the assertion is the row. */
+export async function networkOptIn(
+  campaignId: string,
+): Promise<{ withdrawn: boolean } | undefined> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ withdrawn: boolean }>(
+      `SELECT withdrawn_at IS NOT NULL AS withdrawn FROM ad_syndication_optins
+        WHERE campaign_id = $1`,
+      [campaignId],
+    );
+    return rows.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An active network the campaign runs at, and one reported day there — what
+ * the sweep and the daily ingest would write once an adapter exists (none
+ * ships, PRD §12 q1125). Unpriced, so the share is 0 and nothing about the
+ * network's terms is planted. The day is never deleted (a trigger), so the
+ * network stays too; `retirePlantedNetworks` retires it.
+ */
+export async function plantNetworkDelivery(options: {
+  readonly campaignId: string;
+  readonly key: string;
+  readonly name: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const network = await client.query<{ id: string }>(
+      `INSERT INTO ad_networks (key, name, adapter, status, activated_at)
+       VALUES ($1, $2, $1, 'active', now()) RETURNING id`,
+      [options.key, options.name],
+    );
+    const networkId = network.rows[0]!.id;
+    await client.query(
+      `INSERT INTO ad_syndications (campaign_id, network_id, status, external_ref, synced_at)
+       VALUES ($1, $2, 'synced', $3, now())`,
+      [options.campaignId, networkId, `ext-${options.key}`],
+    );
+    await client.query(
+      `INSERT INTO ad_syndication_daily (network_id, campaign_id, day, impressions, clicks,
+                                         currency, gross_minor, network_share_minor, net_minor)
+       VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - 1, 1200, 34, 'GBP', 123, 0, 123)`,
+      [networkId, options.campaignId],
+    );
+    return networkId;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function retirePlantedNetworks(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE ad_networks SET status = 'retired', retired_at = now()
+        WHERE key LIKE $1 AND status <> 'retired'`,
+      [`${keyPrefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** A listing's email bookings as stored, newest first. */
+export async function emailBookingRows(businessId: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly status: string;
+    readonly maxSends: number;
+    readonly pricePerThousandMinor: number;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{
+      id: string;
+      status: string;
+      max_sends: number;
+      price: string;
+    }>(
+      `SELECT id, status, max_sends, price_per_thousand_minor AS price FROM email_ad_bookings
+        WHERE business_id = $1 ORDER BY created_at DESC`,
+      [businessId],
+    );
+    return rows.rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      maxSends: row.max_sends,
+      pricePerThousandMinor: Number(row.price),
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** An administrator's rejection, as the console would record it (TASK-106n draws that console). */
+export async function rejectEmailBooking(bookingId: string, note: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE email_ad_bookings SET status = 'rejected', decided_at = now(), decision_note = $2
+        WHERE id = $1`,
+      [bookingId, note],
+    );
+  } finally {
+    await client.end();
+  }
+}

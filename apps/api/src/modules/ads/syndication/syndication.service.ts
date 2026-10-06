@@ -26,11 +26,11 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   AdNetworkDeliveryRowSchema,
   adDestinationOf,
+  campaignCanSyndicate,
   canTransitionAdNetwork,
   referralFeeTermsOf,
   syndicationActionFor,
   syndicationShareOf,
-  type AdCampaignStatus,
   type AdNetwork,
   type AdNetworkList,
   type AdNetworkPatch,
@@ -69,13 +69,6 @@ export const NETWORK_AUDIT_ACTIONS = {
   activate: 'ads.network.activate',
   retire: 'ads.network.retire',
 } as const;
-
-/** A campaign that can never run again cannot be syndicated or booked. */
-export const CLOSED_CAMPAIGN_STATUSES: ReadonlySet<AdCampaignStatus> = new Set([
-  'rejected',
-  'cancelled',
-  'completed',
-]);
 
 /** A failed sync is retried after this long — implementation shape, not a product rule. */
 const RETRY_GAP_MS = 60 * 60_000;
@@ -273,7 +266,7 @@ export class SyndicationService {
     if (!(await this.switchedOn({ ...flags, country: campaign.region ?? flags.country }))) {
       throw new AdsRejectedError('syndication_unavailable', 'Network reach is not available here.');
     }
-    if (campaign.kind !== 'auction' || CLOSED_CAMPAIGN_STATUSES.has(campaign.status)) {
+    if (!campaignCanSyndicate(campaign)) {
       throw new AdsRejectedError(
         'campaign_not_eligible',
         'Only an auction campaign that can still run may reach partner networks.',
