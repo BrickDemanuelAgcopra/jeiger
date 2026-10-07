@@ -1079,3 +1079,20 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   offers (`dataLicenceAdminMoves`, the admin twin of the licensee's). `outcome('Published.')` is a
   case-insensitive **substring** — it matched "…until it is published." on the page before — so an
   e2e outcome matcher names the full sentence.
+- **Consoles §40 gives no node, a machine with an install precondition, and planted rows that
+  collide across runs (`apps/admin` Advertising ▸ Placements ▸ Syndication and ▸ Email,
+  TASK-106n).** A console whose feature §40 does not name goes on the **page that already owns the
+  subject** (Placements is §26's inventory manager) as sub-pages linked from it, under that node's
+  permission — never an invented child, which `nav.test.ts` would refuse. A move the machine allows
+  but the service refuses on **what is installed in this process** (Activate without the adapter,
+  `no_adapter`) is drawn only when the read says it is (`adapterRegistered`), with the sentence in
+  its place (`networkMovesToDraw` → `activateWaits`). A route that **writes any status it is sent**
+  (a slot) gets a small console table of the moves a document names, and the gap is a question. When
+  the console is the **first reader of an admin list**, add its schema to contracts, type the
+  controller's return with it, and parse the service's output in the integration suite. An e2e that
+  plants rows a **unique constraint** shares across runs (one slot per template and position) works
+  on the one that exists — creating it once through the API if absent — and puts it back as found;
+  a value the page prints in a sentence (an adapter name) is **unique per run**, or an aborted run's
+  draft makes the text appear twice (a strict-mode violation, found by a regression run after the
+  mutation checks). A report window from the address bar is two UTC days, ordered, at most the
+  route's maximum, and a fallback is **said**; a rate over zero considered is a dash.

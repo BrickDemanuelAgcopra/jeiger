@@ -1330,6 +1330,16 @@ trigger event → template lookup → audience resolution → preference & suppr
   with `?eac=<token>`, reported to `POST /ads/email/clicks`. The business books, reads and cancels under
   Ads ▸ Email (P106q, `/b/:id/ads/email`, `…/:bookingId`), all on `permission.marketing.manage`; the price
   is shown once requested (PRD §12 q1143, q1144).
+- **The syndication and email consoles (P106n):** two pages of §40 Advertising ▸ Placements.
+  Syndication reads `/admin/ads/networks` and `/admin/ads/syndication/report` and draws Activate only
+  for a draft whose adapter is installed (the service's `no_adapter`), Retire from
+  `canTransitionAdNetwork`, a rename until retired and an adapter change only while a draft. Email reads
+  `/admin/ads/email/slots` and `…/bookings` — parsed by `EmailAdSlotListSchema` and
+  `EmailAdBookingPageSchema`, new, which the admin routes now return — and `…/report` (per slot
+  totals and a fill rate, a dash when nothing was considered); approve and reject from
+  `canTransitionEmailBooking`, the note required to reject; `ads.email.frequency_cap` homed there
+  (`AD_CONSOLES.email`). Reads `permission.ad.read`, writes `permission.ad.manage` (PRD §12
+  q1153–q1154).
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
   - **As built (P77, ADR-085).** `SettlementEventListener` opens a `settlements` row on `event.confirmed` (unique per event;
     terms fixed: `COST_SHARE_SETTLEMENT`'s final cost and parties, the venue and its country, `depositPct`, the stream —
