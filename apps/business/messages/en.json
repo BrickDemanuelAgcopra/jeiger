@@ -4714,6 +4714,8 @@
       "own_target": "A partner cannot earn on its own products or venue.",
       "unknown_target": "That product or venue is no longer public.",
       "unknown_code": "That link cannot be followed.",
+      "ordering_provider_taken": "Another partner already is that ordering provider.",
+      "not_retryable": "Only a failed payout can be tried again.",
       "flag": "The affiliate program is not open in this country.",
       "forbidden": "Your role here does not allow this.",
       "validation_failed": "Check the highlighted field.",

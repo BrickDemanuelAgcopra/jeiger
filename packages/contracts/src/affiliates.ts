@@ -27,6 +27,7 @@
 import { z } from 'zod';
 
 import { referralCommissionOf, ReferralFeeTermsSchema } from './certified-partners.js';
+import { OrderingProviderKeySchema } from './menus.js';
 import {
   CountryCodeSchema,
   CurrencyCodeSchema,
@@ -112,6 +113,13 @@ export const PartnerInputSchema = z
     userId: IdSchema.nullable(),
     website: HttpsUrlSchema.nullable(),
     notes: z.string().trim().max(2000).nullable(),
+    /**
+     * TASK-106i · the ordering provider an `integration` partner **is** (PRD
+     * §12 q882): its statements reconcile that provider's claims, and its id
+     * prices them as `fee_schedule.partner_id`. Only an integration names one,
+     * and one live partner per provider.
+     */
+    orderingProvider: OrderingProviderKeySchema.nullable().optional(),
   })
   .strict();
 export type PartnerInput = z.infer<typeof PartnerInputSchema>;
@@ -122,6 +130,8 @@ export const PartnerUpdateSchema = z
     name: z.string().trim().min(1).max(120),
     website: HttpsUrlSchema.nullable(),
     notes: z.string().trim().max(2000).nullable(),
+    /** Absent keeps it; `null` clears it (TASK-106i). */
+    orderingProvider: OrderingProviderKeySchema.nullable().optional(),
   })
   .strict();
 export type PartnerUpdate = z.infer<typeof PartnerUpdateSchema>;
@@ -169,6 +179,10 @@ export const AFFILIATE_REJECTIONS = [
    * that is not active — one reason, so a code cannot be probed for which.
    */
   'unknown_code',
+  /** TASK-106i · another live partner already is that ordering provider. */
+  'ordering_provider_taken',
+  /** TASK-106i · only a `failed` payout is retried by hand. */
+  'not_retryable',
 ] as const;
 export type AffiliateRejection = (typeof AFFILIATE_REJECTIONS)[number];
 
@@ -289,6 +303,8 @@ export const PartnerSchema = z
     notes: z.string().nullable(),
     state: PartnerStateSchema,
     stateReason: z.string().nullable(),
+    /** The ordering provider an integration partner is (TASK-106i), else `null`. */
+    orderingProvider: OrderingProviderKeySchema.nullable(),
     /** The contract in force now, if any. */
     contract: PartnerContractSchema.nullable(),
     createdAt: IsoDateTimeSchema,
@@ -820,3 +836,177 @@ export const BusinessAffiliateSchema = z
   .object({ partner: PartnerSchema.omit({ notes: true }).strict().nullable() })
   .strict();
 export type BusinessAffiliate = z.infer<typeof BusinessAffiliateSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Payouts (TASK-106i · ADR-167)
+ * ---------------------------------------------------------------------------
+ *
+ * JEIGER pays a partner the net of its `affiliate_commission` entries over
+ * Stripe Connect. A payout **claims entries**, one line per entry (`UNIQUE
+ * (entry_id)`), never a date range — the TASK-106b rule — so an entry written
+ * while a run reads lands on the next payout.
+ *
+ * {@link affiliatePayoutOf} decides, per partner and currency, over the
+ * entries no payout has claimed yet:
+ *
+ * - an **accrual** is payable once it is `holdDays` old — the window in which
+ *   the purchase can still be refunded, so commission is not paid on money
+ *   that goes back;
+ * - a **reversal** counts at once, whatever its age: a reversal of an accrual
+ *   already paid out is **carried** against the next payout rather than
+ *   clawed back from the partner's bank;
+ * - the payout is made only when that net reaches the currency's minimum
+ *   (`affiliates.payout_minimums`); otherwise nothing is claimed and the
+ *   entries wait. A net at or below zero never pays.
+ *
+ * So over any history, what was paid plus the net still unclaimed equals the
+ * net of every entry, and nothing is ever paid twice.
+ */
+
+/**
+ * - `pending` — claimed, the transfer not yet made (or in flight);
+ * - `paid` — Stripe accepted the transfer;
+ * - `failed` — no payable Connect account, or Stripe refused: retried by the
+ *   next run (and by hand), always with the same idempotency key.
+ */
+export const AFFILIATE_PAYOUT_STATUSES = ['pending', 'paid', 'failed'] as const;
+export const AffiliatePayoutStatusSchema = z.enum(AFFILIATE_PAYOUT_STATUSES);
+export type AffiliatePayoutStatus = z.infer<typeof AffiliatePayoutStatusSchema>;
+
+/** Only a `failed` payout is retried by hand (`not_retryable` otherwise). */
+export function affiliatePayoutRetryable(status: AffiliatePayoutStatus): boolean {
+  return status === 'failed';
+}
+
+/** One unclaimed entry, as the decision reads it. */
+export interface AffiliatePayoutCandidate {
+  readonly id: string;
+  readonly kind: AffiliateEntryKind;
+  readonly amountMinor: number;
+  readonly createdAt: Date;
+}
+
+export interface AffiliatePayoutRules {
+  /** Whole days an accrual waits before it is payable; `>= 0`. */
+  readonly holdDays: number;
+  /** The least a payout in this currency may be; `>= 1`. */
+  readonly minimumMinor: number;
+}
+
+export interface AffiliatePayoutDecision {
+  /** The entries the payout claims, in the order given. */
+  readonly entryIds: readonly string[];
+  /** Accruals claimed less reversals claimed — `>= minimumMinor`. */
+  readonly amountMinor: number;
+}
+
+/** Whether an accrual written at `createdAt` is past its hold at `now`. */
+export function affiliateAccrualMatured(createdAt: Date, holdDays: number, now: Date): boolean {
+  return createdAt.getTime() + holdDays * DAY_MS <= now.getTime();
+}
+
+/**
+ * The payout one partner is owed in one currency now, or `null` when nothing
+ * is to be paid. Pure; the property tests hold it still.
+ */
+export function affiliatePayoutOf(
+  candidates: readonly AffiliatePayoutCandidate[],
+  rules: AffiliatePayoutRules,
+  now: Date,
+): AffiliatePayoutDecision | null {
+  if (
+    !Number.isSafeInteger(rules.holdDays) ||
+    rules.holdDays < 0 ||
+    !Number.isSafeInteger(rules.minimumMinor) ||
+    rules.minimumMinor < 1
+  ) {
+    throw new RangeError(
+      `A payout needs holdDays >= 0 and minimumMinor >= 1; got ${rules.holdDays}, ${rules.minimumMinor}`,
+    );
+  }
+  const claimed = candidates.filter(
+    (entry) =>
+      entry.kind === 'reversal' || affiliateAccrualMatured(entry.createdAt, rules.holdDays, now),
+  );
+  const amountMinor = affiliateNetOf(claimed);
+  if (amountMinor < rules.minimumMinor) return null;
+  return { entryIds: claimed.map((entry) => entry.id), amountMinor };
+}
+
+/**
+ * What a partner's unclaimed entries come to in one currency: what is payable
+ * now (matured accruals less every reversal — negative when reversals are
+ * being carried) and what is still inside its hold.
+ */
+export function affiliateBalanceOf(
+  candidates: readonly AffiliatePayoutCandidate[],
+  holdDays: number | null,
+  now: Date,
+): { readonly payableMinor: number; readonly holdingMinor: number } {
+  let payableMinor = 0;
+  let holdingMinor = 0;
+  for (const entry of candidates) {
+    if (entry.kind === 'reversal') payableMinor -= entry.amountMinor;
+    else if (holdDays !== null && affiliateAccrualMatured(entry.createdAt, holdDays, now)) {
+      payableMinor += entry.amountMinor;
+    } else holdingMinor += entry.amountMinor;
+  }
+  return { payableMinor, holdingMinor };
+}
+
+export const AffiliatePayoutLineSchema = z
+  .object({
+    conversionId: IdSchema,
+    kind: AffiliateEntryKindSchema,
+    amountMinor: MinorUnitsSchema.positive(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AffiliatePayoutLine = z.infer<typeof AffiliatePayoutLineSchema>;
+
+export const AffiliatePayoutSchema = z
+  .object({
+    id: IdSchema,
+    partnerId: IdSchema,
+    currency: CurrencyCodeSchema,
+    amountMinor: MinorUnitsSchema.positive(),
+    status: AffiliatePayoutStatusSchema,
+    attempts: z.int().min(0),
+    /** Why the last attempt failed: `no_payout_account`, or Stripe's message. */
+    lastError: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    paidAt: IsoDateTimeSchema.nullable(),
+    lines: z.array(AffiliatePayoutLineSchema),
+  })
+  .strict();
+export type AffiliatePayout = z.infer<typeof AffiliatePayoutSchema>;
+
+export const AffiliatePayoutListSchema = z
+  .object({ items: z.array(AffiliatePayoutSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type AffiliatePayoutList = z.infer<typeof AffiliatePayoutListSchema>;
+
+/** Per currency: what the next payout would carry, and what is still held. */
+export const AffiliateBalanceSchema = z
+  .object({
+    currency: CurrencyCodeSchema,
+    payableMinor: MinorUnitsSchema,
+    holdingMinor: MinorUnitsSchema.nonnegative(),
+    /** The currency's payout minimum, or `null` when none is set (nothing is paid in it). */
+    minimumMinor: MinorUnitsSchema.positive().nullable(),
+  })
+  .strict();
+export type AffiliateBalance = z.infer<typeof AffiliateBalanceSchema>;
+
+/** `GET /businesses/:id/affiliate-payouts` — the balance and the payouts, newest first. */
+export const BusinessAffiliatePayoutsSchema = z
+  .object({
+    /** `null` while `affiliates.payout_hold_days` is unset: nothing is paid out yet. */
+    holdDays: z.int().min(0).nullable(),
+    balances: z.array(AffiliateBalanceSchema),
+    items: z.array(AffiliatePayoutSchema),
+    nextAfter: IdSchema.nullable(),
+  })
+  .strict();
+export type BusinessAffiliatePayouts = z.infer<typeof BusinessAffiliatePayoutsSchema>;

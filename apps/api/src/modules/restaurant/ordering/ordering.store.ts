@@ -1,6 +1,8 @@
 /**
  * The only code that reads or writes `restaurant_ordering_links`,
- * `restaurant_order_referrals` and `restaurant_orders` (P98a · `RST-3`).
+ * `restaurant_order_referrals` and `restaurant_orders` (P98a · `RST-3`), and
+ * the provider statements that reconcile them (TASK-106i:
+ * `restaurant_ordering_statements`, `restaurant_ordering_statement_lines`).
  *
  * Raw, parameterised SQL (ADR-130 §7). A link is archived, never deleted, so a
  * referral that names it still reads; an order is unique per provider order,
@@ -10,7 +12,14 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { OrderEventStatus, OrderReferralSurface, OrderingMode } from '@jeiger/contracts';
+import type {
+  OrderEventStatus,
+  OrderReferralSurface,
+  OrderingMode,
+  OrderingReconciliation,
+  OrderingStatementOutcome,
+  OrderingStatementVerdict,
+} from '@jeiger/contracts';
 import type { DataSource, EntityManager } from 'typeorm';
 
 export interface OrderingLinkRow {
@@ -43,6 +52,32 @@ export interface RestaurantOrderRow {
   readonly commissionMinor: number;
   readonly transactionId: string;
   readonly status: OrderEventStatus;
+  /** TASK-106i · where the claim stands with its provider. */
+  readonly reconciliation: OrderingReconciliation;
+}
+
+export interface OrderingStatementRow {
+  readonly id: string;
+  readonly provider: string;
+  readonly partnerId: string;
+  readonly reference: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly createdAt: Date;
+}
+
+export interface OrderingStatementLineRow {
+  readonly statementId: string;
+  readonly position: number;
+  readonly providerOrderId: string;
+  readonly orderId: string | null;
+  readonly verdict: OrderingStatementVerdict;
+  readonly outcome: OrderingStatementOutcome;
+  readonly commissionMinor: number;
+  readonly currency: string;
+  readonly note: string | null;
+  /** The claim's recorded commission, when there is a claim. */
+  readonly recordedCommissionMinor: number | null;
 }
 
 export interface NewRestaurantOrder {
@@ -90,12 +125,15 @@ interface OrderRecord {
   commission_minor: string | number;
   transaction_id: string;
   status: OrderEventStatus;
+  reconciliation: OrderingReconciliation;
 }
 
 const LINK_COLUMNS = 'id, business_id, provider, mode, external_ref, created_at';
 const REFERRAL_COLUMNS = 'id, business_id, link_id, provider, mode, surface, created_at';
 const ORDER_COLUMNS = `id, business_id, provider, provider_order_id, referral_id, subtotal_minor,
-  currency, commission_minor, transaction_id, status`;
+  currency, commission_minor, transaction_id, status, reconciliation`;
+const STATEMENT_COLUMNS = `id, provider, partner_id, reference, period_start::text AS period_start,
+  period_end::text AS period_end, created_at`;
 
 const linkOf = (row: LinkRecord): OrderingLinkRow => ({
   id: row.id,
@@ -127,6 +165,19 @@ const orderOf = (row: OrderRecord): RestaurantOrderRow => ({
   commissionMinor: Number(row.commission_minor),
   transactionId: row.transaction_id,
   status: row.status,
+  reconciliation: row.reconciliation,
+});
+
+type Raw = Record<string, unknown>;
+
+const statementOf = (raw: Raw): OrderingStatementRow => ({
+  id: String(raw.id),
+  provider: String(raw.provider),
+  partnerId: String(raw.partner_id),
+  reference: String(raw.reference),
+  periodStart: String(raw.period_start),
+  periodEnd: String(raw.period_end),
+  createdAt: raw.created_at instanceof Date ? raw.created_at : new Date(String(raw.created_at)),
 });
 
 /** PostgreSQL's unique-violation SQLSTATE. */
@@ -269,5 +320,144 @@ export class OrderingStore {
       [orderId, at],
     );
     return rows.length > 0;
+  }
+
+  /* ---------------------------------------------------- reconciliation (106i) */
+
+  transaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this.dataSource.transaction(work);
+  }
+
+  /** A provider's claim, locked for the statement deciding it. */
+  async lockOrder(
+    manager: EntityManager,
+    provider: string,
+    providerOrderId: string,
+  ): Promise<RestaurantOrderRow | null> {
+    const rows: OrderRecord[] = await manager.query(
+      `SELECT ${ORDER_COLUMNS} FROM restaurant_orders
+        WHERE provider = $1 AND provider_order_id = $2 FOR UPDATE`,
+      [provider, providerOrderId],
+    );
+    return rows[0] === undefined ? null : orderOf(rows[0]);
+  }
+
+  /** Decide a claim. The guard trigger refuses a second decision. */
+  async reconcileOrder(
+    manager: EntityManager,
+    orderId: string,
+    reconciliation: Exclude<OrderingReconciliation, 'unreconciled'>,
+    at: Date,
+  ): Promise<void> {
+    await manager.query(
+      `UPDATE restaurant_orders SET reconciliation = $2, reconciled_at = $3
+        WHERE id = $1 AND reconciliation = 'unreconciled'`,
+      [orderId, reconciliation, at],
+    );
+  }
+
+  /** `null` when the provider already has a statement with that reference. */
+  async insertStatement(
+    manager: EntityManager,
+    input: {
+      readonly provider: string;
+      readonly partnerId: string;
+      readonly reference: string;
+      readonly periodStart: string;
+      readonly periodEnd: string;
+      readonly recordedBy: string;
+    },
+  ): Promise<OrderingStatementRow | null> {
+    const rows: Raw[] = await manager.query(
+      `INSERT INTO restaurant_ordering_statements
+         (provider, partner_id, reference, period_start, period_end, recorded_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (provider, reference) DO NOTHING
+       RETURNING ${STATEMENT_COLUMNS}`,
+      [
+        input.provider,
+        input.partnerId,
+        input.reference,
+        input.periodStart,
+        input.periodEnd,
+        input.recordedBy,
+      ],
+    );
+    return rows[0] === undefined ? null : statementOf(rows[0]);
+  }
+
+  async insertStatementLine(
+    manager: EntityManager,
+    line: Omit<OrderingStatementLineRow, 'recordedCommissionMinor'>,
+  ): Promise<void> {
+    await manager.query(
+      `INSERT INTO restaurant_ordering_statement_lines
+         (statement_id, position, provider_order_id, order_id, verdict, outcome, commission_minor,
+          currency, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        line.statementId,
+        line.position,
+        line.providerOrderId,
+        line.orderId,
+        line.verdict,
+        line.outcome,
+        line.commissionMinor,
+        line.currency,
+        line.note,
+      ],
+    );
+  }
+
+  async statement(id: string): Promise<OrderingStatementRow | null> {
+    const rows: Raw[] = await this.dataSource.query(
+      `SELECT ${STATEMENT_COLUMNS} FROM restaurant_ordering_statements WHERE id = $1`,
+      [id],
+    );
+    return rows[0] === undefined ? null : statementOf(rows[0]);
+  }
+
+  /** Newest first, by its own instant; the cursor's row is looked up for the keyset. */
+  async statements(filter: {
+    readonly provider: string | null;
+    readonly after: string | null;
+    readonly limit: number;
+  }): Promise<OrderingStatementRow[]> {
+    const rows: Raw[] = await this.dataSource.query(
+      `SELECT ${STATEMENT_COLUMNS} FROM restaurant_ordering_statements
+        WHERE ($1::text IS NULL OR provider = $1)
+          AND ($2::uuid IS NULL OR (created_at, id) <
+               (SELECT created_at, id FROM restaurant_ordering_statements WHERE id = $2))
+        ORDER BY created_at DESC, id DESC
+        LIMIT $3`,
+      [filter.provider, filter.after, filter.limit],
+    );
+    return rows.map(statementOf);
+  }
+
+  async statementLines(statementIds: readonly string[]): Promise<OrderingStatementLineRow[]> {
+    if (statementIds.length === 0) return [];
+    const rows: Raw[] = await this.dataSource.query(
+      `SELECT l.statement_id, l.position, l.provider_order_id, l.order_id, l.verdict, l.outcome,
+              l.commission_minor, l.currency, l.note, o.commission_minor AS recorded_commission_minor
+         FROM restaurant_ordering_statement_lines l
+         LEFT JOIN restaurant_orders o ON o.id = l.order_id
+        WHERE l.statement_id = ANY($1::uuid[])
+        ORDER BY l.statement_id, l.position`,
+      [statementIds],
+    );
+    return rows.map((raw) => ({
+      statementId: String(raw.statement_id),
+      position: Number(raw.position),
+      providerOrderId: String(raw.provider_order_id),
+      orderId: raw.order_id === null ? null : String(raw.order_id),
+      verdict: raw.verdict as OrderingStatementVerdict,
+      outcome: raw.outcome as OrderingStatementOutcome,
+      commissionMinor: Number(raw.commission_minor),
+      currency: String(raw.currency),
+      note: raw.note === null ? null : String(raw.note),
+      recordedCommissionMinor:
+        raw.recorded_commission_minor === null ? null : Number(raw.recorded_commission_minor),
+    }));
   }
 }

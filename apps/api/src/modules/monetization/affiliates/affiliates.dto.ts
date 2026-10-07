@@ -26,6 +26,7 @@ import {
   AFFILIATE_CONVERSION_STATES,
   AFFILIATE_COOKIE_WINDOW_MAX_DAYS,
   AFFILIATE_COOKIE_WINDOW_MIN_DAYS,
+  AFFILIATE_PAYOUT_STATUSES,
   AFFILIATE_TARGET_KINDS,
   PARTNER_ACTIONS,
   PARTNER_CONTRACT_ACTIONS,
@@ -34,6 +35,7 @@ import {
   type AffiliateAttributionModel,
   type AffiliateClickSurface,
   type AffiliateConversionState,
+  type AffiliatePayoutStatus,
   type AffiliateTargetKind,
   type PartnerAction,
   type PartnerContractAction,
@@ -69,6 +71,12 @@ export class ConversionIdParamDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   conversionId!: string;
+}
+
+export class PayoutIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  payoutId!: string;
 }
 
 export class ClickIdParamDto {
@@ -130,6 +138,18 @@ export class ConversionListQueryDto extends PageQueryDto {
   state?: AffiliateConversionState;
 }
 
+export class PayoutListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  partnerId?: string;
+
+  @ApiPropertyOptional({ enum: AFFILIATE_PAYOUT_STATUSES })
+  @IsOptional()
+  @IsIn(AFFILIATE_PAYOUT_STATUSES)
+  status?: AffiliatePayoutStatus;
+}
+
 /* ------------------------------------------------------------------- bodies */
 
 export class CreatePartnerDto {
@@ -168,6 +188,16 @@ export class CreatePartnerDto {
   @IsString()
   @MaxLength(2000)
   notes!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'TASK-106i · the ordering provider an `integration` partner is.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  orderingProvider?: string | null;
 }
 
 export class UpdatePartnerDto {
@@ -188,6 +218,16 @@ export class UpdatePartnerDto {
   @IsString()
   @MaxLength(2000)
   notes!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'TASK-106i · the ordering provider an `integration` partner is.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  orderingProvider?: string | null;
 }
 
 export class PartnerTransitionDto {

@@ -10,10 +10,15 @@
  *
  * Composition roots: `app.module.ts` (routes) and, through
  * `AffiliatesJobsModule`, `api-worker.module.ts` (the `gift.updated` listener,
- * and the data-rights contributor, which must be where erasure runs).
+ * the payout run, and the data-rights contributor, which must be where erasure
+ * runs).
+ *
+ * `@Global()` for one export (TASK-106i): `ORDERING_PARTNERS`, which
+ * `restaurant/ordering` injects `@Optional()` to find the integration partner
+ * an ordering provider is (PRD §12 q882).
  */
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 
 import { AdminPartnersController } from './admin-partners.controller.js';
 import { AffiliateClicksController } from './affiliate-clicks.controller.js';
@@ -21,10 +26,15 @@ import { AffiliateClicksService } from './affiliate-clicks.service.js';
 import { AffiliateConversionsService } from './affiliate-conversions.service.js';
 import { AffiliateLinksService } from './affiliate-links.service.js';
 import { AffiliatePartnersService } from './affiliate-partners.service.js';
+import { AffiliatePayoutsService } from './affiliate-payouts.service.js';
+import { AffiliatePayoutsStore } from './affiliate-payouts.store.js';
 import { AffiliatesDataRightsContributor } from './affiliates-data-rights.contributor.js';
 import { AffiliatesStore } from './affiliates.store.js';
 import { BusinessAffiliateController } from './business-affiliate.controller.js';
+import { ORDERING_PARTNERS } from './ordering-partners.port.js';
+import { OrderingPartnersProvider } from './ordering-partners.provider.js';
 
+@Global()
 @Module({
   controllers: [AdminPartnersController, AffiliateClicksController, BusinessAffiliateController],
   providers: [
@@ -33,8 +43,11 @@ import { BusinessAffiliateController } from './business-affiliate.controller.js'
     AffiliateLinksService,
     AffiliateClicksService,
     AffiliateConversionsService,
+    AffiliatePayoutsStore,
+    AffiliatePayoutsService,
     AffiliatesDataRightsContributor,
+    { provide: ORDERING_PARTNERS, useClass: OrderingPartnersProvider },
   ],
-  exports: [AffiliateConversionsService],
+  exports: [AffiliateConversionsService, AffiliatePayoutsService, ORDERING_PARTNERS],
 })
 export class AffiliatesModule {}

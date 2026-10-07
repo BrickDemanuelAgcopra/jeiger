@@ -1,7 +1,7 @@
 /**
- * `/api/v1/businesses/:businessId/affiliate`, `…/affiliate-links` and
- * `…/affiliate-conversions` — a business that is an affiliate partner
- * (TASK-106c · `MON-4`; feature map §39 "Affiliate link generation for
+ * `/api/v1/businesses/:businessId/affiliate`, `…/affiliate-links`,
+ * `…/affiliate-conversions` and `…/affiliate-payouts` (TASK-106i) — a business
+ * that is an affiliate partner (TASK-106c · `MON-4`; feature map §39 "Affiliate link generation for
  * businesses"; the dashboard is TASK-106p).
  *
  * Permissions (PRD §12 q1114):
@@ -38,6 +38,7 @@ import {
   type AffiliateLink,
   type AffiliateLinkList,
   type BusinessAffiliate,
+  type BusinessAffiliatePayouts,
 } from '@jeiger/contracts';
 
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
@@ -46,6 +47,7 @@ import type { Principal } from '../../identity/identity.types.js';
 import { AffiliateConversionsService } from './affiliate-conversions.service.js';
 import { AffiliateLinksService } from './affiliate-links.service.js';
 import { AffiliatePartnersService } from './affiliate-partners.service.js';
+import { AffiliatePayoutsService } from './affiliate-payouts.service.js';
 import { AFFILIATES_DEFAULT_PAGE } from './affiliates.constants.js';
 import {
   AffiliateApplicationDto,
@@ -68,6 +70,7 @@ export class BusinessAffiliateController {
     private readonly partners: AffiliatePartnersService,
     private readonly links: AffiliateLinksService,
     private readonly conversions: AffiliateConversionsService,
+    private readonly payouts: AffiliatePayoutsService,
   ) {}
 
   @Get('affiliate')
@@ -167,6 +170,26 @@ export class BusinessAffiliateController {
     return run(async () => {
       const partner = await this.partners.partnerOfBusiness(params.businessId);
       return this.conversions.ofPartner(partner.id, {
+        after: query.after ?? null,
+        limit: query.limit ?? AFFILIATES_DEFAULT_PAGE,
+      });
+    });
+  }
+
+  @Get('affiliate-payouts')
+  @RequiresPermission(BILLING, SCOPE)
+  @ApiOperation({
+    summary: 'What this business is owed per currency, and its payouts, newest first.',
+  })
+  @ApiOkResponse({ description: 'A `BusinessAffiliatePayouts`.' })
+  @ApiNotFoundResponse({ description: 'This business is not an affiliate partner.' })
+  async payoutList(
+    @Param() params: BusinessIdParamDto,
+    @Query() query: PageQueryDto,
+  ): Promise<BusinessAffiliatePayouts> {
+    return run(async () => {
+      const partner = await this.partners.partnerOfBusiness(params.businessId);
+      return this.payouts.ofPartner(partner.id, {
         after: query.after ?? null,
         limit: query.limit ?? AFFILIATES_DEFAULT_PAGE,
       });

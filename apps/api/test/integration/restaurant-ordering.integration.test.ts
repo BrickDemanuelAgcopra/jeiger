@@ -6,6 +6,10 @@
  * becomes one `transactions` row on `commission_ordering`, priced by a
  * `fee_schedule` row, with no attribution gap.
  *
+ * TASK-106i · the provider's **statement** reconciles those claims (q882):
+ * `pending → succeeded | failed`, **a reconciled claim settled once**, on the
+ * same real ledger, `admin_audit` and the new tables' keys and guard.
+ *
  * The schema is every migration in `src/migrations`, imported rather than
  * hand-listed (the P57/P86c drift), which is also what proves the widened
  * stream and type CHECKs (`OrderingFeeStream`) and the new tables' own.
@@ -16,18 +20,31 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { MenuDraft, OrderingCallbackEvent, OrderingMode } from '@jeiger/contracts';
+import {
+  OrderingStatementListSchema,
+  OrderingStatementSchema,
+  type MenuDraft,
+  type OrderingCallbackEvent,
+  type OrderingMode,
+} from '@jeiger/contracts';
 import { DataSource, type MigrationInterface } from 'typeorm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { OrderingReconciliation1789011210000 } from '../../src/migrations/1789011210000-OrderingReconciliation.js';
 import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
 import type { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
 import { LedgerStore } from '../../src/modules/commerce/ledger/ledger.store.js';
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
 import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
+import { AuditService } from '../../src/modules/config/audit.service.js';
+import type {
+  OrderingPartner,
+  OrderingPartnersPort,
+} from '../../src/modules/monetization/affiliates/ordering-partners.port.js';
 import type { MenuService } from '../../src/modules/restaurant/menus/menu.service.js';
+import { OrderingStatementsService } from '../../src/modules/restaurant/ordering/ordering-statements.service.js';
 import { MenuStore } from '../../src/modules/restaurant/menus/menu.store.js';
 import {
   OrderingCallbackRefusedError,
@@ -58,6 +75,9 @@ const OTHER_BUSINESS = '98989898-3333-4000-8000-000000000002';
 const MANAGER = '98989898-3333-4000-8000-000000000003';
 const MEDIA = '98989898-3333-4000-8000-000000000004';
 const SECRET = 'integration-provider-secret';
+/** The integration partner `test_delivery` is (TASK-106i). */
+const COURIER_PARTNER = '98989898-3333-4000-8000-000000000005';
+const FINANCE = '98989898-3333-4000-8000-000000000006';
 
 async function allMigrations(): Promise<MigrationInterface[]> {
   const files = readdirSync(MIGRATIONS_DIR)
@@ -113,6 +133,12 @@ let menus: MenuStore;
 let orderingStore: OrderingStore;
 let ledger: LedgerService;
 let service: OrderingService;
+let statements: OrderingStatementsService;
+/** Who each provider is in the partner registry; set per test. */
+const orderingPartners = new Map<string, OrderingPartner>();
+const partnersPort: OrderingPartnersPort = {
+  partnerFor: async (provider) => orderingPartners.get(provider) ?? null,
+};
 /** The restaurant's country, which picks the fee row. */
 let country = 'US';
 
@@ -164,6 +190,14 @@ beforeAll(async () => {
     config as never,
     fees,
     ledger,
+    partnersPort,
+  );
+  statements = new OrderingStatementsService(
+    orderingStore,
+    registry,
+    new AuditService(dataSource),
+    ledger,
+    partnersPort,
   );
 }, 180_000);
 
@@ -178,9 +212,19 @@ afterAll(async () => {
  * them, and a fee row is written for a region no other test prices.
  */
 beforeEach(async () => {
-  await dataSource.query(`TRUNCATE restaurant_orders, restaurant_order_referrals, restaurant_ordering_links,
-    restaurant_menu_imports, restaurant_menu_items, restaurant_menu_sections, restaurant_menus`);
+  // TASK-106i's statement lines reference the orders and are append-only, so
+  // that migration goes down before the TRUNCATE and up after it.
+  const runner = dataSource.createQueryRunner();
+  try {
+    await new OrderingReconciliation1789011210000().down(runner);
+    await dataSource.query(`TRUNCATE restaurant_orders, restaurant_order_referrals, restaurant_ordering_links,
+      restaurant_menu_imports, restaurant_menu_items, restaurant_menu_sections, restaurant_menus`);
+    await new OrderingReconciliation1789011210000().up(runner);
+  } finally {
+    await runner.release();
+  }
   country = 'US';
+  orderingPartners.clear();
 });
 
 const refOf = (orderId: string): string => `ordering:test_delivery:${orderId}`;
@@ -511,5 +555,295 @@ describe('commission attribution — the acceptance, on the real ledger', () => 
         refOf(forged.providerOrderId),
       ]),
     ).toEqual([]);
+  });
+});
+
+/** A provider statement naming `lines`, each at 200 USD unless it says otherwise. */
+const statement = (
+  reference: string,
+  lines: {
+    providerOrderId: string;
+    verdict: 'accepted' | 'rejected';
+    commissionMinor?: number;
+  }[],
+) => ({
+  provider: 'test_delivery',
+  reference,
+  periodStart: '2026-09-01',
+  periodEnd: '2026-09-30',
+  lines: lines.map((line) => ({
+    providerOrderId: line.providerOrderId,
+    verdict: line.verdict,
+    commissionMinor: line.commissionMinor ?? 200,
+    currency: 'USD',
+  })),
+});
+
+describe('reconciling claims against the provider statement — TASK-106i (q882)', () => {
+  let feeRowsWritten = false;
+
+  beforeEach(async () => {
+    orderingPartners.set('test_delivery', { partnerId: COURIER_PARTNER, state: 'active' });
+    if (!feeRowsWritten) {
+      // 5% in the US, as the attribution tests price it; the fee schedule
+      // outlives each test (the ledger cites its rows).
+      const [existing] = (await dataSource.query(
+        `SELECT count(*) AS n FROM fee_schedule WHERE stream = 'commission_ordering' AND region = 'US'`,
+      )) as { n: string }[];
+      if (Number(existing?.n ?? 0) === 0) {
+        await dataSource.query(
+          `INSERT INTO fee_schedule (stream, region, effective_date, fee_type, value, currency)
+           VALUES ('commission_ordering', 'US', now() - interval '1 day', 'pct', 500, 'USD')`,
+        );
+      }
+      feeRowsWritten = true;
+    }
+  });
+
+  /** A claim the provider reported: its order event, recorded `pending`. */
+  async function claim(): Promise<ReturnType<typeof order>> {
+    const link = await service.link({ userId: MANAGER, flags: {} }, BUSINESS, {
+      provider: 'test_delivery',
+      mode: 'delivery',
+      externalRef: `store-${randomUUID().slice(0, 8)}`,
+    });
+    const tap = await service.refer(BUSINESS, { linkId: link.id, surface: 'search' }, {});
+    const event = order(tap.referralId);
+    const { body, headers } = signed([event]);
+    expect(await service.callback('test_delivery', body, headers)).toEqual(['recorded']);
+    return event;
+  }
+
+  async function ledgerStatus(providerOrderId: string): Promise<string | undefined> {
+    const [row] = (await dataSource.query(
+      `SELECT status FROM transactions WHERE provider_ref = $1`,
+      [refOf(providerOrderId)],
+    )) as { status: string }[];
+    return row?.status;
+  }
+
+  async function reconciliation(providerOrderId: string): Promise<string | undefined> {
+    const [row] = (await dataSource.query(
+      `SELECT reconciliation FROM restaurant_orders WHERE provider_order_id = $1`,
+      [providerOrderId],
+    )) as { reconciliation: string }[];
+    return row?.reconciliation;
+  }
+
+  it('settles an accepted claim once: a later statement, a replay and the database all refuse a second', async () => {
+    const event = await claim();
+    expect(await ledgerStatus(event.providerOrderId)).toBe('pending');
+
+    const recorded = OrderingStatementSchema.parse(
+      await statements.record(
+        statement('ST-1', [{ providerOrderId: event.providerOrderId, verdict: 'accepted' }]),
+        FINANCE,
+      ),
+    );
+    expect(recorded.partnerId).toBe(COURIER_PARTNER);
+    expect(recorded.counts.settled).toBe(1);
+    expect(recorded.lines).toEqual([
+      expect.objectContaining({
+        outcome: 'settled',
+        commissionMinor: 200,
+        recordedCommissionMinor: 200,
+      }),
+    ]);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('succeeded');
+    expect(await reconciliation(event.providerOrderId)).toBe('settled');
+
+    // A second statement naming it: recorded, decides nothing.
+    const again = await statements.record(
+      statement('ST-2', [{ providerOrderId: event.providerOrderId, verdict: 'rejected' }]),
+      FINANCE,
+    );
+    expect(again.lines.map((line) => line.outcome)).toEqual(['already_reconciled']);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('succeeded');
+
+    // The same statement recorded twice is refused whole.
+    await expect(
+      statements.record(
+        statement('ST-1', [{ providerOrderId: event.providerOrderId, verdict: 'accepted' }]),
+        FINANCE,
+      ),
+    ).rejects.toMatchObject({ reason: 'duplicate_statement' });
+
+    // The database holds it too: one deciding line per order, and a decision never changes.
+    const [orderRow] = (await dataSource.query(
+      `SELECT id FROM restaurant_orders WHERE provider_order_id = $1`,
+      [event.providerOrderId],
+    )) as { id: string }[];
+    await expect(
+      dataSource.query(
+        `INSERT INTO restaurant_ordering_statement_lines
+           (statement_id, position, provider_order_id, order_id, verdict, outcome, commission_minor, currency)
+         VALUES ($1, 9, $2, $3, 'accepted', 'settled', 200, 'USD')`,
+        [again.id, event.providerOrderId, orderRow?.id],
+      ),
+    ).rejects.toThrow(/restaurant_ordering_statement_lines_decides_once/u);
+    await expect(
+      dataSource.query(`UPDATE restaurant_orders SET reconciliation = 'rejected' WHERE id = $1`, [
+        orderRow?.id,
+      ]),
+    ).rejects.toThrow(/settled once/u);
+    await expect(
+      dataSource.query(`DELETE FROM restaurant_ordering_statement_lines`),
+    ).rejects.toThrow(/append-only/u);
+
+    const audit = (await dataSource.query(
+      `SELECT action, actor_id FROM admin_audit WHERE entity_id = $1`,
+      [recorded.id],
+    )) as { action: string; actor_id: string }[];
+    expect(audit).toEqual([{ action: 'ordering_statement.record', actor_id: FINANCE }]);
+    const list = OrderingStatementListSchema.parse(
+      await statements.list({ provider: 'test_delivery', after: null, limit: 1 }),
+    );
+    expect(list.items.map((item) => item.reference)).toEqual(['ST-2']);
+    const next = await statements.list({
+      provider: 'test_delivery',
+      after: list.nextAfter,
+      limit: 1,
+    });
+    expect(next.items.map((item) => item.reference)).toEqual(['ST-1']);
+  });
+
+  it('fails a rejected claim, and a later cancellation reverses nothing', async () => {
+    const event = await claim();
+    await statements.record(
+      statement('ST-R', [{ providerOrderId: event.providerOrderId, verdict: 'rejected' }]),
+      FINANCE,
+    );
+    expect(await ledgerStatus(event.providerOrderId)).toBe('failed');
+    expect(await reconciliation(event.providerOrderId)).toBe('rejected');
+
+    const cancel = signed([{ ...event, status: 'cancelled' }]);
+    expect(await service.callback('test_delivery', cancel.body, cancel.headers)).toEqual([
+      'cancelled',
+    ]);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('failed');
+    expect(
+      await dataSource.query(`SELECT id FROM transactions WHERE provider_ref = $1`, [
+        `${refOf(event.providerOrderId)}:cancelled`,
+      ]),
+    ).toEqual([]);
+  });
+
+  it('reverses a settled claim that is cancelled afterwards', async () => {
+    const event = await claim();
+    await statements.record(
+      statement('ST-C', [{ providerOrderId: event.providerOrderId, verdict: 'accepted' }]),
+      FINANCE,
+    );
+    const cancel = signed([{ ...event, status: 'cancelled' }]);
+    await service.callback('test_delivery', cancel.body, cancel.headers);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('refunded');
+  });
+
+  it('leaves a claim accepted at another figure pending, for a later statement to settle', async () => {
+    const event = await claim();
+    const first = await statements.record(
+      statement('ST-M1', [
+        { providerOrderId: event.providerOrderId, verdict: 'accepted', commissionMinor: 150 },
+      ]),
+      FINANCE,
+    );
+    expect(first.lines.map((line) => [line.outcome, line.recordedCommissionMinor])).toEqual([
+      ['mismatch', 200],
+    ]);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('pending');
+    const second = await statements.record(
+      statement('ST-M2', [{ providerOrderId: event.providerOrderId, verdict: 'accepted' }]),
+      FINANCE,
+    );
+    expect(second.counts).toMatchObject({ settled: 1, mismatch: 0 });
+    expect(await ledgerStatus(event.providerOrderId)).toBe('succeeded');
+  });
+
+  it('names an order nobody recorded and one cancelled before the statement', async () => {
+    const event = await claim();
+    const cancel = signed([{ ...event, status: 'cancelled' }]);
+    await service.callback('test_delivery', cancel.body, cancel.headers);
+    const recorded = await statements.record(
+      statement('ST-U', [
+        { providerOrderId: 'never-referred', verdict: 'accepted' },
+        { providerOrderId: event.providerOrderId, verdict: 'accepted' },
+      ]),
+      FINANCE,
+    );
+    expect(recorded.lines.map((line) => [line.outcome, line.orderId === null])).toEqual([
+      ['unknown_order', true],
+      ['cancelled', false],
+    ]);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('cancelled');
+  });
+
+  it('refuses a provider no integration partner is, and one nobody registered', async () => {
+    const event = await claim();
+    orderingPartners.clear();
+    await expect(
+      statements.record(
+        statement('ST-N', [{ providerOrderId: event.providerOrderId, verdict: 'accepted' }]),
+        FINANCE,
+      ),
+    ).rejects.toMatchObject({ reason: 'no_ordering_partner' });
+    await expect(
+      statements.record(
+        {
+          ...statement('ST-N', [{ providerOrderId: 'x', verdict: 'accepted' }]),
+          provider: 'nobody',
+        },
+        FINANCE,
+      ),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+    await expect(
+      statements.record({ ...statement('ST-N', []), lines: [] }, FINANCE),
+    ).rejects.toMatchObject({ reason: 'invalid' });
+    expect(await ledgerStatus(event.providerOrderId)).toBe('pending');
+    expect(await dataSource.query(`SELECT id FROM restaurant_ordering_statements`)).toEqual([]);
+  });
+
+  it('settles a claim once when two statements race over it', async () => {
+    const event = await claim();
+    const results = await Promise.allSettled(
+      ['ST-A', 'ST-B', 'ST-C2'].map((reference) =>
+        statements.record(
+          statement(reference, [{ providerOrderId: event.providerOrderId, verdict: 'accepted' }]),
+          FINANCE,
+        ),
+      ),
+    );
+    const outcomes = results.flatMap((result) =>
+      result.status === 'fulfilled' ? result.value.lines.map((line) => line.outcome) : ['error'],
+    );
+    expect(outcomes.toSorted()).toEqual(['already_reconciled', 'already_reconciled', 'settled']);
+    const [count] = (await dataSource.query(
+      `SELECT count(*) AS n FROM restaurant_ordering_statement_lines WHERE outcome = 'settled'`,
+    )) as { n: string }[];
+    expect(Number(count?.n)).toBe(1);
+    expect(await ledgerStatus(event.providerOrderId)).toBe('succeeded');
+  });
+
+  it("prices a claim with the provider's integration partner as partner_id", async () => {
+    country = 'GB';
+    const [partnerRow] = (await dataSource.query(
+      `INSERT INTO fee_schedule (stream, region, partner_id, effective_date, fee_type, value, currency)
+       VALUES ('commission_ordering', 'GB', $1, now() - interval '1 day', 'pct', 700, 'USD')
+       RETURNING id`,
+      [COURIER_PARTNER],
+    )) as { id: string }[];
+    await dataSource.query(
+      `INSERT INTO fee_schedule (stream, region, effective_date, fee_type, value, currency)
+       VALUES ('commission_ordering', 'GB', now() - interval '1 day', 'pct', 1000, 'USD')`,
+    );
+    const event = await claim();
+    const [row] = (await dataSource.query(
+      `SELECT fee_amount, fee_schedule_id, partner_id FROM transactions WHERE provider_ref = $1`,
+      [refOf(event.providerOrderId)],
+    )) as Record<string, unknown>[];
+    expect(row).toEqual({
+      fee_amount: '280',
+      fee_schedule_id: partnerRow?.id,
+      partner_id: COURIER_PARTNER,
+    });
   });
 });

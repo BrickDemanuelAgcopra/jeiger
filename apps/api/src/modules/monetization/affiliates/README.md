@@ -1,11 +1,11 @@
 # `monetization/affiliates` — the partner registry and affiliate attribution
 
-**PRD areas:** `MON-4`, `MON-1` · **Implemented by:** P106c · TASK-106c · **Source of truth:** feature
-map §39 "Partnerships & affiliates", PDD §13, ADR-164
+**PRD areas:** `MON-4`, `MON-1` · **Implemented by:** P106c · TASK-106c, TASK-106i (payouts) ·
+**Source of truth:** feature map §39 "Partnerships & affiliates", PDD §13, ADR-164, ADR-167
 
 A partner gets tracking-code links to products and venues. A signed-in buyer who followed one and
 then buys a gift inside the link's cookie window earns the partner an `affiliate_commission`. JEIGER
-pays it; paying it out is TASK-106i.
+pays it out over Connect (TASK-106i).
 
 ## Shape
 
@@ -16,7 +16,10 @@ pays it; paying it out is TASK-106i.
 | `AffiliateClicksService`      | `affiliate_clicks`: following a link (window fixed at the click, velocity), claiming a click once signed in |
 | `AffiliateConversionsService` | `affiliate_conversions`, `affiliate_commission_entries`: attributing a gift, reversing it, the reads        |
 | `AffiliateGiftsListener`      | `gift.updated` → `reconcileGift`; registered by `AffiliatesJobsModule` in `api-worker` alone                |
-| `AffiliatesStore`             | every SQL statement                                                                                         |
+| `AffiliatePayoutsService`     | `affiliate_payouts`, `affiliate_payout_lines`: deciding and paying payouts, the reads, the console retry    |
+| `AffiliatesProcessor`         | the `affiliates` queue's hourly `affiliate-payouts` job (`AffiliatesJobsModule`, `api-worker` alone)        |
+| `OrderingPartnersProvider`    | `ORDERING_PARTNERS`: the live integration partner an ordering provider is, for `restaurant/ordering`        |
+| `AffiliatesStore`             | every SQL statement but the payouts'; `AffiliatePayoutsStore` holds those                                   |
 
 ## Rules worth knowing before changing anything
 
@@ -42,9 +45,18 @@ pays it; paying it out is TASK-106i.
   `ProductService` (a link's target), `RbacService.grantsOf` (who the partner's people are),
   `FEE_ENGINE`.
 
+- **A payout claims entries, never a period** (TASK-106i). `affiliatePayoutOf` (contracts) counts an
+  accrual once it is `affiliates.payout_hold_days` old and every reversal at once — a reversal after
+  a payout is carried against the next — and pays only when the net reaches the currency's
+  `affiliates.payout_minimums`. Neither key has a default: nothing is paid until both are written.
+  A payout is decided under the partner's advisory lock, and paid with the ledger row and the Stripe
+  transfer both keyed `affiliate-payout:<id>`, so every retry sends the same money once. Only an
+  `active` partner is decided for or paid.
+
 ## Boundary rules
 
-- Nothing outside this folder reads these tables. TASK-106i's payouts will live here.
+- Nothing outside this folder reads these tables. `restaurant/ordering` asks `ORDERING_PARTNERS` (the
+  one export that makes `AffiliatesModule` `@Global()`) which integration partner a provider is.
 - Admin routes carry `@AdminOnly()`. They read on `permission.plan.read` and write on
   `permission.finance.manage`, each write audited in its own transaction.
 - Dashboard routes ask `permission.billing.manage` (apply, earnings) or

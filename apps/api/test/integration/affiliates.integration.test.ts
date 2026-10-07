@@ -38,6 +38,7 @@ import type { DataRightsRegistry } from '../../src/infra/data-rights/data-rights
 import type { DataRightsContributor } from '../../src/infra/data-rights/data-rights.types.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { Affiliates1789010900000 } from '../../src/migrations/1789010900000-Affiliates.js';
+import { AffiliatePayouts1789011200000 } from '../../src/migrations/1789011200000-AffiliatePayouts.js';
 import type { BusinessService } from '../../src/modules/business/listing/business.service.js';
 import type { ProductService } from '../../src/modules/business/products/product.service.js';
 import type { GiftFacts, GiftFactsPort } from '../../src/modules/commerce/gifts/gift-facts.port.js';
@@ -334,12 +335,15 @@ afterAll(async () => {
 beforeEach(async () => {
   // The entries are append-only (no TRUNCATE), so each test gets the tables
   // fresh by taking the migration down and up again — after the fee rows its
-  // `down` refuses to revert past.
+  // `down` refuses to revert past. TASK-106i's payouts reference these tables,
+  // so that migration goes down first and up last.
   await dataSource.query(`DELETE FROM fee_schedule`);
   const runner = dataSource.createQueryRunner();
   try {
+    await new AffiliatePayouts1789011200000().down(runner);
     await new Affiliates1789010900000().down(runner);
     await new Affiliates1789010900000().up(runner);
+    await new AffiliatePayouts1789011200000().up(runner);
   } finally {
     await runner.release();
   }
@@ -383,6 +387,7 @@ describe('migration', () => {
     try {
       await expect(new Affiliates1789010900000().down(runner)).rejects.toThrow(/Refusing/u);
       await dataSource.query(`DELETE FROM fee_schedule`);
+      await new AffiliatePayouts1789011200000().down(runner);
       await new Affiliates1789010900000().down(runner);
       expect(await tables()).toEqual([]);
       // The stream is gone from the CHECK with the tables.
@@ -393,6 +398,7 @@ describe('migration', () => {
         ),
       ).rejects.toThrow(/fee_schedule_stream_check/u);
       await new Affiliates1789010900000().up(runner);
+      await new AffiliatePayouts1789011200000().up(runner);
     } finally {
       await runner.release();
     }
@@ -1021,9 +1027,11 @@ describe('what the database holds', () => {
     await expect(dataSource.query(`DELETE FROM affiliate_commission_entries`)).rejects.toThrow(
       /append-only/u,
     );
-    await expect(dataSource.query(`TRUNCATE affiliate_commission_entries`)).rejects.toThrow(
-      /append-only/u,
-    );
+    // TASK-106i's payout lines reference the entries, so the TRUNCATE names
+    // them too — or the foreign key refuses it before the trigger can.
+    await expect(
+      dataSource.query(`TRUNCATE affiliate_commission_entries, affiliate_payout_lines`),
+    ).rejects.toThrow(/append-only/u);
     const [row] = (await dataSource.query(
       `SELECT partner_id, currency FROM affiliate_conversions WHERE id = $1`,
       [id],

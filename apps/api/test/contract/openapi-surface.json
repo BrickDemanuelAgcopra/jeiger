@@ -694,6 +694,63 @@
       }
     }
   },
+  "/api/v1/admin/affiliate-payouts": {
+    "get": {
+      "operationId": "AdminPartnersController_payoutList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:partnerId?:string",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/affiliate-payouts/{payoutId}": {
+    "get": {
+      "operationId": "AdminPartnersController_payout_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:payoutId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/affiliate-payouts/{payoutId}/retry": {
+    "post": {
+      "operationId": "AdminPartnersController_retryPayout_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:payoutId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ai/cost": {
     "get": {
       "operationId": "AdminAiController_cost_v1",
@@ -5966,6 +6023,59 @@
       }
     }
   },
+  "/api/v1/admin/ordering-statements": {
+    "get": {
+      "operationId": "AdminOrderingStatementsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:provider?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminOrderingStatementsController_record_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:RecordOrderingStatementDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ordering-statements/{statementId}": {
+    "get": {
+      "operationId": "AdminOrderingStatementsController_one_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:statementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/organizations": {
     "get": {
       "operationId": "AdminOrganizationsController_list_v1",
@@ -9859,6 +9969,26 @@
       "parameters": [
         "path:businessId!:string",
         "path:linkId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/affiliate-payouts": {
+    "get": {
+      "operationId": "BusinessAffiliateController_payoutList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
       ],
       "requestBody": null,
       "responses": {

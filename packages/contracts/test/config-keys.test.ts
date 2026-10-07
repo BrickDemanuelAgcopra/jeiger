@@ -217,6 +217,10 @@ describe('CONFIG_KEYS', () => {
       // P21's entry, typed by P79: the auction's weights and CTR prior. An
       // unweighted auction serves nothing (PRD §12 q500).
       'ads.weights',
+      // TASK-106i. How long an affiliate commission waits before it is paid
+      // decides when somebody is paid, and no document states it (q1155).
+      // Nothing is paid out until it is set.
+      'affiliates.payout_hold_days',
       // P27. Which vendor answers each capability, and what a model costs.
       // Both are purchasing decisions — the first is also a data-residency
       // one — and a guess here would ship either as behaviour. A capability

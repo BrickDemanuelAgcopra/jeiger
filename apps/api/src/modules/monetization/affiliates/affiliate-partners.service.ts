@@ -44,6 +44,7 @@ import { AFFILIATE_AUDIT_ACTIONS, AFFILIATE_AUDIT_ENTITY_TYPES } from './affilia
 import {
   AffiliatesStore,
   ONE_ACTIVE_CONTRACT,
+  ONE_LIVE_ORDERING_PROVIDER,
   ONE_LIVE_PARTNER_CONSTRAINTS,
   type ContractRow,
   type PartnerRow,
@@ -84,15 +85,22 @@ export class AffiliatePartnersService {
 
   async create(input: PartnerInput, actorId: string): Promise<Partner> {
     if (input.businessId !== null) await this.businessOrInvalid(input.businessId);
+    const orderingProvider = input.orderingProvider ?? null;
+    assertOrderingProviderFits(input.kind, orderingProvider);
     const created = await this.uniquely(() =>
       this.store.transaction(async (manager) => {
-        const row = await this.store.insertPartner(manager, { ...input, createdBy: actorId });
+        const row = await this.store.insertPartner(manager, {
+          ...input,
+          orderingProvider,
+          createdBy: actorId,
+        });
         await this.record(manager, actorId, AFFILIATE_AUDIT_ACTIONS.partnerCreate, row.id, null, {
           kind: row.kind,
           name: row.name,
           country: row.country,
           businessId: row.businessId,
           userId: row.userId,
+          orderingProvider: row.orderingProvider,
         });
         return row;
       }),
@@ -101,20 +109,40 @@ export class AffiliatePartnersService {
   }
 
   async update(partnerId: string, input: PartnerUpdate, actorId: string): Promise<Partner> {
-    const updated = await this.store.transaction(async (manager) => {
-      const before = await this.store.partner(partnerId, manager, true);
-      if (before === null) throw notFound();
-      const row = await this.store.updatePartner(manager, partnerId, input);
-      await this.record(
-        manager,
-        actorId,
-        AFFILIATE_AUDIT_ACTIONS.partnerUpdate,
-        partnerId,
-        { name: before.name, website: before.website, notes: before.notes },
-        { name: row.name, website: row.website, notes: row.notes },
-      );
-      return row;
-    });
+    const updated = await this.uniquely(() =>
+      this.store.transaction(async (manager) => {
+        const before = await this.store.partner(partnerId, manager, true);
+        if (before === null) throw notFound();
+        const orderingProvider =
+          input.orderingProvider === undefined ? before.orderingProvider : input.orderingProvider;
+        assertOrderingProviderFits(before.kind, orderingProvider);
+        const row = await this.store.updatePartner(manager, partnerId, {
+          name: input.name,
+          website: input.website,
+          notes: input.notes,
+          orderingProvider,
+        });
+        await this.record(
+          manager,
+          actorId,
+          AFFILIATE_AUDIT_ACTIONS.partnerUpdate,
+          partnerId,
+          {
+            name: before.name,
+            website: before.website,
+            notes: before.notes,
+            orderingProvider: before.orderingProvider,
+          },
+          {
+            name: row.name,
+            website: row.website,
+            notes: row.notes,
+            orderingProvider: row.orderingProvider,
+          },
+        );
+        return row;
+      }),
+    );
     return this.present(updated);
   }
 
@@ -280,6 +308,7 @@ export class AffiliatePartnersService {
           userId: null,
           website: input.website,
           notes: null,
+          orderingProvider: null,
           createdBy: actorId,
         }),
       ),
@@ -329,6 +358,12 @@ export class AffiliatePartnersService {
           'That business or account is already a partner.',
         );
       }
+      if (constraint === ONE_LIVE_ORDERING_PROVIDER) {
+        throw new AffiliateRejectedError(
+          'ordering_provider_taken',
+          'Another live partner already is that ordering provider.',
+        );
+      }
       if (constraint === ONE_ACTIVE_CONTRACT) {
         throw new AffiliateRejectedError(
           'invalid_transition',
@@ -359,6 +394,16 @@ export class AffiliatePartnersService {
         after,
       },
       manager,
+    );
+  }
+}
+
+/** Only an integration partner is an ordering provider (TASK-106i, q882). */
+function assertOrderingProviderFits(kind: PartnerKind, orderingProvider: string | null): void {
+  if (orderingProvider !== null && kind !== 'integration') {
+    throw new AffiliateRejectedError(
+      'invalid',
+      'Only an integration partner can be an ordering provider.',
     );
   }
 }
@@ -395,6 +440,7 @@ export function partnerView(row: PartnerRow, contract: ContractRow | null): Part
     notes: row.notes,
     state: row.state,
     stateReason: row.stateReason,
+    orderingProvider: row.orderingProvider,
     contract: contract === null ? null : contractView(contract),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

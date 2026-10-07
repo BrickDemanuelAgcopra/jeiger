@@ -84,7 +84,13 @@ export type RestaurantRejectReason =
   | 'import_closed'
   | 'vision_unavailable'
   | 'vision_unreadable'
-  | 'callback_refused';
+  | 'callback_refused'
+  /*
+   * TASK-106i's reconciliation (q882): a provider no live integration partner
+   * is, and a statement reference already recorded, are both 409.
+   */
+  | 'no_ordering_partner'
+  | 'duplicate_statement';
 
 export class RestaurantRejectedError extends Error {
   constructor(

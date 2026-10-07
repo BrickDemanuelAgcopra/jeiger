@@ -691,5 +691,16 @@
   "EMAIL_AD_TEMPLATES": ["marketing.campaign"],
   "EMAIL_AD_POSITIONS": ["top", "bottom"],
   "EMAIL_AD_SLOT_STATUSES": ["draft", "open", "closed"],
-  "EMAIL_AD_BOOKING_STATUSES": ["in_review", "approved", "rejected", "cancelled"]
+  "EMAIL_AD_BOOKING_STATUSES": ["in_review", "approved", "rejected", "cancelled"],
+  "AFFILIATE_PAYOUT_STATUSES": ["pending", "paid", "failed"],
+  "ORDERING_RECONCILIATIONS": ["unreconciled", "settled", "rejected"],
+  "ORDERING_STATEMENT_VERDICTS": ["accepted", "rejected"],
+  "ORDERING_STATEMENT_OUTCOMES": [
+    "settled",
+    "rejected",
+    "mismatch",
+    "unknown_order",
+    "already_reconciled",
+    "cancelled"
+  ]
 }

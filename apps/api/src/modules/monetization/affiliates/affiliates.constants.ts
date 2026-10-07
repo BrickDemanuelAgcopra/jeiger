@@ -7,6 +7,7 @@ export const AFFILIATE_AUDIT_ENTITY_TYPES = {
   partner: 'partner',
   contract: 'partner_contract',
   link: 'affiliate_link',
+  payout: 'affiliate_payout',
 } as const;
 
 export const AFFILIATE_AUDIT_ACTIONS = {
@@ -17,7 +18,18 @@ export const AFFILIATE_AUDIT_ACTIONS = {
   contractTransition: 'partner_contract.transition',
   linkCreate: 'affiliate_link.create',
   linkDisable: 'affiliate_link.disable',
+  payoutRetry: 'affiliate_payout.retry',
 } as const;
+
+/**
+ * TASK-106i · the affiliates queue, drained by `api-worker` alone: one hourly
+ * job (`affiliates.payout_cron`) that decides payouts and pays them.
+ */
+export const AFFILIATES_QUEUE = 'affiliates';
+export const AFFILIATE_PAYOUT_JOB = 'affiliate-payouts';
+export const AFFILIATE_PAYOUT_SCHEDULER_ID = 'affiliate-payouts-scheduler';
+/** Partners decided, and payouts tried, per run; the next run takes the rest. */
+export const AFFILIATE_PAYOUT_BATCH = 200;
 
 /** Page sizes for the keyset lists. */
 export const AFFILIATES_DEFAULT_PAGE = 50;

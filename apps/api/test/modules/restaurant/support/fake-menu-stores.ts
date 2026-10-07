@@ -354,6 +354,7 @@ export class FakeOrderingStore {
       commissionMinor: order.commissionMinor,
       transactionId: order.transactionId,
       status: 'completed',
+      reconciliation: 'unreconciled',
     });
     return true;
   }

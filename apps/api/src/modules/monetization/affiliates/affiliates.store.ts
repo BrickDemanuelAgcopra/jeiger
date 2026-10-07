@@ -37,6 +37,8 @@ export interface PartnerRow {
   readonly notes: string | null;
   readonly state: PartnerState;
   readonly stateReason: string | null;
+  /** TASK-106i · the ordering provider an integration partner is. */
+  readonly orderingProvider: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -125,11 +127,13 @@ export const ONE_LIVE_PARTNER_CONSTRAINTS = [
 ] as const;
 /** One active contract per partner. */
 export const ONE_ACTIVE_CONTRACT = 'partner_contracts_one_active';
+/** TASK-106i · one live partner per ordering provider. */
+export const ONE_LIVE_ORDERING_PROVIDER = 'partners_one_live_ordering_provider';
 /** A tracking code is unique. */
 export const LINK_CODE_CONSTRAINT = 'affiliate_links_code_unique';
 
 const PARTNER_COLUMNS = `id, kind, name, country, business_id, user_id, website, notes, state,
-  state_reason, created_at, updated_at`;
+  state_reason, ordering_provider, created_at, updated_at`;
 const CONTRACT_COLUMNS = `id, partner_id, state, starts_at, ends_at, cookie_window_days,
   attribution_model, terms, activated_at, ended_at, created_at`;
 const LINK_COLUMNS = `id, partner_id, code, target_kind, target_id, business_id, label, created_at,
@@ -162,6 +166,7 @@ function toPartner(raw: Raw): PartnerRow {
     notes: textOrNull(raw.notes),
     state: raw.state as PartnerState,
     stateReason: textOrNull(raw.state_reason),
+    orderingProvider: textOrNull(raw.ordering_provider),
     createdAt: date(raw.created_at),
     updatedAt: date(raw.updated_at),
   };
@@ -290,6 +295,16 @@ export class AffiliatesStore {
     return rows[0] === undefined ? null : toPartner(rows[0]);
   }
 
+  /** TASK-106i · the live partner that is this ordering provider, if any. */
+  async livePartnerOfOrderingProvider(provider: string): Promise<PartnerRow | null> {
+    const rows: Raw[] = await this.dataSource.query(
+      `SELECT ${PARTNER_COLUMNS} FROM partners
+        WHERE ordering_provider = $1 AND state <> 'terminated'`,
+      [provider],
+    );
+    return rows[0] === undefined ? null : toPartner(rows[0]);
+  }
+
   async partners(filter: {
     readonly state: PartnerState | null;
     readonly kind: PartnerKind | null;
@@ -318,12 +333,14 @@ export class AffiliatesStore {
       readonly userId: string | null;
       readonly website: string | null;
       readonly notes: string | null;
+      readonly orderingProvider: string | null;
       readonly createdBy: string;
     },
   ): Promise<PartnerRow> {
     const rows: Raw[] = await manager.query(
-      `INSERT INTO partners (kind, name, country, business_id, user_id, website, notes, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO partners
+         (kind, name, country, business_id, user_id, website, notes, ordering_provider, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING ${PARTNER_COLUMNS}`,
       [
         input.kind,
@@ -333,6 +350,7 @@ export class AffiliatesStore {
         input.userId,
         input.website,
         input.notes,
+        input.orderingProvider,
         input.createdBy,
       ],
     );
@@ -346,14 +364,16 @@ export class AffiliatesStore {
       readonly name: string;
       readonly website: string | null;
       readonly notes: string | null;
+      readonly orderingProvider: string | null;
     },
   ): Promise<PartnerRow> {
     const rows: Raw[] = await manager.query(
       `WITH updated AS (
-         UPDATE partners SET name = $2, website = $3, notes = $4, updated_at = now()
+         UPDATE partners SET name = $2, website = $3, notes = $4, ordering_provider = $5,
+                updated_at = now()
           WHERE id = $1 RETURNING ${PARTNER_COLUMNS})
        SELECT * FROM updated`,
-      [id, input.name, input.website, input.notes],
+      [id, input.name, input.website, input.notes, input.orderingProvider],
     );
     return toPartner(rows[0] as Raw);
   }

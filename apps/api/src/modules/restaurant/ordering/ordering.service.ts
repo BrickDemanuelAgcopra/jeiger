@@ -20,7 +20,8 @@
  *   `payerId` = none (the provider pays its revenue share, and no account
  *   does), `payeeId` = the restaurant;
  * - `provider: 'internal'`, `status: 'pending'` — recorded, not collected:
- *   settling with a provider is TASK-106's partner reconciliation (q882);
+ *   the provider's statement settles it (`succeeded`) or rejects it
+ *   (`failed`) — `OrderingStatementsService`, TASK-106i (q882);
  * - `providerRef` = `ordering:<provider>:<order id>`, which the ledger is
  *   idempotent on — so a redelivered callback returns the same row, and the
  *   order row after it is `ON CONFLICT DO NOTHING`.
@@ -40,7 +41,7 @@
  * adapter's signature and nothing else (`signed-callback`).
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   OrderReferralCreateSchema,
   OrderingCallbackEventSchema,
@@ -57,6 +58,10 @@ import {
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { LEDGER, type LedgerPort } from '../../commerce/ledger/ledger.port.js';
+import {
+  ORDERING_PARTNERS,
+  type OrderingPartnersPort,
+} from '../../monetization/affiliates/ordering-partners.port.js';
 import {
   FEE_ENGINE,
   FeeCurrencyMismatchError,
@@ -91,6 +96,11 @@ export class OrderingService {
     private readonly config: ConfigStore,
     @Inject(FEE_ENGINE) private readonly fees: FeeEnginePort,
     @Inject(LEDGER) private readonly ledger: LedgerPort,
+    // TASK-106i · the integration partner a provider is (q882); absent in a
+    // root without the affiliates module, which prices with no partner.
+    @Optional()
+    @Inject(ORDERING_PARTNERS)
+    private readonly partners: OrderingPartnersPort | null = null,
   ) {}
 
   /*
@@ -314,8 +324,10 @@ export class OrderingService {
 
     const facts = await this.capabilities.facts(referral.businessId);
     const region = facts?.country ?? undefined;
+    const partner = (await this.partners?.partnerFor(provider.key)) ?? null;
     const { commission, feeScheduleId } = await this.commission(
       region,
+      partner?.partnerId,
       event.subtotalMinor,
       event.currency,
       occurredAt,
@@ -371,9 +383,11 @@ export class OrderingService {
     if (order === null || order.status === 'cancelled') return 'ignored';
     if (!(await this.store.cancelOrder(order.id, new Date(event.occurredAt)))) return 'ignored';
     // Nothing was collected on a `pending` claim, so a cancelled order cancels
-    // it. One a later reconciliation already settled is reversed instead.
+    // it. One a later reconciliation already settled is reversed instead; one
+    // its provider rejected (`failed`, TASK-106i) was never owed, so nothing
+    // is reversed.
     const advanced = await this.ledger.advance(order.transactionId, 'cancelled');
-    if (advanced !== null && advanced.status !== 'cancelled') {
+    if (advanced?.status === 'succeeded' || advanced?.status === 'partially_refunded') {
       await this.ledger.recordReversal({
         parentTransactionId: order.transactionId,
         type: 'refund',
@@ -388,16 +402,27 @@ export class OrderingService {
     return 'cancelled';
   }
 
-  /** JEIGER's share, never more than the order. A schedule priced in another currency charges nothing. */
+  /**
+   * JEIGER's share, never more than the order. A schedule priced in another
+   * currency charges nothing. The provider's integration partner, when it has
+   * one, is `partner_id` (TASK-106i, q882): a partner-keyed row outranks the
+   * region's.
+   */
   private async commission(
     region: string | undefined,
+    partnerId: string | undefined,
     subtotal: number,
     currency: string,
     at: Date,
   ): Promise<{ commission: number; feeScheduleId: string | null }> {
     try {
       const resolved = await this.fees.resolveFee(
-        { stream: 'commission_ordering', ...(region === undefined ? {} : { region }), at },
+        {
+          stream: 'commission_ordering',
+          ...(region === undefined ? {} : { region }),
+          ...(partnerId === undefined ? {} : { partnerId }),
+          at,
+        },
         subtotal,
         currency,
       );

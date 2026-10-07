@@ -255,7 +255,8 @@ describe('the nodes ask what their routes ask', () => {
     expect(routes.length).toBe(
       [...controller.matchAll(/^\s*@(Get|Post|Put|Delete|Patch)\(/gmu)].length,
     );
-    expect(routes.length).toBe(13);
+    // TASK-106i added the payouts' list, read and retry.
+    expect(routes.length).toBe(16);
     for (const [method, key] of routes) expect(key).toBe(method === 'Get' ? 'READ' : 'WRITE');
     expect(/^\s*@Requires\(/mu.test(controller)).toBe(false);
   });

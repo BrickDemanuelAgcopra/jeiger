@@ -8434,6 +8434,40 @@ const affiliateKeys = [
     description:
       'A purchase this soon after the click that would earn it is refused (`too_fast`) and earns nothing.',
   }),
+  /*
+   * TASK-106i · payouts over Connect (feature map §39 "payouts"; ADR-167). No
+   * document states a hold or a minimum, and each decides when somebody is
+   * paid, so neither has a default: until both are written nothing is paid
+   * (PRD §12 q1155) — the commission still accrues and waits.
+   */
+  define({
+    key: 'affiliates.payout_hold_days',
+    schema: z.int().min(0).max(365),
+    scope: 'global',
+    source: 'Feature map §39 ("payouts") — no default; unset pays nothing (PRD §12 q1155)',
+    description:
+      'Days an affiliate commission waits after the purchase before it is paid out — the window in which the purchase can still be refunded. A reversal counts at once. Unset: no payouts.',
+  }),
+  define({
+    key: 'affiliates.payout_minimums',
+    schema: z.record(z.string().regex(/^[A-Z]{3}$/u), z.int().min(1).max(100_000_000)),
+    default: {},
+    scope: 'global',
+    source:
+      'Feature map §39 ("payouts") — no amount documented; empty pays nothing (PRD §12 q1155)',
+    description:
+      'Per currency, the least an affiliate payout may be (minor units); a smaller balance waits for the next run. A currency not listed is never paid out.',
+  }),
+  define({
+    key: 'affiliates.payout_cron',
+    schema: CronPatternSchema,
+    // Hourly at :50, clear of partner billing's :35 and the public API's :20,
+    // so a payout a failed transfer left is retried within the hour.
+    default: '50 * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("payouts") — TASK-106i working default (ADR-167)',
+    description: 'How often affiliate payouts are made and failed transfers retried (UTC).',
+  }),
 ] as const;
 
 /*

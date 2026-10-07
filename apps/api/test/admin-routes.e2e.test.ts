@@ -215,6 +215,9 @@ describe('the admin surface', () => {
         // P106c · `MON-4`: the partner registry, contracts, links and the fraud
         // review — reads on `permission.plan.read`, writes on `permission.finance.manage`.
         'AdminPartnersController',
+        // TASK-106i · q882: recording an ordering provider's statement, which
+        // reconciles its claims — reads `permission.plan.read`, writes `permission.finance.manage`.
+        'AdminOrderingStatementsController',
         // P106d · `MON-3`: the dataset catalogue, licence terms and the download
         // log — reads on `permission.plan.read`, writes on `permission.finance.manage`.
         'AdminDataLicensingController',

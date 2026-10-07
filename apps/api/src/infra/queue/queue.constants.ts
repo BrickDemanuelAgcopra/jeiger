@@ -344,6 +344,13 @@ export const QUEUE_NAMES = [
    */
   'partners',
   /**
+   * Affiliate payouts (`MON-4`), TASK-106i: the hourly job that decides what
+   * each partner is owed and pays it over Connect, retrying failed transfers.
+   * Drained by `api-worker` alone. Its own queue so a run over every partner
+   * never sits in front of anything a person waits on.
+   */
+  'affiliates',
+  /**
    * Outbound webhooks (`INT-1`), P91c: one delayed job per delivery attempt,
    * scheduled from the delivery's own `next_attempt_at`, plus the sweep that
    * re-enqueues an attempt whose job was lost. Drained by `api-worker` alone.

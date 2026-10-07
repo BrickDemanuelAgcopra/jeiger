@@ -1,7 +1,8 @@
 /**
- * `/api/v1/admin/partners` and `/admin/affiliate-conversions` — the partner
- * registry, contracts, links made on a partner's behalf, and the fraud review
- * (TASK-106c · `MON-4`; feature map §39 "Partner registry, affiliate program
+ * `/api/v1/admin/partners`, `/admin/affiliate-conversions` and
+ * `/admin/affiliate-payouts` — the partner registry, contracts, links made on
+ * a partner's behalf, the fraud review, and payouts (TASK-106c, TASK-106i ·
+ * `MON-4`; feature map §39 "Partner registry, affiliate program
  * (commission rules, tracking codes, cookie windows) … fraud checks", §40
  * Monetization ▸ Partnerships/Affiliates; the console is TASK-106l).
  *
@@ -45,6 +46,8 @@ import {
   type AdminAffiliateConversionList,
   type AffiliateLink,
   type AffiliateLinkList,
+  type AffiliatePayout,
+  type AffiliatePayoutList,
   type Partner,
   type PartnerContract,
   type PartnerContractList,
@@ -57,6 +60,7 @@ import type { Principal } from '../../identity/identity.types.js';
 import { AffiliateConversionsService } from './affiliate-conversions.service.js';
 import { AffiliateLinksService } from './affiliate-links.service.js';
 import { AffiliatePartnersService } from './affiliate-partners.service.js';
+import { AffiliatePayoutsService } from './affiliate-payouts.service.js';
 import { AFFILIATES_DEFAULT_PAGE } from './affiliates.constants.js';
 import {
   ConversionIdParamDto,
@@ -71,6 +75,8 @@ import {
   PartnerLinkParamDto,
   PartnerListQueryDto,
   PartnerTransitionDto,
+  PayoutIdParamDto,
+  PayoutListQueryDto,
   UpdatePartnerDto,
 } from './affiliates.dto.js';
 import { parse, run } from './affiliates.http.js';
@@ -87,6 +93,7 @@ export class AdminPartnersController {
     private readonly partners: AffiliatePartnersService,
     private readonly links: AffiliateLinksService,
     private readonly conversions: AffiliateConversionsService,
+    private readonly payouts: AffiliatePayoutsService,
   ) {}
 
   /* ---------------------------------------------------------------- partners */
@@ -305,5 +312,46 @@ export class AdminPartnersController {
   @ApiNotFoundResponse({ description: 'No such conversion.' })
   async conversion(@Param() params: ConversionIdParamDto): Promise<AdminAffiliateConversion> {
     return run(() => this.conversions.get(params.conversionId));
+  }
+
+  /* ----------------------------------------------------------------- payouts */
+
+  @Get('affiliate-payouts')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'Affiliate payouts, newest first, by partner and status.' })
+  @ApiOkResponse({ description: 'An `AffiliatePayoutList`.' })
+  async payoutList(@Query() query: PayoutListQueryDto): Promise<AffiliatePayoutList> {
+    return this.payouts.list({
+      partnerId: query.partnerId ?? null,
+      status: query.status ?? null,
+      after: query.after ?? null,
+      limit: query.limit ?? AFFILIATES_DEFAULT_PAGE,
+    });
+  }
+
+  @Get('affiliate-payouts/:payoutId')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'One payout, with every commission entry it claimed.' })
+  @ApiOkResponse({ description: 'The `AffiliatePayout`.' })
+  @ApiNotFoundResponse({ description: 'No such payout.' })
+  async payout(@Param() params: PayoutIdParamDto): Promise<AffiliatePayout> {
+    return run(() => this.payouts.get(params.payoutId));
+  }
+
+  @Post('affiliate-payouts/:payoutId/retry')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(WRITE)
+  @ApiOperation({
+    summary:
+      'Try a failed payout again now — the same ledger row and transfer key, so never twice.',
+  })
+  @ApiOkResponse({ description: 'The `AffiliatePayout` after the attempt.' })
+  @ApiNotFoundResponse({ description: 'No such payout.' })
+  @ApiConflictResponse({ description: '`not_retryable` — only a failed payout is retried.' })
+  async retryPayout(
+    @CurrentUser() principal: Principal,
+    @Param() params: PayoutIdParamDto,
+  ): Promise<AffiliatePayout> {
+    return run(() => this.payouts.retry(params.payoutId, principal.id));
   }
 }

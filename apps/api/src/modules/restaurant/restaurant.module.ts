@@ -127,6 +127,8 @@ import {
   OrderingWebhookController,
   RestaurantMenusController,
 } from './ordering/ordering.controller.js';
+import { AdminOrderingStatementsController } from './ordering/admin-ordering-statements.controller.js';
+import { OrderingStatementsService } from './ordering/ordering-statements.service.js';
 import { OrderingRegistry } from './ordering/ordering.port.js';
 import { OrderingService } from './ordering/ordering.service.js';
 import { HostSkills } from './host/host-skills.js';
@@ -168,6 +170,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     OrderingLinksController,
     RestaurantMenusController,
     OrderingWebhookController,
+    // TASK-106i · q882: recording a provider's statement, which reconciles its claims.
+    AdminOrderingStatementsController,
   ],
   providers: [
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -213,6 +217,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     OrderingStore,
     OrderingRegistry,
     OrderingService,
+    OrderingStatementsService,
     // P99b · `AIP-1`: Host mode — the skills a call to the AI receptionist can run
     // here, registered with the `@Global()` `ReceptionistSkillRegistry` in its own
     // `onModuleInit`. Injected by nothing.

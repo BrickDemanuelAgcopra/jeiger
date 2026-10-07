@@ -4714,6 +4714,8 @@
       "own_target": "Un socio no puede ganar con sus propios productos o local.",
       "unknown_target": "Ese producto o local ya no es público.",
       "unknown_code": "Ese enlace no se puede seguir.",
+      "ordering_provider_taken": "Otro socio ya es ese proveedor de pedidos.",
+      "not_retryable": "Solo se puede reintentar un pago fallido.",
       "flag": "El programa de afiliados no está abierto en este país.",
       "forbidden": "Tu rol aquí no lo permite.",
       "validation_failed": "Revisa el campo resaltado.",

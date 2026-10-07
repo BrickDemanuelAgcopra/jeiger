@@ -589,6 +589,8 @@ deployables:
       - public-api
       # P106b · `MON-3`: the Certified Partner Program's hourly billing run.
       - partners
+      # TASK-106i · `MON-4`: the hourly affiliate payout run.
+      - affiliates
       - media
       - messaging-retention
       - product-stats

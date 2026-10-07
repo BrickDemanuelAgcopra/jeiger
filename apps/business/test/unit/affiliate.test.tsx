@@ -108,6 +108,7 @@ function partner(
     website: null,
     state,
     stateReason: null,
+    orderingProvider: null,
     contract:
       contract === null
         ? null
