@@ -213,14 +213,13 @@ describe('the §40 catalogue', () => {
       /*
        * P92e · Monetization is built (Revenue Streams, Dynamic Pricing and
        * P91d's API Plans & Metering); its other seven children are the tasks
-       * whose features they are. Three are TASK-106's `MON-3`/`MON-4` line
-       * (106l and 106m since P106f's split) and brands TASK-107's; the auction
-       * left this map at P95, virtual goods at P102d (the economy console over
-       * `/admin/coin-packs`), and the Certified Partner Program at P106f.
+       * whose features they are. One is TASK-106's `MON-3` line (106m since
+       * P106f's split) and brands TASK-107's; the auction left this map at
+       * P95, virtual goods at P102d (the economy console over
+       * `/admin/coin-packs`), the Certified Partner Program at P106f, and
+       * Partnerships/Affiliates with Commissions & Rev-Share at P106l.
        */
-      '/monetization/commissions-rev-share': 'TASK-106l',
       '/monetization/data-licensing': 'TASK-106m',
-      '/monetization/partnerships-affiliates': 'TASK-106l',
       '/monetization/white-label-brands': 'TASK-107',
       /*
        * `/trust-safety/spam-fraud-deception` left this map at P85e: the nine

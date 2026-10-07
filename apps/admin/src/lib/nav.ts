@@ -187,9 +187,16 @@ export const BUILT_TASKS: readonly NavTask[] = [
   /*
    * P106f · Monetization ▸ Certified Partner Program. Named with its letter for
    * 091d's reason: TASK-106 was split before the node was built, and its
-   * siblings now name 106l and 106m.
+   * siblings name 106l and 106m.
    */
   'TASK-106f',
+  /*
+   * P106l · Monetization ▸ Partnerships/Affiliates (the registry, contracts,
+   * links and the conversions review over P106c's `/admin/partners` and
+   * `/admin/affiliate-conversions`) and ▸ Commissions & Rev-Share (the
+   * partner-keyed commission streams, read from `/admin/fee-schedule/streams`).
+   */
+  'TASK-106l',
 ];
 
 /** This task, for the sections it introduces. */
@@ -676,10 +683,17 @@ const SECTIONS: readonly SectionSource[] = [
       // of Advertising (TASK-095's P79 line).
       // P95 · explained from `GET /admin/ads/rules`, which asks `permission.ad.read`.
       { label: 'Ad Auction & CPC', task: 'TASK-095', permission: 'permission.ad.read' },
-      // The commission engine per partner, partner contracts and reconciliation
-      // (feature map §39) — TASK-106l's, with Partnerships/Affiliates (P106f's
-      // split). Commission *rows* are priced on Revenue Streams, like every other fee.
-      { label: 'Commissions & Rev-Share', task: 'TASK-106l' },
+      /*
+       * P106l · the partner-keyed commission streams (referral, affiliate,
+       * ordering, the syndication share), the rows pricing each and where each
+       * is reconciled — read-only over `GET /admin/fee-schedule/streams`, which
+       * asks `permission.plan.read`. The rows are written on Revenue Streams.
+       */
+      {
+        label: 'Commissions & Rev-Share',
+        task: 'TASK-106l',
+        permission: 'permission.plan.read',
+      },
       /*
        * P106f · programs, applications and audits, referred jobs and the
        * dispute queue, and statements over P106a/b's `/admin/certified-programs`,
@@ -700,8 +714,17 @@ const SECTIONS: readonly SectionSource[] = [
       // ships empty and nothing else writes a tier. Its reads ask
       // `permission.api.read`, not the section's `…finance.manage`.
       { label: 'API Plans & Metering', task: 'TASK-091d', permission: 'permission.api.read' },
-      // P106c's `/admin/partners` and `/admin/affiliate-conversions`; TASK-106l.
-      { label: 'Partnerships/Affiliates', task: 'TASK-106l' },
+      /*
+       * P106l · the registry, contracts, links and the conversions review over
+       * P106c's `/admin/partners` and `/admin/affiliate-conversions`. Every read
+       * asks `permission.plan.read` (q1114), not the section's
+       * `…finance.manage`; every write asks `…finance.manage` and says so.
+       */
+      {
+        label: 'Partnerships/Affiliates',
+        task: 'TASK-106l',
+        permission: 'permission.plan.read',
+      },
       // P92e · the price book, price tests, quote and parity: every read asks
       // `permission.plan.read`, every write `…plan.edit`.
       { label: 'Dynamic Pricing', permission: 'permission.plan.read' },

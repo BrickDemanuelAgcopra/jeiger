@@ -45,6 +45,7 @@ import {
   serializeKeptAffiliateClicks,
   partnerContractInForce,
   partnerContractTransition,
+  partnerActionNeedsReason,
   partnerTransition,
   payerAudiencesOf,
   touchWindowHolds,
@@ -389,6 +390,14 @@ describe('machines', () => {
       suspended: { activate: null, suspend: null, reinstate: 'active', terminate: 'terminated' },
       terminated: { activate: null, suspend: null, reinstate: null, terminate: null },
     });
+  });
+
+  it('suspending and terminating need a reason; activating and reinstating do not', () => {
+    expect(
+      Object.fromEntries(
+        PARTNER_ACTIONS.map((action) => [action, partnerActionNeedsReason(action)]),
+      ),
+    ).toEqual({ activate: false, suspend: true, reinstate: false, terminate: true });
   });
 
   it('a contract: draft → active → ended', () => {

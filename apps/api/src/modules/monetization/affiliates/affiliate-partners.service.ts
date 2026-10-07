@@ -21,6 +21,7 @@
 
 import { Injectable } from '@nestjs/common';
 import {
+  partnerActionNeedsReason,
   partnerContractTransition,
   partnerTransition,
   type AffiliateApplication,
@@ -133,7 +134,7 @@ export class AffiliatePartnersService {
           `A ${before.state} partner cannot be told to ${input.action}.`,
         );
       }
-      if ((input.action === 'suspend' || input.action === 'terminate') && input.reason === null) {
+      if (partnerActionNeedsReason(input.action) && input.reason === null) {
         throw new AffiliateRejectedError('invalid', `To ${input.action} a partner, give a reason.`);
       }
       const row = await this.store.setPartnerState(manager, partnerId, to, input.reason);

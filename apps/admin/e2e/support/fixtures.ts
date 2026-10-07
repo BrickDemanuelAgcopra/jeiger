@@ -3517,3 +3517,182 @@ export async function certifiedProgramRow(categoryId: string): Promise<{
     await client.end();
   }
 }
+
+/* ----------------------------------------- Partnerships/Affiliates (P106l) */
+
+/** A published listing a link can point at (a venue link's target). Removed by `cleanUpBusinesses`. */
+export async function seedPublishedListing(prefix: string): Promise<string> {
+  const client = await connect();
+  try {
+    const stamp = `${prefix}-${randomUUID().slice(0, 8)}`;
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status, timezone, description)
+       VALUES ($1, $2, 'published', 'America/Toronto', 'Seeded for the affiliate console.')
+       RETURNING id`,
+      [stamp, `${prefix} Listing ${stamp}`],
+    );
+    return inserted.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function partnerRowByName(name: string): Promise<
+  | {
+      readonly id: string;
+      readonly state: string;
+      readonly stateReason: string | null;
+      readonly kind: string;
+      readonly country: string;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      state: string;
+      state_reason: string | null;
+      kind: string;
+      country: string;
+    }>(`SELECT id, state, state_reason, kind, country FROM partners WHERE name = $1`, [name]);
+    const row = found.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          id: row.id,
+          state: row.state,
+          stateReason: row.state_reason,
+          kind: row.kind,
+          country: row.country,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function partnerContractRows(
+  partnerId: string,
+): Promise<readonly { readonly state: string; readonly cookieWindowDays: number }[]> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ state: string; cookie_window_days: number }>(
+      `SELECT state, cookie_window_days FROM partner_contracts
+        WHERE partner_id = $1 ORDER BY created_at DESC, id DESC`,
+      [partnerId],
+    );
+    return found.rows.map((row) => ({
+      state: row.state,
+      cookieWindowDays: row.cookie_window_days,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+export async function partnerLinkRows(partnerId: string): Promise<
+  readonly {
+    readonly code: string;
+    readonly targetKind: string;
+    readonly targetId: string;
+    readonly disabled: boolean;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      code: string;
+      target_kind: string;
+      target_id: string;
+      disabled_at: Date | null;
+    }>(
+      `SELECT code, target_kind, target_id, disabled_at FROM affiliate_links
+        WHERE partner_id = $1 ORDER BY created_at DESC, id DESC`,
+      [partnerId],
+    );
+    return found.rows.map((row) => ({
+      code: row.code,
+      targetKind: row.target_kind,
+      targetId: row.target_id,
+      disabled: row.disabled_at !== null,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Two conversions on a planted venue link, as the gift listener on
+ * `api-worker` leaves them (ADR-164 §5): a CAD 40.00 gift attributed under
+ * made-up 10 % terms (a 4.00 accrual) and then refunded (a 4.00 reversal,
+ * `reversed`), its buyer's account since erased; and a CAD 25.00 gift refused
+ * as too fast. Written directly — attribution needs a paid gift and the
+ * worker. Every row here is append-only and stays, keyed on the run's own
+ * partner; the seller id is a fresh uuid (no listing is read).
+ */
+export async function plantAffiliateConversions(partnerId: string): Promise<{
+  readonly reversed: string;
+  readonly refused: string;
+}> {
+  const client = await connect();
+  try {
+    const sellerId = randomUUID();
+    let code = '';
+    const alphabet = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+    for (const byte of randomBytes(10)) code += alphabet[byte % alphabet.length];
+    const link = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_links (partner_id, code, target_kind, target_id, business_id, label)
+       VALUES ($1, $2, 'venue', $3, $3, 'planted') RETURNING id`,
+      [partnerId, code, sellerId],
+    );
+    const linkId = link.rows[0]!.id;
+    const click = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_clicks (link_id, partner_id, surface, clicked_at, expires_at)
+       VALUES ($1, $2, 'web', now() - interval '3 days', now() + interval '27 days')
+       RETURNING id`,
+      [linkId, partnerId],
+    );
+    const clickId = click.rows[0]!.id;
+    const terms = {
+      feeScheduleId: randomUUID(),
+      feeType: 'pct',
+      value: 1000,
+      tiers: null,
+      min: null,
+      max: null,
+      currency: 'CAD',
+    };
+    const reversed = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_conversions (source, source_id, click_id, link_id, partner_id,
+                                          target_kind, product_id, business_id, region,
+                                          amount_minor, currency, clicked_at, occurred_at,
+                                          state, fee_terms_json, reversed_at, buyer_user_id)
+       VALUES ('gift', gen_random_uuid(), $1, $2, $3, 'venue', NULL, $4, 'CA', 4000, 'CAD',
+               now() - interval '3 days', now() - interval '2 days', 'reversed', $5,
+               now() - interval '1 day', NULL)
+       RETURNING id`,
+      [clickId, linkId, partnerId, sellerId, JSON.stringify(terms)],
+    );
+    const reversedId = reversed.rows[0]!.id;
+    await client.query(
+      `INSERT INTO affiliate_commission_entries (conversion_id, partner_id, kind, amount_minor,
+                                                 currency, created_at)
+       VALUES ($1, $2, 'accrual', 400, 'CAD', now() - interval '2 days'),
+              ($1, $2, 'reversal', 400, 'CAD', now() - interval '1 day')`,
+      [reversedId, partnerId],
+    );
+    const refused = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_conversions (source, source_id, click_id, link_id, partner_id,
+                                          target_kind, product_id, business_id, region,
+                                          amount_minor, currency, clicked_at, occurred_at,
+                                          state, refusal_reason, buyer_user_id)
+       VALUES ('gift', gen_random_uuid(), $1, $2, $3, 'venue', NULL, $4, 'CA', 2500, 'CAD',
+               now() - interval '3 days', now() - interval '3 days', 'refused', 'too_fast', NULL)
+       RETURNING id`,
+      [clickId, linkId, partnerId, sellerId],
+    );
+    return { reversed: reversedId, refused: refused.rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}

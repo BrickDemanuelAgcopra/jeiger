@@ -83,6 +83,18 @@ export function partnerTransition(from: PartnerState, action: PartnerAction): Pa
   return PARTNER_TRANSITIONS[from][action] ?? null;
 }
 
+/**
+ * The actions that must carry a reason: suspending or terminating stops a
+ * partner's clicks and attribution at once, and the partner is told why.
+ * Moved from the service's literal at TASK-106l so the console draws the
+ * reason box from the same list the service refuses on.
+ */
+export const PARTNER_ACTIONS_NEEDING_REASON: readonly PartnerAction[] = ['suspend', 'terminate'];
+
+export function partnerActionNeedsReason(action: PartnerAction): boolean {
+  return PARTNER_ACTIONS_NEEDING_REASON.includes(action);
+}
+
 /** An absolute `https:` URL: a partner's site, shown to the people who review it. */
 const HttpsUrlSchema = z.url({ protocol: /^https$/u, hostname: z.regexes.domain }).max(500);
 
