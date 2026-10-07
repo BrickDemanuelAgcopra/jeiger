@@ -24,6 +24,23 @@
  * web's switch is proved by `apps/web/e2e/data-licensing-consent.spec.ts`.
  * Licences, releases and downloads are append-only or referenced by them and
  * stay under this run's business; the datasets are retired in `afterAll`.
+ *
+ * ## The bill (TASK-106t)
+ *
+ * **Real:** the invoices table and the standing beside the release button,
+ * the release refused `past_due` and then made, Take over the bill
+ * (`PUT …/payer`, asserted on the stored payer), the pay route answering a
+ * reasonless 503 on a machine with no Stripe, and the success arriving as a
+ * **signed** `payment_intent.succeeded` through the API's own webhook,
+ * ledger and event bus — which is what lifts `past_due`.
+ *
+ * **Planted, and why:** the past-due licence (its hourly run is
+ * `api-worker`'s and charging needs Stripe), a saved card (Stripe Elements),
+ * and the by-hand attempt the pay route records before Stripe answers (it
+ * cannot create an intent here). Pay itself is drawn **disabled** with its
+ * sentence — no publishable key on this machine (the P106g rule). The webhook
+ * is received by a second api-core started for the run with a secret made up
+ * for it (`STRIPE_WEBHOOK_REQUIRED`); without one the paying half skips.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -38,12 +55,18 @@ import {
   cleanUp,
   cleanUpConsentedReviews,
   databaseIsLocal,
+  dataLicenceBilling,
   dataLicenceRows,
   dataReleaseRows,
+  deliverIntentSucceeded,
   grantBusinessRole,
   offerDataLicence,
+  plantByHandAttempt,
   plantConsentedReviews,
+  plantPastDueLicence,
   plantPublishedDataset,
+  plantSavedCard,
+  removeSavedCards,
   restoreGlobalConfig,
   retirePlantedDatasets,
   seedAccount,
@@ -52,6 +75,8 @@ import {
   setFlagState,
   setGlobalConfig,
   STACK_REQUIRED,
+  STRIPE_WEBHOOK_REQUIRED,
+  stripeWebhookConfigured,
   type Account,
 } from './support/fixtures';
 
@@ -68,6 +93,8 @@ interface Fixtures {
   readonly datasetTitle: string;
   /** A second dataset, asked for and withdrawn. */
   readonly otherDatasetId: string;
+  /** A third, held under a priced licence that falls past due (TASK-106t). */
+  readonly billedDatasetId: string;
   readonly subjects: readonly string[];
   readonly flag: string;
   readonly kMin: unknown;
@@ -115,6 +142,15 @@ test.beforeAll(async ({ browser }) => {
     k: 2,
   });
 
+  const billedDatasetId = await plantPublishedDataset({
+    key: `${PREFIX}-billed-${unique}`,
+    title: `${PREFIX} Reviews billed monthly ${unique}`,
+    dimensions: ['reviewed', 'rating'],
+    k: 2,
+  });
+  // The owner's saved card: what Take over the bill asks (`no_payment_method` otherwise).
+  await plantSavedCard(owner.userId);
+
   // Five made-up reviewers of one product: two yes and one no at 7, one yes alone at 3, one silent.
   const subjects = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   const product = randomUUID();
@@ -145,6 +181,7 @@ test.beforeAll(async ({ browser }) => {
     datasetId,
     datasetTitle,
     otherDatasetId,
+    billedDatasetId,
     subjects,
     flag,
     kMin,
@@ -156,6 +193,7 @@ test.afterAll(async () => {
   await setFlagState('data_licensing', fixtures.flag === 'enabled' ? 'enabled' : 'disabled');
   await restoreGlobalConfig(K_MIN, fixtures.kMin);
   await cleanUpConsentedReviews(fixtures.subjects);
+  await removeSavedCards(fixtures.owner.userId);
   await retirePlantedDatasets(PREFIX);
   await cleanUp(PREFIX);
 });
@@ -307,6 +345,14 @@ test('the owner asks for a dataset, accepts the terms, and collects one release 
   expect(first.downloads).toEqual([]);
   await expect(visible(page, `release-rows-${release.id}`)).toHaveText('1');
 
+  // A free period is still invoiced — decided once, `nothing_due`, never charged (ADR-168).
+  const freeInvoice = page.locator('[data-testid^="invoice-status-"]').filter({ visible: true });
+  await expect(freeInvoice).toHaveCount(1);
+  await expect(freeInvoice).toHaveAttribute('data-status', 'nothing_due');
+  await expect(visible(page, 'licence-billing-status')).toHaveAttribute('data-status', 'current');
+  // Free: no bill to take over.
+  await expect(visible(page, 'licence-take-over')).toHaveCount(0);
+
   // Asking again in the same period answers the same release.
   await visible(page, 'release-ask').click();
   await page.waitForURL('**?done=released', { timeout: 60_000 });
@@ -428,6 +474,8 @@ test('an Analyst reads everything and commits nothing; Billing Only has no secti
   await page.goto(`/b/${businessId}/data-licensing/licences/${licence!.id}`);
   await expect(visible(page, 'release-ask')).toHaveCount(0);
   await expect(visible(page, 'release-wait')).toContainText('permission.billing.manage');
+  // Invoices are money: read on billing, which the Analyst lacks — said, never a refused read.
+  await expect(visible(page, 'invoices-need-billing')).toContainText('permission.billing.manage');
   await expect(visible(page, `release-view-${releases[0]!.id}`)).toBeVisible();
   await axe(page);
 
@@ -446,4 +494,103 @@ test('an Analyst reads everything and commits nothing; Billing Only has no secti
   await page.goto(`/b/${businessId}/data-licensing`);
   await expect(page.getByText('permission.business.analytics')).toBeVisible();
   await expect(visible(page, 'licence-request-form')).toHaveCount(0);
+});
+
+test('a past-due licence: the failed invoice, the bill taken over, paid by hand, then the release', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const { owner, businessId, billedDatasetId } = need();
+  await setGlobalConfig(K_MIN, 2);
+  const { licenceId, invoiceId, period } = await plantPastDueLicence({
+    businessId,
+    datasetId: billedDatasetId,
+    acceptedBy: owner.userId,
+    priceMinor: 12_500,
+    currency: 'GBP',
+  });
+  await as(page, owner);
+  const here = `/b/${businessId}/data-licensing/licences/${licenceId}`;
+  await page.goto(here);
+
+  // The standing, the failed invoice and why it failed, and the notice beside the release button.
+  await expect(visible(page, 'licence-billing-status')).toHaveAttribute('data-status', 'past_due');
+  await expect(visible(page, 'licence-past-due')).toBeVisible();
+  await expect(visible(page, `invoice-status-${invoiceId}`)).toHaveAttribute(
+    'data-status',
+    'failed',
+  );
+  await expect(visible(page, `invoice-amount-${invoiceId}`)).toHaveText('£125.00');
+  await expect(visible(page, `invoice-error-${invoiceId}`)).toHaveText(
+    'Nobody pays this licence yet. Take over the bill to pay it.',
+  );
+  await expect(visible(page, 'release-billing-notice')).toHaveAttribute('data-notice', 'past_due');
+  // No Stripe publishable key on this machine: Pay is drawn, disabled, with its sentence.
+  await expect(visible(page, `invoice-pay-${invoiceId}`)).toBeDisabled();
+  await expect(visible(page, `invoice-no-stripe-${invoiceId}`)).toBeVisible();
+  await axe(page);
+
+  // A release meets the failed invoice, in words, and nothing is made.
+  await visible(page, 'release-ask').click();
+  await expect(visible(page, 'release-ask-refusal')).toHaveAttribute('data-code', 'past_due');
+  await expect(visible(page, 'release-ask-refusal')).toHaveText(
+    'An invoice for this licence is unpaid, so nothing more is delivered until it is paid.',
+  );
+  expect((await dataReleaseRows(licenceId)).releases).toEqual([]);
+
+  // The owner holds a saved card and takes the bill over: the stored payer is theirs.
+  await visible(page, 'licence-take-over').click();
+  await page.waitForURL('**?done=payer', { timeout: 60_000 });
+  await expect(visible(page, 'data-licensing-done')).toHaveAttribute('data-outcome', 'payer');
+  expect((await dataLicenceBilling(licenceId)).payerUserId).toBe(owner.userId);
+  await axe(page);
+
+  // The pay route Pay would call, with a key: no Stripe here, so a reasonless 503 and no ledger row.
+  const unpaid = await apiAs(
+    owner,
+    `/businesses/${businessId}/data-licences/${licenceId}/invoices/${invoiceId}/pay`,
+    { method: 'POST', body: {}, idempotencyKey: randomUUID() },
+  );
+  expect(unpaid.status).toBe(503);
+  expect((await dataLicenceBilling(licenceId)).invoices).toEqual([
+    expect.objectContaining({ id: invoiceId, status: 'failed', transactionId: null }),
+  ]);
+
+  test.skip(!stripeWebhookConfigured(), STRIPE_WEBHOOK_REQUIRED);
+
+  // Paid by hand: the attempt Pay records, then Stripe's signed success through the API's webhook.
+  const attempt = await plantByHandAttempt({ invoiceId, payerUserId: owner.userId });
+  const delivered = await deliverIntentSucceeded({
+    intentId: attempt.intentId,
+    amountMinor: 12_500,
+    currency: 'GBP',
+    metadata: {
+      jeiger_user_id: owner.userId,
+      jeiger_transaction_id: attempt.transactionId,
+      jeiger_business_id: businessId,
+      jeiger_data_licence_invoice: invoiceId,
+    },
+  });
+  expect(delivered.status, delivered.body).toBe(201);
+  // The event bus carries it to data licensing; the stored invoice is paid and past_due lifted.
+  await expect
+    .poll(async () => dataLicenceBilling(licenceId), { timeout: 30_000 })
+    .toMatchObject({
+      billingStatus: 'current',
+      invoices: [{ id: invoiceId, status: 'paid', transactionId: attempt.transactionId }],
+    });
+
+  await page.goto(here);
+  await expect(visible(page, 'licence-billing-status')).toHaveAttribute('data-status', 'current');
+  await expect(visible(page, `invoice-status-${invoiceId}`)).toHaveAttribute('data-status', 'paid');
+  await expect(visible(page, 'release-billing-notice')).toHaveCount(0);
+  await expect(visible(page, `invoice-pay-${invoiceId}`)).toHaveCount(0);
+  await axe(page);
+
+  // And the release is made, for the period that was paid for.
+  await visible(page, 'release-ask').click();
+  await page.waitForURL('**?done=released', { timeout: 60_000 });
+  const { releases } = await dataReleaseRows(licenceId);
+  expect(releases.map((release) => release.period)).toEqual([period]);
+  expect(releases[0]?.rows).toEqual([['product', '7', 2, 2]]);
 });

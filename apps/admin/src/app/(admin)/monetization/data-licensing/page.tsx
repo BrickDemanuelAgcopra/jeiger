@@ -37,6 +37,7 @@ import {
   DATA_LICENSING_CONSOLE,
   DATA_LICENSING_OUTCOMES,
   DATA_LICENSING_PATH,
+  INVOICES_PATH,
   LICENCES_PATH,
   dataLicensingOutcomeOf,
   datasetFilterOf,
@@ -259,6 +260,25 @@ export default async function DataLicensingPage({
               <span className="text-foreground-muted">— {queue.what}</span>
             </li>
           ))}
+          <li>
+            <Link
+              className="text-link underline underline-offset-2"
+              href={listHref(INVOICES_PATH, { status: 'failed' }) as Route}
+            >
+              Failed invoices
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — Licences past due: nothing is released until the business pays.
+            </span>
+          </li>
+          <li>
+            <Link className="text-link underline underline-offset-2" href={INVOICES_PATH as Route}>
+              Every invoice
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — What each licence was charged, by status.
+            </span>
+          </li>
         </ul>
       </Panel>
 

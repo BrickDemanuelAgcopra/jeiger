@@ -4871,6 +4871,44 @@
       "expired": "Esta licencia llegó al final de sus condiciones.",
       "terminated": "JEIGER terminó esta licencia."
     },
+    "invoices": {
+      "heading": "Facturas",
+      "hint": "Lo que se ha cobrado por esta licencia, de la más reciente a la más antigua: una exportación una vez, un feed una vez por cada semana o mes que dura.",
+      "needsBilling": "Las facturas se consultan y pagan con {permission}, que no tienes aquí.",
+      "standing": "Facturación",
+      "standings": {
+        "current": "Al día",
+        "past_due": "Pago vencido"
+      },
+      "pastDue": "Una factura no se pudo cobrar, así que no se entrega nada más hasta que se pague. Las entregas ya hechas siguen disponibles.",
+      "empty": "Todavía no se ha facturado nada.",
+      "pages": "Páginas de facturas",
+      "columns": {
+        "period": "Periodo",
+        "amount": "Importe",
+        "status": "Estado",
+        "raised": "Emitida",
+        "paid": "Pagada",
+        "pay": "Pagar"
+      },
+      "statuses": {
+        "pending": "Cobrándose",
+        "paid": "Pagada",
+        "failed": "Pago fallido",
+        "nothing_due": "Nada que pagar"
+      },
+      "errors": {
+        "no_method": "Quien paga no tiene una tarjeta guardada.",
+        "no_billing_member": "Nadie paga esta licencia todavía. Hazte cargo de la factura para pagarla.",
+        "declined": "La tarjeta fue rechazada ({code})."
+      },
+      "payTotal": "Pagar {total} ahora",
+      "noStripe": "Los pagos con tarjeta no están configurados aquí, así que esta factura aún no se puede pagar en línea.",
+      "takeOver": "Hacerme cargo de la factura",
+      "takeOverHint": "Las próximas facturas se cargarán a tu tarjeta guardada. Las ya emitidas conservan la tarjeta a la que se cargaron.",
+      "needsCard": "Para hacerte cargo de la factura de esta licencia, guarda primero una tarjeta.",
+      "cardLink": "Ir a Facturación"
+    },
     "releases": {
       "heading": "Entregas",
       "hint": "Cada entrega son los datos tal como estaban la primera vez que se pidió. Pedirla otra vez en el mismo periodo da la misma entrega.",
@@ -4888,7 +4926,9 @@
         "withheld": "Grupos retenidos",
         "k": "Mínimo de personas por fila",
         "open": "Leerla"
-      }
+      },
+      "pastDue": "Hay una factura impagada de esta licencia, así que no se entrega nada más hasta que se pague. Págala en Facturas.",
+      "paymentPending": "El pago de este periodo aún se está procesando. Podrás obtener la entrega cuando se complete."
     },
     "release": {
       "title": "Entrega de datos",
@@ -4907,7 +4947,9 @@
       "requested": "Tu solicitud se envió. JEIGER responderá con condiciones o con un rechazo.",
       "accepted": "Aceptaste las condiciones. La licencia está activa.",
       "withdrawn": "La solicitud se retiró.",
-      "released": "La entrega de este periodo está lista abajo."
+      "released": "La entrega de este periodo está lista abajo.",
+      "paid": "La factura está pagada.",
+      "payer": "Las próximas facturas de esta licencia se cargarán a tu tarjeta guardada."
     },
     "refusals": {
       "not_found": "No se encontró. Vuelve a cargar la página.",

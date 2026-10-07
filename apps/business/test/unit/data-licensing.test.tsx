@@ -19,6 +19,8 @@ import { userEvent } from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DATA_LICENCE_BILLING_STATUSES,
+  DATA_LICENCE_INVOICE_STATUSES,
   DATA_LICENCE_OPEN_STATUSES,
   DATA_LICENCE_STATUSES,
   DATA_LICENSING_CONSENT_BASES,
@@ -26,6 +28,7 @@ import {
   DATA_RELEASE_COLUMN_ROLES,
   DataLicenceRequestSchema,
   DataReleasePeriodSchema,
+  dataLicenceInvoicePayable,
   dataLicenceLicenseeMoves,
   dataLicenceTransition,
   dataReleasePeriodOf,
@@ -36,24 +39,39 @@ import {
 
 vi.mock('@/actions/data-licensing.actions', () => {
   const idle = vi.fn(async () => undefined);
-  return { requestDataLicence: idle, moveDataLicence: idle, askForDataRelease: idle };
+  return {
+    requestDataLicence: idle,
+    moveDataLicence: idle,
+    askForDataRelease: idle,
+    payDataLicenceInvoice: idle,
+    takeOverDataLicenceBill: idle,
+  };
 });
+vi.mock('@/components/ads/stripe-confirm', () => ({ StripeConfirm: () => null }));
 
 import messages from '../../messages/en.json';
 import esMessages from '../../messages/es.json';
-import { LicenceMoveForm, LicenceRequestForm } from '@/components/data-licensing/licence-forms';
+import {
+  InvoicePay,
+  LicenceMoveForm,
+  LicenceRequestForm,
+  TakeOverForm,
+} from '@/components/data-licensing/licence-forms';
 import {
   DATA_LICENSING_OUTCOMES,
   DATA_LICENSING_READ_PERMISSION,
   DATA_LICENSING_REFUSALS,
   DATA_LICENSING_WRITE_PERMISSION,
   DELIVERY_CHOICES,
+  INVOICE_TONES,
   LICENCE_TONES,
+  billingNoticeOf,
   dataLicensingOutcomeOf,
   dataLicensingPath,
   dataLicensingRefusalKey,
   datasetPath,
   deliveryChoiceOf,
+  invoiceErrorKey,
   licenceMovesOf,
   licencePath,
   openLicenceOf,
@@ -63,6 +81,7 @@ import {
   releasePath,
   releaseWaitOf,
   requestWaitOf,
+  takeOverOf,
 } from '@/lib/data-licensing-view';
 import { NAV_NODES, visibleNodes } from '@/lib/nav';
 
@@ -365,6 +384,130 @@ describe('the request form', () => {
       expect(screen.getByLabelText(messages.dataLicensing.moves[move].confirm)).toBeRequired();
       unmount();
     }
+  });
+});
+
+describe('the bill (TASK-106t)', () => {
+  it('says past_due beside the release button before anything else, then a charge in flight', () => {
+    for (const billingStatus of DATA_LICENCE_BILLING_STATUSES) {
+      for (const status of DATA_LICENCE_INVOICE_STATUSES) {
+        const notice = billingNoticeOf({ billingStatus }, [{ status: 'paid' }, { status }]);
+        expect(notice, `${billingStatus} × ${status}`).toBe(
+          billingStatus === 'past_due'
+            ? 'past_due'
+            : status === 'pending'
+              ? 'payment_pending'
+              : null,
+        );
+      }
+    }
+    expect(billingNoticeOf({ billingStatus: 'current' }, [])).toBeNull();
+  });
+
+  it('offers Take over only on an active, priced licence, to billing, and with a saved card', () => {
+    for (const status of DATA_LICENCE_STATUSES) {
+      for (const priceMinor of [null, 0, 5000]) {
+        for (const mayCommit of [true, false]) {
+          for (const hasCard of [true, false]) {
+            const drawn = takeOverOf({ status, priceMinor }, mayCommit, hasCard);
+            const eligible = status === 'active' && priceMinor === 5000 && mayCommit;
+            expect(drawn, `${status} ${String(priceMinor)} ${mayCommit} ${hasCard}`).toBe(
+              eligible ? (hasCard ? 'offer' : 'needs_card') : null,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it('words why an invoice failed: no payer, no card, or the card’s own decline code', () => {
+    expect(invoiceErrorKey(null)).toBeUndefined();
+    expect(invoiceErrorKey('no_billing_member')).toBe(
+      'dataLicensing.invoices.errors.no_billing_member',
+    );
+    expect(invoiceErrorKey('no_method')).toBe('dataLicensing.invoices.errors.no_method');
+    expect(invoiceErrorKey('card_declined')).toBe('dataLicensing.invoices.errors.declined');
+    for (const catalogue of Object.values(catalogues)) {
+      for (const code of ['no_billing_member', 'no_method', 'card_declined']) {
+        expect(typeof at(catalogue, invoiceErrorKey(code) ?? '')).toBe('string');
+      }
+    }
+  });
+
+  it('draws Pay for a failed invoice, sending what the action reads, and disables it without Stripe', () => {
+    const invoice = { id: RELEASE, amountMinor: 12500, currency: 'GBP' };
+    expect(dataLicenceInvoicePayable('failed')).toBe(true);
+    const { container, unmount } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <InvoicePay
+          businessId={BUSINESS}
+          licenceId={LICENCE}
+          invoice={invoice}
+          csrfField={<input type="hidden" name="csrf" value="token" />}
+          publishableKey="pk_test_unit"
+          donePath="/done"
+          locale="en-GB"
+        />
+      </NextIntlClientProvider>,
+    );
+    const pay = screen.getByRole('button', { name: 'Pay £125.00 now' });
+    expect(pay).toBeEnabled();
+    const form = container.querySelector('form');
+    expect(Object.fromEntries(new FormData(form ?? undefined))).toEqual({
+      csrf: 'token',
+      businessId: BUSINESS,
+      licenceId: LICENCE,
+      invoiceId: RELEASE,
+    });
+    unmount();
+
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <InvoicePay
+          businessId={BUSINESS}
+          licenceId={LICENCE}
+          invoice={invoice}
+          csrfField={null}
+          publishableKey={undefined}
+          donePath="/done"
+          locale="en-GB"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Pay £125.00 now' })).toBeDisabled();
+    expect(screen.getByText(messages.dataLicensing.invoices.noStripe)).toBeInTheDocument();
+  });
+
+  it('draws Take over as its own named form', () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <TakeOverForm businessId={BUSINESS} licenceId={LICENCE} csrfField={null} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole('form', { name: 'Take over the bill' })).toBeInTheDocument();
+    expect(Object.fromEntries(new FormData(container.querySelector('form') ?? undefined))).toEqual({
+      businessId: BUSINESS,
+      licenceId: LICENCE,
+    });
+  });
+
+  it('labels every invoice status and both standings in both languages, with a tone each', () => {
+    for (const [locale, catalogue] of Object.entries(catalogues)) {
+      for (const status of DATA_LICENCE_INVOICE_STATUSES) {
+        expect(typeof at(catalogue, `dataLicensing.invoices.statuses.${status}`), locale).toBe(
+          'string',
+        );
+      }
+      for (const standing of DATA_LICENCE_BILLING_STATUSES) {
+        expect(typeof at(catalogue, `dataLicensing.invoices.standings.${standing}`), locale).toBe(
+          'string',
+        );
+      }
+      for (const key of ['pastDue', 'paymentPending']) {
+        expect(typeof at(catalogue, `dataLicensing.releases.${key}`), locale).toBe('string');
+      }
+    }
+    for (const status of DATA_LICENCE_INVOICE_STATUSES) expect(INVOICE_TONES[status]).toBeDefined();
   });
 });
 

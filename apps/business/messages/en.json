@@ -4871,6 +4871,44 @@
       "expired": "This licence ran to the end of its terms.",
       "terminated": "JEIGER ended this licence."
     },
+    "invoices": {
+      "heading": "Invoices",
+      "hint": "What this licence has been charged, newest first: an export once, a feed once for each week or month it runs.",
+      "needsBilling": "Invoices are read and paid with {permission}, which you do not hold here.",
+      "standing": "Billing",
+      "standings": {
+        "current": "Up to date",
+        "past_due": "Payment overdue"
+      },
+      "pastDue": "An invoice failed, so nothing more is released until it is paid. Releases already made stay readable.",
+      "empty": "Nothing has been invoiced yet.",
+      "pages": "Invoice pages",
+      "columns": {
+        "period": "Period",
+        "amount": "Amount",
+        "status": "Status",
+        "raised": "Raised",
+        "paid": "Paid",
+        "pay": "Pay"
+      },
+      "statuses": {
+        "pending": "Being charged",
+        "paid": "Paid",
+        "failed": "Payment failed",
+        "nothing_due": "Nothing due"
+      },
+      "errors": {
+        "no_method": "The person paying has no saved card.",
+        "no_billing_member": "Nobody pays this licence yet. Take over the bill to pay it.",
+        "declined": "The card was declined ({code})."
+      },
+      "payTotal": "Pay {total} now",
+      "noStripe": "Card payments are not set up here, so this invoice cannot be paid online yet.",
+      "takeOver": "Take over the bill",
+      "takeOverHint": "The next invoices are charged to your saved card instead. Invoices already raised keep the card they were charged to.",
+      "needsCard": "To take over this licence’s bill, save a card first.",
+      "cardLink": "Go to Billing"
+    },
     "releases": {
       "heading": "Releases",
       "hint": "Each release is the data as it stood when it was first asked for. Asking again in the same period gives the same release.",
@@ -4888,7 +4926,9 @@
         "withheld": "Groups withheld",
         "k": "Fewest people per row",
         "open": "Read it"
-      }
+      },
+      "pastDue": "An invoice for this licence is unpaid, so nothing more is released until it is paid. Pay it under Invoices.",
+      "paymentPending": "This period’s payment is still being processed. A release can be made once it has gone through."
     },
     "release": {
       "title": "Data release",
@@ -4907,7 +4947,9 @@
       "requested": "Your request was sent. JEIGER will answer with terms or a decline.",
       "accepted": "You accepted the terms. The licence is active.",
       "withdrawn": "The request was withdrawn.",
-      "released": "This period's release is ready below."
+      "released": "This period's release is ready below.",
+      "paid": "The invoice is paid.",
+      "payer": "This licence’s next invoices will be charged to your saved card."
     },
     "refusals": {
       "not_found": "That could not be found. Reload the page.",

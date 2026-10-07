@@ -1349,7 +1349,11 @@ trigger event → template lookup → audience resolution → preference & suppr
   one node on `permission.business.analytics` with Request, Accept/Withdraw (`dataLicenceLicenseeMoves`)
   and the period's release drawn only for members also holding `permission.billing.manage`; the table
   page is itself a recorded read and the CSV goes through the dashboard's
-  `/api/data-licensing/release-csv`. The person's answer is the switch on the web's
+  `/api/data-licensing/release-csv`. The licence page also draws the bill to billing members
+  (P106t): its invoices, Pay on a failed one (Stripe Elements, `Idempotency-Key`), Take over the bill,
+  and `past_due`/`payment_pending` beside the release button; the console adds each licence's
+  standing, payer and invoices and Data Licensing ▸ Invoices (`/admin/data-licence-invoices`),
+  read-only (PRD §12 q1164, q1169). The person's answer is the switch on the web's
   `/settings/privacy` and the phone's Settings ▸ Privacy (P106h), each sentence chosen by contracts'
   `dataLicensingConsentState` (PRD §12 q1117, q1145–q1146).
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads

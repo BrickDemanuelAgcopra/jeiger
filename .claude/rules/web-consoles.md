@@ -1096,3 +1096,19 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   draft makes the text appear twice (a strict-mode violation, found by a regression run after the
   mutation checks). A report window from the address bar is two UTC days, ordered, at most the
   route's maximum, and a fallback is **said**; a rate over zero considered is a dash.
+- **A bill drawn beside the thing it gates, and a provider's success delivered by a second api-core
+  (`apps/business` and `apps/admin` data licence invoices, TASK-106t).** When a read of the record and
+  a read of its money ask **different keys** (a licence on analytics, its invoices on billing), the
+  page asks the money read **only when the member holds its key** and otherwise draws a sentence
+  naming it — never a refused read rendered as "could not be read". Say the bill **beside the control
+  it stops** (`past_due`, a charge in flight) with one pure function over the record's standing and
+  the rows already read (`billingNoticeOf`), and keep the control: the write's refusal is worded too.
+  A control whose eligibility the read cannot fully answer (Take over the bill: the business read
+  names no payer) is drawn on what it can — active, priced, the key, a saved card, else a link to
+  Billing — and the gap is a question. A table two console pages draw is **one component** with a
+  flag for the columns only the cross-record list needs (`InvoiceTable showLicence`). An e2e whose
+  proof is a **provider's signed success** starts a **second** api-core on its own port
+  (`PORT=3011`, a `whsec_` made up for the run) and posts the event there, so the dashboard's
+  :3001 is never touched; plant only what the provider's absence prevents (the attempt and its
+  `pending` ledger row on an intent id that exists nowhere), and let the API's own webhook, ledger
+  and event bus do the rest.

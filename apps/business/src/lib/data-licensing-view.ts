@@ -42,6 +42,8 @@ import {
   type DataFeedCadence,
   type DataLicence,
   type DataLicenceDelivery,
+  type DataLicenceInvoice,
+  type DataLicenceInvoiceStatus,
   type DataLicenceRequest,
   type DataLicenceStatus,
   type PermissionKey,
@@ -142,6 +144,59 @@ export function releaseWaitOf(
 ): ReleaseWait | null {
   if (!licence.inForce) return 'not_in_force';
   return mayCommit ? null : 'needs_billing';
+}
+
+/* ------------------------------------------------------------- the bill */
+
+export const INVOICE_TONES: Readonly<
+  Record<DataLicenceInvoiceStatus, 'success' | 'warning' | 'danger' | 'neutral'>
+> = {
+  pending: 'warning',
+  paid: 'success',
+  failed: 'danger',
+  nothing_due: 'neutral',
+};
+
+/**
+ * What is said beside "Get this period's release" about the bill (TASK-106t):
+ * `past_due` while a failed invoice stops delivery (the licence's own
+ * standing), else `payment_pending` while an invoice listed is still being
+ * charged — the two refusals a release can meet for money (ADR-168 §2).
+ */
+export type BillingNotice = 'past_due' | 'payment_pending';
+
+export function billingNoticeOf(
+  licence: Pick<DataLicence, 'billingStatus'>,
+  invoices: readonly Pick<DataLicenceInvoice, 'status'>[],
+): BillingNotice | null {
+  if (licence.billingStatus === 'past_due') return 'past_due';
+  return invoices.some((invoice) => invoice.status === 'pending') ? 'payment_pending' : null;
+}
+
+/** Why an invoice failed, as a message key: no payer, no card, or the card's own decline code. */
+export function invoiceErrorKey(code: string | null): string | undefined {
+  if (code === null) return undefined;
+  if (code === 'no_method' || code === 'no_billing_member') {
+    return `dataLicensing.invoices.errors.${code}`;
+  }
+  return 'dataLicensing.invoices.errors.declined';
+}
+
+/**
+ * Whether "Take over the bill" is drawn (`PUT …/payer`, PRD §12 q1163): only
+ * on an active licence with a price, for a member who commits money — and
+ * only with a saved card, which the API asks (`no_payment_method`), so a
+ * member without one is sent to Billing instead.
+ */
+export type TakeOver = 'offer' | 'needs_card';
+
+export function takeOverOf(
+  licence: Pick<DataLicence, 'status' | 'priceMinor'>,
+  mayCommit: boolean,
+  hasCard: boolean,
+): TakeOver | null {
+  if (!mayCommit || licence.status !== 'active' || (licence.priceMinor ?? 0) === 0) return null;
+  return hasCard ? 'offer' : 'needs_card';
 }
 
 /* ------------------------------------------------------------ delivery */
@@ -270,7 +325,14 @@ export function dataLicensingRefusalKey(code: string | undefined): string | unde
 /* -------------------------------------------------------------- outcomes */
 
 /** The closed list a redirect's `?done=` may carry, so a URL cannot put words on the page. */
-export const DATA_LICENSING_OUTCOMES = ['requested', 'accepted', 'withdrawn', 'released'] as const;
+export const DATA_LICENSING_OUTCOMES = [
+  'requested',
+  'accepted',
+  'withdrawn',
+  'released',
+  'paid',
+  'payer',
+] as const;
 export type DataLicensingOutcome = (typeof DATA_LICENSING_OUTCOMES)[number];
 
 export function dataLicensingOutcomeOf(value: unknown): DataLicensingOutcome | undefined {

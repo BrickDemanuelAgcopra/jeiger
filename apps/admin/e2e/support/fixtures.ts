@@ -3842,6 +3842,53 @@ export async function plantActiveLicence(datasetId: string): Promise<{
   }
 }
 
+/**
+ * A licence's invoices as the hourly run leaves them (TASK-106t): last month
+ * paid, this month failed on a declined card, the licence `past_due`. Planted
+ * because the run is `api-worker`'s and charging needs Stripe; the console only
+ * reads them. Invoices are referenced by the ledger's story and stay, like
+ * the licence they belong to.
+ */
+export async function plantLicenceInvoices(licenceId: string): Promise<{
+  readonly paidId: string;
+  readonly failedId: string;
+}> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const rows = await client.query<{ id: string; status: string }>(
+      `INSERT INTO data_licence_invoices (licence_id, business_id, period, currency, price_minor,
+                                          amount_minor, status, attempts, last_error, paid_at)
+       SELECT l.id, l.business_id, p.period, l.currency, l.price_minor, l.price_minor,
+              p.status, 1, p.last_error, p.paid_at
+         FROM data_licences l
+        CROSS JOIN (VALUES
+          (to_char((now() - interval '1 month') AT TIME ZONE 'UTC', 'YYYY-MM'), 'paid', NULL::text,
+           now() - interval '1 month'),
+          (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM'), 'failed', 'card_declined', NULL::timestamptz)
+        ) AS p (period, status, last_error, paid_at)
+        WHERE l.id = $1
+       RETURNING id, status`,
+      [licenceId],
+    );
+    await client.query(`UPDATE data_licences SET billing_status = 'past_due' WHERE id = $1`, [
+      licenceId,
+    ]);
+    await client.query('COMMIT');
+    const idOf = (status: string): string => {
+      const found = rows.rows.find((row) => row.status === status);
+      if (found === undefined) throw new Error(`No ${status} invoice was planted.`);
+      return found.id;
+    };
+    return { paidId: idOf('paid'), failedId: idOf('failed') };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
 /* --------------------------------- Syndication and email inventory (P106n) */
 
 export async function adNetworkRowByKey(

@@ -18,6 +18,8 @@
  *    with a note.
  * 5. **The Read-only Auditor** reads every page and is offered no control.
  * 6. **axe** on every page.
+ * 7. **The bill (TASK-106t).** A past-due licence's standing and invoices on its
+ *    page, and the invoice list by status and by licence — read-only.
  *
  * Needs api-core, its stores, `db:migrate` and `db:seed`; skips otherwise. The
  * `data_licensing` flag and `data_licensing.k_min` are set for the run and put
@@ -45,6 +47,7 @@ import {
   globalConfigValue,
   plantActiveLicence,
   plantDataLicenceRequest,
+  plantLicenceInvoices,
   relaxInternalMfa,
   removeConfig,
   restoreFlagState,
@@ -312,10 +315,55 @@ test('the Read-only Auditor reads every page and is offered no control', async (
   await expect(page.getByText(/Offering, declining or terminating needs/u)).toBeVisible();
 });
 
+test('a past-due licence: its standing and invoices, and the invoice list by status', async ({
+  page,
+}) => {
+  test.skip(published === undefined || auditor === undefined, STACK_REQUIRED);
+  const { licenceId } = await plantActiveLicence(published!);
+  const { paidId, failedId } = await plantLicenceInvoices(licenceId);
+  await useSession(page, adminSession);
+
+  await page.goto(`${BASE}/licences/${licenceId}`);
+  await expect(page.getByTestId('licence-billing-status')).toHaveText('past_due');
+  await expect(
+    page.getByText('No release is made until the failed invoice is paid.'),
+  ).toBeVisible();
+  const rows = page.getByRole('table', { name: 'Invoices, newest first' }).getByRole('row');
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId(`invoice-status-${failedId}`)).toHaveText('failed');
+  await expect(page.getByTestId(`invoice-status-${paidId}`)).toHaveText('paid');
+  await expect(rows.filter({ hasText: 'card_declined' })).toContainText('CA$900.00');
+  // Nothing on the console charges, pays or waives an invoice.
+  await expect(page.getByRole('button', { name: /Pay|Charge|Waive/u })).toHaveCount(0);
+
+  // The list, narrowed to failed invoices, holds this one and not its paid sibling.
+  await page.goto(`${BASE}/invoices?status=failed&licenceId=${licenceId}`);
+  await expect(page.getByTestId(`invoice-status-${failedId}`)).toBeVisible();
+  await expect(page.getByTestId(`invoice-status-${paidId}`)).toHaveCount(0);
+  await page.goto(`${BASE}/invoices?licenceId=${licenceId}`);
+  await expect(page.getByTestId(`invoice-status-${paidId}`)).toBeVisible();
+  await expect(page.getByTestId(`invoice-status-${failedId}`)).toBeVisible();
+  // A licence id that is not one is said, never silently ignored.
+  await page.goto(`${BASE}/invoices?licenceId=nope`);
+  await expect(page.getByText(/The licence id is not an id/u)).toBeVisible();
+
+  // The licences list carries the standing beside the status.
+  await page.goto(`${BASE}/licences?status=active`);
+  await expect(page.getByTestId(`licence-billing-${licenceId}`)).toHaveText('past_due');
+
+  // The Read-only Auditor reads all of it.
+  await useSession(page, auditorSession);
+  await page.goto(`${BASE}/invoices?status=failed`);
+  await expect(page.getByTestId(`invoice-status-${failedId}`)).toBeVisible();
+  await page.goto(`${BASE}/licences/${licenceId}`);
+  await expect(page.getByTestId(`invoice-status-${failedId}`)).toBeVisible();
+});
+
 test('axe finds nothing on the console', async ({ page }) => {
   test.skip(published === undefined, STACK_REQUIRED);
   const licenceId = await plantDataLicenceRequest(published!);
   const { licenceId: active } = await plantActiveLicence(published!);
+  await plantLicenceInvoices(active);
   await useSession(page, adminSession);
   for (const path of [
     BASE,
@@ -323,6 +371,8 @@ test('axe finds nothing on the console', async ({ page }) => {
     `${BASE}/licences`,
     `${BASE}/licences/${licenceId}`,
     `${BASE}/licences/${active}`,
+    `${BASE}/invoices`,
+    `${BASE}/invoices?status=failed`,
   ]) {
     // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
     await page.goto(path);

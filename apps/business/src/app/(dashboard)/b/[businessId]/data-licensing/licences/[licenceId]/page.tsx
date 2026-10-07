@@ -13,6 +13,14 @@
  * where the licence is in force; asking again in the same period answers the
  * same release. The releases list never reads a table: opening one does, and
  * that read is recorded.
+ *
+ * TASK-106t draws the bill (P106j's `…/invoices`, `…/pay`, `…/payer`): the
+ * licence's standing and invoices, Pay on a failed one (Stripe Elements, the
+ * P106b shape), and Take over the bill for a member with a saved card. The
+ * invoices are money and read on `permission.billing.manage` (PRD §12 q1164),
+ * so a member without it is told rather than shown a refused read; beside the
+ * release button the page says when a failed invoice (`past_due`) or a charge
+ * in flight (`payment_pending`) is what a release will meet.
  */
 
 import type { Metadata, Route } from 'next';
@@ -20,10 +28,21 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
-import { dataLicenceLicenseeMoves, type DataLicence } from '@jeiger/contracts';
+import {
+  DATA_LICENCE_AGREED_STATUSES,
+  dataLicenceInvoicePayable,
+  dataLicenceLicenseeMoves,
+  type DataLicence,
+  type DataLicenceStatus,
+} from '@jeiger/contracts';
 
 import { DataLicensingHeader } from '@/components/data-licensing/data-licensing-header';
-import { LicenceMoveForm, ReleaseAskForm } from '@/components/data-licensing/licence-forms';
+import {
+  InvoicePay,
+  LicenceMoveForm,
+  ReleaseAskForm,
+  TakeOverForm,
+} from '@/components/data-licensing/licence-forms';
 import { PeriodLabel } from '@/components/data-licensing/period-label';
 import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, Panel, ReadNotice } from '@/components/panel';
@@ -33,19 +52,26 @@ import { cursorOf } from '@/lib/certified-view';
 import {
   DATA_LICENSING_READ_PERMISSION,
   DATA_LICENSING_WRITE_PERMISSION,
+  INVOICE_TONES,
   LICENCE_TONES,
+  billingNoticeOf,
   dataLicensingPath,
   datasetPath,
   deliveryChoiceOf,
+  invoiceErrorKey,
   isId,
   licenceMovesOf,
   licencePath,
   releaseCsvHref,
   releasePath,
   releaseWaitOf,
+  takeOverOf,
 } from '@/lib/data-licensing-view';
 import { can } from '@/lib/membership';
-import { dataLicence, dataReleases } from '@/lib/server/data-licensing';
+import { businessPath } from '@/lib/routes';
+import { paymentMethods } from '@/lib/server/billing';
+import { dataLicence, dataLicenceInvoices, dataReleases } from '@/lib/server/data-licensing';
+import { stripePublishableKey } from '@/lib/server/env';
 import { membership } from '@/lib/server/memberships';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -69,13 +95,18 @@ export default async function DataLicencePage({
   }
   const mayCommit = can(mine, DATA_LICENSING_WRITE_PERMISSION);
   const after = cursorOf(query['after']);
+  const invoicesAfter = cursorOf(query['invoices']);
 
-  const [t, format, locale, licence, releases] = await Promise.all([
+  const [t, tAll, format, locale, licence, releases, invoices, cards] = await Promise.all([
     getTranslations('dataLicensing'),
+    getTranslations(),
     getFormatter(),
     getLocale(),
     dataLicence(businessId, licenceId),
     dataReleases(businessId, licenceId, after),
+    // Money reads on billing alone: a member without it is told, not refused (q1164).
+    mayCommit ? dataLicenceInvoices(businessId, licenceId, invoicesAfter) : undefined,
+    mayCommit ? paymentMethods() : undefined,
   ]);
   if (!licence.ok && licence.reason === 'not_found') notFound();
 
@@ -99,6 +130,19 @@ export default async function DataLicencePage({
   const moves = licenceMovesOf(l.status, mayCommit);
   const releaseWait = releaseWaitOf(l, mayCommit);
   const listPath = licencePath(businessId, l.id);
+  const billed = (DATA_LICENCE_AGREED_STATUSES as readonly DataLicenceStatus[]).includes(l.status);
+  const notice = billingNoticeOf(l, invoices?.ok === true ? invoices.data.items : []);
+  const takeOver = takeOverOf(l, mayCommit, cards?.ok === true && cards.data.items.length > 0);
+  const publishableKey = stripePublishableKey();
+  const pageWith = (cursors: {
+    after?: string | undefined;
+    invoices?: string | undefined;
+  }): string => {
+    const search = new URLSearchParams(
+      Object.entries(cursors).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    ).toString();
+    return search.length === 0 ? listPath : `${listPath}?${search}`;
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -229,6 +273,145 @@ export default async function DataLicencePage({
         )}
       </Panel>
 
+      {!billed ? null : (
+        <Panel title={t('invoices.heading')} description={t('invoices.hint')}>
+          {invoices === undefined ? (
+            <p className="text-sm text-foreground-muted" data-testid="invoices-need-billing">
+              {t('invoices.needsBilling', { permission: DATA_LICENSING_WRITE_PERMISSION })}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-foreground-muted">{t('invoices.standing')}</dt>
+                  <dd>
+                    <Badge
+                      size="sm"
+                      tone={l.billingStatus === 'past_due' ? 'danger' : 'success'}
+                      data-testid="licence-billing-status"
+                      data-status={l.billingStatus}
+                    >
+                      {t(`invoices.standings.${l.billingStatus}`)}
+                    </Badge>
+                  </dd>
+                </div>
+              </dl>
+              {l.billingStatus === 'past_due' ? (
+                <p className="text-sm text-danger" data-testid="licence-past-due">
+                  {t('invoices.pastDue')}
+                </p>
+              ) : null}
+              {takeOver === 'offer' ? (
+                <TakeOverForm businessId={businessId} licenceId={l.id} csrfField={<CsrfField />} />
+              ) : takeOver === 'needs_card' ? (
+                <p className="text-sm text-foreground-muted" data-testid="licence-take-over-card">
+                  {t('invoices.needsCard')}{' '}
+                  <Link
+                    href={businessPath(businessId, 'billing') as Route}
+                    prefetch={false}
+                    className="text-link underline underline-offset-2"
+                  >
+                    {t('invoices.cardLink')}
+                  </Link>
+                </p>
+              ) : null}
+              {!invoices.ok ? (
+                <ReadNotice reason={invoices.reason} />
+              ) : (
+                <>
+                  <DataTable
+                    caption={t('invoices.heading')}
+                    empty={t('invoices.empty')}
+                    columns={[
+                      { key: 'period', header: t('invoices.columns.period') },
+                      { key: 'amount', header: t('invoices.columns.amount'), numeric: true },
+                      { key: 'status', header: t('invoices.columns.status') },
+                      { key: 'raised', header: t('invoices.columns.raised') },
+                      { key: 'paid', header: t('invoices.columns.paid') },
+                      { key: 'pay', header: t('invoices.columns.pay') },
+                    ]}
+                    rows={invoices.data.items.map((invoice) => {
+                      const errorKey =
+                        invoice.status === 'failed'
+                          ? invoiceErrorKey(invoice.lastError)
+                          : undefined;
+                      return {
+                        key: invoice.id,
+                        cells: {
+                          period: <PeriodLabel period={invoice.period} />,
+                          amount: (
+                            <span data-testid={`invoice-amount-${invoice.id}`}>
+                              {formatMoney(invoice.amountMinor, invoice.currency, locale)}
+                            </span>
+                          ),
+                          status: (
+                            <span className="flex flex-col gap-1">
+                              <Badge
+                                size="sm"
+                                tone={INVOICE_TONES[invoice.status]}
+                                data-testid={`invoice-status-${invoice.id}`}
+                                data-status={invoice.status}
+                              >
+                                {t(`invoices.statuses.${invoice.status}`)}
+                              </Badge>
+                              {errorKey === undefined ? null : (
+                                <span
+                                  className="text-xs text-danger"
+                                  data-testid={`invoice-error-${invoice.id}`}
+                                >
+                                  {tAll(errorKey, { code: invoice.lastError ?? '' })}
+                                </span>
+                              )}
+                            </span>
+                          ),
+                          raised: day(invoice.createdAt),
+                          paid: invoice.paidAt === null ? '—' : day(invoice.paidAt),
+                          pay: dataLicenceInvoicePayable(invoice.status) ? (
+                            <InvoicePay
+                              businessId={businessId}
+                              licenceId={l.id}
+                              invoice={invoice}
+                              csrfField={<CsrfField />}
+                              publishableKey={publishableKey}
+                              donePath={`${listPath}?done=paid`}
+                              locale={locale}
+                            />
+                          ) : (
+                            '—'
+                          ),
+                        },
+                      };
+                    })}
+                  />
+                  {invoicesAfter === undefined && invoices.data.nextAfter === null ? null : (
+                    <nav aria-label={t('invoices.pages')} className="flex gap-4 text-sm">
+                      {invoicesAfter === undefined ? null : (
+                        <Link
+                          href={pageWith({ after }) as Route}
+                          prefetch={false}
+                          className="text-link underline"
+                        >
+                          {t('firstPage')}
+                        </Link>
+                      )}
+                      {invoices.data.nextAfter === null ? null : (
+                        <Link
+                          href={pageWith({ after, invoices: invoices.data.nextAfter }) as Route}
+                          prefetch={false}
+                          className="text-link underline"
+                        >
+                          {t('nextPage')}
+                        </Link>
+                      )}
+                    </nav>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
+
       <Panel title={t('releases.heading')} description={t('releases.hint')}>
         <div className="flex flex-col gap-4">
           {releaseWait === null ? (
@@ -238,6 +421,15 @@ export default async function DataLicencePage({
               {releaseWait === 'needs_billing'
                 ? t('needsBilling', { permission: DATA_LICENSING_WRITE_PERMISSION })
                 : t('releases.notInForce')}
+            </p>
+          )}
+          {releaseWait === 'not_in_force' || notice === null ? null : (
+            <p
+              className={notice === 'past_due' ? 'text-sm text-danger' : 'text-sm text-warning'}
+              data-testid="release-billing-notice"
+              data-notice={notice}
+            >
+              {t(`releases.${notice === 'past_due' ? 'pastDue' : 'paymentPending'}`)}
             </p>
           )}
           {!releases.ok ? (
@@ -294,13 +486,22 @@ export default async function DataLicencePage({
               {after === undefined && releases.data.nextAfter === null ? null : (
                 <nav aria-label={t('releases.pages')} className="flex gap-4 text-sm">
                   {after === undefined ? null : (
-                    <Link href={listPath as Route} prefetch={false} className="text-link underline">
+                    <Link
+                      href={pageWith({ invoices: invoicesAfter }) as Route}
+                      prefetch={false}
+                      className="text-link underline"
+                    >
                       {t('firstPage')}
                     </Link>
                   )}
                   {releases.data.nextAfter === null ? null : (
                     <Link
-                      href={`${listPath}?after=${releases.data.nextAfter}` as Route}
+                      href={
+                        pageWith({
+                          after: releases.data.nextAfter,
+                          invoices: invoicesAfter,
+                        }) as Route
+                      }
                       prefetch={false}
                       className="text-link underline"
                     >

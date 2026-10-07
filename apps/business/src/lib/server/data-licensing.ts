@@ -16,6 +16,7 @@ import 'server-only';
  */
 
 import {
+  DataLicenceInvoiceListSchema,
   DataLicenceListSchema,
   DataLicenceSchema,
   DataReleaseContentSchema,
@@ -23,6 +24,7 @@ import {
   DatasetListSchema,
   DatasetSchema,
   type DataLicence,
+  type DataLicenceInvoiceList,
   type DataLicenceList,
   type DataReleaseContent,
   type DataReleaseList,
@@ -106,6 +108,22 @@ export async function dataReleases(
   return readApi(
     `${base(businessId)}/data-licences/${encodeURIComponent(licenceId)}/releases${queryString({ after })}`,
     DataReleaseListSchema,
+  );
+}
+
+/**
+ * What a licence has been invoiced, newest first (TASK-106t; P106j's route).
+ * Unlike every other read here it asks `permission.billing.manage` — money,
+ * PRD §12 q1164 — so only a page that knows the member holds it calls it.
+ */
+export async function dataLicenceInvoices(
+  businessId: string,
+  licenceId: string,
+  after: string | undefined,
+): Promise<ReadResult<DataLicenceInvoiceList>> {
+  return readApi(
+    `${base(businessId)}/data-licences/${encodeURIComponent(licenceId)}/invoices${queryString({ after })}`,
+    DataLicenceInvoiceListSchema,
   );
 }
 

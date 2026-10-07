@@ -10,16 +10,20 @@
  * sentence. Success redirects, so the only answer drawn here is a refusal.
  */
 
-import { useActionState, useId, useTransition } from 'react';
+import { useActionState, useId, useRef, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
-import { Button, Select } from '@jeiger/ui';
+import { Button, Select, formatMoney } from '@jeiger/ui';
+import type { DataLicenceInvoice, DataLicenceInvoicePayment } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import {
   askForDataRelease,
   moveDataLicence,
+  payDataLicenceInvoice,
   requestDataLicence,
+  takeOverDataLicenceBill,
 } from '@/actions/data-licensing.actions';
+import { StripeConfirm } from '@/components/ads/stripe-confirm';
 import {
   DELIVERY_CHOICES,
   REQUEST_FIELDS as F,
@@ -58,7 +62,7 @@ export function DataLicensingRefusal({
   state,
   testId,
 }: {
-  readonly state: State;
+  readonly state: ActionResult<unknown> | undefined;
   readonly testId: string;
 }): React.JSX.Element | null {
   const t = useTranslations();
@@ -220,6 +224,124 @@ export function ReleaseAskForm({
         </Button>
       </div>
       <DataLicensingRefusal state={state} testId="release-ask-refusal" />
+    </form>
+  );
+}
+
+/**
+ * Pay a failed invoice by hand — the way out of `past_due` (TASK-106t; P106j's
+ * `DataLicenceInvoicesService.payByHand`, the P106b `StatementPay` shape). The
+ * key is minted when the person presses Pay and reused on a retry of the same
+ * invoice (P56).
+ */
+export function InvoicePay({
+  businessId,
+  licenceId,
+  invoice,
+  csrfField,
+  publishableKey,
+  donePath,
+  locale,
+}: {
+  readonly businessId: string;
+  readonly licenceId: string;
+  readonly invoice: Pick<DataLicenceInvoice, 'id' | 'amountMinor' | 'currency'>;
+  readonly csrfField: React.ReactNode;
+  readonly publishableKey: string | undefined;
+  readonly donePath: string;
+  readonly locale: string;
+}): React.JSX.Element {
+  const t = useTranslations('dataLicensing.invoices');
+  const key = useRef<string | null>(null);
+  const [state, dispatch] = useActionState<
+    ActionResult<DataLicenceInvoicePayment> | undefined,
+    FormData
+  >(payDataLicenceInvoice, IDLE);
+  const [pending, startPaying] = useTransition();
+  const total = formatMoney(invoice.amountMinor, invoice.currency, locale);
+
+  if (state?.ok === true && state.data.clientSecret !== null && publishableKey !== undefined) {
+    return (
+      <StripeConfirm
+        publishableKey={publishableKey}
+        clientSecret={state.data.clientSecret}
+        label={t('payTotal', { total })}
+        donePath={donePath}
+      />
+    );
+  }
+
+  return (
+    <form
+      action={dispatch}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        key.current ??= crypto.randomUUID();
+        data.set('idempotencyKey', key.current);
+        startPaying(() => dispatch(data));
+      }}
+      className="flex flex-col gap-1"
+      aria-label={t('payTotal', { total })}
+    >
+      {csrfField}
+      <input type="hidden" name="businessId" value={businessId} />
+      <input type="hidden" name="licenceId" value={licenceId} />
+      <input type="hidden" name="invoiceId" value={invoice.id} />
+      <div>
+        <Button
+          type="submit"
+          size="sm"
+          loading={pending}
+          disabled={publishableKey === undefined}
+          data-testid={`invoice-pay-${invoice.id}`}
+        >
+          {t('payTotal', { total })}
+        </Button>
+      </div>
+      {publishableKey === undefined ? (
+        <p
+          className="text-sm text-foreground-muted"
+          data-testid={`invoice-no-stripe-${invoice.id}`}
+        >
+          {t('noStripe')}
+        </p>
+      ) : null}
+      <DataLicensingRefusal state={state} testId={`invoice-pay-refusal-${invoice.id}`} />
+    </form>
+  );
+}
+
+/** Take the bill over: the licence's next invoices are charged to this member's saved card. */
+export function TakeOverForm({
+  businessId,
+  licenceId,
+  csrfField,
+}: {
+  readonly businessId: string;
+  readonly licenceId: string;
+  readonly csrfField: React.ReactNode;
+}): React.JSX.Element {
+  const t = useTranslations('dataLicensing.invoices');
+  const { state, pending, onSubmit } = useSubmit(takeOverDataLicenceBill);
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-2" aria-label={t('takeOver')}>
+      {csrfField}
+      <input type="hidden" name="businessId" value={businessId} />
+      <input type="hidden" name="licenceId" value={licenceId} />
+      <p className="text-sm text-foreground-muted">{t('takeOverHint')}</p>
+      <div>
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          loading={pending}
+          data-testid="licence-take-over"
+        >
+          {t('takeOver')}
+        </Button>
+      </div>
+      <DataLicensingRefusal state={state} testId="licence-take-over-refusal" />
     </form>
   );
 }

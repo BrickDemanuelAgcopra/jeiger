@@ -7,6 +7,11 @@
  *
  * The release list and the download log page separately (`?releases=`,
  * `?downloads=`), each keeping the other's cursor.
+ *
+ * TASK-106t adds the bill (P106j, ADR-168): the licence's standing and payer,
+ * and its invoices (`GET /admin/data-licence-invoices?licenceId=`, paging on
+ * `?invoices=`). Nothing here charges, pays or waives one: the business pays
+ * a failed invoice by hand from its dashboard (PRD §12 q1162).
  */
 
 import type { Metadata } from 'next';
@@ -20,11 +25,14 @@ import { CsrfField } from '@/components/csrf-field';
 import { EndLicenceForm, OfferForm } from '@/components/data-licensing/forms';
 import { Facts, Key } from '@/components/dating/rule-panels';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { InvoiceTable } from '@/components/data-licensing/invoice-table';
 import { DataTable } from '@/components/table';
 import { businessPath, instantText } from '@/lib/certified-partner-consoles';
 import { isoToUtcInput } from '@/lib/cms-editing';
 import {
+  BILLING_STATUS_TONES,
   DATA_LICENSING_OUTCOMES,
+  INVOICES_PATH,
   LICENCES_PATH,
   LICENCE_STATUS_TONES,
   dataLicensingOutcomeOf,
@@ -33,7 +41,13 @@ import {
   licencePath,
 } from '@/lib/data-licensing-consoles';
 import { can } from '@/lib/operator';
-import { getDataset, getLicence, listDownloads, listReleases } from '@/lib/server/data-licensing';
+import {
+  getDataset,
+  getLicence,
+  listDownloads,
+  listInvoices,
+  listReleases,
+} from '@/lib/server/data-licensing';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'Data licence' };
@@ -69,6 +83,7 @@ export default async function LicencePage({
   const outcome = dataLicensingOutcomeOf(query['done']);
   const releasesAfter = cursor(query['releases']);
   const downloadsAfter = cursor(query['downloads']);
+  const invoicesAfter = cursor(query['invoices']);
   if (!IdSchema.safeParse(licenceId).success) {
     return (
       <>
@@ -78,11 +93,12 @@ export default async function LicencePage({
     );
   }
 
-  const [session, licence, releases, downloads] = await Promise.all([
+  const [session, licence, releases, downloads, invoices] = await Promise.all([
     currentSession(),
     getLicence(licenceId),
     listReleases(licenceId, releasesAfter),
     listDownloads(licenceId, downloadsAfter),
+    listInvoices({ licenceId, ...(invoicesAfter === undefined ? {} : { after: invoicesAfter }) }),
   ]);
   const canManage = can(session, 'permission.finance.manage');
 
@@ -242,6 +258,51 @@ export default async function LicencePage({
       </Panel>
 
       <Panel
+        title="Billing"
+        description="An export is invoiced once, a feed once per period it touches, at the agreed price. A failed invoice makes the licence past due until the business pays it by hand."
+      >
+        <div className="mb-3 flex items-center gap-3 text-sm">
+          <Badge
+            size="sm"
+            mono
+            tone={BILLING_STATUS_TONES[current.billingStatus]}
+            data-testid="licence-billing-status"
+          >
+            {current.billingStatus}
+          </Badge>
+          <span className="text-foreground-muted">
+            {current.billingStatus === 'past_due'
+              ? 'No release is made until the failed invoice is paid.'
+              : 'Nothing is owed and unpaid.'}
+          </span>
+        </div>
+        <Facts items={[['Payer (next invoices)', person(current.payerUserId)]]} />
+        {invoices.ok ? (
+          <>
+            <InvoiceTable invoices={invoices.data.items} showLicence={false} />
+            <KeysetPager
+              path={here}
+              filter={{ releases: releasesAfter, downloads: downloadsAfter }}
+              after={invoicesAfter === undefined ? undefined : 'set'}
+              nextAfter={invoices.data.nextAfter}
+              cursorName="invoices"
+              label="Invoice pages"
+            />
+            <p className="pt-3 text-sm">
+              <Link
+                className="text-link underline underline-offset-2"
+                href={`${INVOICES_PATH}?licenceId=${encodeURIComponent(current.id)}` as Route}
+              >
+                Open in the invoice list
+              </Link>
+            </p>
+          </>
+        ) : (
+          <ReadNotice reason={invoices.reason} />
+        )}
+      </Panel>
+
+      <Panel
         title="Releases"
         description="What was delivered, once per period: its k, consent basis, counts and checksum — never its rows."
       >
@@ -274,7 +335,7 @@ export default async function LicencePage({
             />
             <KeysetPager
               path={here}
-              filter={{ downloads: downloadsAfter }}
+              filter={{ downloads: downloadsAfter, invoices: invoicesAfter }}
               after={releasesAfter === undefined ? undefined : 'set'}
               nextAfter={releases.data.nextAfter}
               cursorName="releases"
@@ -313,7 +374,7 @@ export default async function LicencePage({
             />
             <KeysetPager
               path={here}
-              filter={{ releases: releasesAfter }}
+              filter={{ releases: releasesAfter, invoices: invoicesAfter }}
               after={downloadsAfter === undefined ? undefined : 'set'}
               nextAfter={downloads.data.nextAfter}
               cursorName="downloads"

@@ -13,6 +13,8 @@ import {
   DATASET_ACTIONS,
   DATASET_STATUSES,
   DATA_LICENCE_ACTORS,
+  DATA_LICENCE_BILLING_STATUSES,
+  DATA_LICENCE_INVOICE_STATUSES,
   DATA_LICENCE_STATUSES,
   DATA_LICENSING_CONSENT_BASES,
   DataLicenceDecisionSchema,
@@ -23,10 +25,14 @@ import { describe, expect, it } from 'vitest';
 
 import { AD_CONSOLES } from '@/lib/ad-consoles';
 import {
+  BILLING_STATUS_TONES,
   CONSENT_BASIS_TEXT,
   DATA_LICENSING_CONSOLE,
   DATA_LICENSING_OUTCOMES,
   DATA_LICENSING_PATH,
+  INVOICES_PATH,
+  INVOICE_STATUS_TEXT,
+  INVOICE_STATUS_TONES,
   OUTCOME_OF_DATASET_ACTION,
   OUTCOME_OF_LICENCE_MOVE,
   dataLicensingOutcomeOf,
@@ -34,6 +40,7 @@ import {
   datasetEditable,
   datasetFilterOf,
   droppedIds,
+  invoiceFilterOf,
   kMinText,
   licenceFilterOf,
   licenceMovesToDraw,
@@ -145,11 +152,51 @@ describe('list filters', () => {
     });
   });
 
+  it('reads the invoice list’s filters as the API does (TASK-106t)', () => {
+    expect(invoiceFilterOf({ status: 'failed', licenceId: ID, businessId: ID, after: ID })).toEqual(
+      { status: 'failed', licenceId: ID, businessId: ID, after: ID },
+    );
+    expect(invoiceFilterOf({ status: 'overdue', licenceId: 'x', after: 'y' })).toEqual({});
+    for (const status of DATA_LICENCE_INVOICE_STATUSES) {
+      expect(invoiceFilterOf({ status }).status).toBe(status);
+    }
+    expect(droppedIds({ licenceId: 'x', businessId: ID }, ['licenceId', 'businessId'])).toEqual([
+      'licenceId',
+    ]);
+  });
+
   it('says which typed ids were dropped', () => {
     expect(droppedIds({ datasetId: 'x', businessId: ID }, ['datasetId', 'businessId'])).toEqual([
       'datasetId',
     ]);
     expect(droppedIds({}, ['datasetId'])).toEqual([]);
+  });
+});
+
+describe('invoices (TASK-106t)', () => {
+  it('words and tones every invoice status and both standings', () => {
+    for (const status of DATA_LICENCE_INVOICE_STATUSES) {
+      expect(INVOICE_STATUS_TONES[status]).toBeDefined();
+      expect(INVOICE_STATUS_TEXT[status].length).toBeGreaterThan(10);
+    }
+    expect(Object.keys(INVOICE_STATUS_TEXT).toSorted()).toEqual(
+      [...DATA_LICENCE_INVOICE_STATUSES].toSorted(),
+    );
+    for (const standing of DATA_LICENCE_BILLING_STATUSES) {
+      expect(BILLING_STATUS_TONES[standing]).toBeDefined();
+    }
+    expect(INVOICE_STATUS_TONES.failed).toBe('danger');
+    expect(BILLING_STATUS_TONES.past_due).toBe('danger');
+  });
+
+  it('lists under the section and reads only the invoice routes, never a charge', () => {
+    expect(INVOICES_PATH).toBe(`${DATA_LICENSING_PATH}/invoices`);
+    const server = readFileSync(
+      resolve(import.meta.dirname, '../../src/lib/server/data-licensing.ts'),
+      'utf8',
+    );
+    expect(server).toContain('`/admin/data-licence-invoices${queryString({');
+    expect(server).not.toMatch(/data-licence-invoices[^`]*\/pay/u);
   });
 });
 

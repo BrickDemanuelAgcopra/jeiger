@@ -31,6 +31,8 @@ const BUSINESS = '00000000-0000-4000-8000-000000000001';
 const DATASET = '00000000-0000-4000-8000-000000000002';
 const LICENCE = '00000000-0000-4000-8000-000000000003';
 const RELEASE = '00000000-0000-4000-8000-000000000004';
+const INVOICE = '00000000-0000-4000-8000-000000000005';
+const KEY = '7f0c2a5e-1b9d-4c3e-8a6f-2d4b5c6e7f80';
 const BILLING = 'permission.billing.manage';
 
 const licence: DataLicence = {
@@ -237,6 +239,89 @@ describe('asking for a release', () => {
     expect(await actions.askForDataRelease(undefined, form)).toMatchObject({
       ok: false,
       code: 'service_unavailable',
+    });
+  });
+});
+
+describe('paying a failed invoice (TASK-106t)', () => {
+  const form = (key = KEY): FormData =>
+    formOf({ businessId: BUSINESS, licenceId: LICENCE, invoiceId: INVOICE, idempotencyKey: key });
+  const path = `/businesses/${BUSINESS}/data-licences/${LICENCE}/invoices/${INVOICE}/pay`;
+
+  it('posts on billing with the browser’s key and answers the client secret to confirm', async () => {
+    const payment = {
+      invoiceId: INVOICE,
+      transactionId: RELEASE,
+      status: 'requires_action',
+      clientSecret: 'pi_secret',
+    };
+    apiFetch.mockResolvedValueOnce(payment);
+    expect(await actions.payDataLicenceInvoice(undefined, form())).toEqual({
+      ok: true,
+      data: payment,
+    });
+    expect(authorise).toHaveBeenCalledWith(expect.any(FormData), BUSINESS, BILLING);
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'POST', path, body: {}, idempotencyKey: KEY }),
+    );
+  });
+
+  it('lands with ?done=paid when the payment settled without a confirmation', async () => {
+    apiFetch.mockResolvedValueOnce({
+      invoiceId: INVOICE,
+      transactionId: RELEASE,
+      status: 'succeeded',
+      clientSecret: null,
+    });
+    await expect(actions.payDataLicenceInvoice(undefined, form())).rejects.toThrow(
+      `NEXT_REDIRECT /b/${BUSINESS}/data-licensing/licences/${LICENCE}?done=paid`,
+    );
+  });
+
+  it('sends nothing without a key the API would take', async () => {
+    expect(await actions.payDataLicenceInvoice(undefined, form('short'))).toMatchObject({
+      ok: false,
+      code: 'validation_failed',
+    });
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(authorise).not.toHaveBeenCalled();
+  });
+
+  it('keeps not_payable and payments_frozen as codes', async () => {
+    for (const reason of ['not_payable', 'payments_frozen'] as const) {
+      apiFetch.mockRejectedValueOnce(refusal(409, 'conflict', reason));
+      // oxlint-disable-next-line no-await-in-loop -- one refusal at a time.
+      expect(await actions.payDataLicenceInvoice(undefined, form())).toMatchObject({
+        ok: false,
+        code: reason,
+      });
+    }
+  });
+});
+
+describe('taking over the bill (TASK-106t)', () => {
+  const form = formOf({ businessId: BUSINESS, licenceId: LICENCE });
+
+  it('puts on billing and lands with ?done=payer', async () => {
+    apiFetch.mockResolvedValueOnce({ ...licence, status: 'active' });
+    await expect(actions.takeOverDataLicenceBill(undefined, form)).rejects.toThrow(
+      `NEXT_REDIRECT /b/${BUSINESS}/data-licensing/licences/${LICENCE}?done=payer`,
+    );
+    expect(authorise).toHaveBeenCalledWith(expect.any(FormData), BUSINESS, BILLING);
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'PUT',
+        path: `/businesses/${BUSINESS}/data-licences/${LICENCE}/payer`,
+        body: {},
+      }),
+    );
+  });
+
+  it('keeps no_payment_method as the code', async () => {
+    apiFetch.mockRejectedValueOnce(refusal(409, 'conflict', 'no_payment_method'));
+    expect(await actions.takeOverDataLicenceBill(undefined, form)).toMatchObject({
+      ok: false,
+      code: 'no_payment_method',
     });
   });
 });

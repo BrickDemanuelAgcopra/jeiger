@@ -17,11 +17,22 @@
  * closed-list `?done=` after `revalidatePath` (the P85e rule). Asking for a
  * release lands on the licence, not on the table: reading a table is a
  * recorded download, and only the person who opens it should leave one.
+ *
+ * TASK-106t adds the bill (P106j's `…/invoices/:id/pay` and `…/payer`, first
+ * called here): paying a failed invoice by hand answers the client secret for
+ * Stripe Elements (the P106b `StatementPay` shape) under an `Idempotency-Key`
+ * the browser minted, and taking the bill over lands on the licence.
  */
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { DataLicenceSchema, DataReleaseSchema } from '@jeiger/contracts';
+import {
+  DataLicenceInvoicePaymentSchema,
+  DataLicenceSchema,
+  DataReleaseSchema,
+  type DataLicenceInvoicePayment,
+} from '@jeiger/contracts';
+import { z } from 'zod';
 
 import { failure, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
@@ -41,6 +52,9 @@ const base = (businessId: string): string =>
   `/businesses/${encodeURIComponent(businessId)}/data-licences`;
 
 const NOT_FOUND = 'That could not be found. Reload the page.';
+
+/** What `IdempotencyKeyInterceptor` accepts; the browser mints a UUID. */
+const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_.:-]{8,255}$/u);
 
 function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim();
@@ -146,4 +160,76 @@ export async function askForDataRelease(
 
   revalidateLicence(businessId, licenceId);
   redirect(`${licencePath(businessId, licenceId)}?done=released`);
+}
+
+/**
+ * Pay a failed invoice on-session — the way out of `past_due`. Answers the
+ * client secret for Stripe Elements; a payment that settled with no
+ * confirmation needed lands on the licence saying so.
+ */
+export async function payDataLicenceInvoice(
+  _previous: ActionResult<DataLicenceInvoicePayment> | undefined,
+  form: FormData,
+): Promise<ActionResult<DataLicenceInvoicePayment>> {
+  const businessId = field(form, 'businessId');
+  const licenceId = field(form, 'licenceId');
+  const invoiceId = field(form, 'invoiceId');
+  if (!isId(businessId) || !isId(licenceId) || !isId(invoiceId)) {
+    return failure(NOT_FOUND, { code: 'not_found' });
+  }
+  const key = IdempotencyKeySchema.safeParse(field(form, 'idempotencyKey'));
+  if (!key.success) return failure('Reload the page and try again.', { code: 'validation_failed' });
+  const allowed = await authorise(form, businessId, DATA_LICENSING_WRITE_PERMISSION);
+  if (!allowed.ok) return allowed;
+
+  let payment: DataLicenceInvoicePayment;
+  try {
+    payment = DataLicenceInvoicePaymentSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${base(businessId)}/${encodeURIComponent(licenceId)}/invoices/${encodeURIComponent(invoiceId)}/pay`,
+        body: {},
+        idempotencyKey: key.data,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return refused(error);
+  }
+
+  revalidateLicence(businessId, licenceId);
+  if (payment.clientSecret === null && payment.status === 'succeeded') {
+    redirect(`${licencePath(businessId, licenceId)}?done=paid`);
+  }
+  return { ok: true, data: payment };
+}
+
+/** Make the signed-in member the payer of the licence's next invoices (their saved card). */
+export async function takeOverDataLicenceBill(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const businessId = field(form, 'businessId');
+  const licenceId = field(form, 'licenceId');
+  if (!isId(businessId) || !isId(licenceId)) return failure(NOT_FOUND, { code: 'not_found' });
+  const allowed = await authorise(form, businessId, DATA_LICENSING_WRITE_PERMISSION);
+  if (!allowed.ok) return allowed;
+
+  try {
+    DataLicenceSchema.parse(
+      await apiFetch<unknown>({
+        method: 'PUT',
+        path: `${base(businessId)}/${encodeURIComponent(licenceId)}/payer`,
+        body: {},
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return refused(error);
+  }
+
+  revalidateLicence(businessId, licenceId);
+  redirect(`${licencePath(businessId, licenceId)}?done=payer`);
 }

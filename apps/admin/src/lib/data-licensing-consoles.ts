@@ -22,10 +22,13 @@
 import {
   DATASET_ACTIONS,
   DATASET_STATUSES,
+  DATA_LICENCE_INVOICE_STATUSES,
   DATA_LICENCE_STATUSES,
   IdSchema,
   dataLicenceAdminMoves,
   datasetTransition,
+  type DataLicenceBillingStatus,
+  type DataLicenceInvoiceStatus,
   type DataLicenceStatus,
   type DataLicensingConsentBasis,
   type DatasetAction,
@@ -37,6 +40,8 @@ import {
 
 export const DATA_LICENSING_PATH = '/monetization/data-licensing';
 export const LICENCES_PATH = `${DATA_LICENSING_PATH}/licences`;
+/** TASK-106t: every licence's invoices, by status (`GET /admin/data-licence-invoices`). */
+export const INVOICES_PATH = `${DATA_LICENSING_PATH}/invoices`;
 
 export function datasetPath(id: string): string {
   return `${DATA_LICENSING_PATH}/datasets/${encodeURIComponent(id)}`;
@@ -123,6 +128,30 @@ export const LICENCE_STATUS_TONES: Readonly<
   expired: 'neutral',
   terminated: 'danger',
 };
+
+/* ----------------------------------------------------------------- invoices */
+
+export const INVOICE_STATUS_TONES: Readonly<
+  Record<DataLicenceInvoiceStatus, 'success' | 'warning' | 'danger' | 'neutral'>
+> = {
+  pending: 'warning',
+  paid: 'success',
+  failed: 'danger',
+  nothing_due: 'neutral',
+};
+
+/** What each invoice status means, for the filter and the licence page (ADR-168). */
+export const INVOICE_STATUS_TEXT: Readonly<Record<DataLicenceInvoiceStatus, string>> = {
+  pending: 'Raised and being charged to the payer’s saved card.',
+  paid: 'The money arrived; this period’s release can be made.',
+  failed:
+    'Declined, no card or no payer: the licence is past due and nothing is released until the business pays it by hand.',
+  nothing_due: 'The agreed price is zero: decided once, never charged.',
+};
+
+export const BILLING_STATUS_TONES: Readonly<
+  Record<DataLicenceBillingStatus, 'success' | 'danger'>
+> = { current: 'success', past_due: 'danger' };
 
 /**
  * The moves to draw for one licence. The machine allows an offer from
@@ -229,6 +258,24 @@ export function licenceFilterOf(params: Params): {
   return {
     ...(status === undefined ? {} : { status }),
     ...(datasetId === undefined ? {} : { datasetId }),
+    ...(businessId === undefined ? {} : { businessId }),
+    ...(after === undefined ? {} : { after }),
+  };
+}
+
+export function invoiceFilterOf(params: Params): {
+  readonly status?: DataLicenceInvoiceStatus;
+  readonly licenceId?: string;
+  readonly businessId?: string;
+  readonly after?: string;
+} {
+  const status = member(DATA_LICENCE_INVOICE_STATUSES, one(params, 'status'));
+  const licenceId = idParam(params, 'licenceId');
+  const businessId = idParam(params, 'businessId');
+  const after = idParam(params, 'after');
+  return {
+    ...(status === undefined ? {} : { status }),
+    ...(licenceId === undefined ? {} : { licenceId }),
     ...(businessId === undefined ? {} : { businessId }),
     ...(after === undefined ? {} : { after }),
   };

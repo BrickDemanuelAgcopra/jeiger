@@ -16,7 +16,9 @@ import { FilterSelect } from '@/components/partners/filter-select';
 import { DataTable } from '@/components/table';
 import { businessPath, instantText } from '@/lib/certified-partner-consoles';
 import {
+  BILLING_STATUS_TONES,
   DATA_LICENSING_PATH,
+  INVOICES_PATH,
   LICENCES_PATH,
   LICENCE_STATUS_TONES,
   droppedIds,
@@ -49,6 +51,10 @@ export default async function LicencesPage({
           href={DATA_LICENSING_PATH as Route}
         >
           Back to Data Licensing
+        </Link>
+        {' · '}
+        <Link className="text-link underline underline-offset-2" href={INVOICES_PATH as Route}>
+          Invoices
         </Link>
       </p>
 
@@ -104,6 +110,7 @@ export default async function LicencesPage({
                 { key: 'dataset', header: 'Dataset' },
                 { key: 'business', header: 'Business', mono: true },
                 { key: 'status', header: 'Status' },
+                { key: 'billing', header: 'Billing' },
                 { key: 'delivery', header: 'Delivery' },
                 { key: 'price', header: 'Price', numeric: true },
                 { key: 'requested', header: 'Requested', mono: true },
@@ -124,6 +131,16 @@ export default async function LicencesPage({
                   status: (
                     <Badge size="sm" mono tone={LICENCE_STATUS_TONES[licence.status]}>
                       {licence.status}
+                    </Badge>
+                  ),
+                  billing: (
+                    <Badge
+                      size="sm"
+                      mono
+                      tone={BILLING_STATUS_TONES[licence.billingStatus]}
+                      data-testid={`licence-billing-${licence.id}`}
+                    >
+                      {licence.billingStatus}
                     </Badge>
                   ),
                   delivery:

@@ -297,3 +297,47 @@ describe('licences', () => {
     });
   });
 });
+
+describe('the invoice table (TASK-106t)', () => {
+  const invoice = {
+    id: '44444444-4444-4444-8444-444444444444',
+    licenceId: LICENCE_ID,
+    businessId: '55555555-5555-4555-8555-555555555555',
+    period: '2026-10',
+    currency: 'GBP',
+    amountMinor: 12500,
+    status: 'failed' as const,
+    attempts: 1,
+    lastError: 'card_declined',
+    createdAt: '2026-10-01T00:40:00.000Z',
+    paidAt: null,
+    payerUserId: '66666666-6666-4666-8666-666666666666',
+    transactionId: null,
+  };
+
+  it('names the licence and business on the list, says why one failed, and links the payer', async () => {
+    const { InvoiceTable } = await import('@/components/data-licensing/invoice-table');
+    const { unmount } = render(<InvoiceTable invoices={[invoice]} showLicence />);
+    expect(screen.getByRole('columnheader', { name: 'Licence' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: LICENCE_ID.slice(0, 8) })).toHaveAttribute(
+      'href',
+      `${BASE}/licences/${LICENCE_ID}`,
+    );
+    expect(screen.getByText('card_declined')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '66666666' })).toHaveAttribute(
+      'href',
+      `/users/${invoice.payerUserId}`,
+    );
+    expect(screen.getByText('£125.00')).toBeInTheDocument();
+    unmount();
+
+    render(
+      <InvoiceTable
+        invoices={[{ ...invoice, status: 'paid', lastError: null }]}
+        showLicence={false}
+      />,
+    );
+    expect(screen.queryByRole('columnheader', { name: 'Licence' })).toBeNull();
+    expect(screen.queryByText('card_declined')).toBeNull();
+  });
+});

@@ -15,6 +15,7 @@ import 'server-only';
  */
 
 import {
+  AdminDataLicenceInvoiceListSchema,
   AdminDataLicenceListSchema,
   AdminDataLicenceSchema,
   AdminDatasetListSchema,
@@ -24,9 +25,11 @@ import {
   DatasetPreviewSchema,
   DatasetSourceListSchema,
   type AdminDataLicence,
+  type AdminDataLicenceInvoiceList,
   type AdminDataLicenceList,
   type AdminDataset,
   type AdminDatasetList,
+  type DataLicenceInvoiceStatus,
   type DataLicenceStatus,
   type DataReleaseDownloadList,
   type DataReleaseList,
@@ -137,6 +140,25 @@ export function listLicences(filter: {
 
 export function getLicence(id: string): Promise<ReadResult<AdminDataLicence>> {
   return parsed(`/admin/data-licences/${encodeURIComponent(id)}`, AdminDataLicenceSchema);
+}
+
+/** TASK-106t: invoices, newest first — every licence's, or one licence's or business's. */
+export function listInvoices(filter: {
+  readonly status?: DataLicenceInvoiceStatus;
+  readonly licenceId?: string;
+  readonly businessId?: string;
+  readonly after?: string;
+}): Promise<ReadResult<AdminDataLicenceInvoiceList>> {
+  return parsed(
+    `/admin/data-licence-invoices${queryString({
+      status: filter.status,
+      licenceId: filter.licenceId,
+      businessId: filter.businessId,
+      after: filter.after,
+      limit: DATA_LICENSING_PAGE_SIZE,
+    })}`,
+    AdminDataLicenceInvoiceListSchema,
+  );
 }
 
 export function listReleases(

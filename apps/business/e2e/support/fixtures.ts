@@ -3905,3 +3905,236 @@ export async function dataReleaseRows(licenceId: string): Promise<{
     await client.end();
   }
 }
+
+/* --------------------------------- data licence invoices (TASK-106t · MON-3) */
+
+/**
+ * An active, priced monthly feed whose payer is gone (`payer_user_id` null —
+ * what erasure leaves, ADR-168 §4) and this month's invoice failed for it
+ * (`no_billing_member`), so the licence is `past_due`: the state the hourly
+ * run reaches on its own, planted because that run is `api-worker`'s and
+ * charging needs Stripe. The term starts at this UTC month's first instant,
+ * so the run owes no other period whatever day the spec runs.
+ */
+export async function plantPastDueLicence(options: {
+  readonly businessId: string;
+  readonly datasetId: string;
+  readonly acceptedBy: string;
+  readonly priceMinor: number;
+  readonly currency: string;
+}): Promise<{ readonly licenceId: string; readonly invoiceId: string; readonly period: string }> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const licence = await client.query<{ id: string; period: string }>(
+      `INSERT INTO data_licences (dataset_id, business_id, status, purpose, delivery, cadence,
+                                  starts_at, ends_at, price_minor, currency, terms,
+                                  requested_by, accepted_by, requested_at, offered_at, accepted_at,
+                                  billing_status, payer_user_id)
+       VALUES ($1, $2, 'active', 'Monthly demand benchmarking for the business.',
+               'feed', 'monthly', date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
+               now() + interval '120 days', $3, $4, 'Internal benchmarking only; no resale.',
+               $5, $5, now() - interval '2 days', now() - interval '2 days', now() - interval '1 day',
+               'past_due', NULL)
+       RETURNING id, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM') AS period`,
+      [
+        options.datasetId,
+        options.businessId,
+        options.priceMinor,
+        options.currency,
+        options.acceptedBy,
+      ],
+    );
+    const { id: licenceId, period } = licence.rows[0]!;
+    const invoice = await client.query<{ id: string }>(
+      `INSERT INTO data_licence_invoices (licence_id, business_id, period, currency, price_minor,
+                                          amount_minor, payer_user_id, status, attempts, last_error)
+       VALUES ($1, $2, $3, $4, $5, $5, NULL, 'failed', 1, 'no_billing_member')
+       RETURNING id`,
+      [licenceId, options.businessId, period, options.currency, options.priceMinor],
+    );
+    await client.query('COMMIT');
+    return { licenceId, invoiceId: invoice.rows[0]!.id, period };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A licence's billing as stored: its standing and payer, and each invoice. */
+export async function dataLicenceBilling(licenceId: string): Promise<{
+  readonly billingStatus: string;
+  readonly payerUserId: string | null;
+  readonly invoices: readonly {
+    readonly id: string;
+    readonly period: string;
+    readonly status: string;
+    readonly attempts: number;
+    readonly transactionId: string | null;
+  }[];
+}> {
+  const client = await connect();
+  try {
+    const licence = await client.query<{ billing_status: string; payer_user_id: string | null }>(
+      `SELECT billing_status, payer_user_id FROM data_licences WHERE id = $1`,
+      [licenceId],
+    );
+    const invoices = await client.query<{
+      id: string;
+      period: string;
+      status: string;
+      attempts: number;
+      transaction_id: string | null;
+    }>(
+      `SELECT id, period, status, attempts, transaction_id
+         FROM data_licence_invoices WHERE licence_id = $1 ORDER BY created_at, id`,
+      [licenceId],
+    );
+    return {
+      billingStatus: licence.rows[0]?.billing_status ?? 'missing',
+      payerUserId: licence.rows[0]?.payer_user_id ?? null,
+      invoices: invoices.rows.map((row) => ({
+        id: row.id,
+        period: row.period,
+        status: row.status,
+        attempts: row.attempts,
+        transactionId: row.transaction_id,
+      })),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The by-hand attempt `DataLicenceInvoicesService.payByHand` records before
+ * Stripe answers — the claimed attempt and its `pending` `data_licence`
+ * ledger row on the intent — planted because creating the intent needs a
+ * Stripe account this machine does not have. The intent id exists nowhere;
+ * only the signed webhook below ever names it.
+ */
+export async function plantByHandAttempt(options: {
+  readonly invoiceId: string;
+  readonly payerUserId: string;
+}): Promise<{ readonly transactionId: string; readonly intentId: string }> {
+  const intentId = `pi_e2e_${randomBytes(9).toString('hex')}`;
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const invoice = await client.query<{
+      licence_id: string;
+      business_id: string;
+      period: string;
+      currency: string;
+      amount_minor: string;
+    }>(
+      `SELECT licence_id, business_id, period, currency, amount_minor
+         FROM data_licence_invoices WHERE id = $1 AND status = 'failed' FOR UPDATE`,
+      [options.invoiceId],
+    );
+    const row = invoice.rows[0];
+    if (row === undefined) throw new Error('The invoice is not failed: nothing to pay by hand.');
+    const transaction = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payer_id, amount, fee_amount, tax_amount, currency, stream,
+                                 surface, provider, provider_ref, status, metadata)
+       VALUES ('data_licence', $1, $2, $2, 0, $3, 'data_licence', 'dashboard', 'stripe', $4,
+               'pending', $5)
+       RETURNING id`,
+      [
+        options.payerUserId,
+        row.amount_minor,
+        row.currency,
+        intentId,
+        JSON.stringify({
+          licence_id: row.licence_id,
+          period: row.period,
+          data_licence_invoice: options.invoiceId,
+          business_id: row.business_id,
+          confirm: 'on_session',
+        }),
+      ],
+    );
+    const transactionId = transaction.rows[0]!.id;
+    await client.query(
+      `UPDATE data_licence_invoices
+          SET attempts = attempts + 1, transaction_id = $2, updated_at = now()
+        WHERE id = $1`,
+      [options.invoiceId, transactionId],
+    );
+    await client.query('COMMIT');
+    return { transactionId, intentId };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Where the spec delivers Stripe's `payment_intent.succeeded`, and the secret
+ * it signs with. Both are the test's own: a **second** api-core started for
+ * the run with `STRIPE_WEBHOOK_SECRET` set to a value generated for it (the
+ * receptionist's rule — no real secret is read), on its own port, so the
+ * dashboard's :3001 is left alone. Unset, the paying half skips.
+ */
+export const STRIPE_E2E_WEBHOOK_URL = process.env['STRIPE_E2E_WEBHOOK_URL'];
+const STRIPE_E2E_WEBHOOK_SECRET = process.env['STRIPE_E2E_WEBHOOK_SECRET'];
+
+export const STRIPE_WEBHOOK_REQUIRED =
+  'The paying half signs a Stripe webhook, so start a second api-core with PORT=3011 and ' +
+  'STRIPE_WEBHOOK_SECRET=whsec_<random, made up for the run>, and export ' +
+  'STRIPE_E2E_WEBHOOK_URL=http://127.0.0.1:3011/api/v1/webhooks/stripe and ' +
+  'STRIPE_E2E_WEBHOOK_SECRET to the same secret.';
+
+export function stripeWebhookConfigured(): boolean {
+  return STRIPE_E2E_WEBHOOK_URL !== undefined && STRIPE_E2E_WEBHOOK_SECRET !== undefined;
+}
+
+/**
+ * Deliver `payment_intent.succeeded` for an intent, signed as Stripe signs
+ * (`t=<unix>,v1=HMAC-SHA256(secret, "<t>.<body>")`), carrying the metadata key
+ * the data licence announcer reads the invoice back from.
+ */
+export async function deliverIntentSucceeded(options: {
+  readonly intentId: string;
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly metadata: Readonly<Record<string, string>>;
+}): Promise<{ readonly status: number; readonly body: string }> {
+  if (STRIPE_E2E_WEBHOOK_URL === undefined || STRIPE_E2E_WEBHOOK_SECRET === undefined) {
+    throw new Error(STRIPE_WEBHOOK_REQUIRED);
+  }
+  const body = JSON.stringify({
+    id: `evt_e2e_${randomBytes(9).toString('hex')}`,
+    object: 'event',
+    type: 'payment_intent.succeeded',
+    created: Math.floor(Date.now() / 1000),
+    livemode: false,
+    data: {
+      object: {
+        id: options.intentId,
+        object: 'payment_intent',
+        amount: options.amountMinor,
+        currency: options.currency.toLowerCase(),
+        status: 'succeeded',
+        metadata: options.metadata,
+      },
+    },
+  });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = createHmac('sha256', STRIPE_E2E_WEBHOOK_SECRET)
+    .update(`${timestamp}.${body}`, 'utf8')
+    .digest('hex');
+  const response = await fetch(STRIPE_E2E_WEBHOOK_URL, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'stripe-signature': `t=${timestamp},v1=${signature}`,
+    },
+    body,
+  });
+  return { status: response.status, body: await response.text() };
+}
