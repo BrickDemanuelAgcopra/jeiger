@@ -361,3 +361,24 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
     the spend is not yet invoiced. Two traps: TypeORM answers a `WITH … UPDATE … RETURNING` at the top level
     with `[rows, count]` too (put the UPDATE in its own CTE and `SELECT` from it), and oxlint's
     `no-array-fill-with-reference-type` flags any method called `fill` — name a port method otherwise.
+- **Paying out what others accrue, and settling a third party's claims once (`monetization/affiliates`
+  payouts, `restaurant/ordering` statements, TASK-106i).** A payout over append-only entries **claims
+  them by line** (`UNIQUE (entry_id)`, a composite foreign key onto the entry so a line cannot misstate
+  it), decided by one pure contracts function: accruals once past a hold, **reversals at once** — a
+  refund after the money left is carried against the next payout, never a claw-back from a bank — and
+  nothing claimed while the net is under the currency's minimum. A **SQL pre-filter** with the same
+  arithmetic keeps a small balance from starving the batch; the pure function, re-asked under a
+  per-partner advisory lock, decides. Give the ledger row and the Stripe transfer **one key**
+  (`providerRef` = idempotency key = `<seller>-payout:<id>`), and never pass the transfer id to
+  `advance` — it would overwrite the reference the next retry looks the row up by. A hold and a minimum
+  decide when somebody is paid, so they ship with **no default**. A partner registry another module
+  needs one fact from goes `@Global()` for **one port** (`ORDERING_PARTNERS`), injected `@Optional()`.
+  A third party's statement moving your claims is **recorded by finance** when no API is documented,
+  one per `(provider, reference)`; each line locks its claim `FOR UPDATE` and a pure outcome function
+  decides, the ledger is advanced **inside** the transaction (`advance` answers a row already at its
+  target unchanged, so a failed commit is simply recorded again), and "settled once" is a column a
+  trigger freezes plus a partial unique index on deciding lines. Found on the way: a cancellation path
+  that reversed **any** non-cancelled claim would have refunded a rejected (`failed`) one — reverse only
+  what succeeded. Two suite facts: a migration whose tables reference an append-only one must drop
+  freely in `down` (refusing because rows exist makes every per-test reset impossible), and the
+  ledger outlives each test's tables, so read its rows **through this test's own keys**.

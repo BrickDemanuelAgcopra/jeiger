@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-04
-- **Task:** TASK-106c (payouts and the ordering reconciliation are TASK-106i, the consoles TASK-106f — TASK-106l since the 2026-10-05 split —,
+- **Task:** TASK-106c (payouts and the ordering reconciliation are TASK-106i — ADR-167 —, the consoles TASK-106f — TASK-106l since the 2026-10-05 split —,
   the dashboard and web TASK-106g — TASK-106p since the 2026-10-05 split)
 - **Refs:** PRD `MON-4` ("partnerships/affiliates"), `MON-1` (every fee a `fee_schedule` row) ·
   feature map §39 row "Partnerships & affiliates" ("affiliate links on products/venues",

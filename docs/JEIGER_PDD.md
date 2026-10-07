@@ -89,7 +89,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **restaurant** | Reservations, waitlist, Guest Manager, kiosk, menus, venue bookings — P99b: Host mode (`host/`: the seven skills a call to the AI receptionist runs here, registered with `ReceptionistSkillRegistry`; §8.12) | RST-*, AIP-1 |
 | **commerce** | Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine | PAY-* |
 | **entitlement** | Plan builder, entitlement matrix, quotas, weekly reset, `can()` resolver | PLAN-* |
-| **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing — P91a: the public API (`public-api/`: `api_plans` tiers, applications, keys and OAuth client-credentials, `ApiKeyGuard`, per-tier Redis rate limit, Redis metering → `api_usage_daily` → hourly `api_usage_monthly` priced through `fee_schedule` `api_overage`; ADR-118. P91b: `api_invoices` per closed application-month charged through commerce's `API_BILLING` to the business's billing member, a separate `billing_status` that makes the gateway answer 402, burst/scrape detectors over `api_usage_signals_daily` filing through `TRUST_DETECTIONS`, usage alerts; ADR-119. P100h: an application's owner is a business **or a Pro Network** — `network_id` beside `business_id` on applications, billing accounts, invoices and detections (exactly one set); a network's `api.access` is its founder's organizer plan, its routes `/networks/:networkId/developer/*` under `permission.network.manage`, its keys never `leads:read`, its findings recorded but not filed; ADR-138. P106a: the Certified Partner Program (`partners/`: programs per category, applications and append-only audits, a referred job per won Request-a-Quote lead in the program's category path, the `referral_commission` row — the program as `partner_id` — fixed on the job and capped at its value, append-only charge/claw-back entries, disputes; `CERTIFIED_BUSINESSES` for the `certified` badge; ADR-162. P106b: partner billing — one statement per certification, month and currency (the month's `certified_membership` in advance, last month's commission entries net of claw-backs, a negative total carried as credit), charged hourly through commerce's `PARTNER_BILLING` to the business's billing member; a decline makes the certification `past_due`, which withholds the badge and new referrals until paid by hand; ADR-163. P106c: the partner registry and affiliate attribution (`affiliates/`: partners of three kinds — affiliate, brand, integration — that `fee_schedule.partner_id` names, contracts carrying the cookie window, tracking-code links to products and venues, public clicks claimed by the signed-in buyer, last-click attribution of a gift through commerce's `GIFT_FACTS` with self-referral, too-fast and velocity refusals, the `affiliate_commission` row — the partner as `partner_id` — fixed on the conversion and capped at the price, append-only accrual/reversal entries; ADR-164) | MON-*, INT-1, NET-1 |
+| **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing — P91a: the public API (`public-api/`: `api_plans` tiers, applications, keys and OAuth client-credentials, `ApiKeyGuard`, per-tier Redis rate limit, Redis metering → `api_usage_daily` → hourly `api_usage_monthly` priced through `fee_schedule` `api_overage`; ADR-118. P91b: `api_invoices` per closed application-month charged through commerce's `API_BILLING` to the business's billing member, a separate `billing_status` that makes the gateway answer 402, burst/scrape detectors over `api_usage_signals_daily` filing through `TRUST_DETECTIONS`, usage alerts; ADR-119. P100h: an application's owner is a business **or a Pro Network** — `network_id` beside `business_id` on applications, billing accounts, invoices and detections (exactly one set); a network's `api.access` is its founder's organizer plan, its routes `/networks/:networkId/developer/*` under `permission.network.manage`, its keys never `leads:read`, its findings recorded but not filed; ADR-138. P106a: the Certified Partner Program (`partners/`: programs per category, applications and append-only audits, a referred job per won Request-a-Quote lead in the program's category path, the `referral_commission` row — the program as `partner_id` — fixed on the job and capped at its value, append-only charge/claw-back entries, disputes; `CERTIFIED_BUSINESSES` for the `certified` badge; ADR-162. P106b: partner billing — one statement per certification, month and currency (the month's `certified_membership` in advance, last month's commission entries net of claw-backs, a negative total carried as credit), charged hourly through commerce's `PARTNER_BILLING` to the business's billing member; a decline makes the certification `past_due`, which withholds the badge and new referrals until paid by hand; ADR-163. P106c: the partner registry and affiliate attribution (`affiliates/`: partners of three kinds — affiliate, brand, integration — that `fee_schedule.partner_id` names, contracts carrying the cookie window, tracking-code links to products and venues, public clicks claimed by the signed-in buyer, last-click attribution of a gift through commerce's `GIFT_FACTS` with self-referral, too-fast and velocity refusals, the `affiliate_commission` row — the partner as `partner_id` — fixed on the conversion and capped at the price, append-only accrual/reversal entries; ADR-164. P106i: affiliate payouts — hourly, per partner and currency, the unclaimed entries' net (accruals past `affiliates.payout_hold_days`, every reversal at once) paid over Connect when it reaches the currency's `affiliates.payout_minimums`, each entry claimed by one line, the ledger `payout` row and the Stripe transfer both keyed `affiliate-payout:<id>`; an `integration` partner names the ordering provider it is (`ORDERING_PARTNERS`); ADR-167) | MON-*, INT-1, NET-1 |
 | **ads** | Campaigns, placements, boosts, targeting, pacing, attribution — P101c: enterprise ads (`enterprise/`: an organization as the third advertiser, under a contract an administrator offers and its billing member accepts; Enhanced Profile, Showcase and Spotlight served and charged as the contract line says, every campaign under a line sharing its daily cap; display/video/CTV/audio catalogued and unsellable; invoices by completed day or month under net terms; ADR-143) — P101d: offline attribution (`attribution/`: a valid click on an organization's unit remembered under the unit's id; the Conversion API `POST /ads/conversions`, HMAC-signed by a sealed per-organization key; Store Visits from a reservation or waitlist check-in by the clicker at the drawn location; a unit converts once; call-tracking numbers bought through `TelephonyRegistry`, forwarded to the listing's phone and counted once per call; ADR-144) — P101g: audiences, retargeting and the creative engine (`audiences/`, `creatives/`: an organization's saved rules over its own customers, a closed vocabulary answered by the modules that own each fact through `AudienceRuleRegistry` and asked about one viewer at a serve, never enumerated; retargeting in Redis only, salted per organization and expiring with its window; standard, co-branded (a partner listing approves before review) and dynamic (filled per drawn location) variants, each reviewed, rotated with the campaign's own creative; ADR-145) | ADS-* |
 | **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
 | **notification** | Template pipeline, channel adapters, preferences, throttling, retries — P91c: outbound webhooks (`webhooks/`: endpoints per business or platform, one delivery per endpoint and domain event, signed attempts from `api-worker` on the `webhooks` queue with a retry schedule and an append-only attempt log; ADR-120) — P100e: saved segments (`broadcasts/segments/`: `broadcast_segments`, a closed rule vocabulary resolved through `SegmentRuleRegistry` by the modules that own the rows; a campaign is a broadcast to one; ADR-140) — P100g: `GET /admin/broadcast-segments` (`permission.enterprise.read`, read-only, keyset over `(created_at, id)`), §40 ▸ Segments' list of every subject's segments (PRD §12 q953) — P101b: an organization's data feeds, `organization`-owned endpoints at `/organizations/:organizationId/developer/webhooks`, hearing every topic about an active location (ADR-142 §2) | NOT-*, INT-1, NET-1, ADS-3 |
@@ -263,6 +263,7 @@ partner_membership_months(certification_id, month, membership_minor, statement_i
 partners(id, kind affiliate|brand|integration, name, country, business_id, user_id, website, notes,
   state pending|active|suspended|terminated, state_reason)  -- P106c (ADR-164): what fee_schedule.partner_id
                                                    -- names; one live partner per business and per account
+  + ordering_provider                              -- P106i: an integration partner's provider key, one live each
 partner_contracts(id, partner_id, state draft|active|ended, starts_at, ends_at, cookie_window_days 1..90,
   attribution_model last_click, terms, activated_at, ended_at)  -- one active per partner
 affiliate_links(id, partner_id, code UNIQUE, target_kind product|venue, target_id, business_id, label,
@@ -275,6 +276,10 @@ affiliate_conversions(id, source gift, source_id, click_id, link_id, partner_id,
   UNIQUE (source, source_id))                     -- terms fixed when written (trigger)
 affiliate_commission_entries(id, conversion_id, partner_id, kind accrual|reversal, amount_minor,
   currency, fee_schedule_id, UNIQUE (conversion_id, kind))  -- append-only
+affiliate_payouts(id, partner_id, currency, amount_minor > 0, status pending|paid|failed, attempts,
+  last_error, transaction_id, transfer_ref, paid_at)  -- P106i (ADR-167): one Connect transfer
+affiliate_payout_lines(id, payout_id, entry_id UNIQUE, partner_id, kind, amount_minor, currency)
+                                                   -- append-only; the entry it claims (composite FK)
 datasets(id, key UNIQUE, title, description, source, dimensions[], measures[], k, status
   draft|published|retired)                         -- P106d: no identifier column (CHECK)
 data_licensing_consents(user_id PK, granted, decided_at)       -- the person's own answer
@@ -437,6 +442,12 @@ restaurant_order_referrals(id, business_id, link_id, provider, mode, surface, cr
 restaurant_orders(id, business_id, provider, provider_order_id, referral_id, mode, surface, subtotal_minor,
                   currency, commission_minor, fee_schedule_id, transaction_id, status completed|cancelled,
                   completed_at, cancelled_at)  -- UNIQUE (provider, provider_order_id)
+  + reconciliation unreconciled|settled|rejected, reconciled_at  -- P106i: decided once (trigger)
+restaurant_ordering_statements(id, provider, partner_id, reference, period_start, period_end, recorded_by,
+                  UNIQUE (provider, reference))  -- P106i (ADR-167): a provider's statement
+restaurant_ordering_statement_lines(id, statement_id, position, provider_order_id, order_id, verdict
+                  accepted|rejected, outcome, commission_minor, currency, note)  -- append-only; one
+                  settled|rejected line per order (partial unique index)
               -- a row that is not `answered` carries no answers (CHECK)
 guest_survey_summaries(business_id PK, window_days, responses, summary, prompt_key, prompt_version,
                        computed_at)   -- one written paragraph per venue, replaced whole; null by default
@@ -864,7 +875,17 @@ Validation errors are returned as structured field errors so the form can highli
   `surface` from the referral, `provider: 'internal'`, `providerRef: ordering:<provider>:<order id>`,
   `status: 'pending'` (q882) — then `restaurant_orders` `ON CONFLICT DO NOTHING`. Ledger first, so a
   redelivery repairs a crash between the two. A `cancelled` event cancels the pending row (or reverses a
-  settled one in full, q888). No referral, another provider's, or out of the window: recorded nowhere.
+  settled one in full, q888; a rejected — `failed` — one is left alone, P106i). No referral, another
+  provider's, or out of the window: recorded nowhere. **P106i:** the provider's integration partner
+  (`ORDERING_PARTNERS`) is passed as `partnerId`, so a partner-keyed `commission_ordering` row prices it.
+- **Reconciliation (P106i, ADR-167, q882):** finance records the provider's statement at `POST
+  /admin/ordering-statements` (`permission.finance.manage`; one per `(provider, reference)`, the
+  provider's integration partner required). Under one transaction each line locks its claim `FOR
+  UPDATE` and `orderingStatementOutcomeOf` decides: accepted at JEIGER's figure → `settled` (ledger
+  `pending → succeeded`), disputed → `rejected` (`→ failed`), another figure → `mismatch` (left
+  pending), else `unknown_order`, `cancelled` or `already_reconciled`. `restaurant_orders.reconciliation`
+  is decided once (guard trigger; one deciding line per order, a partial unique index); lines are
+  append-only. Collecting the money from the provider is off-platform (PRD §12 q1158–q1160).
 - **Gate:** `permission.menu.manage` at the business on every dashboard route; no feature key but
   `menu_vision` on the import (q886); the `restaurant` flag asked in the service on every write;
   archiving, applying, discarding and unlinking never gated.
@@ -1265,8 +1286,19 @@ trigger event → template lookup → audience resolution → preference & suppr
   window is attributed once — refused when its partner is not active, when the buyer is the partner
   (`self_referral`) or faster than `affiliates.min_seconds_to_convert` — and
   `resolveFee('affiliate_commission', gift region, —, partnerId, paid_at)` is fixed on the conversion
-  and capped at the price; an undone purchase reverses it once. JEIGER pays it; nothing is paid out
-  until TASK-106i (PRD §12 q1108–q1115). **P106p:** a link is answered with the `url` a partner
+  and capped at the price; an undone purchase reverses it once. JEIGER pays it (PRD §12
+  q1108–q1115). **P106i (ADR-167):** `affiliate-payouts` (`affiliates` queue, `affiliates.payout_cron`,
+  hourly) decides per active partner and currency, under the partner's advisory lock, what
+  `affiliatePayoutOf` says the unclaimed entries come to — accruals at least
+  `affiliates.payout_hold_days` old, less **every** reversal (so a reversal after a payout is carried
+  against the next one) — and makes a payout when that reaches `affiliates.payout_minimums[currency]`,
+  claiming each entry by one line (`UNIQUE (entry_id)`). Paying it records a `payout` transaction
+  (`providerRef` and Stripe idempotency key both `affiliate-payout:<id>`, `partner_id` the partner)
+  before a Connect transfer to the business or account the partner is; a failure (no payable account,
+  a suspended partner, Stripe) leaves it `failed` for the next run or `POST
+  /admin/affiliate-payouts/:id/retry`. Neither key has a default, so nothing is paid until both are
+  written (PRD §12 q1155–q1157). Read at `/admin/affiliate-payouts[/:id]` and
+  `/businesses/:id/affiliate-payouts` (the balance per currency: payable and still held). **P106p:** a link is answered with the `url` a partner
   shares — `notification.web_base_url` + `affiliateLinkPath(code)` (`/a/<code>`). On the web, that
   route records the click with the forwarded client and keeps up to ten click ids, each until its
   window closes, in the `HttpOnly` `jg_aff` cookie; `writeSession` — where every web sign-in and
@@ -1362,7 +1394,8 @@ trigger event → template lookup → audience resolution → preference & suppr
   Connect transfer of the gifts, `fundraising.payout_delay_hours` after the campaign closes (q1038).
 - **Food ordering (P98a, ADR-132):** `commission_ordering` — JEIGER's share of an order a provider reports as
   having come from a JEIGER referral, recorded as a `pending` `order` row (not a sale, not GMV) for the
-  restaurant; see §8.10 and PRD §12 q882.
+  restaurant; see §8.10 and PRD §12 q882. P106i: the provider's statement moves it to `succeeded` or
+  `failed` once (ADR-167).
 - **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
   - **As built (P76, ADR-084).** `POST /gifts` (`@Requires('gift.send')`, `gift_this` flag) resolves `gift_fee`
     (charged on top) and `commission_gift` (taken at payout) for the sender's region, stores both on the gift,
