@@ -663,6 +663,21 @@ export function dataLicenceLicenseeMoves(status: DataLicenceStatus): ('accept' |
 }
 
 /**
+ * The acts an administrator may take on a licence in this status (offer,
+ * decline, terminate), in that order — the machine filtered to
+ * {@link DATA_LICENCE_ACTORS}' `admin` (TASK-106m, the console's twin of
+ * {@link dataLicenceLicenseeMoves}).
+ */
+export function dataLicenceAdminMoves(
+  status: DataLicenceStatus,
+): ('offer' | 'decline' | 'terminate')[] {
+  return (['offer', 'decline', 'terminate'] as const).filter(
+    (action) =>
+      DATA_LICENCE_ACTORS[action] === 'admin' && dataLicenceTransition(status, action) !== null,
+  );
+}
+
+/**
  * Data licensing's refusals, as the module answers them in `reason`
  * (TASK-106d; moved here at TASK-106r so the dashboard words every one).
  * `not_found` reaches the wire as 404, `invalid` as 400, `switched_off` as

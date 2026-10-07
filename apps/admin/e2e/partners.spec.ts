@@ -177,7 +177,7 @@ test('a partner registered, contracted, linked and suspended in the console', as
     .getByRole('form', { name: 'Partner standing' })
     .getByRole('button', { name: 'Activate', exact: true })
     .click();
-  await expect(outcome(page, 'Active.')).toBeVisible();
+  await expect(outcome(page, 'Active. Its links take clicks')).toBeVisible();
   expect((await partnerRowByName(name))?.state).toBe('active');
   await expect(page.getByText('No contract is in force')).toBeVisible();
 
@@ -217,7 +217,7 @@ test('a partner registered, contracted, linked and suspended in the console', as
   expect((await partnerRowByName(name))?.state).toBe('active');
   await type(page, 'Reason', 'Click pattern under review');
   await standing.getByRole('button', { name: 'Suspend' }).click();
-  await expect(outcome(page, 'Suspended.')).toBeVisible();
+  await expect(outcome(page, 'Suspended. Clicks and new attributions stopped')).toBeVisible();
   expect(await partnerRowByName(name)).toMatchObject({
     state: 'suspended',
     stateReason: 'Click pattern under review',

@@ -32,6 +32,7 @@ import {
   DatasetWriteSchema,
   anonymiseFacts,
   dataLicenceInForce,
+  dataLicenceAdminMoves,
   dataLicenceLicenseeMoves,
   dataLicenceTransition,
   dataLicensingConsentState,
@@ -349,6 +350,21 @@ describe('machines', () => {
     expect(dataLicenceLicenseeMoves('offered')).toEqual(['accept', 'withdraw']);
     expect(dataLicenceLicenseeMoves('requested')).toEqual(['withdraw']);
     expect(dataLicenceLicenseeMoves('active')).toEqual([]);
+  });
+
+  it('offers an administrator exactly the acts the machine lets an administrator take', () => {
+    for (const status of DATA_LICENCE_STATUSES) {
+      const moves = dataLicenceAdminMoves(status);
+      for (const action of DATA_LICENCE_ACTIONS) {
+        const admin = DATA_LICENCE_ACTORS[action] === 'admin';
+        const allowed = dataLicenceTransition(status, action) !== null;
+        expect(moves.includes(action as 'offer' | 'decline' | 'terminate')).toBe(admin && allowed);
+      }
+    }
+    expect(dataLicenceAdminMoves('requested')).toEqual(['offer', 'decline']);
+    expect(dataLicenceAdminMoves('offered')).toEqual(['offer', 'decline']);
+    expect(dataLicenceAdminMoves('active')).toEqual(['terminate']);
+    expect(dataLicenceAdminMoves('expired')).toEqual([]);
   });
 
   it('holds a licence in force from its start up to, not including, its end', () => {

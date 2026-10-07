@@ -197,6 +197,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * partner-keyed commission streams, read from `/admin/fee-schedule/streams`).
    */
   'TASK-106l',
+  /*
+   * P106m · Monetization ▸ Data Licensing: sources, the dataset catalogue
+   * (define, preview, publish, retire), licences (offer, decline, terminate)
+   * and the delivery audit over P106d's `/admin/dataset-sources`,
+   * `/admin/datasets` and `/admin/data-licences`.
+   */
+  'TASK-106m',
 ];
 
 /** This task, for the sections it introduces. */
@@ -707,8 +714,13 @@ const SECTIONS: readonly SectionSource[] = [
         task: 'TASK-106f',
         permission: 'permission.services.read',
       },
-      // P106d's `/admin/datasets` and `/admin/data-licences`; drawn by TASK-106m.
-      { label: 'Data Licensing', task: 'TASK-106m' },
+      /*
+       * P106m · sources, datasets, licences and the delivery audit over P106d's
+       * `/admin/dataset-sources`, `/admin/datasets` and `/admin/data-licences`.
+       * Every read asks `permission.plan.read` (q1121), not the section's
+       * `…finance.manage`; every write asks `…finance.manage` and says so.
+       */
+      { label: 'Data Licensing', task: 'TASK-106m', permission: 'permission.plan.read' },
       // P91d · the plan builder, invoices and findings over P91a/b's
       // `/admin/api/*`, ahead of the rest of Monetization (TASK-092) — `api_plans`
       // ships empty and nothing else writes a tier. Its reads ask

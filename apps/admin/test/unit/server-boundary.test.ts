@@ -204,6 +204,8 @@ describe("'use server' modules", () => {
          * (permission.finance.manage).
          */
         'actions/certified-partners.actions.ts',
+        // P106m · datasets and licence decisions — every one permission.finance.manage.
+        'actions/data-licensing.actions.ts',
         // P106l · partners, contracts and links — every one permission.finance.manage.
         'actions/partners.actions.ts',
         // P90e · email and push campaigns: the audience count (permission.notification.read)

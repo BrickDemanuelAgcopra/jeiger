@@ -3696,3 +3696,148 @@ export async function plantAffiliateConversions(partnerId: string): Promise<{
     await client.end();
   }
 }
+
+/* ------------------------------------------------- Data Licensing (P106m) */
+
+export async function datasetRowByKey(key: string): Promise<
+  | {
+      readonly id: string;
+      readonly status: string;
+      readonly title: string;
+      readonly dimensions: readonly string[];
+      readonly measures: readonly string[];
+      readonly k: number;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      id: string;
+      status: string;
+      title: string;
+      dimensions: string[];
+      measures: string[];
+      k: number;
+    }>(`SELECT id, status, title, dimensions, measures, k FROM datasets WHERE key = $1`, [key]);
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+export async function dataLicenceRow(id: string): Promise<{
+  readonly status: string;
+  readonly priceMinor: number | null;
+  readonly currency: string | null;
+  readonly delivery: string;
+  readonly cadence: string | null;
+  readonly decisionNote: string | null;
+}> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      status: string;
+      price_minor: string | null;
+      currency: string | null;
+      delivery: string;
+      cadence: string | null;
+      decision_note: string | null;
+    }>(
+      `SELECT status, price_minor, currency, delivery, cadence, decision_note
+         FROM data_licences WHERE id = $1`,
+      [id],
+    );
+    const row = found.rows[0]!;
+    return {
+      status: row.status,
+      priceMinor: row.price_minor === null ? null : Number(row.price_minor),
+      currency: row.currency,
+      delivery: row.delivery,
+      cadence: row.cadence,
+      decisionNote: row.decision_note,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A business's request for a dataset, as `POST /businesses/:id/data-licences`
+ * leaves it — written directly, because requesting is TASK-106r's dashboard
+ * and needs a business member holding billing; the business id is a fresh
+ * uuid (the admin routes never read the listing). The row stays: licences are
+ * referenced by releases and kept like `admin_audit`.
+ */
+export async function plantDataLicenceRequest(datasetId: string): Promise<string> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO data_licences (dataset_id, business_id, purpose, delivery, cadence)
+       VALUES ($1, $2, 'Benchmark our ratings against the category, monthly.', 'feed', 'monthly')
+       RETURNING id`,
+      [datasetId, randomUUID()],
+    );
+    return inserted.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An **active** monthly feed accepted a week ago, with one release of two rows
+ * and one JSON download by an account since erased — what the release service
+ * and the dashboard's table read leave behind (both need a business member and
+ * a configured `k_min`). Every row is append-only or referenced and stays.
+ */
+export async function plantActiveLicence(datasetId: string): Promise<{
+  readonly licenceId: string;
+  readonly releaseId: string;
+}> {
+  const client = await connect();
+  try {
+    const licence = await client.query<{ id: string }>(
+      `INSERT INTO data_licences (dataset_id, business_id, status, purpose, delivery, cadence,
+                                  starts_at, ends_at, price_minor, currency, terms,
+                                  requested_at, offered_at, accepted_at)
+       VALUES ($1, $2, 'active', 'Benchmark our ratings against the category, monthly.',
+               'feed', 'monthly', now() - interval '7 days', now() + interval '358 days',
+               90000, 'CAD', 'Internal benchmarking only; no resale, no re-identification.',
+               now() - interval '9 days', now() - interval '8 days', now() - interval '7 days')
+       RETURNING id`,
+      [datasetId, randomUUID()],
+    );
+    const licenceId = licence.rows[0]!.id;
+    const columns = [
+      { name: 'reviewed', role: 'dimension' },
+      { name: 'subjects', role: 'subjects' },
+      { name: 'reviews', role: 'measure' },
+    ];
+    const rows = [
+      ['business', 12, 30],
+      ['product', 7, 9],
+    ];
+    const release = await client.query<{ id: string }>(
+      `INSERT INTO data_releases (licence_id, dataset_id, period, k, basis, columns_json,
+                                  rows_json, row_count, suppressed_cells, checksum)
+       VALUES ($1, $2, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM'), 5, 'opt_in', $3, $4, 2, 1, $5)
+       RETURNING id`,
+      [
+        licenceId,
+        datasetId,
+        JSON.stringify(columns),
+        JSON.stringify(rows),
+        createHash('sha256').update(JSON.stringify({ columns, rows })).digest('hex'),
+      ],
+    );
+    const releaseId = release.rows[0]!.id;
+    await client.query(
+      `INSERT INTO data_release_downloads (release_id, licence_id, user_id, format)
+       VALUES ($1, $2, NULL, 'json')`,
+      [releaseId, licenceId],
+    );
+    return { licenceId, releaseId };
+  } finally {
+    await client.end();
+  }
+}
