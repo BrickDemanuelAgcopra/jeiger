@@ -73,7 +73,11 @@ export function apportionByWeight(total: number, weights: readonly number[]): nu
  * ---------------------------------------------------------------------------
  */
 
-export const AD_REVENUE_LINES = ['cpc', 'cpm'] as const;
+/**
+ * The lines an advertising invoice is split into: the auction's CPC and CPM,
+ * and (TASK-106k) email placements and syndicated network spend.
+ */
+export const AD_REVENUE_LINES = ['cpc', 'cpm', 'email', 'syndicated'] as const;
 export const AdRevenueLineSchema = z.enum(AD_REVENUE_LINES);
 export type AdRevenueLine = z.infer<typeof AdRevenueLineSchema>;
 

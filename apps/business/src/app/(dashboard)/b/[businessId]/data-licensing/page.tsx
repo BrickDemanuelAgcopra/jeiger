@@ -11,7 +11,7 @@
  * The catalogue says what a dataset holds and its `k` — never how it is built
  * — and the page says, before anybody asks, what every release is: counts of
  * people who agreed, in cells of at least `k`, delivered when asked for, every
- * read recorded, and the price not charged here (q1116–q1119, q1123).
+ * read recorded, and the price charged per delivery period (q1116–q1119, q1123, TASK-106j).
  */
 
 import type { Metadata, Route } from 'next';

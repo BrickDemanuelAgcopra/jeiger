@@ -2330,6 +2330,7 @@
       "invoicesEmpty": "No advertising invoices yet.",
       "period": "Period",
       "amount": "Amount",
+      "amountParts": "Includes {email} for email placements and {networks} at partner networks.",
       "invoiceStatus": "Status",
       "attempts": "Attempts",
       "pay": "Pay now",
@@ -2481,7 +2482,7 @@
       "optedInSince": "Opted in since {date}.",
       "withdrawnOn": "Withdrawn on {date}.",
       "notOptedIn": "Not opted in.",
-      "notBilled": "Spend at partner networks is reported here. It is not billed yet.",
+      "notBilled": "Spend at partner networks is reported here and invoiced daily with your other advertising, at the gross each network reports.",
       "withdrawHint": "Withdrawing takes the campaign off every partner network at the next sync.",
       "withdrawSwitchedOff": "Partner network reach is switched off here, so the campaign is not carried anywhere. You can still withdraw it.",
       "moves": {
@@ -2521,7 +2522,7 @@
         "who": "Members whose plan is ad-free never see it, and nobody receives more than a set number of ads in a period.",
         "price": "Each booking is priced per thousand sends at the rate in force when you request it. The price is shown on the booking and does not change afterwards.",
         "review": "JEIGER reviews every booking before it runs. You can cancel a booking until it has finished.",
-        "notCharged": "Email placements are not charged yet."
+        "notCharged": "Email placements are invoiced daily with your other advertising: each booking’s sends at the price fixed when you requested it."
       },
       "bookTitle": "Book a placement",
       "bookHint": "Days are UTC days. A booking runs for at most 90 days and stops when it reaches its sends.",
@@ -4743,7 +4744,7 @@
       "consent": "Only people whose answer allows it are counted. Somebody who said no is never in a release.",
       "delivery": "An export is one release. A feed is one release per week or per month while the licence is in force, made the first time somebody asks for it in that period.",
       "recorded": "Every time somebody here opens or downloads a release, JEIGER records who and when.",
-      "price": "The price is part of the terms JEIGER offers. It is not charged on this page yet."
+      "price": "The price is part of the terms JEIGER offers. Once you accept, it is charged to the card saved by whoever accepted: an export once, a feed once for each week or month it runs."
     },
     "catalogue": {
       "heading": "Datasets",
@@ -4844,7 +4845,7 @@
       "from": "From {from} until {to}",
       "price": "Price",
       "use": "How you may use it",
-      "notCharged": "The price is not charged here yet: JEIGER will invoice it separately."
+      "notCharged": "Accepting charges this price to your saved card: an export once, a feed once for each week or month it runs, as each begins."
     },
     "moves": {
       "heading": "Your answer",
@@ -4921,6 +4922,13 @@
       "already_licensed": "This business already holds a licence to this dataset.",
       "not_in_force": "This licence is not in force, so nothing can be released under it.",
       "too_large": "This release would be too large to deliver. Contact JEIGER about a narrower dataset.",
+      "past_due": "An invoice for this licence is unpaid, so nothing more is delivered until it is paid.",
+      "payment_pending": "This period’s payment is still being processed. Try again in a few minutes.",
+      "no_payment_method": "Save a card first: this licence’s invoices are charged to it.",
+      "not_payable": "Only an invoice whose payment failed can be paid here.",
+      "payments_frozen": "Payments on this account are frozen. Contact JEIGER.",
+      "unknown_method": "That card is not one of yours. Choose another.",
+      "payments_unavailable": "Payments cannot be taken right now. Try again later.",
       "forbidden": "You do not hold the permission this needs here.",
       "validation_failed": "Check the highlighted field.",
       "service_unavailable": "Nothing was released or changed: JEIGER could not do that right now. A release also waits until JEIGER has set how few people a row may count. Try again later.",

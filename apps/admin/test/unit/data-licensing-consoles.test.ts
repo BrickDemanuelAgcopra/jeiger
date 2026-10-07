@@ -173,7 +173,8 @@ describe('the node asks what its routes ask', () => {
     expect(routes.length).toBe(
       [...controller.matchAll(/^\s*@(Get|Post|Put|Delete|Patch)\(/gmu)].length,
     );
-    expect(routes.length).toBe(14);
+    // TASK-106j added the two invoice reads (`/admin/data-licence-invoices[/:id]`).
+    expect(routes.length).toBe(16);
     for (const [method, key] of routes) expect(key).toBe(method === 'Get' ? 'READ' : 'WRITE');
     expect(/^\s*@Requires\(/mu.test(controller)).toBe(false);
   });

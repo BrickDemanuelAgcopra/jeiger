@@ -181,7 +181,23 @@ export default async function AdsBillingPage({
                   invoice.periodStart === invoice.periodEnd
                     ? invoice.periodStart
                     : `${invoice.periodStart} – ${invoice.periodEnd}`,
-                amount: formatMoney(invoice.amountMinor, invoice.currency, locale),
+                amount:
+                  invoice.emailMinor + invoice.syndicatedMinor === 0 ? (
+                    formatMoney(invoice.amountMinor, invoice.currency, locale)
+                  ) : (
+                    <span>
+                      {formatMoney(invoice.amountMinor, invoice.currency, locale)}
+                      <span
+                        className="block text-xs text-foreground-muted"
+                        data-testid={`ads-invoice-parts-${invoice.id}`}
+                      >
+                        {t('billing.amountParts', {
+                          email: formatMoney(invoice.emailMinor, invoice.currency, locale),
+                          networks: formatMoney(invoice.syndicatedMinor, invoice.currency, locale),
+                        })}
+                      </span>
+                    </span>
+                  ),
                 status: (
                   <Badge size="sm" data-status={invoice.status}>
                     {t(`invoiceStatuses.${invoice.status}`)}

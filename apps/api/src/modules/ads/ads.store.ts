@@ -17,7 +17,12 @@ import type {
   AdRevenueLine,
   AdSubjectType,
 } from '@jeiger/contracts';
-import { adInvoiceSplit } from '@jeiger/contracts';
+import {
+  adChannelInvoiceSplit,
+  adInvoiceTotalOf,
+  emailSendMillisOf,
+  syndicatedToInvoice,
+} from '@jeiger/contracts';
 
 import {
   AdCampaignRow,
@@ -115,6 +120,11 @@ export interface UnbilledSpend {
   readonly periodStart: string;
   readonly periodEnd: string;
   readonly spendMillis: number;
+}
+
+/** A campaign's `region` as a split's market: `char(2)` padding trimmed, `null` kept. */
+function market(region: string | null): string | null {
+  return region === null ? null : region.trim();
 }
 
 @Injectable()
@@ -629,13 +639,40 @@ export class AdsStore {
   /* --------------------------------------------------------------- invoices */
 
   /** Advertisers with unbilled auction spend on a day that has ended in its campaign's zone. */
+  /**
+   * Advertisers with something to invoice (TASK-106k widened it): completed
+   * days of auction spend in the campaign's zone, email send groups of a
+   * completed UTC day no invoice has claimed, or syndicated days whose
+   * unbilled difference nets positive in a currency — an advertiser whose
+   * only difference is a restatement downwards owes nothing yet and takes no
+   * batch slot.
+   */
   async advertisersWithUnbilled(now: Date, limit: number): Promise<string[]> {
     const rows = (await this.dataSource.query(
-      `SELECT DISTINCT c.business_id
-         FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
-        WHERE s.invoice_id IS NULL AND c.kind = 'auction' AND s.spend_millis > 0
-          AND s.day < ($1::timestamptz AT TIME ZONE c.timezone)::date
-        LIMIT $2`,
+      `SELECT business_id FROM (
+         SELECT DISTINCT c.business_id
+           FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
+          WHERE s.invoice_id IS NULL AND c.kind = 'auction' AND s.spend_millis > 0
+            AND s.day < ($1::timestamptz AT TIME ZONE c.timezone)::date
+         UNION
+         SELECT b.business_id
+           FROM email_ad_sends s JOIN email_ad_bookings b ON b.id = s.booking_id
+          WHERE s.recipients > 0 AND b.price_per_thousand_minor > 0
+            AND s.day < ($1::timestamptz AT TIME ZONE 'UTC')::date
+            AND NOT EXISTS (SELECT 1 FROM ad_invoice_email_lines l WHERE l.send_id = s.id)
+         UNION
+         SELECT owed.business_id FROM (
+           SELECT c.business_id, d.currency,
+                  d.gross_minor - COALESCE((SELECT sum(l.gross_minor) FROM ad_invoice_syndication_lines l
+                                             WHERE l.daily_id = d.id), 0) AS delta
+             FROM ad_syndication_daily d JOIN ad_campaigns c ON c.id = d.campaign_id
+            WHERE c.business_id IS NOT NULL
+              AND d.day < ($1::timestamptz AT TIME ZONE 'UTC')::date) owed
+          GROUP BY owed.business_id, owed.currency
+         HAVING sum(owed.delta) > 0
+       ) candidates
+       WHERE business_id IS NOT NULL
+       LIMIT $2`,
       [now, limit],
     )) as { business_id: string }[];
     return rows.map((row) => row.business_id);
@@ -643,17 +680,23 @@ export class AdsStore {
 
   /**
    * Bill one advertiser's completed days: one invoice per currency, and every
-   * row it covers marked with it — in the caller's transaction, under the
-   * advertiser's lock, so two runs cannot bill a day twice.
+   * row it covers claimed by it — in the caller's transaction, under the
+   * advertiser's lock, so two runs cannot bill a day twice. TASK-106k: the
+   * invoice carries three parts (`adInvoiceTotalOf`), each rounded down on its
+   * own — the auction's spend (rows marked with the invoice), the email send
+   * groups at their bookings' frozen price (one `ad_invoice_email_lines` row
+   * per group, `UNIQUE (send_id)`), and each syndicated day's difference from
+   * what earlier invoices billed (`ad_invoice_syndication_lines`, netted by
+   * `syndicatedToInvoice`). A currency whose total rounds to nothing claims
+   * nothing and waits.
    */
   async invoiceUnbilled(
     manager: EntityManager,
     businessId: string,
     billingUserId: string | null,
     now: Date,
-    toMinor: (millis: number) => number,
   ): Promise<AdInvoiceRow[]> {
-    const groups = (await manager.query(
+    const auctionGroups = (await manager.query(
       `SELECT c.currency, min(s.day)::text AS period_start, max(s.day)::text AS period_end,
               sum(s.spend_millis)::text AS spend_millis
          FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
@@ -663,38 +706,160 @@ export class AdsStore {
         GROUP BY c.currency`,
       [businessId, now],
     )) as { currency: string; period_start: string; period_end: string; spend_millis: string }[];
+    const sends = (await manager.query(
+      `SELECT s.id, s.booking_id, s.day::text AS day, s.recipients, b.price_per_thousand_minor::text AS price,
+              b.currency, c.region
+         FROM email_ad_sends s
+         JOIN email_ad_bookings b ON b.id = s.booking_id
+         JOIN ad_campaigns c ON c.id = b.campaign_id
+        WHERE b.business_id = $1 AND s.recipients > 0
+          AND s.day < ($2::timestamptz AT TIME ZONE 'UTC')::date
+          AND NOT EXISTS (SELECT 1 FROM ad_invoice_email_lines l WHERE l.send_id = s.id)
+        ORDER BY s.day, s.id`,
+      [businessId, now],
+    )) as {
+      id: string;
+      booking_id: string;
+      day: string;
+      recipients: number;
+      price: string;
+      currency: string;
+      region: string | null;
+    }[];
+    const days = (await manager.query(
+      `SELECT d.id, d.day::text AS day, d.currency, d.gross_minor::text AS gross,
+              d.network_share_minor::text AS share, c.region,
+              COALESCE(sum(l.gross_minor), 0)::text AS billed_gross,
+              COALESCE(sum(l.share_minor), 0)::text AS billed_share
+         FROM ad_syndication_daily d
+         JOIN ad_campaigns c ON c.id = d.campaign_id
+         LEFT JOIN ad_invoice_syndication_lines l ON l.daily_id = d.id
+        WHERE c.business_id = $1 AND d.day < ($2::timestamptz AT TIME ZONE 'UTC')::date
+        GROUP BY d.id, c.region
+        ORDER BY d.day, d.id`,
+      [businessId, now],
+    )) as {
+      id: string;
+      day: string;
+      currency: string;
+      gross: string;
+      share: string;
+      region: string | null;
+      billed_gross: string;
+      billed_share: string;
+    }[];
 
+    const currencies = [
+      ...new Set([
+        ...auctionGroups.map((group) => group.currency),
+        ...sends.map((send) => send.currency),
+        ...days.map((day) => day.currency),
+      ]),
+    ].toSorted();
     const invoices: AdInvoiceRow[] = [];
-    for (const group of groups) {
-      const spendMillis = Number(group.spend_millis);
-      const amount = toMinor(spendMillis);
-      // Less than a minor unit so far (a few CPM impressions): leave the rows
-      // unbilled and let them accumulate into a charge worth making.
-      if (amount === 0) continue;
+    for (const currency of currencies) {
+      const auction = auctionGroups.find((group) => group.currency === currency);
+      const emailSends = sends
+        .filter((send) => send.currency === currency)
+        .map((send) => ({
+          id: send.id,
+          bookingId: send.booking_id,
+          day: send.day,
+          recipients: Number(send.recipients),
+          price: send.price,
+          region: send.region,
+          millis: emailSendMillisOf(Number(send.price), Number(send.recipients)),
+        }));
+      const syndicatedDays = days.filter((day) => day.currency === currency);
+      const syndicated = syndicatedToInvoice(
+        syndicatedDays.map((day) => ({
+          dailyId: day.id,
+          grossMinor: Number(day.gross),
+          shareMinor: Number(day.share),
+          billedGrossMinor: Number(day.billed_gross),
+          billedShareMinor: Number(day.billed_share),
+        })),
+      );
+      const spendMillis = Number(auction?.spend_millis ?? 0);
+      const emailMillis = emailSends.reduce((sum, send) => sum + send.millis, 0);
+      const total = adInvoiceTotalOf({
+        spendMillis,
+        emailMillis,
+        syndicatedMinor: syndicated.grossMinor,
+      });
+      // Less than a minor unit so far (a few CPM impressions, a handful of
+      // sends): leave everything unclaimed and let it accumulate.
+      if (total.amountMinor === 0) continue;
+
+      const claimedDays = new Set(syndicated.lines.map((line) => line.dailyId));
+      const dayStrings = [
+        ...(auction === undefined ? [] : [auction.period_start, auction.period_end]),
+        ...emailSends.map((send) => send.day),
+        ...syndicatedDays.filter((day) => claimedDays.has(day.id)).map((day) => day.day),
+      ].toSorted();
       const repository = manager.getRepository(AdInvoiceRow);
       // oxlint-disable-next-line no-await-in-loop -- one per currency.
       const inserted = await repository.insert({
         businessId,
         billingUserId,
-        currency: group.currency,
-        periodStart: group.period_start,
-        periodEnd: group.period_end,
-        amountMinor: String(amount),
+        currency,
+        periodStart: dayStrings[0] ?? '',
+        periodEnd: dayStrings.at(-1) ?? '',
+        amountMinor: String(total.amountMinor),
         spendMillis: String(spendMillis),
+        emailMillis: String(emailMillis),
+        emailMinor: String(total.emailMinor),
+        syndicatedMinor: String(total.syndicatedMinor),
+        syndicatedShareMinor: String(syndicated.shareMinor),
         status: 'pending',
       });
       const id = (inserted.identifiers[0] as { id: string }).id;
-      // oxlint-disable-next-line no-await-in-loop
-      await manager.query(
-        `UPDATE ad_daily_stats s SET invoice_id = $1
-           FROM ad_campaigns c
-          WHERE c.id = s.campaign_id AND c.business_id = $2 AND c.kind = 'auction'
-            AND c.currency = $3 AND s.invoice_id IS NULL
-            AND s.day < ($4::timestamptz AT TIME ZONE c.timezone)::date`,
-        [id, businessId, group.currency, now],
-      );
+      if (auction !== undefined) {
+        // oxlint-disable-next-line no-await-in-loop
+        await manager.query(
+          `UPDATE ad_daily_stats s SET invoice_id = $1
+             FROM ad_campaigns c
+            WHERE c.id = s.campaign_id AND c.business_id = $2 AND c.kind = 'auction'
+              AND c.currency = $3 AND s.invoice_id IS NULL
+              AND s.day < ($4::timestamptz AT TIME ZONE c.timezone)::date`,
+          [id, businessId, currency, now],
+        );
+      }
+      if (emailSends.length > 0) {
+        // oxlint-disable-next-line no-await-in-loop
+        await manager.query(
+          `INSERT INTO ad_invoice_email_lines
+             (invoice_id, send_id, booking_id, recipients, price_per_thousand_minor, millis)
+           SELECT $1, u.send_id, u.booking_id, u.recipients, u.price, u.millis
+             FROM unnest($2::uuid[], $3::uuid[], $4::int[], $5::bigint[], $6::bigint[])
+                  AS u(send_id, booking_id, recipients, price, millis)`,
+          [
+            id,
+            emailSends.map((send) => send.id),
+            emailSends.map((send) => send.bookingId),
+            emailSends.map((send) => send.recipients),
+            emailSends.map((send) => send.price),
+            emailSends.map((send) => String(send.millis)),
+          ],
+        );
+      }
+      if (syndicated.lines.length > 0) {
+        // oxlint-disable-next-line no-await-in-loop
+        await manager.query(
+          `INSERT INTO ad_invoice_syndication_lines (invoice_id, daily_id, gross_minor, share_minor)
+           SELECT $1, u.daily_id, u.gross, u.share
+             FROM unnest($2::uuid[], $3::bigint[], $4::bigint[]) AS u(daily_id, gross, share)`,
+          [
+            id,
+            syndicated.lines.map((line) => line.dailyId),
+            syndicated.lines.map((line) => String(line.grossMinor)),
+            syndicated.lines.map((line) => String(line.shareMinor)),
+          ],
+        );
+      }
       // TASK-092h · the CPC/CPM and per-market split of this one charge, from
-      // the rows it just claimed, frozen with the invoice (q512, q786).
+      // the rows it just claimed, frozen with the invoice (q512, q786); the
+      // email and syndicated lines beside them (TASK-106k).
       // oxlint-disable-next-line no-await-in-loop
       const parts = (await manager.query(
         `SELECT c.bid_model, c.region, sum(s.spend_millis)::text AS spend_millis
@@ -703,14 +868,21 @@ export class AdsStore {
           GROUP BY c.bid_model, c.region`,
         [id],
       )) as { bid_model: AdRevenueLine; region: string | null; spend_millis: string }[];
-      const split = adInvoiceSplit(
-        amount,
-        parts.map((part) => ({
+      const split = adChannelInvoiceSplit({
+        total,
+        auction: parts.map((part) => ({
           bidModel: part.bid_model,
-          market: part.region === null ? null : part.region.trim(),
+          market: market(part.region),
           spendMillis: Number(part.spend_millis),
         })),
-      );
+        email: emailSends.map((send) => ({ market: market(send.region), millis: send.millis })),
+        syndicated: syndicatedDays
+          .filter((day) => claimedDays.has(day.id))
+          .map((day) => ({
+            market: market(day.region),
+            grossMinor: Number(day.gross) - Number(day.billed_gross),
+          })),
+      });
       // oxlint-disable-next-line no-await-in-loop
       await manager.query(`UPDATE ad_invoices SET split_json = $2::jsonb WHERE id = $1`, [
         id,

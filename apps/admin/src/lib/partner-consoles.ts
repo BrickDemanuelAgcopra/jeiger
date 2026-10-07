@@ -241,7 +241,7 @@ export const COMMISSION_STREAMS: readonly CommissionStream[] = [
     partnerIs: 'network',
     payer: 'jeiger',
     reconciled:
-      'The syndication report (Advertising ▸ Placements ▸ Syndication). Paying or netting the share is TASK-106k and not built.',
+      'The syndication report (Advertising ▸ Placements ▸ Syndication). The share is recorded as owed on the advertiser’s invoice and settled with the network off-platform.',
   },
 ];
 

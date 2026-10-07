@@ -382,3 +382,28 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   what succeeded. Two suite facts: a migration whose tables reference an append-only one must drop
   freely in `down` (refusing because rows exist makes every per-test reset impossible), and the
   ledger outlives each test's tables, so read its rows **through this test's own keys**.
+- **Charging before delivering something that cannot be taken back (`monetization/data-licensing`
+  invoices, TASK-106j).** A postpaid seller (ads, partners) can let a decline stop the _next_ thing;
+  a sale whose goods cannot be recalled (an anonymised table) must be **paid before it is made**.
+  Key the bill on the **delivery period the goods already use** (`UNIQUE (licence_id, period)`), put
+  "which periods are owed by now" in one pure contracts function (property-tested: distinct, overlapping
+  the term, covering every instant so far, only growing), and let the act that delivers **raise and
+  charge its own period** with the same conditional claim the hourly run uses, refusing
+  `payment_pending` while a charge is in flight — a racing ask is told to wait, never charged twice.
+  A negotiated price is the contract: cite no `fee_schedule` row (ADR-143's line). **Whoever accepts
+  pays** — accepting a priced agreement needs a saved card and makes the acceptor the payer. The run's
+  candidate query is the pure function's **last answer written in SQL** (`to_char(…, 'IYYY-"W"IW')` is
+  the ISO week) so a fully-billed row never takes a batch slot. A new migration referencing a table
+  another suite resets per test goes **down first and up last** in that suite's `beforeEach`.
+- **New streams on an existing postpaid invoice, and a figure a third party may restate (`modules/ads`
+  invoicing, TASK-106k).** When more things a business buys must be billed, put them **on the invoice
+  that already carries the standing** (`past_due`, the candidate cache) rather than a second bill: one
+  invoice per payer and currency with **parts each rounded down on its own** (`adInvoiceTotalOf`), a
+  sum CHECK added `NOT VALID` so the previous release's rows are not re-read. Claim appended rows by
+  line (`UNIQUE (send_id)`); claim a figure a vendor may **restate** by **difference** — lines per
+  (invoice, day) whose sum is what was billed, the next invoice billing `reported − billed` — and
+  carry a downward restatement as a credit **by not claiming** while the part's net is not positive,
+  never as a refund. Property-test "billed equals reported once all is billed" over random restate/run
+  histories. A line table that every sibling suite's `TRUNCATE … CASCADE` reaches gets **row** triggers
+  only (no TRUNCATE trigger), and a suite that resets the referenced migration takes the new one down
+  first and up last. Run a vendor ingest **before** the invoice that bills it.

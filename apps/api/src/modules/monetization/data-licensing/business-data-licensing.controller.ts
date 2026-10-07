@@ -20,6 +20,11 @@
  * that begin something — a request, an acceptance and a new release.
  * Withdrawing and reading are never gated: a switch turned off must not trap a
  * request open or hide what was already delivered.
+ *
+ * **Invoices** (TASK-106j, ADR-168) are money, so reading them, paying a
+ * failed one by hand (with an `Idempotency-Key`) and taking over as a
+ * licence's payer all name `permission.billing.manage` — the partner
+ * statements' rule. None is gated: paying what is owed is never switched off.
  */
 
 import {
@@ -31,6 +36,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Query,
   StreamableFile,
 } from '@nestjs/common';
@@ -48,9 +54,13 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  DataLicenceInvoicePaySchema,
   DataLicenceRequestSchema,
   dataReleaseCsv,
   type DataLicence,
+  type DataLicenceInvoice,
+  type DataLicenceInvoiceList,
+  type DataLicenceInvoicePayment,
   type DataLicenceList,
   type DataRelease,
   type DataReleaseContent,
@@ -59,16 +69,20 @@ import {
   type DatasetList,
 } from '@jeiger/contracts';
 
+import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { DataLicenceInvoicesService } from './billing/data-licence-invoices.service.js';
 import { DataLicencesService } from './data-licences.service.js';
 import { DATA_LICENSING_DEFAULT_PAGE } from './data-licensing.constants.js';
 import {
   BusinessDatasetParamDto,
   BusinessIdParamDto,
+  BusinessInvoiceParamDto,
   BusinessLicenceParamDto,
   BusinessReleaseParamDto,
+  DataLicenceInvoicePayDto,
   DataLicenceRequestDto,
   PageQueryDto,
 } from './data-licensing.dto.js';
@@ -93,6 +107,7 @@ export class BusinessDataLicensingController {
     private readonly datasets: DatasetsService,
     private readonly licences: DataLicencesService,
     private readonly releases: DataReleasesService,
+    private readonly invoices: DataLicenceInvoicesService,
   ) {}
 
   /* ---------------------------------------------------------------- catalogue */
@@ -160,7 +175,10 @@ export class BusinessDataLicensingController {
   @ApiOkResponse({ description: 'The `DataLicence`, `active`.' })
   @ApiForbiddenResponse({ description: 'Data licensing is switched off (`reason: flag`).' })
   @ApiNotFoundResponse({ description: 'No such licence for this business.' })
-  @ApiConflictResponse({ description: '`invalid_transition` or `not_published`.' })
+  @ApiConflictResponse({
+    description:
+      '`invalid_transition`, `not_published`, or `no_payment_method` (a priced licence needs a saved card).',
+  })
   async accept(
     @CurrentUser() principal: Principal,
     @Param() params: BusinessLicenceParamDto,
@@ -207,13 +225,94 @@ export class BusinessDataLicensingController {
   @ApiOkResponse({ description: 'A `DataRelease` (its rows are read separately).' })
   @ApiForbiddenResponse({ description: 'Data licensing is switched off (`reason: flag`).' })
   @ApiNotFoundResponse({ description: 'No such licence for this business.' })
-  @ApiConflictResponse({ description: '`not_in_force` or `too_large`.' })
+  @ApiConflictResponse({
+    description:
+      '`not_in_force`, `too_large`, `past_due` (an invoice failed) or `payment_pending` (this period’s charge is in flight).',
+  })
   @ApiServiceUnavailableResponse({ description: '`not_configured` or `source_unavailable`.' })
   async deliver(
     @CurrentUser() principal: Principal,
     @Param() params: BusinessLicenceParamDto,
   ): Promise<DataRelease> {
     return run(() => this.releases.deliver(params.businessId, params.licenceId, principal.id));
+  }
+
+  /* ---------------------------------------------------------------- invoices */
+
+  @Get('data-licences/:licenceId/invoices')
+  @RequiresPermission(BILLING, SCOPE)
+  @ApiOperation({ summary: 'What this licence has been invoiced, newest first.' })
+  @ApiOkResponse({ description: 'A `DataLicenceInvoiceList`.' })
+  @ApiNotFoundResponse({ description: 'No such licence for this business.' })
+  async invoiceList(
+    @Param() params: BusinessLicenceParamDto,
+    @Query() query: PageQueryDto,
+  ): Promise<DataLicenceInvoiceList> {
+    return run(() =>
+      this.invoices.listForLicence(params.businessId, params.licenceId, page(query)),
+    );
+  }
+
+  @Get('data-licences/:licenceId/invoices/:invoiceId')
+  @RequiresPermission(BILLING, SCOPE)
+  @ApiOkResponse({ description: 'A `DataLicenceInvoice`.' })
+  @ApiNotFoundResponse({ description: 'No such invoice for this licence.' })
+  async invoice(@Param() params: BusinessInvoiceParamDto): Promise<DataLicenceInvoice> {
+    return run(() =>
+      this.invoices.getForBusiness(params.businessId, params.licenceId, params.invoiceId),
+    );
+  }
+
+  @Post('data-licences/:licenceId/invoices/:invoiceId/pay')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(BILLING, SCOPE)
+  @RequiresIdempotencyKey()
+  @ApiOperation({
+    summary: 'Pay a failed invoice on-session — the way out of past due.',
+    description:
+      'Answers the client secret to confirm with Stripe Elements when no saved card is named. ' +
+      'Delivery resumes when the licence’s last failed invoice is paid.',
+  })
+  @ApiOkResponse({ description: 'A `DataLicenceInvoicePayment`.' })
+  @ApiNotFoundResponse({ description: 'No such invoice for this licence.' })
+  @ApiConflictResponse({
+    description: '`not_payable`, `payments_frozen` or `unknown_method`.',
+  })
+  @ApiServiceUnavailableResponse({ description: '`payments_unavailable`.' })
+  async pay(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessInvoiceParamDto,
+    @Body() body: DataLicenceInvoicePayDto,
+  ): Promise<DataLicenceInvoicePayment> {
+    const input = parse(DataLicenceInvoicePaySchema, body);
+    return run(() =>
+      this.invoices.payByHand(
+        params.businessId,
+        params.licenceId,
+        params.invoiceId,
+        principal.id,
+        input.paymentMethodId,
+      ),
+    );
+  }
+
+  @Put('data-licences/:licenceId/payer')
+  @RequiresPermission(BILLING, SCOPE)
+  @ApiOperation({
+    summary: 'Make the caller the payer of this licence’s next invoices.',
+    description: 'The caller needs a saved card; invoices already raised keep their payer.',
+  })
+  @ApiOkResponse({ description: 'The `DataLicence`.' })
+  @ApiNotFoundResponse({ description: 'No such licence for this business.' })
+  @ApiConflictResponse({ description: '`no_payment_method` or `invalid_transition`.' })
+  async takeOverPayer(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessLicenceParamDto,
+  ): Promise<DataLicence> {
+    return run(async () => {
+      await this.invoices.takeOverPayer(params.businessId, params.licenceId, principal.id);
+      return this.licences.getForBusiness(params.businessId, params.licenceId);
+    });
   }
 
   @Get('data-licences/:licenceId/releases/:releaseId')

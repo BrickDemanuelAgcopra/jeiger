@@ -28,7 +28,7 @@
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { millisToMinor, type TransactionStatus } from '@jeiger/contracts';
+import type { TransactionStatus } from '@jeiger/contracts';
 
 import {
   AD_BILLING,
@@ -73,7 +73,6 @@ export class AdInvoiceService {
           businessId,
           advertiser?.billingUserId ?? null,
           now,
-          millisToMinor,
         );
       });
       for (const invoice of raised) {

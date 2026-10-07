@@ -27,6 +27,7 @@ import {
 import {
   DATA_FEED_CADENCES,
   DATA_LICENCE_DELIVERIES,
+  DATA_LICENCE_INVOICE_STATUSES,
   DATA_LICENCE_STATUSES,
   DATA_LICENSING_K_CEILING,
   DATA_LICENSING_K_FLOOR,
@@ -34,6 +35,7 @@ import {
   DATASET_STATUSES,
   type DataFeedCadence,
   type DataLicenceDelivery,
+  type DataLicenceInvoiceStatus,
   type DataLicenceStatus,
   type DatasetAction,
   type DatasetStatus,
@@ -79,6 +81,18 @@ export class BusinessReleaseParamDto extends BusinessLicenceParamDto {
   releaseId!: string;
 }
 
+export class BusinessInvoiceParamDto extends BusinessLicenceParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  invoiceId!: string;
+}
+
+export class InvoiceIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  invoiceId!: string;
+}
+
 /* ------------------------------------------------------------------ queries */
 
 export class PageQueryDto {
@@ -120,7 +134,33 @@ export class LicenceListQueryDto extends PageQueryDto {
   status?: DataLicenceStatus;
 }
 
+/** TASK-106j: the console's invoice list. */
+export class InvoiceListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  licenceId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  businessId?: string;
+
+  @ApiPropertyOptional({ enum: DATA_LICENCE_INVOICE_STATUSES })
+  @IsOptional()
+  @IsIn(DATA_LICENCE_INVOICE_STATUSES)
+  status?: DataLicenceInvoiceStatus;
+}
+
 /* ------------------------------------------------------------------- bodies */
+
+/** TASK-106j: paying a failed invoice by hand. */
+export class DataLicenceInvoicePayDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'One of the caller’s own saved methods.' })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
+}
 
 export class DatasetWriteDto {
   @ApiProperty({ example: 'review-ratings-by-month', pattern: '^[a-z][a-z0-9-]{2,63}$' })

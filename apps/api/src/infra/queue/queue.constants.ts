@@ -351,6 +351,14 @@ export const QUEUE_NAMES = [
    */
   'affiliates',
   /**
+   * Data licence invoicing (`MON-3`), TASK-106j: the hourly job that raises
+   * each licence's invoices for the periods it owes, charges them off-session
+   * and reconciles charges in flight. Drained by `api-worker` alone. Its own
+   * queue so a run over every licence never sits in front of anything a
+   * person waits on.
+   */
+  'data-licensing',
+  /**
    * Outbound webhooks (`INT-1`), P91c: one delayed job per delivery attempt,
    * scheduled from the delivery's own `next_attempt_at`, plus the sweep that
    * re-enqueues an attempt whose job was lost. Drained by `api-worker` alone.

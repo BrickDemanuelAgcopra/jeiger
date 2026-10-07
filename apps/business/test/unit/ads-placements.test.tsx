@@ -371,10 +371,10 @@ describe('the words', () => {
     }
   });
 
-  it('says in both languages that neither stream is billed yet (q1127, q1128)', () => {
-    expect(messages.ads.reach.notBilled).toMatch(/not billed yet/u);
-    expect(messages.ads.email.how.notCharged).toMatch(/not charged yet/u);
-    expect(esMessages.ads.reach.notBilled).toMatch(/no se factura/u);
-    expect(esMessages.ads.email.how.notCharged).toMatch(/no se cobran/u);
+  it('says in both languages that both streams are invoiced daily (TASK-106k, q1127, q1128)', () => {
+    expect(messages.ads.reach.notBilled).toMatch(/invoiced daily/u);
+    expect(messages.ads.email.how.notCharged).toMatch(/invoiced daily/u);
+    expect(esMessages.ads.reach.notBilled).toMatch(/se factura a diario/u);
+    expect(esMessages.ads.email.how.notCharged).toMatch(/se facturan a diario/u);
   });
 });

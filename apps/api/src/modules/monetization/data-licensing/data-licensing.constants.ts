@@ -16,6 +16,11 @@ export const DATA_LICENSING_AUDIT_ACTIONS = {
   licenceTerminate: 'data_licence.terminate',
 } as const;
 
+/** TASK-106j: the queue, job and scheduler of the hourly billing run. */
+export const DATA_LICENSING_QUEUE = 'data-licensing' as const;
+export const DATA_LICENCE_BILLING_JOB = 'data-licence-billing' as const;
+export const DATA_LICENCE_BILLING_SCHEDULER_ID = 'data-licence-billing-cron' as const;
+
 /** Page sizes for the keyset lists. */
 export const DATA_LICENSING_DEFAULT_PAGE = 50;
 export const DATA_LICENSING_MAX_PAGE = 100;

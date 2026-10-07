@@ -30,6 +30,7 @@ export async function run<T>(work: () => Promise<T>): Promise<T> {
         throw new ForbiddenException({ message: error.message, reason: 'flag' });
       case 'not_configured':
       case 'source_unavailable':
+      case 'payments_unavailable':
         throw new ServiceUnavailableException(body);
       default:
         throw new ConflictException(body);

@@ -1,11 +1,12 @@
 # `monetization/data-licensing` — datasets, licences and anonymised releases
 
-**PRD areas:** `MON-3` · **Implemented by:** P106d · TASK-106d · **Source of truth:** feature map
-§39 "Data licensing", PDD §13, ADR-165
+**PRD areas:** `MON-3` · **Implemented by:** P106d · TASK-106d, TASK-106j · **Source of truth:**
+feature map §39 "Data licensing", PDD §13, ADR-165, ADR-168
 
 A business licenses an anonymised dataset. An administrator defines datasets over sources other
 modules register, offers terms on a request, and sees every read of what was delivered.
-Invoicing the licence is TASK-106j.
+The licence's price is invoiced per delivery period and charged to its payer's saved card
+(TASK-106j, ADR-168).
 
 ## Shape
 
@@ -17,7 +18,11 @@ Invoicing the licence is TASK-106j.
 | `DataReleasesService`                | `data_releases`, `data_release_downloads`: making a table, delivering a period, the read audit  |
 | `DataConsentService`                 | `data_licensing_consents`: a person's own answer and whether a release would count them         |
 | `DataLicensingDataRightsContributor` | erasure and export; composed in `api-worker` by `DataLicensingDataRightsModule`                 |
-| `DataLicensingStore`                 | every SQL statement                                                                             |
+| `DataLicensingStore`                 | every SQL statement but invoicing's                                                             |
+| `DataLicenceInvoicesService`         | `data_licence_invoices`: raise per period, charge, reconcile, pay by hand, `past_due` (106j)    |
+| `DataLicenceBillingStore`            | invoicing's SQL, and `data_licences.billing_status` / `payer_user_id`                           |
+| `DataLicencePaymentListener`         | `data_licence.payment.updated` from commerce's webhook                                          |
+| `DataLicensingJobsModule`            | `api-worker`: the hourly `data-licence-billing` run on the `data-licensing` queue               |
 
 The first source is `content`'s `ReviewDatasetSource` (`content.reviews`).
 
@@ -44,7 +49,16 @@ The first source is `content`'s `ReviewDatasetSource` (`content.reviews`).
 - **Accepting freezes the terms** (`data_licences_terms_guard`). An expired licence becomes
   `expired` when it is next read, with `ended_at` set to its term's end; there is no job.
 - **The flag gates beginnings only**: request, offer, accept, a new release. Reading, downloading,
-  withdrawing and the consent answer never are.
+  withdrawing and the consent answer never are; neither is anything about an invoice.
+- **One invoice per licence and period, for the whole price** (`UNIQUE (licence_id, period)`,
+  `dataLicenceBillingPeriods`): an export once when its term begins, a feed for every week or month
+  its term touches, unprorated. No `fee_schedule` row is resolved: the accepted price is the contract.
+- **A period is delivered only once it is paid for.** `DataReleasesService.deliver` asks
+  `DataLicenceInvoicesService.settleFor`, which raises and charges the period's invoice if the run
+  has not, and refuses `past_due` or `payment_pending`. A release already made is answered as is.
+- **Whoever accepts a priced licence pays it** and must have a saved card; another billing member
+  with a card may take the bill over. A decline makes the licence `past_due` (a column, not a
+  state); nothing re-charges; paying the failed invoice by hand lifts it.
 
 ## Routes
 
@@ -53,7 +67,10 @@ The first source is `content`'s `ReviewDatasetSource` (`content.reviews`).
 - `/businesses/:id/data-licences`:
   - `POST`, `…/:id/accept`, `…/:id/withdraw` and `POST …/:id/releases` (this period's release) on
     `permission.billing.manage`;
-  - reads and `GET …/releases/:releaseId[/csv]` on `permission.business.analytics`.
+  - reads and `GET …/releases/:releaseId[/csv]` on `permission.business.analytics`;
+  - `GET …/:id/invoices[/:invoiceId]`, `POST …/invoices/:invoiceId/pay` (`Idempotency-Key`) and
+    `PUT …/:id/payer` on `permission.billing.manage` (TASK-106j).
 - `/admin/dataset-sources`, `/admin/datasets[/:id][/transition|/preview]` — read on
   `permission.plan.read`, write on `permission.finance.manage`.
 - `/admin/data-licences[/:id][/offer|/decline|/terminate|/releases|/downloads]` — the same pair.
+- `/admin/data-licence-invoices[/:invoiceId]` — read on `permission.plan.read` (TASK-106j).

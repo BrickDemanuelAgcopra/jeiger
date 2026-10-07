@@ -2330,6 +2330,7 @@
       "invoicesEmpty": "Todavía no hay facturas de publicidad.",
       "period": "Periodo",
       "amount": "Importe",
+      "amountParts": "Incluye {email} de colocaciones en email y {networks} en redes asociadas.",
       "invoiceStatus": "Estado",
       "attempts": "Intentos",
       "pay": "Pagar ahora",
@@ -2481,7 +2482,7 @@
       "optedInSince": "Activado desde el {date}.",
       "withdrawnOn": "Retirada el {date}.",
       "notOptedIn": "No activado.",
-      "notBilled": "El gasto en redes asociadas se muestra aquí. Todavía no se factura.",
+      "notBilled": "El gasto en redes asociadas se muestra aquí y se factura a diario con el resto de tu publicidad, por el importe bruto que informa cada red.",
       "withdrawHint": "Al retirarla, la campaña se quita de todas las redes asociadas en la próxima sincronización.",
       "withdrawSwitchedOff": "El alcance en redes asociadas está desactivado aquí, así que la campaña no se lleva a ninguna parte. Aun así puedes retirarla.",
       "moves": {
@@ -2521,7 +2522,7 @@
         "who": "Los miembros con un plan sin anuncios nunca lo ven, y nadie recibe más de un número fijado de anuncios en un periodo.",
         "price": "Cada reserva se cobra por cada mil envíos según la tarifa vigente al solicitarla. El precio se muestra en la reserva y no cambia después.",
         "review": "JEIGER revisa cada reserva antes de publicarla. Puedes cancelar una reserva hasta que haya terminado.",
-        "notCharged": "Las ubicaciones en email todavía no se cobran."
+        "notCharged": "Las colocaciones en email se facturan a diario con el resto de tu publicidad: los envíos de cada reserva al precio fijado al solicitarla."
       },
       "bookTitle": "Reservar una ubicación",
       "bookHint": "Los días son días UTC. Una reserva dura como máximo 90 días y se detiene al alcanzar sus envíos.",
@@ -4743,7 +4744,7 @@
       "consent": "Solo se cuenta a las personas cuya respuesta lo permite. Quien dijo que no nunca está en una entrega.",
       "delivery": "Una exportación es una sola entrega. Un flujo es una entrega por semana o por mes mientras la licencia está vigente, hecha la primera vez que alguien la pide en ese periodo.",
       "recorded": "Cada vez que alguien de aquí abre o descarga una entrega, JEIGER registra quién y cuándo.",
-      "price": "El precio forma parte de las condiciones que ofrece JEIGER. Todavía no se cobra en esta página."
+      "price": "El precio forma parte de las condiciones que ofrece JEIGER. Al aceptarlas, se cobra a la tarjeta guardada de quien las aceptó: una exportación, una vez; un feed, una vez por cada semana o mes que dure."
     },
     "catalogue": {
       "heading": "Conjuntos de datos",
@@ -4844,7 +4845,7 @@
       "from": "Del {from} al {to}",
       "price": "Precio",
       "use": "Cómo puedes usarlos",
-      "notCharged": "El precio todavía no se cobra aquí: JEIGER lo facturará por separado."
+      "notCharged": "Al aceptar, este precio se cobra a tu tarjeta guardada: una exportación, una vez; un feed, una vez por cada semana o mes que dure, al empezar cada uno."
     },
     "moves": {
       "heading": "Tu respuesta",
@@ -4921,6 +4922,13 @@
       "already_licensed": "Este negocio ya tiene una licencia de este conjunto de datos.",
       "not_in_force": "Esta licencia no está vigente, así que no se puede entregar nada con ella.",
       "too_large": "Esta entrega sería demasiado grande. Habla con JEIGER sobre un conjunto de datos más acotado.",
+      "past_due": "Hay una factura de esta licencia sin pagar, así que no se entrega nada más hasta que se pague.",
+      "payment_pending": "El pago de este periodo aún se está procesando. Vuelve a intentarlo en unos minutos.",
+      "no_payment_method": "Guarda primero una tarjeta: las facturas de esta licencia se cobran en ella.",
+      "not_payable": "Aquí solo se puede pagar una factura cuyo pago falló.",
+      "payments_frozen": "Los pagos de esta cuenta están congelados. Contacta con JEIGER.",
+      "unknown_method": "Esa tarjeta no es tuya. Elige otra.",
+      "payments_unavailable": "Ahora no se pueden cobrar pagos. Vuelve a intentarlo más tarde.",
       "forbidden": "No tienes el permiso que esto requiere aquí.",
       "validation_failed": "Revisa el campo marcado.",
       "service_unavailable": "No se entregó ni se cambió nada: JEIGER no pudo hacerlo ahora. Una entrega también espera a que JEIGER fije cuántas personas debe contar como mínimo una fila. Inténtalo más tarde.",

@@ -19,11 +19,13 @@
  * act is audited inside its own transaction; the business's acts are recorded
  * on the row (`requested_by`, `accepted_by`).
  *
- * The price is part of the terms and is collected by TASK-106j; nothing is
- * charged here.
+ * The price is part of the terms and is collected by TASK-106j's invoices
+ * (`billing/`): whoever accepts a **priced** licence must have a saved card,
+ * because accepting is also the consent to be charged off-session for it, and
+ * becomes its payer (the P101c rule: whoever is charged accepts).
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   dataLicenceInForce,
   dataLicenceTransition,
@@ -37,6 +39,10 @@ import {
 import type { EntityManager } from 'typeorm';
 
 import { BusinessService } from '../../business/listing/business.service.js';
+import {
+  DATA_LICENCE_BILLING,
+  type DataLicenceBillingPort,
+} from '../../commerce/data-licence-billing/data-licence-billing.port.js';
 import { AuditService } from '../../config/audit.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import {
@@ -69,6 +75,7 @@ export class DataLicencesService {
     private readonly audit: AuditService,
     private readonly flags: FlagsService,
     private readonly businesses: BusinessService,
+    @Inject(DATA_LICENCE_BILLING) private readonly billing: DataLicenceBillingPort,
   ) {}
 
   /* ------------------------------------------------------------------ reads */
@@ -157,9 +164,17 @@ export class DataLicencesService {
     now = new Date(),
   ): Promise<DataLicence> {
     await this.switchedOn(actorId);
+    // Asked before the lock (P60): commerce answers whether the acceptor can be charged.
+    const canPay = await this.billing.hasSavedMethod(actorId);
     const row = await this.store.transaction(async (manager) => {
       const licence = await this.lockedOwned(manager, businessId, licenceId);
       this.allowed(licence.status, 'accept');
+      if ((licence.priceMinor ?? 0) > 0 && !canPay) {
+        throw new DataLicensingRejectedError(
+          'no_payment_method',
+          'Save a card before accepting: this licence’s invoices are charged to it.',
+        );
+      }
       if (licence.endsAt === null || licence.endsAt.getTime() <= now.getTime()) {
         throw new DataLicensingRejectedError(
           'invalid_transition',
@@ -171,6 +186,7 @@ export class DataLicencesService {
         status: 'active',
         acceptedBy: actorId,
         acceptedAt: now,
+        payerUserId: actorId,
       });
     });
     const [view] = await this.views([row]);
@@ -418,6 +434,7 @@ export class DataLicencesService {
     const now = new Date();
     return rows.map((row) => ({
       ...licenceView(row, titles.get(row.datasetId) ?? '', now),
+      payerUserId: row.payerUserId,
       requestedBy: row.requestedBy,
       offeredBy: row.offeredBy,
       acceptedBy: row.acceptedBy,
@@ -466,5 +483,6 @@ export function licenceView(row: LicenceRow, datasetTitle: string, now: Date): D
     acceptedAt: row.acceptedAt?.toISOString() ?? null,
     endedAt: row.endedAt?.toISOString() ?? null,
     inForce: dataLicenceInForce(row, now),
+    billingStatus: row.billingStatus,
   };
 }

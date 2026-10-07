@@ -109,6 +109,8 @@ export function toInvoice(row: AdInvoiceRow): AdInvoice {
     periodStart: row.periodStart,
     periodEnd: row.periodEnd,
     amountMinor: Number(row.amountMinor),
+    emailMinor: Number(row.emailMinor),
+    syndicatedMinor: Number(row.syndicatedMinor),
     currency: row.currency as CurrencyCode,
     status: row.status,
     transactionId: row.transactionId,

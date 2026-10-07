@@ -145,6 +145,14 @@ export const FEE_STREAMS = [
    * row, or a row's `min`.
    */
   'certified_membership',
+  /**
+   * `MON-3` "data licensing"; feature map §39 "licensing terms". TASK-106j.
+   * The fee a data licence's accepted terms fix — a negotiated price, the
+   * enterprise contract line's shape (ADR-143): no `fee_schedule` row is
+   * resolved for it, and the stream exists so the ledger and the revenue
+   * reports can name the money (PRD §12 q1123).
+   */
+  'data_licence',
   /** `MON-1` "virtual-goods price"; `RPS-8`. P102. */
   'virtual_goods',
   /** Feature map §39 "Visibility boosts & profile promotion"; `ADS-2` Event Boost. P87. */

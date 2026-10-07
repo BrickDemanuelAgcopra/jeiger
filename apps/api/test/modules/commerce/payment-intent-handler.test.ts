@@ -73,6 +73,7 @@ function build(options: { rows?: Transaction[]; byId?: Transaction | Error | nul
     { announce: async () => undefined } as never,
     // P106b: the partner statement announcer, which ignores every row that is not a statement.
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
   return {
     handler,

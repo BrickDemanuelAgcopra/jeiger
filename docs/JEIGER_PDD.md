@@ -290,6 +290,10 @@ data_releases(id, licence_id, dataset_id, period, k, basis, columns_json, rows_j
   suppressed_cells, checksum, UNIQUE (licence_id, period))  -- append-only
 data_release_downloads(id, release_id, licence_id, user_id, format, downloaded_at)  -- append-only;
                                                    -- erasure may only null user_id
+data_licence_invoices(id, licence_id, business_id, period, currency, price_minor, amount_minor,
+  payer_user_id, status pending|paid|failed|nothing_due, attempts, transaction_id, last_error,
+  paid_at)  -- TASK-106j; UNIQUE (licence_id, period); amount = price; data_licences gains
+  billing_status current|past_due and payer_user_id
 ad_networks(id, key UNIQUE, name, adapter, status draft|active|retired, activated_at, retired_at)  -- P106e
 ad_syndication_optins(campaign_id PK, business_id, opted_in_by, opted_in_at, withdrawn_by, withdrawn_at)
 ad_syndications(id, campaign_id, network_id, status pending|synced|withdrawn|failed, external_ref,
@@ -305,6 +309,12 @@ email_ad_bookings(id, slot_id, campaign_id, business_id, starts_on, ends_on, max
 email_ad_sends(id = click token, booking_id, send_key, day, recipients, clicks,
   UNIQUE (send_key, booking_id))                   -- names a send group, never a person
 email_ad_slot_daily(slot_id, day, considered, filled, suppressed_premium, capped, unfilled, PK)
+ad_invoice_email_lines(invoice_id, send_id UNIQUE, booking_id, recipients, price_per_thousand_minor,
+  millis)                                          -- TASK-106k; a send group billed once; append-only
+ad_invoice_syndication_lines(id, invoice_id, daily_id, gross_minor, share_minor)
+                                                   -- TASK-106k; a day billed by difference; append-only
+  (ad_invoices gains email_millis, email_minor, syndicated_minor, syndicated_share_minor;
+   amount = floor(spend_millis/1000) + email_minor + syndicated_minor for a business's invoice)
                                                    -- the month's membership, decided once
 partner_statement_lines(statement_id, entry_id UNIQUE)            -- append-only; an entry is billed once
 consumable_skus(id, code UNIQUE, kind superswipe|spotlight|note, quantity, expiry_days NULL, active,
@@ -1326,7 +1336,15 @@ trigger event → template lookup → audience resolution → preference & suppr
   cell with fewer than `k` distinct people; no column is an identifier. A business's billing member
   requests, an administrator offers terms, the billing member accepts (terms frozen); the licensee
   pulls one release per export or per feed period, and every read is logged in
-  `data_release_downloads`. Invoicing is TASK-106j (PRD §12 q1116–q1123). The business works it
+  `data_release_downloads`. **Invoicing (TASK-106j, ADR-168):** `data_licence_invoices` holds one
+  invoice per licence and delivery period (`UNIQUE (licence_id, period)`) for the whole agreed price —
+  an export once, a feed for every week or month its term touches (`dataLicenceBillingPeriods`) —
+  raised and charged by the hourly `data-licence-billing` job (`data-licensing` queue, `api-worker`)
+  or by the first release asked in the period, which is made only once the invoice is paid;
+  commerce's `DATA_LICENCE_BILLING` charges the acceptor's (or a later payer's) saved card as a
+  `data_licence` row on the `data_licence` stream, citing no `fee_schedule` row; a decline sets
+  `data_licences.billing_status = 'past_due'` and refuses every release until the invoice is paid by
+  hand (PRD §12 q1116–q1123, q1161–q1164). The business works it
   under **Data licensing** (P106r, `/b/:id/data-licensing[/datasets/:id|/licences/:id[/releases/:id]]`),
   one node on `permission.business.analytics` with Request, Accept/Withdraw (`dataLicenceLicenseeMoves`)
   and the period's release drawn only for members also holding `permission.billing.manage`; the table

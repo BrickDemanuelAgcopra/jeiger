@@ -210,6 +210,7 @@ describe('dues.payment.updated', () => {
       { announce: async () => undefined } as never,
       // P106b: the partner statement announcer, which ignores every row that is not a statement.
       { announce: async () => undefined } as never,
+      { announce: async () => undefined } as never,
     );
     const intent = { id: 'pi_1', metadata: {} };
     await handler.handle('payment_intent.succeeded', { data: { object: intent } });

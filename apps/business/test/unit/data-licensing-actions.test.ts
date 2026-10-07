@@ -53,6 +53,7 @@ const licence: DataLicence = {
   acceptedAt: null,
   endedAt: null,
   inForce: false,
+  billingStatus: 'current',
 };
 
 const release: DataRelease = {

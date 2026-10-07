@@ -644,6 +644,10 @@ export const AdInvoiceSchema = z
     periodStart: z.iso.date(),
     periodEnd: z.iso.date(),
     amountMinor: MinorUnitsSchema.nonnegative(),
+    /** TASK-106k · the part of `amountMinor` that is email placements' sends. */
+    emailMinor: MinorUnitsSchema.nonnegative(),
+    /** TASK-106k · the part of `amountMinor` that is spend at partner networks. */
+    syndicatedMinor: MinorUnitsSchema.nonnegative(),
     currency: CurrencyCodeSchema,
     status: AdInvoiceStatusSchema,
     transactionId: IdSchema.nullable(),

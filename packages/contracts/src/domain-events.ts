@@ -51,6 +51,7 @@
  * | `rsvp.attendance_recorded`     | PDD §14; PRD `RSVP-3` (feature map §14 "manual check-in", "statuses"); P86a |
  * | `api.payment.updated`          | PDD §14; PRD `MON-3` (feature map §39 "invoicing"); P91b |
  * | `partner.payment.updated`      | PDD §14; PRD `MON-3` (feature map §39 "pay monthly membership"); P106b |
+ * | `data_licence.payment.updated` | PDD §14; PRD `MON-3` (feature map §39 "licensing terms"); TASK-106j |
  * | `ticket.payment.updated`       | PDD §14; PRD `RSVP-4` (feature map §14 "Stripe checkout"); P86b |
  * | `ticket.order_updated`         | PDD §14; PRD `RSVP-4` (feature map §14 "refunds", "disputes"); P86b |
  * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
@@ -422,6 +423,14 @@ export const DOMAIN_EVENT_NAMES = [
    * is the guarantee.
    */
   'partner.payment.updated',
+  /*
+   * TASK-106j · `MON-3`. Commerce saw a payment for a data licence invoice
+   * settle (ledger type `data_licence`). Subject `transaction`; payload
+   * `{ transactionId, status, reference }` where `reference` is the invoice id
+   * data licensing set in the intent's metadata — `partner.payment.updated`'s
+   * shape and reason. The billing run's reconciliation is the guarantee.
+   */
+  'data_licence.payment.updated',
   /*
    * P80 · `SVC-1`. A Request-a-Quote project changed (`change`: `sent | resent
    * | hired | closed | cancelled | expired | broadcast`). Subject

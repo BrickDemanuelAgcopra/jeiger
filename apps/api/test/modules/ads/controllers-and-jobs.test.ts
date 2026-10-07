@@ -731,7 +731,8 @@ describe('AdsProcessor and AdsScheduler', () => {
     };
     const invoices = { run: vi.fn(async () => ({ advertisers: 1, invoices: 4, failed: 0 })) };
     const calls = { releaseEnded: vi.fn(async () => 1) };
-    // P106e · yesterday's syndicated delivery is ingested after the money; its failure is logged.
+    // P106e · yesterday's syndicated delivery is ingested before the invoices (TASK-106k: they
+    // bill it); its failure is logged and never stops the money.
     const syndication = { ingest: vi.fn(async () => Promise.reject(new Error('network down'))) };
     const processor = new AdsProcessor(
       new FakeQueues() as never,
@@ -749,6 +750,9 @@ describe('AdsProcessor and AdsScheduler', () => {
     });
     expect(stats.flush).toHaveBeenCalledTimes(2);
     expect(syndication.ingest).toHaveBeenCalledTimes(1);
+    expect(syndication.ingest.mock.invocationCallOrder[0]).toBeLessThan(
+      invoices.run.mock.invocationCallOrder[0] ?? 0,
+    );
     // P101d · the daily run releases the tracking numbers of ended campaigns.
     expect(calls.releaseEnded).toHaveBeenCalledOnce();
   });

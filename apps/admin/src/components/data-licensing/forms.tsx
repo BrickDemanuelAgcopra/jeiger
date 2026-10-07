@@ -349,7 +349,7 @@ export function OfferForm({
           mono
           required
           inputMode="decimal"
-          hint="In the currency’s own units, e.g. 1200.00. Collecting it is TASK-106j: nothing is charged yet."
+          hint="In the currency’s own units, e.g. 1200.00. An export pays it once; a feed pays it for each week or month it runs."
           error={fieldErrorOf(result, 'priceMinor')}
         />
       </div>

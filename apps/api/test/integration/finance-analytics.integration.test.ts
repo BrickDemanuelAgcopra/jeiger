@@ -32,7 +32,6 @@ import {
   CohortLtvReportSchema,
   RevenueForecastReportSchema,
   UnitEconomicsReportSchema,
-  millisToMinor,
   summariseAdRevenue,
 } from '@jeiger/contracts';
 import { DataSource, type MigrationInterface } from 'typeorm';
@@ -294,13 +293,7 @@ describe('the advertising invoice split (q512, q786)', () => {
     await stats(await campaign('cpm', null), 200_700);
 
     const [invoice] = await store.transaction((manager) =>
-      store.invoiceUnbilled(
-        manager,
-        business,
-        null,
-        new Date('2026-09-22T00:00:00Z'),
-        millisToMinor,
-      ),
+      store.invoiceUnbilled(manager, business, null, new Date('2026-09-22T00:00:00Z')),
     );
     expect(invoice?.amountMinor).toBe('1001');
     const [row] = await dataSource.query<{ split_json: unknown }[]>(

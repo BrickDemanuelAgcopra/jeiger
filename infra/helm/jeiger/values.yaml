@@ -591,6 +591,8 @@ deployables:
       - partners
       # TASK-106i · `MON-4`: the hourly affiliate payout run.
       - affiliates
+      # TASK-106j · `MON-3`: the hourly data licence billing run.
+      - data-licensing
       - media
       - messaging-retention
       - product-stats

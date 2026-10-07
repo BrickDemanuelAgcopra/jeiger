@@ -43,6 +43,8 @@ import {
   DatasetTransitionSchema,
   DatasetWriteSchema,
   type AdminDataLicence,
+  type AdminDataLicenceInvoice,
+  type AdminDataLicenceInvoiceList,
   type AdminDataLicenceList,
   type AdminDataset,
   type AdminDatasetList,
@@ -55,6 +57,7 @@ import {
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { DataLicenceInvoicesService } from './billing/data-licence-invoices.service.js';
 import { DataLicencesService } from './data-licences.service.js';
 import { DATA_LICENSING_DEFAULT_PAGE } from './data-licensing.constants.js';
 import {
@@ -64,6 +67,8 @@ import {
   DatasetListQueryDto,
   DatasetTransitionDto,
   DatasetWriteDto,
+  InvoiceIdParamDto,
+  InvoiceListQueryDto,
   LicenceIdParamDto,
   LicenceListQueryDto,
   PageQueryDto,
@@ -89,6 +94,7 @@ export class AdminDataLicensingController {
     private readonly datasets: DatasetsService,
     private readonly licences: DataLicencesService,
     private readonly releases: DataReleasesService,
+    private readonly invoices: DataLicenceInvoicesService,
   ) {}
 
   /* ---------------------------------------------------------------- datasets */
@@ -248,6 +254,29 @@ export class AdminDataLicensingController {
   ): Promise<AdminDataLicence> {
     const input = parse(DataLicenceDecisionSchema, body);
     return run(() => this.licences.terminate(params.licenceId, input.note, principal.id));
+  }
+
+  /* ---------------------------------------------------------------- invoices */
+
+  @Get('data-licence-invoices')
+  @RequiresPermission(READ)
+  @ApiOperation({ summary: 'Every licence invoice, newest first (TASK-106j).' })
+  @ApiOkResponse({ description: 'An `AdminDataLicenceInvoiceList`.' })
+  async invoiceList(@Query() query: InvoiceListQueryDto): Promise<AdminDataLicenceInvoiceList> {
+    return this.invoices.list({
+      licenceId: query.licenceId ?? null,
+      businessId: query.businessId ?? null,
+      status: query.status ?? null,
+      ...page(query),
+    });
+  }
+
+  @Get('data-licence-invoices/:invoiceId')
+  @RequiresPermission(READ)
+  @ApiOkResponse({ description: 'An `AdminDataLicenceInvoice`.' })
+  @ApiNotFoundResponse({ description: 'No such invoice.' })
+  async invoice(@Param() params: InvoiceIdParamDto): Promise<AdminDataLicenceInvoice> {
+    return run(() => this.invoices.get(params.invoiceId));
   }
 
   @Get('data-licences/:licenceId/releases')

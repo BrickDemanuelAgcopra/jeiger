@@ -121,6 +121,7 @@ function licence(status: DataLicenceStatus, datasetId = DATASET): DataLicence {
     acceptedAt: null,
     endedAt: null,
     inForce: status === 'active',
+    billingStatus: 'current',
   };
 }
 
@@ -146,18 +147,22 @@ describe('the node', () => {
     expect(source).not.toMatch(/^\s*@Requires\(/mu);
 
     const routes = routesOf(source);
-    expect(routes.length).toBe(11);
+    expect(routes.length).toBe(15);
+    // TASK-106j: a licence's invoices are money, so even their reads ask billing.
+    const money = (path: string): boolean => path.includes('/invoices') || path.endsWith('/payer');
     for (const route of routes) {
       expect(route.permission, `${route.method} ${route.path}`).toBe(
-        route.method === 'Get' ? 'ANALYTICS' : 'BILLING',
+        route.method === 'Get' && !money(route.path) ? 'ANALYTICS' : 'BILLING',
       );
     }
-    // The four writes this section draws, and no other.
+    // The four writes this section draws, and TASK-106j's two money writes.
     expect(routes.filter((route) => route.method !== 'Get').map((route) => route.path)).toEqual([
       'data-licences',
       'data-licences/:licenceId/accept',
       'data-licences/:licenceId/withdraw',
       'data-licences/:licenceId/releases',
+      'data-licences/:licenceId/invoices/:invoiceId/pay',
+      'data-licences/:licenceId/payer',
     ]);
 
     const node = NAV_NODES.find((entry) => entry.segment === 'data-licensing');
@@ -432,9 +437,11 @@ describe('the words', () => {
     for (const status of DATA_LICENCE_STATUSES) expect(LICENCE_TONES[status]).toBeDefined();
   });
 
-  it('says the price is not charged here, in both languages (q1123)', () => {
-    expect(messages.dataLicensing.terms.notCharged).toMatch(/not charged/u);
-    expect(esMessages.dataLicensing.terms.notCharged).toMatch(/no se cobra/u);
+  it('says accepting charges the price to the saved card, in both languages (TASK-106j)', () => {
+    expect(messages.dataLicensing.terms.notCharged).toMatch(
+      /charges this price to your saved card/u,
+    );
+    expect(esMessages.dataLicensing.terms.notCharged).toMatch(/se cobra a tu tarjeta guardada/u);
   });
 
   it('reads ?done= through the closed list only', () => {

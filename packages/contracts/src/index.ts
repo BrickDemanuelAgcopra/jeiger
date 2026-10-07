@@ -149,6 +149,7 @@ export * from './ads-audiences.js';
 export * from './ads-creatives.js';
 export * from './ads-email.js';
 export * from './ads-syndication.js';
+export * from './ads-invoicing.js';
 export * from './services.js';
 export * from './reservations.js';
 export * from './waitlist.js';

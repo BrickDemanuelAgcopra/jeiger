@@ -25,8 +25,12 @@ off. **P106e** added syndicated and email advertising (`syndication/`, `email/`,
 `AdNetworkRegistry` (no adapter ships), businesses opting auction campaigns in to network reach, the
 network's `ad_syndication_share` fixed per campaign-day; email slots in the newsletter filled per page by
 its sender through `EMAIL_ADS`, premium (`ads.free`) suppressed and `ads.email.frequency_cap` capped,
-bookings priced once by `ad_email` and reviewed. The `ads_syndication` and `email_ads` flags ship off,
-and neither stream invoices anybody until TASK-106k.
+bookings priced once by `ad_email` and reviewed. The `ads_syndication` and `email_ads` flags ship off.
+**TASK-106k** invoices both (ADR-169): the nightly invoice carries the auction, every email send group of a
+completed UTC day at its booking's frozen price (`ad_invoice_email_lines`, claimed once) and each
+syndicated day's difference from what was billed (`ad_invoice_syndication_lines`, a downward restatement
+netted and never refunded), each part rounded down on its own; the networks' share is recorded as owed and
+settled off-platform.
 
 ## The shape
 
@@ -42,7 +46,7 @@ and neither stream invoices anybody until TASK-106k.
 | Counters     | `serving/ad-counters.service.ts`                               | Redis budgets in milli-minor units, impressions, clicks, frequency, the dirty set                                    |
 | Clicks       | `serving/click.service.ts`                                     | impression-id lookup, `classifyClick`, CPC charge clipped to budget, attribution memo                                |
 | Stats        | `stats/ad-stats.service.ts`                                    | the minutely flush into `ad_daily_stats`; reports                                                                    |
-| Billing      | `billing/ad-invoice.service.ts`                                | the daily invoice run, `past_due`, paying by hand                                                                    |
+| Billing      | `billing/ad-invoice.service.ts`                                | the daily invoice run (auction, email sends, syndicated gross — TASK-106k), `past_due`, paying by hand               |
 | Enterprise   | `enterprise/`                                                  | contracts, an organization's campaigns, the line terms serving reads, invoicing under net terms (P101c)              |
 | Audiences    | `audiences/`                                                   | `AudienceRuleRegistry` (owners register resolvers), saved rules, Redis retargeting (P101g)                           |
 | Creatives    | `creatives/`                                                   | variants: organization → partner → review → approved, rotated at the serve; dynamic fills (P101g)                    |

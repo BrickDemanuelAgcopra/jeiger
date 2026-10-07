@@ -3,12 +3,13 @@
  *
  * - `ads-flush` (`ads.flush_cron`, minutely) — copy the Redis counters into
  *   `ad_daily_stats`, and close every campaign whose window has ended;
- * - `ads-billing` (`ads.billing_cron`, daily) — invoice and charge each
- *   advertiser's completed days of auction spend; then (P101c) end the
- *   enterprise contracts whose term is over, raise each contract's invoice
- *   under its terms and charge the ones that have fallen due; then (P101d)
- *   release the call-tracking numbers of campaigns that have ended; then
- *   (P106e) ingest yesterday's syndicated delivery from each network.
+ * - `ads-billing` (`ads.billing_cron`, daily) — (P106e) ingest yesterday's
+ *   syndicated delivery from each network first, so (TASK-106k) tonight's
+ *   invoice bills it; then invoice and charge each advertiser's completed
+ *   days of auction spend, email sends and syndicated gross; then (P101c) end
+ *   the enterprise contracts whose term is over, raise each contract's
+ *   invoice under its terms and charge the ones that have fallen due; then
+ *   (P101d) release the call-tracking numbers of campaigns that have ended.
  *
  * The flush also runs the syndication sweep (P106e): each opted-in, live
  * campaign is carried to the active networks and the rest are withdrawn.
@@ -92,6 +93,12 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
         // oxlint-disable-next-line no-await-in-loop -- drain the dirty set before billing.
         more = (await this.stats.flush(FLUSH_BATCH)).more;
       }
+      // P106e · yesterday's syndicated delivery, and each network's share of it —
+      // before the invoices, so they bill it (TASK-106k); a failure is logged and
+      // never stops the money.
+      await this.syndication.ingest(now).catch((error: unknown) => {
+        this.logger.error(`syndication ingest failed: ${errorText(error)}`);
+      });
       const result = await this.invoices.run(now);
       // P101c · a contract past its term ends first, so its last campaigns stop;
       // its invoices are still raised, because ending never forgives spend.
@@ -99,11 +106,6 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
       const enterprise = await this.enterpriseInvoices.run(now);
       // P101d · a number nobody can be shown any more is a monthly bill for nothing.
       await this.calls.releaseEnded(FLUSH_BATCH);
-      // P106e · yesterday's syndicated delivery, and each network's share of it —
-      // after the money, and never able to fail the run that charged it.
-      await this.syndication.ingest(now).catch((error: unknown) => {
-        this.logger.error(`syndication ingest failed: ${errorText(error)}`);
-      });
       return { job: job.name, count: result.invoices + enterprise.invoices };
     }
     throw new Error(`${ADS_QUEUE} received an unknown job name: ${job.name}`);

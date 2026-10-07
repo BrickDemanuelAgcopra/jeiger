@@ -3347,6 +3347,45 @@
       }
     }
   },
+  "/api/v1/admin/data-licence-invoices": {
+    "get": {
+      "operationId": "AdminDataLicensingController_invoiceList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:businessId?:string",
+        "query:licenceId?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/data-licence-invoices/{invoiceId}": {
+    "get": {
+      "operationId": "AdminDataLicensingController_invoice_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:invoiceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/data-licences": {
     "get": {
       "operationId": "AdminDataLicensingController_licenceList_v1",
@@ -10303,6 +10342,90 @@
   "/api/v1/businesses/{businessId}/data-licences/{licenceId}/accept": {
     "post": {
       "operationId": "BusinessDataLicensingController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/invoices": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_invoiceList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/invoices/{invoiceId}": {
+    "get": {
+      "operationId": "BusinessDataLicensingController_invoice_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:invoiceId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/invoices/{invoiceId}/pay": {
+    "post": {
+      "operationId": "BusinessDataLicensingController_pay_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:invoiceId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:DataLicenceInvoicePayDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/data-licences/{licenceId}/payer": {
+    "put": {
+      "operationId": "BusinessDataLicensingController_takeOverPayer_v1",
       "security": [
         "bearer"
       ],

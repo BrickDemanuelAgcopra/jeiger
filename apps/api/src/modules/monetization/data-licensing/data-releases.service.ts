@@ -25,6 +25,12 @@
  * a period nobody asks for is a release nobody needed (q1119). Each read of a
  * table's rows writes `data_release_downloads`: who, which release, which
  * format, when — the access half of §39's "audit".
+ *
+ * **A period is delivered only once it is paid for** (TASK-106j, ADR-168 §2):
+ * before the table is made, the period's invoice is raised and charged if
+ * the billing run has not yet, and a licence that is `past_due`, or whose
+ * charge is still in flight, is refused. A release already made is answered
+ * as it was — it was paid for when it was made.
  */
 
 import { createHash } from 'node:crypto';
@@ -60,6 +66,7 @@ import {
 } from './data-licensing.store.js';
 import { DataLicensingRejectedError } from './data-licensing.types.js';
 import { DataLicencesService } from './data-licences.service.js';
+import { DataLicenceInvoicesService } from './billing/data-licence-invoices.service.js';
 import { DatasetSourceRegistry } from './dataset-sources.registry.js';
 
 /** A table made now, and the rules it was made under. */
@@ -77,6 +84,7 @@ export class DataReleasesService {
     private readonly config: ConfigStore,
     private readonly flags: FlagsService,
     private readonly licences: DataLicencesService,
+    private readonly invoices: DataLicenceInvoicesService,
   ) {}
 
   /* -------------------------------------------------------------- the table */
@@ -169,6 +177,8 @@ export class DataReleasesService {
     const period = dataReleasePeriodOf(licence.delivery, licence.cadence, now);
     const existing = await this.store.releaseFor(licence.id, period);
     if (existing !== null) return releaseView(existing);
+    // Paid for first: refuses `past_due` or `payment_pending` (ADR-168 §2).
+    await this.invoices.settleFor(licence, period, now);
 
     const dataset = await this.store.dataset(licence.datasetId);
     if (dataset === null) throw new DataLicensingRejectedError('not_found', 'No such dataset.');

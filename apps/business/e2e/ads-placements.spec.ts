@@ -197,7 +197,7 @@ test('the owner opts a campaign in to partner networks, reads its delivery and w
   const panel = visible(page, 'network-reach');
   await expect(panel.getByTestId('reach-standing')).toHaveAttribute('data-opted-in', 'false');
   await expect(panel.getByTestId('reach-standing')).toHaveText('Not opted in.');
-  await expect(panel).toContainText('It is not billed yet.');
+  await expect(panel).toContainText('invoiced daily with your other advertising');
   await axe(page);
 
   await panel.getByTestId('reach-opt_in').click();
@@ -253,7 +253,7 @@ test('the owner books an email placement: refused, then priced, then cancelled',
     await page.goto(`/b/${businessId}/ads`);
     await visible(page, 'ads-tab-email').click();
     await page.waitForURL(`**/b/${businessId}/ads/email`);
-    await expect(visible(page, 'email-how')).toContainText('not charged yet');
+    await expect(visible(page, 'email-how')).toContainText('invoiced daily');
     await axe(page);
 
     const form = visible(page, 'email-booking-form');

@@ -68,6 +68,7 @@ export const SALE_TRANSACTION_TYPES = [
   'boost',
   'api_overage',
   'partner_statement',
+  'data_licence',
   // `order` (P98a) is deliberately absent: a provider took the guest's money
   // for the food, not JEIGER and not through JEIGER, so its subtotal is no
   // part of GMV. It is attributed like a payout — where it earns something.
@@ -258,6 +259,7 @@ export const STREAM_PAYER_AUDIENCES = {
   api_overage: ['business'],
   referral_commission: ['business'],
   certified_membership: ['business'],
+  data_licence: ['business'],
   virtual_goods: ['consumer'],
   boost: ['organizer', 'business'],
   // The provider pays JEIGER its share of a business's order; there is no

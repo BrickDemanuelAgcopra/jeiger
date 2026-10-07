@@ -118,6 +118,7 @@ export const FEE_STREAM_CATALOGUE = {
   api_overage: { wave: 'second_wave', named: 'Places-style API tiers' },
   referral_commission: { wave: 'second_wave', named: 'Certified Partner Program' },
   certified_membership: { wave: 'second_wave', named: 'Certified Partner Program' },
+  data_licence: { wave: 'second_wave', named: 'data licensing' },
   virtual_goods: { wave: 'second_wave', named: 'virtual goods' },
   boost: { wave: null, named: null },
   // §39's commissions row names food ordering; `MON-2` does not (PRD §12 q882).

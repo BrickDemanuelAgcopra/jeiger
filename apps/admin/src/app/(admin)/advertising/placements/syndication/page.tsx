@@ -7,7 +7,7 @@
  *
  * - **The switch and the share** — the `ads_syndication` flag (off withdraws
  *   everything, q1127) and the `ad_syndication_share` row keyed on a network,
- *   written on Revenue Streams; invoicing is TASK-106k.
+ *   written on Revenue Streams; the gross is invoiced nightly with the auction (TASK-106k).
  * - **Networks** — add a draft, activate only when its adapter is installed
  *   (none ships, q1125), retire for good, rename, change a draft's adapter.
  * - **The report** — gross, the network's share and net by network and UTC
@@ -119,8 +119,9 @@ export default async function SyndicationPage({
             ). A day with no row is unpriced: share 0.
           </li>
           <li>
-            Invoicing the advertiser and settling the share is TASK-106k and not built: the report
-            says what each would be, and nobody is charged or paid yet.
+            Each night the advertiser is invoiced the gross a network reported, by difference when a
+            day is restated (a restatement downwards is netted, never refunded). The share is
+            recorded as owed on that invoice and settled with the network off-platform.
           </li>
         </ul>
       </Panel>

@@ -13,6 +13,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import type {
+  DataLicenceBillingStatus,
   DataFeedCadence,
   DataLicenceDelivery,
   DataLicenceStatus,
@@ -62,6 +63,10 @@ export interface LicenceRow {
   readonly offeredAt: Date | null;
   readonly acceptedAt: Date | null;
   readonly endedAt: Date | null;
+  /** TASK-106j: `past_due` while an invoice of it has failed. */
+  readonly billingStatus: DataLicenceBillingStatus;
+  /** TASK-106j: whose saved card the next invoice is charged to. */
+  readonly payerUserId: string | null;
 }
 
 export interface ReleaseRow {
@@ -107,7 +112,7 @@ const DATASET_COLUMNS = `id, key, title, description, source, dimensions, measur
   created_by, published_at, retired_at, created_at, updated_at`;
 const LICENCE_COLUMNS = `id, dataset_id, business_id, status, purpose, delivery, cadence, starts_at,
   ends_at, price_minor, currency, terms, decision_note, requested_by, offered_by, accepted_by,
-  decided_by, requested_at, offered_at, accepted_at, ended_at`;
+  decided_by, requested_at, offered_at, accepted_at, ended_at, billing_status, payer_user_id`;
 const RELEASE_COLUMNS = `id, licence_id, dataset_id, period, k, basis, row_count, suppressed_cells,
   checksum, created_by, created_at`;
 const DOWNLOAD_COLUMNS = `id, release_id, licence_id, user_id, format, downloaded_at`;
@@ -164,6 +169,8 @@ function toLicence(raw: Raw): LicenceRow {
     offeredAt: dateOrNull(raw.offered_at),
     acceptedAt: dateOrNull(raw.accepted_at),
     endedAt: dateOrNull(raw.ended_at),
+    billingStatus: (raw.billing_status ?? 'current') as DataLicenceBillingStatus,
+    payerUserId: textOrNull(raw.payer_user_id),
   };
 }
 
@@ -209,6 +216,8 @@ export interface LicenceChange {
   readonly offeredAt?: Date;
   readonly acceptedBy?: string;
   readonly acceptedAt?: Date;
+  /** TASK-106j: set with `acceptedBy` — whoever accepts pays. */
+  readonly payerUserId?: string;
   readonly decidedBy?: string | null;
   readonly endedAt?: Date;
 }
@@ -479,6 +488,7 @@ export class DataLicensingStore {
                 accepted_at = CASE WHEN $26 THEN $27::timestamptz ELSE accepted_at END,
                 decided_by = CASE WHEN $28 THEN $29::uuid ELSE decided_by END,
                 ended_at = CASE WHEN $30 THEN $31::timestamptz ELSE ended_at END,
+                payer_user_id = CASE WHEN $32 THEN $33::uuid ELSE payer_user_id END,
                 updated_at = now()
           WHERE id = $1 AND status = $2
           RETURNING ${LICENCE_COLUMNS})
@@ -515,6 +525,8 @@ export class DataLicensingStore {
         change.decidedBy ?? null,
         has('endedAt'),
         change.endedAt ?? null,
+        has('payerUserId'),
+        change.payerUserId ?? null,
       ],
     );
     return rows[0] === undefined ? null : toLicence(rows[0]);

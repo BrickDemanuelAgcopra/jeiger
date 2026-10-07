@@ -90,6 +90,7 @@ import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
 import { PartnersJobsModule } from './modules/monetization/partners/partners-jobs.module.js';
 import { AffiliatesJobsModule } from './modules/monetization/affiliates/affiliates-jobs.module.js';
 import { DataLicensingDataRightsModule } from './modules/monetization/data-licensing/data-licensing.module.js';
+import { DataLicensingJobsModule } from './modules/monetization/data-licensing/data-licensing-jobs.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
@@ -450,6 +451,12 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * made in `api-core`.
      */
     DataLicensingDataRightsModule,
+    /*
+     * TASK-106j · `MON-3`. The `data-licensing` queue's hourly billing run:
+     * raise each licence's invoices for the periods it owes, charge them,
+     * reconcile charges in flight.
+     */
+    DataLicensingJobsModule,
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent

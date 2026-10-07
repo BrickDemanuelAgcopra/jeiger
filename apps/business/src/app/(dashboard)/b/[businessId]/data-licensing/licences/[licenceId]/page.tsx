@@ -5,7 +5,8 @@
  *
  * The terms are what JEIGER offered — dates, price and permitted use — and,
  * once accepted, what was agreed: frozen by `data_licences_terms_guard`. The
- * price is **not charged here** (q1123, TASK-106j) and the page says so.
+ * price is charged to the acceptor's saved card per delivery period (TASK-106j, ADR-168), and the
+ * page says so before the tick.
  *
  * Accept and Withdraw are drawn where `dataLicenceLicenseeMoves` allows and
  * the member holds `permission.billing.manage`. "Get this period's release"

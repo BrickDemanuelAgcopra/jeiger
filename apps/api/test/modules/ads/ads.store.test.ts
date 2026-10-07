@@ -388,11 +388,13 @@ describe('AdsStore statistics and invoices', () => {
           { bid_model: 'cpm', region: null, spend_millis: '500' },
         ];
       }
+      // TASK-106k · no email send groups and no syndicated days here.
+      if (sql.includes('FROM email_ad_sends') || sql.includes('FROM ad_syndication_daily')) {
+        return [];
+      }
       return undefined;
     });
-    const invoices = await store.invoiceUnbilled(manager, ID, null, new Date(), (millis) =>
-      Math.floor(millis / 1000),
-    );
+    const invoices = await store.invoiceUnbilled(manager, ID, null, new Date());
     expect(invoices).toEqual([{ id: 'inv-1' }]);
     const inserted = calls.find((c) => c.method === 'repo.insert')?.args[0];
     expect(inserted).toMatchObject({ currency: 'GBP', amountMinor: '2', spendMillis: '2500' });

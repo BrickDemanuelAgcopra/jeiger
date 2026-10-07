@@ -251,18 +251,20 @@ test('the owner asks for a dataset, accepts the terms, and collects one release 
   await expect(visible(page, 'licence-request-form')).toHaveCount(0);
 
   // JEIGER offers terms (TASK-106m's act); the owner reads them and accepts behind a tick.
+  // Free terms: a priced licence needs a saved card to accept and a paid invoice
+  // before each release (TASK-106j), which the API's integration suite proves.
   await offerDataLicence(licenceId, {
-    priceMinor: 120_000,
+    priceMinor: 0,
     currency: 'GBP',
     text: 'Internal research only; no resale.',
   });
   await page.goto(`/b/${businessId}/data-licensing/licences/${licenceId}`);
   await expect(visible(page, 'licence-status')).toHaveAttribute('data-status', 'offered');
-  await expect(visible(page, 'licence-price')).toHaveText('£1,200.00');
+  await expect(visible(page, 'licence-price')).toHaveText('£0.00');
   await expect(visible(page, 'licence-terms-text')).toHaveText(
     'Internal research only; no resale.',
   );
-  await expect(page.getByText('The price is not charged here yet')).toBeVisible();
+  await expect(page.getByText('Accepting charges this price to your saved card')).toBeVisible();
   await axe(page);
 
   // Unticked, the browser refuses the submit and nothing moves.

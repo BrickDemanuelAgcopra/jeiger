@@ -121,8 +121,9 @@ export default async function DataLicensingPage({
             terms are offered. Releases of a licence already active are not gated.
           </li>
           <li>
-            The price on a licence is what the business agrees to pay; collecting it is TASK-106j
-            and not built — nothing is charged yet.
+            The price on a licence is what the business agrees to pay, charged to the card of
+            whoever accepted it: an export once, a feed for each week or month it runs. A period is
+            delivered only once paid; a declined invoice holds every release until it is paid.
           </li>
         </ul>
       </Panel>

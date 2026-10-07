@@ -540,6 +540,16 @@ export const DATA_LICENCE_STATUSES = [
 export const DataLicenceStatusSchema = z.enum(DATA_LICENCE_STATUSES);
 export type DataLicenceStatus = z.infer<typeof DataLicenceStatusSchema>;
 
+/**
+ * A licence's standing with its invoices, **beside** its state: `past_due`
+ * while any invoice of it has failed — delivery stops until it is paid — and
+ * `current` otherwise. No administrator decides it and paying ends it (the
+ * P106b rule).
+ */
+export const DATA_LICENCE_BILLING_STATUSES = ['current', 'past_due'] as const;
+export const DataLicenceBillingStatusSchema = z.enum(DATA_LICENCE_BILLING_STATUSES);
+export type DataLicenceBillingStatus = z.infer<typeof DataLicenceBillingStatusSchema>;
+
 /** The statuses that hold the one open licence a business may have per dataset. */
 export const DATA_LICENCE_OPEN_STATUSES = ['requested', 'offered', 'active'] as const;
 
@@ -703,6 +713,20 @@ export const DATA_LICENSING_REJECTIONS = [
   'not_in_force',
   /** A release would hold more rows than one may. */
   'too_large',
+  /** TASK-106j: an invoice of this licence failed; nothing is delivered until it is paid. */
+  'past_due',
+  /** TASK-106j: this period's invoice is still being charged; ask again shortly. */
+  'payment_pending',
+  /** TASK-106j: a priced licence needs a saved card to be accepted, or to be paid by. */
+  'no_payment_method',
+  /** TASK-106j: only a failed invoice is paid by hand. */
+  'not_payable',
+  /** TASK-106j: the payer's payments are frozen. */
+  'payments_frozen',
+  /** TASK-106j: the card named is not one of the payer's own. */
+  'unknown_method',
+  /** TASK-106j: card payments are not configured on this install. */
+  'payments_unavailable',
 ] as const;
 export type DataLicensingRejection = (typeof DATA_LICENSING_REJECTIONS)[number];
 
@@ -742,12 +766,16 @@ export const DataLicenceSchema = z
     endedAt: IsoDateTimeSchema.nullable(),
     /** Whether a release can be asked for now. */
     inForce: z.boolean(),
+    /** TASK-106j: `past_due` while an invoice of it has failed; nothing is delivered then. */
+    billingStatus: DataLicenceBillingStatusSchema,
   })
   .strict();
 export type DataLicence = z.infer<typeof DataLicenceSchema>;
 
-/** The console's licence: who asked, offered, accepted and decided. */
+/** The console's licence: who asked, offered, accepted, decided and pays. */
 export const AdminDataLicenceSchema = DataLicenceSchema.extend({
+  /** TASK-106j: whose saved card the next invoice is charged to. */
+  payerUserId: IdSchema.nullable(),
   requestedBy: IdSchema.nullable(),
   offeredBy: IdSchema.nullable(),
   acceptedBy: IdSchema.nullable(),
@@ -901,3 +929,162 @@ export const DataReleaseDownloadListSchema = z
   .object({ items: z.array(DataReleaseDownloadSchema), nextAfter: IdSchema.nullable() })
   .strict();
 export type DataReleaseDownloadList = z.infer<typeof DataReleaseDownloadListSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Billing (TASK-106j · ADR-168)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `pending` until charged, then `paid` or `failed`; `nothing_due` when the
+ * agreed price is zero (an invoice is still written, so a free period is
+ * decided once and delivery can tell it was).
+ */
+export const DATA_LICENCE_INVOICE_STATUSES = ['pending', 'paid', 'failed', 'nothing_due'] as const;
+export const DataLicenceInvoiceStatusSchema = z.enum(DATA_LICENCE_INVOICE_STATUSES);
+export type DataLicenceInvoiceStatus = z.infer<typeof DataLicenceInvoiceStatusSchema>;
+
+/** Does an invoice in this status let its period's release be delivered? */
+export function dataLicenceInvoiceSettled(status: DataLicenceInvoiceStatus): boolean {
+  return status === 'paid' || status === 'nothing_due';
+}
+
+/** Only a failed invoice is paid by hand — the way out of `past_due`. */
+export function dataLicenceInvoicePayable(status: DataLicenceInvoiceStatus): boolean {
+  return status === 'failed';
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * When a delivery period begins, and when the next one does. `null` for
+ * `export`, whose one period is the whole term. Weeks are ISO weeks (from
+ * Monday 00:00 UTC), months UTC calendar months — {@link dataReleasePeriodOf}'s.
+ */
+export function dataReleasePeriodBounds(period: string): { start: Date; end: Date } | null {
+  if (period === DATA_EXPORT_PERIOD) return null;
+  const week = /^(\d{4})-W(\d{2})$/u.exec(period);
+  if (week !== null) {
+    const year = Number(week[1]);
+    // ISO week 1 holds 4 January; its Monday is week 1's first day.
+    const fourth = Date.UTC(year, 0, 4);
+    const mondayOfWeekOne = fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY_MS;
+    const start = mondayOfWeekOne + (Number(week[2]) - 1) * 7 * DAY_MS;
+    return { start: new Date(start), end: new Date(start + 7 * DAY_MS) };
+  }
+  const month = /^(\d{4})-(\d{2})$/u.exec(period);
+  if (month === null) throw new RangeError(`not a delivery period: ${period}`);
+  const year = Number(month[1]);
+  const index = Number(month[2]) - 1;
+  return {
+    start: new Date(Date.UTC(year, index, 1)),
+    end: new Date(Date.UTC(year, index + 1, 1)),
+  };
+}
+
+/**
+ * Every period a licence owes its price for, as far as `until` (TASK-106j ·
+ * ADR-168 §1), in order:
+ *
+ * - an **export** owes once — its one period — as soon as its term has begun;
+ * - a **feed** owes the full price for **every period its term touches**,
+ *   from the one holding `startsAt` to the one holding the instant before
+ *   `endsAt`, each as soon as the term's share of it has begun. Nothing is
+ *   prorated: a feed starting on the 20th pays that month whole (the partner
+ *   membership's rule, PRD §12 q1161).
+ *
+ * `endsAt` is where the licence actually stopped: the term's end, or an
+ * earlier termination's instant — a period that begins at or after it owes
+ * nothing.
+ */
+export function dataLicenceBillingPeriods(
+  licence: {
+    readonly delivery: DataLicenceDelivery;
+    readonly cadence: DataFeedCadence | null;
+    readonly startsAt: Date;
+    readonly endsAt: Date;
+  },
+  until: Date,
+): string[] {
+  const start = licence.startsAt.getTime();
+  const end = licence.endsAt.getTime();
+  if (!(start < end) || until.getTime() < start) return [];
+  if (licence.delivery === 'export') return [DATA_EXPORT_PERIOD];
+  const periods: string[] = [];
+  let at = start;
+  while (at < end && at <= until.getTime()) {
+    const period = dataReleasePeriodOf('feed', licence.cadence, new Date(at));
+    periods.push(period);
+    const bounds = dataReleasePeriodBounds(period);
+    if (bounds === null) break;
+    at = bounds.end.getTime();
+  }
+  return periods;
+}
+
+/**
+ * One period's invoice from the agreed price (ADR-168 §1): the whole price,
+ * charged; a price of zero is `nothing_due` and never a charge. The same
+ * equation is a CHECK on `data_licence_invoices`.
+ */
+export function dataLicenceInvoiceTermsOf(priceMinor: number): {
+  amountMinor: number;
+  status: 'pending' | 'nothing_due';
+} {
+  if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) {
+    throw new RangeError(`a licence price is a non-negative integer, not ${String(priceMinor)}`);
+  }
+  return { amountMinor: priceMinor, status: priceMinor > 0 ? 'pending' : 'nothing_due' };
+}
+
+export const DataLicenceInvoiceSchema = z
+  .object({
+    id: IdSchema,
+    licenceId: IdSchema,
+    businessId: IdSchema,
+    /** `export`, `2026-10` or `2026-W40`: the period the fee is for. */
+    period: DataReleasePeriodSchema,
+    currency: CurrencyCodeSchema,
+    amountMinor: MinorUnitsSchema.min(0),
+    status: DataLicenceInvoiceStatusSchema,
+    attempts: z.int().min(0),
+    lastError: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    paidAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type DataLicenceInvoice = z.infer<typeof DataLicenceInvoiceSchema>;
+
+/** The console's invoice: who it was charged to and the ledger row in flight. */
+export const AdminDataLicenceInvoiceSchema = DataLicenceInvoiceSchema.extend({
+  payerUserId: IdSchema.nullable(),
+  transactionId: IdSchema.nullable(),
+}).strict();
+export type AdminDataLicenceInvoice = z.infer<typeof AdminDataLicenceInvoiceSchema>;
+
+export const DataLicenceInvoiceListSchema = z
+  .object({ items: z.array(DataLicenceInvoiceSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type DataLicenceInvoiceList = z.infer<typeof DataLicenceInvoiceListSchema>;
+
+export const AdminDataLicenceInvoiceListSchema = z
+  .object({ items: z.array(AdminDataLicenceInvoiceSchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type AdminDataLicenceInvoiceList = z.infer<typeof AdminDataLicenceInvoiceListSchema>;
+
+/** Paying a failed invoice by hand: one of the caller's own saved cards, or the client confirms. */
+export const DataLicenceInvoicePaySchema = z
+  .object({ paymentMethodId: IdSchema.optional() })
+  .strict();
+export type DataLicenceInvoicePay = z.infer<typeof DataLicenceInvoicePaySchema>;
+
+export const DataLicenceInvoicePaymentSchema = z
+  .object({
+    invoiceId: IdSchema,
+    transactionId: IdSchema,
+    status: z.enum(['pending', 'requires_action', 'succeeded', 'cancelled']),
+    clientSecret: z.string().nullable(),
+  })
+  .strict();
+export type DataLicenceInvoicePayment = z.infer<typeof DataLicenceInvoicePaymentSchema>;

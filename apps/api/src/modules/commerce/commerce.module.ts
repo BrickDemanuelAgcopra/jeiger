@@ -25,6 +25,7 @@
  * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
  * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
  * | `PARTNER_BILLING` | partners (P106b) | charge a Certified Partner Program member's billing member for a monthly statement, take a failed one by hand, read a charge's status |
+ * | `DATA_LICENCE_BILLING` | data licensing (TASK-106j) | charge a licence's payer for an invoice, take a failed one by hand, read a charge's status |
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
@@ -78,6 +79,9 @@ import { ApiPaymentAnnouncer } from './api-billing/api-payment.announcer.js';
 import { PARTNER_BILLING } from './partner-billing/partner-billing.port.js';
 import { PartnerBillingService } from './partner-billing/partner-billing.service.js';
 import { PartnerPaymentAnnouncer } from './partner-billing/partner-payment.announcer.js';
+import { DATA_LICENCE_BILLING } from './data-licence-billing/data-licence-billing.port.js';
+import { DataLicenceBillingService } from './data-licence-billing/data-licence-billing.service.js';
+import { DataLicencePaymentAnnouncer } from './data-licence-billing/data-licence-payment.announcer.js';
 import { CARD_HOLDS } from './card-holds/card-holds.port.js';
 import { CardHoldsService } from './card-holds/card-holds.service.js';
 import { AdPaymentAnnouncer } from './ad-billing/ad-payment.announcer.js';
@@ -401,6 +405,11 @@ export class CommerceModule {
         { provide: PARTNER_BILLING, useExisting: PartnerBillingService },
         PartnerPaymentAnnouncer,
 
+        // TASK-106j · `MON-3`: how data licensing charges a licence's invoice, and hears it settled.
+        DataLicenceBillingService,
+        { provide: DATA_LICENCE_BILLING, useExisting: DataLicenceBillingService },
+        DataLicencePaymentAnnouncer,
+
         // P81 · `RST-1`: a reservation's card hold names one of the guest's saved methods.
         CardHoldsService,
         { provide: CARD_HOLDS, useExisting: CardHoldsService },
@@ -438,6 +447,7 @@ export class CommerceModule {
         API_BILLING,
         // P106b: what the partners module charges a member's billing member through.
         PARTNER_BILLING,
+        DATA_LICENCE_BILLING,
         // P81: whether a reservation's card hold names one of the guest's own saved cards.
         CARD_HOLDS,
         // P86b: whether an event's organizer can be paid, before a ticket is sold.

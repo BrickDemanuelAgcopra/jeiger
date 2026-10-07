@@ -7,7 +7,7 @@
  * - **The rules** — the `email_ads` flag, `ads.email.frequency_cap` (no
  *   default: an unset cap fills nothing, q1124) through the config editor,
  *   premium suppression as the `ads.free` plan capability, the price as the
- *   `ad_email` row; invoicing is TASK-106k.
+ *   `ad_email` row; the sends are invoiced nightly with the auction (TASK-106k, ADR-169).
  * - **Slots** — add a draft per email and position, open, close, reopen,
  *   rename.
  * - **Bookings** — the review queue (`in_review`) and every status, offset
@@ -137,8 +137,9 @@ export default async function EmailAdsPage({
             >
               Revenue Streams
             </Link>
-            ; with no row a booking is refused (<Key>not_priced</Key>). Invoicing the sends is
-            TASK-106k and not built: nobody is charged yet.
+            ; with no row a booking is refused (<Key>not_priced</Key>). Each night every send group
+            of a completed UTC day is invoiced to the advertiser at its booking&rsquo;s price, with
+            the auction; a decline makes the advertiser past due and its bookings stop filling.
           </li>
         </ul>
       </Panel>

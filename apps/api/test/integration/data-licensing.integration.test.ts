@@ -39,6 +39,8 @@ import type { DataRightsRegistry } from '../../src/infra/data-rights/data-rights
 import type { DataRightsContributor } from '../../src/infra/data-rights/data-rights.types.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { DataLicensing1789011000000 } from '../../src/migrations/1789011000000-DataLicensing.js';
+import { DataLicenceBilling1789011300000 } from '../../src/migrations/1789011300000-DataLicenceBilling.js';
+import type { DataLicenceBillingPort } from '../../src/modules/commerce/data-licence-billing/data-licence-billing.port.js';
 import type { BusinessService } from '../../src/modules/business/listing/business.service.js';
 import {
   REVIEW_RATINGS_SOURCE,
@@ -47,6 +49,8 @@ import {
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { ConfigValueUnavailableError } from '../../src/modules/config/config-store.types.js';
 import type { FlagsService } from '../../src/modules/flags/flags.service.js';
+import { DataLicenceBillingStore } from '../../src/modules/monetization/data-licensing/billing/data-licence-billing.store.js';
+import { DataLicenceInvoicesService } from '../../src/modules/monetization/data-licensing/billing/data-licence-invoices.service.js';
 import { DataConsentService } from '../../src/modules/monetization/data-licensing/data-consent.service.js';
 import { DataLicencesService } from '../../src/modules/monetization/data-licensing/data-licences.service.js';
 import { DataLicensingDataRightsContributor } from '../../src/modules/monetization/data-licensing/data-licensing-data-rights.contributor.js';
@@ -121,7 +125,26 @@ const businesses = {
   },
 } as unknown as BusinessService;
 
+/**
+ * TASK-106j: every licence's invoice is paid at once by a card that always
+ * succeeds — invoicing itself is `data-licence-billing.integration.test.ts`'s.
+ */
+let chargeSequence = 0;
+const billing: DataLicenceBillingPort = {
+  hasSavedMethod: async () => true,
+  chargeSaved: async () => ({
+    status: 'succeeded',
+    transactionId: `f6d00000-0000-4000-8000-${String((chargeSequence += 1)).padStart(12, '0')}`,
+  }),
+  checkout: async () => {
+    throw new Error('not used here');
+  },
+  refund: async () => undefined,
+  statusOf: async () => 'succeeded',
+};
+
 let dataSource: DataSource;
+let invoices: DataLicenceInvoicesService;
 let store: DataLicensingStore;
 let registry: DatasetSourceRegistry;
 let datasets: DatasetsService;
@@ -227,8 +250,10 @@ beforeEach(async () => {
   // the migration down and up again.
   const runner = dataSource.createQueryRunner();
   try {
+    await new DataLicenceBilling1789011300000().down(runner);
     await new DataLicensing1789011000000().down(runner);
     await new DataLicensing1789011000000().up(runner);
+    await new DataLicenceBilling1789011300000().up(runner);
   } finally {
     await runner.release();
   }
@@ -240,8 +265,15 @@ beforeEach(async () => {
   registry = new DatasetSourceRegistry();
   new ReviewDatasetSource(dataSource, registry).onModuleInit();
   const audit = new AuditService(dataSource);
-  licences = new DataLicencesService(store, audit, flags, businesses);
-  releases = new DataReleasesService(store, registry, config as never, flags, licences);
+  licences = new DataLicencesService(store, audit, flags, businesses, billing);
+  invoices = new DataLicenceInvoicesService(
+    new DataLicenceBillingStore(dataSource),
+    store,
+    businesses,
+    { can: async () => true } as never,
+    billing,
+  );
+  releases = new DataReleasesService(store, registry, config as never, flags, licences, invoices);
   datasets = new DatasetsService(store, registry, releases, audit);
   consent = new DataConsentService(store, config as never);
 });
@@ -260,9 +292,11 @@ describe('migration', () => {
     expect(await tables()).toHaveLength(5);
     const runner = dataSource.createQueryRunner();
     try {
+      await new DataLicenceBilling1789011300000().down(runner);
       await new DataLicensing1789011000000().down(runner);
       expect(await tables()).toEqual([]);
       await new DataLicensing1789011000000().up(runner);
+      await new DataLicenceBilling1789011300000().up(runner);
     } finally {
       await runner.release();
     }
@@ -653,6 +687,8 @@ describe('delivery', () => {
     overrides.set('data_licensing.consent_basis', 'opt_out');
     await Promise.all([1, 2, 3].map(async (n) => review(person(n), 7)));
     const { licenceId } = await activeLicence();
+    // Paid for first (TASK-106j): a racing ask would otherwise meet the charge in flight.
+    await invoices.run(NOW);
     const made = await Promise.all(
       Array.from({ length: 5 }, async () => releases.deliver(FIRM, licenceId, ANALYST, NOW)),
     );
@@ -778,7 +814,11 @@ describe('consent and data rights', () => {
         contributor = entry;
       },
     } as unknown as DataRightsRegistry;
-    new DataLicensingDataRightsContributor(rightsRegistry, store).onModuleInit();
+    new DataLicensingDataRightsContributor(
+      rightsRegistry,
+      store,
+      new DataLicenceBillingStore(dataSource),
+    ).onModuleInit();
     if (contributor === undefined) throw new Error('not registered');
 
     overrides.set('data_licensing.consent_basis', 'opt_out');
@@ -798,6 +838,9 @@ describe('consent and data rights', () => {
         'data_release_downloads.user_id': 1,
         'data_licences.*_by': 1,
         'datasets.created_by': 0,
+        // TASK-106j: the acceptor paid the export's one invoice.
+        'data_licences.payer_user_id': 1,
+        'data_licence_invoices.payer_user_id': 1,
       },
     });
     expect(await licences.get(licenceId)).toMatchObject({
@@ -808,6 +851,7 @@ describe('consent and data rights', () => {
     });
     expect(await contributor.exportFor(BILLING)).toEqual({
       dataLicensingConsent: null,
+      dataLicenceInvoicesCharged: [],
       dataReleasesDownloaded: [],
       dataLicencesActedOn: [],
     });

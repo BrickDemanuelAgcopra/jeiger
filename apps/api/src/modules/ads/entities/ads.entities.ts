@@ -327,6 +327,22 @@ export class AdInvoiceRow {
   @Column({ name: 'spend_millis', type: 'bigint' })
   spendMillis!: string;
 
+  /** TASK-106k · email send groups billed, exact (`price × recipients`). */
+  @Column({ name: 'email_millis', type: 'bigint', default: 0 })
+  emailMillis!: string;
+
+  /** TASK-106k · `email_millis` rounded down: the email part of `amountMinor`. */
+  @Column({ name: 'email_minor', type: 'bigint', default: 0 })
+  emailMinor!: string;
+
+  /** TASK-106k · syndicated network gross billed: the third part of `amountMinor`. */
+  @Column({ name: 'syndicated_minor', type: 'bigint', default: 0 })
+  syndicatedMinor!: string;
+
+  /** TASK-106k · what of `syndicatedMinor` JEIGER owes the networks (settled off-platform). */
+  @Column({ name: 'syndicated_share_minor', type: 'bigint', default: 0 })
+  syndicatedShareMinor!: string;
+
   @Column({ type: 'text', default: 'pending' })
   status!: AdInvoiceStatus;
 

@@ -11,12 +11,18 @@
  * a download is the access audit, just no longer by whom.
  *
  * Releases name nobody, so there is nothing in one to erase.
+ *
+ * TASK-106j: an account may also be a licence's **payer**, and an invoice's.
+ * Erasure detaches both (the invoices are the business's bill); a licence left
+ * without a payer fails its next invoice until a member takes it over. Export
+ * lists the invoices the account was charged for.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../../infra/data-rights/data-rights.types.js';
+import { DataLicenceBillingStore } from './billing/data-licence-billing.store.js';
 import { DataLicensingStore } from './data-licensing.store.js';
 
 @Injectable()
@@ -24,6 +30,7 @@ export class DataLicensingDataRightsContributor implements OnModuleInit {
   constructor(
     private readonly registry: DataRightsRegistry,
     private readonly store: DataLicensingStore,
+    private readonly billing: DataLicenceBillingStore,
   ) {}
 
   onModuleInit(): void {
@@ -36,18 +43,24 @@ export class DataLicensingDataRightsContributor implements OnModuleInit {
 
   private async erase(userId: string): Promise<ErasureOutcome> {
     const erased = await this.store.eraseAccount(userId);
+    const detached = await this.billing.detachPayer(userId);
     return {
       removed: { data_licensing_consents: erased.consents },
       retained: {
         'data_release_downloads.user_id': erased.downloads,
         'data_licences.*_by': erased.licences,
         'datasets.created_by': erased.datasets,
+        'data_licences.payer_user_id': detached.licences,
+        'data_licence_invoices.payer_user_id': detached.invoices,
       },
     };
   }
 
   private async exportFor(userId: string): Promise<Record<string, unknown>> {
-    const rows = await this.store.ofAccount(userId);
+    const [rows, invoices] = await Promise.all([
+      this.store.ofAccount(userId),
+      this.billing.paidBy(userId),
+    ]);
     return {
       dataLicensingConsent:
         rows.consent === null
@@ -63,6 +76,14 @@ export class DataLicensingDataRightsContributor implements OnModuleInit {
         businessId: row.businessId,
         status: row.status,
         requestedAt: row.requestedAt.toISOString(),
+      })),
+      dataLicenceInvoicesCharged: invoices.map((row) => ({
+        invoiceId: row.id,
+        licenceId: row.licenceId,
+        period: row.period,
+        amountMinor: row.amountMinor,
+        currency: row.currency,
+        status: row.status,
       })),
     };
   }

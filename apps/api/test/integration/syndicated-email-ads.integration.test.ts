@@ -49,6 +49,7 @@ import {
 import { SyndicationService } from '../../src/modules/ads/syndication/syndication.service.js';
 import { SyndicationStore } from '../../src/modules/ads/syndication/syndication.store.js';
 import { SyndicatedEmailAds1789011100000 } from '../../src/migrations/1789011100000-SyndicatedEmailAds.js';
+import { AdChannelInvoicing1789011400000 } from '../../src/migrations/1789011400000-AdChannelInvoicing.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
 import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
@@ -148,8 +149,11 @@ beforeEach(async () => {
     await dataSource.query(
       `DELETE FROM fee_schedule WHERE stream IN ('ad_email', 'ad_syndication_share')`,
     );
+    // TASK-106k's invoice lines reference this migration's tables: down first, up last.
+    await new AdChannelInvoicing1789011400000().down(runner);
     await new SyndicatedEmailAds1789011100000().down(runner);
     await new SyndicatedEmailAds1789011100000().up(runner);
+    await new AdChannelInvoicing1789011400000().up(runner);
   } finally {
     await runner.release();
   }

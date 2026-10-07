@@ -8497,6 +8497,18 @@ const dataLicensingKeys = [
     description:
       '`opt_in`: a person is counted in a licensed dataset only after saying yes. `opt_out`: everybody is, until they say no.',
   }),
+  define({
+    key: 'data_licensing.billing_cron',
+    schema: CronPatternSchema,
+    // Hourly at :40, clear of partner billing's :35 and affiliate payouts' :50,
+    // so a feed's period is invoiced within its first hour and a charge a lost
+    // webhook left pending is reconciled within the hour.
+    default: '40 * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("licensing terms") — TASK-106j working default (ADR-168)',
+    description:
+      'How often data licence invoices are raised and charged, and pending charges reconciled (UTC).',
+  }),
 ] as const;
 
 /*

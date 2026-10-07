@@ -43,6 +43,8 @@ import { OrganizerEventBoost1789007300000 } from '../../src/migrations/178900730
 import { EnterpriseAds1789010100000 } from '../../src/migrations/1789010100000-EnterpriseAds.js';
 import { AdsOfflineAttribution1789010200000 } from '../../src/migrations/1789010200000-AdsOfflineAttribution.js';
 import { AdAudiencesAndCreatives1789010300000 } from '../../src/migrations/1789010300000-AdAudiencesAndCreatives.js';
+import { SyndicatedEmailAds1789011100000 } from '../../src/migrations/1789011100000-SyndicatedEmailAds.js';
+import { AdChannelInvoicing1789011400000 } from '../../src/migrations/1789011400000-AdChannelInvoicing.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
 import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
@@ -247,6 +249,10 @@ beforeAll(async () => {
     PriceBooks1789008700000,
     OrganizerPlanPricing1789008800000,
     OrganizerSubscriptionQuantity1789008810000,
+    // TASK-106k · the nightly invoice reads email send groups and syndicated days, and
+    // claims them by line.
+    SyndicatedEmailAds1789011100000,
+    AdChannelInvoicing1789011400000,
   ]) {
     await new Migration().up(runner);
   }
@@ -419,6 +425,7 @@ beforeEach(async () => {
       // P103b: the donation announcer, which ignores every row that is not a donation.
       { announce: async () => undefined } as never,
       // P106b: the partner statement announcer, which ignores every row that is not a statement.
+      { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
     ),
     noop as never,

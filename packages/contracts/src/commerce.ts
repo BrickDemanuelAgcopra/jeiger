@@ -118,6 +118,11 @@ export const TRANSACTION_TYPES = [
    */
   'partner_statement',
   /**
+   * `MON-3` a data licence's fee: an export's once, a feed's per period it is
+   * in force, at the price its accepted terms fix (TASK-106j, ADR-168).
+   */
+  'data_licence',
+  /**
    * `RST-3` a food order a provider reported as coming from a JEIGER referral.
    * P98a. `amount` is the order's subtotal and `feeAmount` JEIGER's commission
    * on it; no money moves through JEIGER, so it is recorded `pending` until the
