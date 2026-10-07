@@ -25,7 +25,13 @@ import { pathToFileURL } from 'node:url';
 import { Redis } from 'ioredis';
 import { DataSource, type MigrationInterface } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { EMAIL_AD_CLICK_PARAM, NO_EMAIL_ADS, type EmailAdsVariables } from '@jeiger/contracts';
+import {
+  EMAIL_AD_CLICK_PARAM,
+  EmailAdBookingPageSchema,
+  EmailAdSlotListSchema,
+  NO_EMAIL_ADS,
+  type EmailAdsVariables,
+} from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
@@ -471,6 +477,15 @@ describe('slots and bookings', () => {
       'ads.email_booking.reject',
     ]);
     expect((await bookings.list({ status: 'rejected', limit: 10, offset: 0 })).total).toBe(1);
+    // The admin list routes answer these exactly (TASK-106n's console parses with them).
+    expect(
+      EmailAdBookingPageSchema.safeParse(
+        await bookings.list({ status: null, limit: 10, offset: 0 }),
+      ).success,
+    ).toBe(true);
+    expect(
+      EmailAdSlotListSchema.safeParse({ items: await bookings.slots({ openOnly: false }) }).success,
+    ).toBe(true);
   });
 });
 

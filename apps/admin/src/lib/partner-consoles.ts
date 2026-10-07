@@ -45,13 +45,16 @@ import {
 } from '@jeiger/contracts';
 import { formatMoney } from '@jeiger/ui';
 
+import { SYNDICATION_PATH } from '@/lib/ad-inventory-consoles';
+
+/** Advertising ▸ Placements ▸ Syndication (TASK-106n), where a network's share is reported. */
+export { SYNDICATION_PATH };
+
 /* -------------------------------------------------------------------- paths */
 
 export const AFFILIATES_PATH = '/monetization/partnerships-affiliates';
 export const CONVERSIONS_PATH = `${AFFILIATES_PATH}/conversions`;
 export const COMMISSIONS_PATH = '/monetization/commissions-rev-share';
-/** Advertising ▸ Placements ▸ Syndication (TASK-106n), where a network's share is reported. */
-export const SYNDICATION_PATH = '/advertising/placements/syndication';
 
 export function partnerPath(id: string): string {
   return `${AFFILIATES_PATH}/partners/${encodeURIComponent(id)}`;
@@ -238,7 +241,7 @@ export const COMMISSION_STREAMS: readonly CommissionStream[] = [
     partnerIs: 'network',
     payer: 'jeiger',
     reconciled:
-      'The syndication report (Advertising ▸ Syndication). Paying or netting the share is TASK-106k and not built.',
+      'The syndication report (Advertising ▸ Placements ▸ Syndication). Paying or netting the share is TASK-106k and not built.',
   },
 ];
 

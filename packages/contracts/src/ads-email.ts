@@ -447,6 +447,19 @@ export const EmailAdBookingSchema = z
   .strict();
 export type EmailAdBooking = z.infer<typeof EmailAdBookingSchema>;
 
+/**
+ * `GET /admin/ads/email/slots` — every slot, every status. Its own schema
+ * since the console became its first reader (TASK-106n, the P101j rule).
+ */
+export const EmailAdSlotListSchema = z.object({ items: z.array(EmailAdSlotSchema) }).strict();
+export type EmailAdSlotList = z.infer<typeof EmailAdSlotListSchema>;
+
+/** `GET /admin/ads/email/bookings` — one offset page and the count it is a page of. */
+export const EmailAdBookingPageSchema = z
+  .object({ items: z.array(EmailAdBookingSchema), total: z.int().nonnegative() })
+  .strict();
+export type EmailAdBookingPage = z.infer<typeof EmailAdBookingPageSchema>;
+
 export const EmailAdBookingDaySchema = z
   .object({ day: LocalDateSchema, sends: z.int().nonnegative(), clicks: z.int().nonnegative() })
   .strict();

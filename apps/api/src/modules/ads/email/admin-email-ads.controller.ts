@@ -29,8 +29,10 @@ import {
   EmailAdSlotPatchSchema,
   EmailAdSlotWriteSchema,
   type EmailAdBooking,
+  type EmailAdBookingPage,
   type EmailAdReport,
   type EmailAdSlot,
+  type EmailAdSlotList,
 } from '@jeiger/contracts';
 
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
@@ -63,8 +65,8 @@ export class AdminEmailAdsController {
   @Get('slots')
   @RequiresPermission(READ)
   @ApiOperation({ summary: 'Every email ad slot.' })
-  @ApiOkResponse({ description: '`{ items }`.' })
-  async slots(): Promise<{ items: EmailAdSlot[] }> {
+  @ApiOkResponse({ description: '`EmailAdSlotListSchema`.' })
+  async slots(): Promise<EmailAdSlotList> {
     return { items: await this.bookings.slots({ openOnly: false }) };
   }
 
@@ -103,10 +105,8 @@ export class AdminEmailAdsController {
   @Get('bookings')
   @RequiresPermission(READ)
   @ApiOperation({ summary: 'Email bookings, newest first.' })
-  @ApiOkResponse({ description: '`{ items, total }`.' })
-  list(
-    @Query() query: EmailAdBookingListQueryDto,
-  ): Promise<{ items: EmailAdBooking[]; total: number }> {
+  @ApiOkResponse({ description: '`EmailAdBookingPageSchema`.' })
+  list(@Query() query: EmailAdBookingListQueryDto): Promise<EmailAdBookingPage> {
     return this.bookings.list({
       status: query.status ?? null,
       limit: query.limit ?? 50,

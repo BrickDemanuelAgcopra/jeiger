@@ -3841,3 +3841,167 @@ export async function plantActiveLicence(datasetId: string): Promise<{
     await client.end();
   }
 }
+
+/* --------------------------------- Syndication and email inventory (P106n) */
+
+export async function adNetworkRowByKey(
+  key: string,
+): Promise<{ readonly id: string; readonly status: string; readonly name: string } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; status: string; name: string }>(
+      `SELECT id, status, name FROM ad_networks WHERE key = $1`,
+      [key],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** The one slot at a template and position, if any (the place is unique). */
+export async function emailSlotAt(
+  position: 'top' | 'bottom',
+): Promise<{ readonly id: string; readonly status: string; readonly name: string } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; status: string; name: string }>(
+      `SELECT id, status, name FROM email_ad_slots
+        WHERE template_key = 'marketing.campaign' AND position = $1`,
+      [position],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put a slot back to the name and status a spec found it with. */
+export async function restoreEmailSlot(
+  id: string,
+  before: { readonly status: string; readonly name: string },
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE email_ad_slots SET status = $2, name = $3 WHERE id = $1`, [
+      id,
+      before.status,
+      before.name,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+export async function emailBookingRow(id: string): Promise<{
+  readonly status: string;
+  readonly decisionNote: string | null;
+}> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string; decision_note: string | null }>(
+      `SELECT status, decision_note FROM email_ad_bookings WHERE id = $1`,
+      [id],
+    );
+    const row = found.rows[0]!;
+    return { status: row.status, decisionNote: row.decision_note };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A draft auction campaign of a made-up business, and two bookings of it in a
+ * slot, `in_review`, priced at GBP 25.00 per thousand under made-up terms —
+ * what a business's request leaves (TASK-106q's dashboard, which needs an
+ * `ad_email` row and a member). Campaigns and bookings are never deleted (a
+ * booking is append-only) and stay, named after the run.
+ */
+export async function plantEmailBookings(
+  slotId: string,
+  name: string,
+): Promise<{ readonly first: string; readonly second: string; readonly campaignId: string }> {
+  const client = await connect();
+  try {
+    const businessId = randomUUID();
+    const campaign = await client.query<{ id: string }>(
+      `INSERT INTO ad_campaigns
+         (business_id, kind, status, name, objective, subject_type, subject_id, placements,
+          targeting, bid_model, bid_minor, daily_budget_minor, currency, timezone, headline, cta)
+       VALUES ($1, 'auction', 'draft', $2, 'awareness', 'business', $1, ARRAY['search'],
+               '{}'::jsonb, 'cpc', 50, 1000, 'GBP', 'Europe/London', $2, 'learn_more')
+       RETURNING id`,
+      [businessId, name],
+    );
+    const campaignId = campaign.rows[0]!.id;
+    const terms = JSON.stringify({
+      feeScheduleId: randomUUID(),
+      feeType: 'fixed',
+      value: 2500,
+      tiers: null,
+      min: null,
+      max: null,
+      currency: 'GBP',
+    });
+    const book = async (): Promise<string> => {
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO email_ad_bookings (slot_id, campaign_id, business_id, starts_on, ends_on,
+                                        max_sends, currency, fee_schedule_id, fee_terms_json,
+                                        price_per_thousand_minor)
+         VALUES ($1, $2, $3, current_date, current_date + 6, 5000, 'GBP', $4, $5, 2500)
+         RETURNING id`,
+        [slotId, campaignId, businessId, randomUUID(), terms],
+      );
+      return inserted.rows[0]!.id;
+    };
+    const first = await book();
+    const second = await book();
+    return { first, second, campaignId };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * One day's counts for a slot, as the newsletter sender leaves them —
+ * written for a day in 2003 that no real send reaches, so the report window
+ * holds exactly this row; re-running writes the same numbers.
+ */
+export async function plantSlotDay(slotId: string, day: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO email_ad_slot_daily (slot_id, day, considered, filled, suppressed_premium,
+                                        capped, unfilled)
+       VALUES ($1, $2, 200, 120, 50, 20, 10)
+       ON CONFLICT (slot_id, day) DO UPDATE
+         SET considered = 200, filled = 120, suppressed_premium = 50, capped = 20, unfilled = 10`,
+      [slotId, day],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A network's reported day for a campaign, unpriced (no `ad_syndication_share`
+ * row was in force: share 0, net = gross) — what the sync job records. Never
+ * deleted (the table refuses it); keyed on the run's own network.
+ */
+export async function plantSyndicatedDay(input: {
+  readonly networkId: string;
+  readonly campaignId: string;
+  readonly day: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO ad_syndication_daily (network_id, campaign_id, day, impressions, clicks,
+                                         currency, gross_minor, network_share_minor, net_minor)
+       VALUES ($1, $2, $3, 4000, 37, 'GBP', 1850, 0, 1850)`,
+      [input.networkId, input.campaignId, input.day],
+    );
+  } finally {
+    await client.end();
+  }
+}

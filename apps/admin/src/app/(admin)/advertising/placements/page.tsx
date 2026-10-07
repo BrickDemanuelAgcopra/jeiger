@@ -10,6 +10,8 @@
  */
 
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { AD_PLACEMENTS, PLACEMENT_SUBJECTS } from '@jeiger/contracts';
 
 import { SettingsScreen } from '@/components/config/settings-screen';
@@ -17,6 +19,7 @@ import { EditorLink, Key } from '@/components/dating/rule-panels';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import { AD_CONSOLES } from '@/lib/ad-consoles';
+import { EMAIL_ADS_PATH, SYNDICATION_PATH } from '@/lib/ad-inventory-consoles';
 import { can } from '@/lib/operator';
 import { adRules } from '@/lib/server/advertising';
 import { listConfig } from '@/lib/server/config';
@@ -78,6 +81,37 @@ export default async function PlacementsPage(): Promise<React.JSX.Element> {
             instead. Mobile is a targeting dimension, not a placement (q505).
           </p>
         </div>
+      </Panel>
+      {/*
+       * P106n · §40 gives off-platform and email inventory no node, so they are
+       * pages of this one — the inventory manager §26 names (the P55 rule).
+       */}
+      <Panel
+        title="Beyond JEIGER’s own pages"
+        description="Two more kinds of inventory, each with its own switch, price and report."
+      >
+        <ul className="space-y-2 text-sm">
+          <li>
+            <Link
+              className="text-link underline underline-offset-2"
+              href={SYNDICATION_PATH as Route}
+            >
+              Syndication
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — third-party ad networks carrying opted-in campaigns, and their report.
+            </span>
+          </li>
+          <li>
+            <Link className="text-link underline underline-offset-2" href={EMAIL_ADS_PATH as Route}>
+              Email ads
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — newsletter slots, the booking review queue, the frequency cap and the per-slot
+              report.
+            </span>
+          </li>
+        </ul>
       </Panel>
       <SettingsScreen
         settings={settings}

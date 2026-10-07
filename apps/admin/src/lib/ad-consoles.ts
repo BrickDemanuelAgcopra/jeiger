@@ -39,6 +39,8 @@ export const AD_CONSOLES = {
   audiences: { keys: ['ads.audiences'] },
   /** P101j · ▸ Attribution: the reporting window's grace, keys an organization holds, ring time. */
   attribution: { keys: ['ads.offline_attribution'] },
+  /** P106n · ▸ Placements ▸ Email: the frequency cap, per region, with no default (q1124). */
+  email: { keys: ['ads.email.frequency_cap'] },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
 
 export const AD_DECISIONS = ['approve', 'reject', 'suspend', 'reinstate'] as const;

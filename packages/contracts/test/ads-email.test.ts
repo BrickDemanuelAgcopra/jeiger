@@ -15,6 +15,8 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  EmailAdBookingPageSchema,
+  EmailAdSlotListSchema,
   EMAIL_AD_BOOKING_MAX_DAYS,
   EMAIL_AD_BOOKING_STATUSES,
   EMAIL_AD_POSITIONS,
@@ -358,6 +360,29 @@ describe('bookings', () => {
     expect(EmailAdFrequencyCapSchema.safeParse({ maxAds: 0, windowDays: 7 }).success).toBe(false);
     expect(EmailAdFrequencyCapSchema.safeParse({ maxAds: 2, windowDays: 31 }).success).toBe(false);
     expect(EmailAdFrequencyCapSchema.safeParse({ maxAds: 2, windowDays: 7 }).success).toBe(true);
+  });
+});
+
+describe('the admin list shapes', () => {
+  const slot = {
+    id: '11111111-1111-4111-8111-111111111111',
+    templateKey: 'marketing.campaign',
+    position: 'bottom',
+    name: 'Footer',
+    status: 'open',
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z',
+  };
+
+  it('reads the slot list and the booking page, and nothing looser', () => {
+    expect(EmailAdSlotListSchema.safeParse({ items: [slot] }).success).toBe(true);
+    expect(EmailAdSlotListSchema.safeParse([slot]).success).toBe(false);
+    expect(EmailAdBookingPageSchema.safeParse({ items: [], total: 0 }).success).toBe(true);
+    expect(EmailAdBookingPageSchema.safeParse({ items: [] }).success).toBe(false);
+    expect(EmailAdBookingPageSchema.safeParse({ items: [], total: -1 }).success).toBe(false);
+    expect(EmailAdBookingPageSchema.safeParse({ items: [], total: 0, extra: 1 }).success).toBe(
+      false,
+    );
   });
 });
 

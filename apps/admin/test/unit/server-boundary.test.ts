@@ -203,6 +203,8 @@ describe("'use server' modules", () => {
          * (permission.services.manage) and a dispute's answer
          * (permission.finance.manage).
          */
+        // P106n · networks, email slots and booking decisions — permission.ad.manage.
+        'actions/ad-inventory.actions.ts',
         'actions/certified-partners.actions.ts',
         // P106m · datasets and licence decisions — every one permission.finance.manage.
         'actions/data-licensing.actions.ts',
