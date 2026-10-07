@@ -1066,3 +1066,16 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   `selectOption`, never a combobox click; a GET filter's "any" option uses a native select labelled
   by `htmlFor` (`FilterSelect`). A `maxLength` on a box changes what a refusal test types — `Canada`
   in a two-character country box arrives as `Ca`, which upper-cases to a valid `CA`.
+- **A console whose preview fails reasonless, and two lists paging on one page (`apps/admin`
+  Monetization ▸ Data Licensing, TASK-106m).** When a read's refusals are deliberate **503s** (the
+  filter strips their reason, q680), word the status from **facts the page already read** — a
+  config row with no global value, a source missing from the registry list — in fix order, and only
+  then a generic "could not just now"; keep a 4xx's own sentence. A definition over a registry
+  (a dataset over a source's columns) is drawn as **ticked boxes of the chosen source**, so a column
+  the source lacks cannot be picked, while a saved column the source no longer offers stays ticked
+  (the save then fails loudly rather than dropping it). A page holding **two keyset lists** gives
+  each its own cursor parameter and keeps the other's on its links (`KeysetPager` `cursorName`), and
+  each pager its own landmark name (`label`). The machine's actor table filters the moves a console
+  offers (`dataLicenceAdminMoves`, the admin twin of the licensee's). `outcome('Published.')` is a
+  case-insensitive **substring** — it matched "…until it is published." on the page before — so an
+  e2e outcome matcher names the full sentence.

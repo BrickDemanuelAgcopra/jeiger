@@ -1302,6 +1302,14 @@ trigger event → template lookup → audience resolution → preference & suppr
   `/api/data-licensing/release-csv`. The person's answer is the switch on the web's
   `/settings/privacy` and the phone's Settings ▸ Privacy (P106h), each sentence chosen by contracts'
   `dataLicensingConsentState` (PRD §12 q1117, q1145–q1146).
+- **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
+  `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
+  with each licence's releases and downloads on `permission.plan.read`, explains and edits
+  `data_licensing.k_min` and `data_licensing.consent_basis` through the config editor, and draws every
+  write on `permission.finance.manage` from the contracts' machines (`datasetTransition`; a draft's
+  rewrite; `dataLicenceAdminMoves` — new, the administrator's twin of `dataLicenceLicenseeMoves` —
+  with Offer terms only while the dataset is published, the service's second precondition). A
+  release is shown by its counts and checksum, never its rows (PRD §12 q1151–q1152).
 - **Syndicated advertising (P106e, ADR-166):** networks are `ad_networks` rows naming an adapter
   registered in `AdNetworkRegistry` (none ships; no activation without one). A business opts an auction
   campaign in; the minutely flush syncs every opted-in **live** campaign to every active network and
