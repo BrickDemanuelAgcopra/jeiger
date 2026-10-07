@@ -1049,3 +1049,20 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   answer or the rule for silence, and stores the switch's state as their answer; a refusal remounts
   it (`key`) back to the stored state. A form's name and its confirm tick must not share words —
   `getByLabelText` found two, and so would a screen reader.
+- **A registry console whose reason rule lived in the service, and a node that only reads
+  (`apps/admin` Monetization ▸ Partnerships/Affiliates and ▸ Commissions & Rev-Share, TASK-106l).**
+  The service's "suspend or terminate needs a reason" literal moved to contracts
+  (`partnerActionNeedsReason`) and the service asks it; the console draws **one** reason box in the
+  standing form exactly when an offered move needs it, and the action refuses before any request.
+  A control with **several preconditions the service checks in order** (Make a link: a linking kind,
+  then `active`, then a contract in force at `now`) is one pure verdict with the reason for the first
+  one missing (`linkMaking`), swept over kind × state × contract shapes against the service's rule.
+  A §40 node whose document asks for an "engine" that is in fact **rows priced elsewhere** is drawn
+  **read-only**: each stream, who pays, what its rows' `partner_id` names (linked to that console),
+  and where it is reconciled — and an unbuilt reconciliation is **said**, never an empty table. Hold
+  a node to its controller by sweeping **every** route decorator (`GET` ⇒ read key, else write key)
+  and asserting the count matched the decorators, so a route the regex missed fails the test.
+  `@jeiger/ui`'s `Select` is a **native `<select>`** (`onChange(value)`): specs use
+  `selectOption`, never a combobox click; a GET filter's "any" option uses a native select labelled
+  by `htmlFor` (`FilterSelect`). A `maxLength` on a box changes what a refusal test types — `Canada`
+  in a two-character country box arrives as `Ca`, which upper-cases to a valid `CA`.

@@ -1278,6 +1278,14 @@ trigger event → template lookup → audience resolution → preference & suppr
   (`surface = 'phone'`), keeps its id in the secure store under the cookie's rules (contracts'
   kept-clicks codec, which the web now re-exports) and lands on the product or venue;
   `adoptSession`, where every phone sign-in and refresh ends, claims them (PRD §12 q1148).
+- **The affiliate and commission consoles (P106l):** §40 Monetization ▸ Partnerships/Affiliates reads
+  `/admin/partners` (keyset, by state and kind), a partner's contracts and links, and
+  `/admin/affiliate-conversions` on `permission.plan.read`, and draws every write on
+  `permission.finance.manage` from the contracts' machines (`partnerTransition`, with the reason box
+  from `partnerActionNeedsReason` — moved out of the service, which now asks it too —,
+  `partnerContractTransition`, and Make a link only for a linking kind that is active with a contract in
+  force); conversions are read-only, their accrual and reversal entries summed beside the API's figure.
+  ▸ Commissions & Rev-Share is read-only over `/admin/fee-schedule/streams` (PRD §12 q1149–q1150).
 - **Data licensing (P106d, ADR-165):** a dataset selects dimensions and measures from a source an
   owner registers in `DatasetSourceRegistry` (`content.reviews` first) and carries a `k`, never
   below `data_licensing.k_min` (no default: nothing is released until it is set). A release reads
