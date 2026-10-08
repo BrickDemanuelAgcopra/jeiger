@@ -3697,6 +3697,213 @@ export async function plantAffiliateConversions(partnerId: string): Promise<{
   }
 }
 
+/* ---------------------------------- payouts and ordering statements (106u) */
+
+/**
+ * A failed payout to a partner, as P106i's hourly run leaves one when the
+ * partner has no Connect account (`no_payout_account`): an attributed
+ * CAD 60.00 gift on a planted link, its CAD 6.00 accrual, and the payout
+ * claiming it. Written directly — the run is `api-worker`'s and is gated on
+ * config this machine leaves unset. Append-only rows; they stay under the
+ * run's partner.
+ */
+export async function plantFailedPayout(partnerId: string): Promise<{
+  readonly payoutId: string;
+  readonly conversionId: string;
+}> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const sellerId = randomUUID();
+    let code = '';
+    const alphabet = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+    for (const byte of randomBytes(10)) code += alphabet[byte % alphabet.length];
+    const link = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_links (partner_id, code, target_kind, target_id, business_id, label)
+       VALUES ($1, $2, 'venue', $3, $3, 'planted payout') RETURNING id`,
+      [partnerId, code, sellerId],
+    );
+    const click = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_clicks (link_id, partner_id, surface, clicked_at, expires_at)
+       VALUES ($1, $2, 'web', now() - interval '20 days', now() + interval '10 days')
+       RETURNING id`,
+      [link.rows[0]!.id, partnerId],
+    );
+    const terms = {
+      feeScheduleId: randomUUID(),
+      feeType: 'pct',
+      value: 1000,
+      tiers: null,
+      min: null,
+      max: null,
+      currency: 'CAD',
+    };
+    const conversion = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_conversions (source, source_id, click_id, link_id, partner_id,
+                                          target_kind, product_id, business_id, region,
+                                          amount_minor, currency, clicked_at, occurred_at,
+                                          state, fee_terms_json, buyer_user_id)
+       VALUES ('gift', gen_random_uuid(), $1, $2, $3, 'venue', NULL, $4, 'CA', 6000, 'CAD',
+               now() - interval '20 days', now() - interval '19 days', 'attributed', $5, NULL)
+       RETURNING id`,
+      [click.rows[0]!.id, link.rows[0]!.id, partnerId, sellerId, JSON.stringify(terms)],
+    );
+    const conversionId = conversion.rows[0]!.id;
+    const entry = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_commission_entries (conversion_id, partner_id, kind, amount_minor,
+                                                 currency, created_at)
+       VALUES ($1, $2, 'accrual', 600, 'CAD', now() - interval '19 days') RETURNING id`,
+      [conversionId, partnerId],
+    );
+    const payout = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_payouts (partner_id, currency, amount_minor, status, attempts,
+                                      last_error, created_at)
+       VALUES ($1, 'CAD', 600, 'failed', 1, 'no_payout_account', now() - interval '1 day')
+       RETURNING id`,
+      [partnerId],
+    );
+    const payoutId = payout.rows[0]!.id;
+    await client.query(
+      `INSERT INTO affiliate_payout_lines (payout_id, entry_id, partner_id, kind, amount_minor,
+                                           currency)
+       VALUES ($1, $2, $3, 'accrual', 600, 'CAD')`,
+      [payoutId, entry.rows[0]!.id, partnerId],
+    );
+    await client.query('COMMIT');
+    return { payoutId, conversionId };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function payoutRow(payoutId: string): Promise<{
+  readonly status: string;
+  readonly attempts: number;
+  readonly lastError: string | null;
+}> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      status: string;
+      attempts: number;
+      last_error: string | null;
+    }>(`SELECT status, attempts, last_error FROM affiliate_payouts WHERE id = $1`, [payoutId]);
+    const row = found.rows[0];
+    if (row === undefined) throw new Error(`No payout ${payoutId}.`);
+    return { status: row.status, attempts: row.attempts, lastError: row.last_error };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Referred orders a provider reported, as `OrderingService` records them
+ * (ADR-132 §4): an ordering link and a referral for a made-up restaurant,
+ * and per order a `pending` `order` transaction (`provider: 'internal'`, the
+ * commission as `fee_amount`) with its `restaurant_orders` claim,
+ * `unreconciled`. Written directly — the provider callback needs a signed
+ * adapter none of which is configured here. They stay, like the ledger.
+ */
+export async function plantOrderingClaims(
+  provider: string,
+  orders: readonly {
+    readonly providerOrderId: string;
+    readonly subtotalMinor: number;
+    readonly commissionMinor: number;
+    readonly currency: string;
+  }[],
+): Promise<readonly { readonly providerOrderId: string; readonly transactionId: string }[]> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const businessId = randomUUID();
+    const link = await client.query<{ id: string }>(
+      `INSERT INTO restaurant_ordering_links (business_id, provider, mode, external_ref)
+       VALUES ($1, $2, 'delivery', 'planted') RETURNING id`,
+      [businessId, provider],
+    );
+    const referral = await client.query<{ id: string }>(
+      `INSERT INTO restaurant_order_referrals (business_id, link_id, provider, mode, surface)
+       VALUES ($1, $2, $3, 'delivery', 'business_page') RETURNING id`,
+      [businessId, link.rows[0]!.id, provider],
+    );
+    const planted: { providerOrderId: string; transactionId: string }[] = [];
+    for (const order of orders) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of rows, in order.
+      const transaction = await client.query<{ id: string }>(
+        `INSERT INTO transactions (type, payee_id, amount, fee_amount, tax_amount, currency, stream,
+                                   surface, provider, provider_ref, status, metadata)
+         VALUES ('order', $1, $2, $3, 0, $4, 'commission_ordering', 'business_page', 'internal',
+                 $5, 'pending', '{}'::jsonb)
+         RETURNING id`,
+        [
+          businessId,
+          order.subtotalMinor,
+          order.commissionMinor,
+          order.currency,
+          `ordering:${provider}:${order.providerOrderId}`,
+        ],
+      );
+      const transactionId = transaction.rows[0]!.id;
+      // oxlint-disable-next-line no-await-in-loop
+      await client.query(
+        `INSERT INTO restaurant_orders (business_id, provider, provider_order_id, referral_id, mode,
+                                        surface, subtotal_minor, currency, commission_minor,
+                                        transaction_id, completed_at)
+         VALUES ($1, $2, $3, $4, 'delivery', 'business_page', $5, $6, $7, $8, now() - interval '3 days')`,
+        [
+          businessId,
+          provider,
+          order.providerOrderId,
+          referral.rows[0]!.id,
+          order.subtotalMinor,
+          order.currency,
+          order.commissionMinor,
+          transactionId,
+        ],
+      );
+      planted.push({ providerOrderId: order.providerOrderId, transactionId });
+    }
+    await client.query('COMMIT');
+    return planted;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Where each planted claim stands: its order row's reconciliation and its ledger row's status. */
+export async function orderingClaimRows(
+  provider: string,
+): Promise<Readonly<Record<string, { readonly reconciliation: string; readonly status: string }>>> {
+  const client = await connect();
+  try {
+    const found = await client.query<{
+      provider_order_id: string;
+      reconciliation: string;
+      status: string;
+    }>(
+      `SELECT o.provider_order_id, o.reconciliation, t.status
+         FROM restaurant_orders o JOIN transactions t ON t.id = o.transaction_id
+        WHERE o.provider = $1`,
+      [provider],
+    );
+    return Object.fromEntries(
+      found.rows.map((row) => [
+        row.provider_order_id,
+        { reconciliation: row.reconciliation, status: row.status },
+      ]),
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------------------- Data Licensing (P106m) */
 
 export async function datasetRowByKey(key: string): Promise<

@@ -14,6 +14,11 @@
  *   `active` with a contract in force (`partnerContractInForce`) — the
  *   service's `not_linking` and `not_active`; Disable only on a live link.
  *
+ * - Retry only on a `failed` payout (`affiliatePayoutRetryable`, the
+ *   service's `not_retryable`) — TASK-106u;
+ * - an ordering statement's lines read from one line of text each, in the
+ *   currency's own exponent, into the contracts' input schema (TASK-106u).
+ *
  * `test/unit/partner-consoles.test.ts` sweeps each against its catalogue in
  * both directions.
  *
@@ -22,7 +27,11 @@
 
 import {
   AFFILIATE_CONVERSION_STATES,
+  AFFILIATE_PAYOUT_STATUSES,
   IdSchema,
+  MAX_ORDERING_STATEMENT_LINES,
+  ORDERING_STATEMENT_VERDICTS,
+  OrderingProviderKeySchema,
   LINKING_PARTNER_KINDS,
   PARTNER_ACTIONS,
   PARTNER_CONTRACT_ACTIONS,
@@ -33,9 +42,13 @@ import {
   partnerContractTransition,
   partnerTransition,
   type AffiliateConversionState,
+  type AffiliatePayoutStatus,
   type AffiliateRefusalReason,
   type FeeScheduleRow,
   type FeeStream,
+  type OrderingStatementLineInput,
+  type OrderingStatementOutcome,
+  type OrderingStatementVerdict,
   type Partner,
   type PartnerAction,
   type PartnerContractAction,
@@ -46,6 +59,7 @@ import {
 import { formatMoney } from '@jeiger/ui';
 
 import { SYNDICATION_PATH } from '@/lib/ad-inventory-consoles';
+import { minorUnitsOf } from '@/lib/enterprise-ads-consoles';
 
 /** Advertising ▸ Placements ▸ Syndication (TASK-106n), where a network's share is reported. */
 export { SYNDICATION_PATH };
@@ -55,6 +69,18 @@ export { SYNDICATION_PATH };
 export const AFFILIATES_PATH = '/monetization/partnerships-affiliates';
 export const CONVERSIONS_PATH = `${AFFILIATES_PATH}/conversions`;
 export const COMMISSIONS_PATH = '/monetization/commissions-rev-share';
+/** TASK-106u: affiliate payouts (`/admin/affiliate-payouts`). */
+export const PAYOUTS_PATH = `${AFFILIATES_PATH}/payouts`;
+/** TASK-106u: ordering providers' statements (`/admin/ordering-statements`). */
+export const ORDERING_STATEMENTS_PATH = `${AFFILIATES_PATH}/ordering-statements`;
+
+export function payoutPath(id: string): string {
+  return `${PAYOUTS_PATH}/${encodeURIComponent(id)}`;
+}
+
+export function orderingStatementPath(id: string): string {
+  return `${ORDERING_STATEMENTS_PATH}/${encodeURIComponent(id)}`;
+}
 
 export function partnerPath(id: string): string {
   return `${AFFILIATES_PATH}/partners/${encodeURIComponent(id)}`;
@@ -193,6 +219,137 @@ export const REFUSAL_REASON_TEXT: Readonly<Record<AffiliateRefusalReason, string
   too_fast: 'The purchase followed the click faster than affiliates.min_seconds_to_convert allows.',
 };
 
+/* ------------------------------------------------------------------ payouts */
+
+export const PAYOUT_STATUS_TONES: Readonly<
+  Record<AffiliatePayoutStatus, 'success' | 'warning' | 'danger'>
+> = { pending: 'warning', paid: 'success', failed: 'danger' };
+
+export const PAYOUT_STATUS_TEXT: Readonly<Record<AffiliatePayoutStatus, string>> = {
+  pending: 'Claimed and being transferred over Stripe Connect.',
+  paid: 'Transferred to the partner’s connected account.',
+  failed:
+    'Not transferred — no payout account, a partner not active, or Stripe’s refusal. Its entries stay claimed until it is retried.',
+};
+
+export function payoutFilterOf(params: Params): {
+  readonly partnerId?: string;
+  readonly status?: AffiliatePayoutStatus;
+  readonly after?: string;
+} {
+  const partnerId = idParam(params, 'partnerId');
+  const status = member(AFFILIATE_PAYOUT_STATUSES, one(params, 'status'));
+  const after = idParam(params, 'after');
+  return {
+    ...(partnerId === undefined ? {} : { partnerId }),
+    ...(status === undefined ? {} : { status }),
+    ...(after === undefined ? {} : { after }),
+  };
+}
+
+/* ------------------------------------------------------- ordering statements */
+
+export const STATEMENT_OUTCOME_LABELS: Readonly<
+  Record<
+    OrderingStatementOutcome,
+    { readonly text: string; readonly tone: 'success' | 'warning' | 'danger' | 'neutral' }
+  >
+> = {
+  settled: { text: 'Accepted at JEIGER’s figure: the claim succeeded.', tone: 'success' },
+  rejected: { text: 'Disputed by the provider: the claim failed.', tone: 'danger' },
+  mismatch: {
+    text: 'Accepted at another figure or currency: left pending for finance.',
+    tone: 'warning',
+  },
+  unknown_order: { text: 'JEIGER recorded no claim for that order.', tone: 'neutral' },
+  already_reconciled: { text: 'An earlier statement decided it; nothing moved.', tone: 'neutral' },
+  cancelled: { text: 'The order was cancelled, so its claim already is.', tone: 'neutral' },
+};
+
+export function statementFilterOf(params: Params): {
+  readonly provider?: string;
+  readonly after?: string;
+} {
+  const raw = one(params, 'provider');
+  const provider =
+    raw !== undefined && OrderingProviderKeySchema.safeParse(raw).success ? raw : undefined;
+  const after = idParam(params, 'after');
+  return {
+    ...(provider === undefined ? {} : { provider }),
+    ...(after === undefined ? {} : { after }),
+  };
+}
+
+/** The line format the statement box reads, said on the page. */
+export const STATEMENT_LINE_FORMAT =
+  'provider order id | accepted or rejected | commission | currency | note';
+
+export type StatementLinesRead =
+  | { readonly ok: true; readonly lines: readonly OrderingStatementLineInput[] }
+  | { readonly ok: false; readonly problems: readonly string[] };
+
+/**
+ * A statement's lines from the box, one order per line
+ * (`STATEMENT_LINE_FORMAT`, the note optional; blank lines skipped). The
+ * commission is read in **its own line's currency** — "12.50 GBP" is 1 250,
+ * "1250 JPY" is 1 250 — and a line that cannot be read is named by its number
+ * rather than guessed (the P101j rule).
+ */
+export function statementLinesOf(text: string): StatementLinesRead {
+  const problems: string[] = [];
+  const lines: OrderingStatementLineInput[] = [];
+  const rows = text
+    .split(/\r?\n/u)
+    .map((row, index) => ({ row: row.trim(), number: index + 1 }))
+    .filter((entry) => entry.row.length > 0);
+  if (rows.length === 0) return { ok: false, problems: ['Enter at least one order.'] };
+  if (rows.length > MAX_ORDERING_STATEMENT_LINES) {
+    return {
+      ok: false,
+      problems: [
+        `At most ${String(MAX_ORDERING_STATEMENT_LINES)} orders on one statement; record the rest as another.`,
+      ],
+    };
+  }
+  for (const { row, number } of rows) {
+    const parts = row.split('|').map((part) => part.trim());
+    const [orderId = '', verdict = '', amount = '', rawCurrency = '', ...rest] = parts;
+    const currency = rawCurrency.toUpperCase();
+    const note = rest.join('|').trim();
+    if (parts.length < 4 || orderId.length === 0 || orderId.length > 200) {
+      problems.push(`Line ${String(number)}: expected ${STATEMENT_LINE_FORMAT}.`);
+      continue;
+    }
+    if (!(ORDERING_STATEMENT_VERDICTS as readonly string[]).includes(verdict)) {
+      problems.push(`Line ${String(number)}: the verdict is accepted or rejected.`);
+      continue;
+    }
+    if (!/^[A-Z]{3}$/u.test(currency)) {
+      problems.push(`Line ${String(number)}: the currency is a three-letter code, e.g. GBP.`);
+      continue;
+    }
+    const minor = minorUnitsOf(amount, currency);
+    if (minor === null) {
+      problems.push(
+        `Line ${String(number)}: “${amount}” is not an amount in ${currency} (e.g. 12.50).`,
+      );
+      continue;
+    }
+    if (note.length > 200) {
+      problems.push(`Line ${String(number)}: a note is at most 200 characters.`);
+      continue;
+    }
+    lines.push({
+      providerOrderId: orderId,
+      verdict: verdict as OrderingStatementVerdict,
+      commissionMinor: minor,
+      currency,
+      note: note.length === 0 ? null : note,
+    });
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, lines };
+}
+
 /* --------------------------------------------------------- commission streams */
 
 /**
@@ -225,15 +382,15 @@ export const COMMISSION_STREAMS: readonly CommissionStream[] = [
     partnerIs: 'partner',
     payer: 'jeiger',
     reconciled:
-      'Accrual and reversal entries on each conversion (Partnerships/Affiliates ▸ Conversions). Payouts are TASK-106i and not built: nothing is paid yet.',
+      'Accrual and reversal entries on each conversion (Partnerships/Affiliates ▸ Conversions), then paid out per partner and currency over Stripe Connect once held long enough and above the minimum (Partnerships/Affiliates ▸ Payouts). Nothing is paid until affiliates.payout_hold_days and affiliates.payout_minimums are written.',
   },
   {
     stream: 'commission_ordering',
     what: 'JEIGER’s share of an order a delivery, takeout or catering provider reports as referred.',
-    partnerIs: null,
+    partnerIs: 'partner',
     payer: 'business',
     reconciled:
-      'Each reported order is one pending transaction. Reconciling a provider’s statement against them is TASK-106i and not built (PRD §12 q882).',
+      'Each reported order is one pending transaction, settled or failed — once — by the provider’s statement as finance records it (Partnerships/Affiliates ▸ Ordering statements). Invoicing the provider happens off-platform (PRD §12 q1159).',
   },
   {
     stream: 'ad_syndication_share',
@@ -282,6 +439,9 @@ export const PARTNER_OUTCOMES = {
   contract_ended: 'The contract ended. Windows already given stand.',
   linked: 'The link was made. Share its address below.',
   disabled: 'The link was disabled. Windows already given stand.',
+  retried: 'Tried again with the same transfer key. Its status below is what the attempt answered.',
+  recorded:
+    'The statement was recorded. Each line below says what it did; nothing is applied twice.',
 } as const;
 export type PartnerOutcome = keyof typeof PARTNER_OUTCOMES;
 

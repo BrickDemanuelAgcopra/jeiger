@@ -18,6 +18,15 @@
  * accrual (attribution needs a paid gift and `api-worker`). Those rows are
  * append-only or keyed on this run's own business and stay; the listings and
  * accounts carry the prefix and are cleaned up.
+ *
+ * ## Payouts (TASK-106u)
+ *
+ * **Real:** P106i's balance read — the earnings held while
+ * `affiliates.payout_hold_days` is unset and said so, then payable once the
+ * hold and a GBP minimum are written (each set for the test and put back as
+ * found), and the missing payout account named with a link to Billing.
+ * **Planted:** one failed payout (the run is `api-worker`'s and transfers
+ * need Stripe).
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
@@ -33,6 +42,9 @@ import {
   databaseIsLocal,
   grantBusinessRole,
   livePartnerOf,
+  plantFailedAffiliatePayout,
+  restoreGlobalConfig,
+  setGlobalConfig,
   plantAffiliateConversions,
   plantLiveProduct,
   seedAccount,
@@ -310,4 +322,57 @@ test('a Marketing member works the links, and is refused the earnings by the API
   await expect(page.getByRole('heading', { name: /permission\.billing\.manage/u })).toBeVisible();
   const response = await apiAs(marketing, `/businesses/${businessId}/affiliate-conversions`);
   expect(response.status).toBe(403);
+});
+
+test('Billing Only reads the payouts: held until JEIGER schedules them, then what is owed', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { billing, businessId } = need();
+  const partner = await livePartnerOf(businessId);
+  test.skip(partner?.state !== 'active', 'needs the active partner the earlier tests made');
+  await as(page, billing);
+
+  // Nothing scheduled: the £2.00 earned is held, and the page says why.
+  const holdBefore = await setGlobalConfig('affiliates.payout_hold_days', 0);
+  await restoreGlobalConfig('affiliates.payout_hold_days', undefined);
+  const minimumsBefore = await setGlobalConfig('affiliates.payout_minimums', {});
+  try {
+    await page.goto(`/b/${businessId}/affiliate`);
+    await expect(visible(page, 'payouts-wait')).toHaveAttribute('data-wait', 'not_scheduled');
+    await expect(visible(page, 'payout-payable-GBP')).toHaveText('£0.00');
+    await expect(page.getByText('Not paid in this currency yet')).toBeVisible();
+    await axe(page);
+
+    // Scheduled with no hold and a £1.00 minimum: payable now, waiting on a payout account.
+    await setGlobalConfig('affiliates.payout_hold_days', 0);
+    await setGlobalConfig('affiliates.payout_minimums', { GBP: 100 });
+    const payoutId = await plantFailedAffiliatePayout({
+      partnerId: partner!.id,
+      amountMinor: 500,
+      currency: 'GBP',
+    });
+    await page.reload();
+    await expect(visible(page, 'payouts-wait')).toHaveAttribute('data-wait', 'no_account');
+    await expect(
+      visible(page, 'payouts-wait').getByRole('link', { name: 'Set one up on Billing' }),
+    ).toHaveAttribute('href', `/b/${businessId}/billing`);
+    await expect(visible(page, 'payouts-held')).toHaveText(
+      'Each purchase is held 0 days before it can be paid.',
+    );
+    await expect(visible(page, 'payout-payable-GBP')).toHaveText('£2.00');
+    await expect(page.getByRole('cell', { name: '£1.00' })).toBeVisible();
+    await expect(visible(page, `payout-status-${payoutId}`)).toHaveAttribute(
+      'data-status',
+      'failed',
+    );
+    await expect(visible(page, `payout-error-${payoutId}`)).toHaveText(
+      'No payout account could receive it. It is paid once one is set up and the payout is tried again.',
+    );
+    await expect(page.getByText(/not available yet/u)).toHaveCount(0);
+    await axe(page);
+  } finally {
+    await restoreGlobalConfig('affiliates.payout_hold_days', holdBefore);
+    await restoreGlobalConfig('affiliates.payout_minimums', minimumsBefore);
+  }
 });

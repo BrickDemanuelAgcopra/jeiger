@@ -4138,3 +4138,30 @@ export async function deliverIntentSucceeded(options: {
   });
   return { status: response.status, body: await response.text() };
 }
+
+/* ----------------------------------------- affiliate payouts (TASK-106u · MON-4) */
+
+/**
+ * A payout P106i's hourly run made and could not transfer — the business has
+ * no Connect account (`no_payout_account`). Planted: the run is
+ * `api-worker`'s, gated on config this machine leaves unset, and transfers
+ * need Stripe. It claims no entry, so the earnings stay in the balance.
+ * Append-only; it stays under the run's partner.
+ */
+export async function plantFailedAffiliatePayout(input: {
+  readonly partnerId: string;
+  readonly amountMinor: number;
+  readonly currency: string;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const payout = await client.query<{ id: string }>(
+      `INSERT INTO affiliate_payouts (partner_id, currency, amount_minor, status, attempts, last_error)
+       VALUES ($1, $2, $3, 'failed', 1, 'no_payout_account') RETURNING id`,
+      [input.partnerId, input.currency, input.amountMinor],
+    );
+    return payout.rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}

@@ -1112,3 +1112,13 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   :3001 is never touched; plant only what the provider's absence prevents (the attempt and its
   `pending` ledger row on an intent id that exists nowhere), and let the API's own webhook, ledger
   and event bus do the rest.
+- **Closing a parent task means grepping for what it promised elsewhere (TASK-106u).** Before ticking a
+  split parent, search the apps for every **route its parts built** (`grep -rln "<route>" apps/*/src`) and
+  for **copy that says a part is unbuilt** ("not built", "not available yet", "TASK-<n>i and"): TASK-106
+  had twenty parts done while two API-only features (affiliate payouts, ordering statements) had no
+  screen and no open task — PRD q1157 named "a later task" that did not exist — and the console and
+  dashboard still told people payouts were not built. A form over **many typed rows** that a document
+  supplies (a provider's statement) is **one line per row** with a stated format, read by a pure function
+  in the row's own currency exponent that names each bad line by number before any request
+  (`statementLinesOf`); and a filter box beside a form must not share the form box's label
+  (`getByLabel('Provider')` found both — so would a screen reader).

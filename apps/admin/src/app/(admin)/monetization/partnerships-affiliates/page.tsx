@@ -35,6 +35,8 @@ import {
   AFFILIATES_PATH,
   COMMISSIONS_PATH,
   CONVERSIONS_PATH,
+  ORDERING_STATEMENTS_PATH,
+  PAYOUTS_PATH,
   PARTNER_OUTCOMES,
   PARTNER_STATE_TONES,
   partnerFilterOf,
@@ -214,6 +216,42 @@ export default async function PartnershipsAffiliatesPage({
             </Link>{' '}
             <span className="text-foreground-muted">
               — attributed, refused and reversed, with the purchase, the click and the buyer.
+            </span>
+          </li>
+        </ul>
+      </Panel>
+
+      <Panel title="Payouts and statements">
+        <ul className="space-y-2 text-sm">
+          <li>
+            <Link
+              className="text-link underline underline-offset-2"
+              href={listHref(PAYOUTS_PATH, { status: 'failed' }) as Route}
+            >
+              Failed payouts
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — no payout account, a partner not active, or Stripe&rsquo;s refusal; retried by hand.
+            </span>
+          </li>
+          <li>
+            <Link className="text-link underline underline-offset-2" href={PAYOUTS_PATH as Route}>
+              Every payout
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — what each partner was paid, and the commission entries it claimed.
+            </span>
+          </li>
+          <li>
+            <Link
+              className="text-link underline underline-offset-2"
+              href={ORDERING_STATEMENTS_PATH as Route}
+            >
+              Ordering statements
+            </Link>{' '}
+            <span className="text-foreground-muted">
+              — record a delivery provider&rsquo;s statement; it settles or fails each referred
+              order&rsquo;s claim once.
             </span>
           </li>
         </ul>

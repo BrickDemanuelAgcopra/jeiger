@@ -17,6 +17,7 @@ import { render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  AFFILIATE_PAYOUT_STATUSES,
   AFFILIATE_CONVERSION_STATES,
   AFFILIATE_REFUSAL_REASONS,
   AFFILIATE_REJECTIONS,
@@ -54,6 +55,9 @@ import {
   parseApplicationForm,
   parseLabel,
   type LinkWait,
+  PAYOUT_TONES,
+  payoutErrorKey,
+  payoutWaitOf,
 } from '@/lib/affiliate-view';
 import { NAV_NODES, visibleNodes } from '@/lib/nav';
 
@@ -368,5 +372,46 @@ describe('the words', () => {
     for (const outcome of AFFILIATE_OUTCOMES) expect(affiliateOutcomeOf(outcome)).toBe(outcome);
     expect(affiliateOutcomeOf('<b>hi</b>')).toBeUndefined();
     expect(affiliateOutcomeOf(['linked'])).toBeUndefined();
+  });
+});
+
+describe('payouts (TASK-106u)', () => {
+  it('says why nothing is paid: no schedule first, then no account able to receive it', () => {
+    expect(payoutWaitOf(null, { payoutsEnabled: true })).toBe('not_scheduled');
+    expect(payoutWaitOf(null, undefined)).toBe('not_scheduled');
+    expect(payoutWaitOf(14, undefined)).toBe('no_account');
+    expect(payoutWaitOf(14, { payoutsEnabled: false })).toBe('no_account');
+    expect(payoutWaitOf(0, { payoutsEnabled: true })).toBeNull();
+  });
+
+  it('words why a payout failed, and keeps Stripe’s own words otherwise', () => {
+    expect(payoutErrorKey(null)).toBeUndefined();
+    expect(payoutErrorKey('no_payout_account')).toBe('affiliate.payouts.errors.no_payout_account');
+    expect(payoutErrorKey('partner_not_active')).toBe(
+      'affiliate.payouts.errors.partner_not_active',
+    );
+    expect(payoutErrorKey('Your card was declined')).toBe('affiliate.payouts.errors.other');
+  });
+
+  it('labels every payout status and failure in both languages, with a tone each', () => {
+    for (const [locale, catalogue] of Object.entries(catalogues)) {
+      for (const status of AFFILIATE_PAYOUT_STATUSES) {
+        expect(typeof at(catalogue, `affiliate.payouts.statuses.${status}`), locale).toBe('string');
+      }
+      for (const code of ['no_payout_account', 'partner_not_active', 'stripe said no']) {
+        expect(typeof at(catalogue, payoutErrorKey(code) ?? ''), `${locale} ${code}`).toBe(
+          'string',
+        );
+      }
+      for (const key of ['notScheduled', 'noAccount', 'held', 'balances', 'history']) {
+        expect(typeof at(catalogue, `affiliate.payouts.${key}`), `${locale} ${key}`).toBe('string');
+      }
+    }
+    for (const status of AFFILIATE_PAYOUT_STATUSES) expect(PAYOUT_TONES[status]).toBeDefined();
+  });
+
+  it('no longer says paying out is unavailable (TASK-106i built it)', () => {
+    expect(messages.affiliate.how.payouts).not.toMatch(/not available/u);
+    expect(esMessages.affiliate.how.payouts).not.toMatch(/aún no está disponible/u);
   });
 });

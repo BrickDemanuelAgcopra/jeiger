@@ -27,6 +27,8 @@ import {
   createLinkAction,
   createPartnerAction,
   disableLinkAction,
+  recordOrderingStatementAction,
+  retryPayoutAction,
   transitionContractAction,
   transitionPartnerAction,
   updatePartnerAction,
@@ -43,6 +45,7 @@ import {
   contractActionsFor,
   partnerActionsFor,
   reasonNeededFor,
+  STATEMENT_LINE_FORMAT,
 } from '@/lib/partner-consoles';
 
 type Result = ActionResult<PartnerSaved> | undefined;
@@ -421,6 +424,122 @@ export function DisableLinkButton({
         Disable
       </Button>
       <FormMessage state={state} />
+    </form>
+  );
+}
+
+/**
+ * Retry a failed payout (TASK-106u). Drawn only where
+ * `affiliatePayoutRetryable` holds; the API answers `not_retryable` otherwise.
+ */
+export function RetryPayoutButton({
+  payoutId,
+  csrfField,
+}: {
+  readonly payoutId: string;
+  readonly csrfField: React.ReactNode;
+}): React.JSX.Element {
+  const [state, act, acting] = useActionState<Result, FormData>(retryPayoutAction, undefined);
+  return (
+    <form action={act} className="space-y-2" aria-label="Retry this payout">
+      {csrfField}
+      <input type="hidden" name="payoutId" value={payoutId} />
+      <p className="text-sm text-foreground-muted">
+        The same ledger row and transfer key are used again, so a retry can never pay twice. Fix the
+        cause first — a payout account, or the partner’s standing.
+      </p>
+      <Button type="submit" size="sm" loading={acting}>
+        Retry the payout
+      </Button>
+      <FormMessage state={state} />
+    </form>
+  );
+}
+
+/**
+ * Record an ordering provider's statement (TASK-106u; PRD §12 q1158). One
+ * order per line; the boxes survive a refusal (P88e) so a long statement is
+ * never typed twice.
+ */
+export function OrderingStatementForm({
+  csrfField,
+}: {
+  readonly csrfField: React.ReactNode;
+}): React.JSX.Element {
+  const id = 'ordering-statement';
+  const { result, pending, formProps } = useKeptForm(recordOrderingStatementAction);
+  const lineProblems =
+    result === undefined || result.ok
+      ? []
+      : result.fieldErrors.filter(
+          (error) => error.path === 'lines' || error.path.startsWith('lines.'),
+        );
+  return (
+    <form {...formProps} className="space-y-4" aria-label="Record a statement">
+      {csrfField}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          id={`${id}-provider`}
+          name="provider"
+          label="Provider"
+          mono
+          required
+          maxLength={40}
+          hint="The provider’s key, as its integration partner names it (e.g. ubereats)."
+          error={fieldErrorOf(result, 'provider')}
+        />
+        <Input
+          id={`${id}-reference`}
+          name="reference"
+          label="Statement reference"
+          required
+          maxLength={100}
+          hint="The provider’s own id for the statement. A reference is recorded once."
+          error={fieldErrorOf(result, 'reference')}
+        />
+        <Input
+          id={`${id}-start`}
+          name="periodStart"
+          type="date"
+          label="Period from"
+          required
+          error={fieldErrorOf(result, 'periodStart')}
+        />
+        <Input
+          id={`${id}-end`}
+          name="periodEnd"
+          type="date"
+          label="Period to"
+          required
+          error={fieldErrorOf(result, 'periodEnd')}
+        />
+      </div>
+      <TextareaField
+        id={`${id}-lines`}
+        name="lines"
+        label="Orders"
+        rows={8}
+        mono
+        hint={`One order per line: ${STATEMENT_LINE_FORMAT}. The commission is in the line’s own currency, e.g. 12.50 | GBP.`}
+      />
+      {lineProblems.length === 0 ? null : (
+        <ul
+          role="alert"
+          className="list-disc space-y-1 pl-5 text-sm text-danger"
+          data-testid="statement-line-problems"
+        >
+          {lineProblems.map((problem) => (
+            <li key={`${problem.path}-${problem.message}`}>
+              {problem.path === 'lines' ? '' : `${problem.path}: `}
+              {problem.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button type="submit" loading={pending}>
+        Record the statement
+      </Button>
+      <FormMessage state={result} />
     </form>
   );
 }

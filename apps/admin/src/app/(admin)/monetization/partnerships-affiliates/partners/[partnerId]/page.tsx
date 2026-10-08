@@ -34,6 +34,8 @@ import { can } from '@/lib/operator';
 import {
   AFFILIATES_PATH,
   CONVERSIONS_PATH,
+  ORDERING_STATEMENTS_PATH,
+  PAYOUTS_PATH,
   PARTNER_KIND_LABELS,
   PARTNER_OUTCOMES,
   PARTNER_STATE_TONES,
@@ -188,6 +190,28 @@ export default async function PartnerPage({
           >
             This partner’s conversions
           </Link>
+          {' · '}
+          <Link
+            className="text-link underline underline-offset-2"
+            href={listHref(PAYOUTS_PATH, { partnerId: current.id }) as Route}
+          >
+            Its payouts
+          </Link>
+          {current.orderingProvider === null ? null : (
+            <>
+              {' · '}
+              <Link
+                className="text-link underline underline-offset-2"
+                href={
+                  listHref(ORDERING_STATEMENTS_PATH, {
+                    provider: current.orderingProvider,
+                  }) as Route
+                }
+              >
+                Its ordering statements
+              </Link>
+            </>
+          )}
         </p>
         <div className="mt-4">
           {canManage ? (

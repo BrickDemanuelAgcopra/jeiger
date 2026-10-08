@@ -4677,13 +4677,47 @@
       "self_referral": "La compró este negocio o su personal.",
       "too_fast": "Se compró demasiado pronto después del clic para contar."
     },
+    "payouts": {
+      "heading": "Pagos",
+      "hint": "Lo que han ganado tus enlaces se paga aquí, por moneda, a la cuenta de cobros configurada en Facturación.",
+      "notPartner": "Nada todavía: este negocio no es socio afiliado.",
+      "notScheduled": "JEIGER aún no ha empezado a pagar comisiones. Lo que ganes se guarda y se cuenta abajo.",
+      "noAccount": "Este negocio no tiene una cuenta de cobros que pueda recibir dinero, así que los pagos esperan.",
+      "accountLink": "Configúrala en Facturación",
+      "held": "Cada compra espera {days, plural, one {# día} other {# días}} antes de poder pagarse.",
+      "balances": "Pendiente ahora",
+      "currency": "Moneda",
+      "payable": "Listo para pagar",
+      "holding": "Aún en espera",
+      "minimum": "Se paga desde",
+      "noMinimum": "Aún no se paga en esta moneda",
+      "noBalance": "Todavía no se debe nada.",
+      "history": "Pagos realizados",
+      "empty": "Todavía no se ha hecho ningún pago.",
+      "made": "Hecho",
+      "amount": "Importe",
+      "status": "Estado",
+      "paid": "Pagado",
+      "entries": "Compras",
+      "pages": "Páginas de pagos",
+      "statuses": {
+        "pending": "En transferencia",
+        "paid": "Pagado",
+        "failed": "No pagado"
+      },
+      "errors": {
+        "no_payout_account": "Ninguna cuenta de cobros pudo recibirlo. Se paga cuando se configure una y se vuelva a intentar el pago.",
+        "partner_not_active": "La asociación no estaba activa. Espera hasta que lo esté.",
+        "other": "La transferencia fue rechazada ({error}). Espera a que JEIGER lo intente de nuevo."
+      }
+    },
     "how": {
       "heading": "Cómo funciona",
       "links": "Un enlace apunta a un producto de otro negocio o a su local (que cubre todo lo que vende). Hoy un enlace genera comisión con los regalos comprados en JEIGER.",
       "window": "Un clic cuenta durante los días que da tu contrato, desde el momento en que se sigue. Decide el último clic válido antes de la compra.",
       "rate": "JEIGER fija la tarifa de comisión de cada socio y la aplica a una compra cuando se atribuye; un reembolso o un contracargo la revierte.",
       "refused": "Las compras de este negocio o su personal, las hechas segundos después de un clic y las hechas mientras el socio no está activo no generan nada.",
-      "payouts": "El pago de comisiones aún no está disponible; lo que hayas ganado se guarda aquí hasta entonces."
+      "payouts": "La comisión se paga por moneda a la cuenta de cobros de Stripe de este negocio cuando cada compra ha esperado lo suficiente para poder reembolsarse y el total alcanza el mínimo de la moneda. Un reembolso posterior a un pago se descuenta del siguiente."
     },
     "find": {
       "heading": "Crear un enlace",

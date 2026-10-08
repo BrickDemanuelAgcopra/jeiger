@@ -17,6 +17,11 @@
  * controls the page should draw, so they `redirect()` with a closed-list
  * outcome (`?done=`); an edit of the partner's own fields stays on the page
  * (`revalidatePath` + `refresh()`, the P85e rule) and keeps its boxes (P88e).
+ *
+ * TASK-106u adds retrying a failed payout and recording an ordering
+ * provider's statement — both money, both `permission.finance.manage`, both
+ * audited by the API. A retry reuses the payout's ledger row and transfer key,
+ * so it can never pay twice; a statement decides each claim once.
  */
 
 import { refresh, revalidatePath } from 'next/cache';
@@ -25,7 +30,10 @@ import type { Route } from 'next';
 import {
   AffiliateLinkInputSchema,
   AffiliateLinkSchema,
+  AffiliatePayoutSchema,
   IdSchema,
+  OrderingStatementInputSchema,
+  OrderingStatementSchema,
   PartnerContractInputSchema,
   PartnerContractTransitionSchema,
   PartnerInputSchema,
@@ -45,8 +53,13 @@ import {
   CONVERSIONS_PATH,
   OUTCOME_OF_CONTRACT_ACTION,
   OUTCOME_OF_PARTNER_ACTION,
+  ORDERING_STATEMENTS_PATH,
   PARTNER_ACTION_LABELS,
+  PAYOUTS_PATH,
+  orderingStatementPath,
   partnerPath,
+  payoutPath,
+  statementLinesOf,
   type PartnerOutcome,
 } from '@/lib/partner-consoles';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -328,6 +341,89 @@ export async function disableLinkAction(
   redirect(href(partnerPath(partnerId.data), 'disabled'));
 }
 
+/* ---------------------------------------------------------- payouts (106u) */
+
+/** Try a failed payout again: the same ledger row and transfer key, so never twice. */
+export async function retryPayoutAction(
+  _previous: ActionResult<PartnerSaved> | undefined,
+  form: FormData,
+): Result {
+  const guard = await authorise(form, FINANCE);
+  if (!guard.ok) return guard;
+
+  const payoutId = IdSchema.safeParse(form.get('payoutId'));
+  if (!payoutId.success) return failure('That payout could not be identified.');
+
+  try {
+    AffiliatePayoutSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `/admin/affiliate-payouts/${encodeURIComponent(payoutId.data)}/retry`,
+        accessToken: guard.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return apiFailure(error, 'The payout could not be retried.');
+  }
+  revalidatePath(PAYOUTS_PATH);
+  redirect(href(payoutPath(payoutId.data), 'retried'));
+}
+
+/* ---------------------------------------------- ordering statements (106u) */
+
+/**
+ * Record a provider's statement as finance received it. The lines box is read
+ * line by line in each line's own currency (`statementLinesOf`), then the
+ * whole is parsed with the contracts' input schema before any request.
+ */
+export async function recordOrderingStatementAction(
+  _previous: ActionResult<PartnerSaved> | undefined,
+  form: FormData,
+): Result {
+  const guard = await authorise(form, FINANCE);
+  if (!guard.ok) return guard;
+
+  const lines = statementLinesOf(String(form.get('lines') ?? ''));
+  if (!lines.ok) {
+    return failure('Some lines could not be read.', {
+      fieldErrors: lines.problems.map((message) => ({ path: 'lines', code: 'invalid', message })),
+      code: 'validation_failed',
+    });
+  }
+  const parsed = OrderingStatementInputSchema.safeParse({
+    provider: text(form, 'provider') ?? '',
+    reference: text(form, 'reference') ?? '',
+    periodStart: text(form, 'periodStart') ?? '',
+    periodEnd: text(form, 'periodEnd') ?? '',
+    lines: lines.lines,
+  });
+  if (!parsed.success) return refused(parsed.error, 'That statement could not be recorded.');
+
+  let recorded: string;
+  try {
+    const answer = await apiFetch<unknown>({
+      method: 'POST',
+      path: '/admin/ordering-statements',
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    const statement = OrderingStatementSchema.safeParse(answer);
+    if (!statement.success) {
+      revalidatePath(ORDERING_STATEMENTS_PATH);
+      return failure(
+        'The statement was recorded, but its answer could not be read. Open it from the list.',
+      );
+    }
+    recorded = statement.data.id;
+  } catch (error) {
+    return apiFailure(error, 'That statement could not be recorded.');
+  }
+  revalidatePath(ORDERING_STATEMENTS_PATH);
+  redirect(href(orderingStatementPath(recorded), 'recorded'));
+}
+
 /* ------------------------------------------------------------------ helpers */
 
 function text(form: FormData, name: string): string | undefined {
@@ -359,6 +455,11 @@ const BOX_SENTENCES: Readonly<Record<string, string>> = {
   targetKind: 'Choose a product or a listing.',
   targetId: 'The product’s or the listing’s id (a uuid).',
   label: 'At most 80 characters, or empty.',
+  provider: 'The provider’s key, e.g. ubereats: lower-case letters, digits and _.',
+  reference: 'The provider’s own statement reference, 1 to 100 characters.',
+  periodStart: 'The first day the statement covers.',
+  periodEnd: 'The last day the statement covers, on or after the first.',
+  lines: 'An order appears on a statement once.',
 };
 
 function refused(error: z.ZodError, message: string): ActionResult<never> {

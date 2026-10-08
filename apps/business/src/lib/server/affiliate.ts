@@ -15,12 +15,14 @@ import 'server-only';
  */
 
 import {
+  BusinessAffiliatePayoutsSchema,
   AffiliateConversionListSchema,
   AffiliateLinkListSchema,
   BusinessAffiliateSchema,
   ProductSearchResultSchema,
   type AffiliateConversionList,
   type AffiliateLinkList,
+  type BusinessAffiliatePayouts,
   type BusinessAffiliate,
 } from '@jeiger/contracts';
 import { z } from 'zod';
@@ -54,6 +56,21 @@ export async function affiliateConversions(
   return readApi(
     `${base(businessId)}/affiliate-conversions${queryString({ after })}`,
     AffiliateConversionListSchema,
+  );
+}
+
+/**
+ * What this business is owed per currency and its payouts (TASK-106u; P106i's
+ * route, first called here). Billing, like the earnings; 404 for a business
+ * that is not a partner.
+ */
+export async function affiliatePayouts(
+  businessId: string,
+  after: string | undefined,
+): Promise<ReadResult<BusinessAffiliatePayouts>> {
+  return readApi(
+    `${base(businessId)}/affiliate-payouts${queryString({ after })}`,
+    BusinessAffiliatePayoutsSchema,
   );
 }
 

@@ -356,3 +356,162 @@ describe('editing a partner', () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 });
+
+describe('payouts and ordering statements (TASK-106u)', () => {
+  const PAYOUT_ID = '66666666-6666-4666-8666-666666666666';
+  const STATEMENT_ID = '77777777-7777-4777-8777-777777777777';
+  const statementForm = (overrides: Record<string, string> = {}): FormData =>
+    form({
+      provider: 'ubereats',
+      reference: 'UE-2026-09',
+      periodStart: '2026-09-01',
+      periodEnd: '2026-09-30',
+      lines: 'ord-1 | accepted | 1 | GBP',
+      ...overrides,
+    });
+
+  it('retries a failed payout on finance and lands on it with ?done=retried', async () => {
+    apiFetch.mockResolvedValue({
+      id: PAYOUT_ID,
+      partnerId: PARTNER_ID,
+      currency: 'CAD',
+      amountMinor: 2500,
+      status: 'paid',
+      attempts: 2,
+      lastError: null,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      paidAt: '2026-10-07T00:00:00.000Z',
+      lines: [],
+    });
+    await expect(
+      actions.retryPayoutAction(undefined, form({ payoutId: PAYOUT_ID })),
+    ).rejects.toThrow(
+      `NEXT_REDIRECT /monetization/partnerships-affiliates/payouts/${PAYOUT_ID}?done=retried`,
+    );
+    expect(authorise).toHaveBeenCalledWith(expect.any(FormData), 'permission.finance.manage');
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        path: `/admin/affiliate-payouts/${PAYOUT_ID}/retry`,
+      }),
+    );
+  });
+
+  it('shows not_retryable as the API words it', async () => {
+    apiFetch.mockRejectedValue(
+      new ApiError(409, {
+        code: 'conflict',
+        message: 'Only a failed payout is retried.',
+        fieldErrors: [],
+        details: { reason: 'not_retryable' },
+      } as never),
+    );
+    expect(await actions.retryPayoutAction(undefined, form({ payoutId: PAYOUT_ID }))).toMatchObject(
+      {
+        ok: false,
+        message: 'Only a failed payout is retried.',
+      },
+    );
+  });
+
+  it('records a statement, each line in its own currency, and opens it', async () => {
+    apiFetch.mockResolvedValue({
+      id: STATEMENT_ID,
+      provider: 'ubereats',
+      partnerId: PARTNER_ID,
+      reference: 'UE-2026-09',
+      periodStart: '2026-09-01',
+      periodEnd: '2026-09-30',
+      counts: {
+        settled: 1,
+        rejected: 1,
+        mismatch: 0,
+        unknown_order: 0,
+        already_reconciled: 0,
+        cancelled: 0,
+      },
+      createdAt: '2026-10-07T00:00:00.000Z',
+      lines: [],
+    });
+    await expect(
+      actions.recordOrderingStatementAction(
+        undefined,
+        statementForm({
+          lines: [
+            'ord-1 | accepted | 12.50 | gbp',
+            '',
+            'ord-2 | rejected | 300 | JPY | not ours',
+          ].join(String.fromCharCode(10)),
+        }),
+      ),
+    ).rejects.toThrow(
+      `NEXT_REDIRECT /monetization/partnerships-affiliates/ordering-statements/${STATEMENT_ID}?done=recorded`,
+    );
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        path: '/admin/ordering-statements',
+        body: {
+          provider: 'ubereats',
+          reference: 'UE-2026-09',
+          periodStart: '2026-09-01',
+          periodEnd: '2026-09-30',
+          lines: [
+            {
+              providerOrderId: 'ord-1',
+              verdict: 'accepted',
+              commissionMinor: 1250,
+              currency: 'GBP',
+              note: null,
+            },
+            {
+              providerOrderId: 'ord-2',
+              verdict: 'rejected',
+              commissionMinor: 300,
+              currency: 'JPY',
+              note: 'not ours',
+            },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('names every unreadable line and a period that ends first, sending nothing', async () => {
+    const lines = await actions.recordOrderingStatementAction(
+      undefined,
+      statementForm({
+        lines: ['ord-1 | maybe | 1 | GBP', 'ord-2 | accepted | 1.234 | GBP', 'ord-3'].join(
+          String.fromCharCode(10),
+        ),
+      }),
+    );
+    expect(lines).toMatchObject({ ok: false, code: 'validation_failed' });
+    expect(lines.ok ? [] : lines.fieldErrors.map((error) => error.message)).toEqual([
+      'Line 1: the verdict is accepted or rejected.',
+      'Line 2: “1.234” is not an amount in GBP (e.g. 12.50).',
+      expect.stringContaining('Line 3: expected'),
+    ]);
+    const period = await actions.recordOrderingStatementAction(
+      undefined,
+      statementForm({ periodStart: '2026-09-30', periodEnd: '2026-09-01' }),
+    );
+    expect(period.ok ? [] : period.fieldErrors.map((error) => error.path)).toEqual(['periodEnd']);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('shows a duplicate reference as the API words it', async () => {
+    apiFetch.mockRejectedValue(
+      new ApiError(409, {
+        code: 'conflict',
+        message: 'That statement was already recorded.',
+        fieldErrors: [],
+        details: { reason: 'duplicate_statement' },
+      } as never),
+    );
+    expect(await actions.recordOrderingStatementAction(undefined, statementForm())).toMatchObject({
+      ok: false,
+      message: 'That statement was already recorded.',
+    });
+  });
+});

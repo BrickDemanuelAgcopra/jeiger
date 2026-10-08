@@ -9,9 +9,17 @@ import 'server-only';
  * Every route here asks `permission.plan.read` (PRD §12 q1114), the fee
  * schedule's read; it is non-mutating, so the Read-only Auditor sees the whole
  * console. The writes are `partners.actions.ts`, on `permission.finance.manage`.
+ *
+ * TASK-106u adds the payouts (`/admin/affiliate-payouts`) and the ordering
+ * providers' statements (`/admin/ordering-statements`), both read on the same
+ * key (PRD §12 q1157, q1158).
  */
 
 import {
+  AffiliatePayoutListSchema,
+  AffiliatePayoutSchema,
+  OrderingStatementListSchema,
+  OrderingStatementSchema,
   AdminAffiliateConversionListSchema,
   AdminAffiliateConversionSchema,
   AffiliateLinkListSchema,
@@ -21,6 +29,11 @@ import {
   type AdminAffiliateConversion,
   type AdminAffiliateConversionList,
   type AffiliateConversionState,
+  type AffiliatePayout,
+  type AffiliatePayoutList,
+  type AffiliatePayoutStatus,
+  type OrderingStatement,
+  type OrderingStatementList,
   type AffiliateLinkList,
   type Partner,
   type PartnerContract,
@@ -104,4 +117,46 @@ export function getConversion(id: string): Promise<ReadResult<AdminAffiliateConv
     `/admin/affiliate-conversions/${encodeURIComponent(id)}`,
     AdminAffiliateConversionSchema,
   );
+}
+
+/** Affiliate payouts, newest first, by partner and status (TASK-106u). */
+export function listPayouts(filter: {
+  readonly partnerId?: string;
+  readonly status?: AffiliatePayoutStatus;
+  readonly after?: string;
+}): Promise<ReadResult<AffiliatePayoutList>> {
+  return parsed(
+    `/admin/affiliate-payouts${queryString({
+      partnerId: filter.partnerId,
+      status: filter.status,
+      after: filter.after,
+      limit: PARTNER_PAGE_SIZE,
+    })}`,
+    AffiliatePayoutListSchema,
+  );
+}
+
+/** One payout with every commission entry it claimed. */
+export function getPayout(id: string): Promise<ReadResult<AffiliatePayout>> {
+  return parsed(`/admin/affiliate-payouts/${encodeURIComponent(id)}`, AffiliatePayoutSchema);
+}
+
+/** Recorded ordering statements, newest first, with their outcome counts (TASK-106u). */
+export function listOrderingStatements(filter: {
+  readonly provider?: string;
+  readonly after?: string;
+}): Promise<ReadResult<OrderingStatementList>> {
+  return parsed(
+    `/admin/ordering-statements${queryString({
+      provider: filter.provider,
+      after: filter.after,
+      limit: PARTNER_PAGE_SIZE,
+    })}`,
+    OrderingStatementListSchema,
+  );
+}
+
+/** One statement, every line with what it did. */
+export function getOrderingStatement(id: string): Promise<ReadResult<OrderingStatement>> {
+  return parsed(`/admin/ordering-statements/${encodeURIComponent(id)}`, OrderingStatementSchema);
 }

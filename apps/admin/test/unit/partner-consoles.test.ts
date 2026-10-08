@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
+  AFFILIATE_PAYOUT_STATUSES,
+  ORDERING_STATEMENT_OUTCOMES,
   AFFILIATE_CONVERSION_STATES,
   AFFILIATE_REFUSAL_REASONS,
   FEE_STREAMS,
@@ -29,6 +31,12 @@ import { describe, expect, it } from 'vitest';
 
 import { NAV_NODES } from '@/lib/nav';
 import {
+  PAYOUT_STATUS_TEXT,
+  PAYOUT_STATUS_TONES,
+  STATEMENT_OUTCOME_LABELS,
+  payoutFilterOf,
+  statementFilterOf,
+  statementLinesOf,
   AFFILIATES_PATH,
   COMMISSIONS_PATH,
   COMMISSION_STREAMS,
@@ -267,5 +275,109 @@ describe('the nodes ask what their routes ask', () => {
       expect(node?.permission, path).toBe('permission.plan.read');
       expect(node?.built, path).toBe(true);
     }
+  });
+});
+
+describe('payouts and ordering statements (TASK-106u)', () => {
+  const NL = String.fromCharCode(10);
+
+  it('words and tones every payout status and every statement outcome', () => {
+    for (const status of AFFILIATE_PAYOUT_STATUSES) {
+      expect(PAYOUT_STATUS_TONES[status]).toBeDefined();
+      expect(PAYOUT_STATUS_TEXT[status].length).toBeGreaterThan(10);
+    }
+    expect(Object.keys(STATEMENT_OUTCOME_LABELS).toSorted()).toEqual(
+      [...ORDERING_STATEMENT_OUTCOMES].toSorted(),
+    );
+  });
+
+  it('reads the payout and statement filters as the API does', () => {
+    expect(payoutFilterOf({ partnerId: ID, status: 'failed', after: ID })).toEqual({
+      partnerId: ID,
+      status: 'failed',
+      after: ID,
+    });
+    expect(payoutFilterOf({ partnerId: 'x', status: 'lost' })).toEqual({});
+    expect(statementFilterOf({ provider: 'ubereats' })).toEqual({ provider: 'ubereats' });
+    expect(statementFilterOf({ provider: 'Uber Eats', after: 'x' })).toEqual({});
+  });
+
+  it('reads a commission in its own line’s currency exponent', () => {
+    const read = statementLinesOf(
+      [
+        'a | accepted | 12.5 | GBP',
+        'b | accepted | 7 | JPY',
+        'c | rejected | 1.234 | BHD | why',
+      ].join(NL),
+    );
+    expect(read).toEqual({
+      ok: true,
+      lines: [
+        {
+          providerOrderId: 'a',
+          verdict: 'accepted',
+          commissionMinor: 1250,
+          currency: 'GBP',
+          note: null,
+        },
+        {
+          providerOrderId: 'b',
+          verdict: 'accepted',
+          commissionMinor: 7,
+          currency: 'JPY',
+          note: null,
+        },
+        {
+          providerOrderId: 'c',
+          verdict: 'rejected',
+          commissionMinor: 1234,
+          currency: 'BHD',
+          note: 'why',
+        },
+      ],
+    });
+    expect(statementLinesOf('a | accepted | 1.5 | JPY')).toEqual({
+      ok: false,
+      problems: ['Line 1: “1.5” is not an amount in JPY (e.g. 12.50).'],
+    });
+  });
+
+  it('refuses an empty statement and one longer than the API takes', () => {
+    expect(statementLinesOf(`  ${NL} `)).toEqual({
+      ok: false,
+      problems: ['Enter at least one order.'],
+    });
+    const many = Array.from(
+      { length: 501 },
+      (_, index) => `o${String(index)} | accepted | 1 | GBP`,
+    );
+    expect(statementLinesOf(many.join(NL)).ok).toBe(false);
+    expect(statementLinesOf(many.slice(0, 500).join(NL)).ok).toBe(true);
+  });
+
+  it('no longer tells an operator that payouts or reconciliation are unbuilt', () => {
+    for (const entry of COMMISSION_STREAMS) {
+      expect(entry.reconciled, entry.stream).not.toMatch(/not built|TASK-106i/u);
+    }
+  });
+
+  it('holds the ordering statements console to its controller’s keys', () => {
+    const controller = readFileSync(
+      resolve(
+        import.meta.dirname,
+        '../../../api/src/modules/restaurant/ordering/admin-ordering-statements.controller.ts',
+      ),
+      'utf8',
+    );
+    expect(controller).toContain("const READ = 'permission.plan.read' as const;");
+    expect(controller).toContain("const WRITE = 'permission.finance.manage' as const;");
+    const keys = [...controller.matchAll(/@RequiresPermission\((READ|WRITE)\)/gu)].map(
+      (match) => match[1],
+    );
+    const methods = [...controller.matchAll(/^\s*@(Get|Post|Put|Delete|Patch)\(/gmu)].map(
+      (match) => match[1],
+    );
+    expect(methods).toEqual(['Get', 'Post', 'Get']);
+    expect(keys).toEqual(['READ', 'WRITE', 'READ']);
   });
 });

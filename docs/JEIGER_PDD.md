@@ -1308,7 +1308,7 @@ trigger event → template lookup → audience resolution → preference & suppr
   a suspended partner, Stripe) leaves it `failed` for the next run or `POST
   /admin/affiliate-payouts/:id/retry`. Neither key has a default, so nothing is paid until both are
   written (PRD §12 q1155–q1157). Read at `/admin/affiliate-payouts[/:id]` and
-  `/businesses/:id/affiliate-payouts` (the balance per currency: payable and still held). **P106p:** a link is answered with the `url` a partner
+  `/businesses/:id/affiliate-payouts` (the balance per currency: payable and still held). **P106u:** drawn on the console's Partnerships/Affiliates ▸ Payouts (Retry on a failed one) and ▸ Ordering statements (finance records a statement, one order per line), and on the dashboard's Affiliate program ▸ Payouts. **P106p:** a link is answered with the `url` a partner
   shares — `notification.web_base_url` + `affiliateLinkPath(code)` (`/a/<code>`). On the web, that
   route records the click with the forwarded client and keeps up to ten click ids, each until its
   window closes, in the `HttpOnly` `jg_aff` cookie; `writeSession` — where every web sign-in and

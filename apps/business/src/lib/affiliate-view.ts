@@ -36,6 +36,8 @@ import {
   partnerContractInForce,
   type AffiliateApplication,
   type AffiliateConversionState,
+  type AffiliatePayoutStatus,
+  type PayoutAccount,
   type BusinessAffiliate,
   type PartnerState,
   type PermissionKey,
@@ -111,6 +113,38 @@ export const CONVERSION_TONES: Readonly<
   refused: 'danger',
   reversed: 'neutral',
 };
+
+/* --------------------------------------------------------------- payouts */
+
+export const PAYOUT_TONES: Readonly<
+  Record<AffiliatePayoutStatus, 'success' | 'warning' | 'danger'>
+> = { pending: 'warning', paid: 'success', failed: 'danger' };
+
+/**
+ * Why nothing is being paid, said above the balances (TASK-106u; ADR-167 §2):
+ * JEIGER has not set when commission is paid (`hold_days` unset), or this
+ * business has no Connect account able to receive it — the payout fails
+ * `no_payout_account` then, and waits.
+ */
+export type PayoutWait = 'not_scheduled' | 'no_account' | null;
+
+export function payoutWaitOf(
+  holdDays: number | null,
+  account: Pick<PayoutAccount, 'payoutsEnabled'> | undefined,
+): PayoutWait {
+  if (holdDays === null) return 'not_scheduled';
+  if (account?.payoutsEnabled !== true) return 'no_account';
+  return null;
+}
+
+/** Why a payout failed, as a message key: no account, a partner not active, else Stripe's words. */
+export function payoutErrorKey(lastError: string | null): string | undefined {
+  if (lastError === null) return undefined;
+  if (lastError === 'no_payout_account' || lastError === 'partner_not_active') {
+    return `affiliate.payouts.errors.${lastError}`;
+  }
+  return 'affiliate.payouts.errors.other';
+}
 
 /* -------------------------------------------------------------- applying */
 

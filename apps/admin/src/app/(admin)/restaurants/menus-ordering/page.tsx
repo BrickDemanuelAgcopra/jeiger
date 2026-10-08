@@ -217,10 +217,11 @@ export default async function MenusOrderingPage(): Promise<React.JSX.Element> {
               A reported order credited to a referral is one <Key>order</Key> transaction, priced by
               the <Key>{menus.feeStream}</Key> fee row for the restaurant&rsquo;s country and
               recorded <strong>pending</strong> — no part of GMV, because JEIGER took no money for
-              the food (PRD §12 q882). Who invoices the provider and when a claim is settled is
-              TASK-106&rsquo;s reconciliation; a cancelled order cancels its pending row, and a
-              partial refund is not modelled (PRD §12 q888). The window is a working default; a
-              provider&rsquo;s contract usually fixes one (PRD §12 q884).
+              the food (PRD §12 q882). The provider&rsquo;s statement, recorded on
+              Partnerships/Affiliates ▸ Ordering statements, settles or fails each claim once;
+              invoicing the provider is off-platform (PRD §12 q1159). A cancelled order cancels its
+              pending row, and a partial refund is not modelled (PRD §12 q888). The window is a
+              working default; a provider&rsquo;s contract usually fixes one (PRD §12 q884).
             </p>
           </>
         ) : (

@@ -4677,13 +4677,47 @@
       "self_referral": "Bought by this business or its people.",
       "too_fast": "Bought too soon after the click to count."
     },
+    "payouts": {
+      "heading": "Payouts",
+      "hint": "What your links earned is paid here, per currency, to the payout account set up on Billing.",
+      "notPartner": "Nothing yet: this business is not an affiliate partner.",
+      "notScheduled": "JEIGER has not started paying commission yet. What you earn is kept and counted below.",
+      "noAccount": "This business has no payout account able to receive money, so payouts wait.",
+      "accountLink": "Set one up on Billing",
+      "held": "Each purchase is held {days, plural, one {# day} other {# days}} before it can be paid.",
+      "balances": "Owed now",
+      "currency": "Currency",
+      "payable": "Ready to pay",
+      "holding": "Still held",
+      "minimum": "Paid from",
+      "noMinimum": "Not paid in this currency yet",
+      "noBalance": "Nothing is owed yet.",
+      "history": "Payouts made",
+      "empty": "No payout has been made yet.",
+      "made": "Made",
+      "amount": "Amount",
+      "status": "Status",
+      "paid": "Paid",
+      "entries": "Purchases",
+      "pages": "Payout pages",
+      "statuses": {
+        "pending": "Being transferred",
+        "paid": "Paid",
+        "failed": "Not paid"
+      },
+      "errors": {
+        "no_payout_account": "No payout account could receive it. It is paid once one is set up and the payout is tried again.",
+        "partner_not_active": "The partnership was not active. It waits until it is.",
+        "other": "The transfer was refused ({error}). It waits for JEIGER to try again."
+      }
+    },
     "how": {
       "heading": "How it works",
       "links": "A link points at another business’s product, or at its venue (which covers anything it sells). Today a link earns on gifts bought on JEIGER.",
       "window": "A click counts for the days your contract gives, from the moment it is followed. The last valid click before a purchase decides.",
       "rate": "JEIGER sets the commission rate for each partner and fixes it on a purchase when the purchase is credited; a refund or chargeback reverses it.",
       "refused": "Purchases by this business or its people, purchases made seconds after a click, and purchases while the partner is not active earn nothing.",
-      "payouts": "Paying commissions out is not available yet; what you have earned is kept here until it is."
+      "payouts": "Commission is paid out per currency to this business's Stripe payout account once each purchase has been held long enough to be refunded and the total reaches the currency's minimum. A refund after a payout is taken off the next one."
     },
     "find": {
       "heading": "Make a link",

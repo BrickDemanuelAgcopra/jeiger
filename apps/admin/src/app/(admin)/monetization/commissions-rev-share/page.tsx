@@ -9,9 +9,9 @@
  * it is, who pays whom, the rows that price it today and where it is
  * reconciled. **Nothing is edited here**: every rate is a `fee_schedule` row
  * written on Revenue Streams like every other fee (P92e), and the reconciling
- * screens are the consoles of the things the rows name. Payouts to
- * affiliates, the ordering reconciliation and the network share's settlement
- * are TASK-106i/106k and said so rather than drawn as empty tables.
+ * screens are the consoles of the things the rows name: affiliate payouts and
+ * ordering statements on Partnerships/Affiliates (TASK-106u over P106i's
+ * routes); the network share is settled off-platform (PRD §12 q1167).
  *
  * Reads `GET /admin/fee-schedule/streams` (`permission.plan.read`).
  */
