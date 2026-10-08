@@ -32,8 +32,9 @@ import {
   BRAND_STATES,
   IdSchema,
   brandActionNeedsReason,
+  brandThemeTextOf,
+  brandThemeValueOf,
   brandTransition,
-  configKey,
   type BrandAction,
   type BrandDomainState,
   type BrandOperatorSetting,
@@ -173,68 +174,39 @@ export type ThemeValueRead =
   { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly message: string };
 
 /**
- * A theme box's text as the value its key's catalogue schema accepts — the
- * same schema `BrandSettingsService` judges the write with:
- *
- * - `site.name` — the text, trimmed;
- * - `site.logo_url`, `site.favicon_url` — the address, or `null` when empty;
- * - `site.brand_colors` — `token = #rrggbb` lines (`:` also separates), blank
- *   lines skipped, a token written twice refused.
+ * A theme box's text as the value its key's catalogue schema accepts —
+ * contracts' `brandThemeValueOf` (shared with the operator's dashboard,
+ * TASK-107f), its problem said in this console's words.
  */
 export function themeValueOf(key: BrandOperatorSetting, text: string): ThemeValueRead {
-  const trimmed = text.trim();
-  let candidate: unknown = trimmed;
-  if (key === 'site.logo_url' || key === 'site.favicon_url') {
-    candidate = trimmed.length === 0 ? null : trimmed;
+  const read = brandThemeValueOf(key, text);
+  if (read.ok) return read;
+  const { problem } = read;
+  switch (problem.kind) {
+    case 'line_shape':
+      return {
+        ok: false,
+        message: `Line ${String(problem.line)}: expected token = #rrggbb, the token in lower-case letters, digits and hyphens.`,
+      };
+    case 'not_a_colour':
+      return {
+        ok: false,
+        message: `Line ${String(problem.line)}: “${problem.colour}” is not a #rrggbb colour.`,
+      };
+    case 'token_twice':
+      return {
+        ok: false,
+        message: `Line ${String(problem.line)}: ${problem.token} is given twice.`,
+      };
+    case 'uncatalogued':
+      return { ok: false, message: `${key} is not catalogued.` };
+    case 'refused':
+      return { ok: false, message: THEME_SETTING_LABELS[key].hint };
   }
-  if (key === 'site.brand_colors') {
-    const colours: Record<string, string> = {};
-    const rows = text
-      .split(/\r?\n/u)
-      .map((row, index) => ({ row: row.trim(), number: index + 1 }))
-      .filter((entry) => entry.row.length > 0);
-    for (const { row, number } of rows) {
-      const match = /^([^=:]+)[=:](.*)$/u.exec(row);
-      const token = match?.[1]?.trim().replace(/^--jeiger-/u, '') ?? '';
-      const colour = match?.[2]?.trim().toLowerCase() ?? '';
-      if (match === null || !/^[a-z0-9-]+$/u.test(token)) {
-        return {
-          ok: false,
-          message: `Line ${String(number)}: expected token = #rrggbb, the token in lower-case letters, digits and hyphens.`,
-        };
-      }
-      if (!/^#[0-9a-f]{6}$/u.test(colour)) {
-        return {
-          ok: false,
-          message: `Line ${String(number)}: “${colour}” is not a #rrggbb colour.`,
-        };
-      }
-      if (Object.hasOwn(colours, token)) {
-        return { ok: false, message: `Line ${String(number)}: ${token} is given twice.` };
-      }
-      colours[token] = colour;
-    }
-    candidate = colours;
-  }
-  const schema = configKey(key)?.schema;
-  if (schema === undefined) return { ok: false, message: `${key} is not catalogued.` };
-  if (!schema.safeParse(candidate).success) {
-    return { ok: false, message: THEME_SETTING_LABELS[key].hint };
-  }
-  return { ok: true, value: candidate };
 }
 
 /** A stored theme value as its box shows it — `themeValueOf`'s inverse. */
-export function themeTextOf(key: BrandOperatorSetting, value: unknown): string {
-  if (value === null || value === undefined) return '';
-  if (key === 'site.brand_colors') {
-    if (typeof value !== 'object') return '';
-    return Object.entries(value as Record<string, unknown>)
-      .map(([token, colour]) => `${token} = ${String(colour)}`)
-      .join('\n');
-  }
-  return typeof value === 'string' ? value : JSON.stringify(value);
-}
+export const themeTextOf = brandThemeTextOf;
 
 export function isThemeSetting(key: unknown): key is BrandOperatorSetting {
   return typeof key === 'string' && (BRAND_OPERATOR_SETTINGS as readonly string[]).includes(key);

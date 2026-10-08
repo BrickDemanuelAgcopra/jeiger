@@ -4165,3 +4165,143 @@ export async function plantFailedAffiliatePayout(input: {
     await client.end();
   }
 }
+
+/* --------------------------------------- TASK-107f · White-label brands, MON-4 */
+
+/**
+ * A `brand`-kind partner that **is** this business, active, and a brand it
+ * operates in the given state — an administrator's acts (TASK-107e's console:
+ * `/admin/partners`, `/admin/brands`), planted because this dashboard has no
+ * staff session to make them with. Partners and brands are kept like
+ * `admin_audit` rows (a retired brand is immutable), under the run's slug.
+ */
+export async function plantBrandOperator(input: {
+  readonly businessId: string;
+  readonly name: string;
+}): Promise<{ readonly partnerId: string }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO partners (kind, name, country, business_id, state)
+       VALUES ('brand', $1, 'GB', $2, 'active') RETURNING id`,
+      [input.name, input.businessId],
+    );
+    return { partnerId: rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function plantBrand(input: {
+  readonly partnerId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly state: 'draft' | 'active' | 'suspended' | 'retired';
+}): Promise<{ readonly brandId: string }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO brands (slug, name, state, state_reason, operator_partner_id, default_country)
+       VALUES ($1, $2, $3, $4, $5, 'GB') RETURNING id`,
+      [
+        input.slug,
+        input.name,
+        input.state,
+        input.state === 'suspended' || input.state === 'retired'
+          ? 'Closed after the pilot ended.'
+          : null,
+        input.partnerId,
+      ],
+    );
+    return { brandId: rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** A brand's claimed domains, oldest first. */
+export async function brandDomainRows(
+  brandId: string,
+): Promise<readonly { readonly hostname: string; readonly state: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ hostname: string; state: string }>(
+      `SELECT hostname, state FROM brand_domains WHERE brand_id = $1 ORDER BY created_at`,
+      [brandId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The value a key holds at a brand's own `brand:<slug>` scope, or `undefined` when it has none. */
+export async function brandConfigValue(
+  slug: string,
+  key: string,
+): Promise<{ readonly value: unknown } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = $1 AND scope = $2`,
+      [key, `brand:${slug}`],
+    );
+    return rows[0] === undefined ? undefined : { value: rows[0].value_json };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * One charge on a brand's storefront, the operator's accrued share of its fee
+ * and a **failed** payout claiming it (`no_payout_account`) — what the
+ * `brand-rev-share` sweep and payout run (`api-worker`) would have written for
+ * an operator business without a Connect account (TASK-107e's plant). The
+ * ledger row is GBP 26.50 gross with a 1.50 fee; every row is append-only or
+ * a ledger row and is kept, keyed on the run's brand.
+ */
+export async function plantBrandPayout(input: {
+  readonly brandId: string;
+  readonly partnerId: string;
+}): Promise<{ readonly payoutId: string }> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const charge = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, amount, fee_amount, currency, stream, surface, provider,
+                                 provider_ref, status, brand_id)
+       VALUES ('gift', 2650, 150, 'GBP', 'gift_fee', 'home_masonry', 'stripe', $1, 'succeeded', $2)
+       RETURNING id`,
+      [`pi_e2e_${randomBytes(8).toString('hex')}`, input.brandId],
+    );
+    const transactionId = charge.rows[0]!.id;
+    const entry = await client.query<{ id: string }>(
+      `INSERT INTO brand_rev_share_entries (brand_id, kind, transaction_id, charge_id, basis_minor,
+                                            amount_minor, currency, fee_schedule_id, partner_id,
+                                            created_at)
+       VALUES ($1, 'accrual', $2, $2, 150, 45, 'GBP', NULL, $3, now() - interval '20 days')
+       RETURNING id`,
+      [input.brandId, transactionId, input.partnerId],
+    );
+    const payout = await client.query<{ id: string }>(
+      `INSERT INTO brand_payouts (brand_id, partner_id, currency, amount_minor, status, attempts,
+                                  last_error, created_at)
+       VALUES ($1, $2, 'GBP', 45, 'failed', 1, 'no_payout_account', now() - interval '1 day')
+       RETURNING id`,
+      [input.brandId, input.partnerId],
+    );
+    const payoutId = payout.rows[0]!.id;
+    await client.query(
+      `INSERT INTO brand_payout_lines (payout_id, entry_id, brand_id, kind, amount_minor, currency)
+       VALUES ($1, $2, $3, 'accrual', 45, 'GBP')`,
+      [payoutId, entry.rows[0]!.id, input.brandId],
+    );
+    await client.query('COMMIT');
+    return { payoutId };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}

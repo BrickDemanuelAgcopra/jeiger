@@ -46,7 +46,8 @@
     "certified": "Socio certificado",
     "affiliate": "Programa de afiliados",
     "affiliateLinks": "Enlaces de afiliado",
-    "dataLicensing": "Licencias de datos"
+    "dataLicensing": "Licencias de datos",
+    "brands": "Marcas blancas"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -5009,6 +5010,230 @@
       "validation_failed": "Revisa el campo marcado.",
       "service_unavailable": "No se entregó ni se cambió nada: JEIGER no pudo hacerlo ahora. Una entrega también espera a que JEIGER fije cuántas personas debe contar como mínimo una fila. Inténtalo más tarde.",
       "unavailable": "No se pudo guardar. Inténtalo de nuevo."
+    }
+  },
+  "brands": {
+    "title": "Marcas blancas",
+    "subtitle": "Las tiendas que este negocio opera sobre JEIGER: sus dominios, nombre, logotipo y colores, las funciones que ofrecen y lo que ganan.",
+    "back": "Volver a marcas blancas",
+    "firstPage": "Primera página",
+    "nextPage": "Página siguiente",
+    "how": {
+      "heading": "Cómo funciona una marca blanca",
+      "storefront": "Una marca es una tienda sobre JEIGER: su propio nombre, aspecto, dominios y funciones, sobre los mismos negocios, eventos y personas que cualquier otra tienda.",
+      "jeiger": "JEIGER registra una marca para su operador y la activa, suspende y retira. Esos pasos nunca se dan aquí.",
+      "operator": "Como operador, reclamas los dominios de la marca, defines su nombre, logotipo, favicon y colores, y desactivas funciones en su tienda. Una función que JEIGER ha desactivado sigue desactivada marques lo que marques aquí.",
+      "domains": "Un dominio responde como la marca una vez verificado su registro TXT y mientras la marca esté activa.",
+      "money": "Cada pago hecho en la marca cuenta como sus ingresos, y ganas una parte de la comisión de JEIGER sobre él, pagada a la cuenta de cobro de este negocio."
+    },
+    "list": {
+      "heading": "Tus marcas",
+      "hint": "Las marcas que opera este negocio, de la más reciente a la más antigua.",
+      "empty": "Este negocio no opera ninguna marca. JEIGER registra una marca para un negocio que es su socio de marca; pregunta a JEIGER si esperabas ver una aquí.",
+      "pages": "Páginas de marcas",
+      "columns": {
+        "name": "Marca",
+        "slug": "Identificador",
+        "state": "Estado",
+        "country": "País",
+        "since": "Registrada"
+      }
+    },
+    "states": {
+      "draft": "En preparación",
+      "active": "Activa",
+      "suspended": "Suspendida",
+      "retired": "Retirada"
+    },
+    "stateText": {
+      "draft": "JEIGER aún no ha abierto la tienda. Ya puedes reclamar dominios y definir el tema.",
+      "active": "Activa: sus dominios verificados responden como esta marca.",
+      "suspended": "Suspendida por JEIGER: sus dominios se rechazan hasta que JEIGER la restablezca.",
+      "retired": "Cerrada definitivamente por JEIGER. Esta página es su registro."
+    },
+    "brand": {
+      "title": "Marca",
+      "missing": "Este negocio no opera ninguna marca con ese identificador.",
+      "standing": "Situación",
+      "state": "Estado",
+      "reason": "Motivo de JEIGER",
+      "slug": "Identificador",
+      "country": "País",
+      "since": "Registrada",
+      "jeigerMoves": "Activar, suspender y retirar la marca son decisiones de JEIGER. Pide a JEIGER que cambie su situación.",
+      "reports": "Ingresos y tu parte",
+      "retiredNote": "Una marca retirada es un registro: no se puede cambiar nada de ella."
+    },
+    "domains": {
+      "heading": "Dominios",
+      "hint": "Publica el registro TXT de cada dominio en tu proveedor de DNS y pulsa Verificar.",
+      "empty": "No se ha reclamado ningún dominio para esta marca.",
+      "columns": {
+        "hostname": "Dominio",
+        "state": "Estado",
+        "record": "Registro TXT que publicar",
+        "controls": "Acciones"
+      },
+      "states": {
+        "pending": "Esperando su registro",
+        "verified": "Verificado"
+      },
+      "verifiedOn": "Verificado el {day}",
+      "txtName": "Nombre:",
+      "txtValue": "Valor:",
+      "notProvisioned": "El registro se comprueba una sola vez, al pulsar Verificar. Dirigir el dominio a JEIGER y su certificado se acuerdan con JEIGER.",
+      "claim": "Reclamar un dominio",
+      "hostname": "Dominio",
+      "hostnameHint": "Un nombre de host como tienda.ejemplo.com, sin https:// ni ruta.",
+      "claimButton": "Reclamar dominio",
+      "invalid": "Escribe un nombre de host como tienda.ejemplo.com, sin https:// ni ruta.",
+      "verify": "Verificar",
+      "verifyLabel": "Verificar {hostname}",
+      "remove": "Quitar",
+      "removeLabel": "Quitar {hostname}"
+    },
+    "theme": {
+      "heading": "Tema",
+      "hint": "El aspecto de la tienda. Un ajuste que no hayas definido muestra el de JEIGER.",
+      "formLabel": "Tema: {setting}",
+      "resetLabel": "Restablecer {setting}",
+      "save": "Guardar",
+      "reset": "Volver al de JEIGER",
+      "own": "Esta marca tiene su propio valor.",
+      "inherited": "Se muestra el valor de JEIGER.",
+      "settings": {
+        "name": {
+          "label": "Nombre del sitio",
+          "hint": "Se muestra en la navegación, los títulos y las notificaciones. De 1 a 64 caracteres."
+        },
+        "logo": {
+          "label": "Dirección del logotipo",
+          "hint": "Una dirección completa como https://cdn.ejemplo.com/logo.svg, o vacía para el logotipo integrado."
+        },
+        "favicon": {
+          "label": "Dirección del favicon",
+          "hint": "Una dirección completa como https://cdn.ejemplo.com/icono.png, o vacía para el icono estándar."
+        },
+        "colours": {
+          "label": "Colores",
+          "hint": "Uno por línea, token = #rrggbb, por ejemplo brand = #ff5a1f. Vacío usa los del tema."
+        }
+      },
+      "problems": {
+        "lineShape": "Línea {line}: escribe token = #rrggbb, con el token en minúsculas, dígitos y guiones.",
+        "notAColour": "Línea {line}: «{colour}» no es un color #rrggbb.",
+        "tokenTwice": "Línea {line}: {token} aparece dos veces.",
+        "uncatalogued": "{key} no es un ajuste que JEIGER conozca.",
+        "refused": {
+          "name": "El nombre del sitio tiene de 1 a 64 caracteres.",
+          "logo": "Escribe una dirección completa como https://cdn.ejemplo.com/logo.svg, o déjala vacía.",
+          "favicon": "Escribe una dirección completa como https://cdn.ejemplo.com/icono.png, o déjala vacía.",
+          "colours": "Esos colores no se aceptan."
+        }
+      }
+    },
+    "features": {
+      "heading": "Funciones",
+      "hint": "Marca una función para desactivarla en esta tienda. Una marca solo puede quitar funciones.",
+      "formLabel": "Funciones",
+      "legend": "Desactivadas en esta tienda",
+      "save": "Guardar funciones",
+      "noneOff": "No hay ninguna función desactivada en esta tienda.",
+      "off": "Desactivadas en esta tienda: {flags}."
+    },
+    "reports": {
+      "title": "Informes de la marca",
+      "heading": "{brand}: ingresos y tu parte",
+      "subtitle": "Lo que se pagó en la marca y lo que has ganado con ella.",
+      "back": "Volver a la marca"
+    },
+    "revenue": {
+      "heading": "Ingresos",
+      "hint": "Cada pago en la marca durante el periodo, por concepto y moneda: lo que pagaron los clientes junto a lo que retuvo JEIGER. Un reembolso cuenta contra la marca del pago que devuelve. Los días son UTC.",
+      "windowLabel": "Periodo de ingresos",
+      "from": "Desde",
+      "to": "Hasta (incluido)",
+      "show": "Mostrar",
+      "problems": {
+        "unreadable": "Escribe ambos días como fechas.",
+        "reversed": "El primer día debe ser igual o anterior al último.",
+        "too_long": "Un periodo tiene como máximo {days} días."
+      },
+      "empty": "No se pagó nada en esta marca durante el periodo.",
+      "unattributed": "Sin concepto de ingreso",
+      "columns": {
+        "stream": "Concepto",
+        "count": "Pagos",
+        "gross": "Pagado",
+        "net": "Comisión de JEIGER",
+        "refunded": "Reembolsado",
+        "chargedBack": "Contracargos"
+      }
+    },
+    "share": {
+      "heading": "Tu parte",
+      "hint": "Tu parte de la comisión de JEIGER sobre cada pago en la marca, menos lo reembolsado.",
+      "noHold": "JEIGER aún no ha fijado cuándo una parte pasa a ser pagable, así que no se paga nada. Tu parte sigue acumulándose.",
+      "hold": "Una parte pasa a ser pagable {days, plural, one {# día} other {# días}} después de su pago, cuando el saldo de la moneda alcanza su mínimo.",
+      "accountReady": "Este negocio tiene una cuenta de cobro a la que enviar tu parte.",
+      "accountMissing": "Este negocio aún no tiene cuenta de cobro, así que no se puede enviar nada.",
+      "accountLink": "Configúrala en Facturación.",
+      "balances": "Saldos por moneda",
+      "noBalance": "Aún no has ganado nada con esta marca.",
+      "noMinimum": "Sin fijar (no se paga nada)",
+      "columns": {
+        "currency": "Moneda",
+        "payable": "Pagable ahora",
+        "holding": "Aún retenido",
+        "minimum": "Pago mínimo"
+      }
+    },
+    "payouts": {
+      "heading": "Pagos",
+      "hint": "Cada transferencia de tu parte, de la más reciente a la más antigua, con las entradas que pagó.",
+      "empty": "Aún no se ha hecho ningún pago.",
+      "pages": "Páginas de pagos",
+      "columns": {
+        "made": "Creado",
+        "amount": "Importe",
+        "status": "Estado",
+        "entries": "Entradas",
+        "paid": "Pagado"
+      },
+      "statuses": {
+        "pending": "En transferencia",
+        "paid": "Pagado",
+        "failed": "No enviado"
+      },
+      "errors": {
+        "no_payout_account": "Este negocio no tiene cuenta de cobro. JEIGER lo intentará de nuevo cuando haya una.",
+        "operator_not_active": "Tu asociación de marca no está activa. JEIGER lo intentará de nuevo cuando lo esté.",
+        "other": "La transferencia fue rechazada: {error}"
+      },
+      "kinds": {
+        "accrual": "{amount} sobre una comisión de {basis}",
+        "reversal": "−{amount}, reembolsado {basis}"
+      }
+    },
+    "refusals": {
+      "not_found": "Este negocio no opera esa marca, o ya no existe.",
+      "invalid": "No se aceptó. Revisa la casilla e inténtalo de nuevo.",
+      "flag": "Las marcas blancas están desactivadas en JEIGER, así que no se puede reclamar ningún dominio. Todo lo demás sigue funcionando.",
+      "invalid_transition": "Una marca retirada no puede cambiar.",
+      "hostname_taken": "Ese dominio ya lo ha reclamado una marca.",
+      "not_verified": "No se encontró el registro TXT. Publícalo exactamente como se muestra, espera a que se actualice el DNS y verifica de nuevo.",
+      "not_operator_setting": "Ese ajuste es de JEIGER, no del operador.",
+      "domain_invalid": "Escribe un nombre de host como tienda.ejemplo.com, sin https:// ni ruta.",
+      "theme_invalid": "Ese valor no se acepta para este ajuste.",
+      "forbidden": "No tienes permission.brand.manage en este negocio."
+    },
+    "done": {
+      "domain_claimed": "Se reclamó el dominio. Publica su registro TXT y verifícalo.",
+      "domain_verified": "El dominio está verificado. Responde como esta marca mientras la marca esté activa.",
+      "domain_removed": "Se renunció al dominio y dejó de responder como esta marca.",
+      "setting_saved": "Se guardó el ajuste para esta marca.",
+      "setting_reset": "Se restableció el ajuste de JEIGER.",
+      "features_saved": "Se guardaron las funciones. Las marcadas están desactivadas en esta tienda."
     }
   }
 }

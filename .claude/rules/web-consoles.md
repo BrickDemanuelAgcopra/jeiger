@@ -1151,3 +1151,18 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   The licensee rule (`mayHoldSdkLicence`) is held to the service's literal predicates by a string test,
   like the opening-move precondition. A move named **End** beside **Suspend** needs `exact: true` in a
   spec — `name` is a substring match and "Suspend" contains "end".
+- **Two consoles over one record, one parser in contracts (`apps/business` White-label brands,
+  TASK-107f).** When the dashboard and the console both write the same value from a text box (a brand's
+  `site.*` theme), the box's reader lives in **contracts** (`brandThemeValueOf`/`brandThemeTextOf`) and
+  returns its problem **as data** (`{ kind: 'not_a_colour', line, colour }`), so each surface words it in
+  its own voice and language — the console that had it first wraps it with its old messages, unchanged,
+  and its tests stay green as the proof. A dashboard over a record **another actor moves** (activate,
+  suspend, retire are JEIGER's) says the standing and the reason and draws no move; a test asserts the
+  actions file exports exactly the writes drawn. A **GET form over a window** (`?from&to`, whole UTC
+  days) is read by one pure function into what the API's query schema accepts, and a window it would
+  refuse is said and never sent. In a spec, a save that lands on the **same `?done=` the URL already
+  carries** passes `landed()` before the write finishes — poll the stored row instead. A mutation that
+  breaks type narrowing (`read.ok || true`) fails `next build`, and a failed build leaves the **old**
+  standalone server's output in place: check `build` exited 0, keep the mutation until the run ends,
+  and probe `/api/health` before Playwright, or it rebuilds the restored source itself and the mutation
+  "passes".

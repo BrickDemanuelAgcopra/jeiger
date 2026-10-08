@@ -53,6 +53,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-106g',
   'TASK-106p',
   'TASK-106r',
+  'TASK-107f',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -441,6 +442,23 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.dataLicensing',
     permission: 'permission.business.analytics',
     task: 'TASK-106r',
+  },
+  /*
+   * TASK-107f · `MON-4` (feature map §39 "White-label / multi-brand
+   * deployments … Brand admin"): the brands this business operates — their
+   * domains, theme, feature set, revenue and the operator's share — over
+   * P107a/b/i's `/businesses/:id/brands/*`, every one of which asks
+   * `permission.brand.manage` at the business (Owner and Administrator by
+   * derivation, PRD §12 q1174). Drawn for every holder, as Certified Partner
+   * is: a business that operates no brand reads an empty list and who
+   * registers one (`lib/brands-view.ts`).
+   */
+  {
+    label: 'White-label brands',
+    segment: 'brands',
+    messageKey: 'nav.brands',
+    permission: 'permission.brand.manage',
+    task: 'TASK-107f',
   },
 ];
 

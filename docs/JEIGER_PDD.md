@@ -1405,6 +1405,15 @@ trigger event → template lookup → audience resolution → preference & suppr
   (`licensee_not_active`); the terms are replaced whole; Revoke only on a live key, never gated by the
   licence's state. Usage is a month of days × engines and the rollup; bills are read only, with
   `past_due` said beside the state and the keys' 402. The console never mints a key (PRD §12 q1199).
+- **The brand operator's dashboard (P107f):** `apps/business` White-label brands (`/b/:id/brands`)
+  reads and writes `/businesses/:id/brands/*` (thirteen routes, all `permission.brand.manage`, no
+  `@Requires`). The list, a brand (standing said, never moved; domains — claim, verify while pending,
+  remove; the four theme settings; the feature set over every catalogued flag) and its Reports (the
+  brand's `…/revenue` over whole UTC days, at most 366, defaulting to the last 30; `…/rev-share`'s hold,
+  payout account, balances and payouts). A theme box is read by contracts' `brandThemeValueOf` — moved
+  from the console, which now wraps it — into what the key's own catalogue schema accepts, so both
+  surfaces refuse a box alike before any request. A retired brand draws no control; another business's
+  brand is the API's `not_found` (PRD §12 q1200).
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
   `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
   with each licence's releases and downloads on `permission.plan.read`, explains and edits

@@ -188,6 +188,8 @@ describe("'use server' modules", () => {
         // TASK-106p · apply on billing, links on marketing (q1114).
         'actions/affiliate.actions.ts',
         'actions/billing.actions.ts',
+        // TASK-107f · a brand's domains, theme and feature set, all on permission.brand.manage.
+        'actions/brands.actions.ts',
         // P88d's: `authoriseGroup` at `permission.group.broadcast`.
         'actions/broadcast.actions.ts',
         'actions/business-page.actions.ts',

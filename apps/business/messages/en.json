@@ -46,7 +46,8 @@
     "certified": "Certified Partner",
     "affiliate": "Affiliate program",
     "affiliateLinks": "Affiliate links",
-    "dataLicensing": "Data licensing"
+    "dataLicensing": "Data licensing",
+    "brands": "White-label brands"
   },
   "auth": {
     "title": "Sign in",
@@ -5009,6 +5010,230 @@
       "validation_failed": "Check the highlighted field.",
       "service_unavailable": "Nothing was released or changed: JEIGER could not do that right now. A release also waits until JEIGER has set how few people a row may count. Try again later.",
       "unavailable": "That could not be saved. Please try again."
+    }
+  },
+  "brands": {
+    "title": "White-label brands",
+    "subtitle": "The storefronts this business runs on JEIGER: their domains, name, logo and colours, the features they offer, and what they earn.",
+    "back": "Back to white-label brands",
+    "firstPage": "First page",
+    "nextPage": "Next page",
+    "how": {
+      "heading": "How a white-label brand works",
+      "storefront": "A brand is a storefront over JEIGER: its own name, look, domains and feature set, over the same listings, events and people as every other storefront.",
+      "jeiger": "JEIGER registers a brand for its operator, and activates, suspends and retires it. Those moves are never made here.",
+      "operator": "As the operator you claim the brand’s domains, set its name, logo, favicon and colours, and switch features off on its storefront. A feature JEIGER has switched off stays off whatever is ticked here.",
+      "domains": "A domain answers as the brand once its TXT record is verified and while the brand is live.",
+      "money": "Every payment made on the brand is counted as its revenue, and you earn a share of JEIGER’s fee on it, paid to this business’s payout account."
+    },
+    "list": {
+      "heading": "Your brands",
+      "hint": "The brands this business operates, newest first.",
+      "empty": "This business operates no brand. JEIGER registers a brand for a business that is its brand partner; ask JEIGER if you expected one here.",
+      "pages": "Brand pages",
+      "columns": {
+        "name": "Brand",
+        "slug": "Slug",
+        "state": "State",
+        "country": "Country",
+        "since": "Registered"
+      }
+    },
+    "states": {
+      "draft": "Being set up",
+      "active": "Live",
+      "suspended": "Suspended",
+      "retired": "Retired"
+    },
+    "stateText": {
+      "draft": "JEIGER has not opened the storefront yet. You can claim domains and set the theme now.",
+      "active": "Live: its verified domains answer as this brand.",
+      "suspended": "Taken down by JEIGER: its domains are refused until JEIGER reinstates it.",
+      "retired": "Closed for good by JEIGER. This page is its record."
+    },
+    "brand": {
+      "title": "Brand",
+      "missing": "This business operates no brand with that id.",
+      "standing": "Standing",
+      "state": "State",
+      "reason": "JEIGER’s reason",
+      "slug": "Slug",
+      "country": "Country",
+      "since": "Registered",
+      "jeigerMoves": "Activating, suspending and retiring the brand are JEIGER’s decisions. Ask JEIGER to change its standing.",
+      "reports": "Revenue and your share",
+      "retiredNote": "A retired brand is a record: nothing about it can change."
+    },
+    "domains": {
+      "heading": "Domains",
+      "hint": "Publish each domain’s TXT record at your DNS provider, then press Verify.",
+      "empty": "No domain is claimed for this brand.",
+      "columns": {
+        "hostname": "Domain",
+        "state": "State",
+        "record": "TXT record to publish",
+        "controls": "Actions"
+      },
+      "states": {
+        "pending": "Waiting for its record",
+        "verified": "Verified"
+      },
+      "verifiedOn": "Verified {day}",
+      "txtName": "Name:",
+      "txtValue": "Value:",
+      "notProvisioned": "The record is checked once, when you press Verify. Pointing the domain at JEIGER and its certificate are arranged with JEIGER.",
+      "claim": "Claim a domain",
+      "hostname": "Domain",
+      "hostnameHint": "A hostname such as shop.example.com, without https:// or a path.",
+      "claimButton": "Claim domain",
+      "invalid": "Enter a hostname such as shop.example.com, without https:// or a path.",
+      "verify": "Verify",
+      "verifyLabel": "Verify {hostname}",
+      "remove": "Remove",
+      "removeLabel": "Remove {hostname}"
+    },
+    "theme": {
+      "heading": "Theme",
+      "hint": "How the storefront looks. A setting you have not set shows JEIGER’s own.",
+      "formLabel": "Theme: {setting}",
+      "resetLabel": "Put back {setting}",
+      "save": "Save",
+      "reset": "Put back JEIGER’s",
+      "own": "This brand has its own value.",
+      "inherited": "Showing JEIGER’s value.",
+      "settings": {
+        "name": {
+          "label": "Site name",
+          "hint": "Shown in navigation, page titles and notifications. 1 to 64 characters."
+        },
+        "logo": {
+          "label": "Logo address",
+          "hint": "An absolute address such as https://cdn.example.com/logo.svg, or empty for the built-in wordmark."
+        },
+        "favicon": {
+          "label": "Favicon address",
+          "hint": "An absolute address such as https://cdn.example.com/icon.png, or empty for the standard icon."
+        },
+        "colours": {
+          "label": "Colours",
+          "hint": "One per line, token = #rrggbb, for example brand = #ff5a1f. Empty uses the theme’s own."
+        }
+      },
+      "problems": {
+        "lineShape": "Line {line}: write token = #rrggbb, the token in lower-case letters, digits and hyphens.",
+        "notAColour": "Line {line}: “{colour}” is not a #rrggbb colour.",
+        "tokenTwice": "Line {line}: {token} is given twice.",
+        "uncatalogued": "{key} is not a setting JEIGER knows.",
+        "refused": {
+          "name": "A site name is 1 to 64 characters.",
+          "logo": "Enter an absolute address such as https://cdn.example.com/logo.svg, or leave it empty.",
+          "favicon": "Enter an absolute address such as https://cdn.example.com/icon.png, or leave it empty.",
+          "colours": "Those colours are not accepted."
+        }
+      }
+    },
+    "features": {
+      "heading": "Feature set",
+      "hint": "Tick a feature to switch it off on this storefront. A brand can only take features away.",
+      "formLabel": "Feature set",
+      "legend": "Switched off on this storefront",
+      "save": "Save feature set",
+      "noneOff": "No feature is switched off on this storefront.",
+      "off": "Switched off on this storefront: {flags}."
+    },
+    "reports": {
+      "title": "Brand reports",
+      "heading": "{brand}: revenue and your share",
+      "subtitle": "What was paid on the brand, and what you have earned from it.",
+      "back": "Back to the brand"
+    },
+    "revenue": {
+      "heading": "Revenue",
+      "hint": "Every payment on the brand in the window, by stream and currency: what customers paid beside what JEIGER kept. A refund counts against the brand of the payment it returns. Days are UTC.",
+      "windowLabel": "Revenue window",
+      "from": "From",
+      "to": "To (included)",
+      "show": "Show",
+      "problems": {
+        "unreadable": "Enter both days as dates.",
+        "reversed": "The first day must be on or before the last.",
+        "too_long": "A window is at most {days} days."
+      },
+      "empty": "Nothing was paid on this brand in the window.",
+      "unattributed": "Not earned by a stream",
+      "columns": {
+        "stream": "Stream",
+        "count": "Payments",
+        "gross": "Paid",
+        "net": "JEIGER’s fee",
+        "refunded": "Refunded",
+        "chargedBack": "Charged back"
+      }
+    },
+    "share": {
+      "heading": "Your share",
+      "hint": "Your share of JEIGER’s fee on each payment on the brand, less what was refunded.",
+      "noHold": "JEIGER has not set when a share becomes payable yet, so nothing is paid out. Your share keeps accruing.",
+      "hold": "A share becomes payable {days, plural, one {# day} other {# days}} after its payment, once the currency’s balance reaches its minimum.",
+      "accountReady": "This business has a payout account your share can be sent to.",
+      "accountMissing": "This business has no payout account yet, so nothing can be sent.",
+      "accountLink": "Set one up in Billing.",
+      "balances": "Balances by currency",
+      "noBalance": "You have earned nothing on this brand yet.",
+      "noMinimum": "Not set (nothing is paid)",
+      "columns": {
+        "currency": "Currency",
+        "payable": "Payable now",
+        "holding": "Still held",
+        "minimum": "Minimum payout"
+      }
+    },
+    "payouts": {
+      "heading": "Payouts",
+      "hint": "Each transfer of your share, newest first, with the entries it paid.",
+      "empty": "No payout has been made yet.",
+      "pages": "Payout pages",
+      "columns": {
+        "made": "Made",
+        "amount": "Amount",
+        "status": "Status",
+        "entries": "Entries",
+        "paid": "Paid"
+      },
+      "statuses": {
+        "pending": "Being transferred",
+        "paid": "Paid",
+        "failed": "Not sent"
+      },
+      "errors": {
+        "no_payout_account": "This business has no payout account. JEIGER tries again once one is set up.",
+        "operator_not_active": "Your brand partnership is not active. JEIGER tries again once it is.",
+        "other": "The transfer was refused: {error}"
+      },
+      "kinds": {
+        "accrual": "{amount} on a fee of {basis}",
+        "reversal": "−{amount}, refunded {basis}"
+      }
+    },
+    "refusals": {
+      "not_found": "This business does not operate that brand, or it no longer exists.",
+      "invalid": "That was not accepted. Check the box and try again.",
+      "flag": "White-label brands are switched off on JEIGER, so no domain can be claimed. Everything else still works.",
+      "invalid_transition": "A retired brand cannot change.",
+      "hostname_taken": "That domain is already claimed by a brand.",
+      "not_verified": "The TXT record was not found. Publish it exactly as shown, wait for DNS to update, and verify again.",
+      "not_operator_setting": "That setting is JEIGER’s, not the operator’s.",
+      "domain_invalid": "Enter a hostname such as shop.example.com, without https:// or a path.",
+      "theme_invalid": "That value is not accepted for this setting.",
+      "forbidden": "You do not hold permission.brand.manage at this business."
+    },
+    "done": {
+      "domain_claimed": "The domain was claimed. Publish its TXT record, then verify it.",
+      "domain_verified": "The domain is verified. It answers as this brand while the brand is live.",
+      "domain_removed": "The domain was given up and stopped answering as this brand.",
+      "setting_saved": "The setting was saved for this brand.",
+      "setting_reset": "The setting was put back to JEIGER’s.",
+      "features_saved": "The feature set was saved. Ticked features are off on this storefront."
     }
   }
 }
