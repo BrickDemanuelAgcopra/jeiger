@@ -1414,6 +1414,16 @@ trigger event → template lookup → audience resolution → preference & suppr
   from the console, which now wraps it — into what the key's own catalogue schema accepts, so both
   surfaces refuse a box alike before any request. A retired brand draws no control; another business's
   brand is the API's `not_found` (PRD §12 q1200).
+- **The SDK partner console (P107k):** `apps/business` SDK licences (`/b/:id/sdk`) reads and writes
+  `/businesses/:id/sdk/licences/*` (eleven routes, no `@Requires`): the list, a licence (`…/:id`, its
+  `…/keys` and a month of `…/usage`) on `permission.developer.manage`, and its Bills page (`…/invoices`,
+  `…/rev-share`, `…/invoices/:id/pay`, `…/payer`) on `permission.billing.manage`. The standing is said,
+  never moved, with whether the keys are served in the gateway's order (`servingOf`); Mint is drawn while
+  the licence has not ended and shows the `jsk_` secret once, from the action's result; Revoke only on a
+  live key; Pay only on a failed bill (Stripe Elements, an `Idempotency-Key` minted on press); the
+  declaration offers the term's ended months without a statement (`declarableMonths`, held to
+  `sdkBillingMonths`) and reads the gross in the currency's own decimals. Another business's licence is
+  the API's `not_found` (PRD §12 q1201).
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
   `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
   with each licence's releases and downloads on `permission.plan.read`, explains and edits

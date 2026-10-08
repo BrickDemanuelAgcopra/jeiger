@@ -54,6 +54,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-106p',
   'TASK-106r',
   'TASK-107f',
+  'TASK-107k',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -459,6 +460,23 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.brands',
     permission: 'permission.brand.manage',
     task: 'TASK-107f',
+  },
+  /*
+   * TASK-107k · `MON-4` (feature map §39 "Third-party technology / SDK
+   * licensing": Third parties "Partner console"): the SDK licences JEIGER
+   * issued this business — their keys, usage and bills — over TASK-107c/d's
+   * `/businesses/:id/sdk/licences/*`. The licences, keys and usage ask
+   * `permission.developer.manage` (q1189) and the bills
+   * `permission.billing.manage` (ADR-173); one record, so one node on the
+   * first, with the bills' writes drawn for members who also hold billing
+   * (`lib/sdk-view.ts`). Billing Only gets no node (PRD §12 q1201).
+   */
+  {
+    label: 'SDK licences',
+    segment: 'sdk',
+    messageKey: 'nav.sdk',
+    permission: 'permission.developer.manage',
+    task: 'TASK-107k',
   },
 ];
 

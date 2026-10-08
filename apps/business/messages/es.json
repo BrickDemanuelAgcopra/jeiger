@@ -47,7 +47,8 @@
     "affiliate": "Programa de afiliados",
     "affiliateLinks": "Enlaces de afiliado",
     "dataLicensing": "Licencias de datos",
-    "brands": "Marcas blancas"
+    "brands": "Marcas blancas",
+    "sdk": "Licencias SDK"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -5234,6 +5235,228 @@
       "setting_saved": "Se guardó el ajuste para esta marca.",
       "setting_reset": "Se restableció el ajuste de JEIGER.",
       "features_saved": "Se guardaron las funciones. Las marcadas están desactivadas en esta tienda."
+    }
+  },
+  "sdk": {
+    "title": "Licencias SDK",
+    "subtitle": "Los motores que JEIGER licencia a este negocio para integrar: sus claves, sus llamadas medidas y sus facturas.",
+    "back": "Todas las licencias SDK",
+    "firstPage": "Primera página",
+    "nextPage": "Página siguiente",
+    "how": {
+      "heading": "Cómo funcionan las licencias SDK",
+      "licence": "Una licencia permite que sus servidores llamen a los motores de JEIGER desde sus propias apps. Cada motor calcula sobre lo que envía su solicitud y no lee datos de JEIGER.",
+      "jeiger": "JEIGER emite cada licencia —qué motores, cuántas llamadas por minuto comparten sus claves y su vigencia— y la activa, suspende y termina. Eso no se cambia aquí.",
+      "keys": "Aquí crea las claves. El secreto de una clave se muestra una sola vez, al crearla; JEIGER guarda solo una huella. Revoque una clave cuando quiera: la siguiente llamada con ella se rechaza.",
+      "metering": "Cada llamada que atiende un motor se cuenta por motor y día; una llamada rechazada no. El total de un mes es definitivo cuando el mes termina.",
+      "bills": "Cada mes terminado trae una factura de licencia según las llamadas del mes y una declaración de reparto sobre el bruto que usted declare. Ambas se cobran al pagador de la licencia; si una falla, las claves se detienen hasta que se pague."
+    },
+    "engines": {
+      "rps": "Motor de Piedra, Papel o Tijera",
+      "matching": "Motor de afinidad",
+      "reviews": "Motor de reseñas"
+    },
+    "list": {
+      "heading": "Licencias",
+      "hint": "Las más recientes primero. Abra una licencia para ver sus claves y su uso.",
+      "empty": "Este negocio no tiene ninguna licencia SDK. JEIGER emite licencias a socios de integración; consulte con su contacto en JEIGER.",
+      "pages": "Páginas de licencias",
+      "columns": {
+        "name": "Licencia",
+        "engines": "Motores",
+        "state": "Situación",
+        "term": "Vigencia",
+        "billing": "Facturas"
+      }
+    },
+    "states": {
+      "draft": "Aún no activa",
+      "active": "Activa",
+      "suspended": "Suspendida",
+      "ended": "Terminada"
+    },
+    "billing": {
+      "current": "Al día",
+      "past_due": "Vencida"
+    },
+    "term": {
+      "open": "Desde el {from}, sin último día",
+      "closed": "Del {from} al {to}, ambos incluidos"
+    },
+    "licence": {
+      "title": "Licencia SDK",
+      "details": "La licencia",
+      "missing": "No hay ninguna licencia SDK con ese id en este negocio.",
+      "bills": "Facturas, pagador y declaraciones de reparto",
+      "rate": "{count, plural, one {# llamada por minuto} other {# llamadas por minuto}}, compartidas por todas las claves",
+      "fields": {
+        "state": "Situación",
+        "billing": "Facturas",
+        "reason": "Motivo de JEIGER",
+        "term": "Vigencia (días UTC)",
+        "rate": "Límite de llamadas",
+        "engines": "Motores y sus rutas"
+      }
+    },
+    "serving": {
+      "served": "Sus claves se atienden hoy, mientras JEIGER tenga activadas las licencias SDK.",
+      "draft": "Sus claves aún no se atienden: JEIGER no ha activado la licencia. Ya puede crearlas.",
+      "suspended": "Sus claves se rechazan: JEIGER ha suspendido la licencia.",
+      "ended": "Sus claves se rechazan: la licencia ha terminado.",
+      "outside_term": "Sus claves se rechazan: hoy está fuera de la vigencia de la licencia.",
+      "past_due": "Sus claves se rechazan con 402: una factura falló y está sin pagar. Páguela en la página de facturas."
+    },
+    "keys": {
+      "heading": "Claves",
+      "hint": "Envíe una clave como token portador en cada llamada a un motor.",
+      "empty": "Aún no hay claves.",
+      "columns": {
+        "name": "Nombre",
+        "prefix": "Empieza por",
+        "cidrs": "Rangos de direcciones",
+        "status": "Estado",
+        "used": "Último uso",
+        "revoke": "Revocar"
+      },
+      "anyAddress": "Cualquier dirección",
+      "statuses": {
+        "active": "Activa",
+        "revoked": "Revocada"
+      },
+      "neverUsed": "Nunca",
+      "revokedOn": "Revocada el {date}",
+      "ended": "Una licencia terminada no crea claves.",
+      "mint": "Crear una clave",
+      "name": "Nombre de la clave",
+      "cidrs": "Rangos de direcciones (opcional)",
+      "cidrsHint": "Un rango CIDR por línea, como 203.0.113.0/24. Vacío permite usar la clave desde cualquier dirección.",
+      "revoke": "Revocar",
+      "revokeLabel": "Revocar {name}",
+      "revokeConfirm": "Revocar no se puede deshacer."
+    },
+    "usage": {
+      "heading": "Uso",
+      "hint": "Llamadas atendidas por día UTC. El recuento de hoy tiene como mucho una hora.",
+      "months": "Meses de uso",
+      "earlier": "← {month}",
+      "later": "{month} →",
+      "adjusted": "Eso no es un mes, así que se muestra este mes.",
+      "empty": "No se atendió ninguna llamada este mes.",
+      "daysCaption": "Llamadas por día",
+      "monthCaption": "Llamadas este mes",
+      "notRolledUp": "Los totales del mes aún no se han calculado.",
+      "columns": {
+        "day": "Día",
+        "engine": "Motor",
+        "calls": "Llamadas",
+        "status": "Total",
+        "computed": "Calculado"
+      },
+      "statuses": {
+        "open": "Aún contando",
+        "closed": "Definitivo"
+      }
+    },
+    "bills": {
+      "title": "Facturas",
+      "back": "Volver a la licencia",
+      "how": "Cómo funcionan las facturas",
+      "howLicence": "Se emite una factura de licencia por cada mes terminado en que la licencia estuvo activa, según las llamadas atendidas ese mes.",
+      "howRevShare": "Una declaración de reparto es el bruto que usted declara que los motores generaron en un mes. La parte de JEIGER se calcula al momento y nunca supera el bruto. Cada mes se declara una vez y no se puede cambiar.",
+      "howPastDue": "Ambas se cobran a la tarjeta guardada del pagador en menos de una hora. Si un cobro falla, la licencia queda vencida y sus claves se rechazan hasta pagar la factura aquí.",
+      "heading": "Facturas y declaraciones",
+      "hint": "Las más recientes primero.",
+      "needsBilling": "Las facturas son dinero, así que necesitan {permission} en este negocio.",
+      "standing": "Situación y pagador",
+      "payer": "Paga",
+      "payers": {
+        "nobody": "Nadie todavía: la próxima factura fallará hasta que alguien se haga cargo.",
+        "you": "Usted",
+        "someone": "Otro miembro"
+      },
+      "pastDue": "Una factura falló y está sin pagar, así que las claves de la licencia se rechazan. Páguela abajo.",
+      "needsCard": "Para pagar las facturas de esta licencia, guarde antes una tarjeta.",
+      "cardLink": "Ir a Facturación",
+      "takeOver": "Pagar las facturas de esta licencia",
+      "takeOverHint": "Las próximas facturas se cobran a su tarjeta guardada. Las ya emitidas conservan su pagador.",
+      "empty": "Aún no hay facturas.",
+      "columns": {
+        "month": "Mes",
+        "kind": "Factura",
+        "base": "Calculada sobre",
+        "amount": "Importe",
+        "status": "Estado",
+        "raised": "Emitida",
+        "pay": "Pagar"
+      },
+      "kinds": {
+        "licence": "Factura de licencia",
+        "rev_share": "Declaración de reparto"
+      },
+      "calls": "{count, plural, one {# llamada} other {# llamadas}}",
+      "gross": "{amount} declarados",
+      "statuses": {
+        "pending": "Cobrándose",
+        "paid": "Pagada",
+        "failed": "Fallida",
+        "nothing_due": "Nada que pagar"
+      },
+      "paidOn": "Pagada el {date}",
+      "pages": "Páginas de facturas",
+      "payTotal": "Pagar {total}",
+      "noStripe": "Los pagos con tarjeta no están configurados aquí.",
+      "errors": {
+        "no_billing_member": "Nadie pagaba las facturas de esta licencia cuando se cobró. Hágase cargo de ellas y luego páguela.",
+        "no_method": "El pagador no tenía una tarjeta guardada.",
+        "failed": "El cobro falló.",
+        "cancelled": "El pago se canceló.",
+        "declined": "La tarjeta fue rechazada ({code})."
+      }
+    },
+    "declare": {
+      "heading": "Declarar el bruto de un mes",
+      "hint": "La declaración de reparto: lo que los motores le hicieron ganar en un mes terminado.",
+      "firstPage": "Vuelva a la primera página de facturas para declarar un mes.",
+      "draft": "No se debe nada hasta que JEIGER active la licencia.",
+      "none": "Todos los meses terminados de la vigencia tienen declaración.",
+      "label": "Declarar el bruto de un mes",
+      "month": "Mes",
+      "gross": "Ingresos brutos",
+      "grossHint": "Lo que ganó con los motores ese mes, como 12500.00. Cero si nada.",
+      "currency": "Moneda",
+      "currencyHint": "Tres letras, como USD.",
+      "confirm": "Un mes se declara una vez y no se puede cambiar.",
+      "submit": "Declarar"
+    },
+    "refusals": {
+      "not_found": "No se encontró. Vuelva a cargar la página.",
+      "invalid": "Revise el campo resaltado.",
+      "invalid_transition": "Eso no se puede hacer ahora con esta licencia. Vuelva a cargar la página.",
+      "reason_required": "Hace falta un motivo.",
+      "not_licensee": "Este negocio no es licenciatario SDK.",
+      "licensee_not_active": "La asociación de este negocio con JEIGER no está activa.",
+      "licence_ended": "Una licencia terminada no crea claves.",
+      "too_many_keys": "Esta licencia ya tiene todas las claves activas que puede tener. Revoque una antes.",
+      "already_revoked": "Esa clave ya estaba revocada. Vuelva a cargar la página.",
+      "no_payment_method": "Guarde antes una tarjeta en Facturación.",
+      "not_billing_member": "Solo un miembro que gestiona la facturación aquí puede pagar las facturas de esta licencia.",
+      "not_payable": "Solo una factura fallida se paga a mano. Vuelva a cargar la página.",
+      "already_declared": "Ese mes ya se declaró.",
+      "month_not_billable": "Ese mes no se debe: no ha terminado o la licencia no estaba activa entonces.",
+      "payments_frozen": "Los pagos están congelados en esta cuenta. Contacte con JEIGER.",
+      "unknown_method": "No se encontró esa tarjeta. Elija otra.",
+      "payments_unavailable": "Los pagos con tarjeta no están disponibles ahora. No se cobró nada.",
+      "flag": "Las licencias SDK están desactivadas ahora, así que no se puede crear ninguna clave.",
+      "forbidden": "No tiene el permiso que esto necesita aquí.",
+      "validation_failed": "Revise el campo resaltado.",
+      "service_unavailable": "No se pudo hacer ahora. No se cambió nada.",
+      "unavailable": "No se pudo hacer ahora. Inténtelo de nuevo."
+    },
+    "done": {
+      "revoked": "La clave se revocó. Su próxima llamada se rechaza.",
+      "declared": "El mes se declaró. Su declaración se cobra en menos de una hora.",
+      "paid": "La factura se pagó. Las claves de la licencia vuelven a funcionar cuando no queda ninguna factura sin pagar.",
+      "payer": "Ahora usted paga las próximas facturas de esta licencia."
     }
   }
 }

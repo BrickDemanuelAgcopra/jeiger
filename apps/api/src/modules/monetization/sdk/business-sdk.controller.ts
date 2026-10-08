@@ -1,7 +1,7 @@
 /**
  * `/api/v1/businesses/:businessId/sdk/licences` — the licensee's half
  * (TASK-107c · `MON-4`; feature map §39 "Partner console": "keys, usage
- * metering"; the dashboard is TASK-107f).
+ * metering"; the dashboard is TASK-107k).
  *
  * A business holds a licence when its live partner is the licence's licensee
  * (ADR-172 §1). Every route but the list goes through

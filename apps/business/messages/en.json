@@ -47,7 +47,8 @@
     "affiliate": "Affiliate program",
     "affiliateLinks": "Affiliate links",
     "dataLicensing": "Data licensing",
-    "brands": "White-label brands"
+    "brands": "White-label brands",
+    "sdk": "SDK licences"
   },
   "auth": {
     "title": "Sign in",
@@ -5234,6 +5235,228 @@
       "setting_saved": "The setting was saved for this brand.",
       "setting_reset": "The setting was put back to JEIGER’s.",
       "features_saved": "The feature set was saved. Ticked features are off on this storefront."
+    }
+  },
+  "sdk": {
+    "title": "SDK licences",
+    "subtitle": "The engines JEIGER licenses this business to embed — its keys, its metered calls and its bills.",
+    "back": "All SDK licences",
+    "firstPage": "First page",
+    "nextPage": "Next page",
+    "how": {
+      "heading": "How SDK licensing works",
+      "licence": "A licence lets your servers call JEIGER’s engines from your own apps. Each engine computes over what your request sends and reads no JEIGER data.",
+      "jeiger": "JEIGER issues each licence — which engines, how many calls a minute its keys share, and its term — and activates, suspends and ends it. Those are not changed here.",
+      "keys": "You mint the keys here. A key’s secret is shown once, when it is made; JEIGER keeps only a fingerprint of it. Revoke a key at any time — the next call with it is refused.",
+      "metering": "Every call an engine serves is counted per engine and day; a refused call is not. A month’s total is final once the month has ended.",
+      "bills": "Each ended month brings a licence invoice priced on the month’s calls, and a rev-share statement on the gross you declare. Both are charged to the licence’s payer; a failed one stops the keys until it is paid."
+    },
+    "engines": {
+      "rps": "Rock-Paper-Scissors engine",
+      "matching": "Matching engine",
+      "reviews": "Review engine"
+    },
+    "list": {
+      "heading": "Licences",
+      "hint": "Newest first. Open a licence for its keys and usage.",
+      "empty": "This business holds no SDK licence. JEIGER issues licences to integration partners; ask your JEIGER contact.",
+      "pages": "Licence pages",
+      "columns": {
+        "name": "Licence",
+        "engines": "Engines",
+        "state": "Standing",
+        "term": "Term",
+        "billing": "Bills"
+      }
+    },
+    "states": {
+      "draft": "Not active yet",
+      "active": "Active",
+      "suspended": "Suspended",
+      "ended": "Ended"
+    },
+    "billing": {
+      "current": "Up to date",
+      "past_due": "Past due"
+    },
+    "term": {
+      "open": "From {from}, with no last day",
+      "closed": "{from} to {to}, both included"
+    },
+    "licence": {
+      "title": "SDK licence",
+      "details": "The licence",
+      "missing": "There is no SDK licence with that id at this business.",
+      "bills": "Bills, payer and rev-share statements",
+      "rate": "{count, plural, one {# call a minute} other {# calls a minute}}, shared by every key",
+      "fields": {
+        "state": "Standing",
+        "billing": "Bills",
+        "reason": "JEIGER’s reason",
+        "term": "Term (UTC days)",
+        "rate": "Rate limit",
+        "engines": "Engines and their routes"
+      }
+    },
+    "serving": {
+      "served": "Its keys are served today, while JEIGER has SDK licensing switched on.",
+      "draft": "Its keys are not served yet: JEIGER has not activated the licence. You can mint them now.",
+      "suspended": "Its keys are refused: JEIGER has suspended the licence.",
+      "ended": "Its keys are refused: the licence has ended.",
+      "outside_term": "Its keys are refused: today is outside the licence’s term.",
+      "past_due": "Its keys are refused with 402: a bill failed and is unpaid. Pay it on the bills page."
+    },
+    "keys": {
+      "heading": "Keys",
+      "hint": "Send a key as the bearer token on each engine call.",
+      "empty": "No keys yet.",
+      "columns": {
+        "name": "Name",
+        "prefix": "Starts with",
+        "cidrs": "Address ranges",
+        "status": "Status",
+        "used": "Last used",
+        "revoke": "Revoke"
+      },
+      "anyAddress": "Any address",
+      "statuses": {
+        "active": "Live",
+        "revoked": "Revoked"
+      },
+      "neverUsed": "Never",
+      "revokedOn": "Revoked {date}",
+      "ended": "An ended licence mints no key.",
+      "mint": "Mint a key",
+      "name": "Key name",
+      "cidrs": "Address ranges (optional)",
+      "cidrsHint": "One CIDR range per line, like 203.0.113.0/24. Empty lets the key be used from any address.",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke {name}",
+      "revokeConfirm": "Revoking cannot be undone."
+    },
+    "usage": {
+      "heading": "Usage",
+      "hint": "Served engine calls per UTC day. Today’s count is at most an hour old.",
+      "months": "Usage months",
+      "earlier": "← {month}",
+      "later": "{month} →",
+      "adjusted": "That is not a month, so this month is shown.",
+      "empty": "No calls were served this month.",
+      "daysCaption": "Calls per day",
+      "monthCaption": "Calls this month",
+      "notRolledUp": "The month’s totals have not been computed yet.",
+      "columns": {
+        "day": "Day",
+        "engine": "Engine",
+        "calls": "Calls",
+        "status": "Total",
+        "computed": "Computed"
+      },
+      "statuses": {
+        "open": "Still counting",
+        "closed": "Final"
+      }
+    },
+    "bills": {
+      "title": "Bills",
+      "back": "Back to the licence",
+      "how": "How the bills work",
+      "howLicence": "A licence invoice is raised for each ended month the licence was active in, priced on that month’s served calls.",
+      "howRevShare": "A rev-share statement is the gross you declare the engines made in a month. JEIGER’s share of it is priced at once and is never more than the gross. Each month is declared once and cannot be changed.",
+      "howPastDue": "Both are charged to the payer’s saved card within the hour. If a charge fails, the licence is past due and its keys are refused until the bill is paid here.",
+      "heading": "Invoices and statements",
+      "hint": "Newest first.",
+      "needsBilling": "Bills are money, so they need {permission} at this business.",
+      "standing": "Standing and payer",
+      "payer": "Paid by",
+      "payers": {
+        "nobody": "Nobody yet — the next bill fails until somebody takes the bills on.",
+        "you": "You",
+        "someone": "Another member"
+      },
+      "pastDue": "A bill failed and is unpaid, so the licence’s keys are refused. Pay it below.",
+      "needsCard": "To pay this licence’s bills, save a card first.",
+      "cardLink": "Go to Billing",
+      "takeOver": "Pay this licence’s bills",
+      "takeOverHint": "The next bills are charged to your saved card. Bills already raised keep their payer.",
+      "empty": "No bills yet.",
+      "columns": {
+        "month": "Month",
+        "kind": "Bill",
+        "base": "Priced on",
+        "amount": "Amount",
+        "status": "Status",
+        "raised": "Raised",
+        "pay": "Pay"
+      },
+      "kinds": {
+        "licence": "Licence invoice",
+        "rev_share": "Rev-share statement"
+      },
+      "calls": "{count, plural, one {# call} other {# calls}}",
+      "gross": "{amount} declared",
+      "statuses": {
+        "pending": "Being charged",
+        "paid": "Paid",
+        "failed": "Failed",
+        "nothing_due": "Nothing due"
+      },
+      "paidOn": "Paid {date}",
+      "pages": "Bill pages",
+      "payTotal": "Pay {total}",
+      "noStripe": "Card payments are not set up here.",
+      "errors": {
+        "no_billing_member": "Nobody paid this licence’s bills when it was charged. Take the bills on, then pay it.",
+        "no_method": "The payer had no saved card.",
+        "failed": "The charge failed.",
+        "cancelled": "The payment was cancelled.",
+        "declined": "The card was declined ({code})."
+      }
+    },
+    "declare": {
+      "heading": "Declare a month’s gross",
+      "hint": "The rev-share statement: what the engines earned you in an ended month.",
+      "firstPage": "Go back to the first page of bills to declare a month.",
+      "draft": "Nothing is owed until JEIGER activates the licence.",
+      "none": "Every ended month of the term has a statement.",
+      "label": "Declare a month’s gross",
+      "month": "Month",
+      "gross": "Gross revenue",
+      "grossHint": "What you made with the engines that month, like 12500.00. Zero if none.",
+      "currency": "Currency",
+      "currencyHint": "Three letters, like USD.",
+      "confirm": "A month is declared once and cannot be changed.",
+      "submit": "Declare"
+    },
+    "refusals": {
+      "not_found": "That could not be found. Reload the page.",
+      "invalid": "Check the highlighted field.",
+      "invalid_transition": "That cannot be done to this licence now. Reload the page.",
+      "reason_required": "A reason is needed.",
+      "not_licensee": "This business is not an SDK licensee.",
+      "licensee_not_active": "This business’s partnership with JEIGER is not active.",
+      "licence_ended": "An ended licence mints no key.",
+      "too_many_keys": "This licence already has as many live keys as it may. Revoke one first.",
+      "already_revoked": "That key was already revoked. Reload the page.",
+      "no_payment_method": "Save a card on Billing first.",
+      "not_billing_member": "Only a member who manages billing here can pay this licence’s bills.",
+      "not_payable": "Only a failed bill is paid by hand. Reload the page.",
+      "already_declared": "That month has already been declared.",
+      "month_not_billable": "That month is not owed: it has not ended, or the licence was not active then.",
+      "payments_frozen": "Payments are frozen on this account. Contact JEIGER.",
+      "unknown_method": "That card could not be found. Choose another.",
+      "payments_unavailable": "Card payments are not available just now. Nothing was charged.",
+      "flag": "SDK licensing is switched off just now, so no key can be minted.",
+      "forbidden": "You do not hold the permission this needs here.",
+      "validation_failed": "Check the highlighted field.",
+      "service_unavailable": "That could not be done just now. Nothing was changed.",
+      "unavailable": "That could not be done just now. Please try again."
+    },
+    "done": {
+      "revoked": "The key was revoked. Its next call is refused.",
+      "declared": "The month was declared. Its statement is charged within the hour.",
+      "paid": "The bill was paid. The licence’s keys work again once no bill is unpaid.",
+      "payer": "You now pay this licence’s next bills."
     }
   }
 }

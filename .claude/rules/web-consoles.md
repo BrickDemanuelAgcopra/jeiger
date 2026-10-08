@@ -1166,3 +1166,15 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   standalone server's output in place: check `build` exited 0, keep the mutation until the run ends,
   and probe `/api/health` before Playwright, or it rebuilds the restored source itself and the mutation
   "passes".
+- **A licensee's console over a record JEIGER moves, and an offer list held to the owner's own function
+  (`apps/business` SDK licences, TASK-107k).** When one record's routes ask a **developer** key for the
+  record and its credentials and **billing** for its money, draw one node on the first and give the money
+  **its own page** whose every read is asked only when the member holds billing — the read list and the
+  write table come from one controller sweep that groups each route by the constant it names. A choice
+  list the service judges with a function contracts already exports (the months a statement may be
+  declared for, `sdkBillingMonths`) is built by a pure function **swept against that function** over every
+  term shape, and where the wire lacks one input the service uses (the first activation) the gap is a
+  worded refusal and a question, not a guess. A minted secret is asserted in the e2e by its **stored
+  hash** (`sha256(secret)` equals `key_hash`) and by its absence from the page after the next navigation.
+  zod can raise two issues on one box (length and shape): keep **one sentence per box** (`onePerBox`).
+  A business app without `fast-check` gets an exhaustive or seeded sweep, never a new dependency mid-task.

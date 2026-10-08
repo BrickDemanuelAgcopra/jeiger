@@ -4305,3 +4305,190 @@ export async function plantBrandPayout(input: {
     await client.end();
   }
 }
+
+/* ------------------------------------------------------- SDK licences (TASK-107k) */
+
+/** A business's live `integration` partner — what makes it an SDK licensee (q1187). */
+export async function plantSdkLicensee(input: {
+  readonly businessId: string;
+  readonly name: string;
+}): Promise<{ readonly partnerId: string }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO partners (kind, name, country, business_id, state)
+       VALUES ('integration', $1, 'GB', $2, 'active') RETURNING id`,
+      [input.name, input.businessId],
+    );
+    return { partnerId: rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An SDK licence as JEIGER's console would leave it (TASK-107j): its terms,
+ * its state with JEIGER's reason, and — for one that was activated — the
+ * activation the bills count from. Kept under the run's name like
+ * `admin_audit` rows: its keys, usage and bills reference it `RESTRICT`.
+ */
+export async function plantSdkLicence(input: {
+  readonly partnerId: string;
+  readonly name: string;
+  readonly state: 'draft' | 'active' | 'suspended' | 'ended';
+  readonly engines: readonly string[];
+  /** Months before this one that the term starts on its first day. */
+  readonly startsMonthsAgo: number;
+}): Promise<{ readonly licenceId: string }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO sdk_licences (partner_id, name, engines, rate_limit_per_minute, starts_on, ends_on,
+                                 state, state_reason, activated_at, ended_at)
+       SELECT $1, $2, $3::text[], 600, s.starts_on, NULL, $4,
+              CASE WHEN $4 IN ('suspended', 'ended') THEN 'Closed after the pilot ended.' END,
+              CASE WHEN $4 = 'draft' THEN NULL ELSE s.starts_on::timestamptz END,
+              CASE WHEN $4 = 'ended' THEN now() END
+         FROM (SELECT (date_trunc('month', now() AT TIME ZONE 'UTC')
+                       - make_interval(months => $5))::date AS starts_on) s
+       RETURNING id`,
+      [input.partnerId, input.name, input.engines, input.state, input.startsMonthsAgo],
+    );
+    return { licenceId: rows[0]!.id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * What the workers would have made of an active licence, which no dashboard
+ * can make: last month's served calls on two days and their closed rollup,
+ * and that month's licence invoice **failed** on a declined card with the
+ * licence `past_due` — what `sdk-billing` writes when a charge is declined
+ * (the admin console's P107j fixture). The fee row id names no row (pricing
+ * is not this console's; the column has no foreign key).
+ */
+export async function plantSdkActivity(
+  licenceId: string,
+): Promise<{ readonly invoiceId: string; readonly month: string }> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const month = (
+      await client.query<{ month: string }>(
+        `SELECT to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 month',
+                        'YYYY-MM') AS month`,
+      )
+    ).rows[0]!.month;
+    await client.query(
+      `INSERT INTO sdk_usage_daily (licence_id, day, engine, calls)
+       VALUES ($1, ($2 || '-03')::date, 'rps', 1200),
+              ($1, ($2 || '-03')::date, 'reviews', 7),
+              ($1, ($2 || '-04')::date, 'rps', 34)`,
+      [licenceId, month],
+    );
+    await client.query(
+      `INSERT INTO sdk_usage_monthly (licence_id, month, engine, calls, status, computed_at, closed_at)
+       VALUES ($1, $2, 'rps', 1234, 'closed', now(), now()),
+              ($1, $2, 'reviews', 7, 'closed', now(), now())`,
+      [licenceId, month],
+    );
+    const invoice = await client.query<{ id: string }>(
+      `INSERT INTO sdk_invoices (licence_id, partner_id, business_id, month, kind, base, currency,
+                                 fee_schedule_id, amount_minor, status, attempts, last_error)
+       SELECT l.id, l.partner_id, p.business_id, $2, 'licence', 1241, 'GBP', gen_random_uuid(),
+              4950, 'failed', 1, 'card_declined'
+         FROM sdk_licences l JOIN partners p ON p.id = l.partner_id
+        WHERE l.id = $1
+       RETURNING id`,
+      [licenceId, month],
+    );
+    await client.query(`UPDATE sdk_licences SET billing_status = 'past_due' WHERE id = $1`, [
+      licenceId,
+    ]);
+    await client.query('COMMIT');
+    return { invoiceId: invoice.rows[0]!.id, month };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A licence's keys as stored, oldest first. */
+export async function sdkKeyRows(licenceId: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly keyHash: string;
+    readonly allowedCidrs: readonly string[];
+    readonly revoked: boolean;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      name: string;
+      key_hash: string;
+      allowed_cidrs: string[];
+      revoked_at: Date | null;
+    }>(
+      `SELECT id, name, key_hash, allowed_cidrs::text[] AS allowed_cidrs, revoked_at
+         FROM sdk_keys WHERE licence_id = $1 ORDER BY created_at, id`,
+      [licenceId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      keyHash: row.key_hash,
+      allowedCidrs: row.allowed_cidrs,
+      revoked: row.revoked_at !== null,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** How a minted secret is kept: its SHA-256, never the secret (`hashBearerToken`). */
+export function sdkKeyHashOf(secret: string): string {
+  return createHash('sha256').update(secret, 'utf8').digest('hex');
+}
+
+/** A licence's rev-share statements as stored. */
+export async function sdkStatementRows(
+  licenceId: string,
+): Promise<
+  readonly { readonly month: string; readonly base: number; readonly currency: string }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ month: string; base: string; currency: string }>(
+      `SELECT month, base::text AS base, currency FROM sdk_invoices
+        WHERE licence_id = $1 AND kind = 'rev_share' ORDER BY month`,
+      [licenceId],
+    );
+    return rows.map((row) => ({
+      month: row.month,
+      base: Number(row.base),
+      currency: row.currency,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Who a licence's next bills are charged to. */
+export async function sdkLicencePayer(licenceId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ payer_user_id: string | null }>(
+      `SELECT payer_user_id FROM sdk_licences WHERE id = $1`,
+      [licenceId],
+    );
+    return rows[0]?.payer_user_id ?? null;
+  } finally {
+    await client.end();
+  }
+}

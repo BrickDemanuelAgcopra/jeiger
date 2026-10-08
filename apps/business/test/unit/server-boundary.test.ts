@@ -243,6 +243,8 @@ describe("'use server' modules", () => {
         'actions/receptionist.actions.ts',
         'actions/reservation.actions.ts',
         'actions/review.actions.ts',
+        // TASK-107k · keys on permission.developer.manage (q1189), bills on billing (ADR-173).
+        'actions/sdk.actions.ts',
         'actions/session.actions.ts',
         'actions/settings.actions.ts',
         // P100k · a group's and a Pro Network's saved segments.
