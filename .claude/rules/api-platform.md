@@ -267,3 +267,20 @@ Loaded only when Claude works with files matching the paths above.
   `" in {{area}}"` and was spoken "7:00 PMin Patio" on every seeded database. `config-keys.test.ts` now asserts
   `schema.parse(default)` deep-equals the default for every key; a sentence that needs a space gets it from
   the code that joins it, and a test of the stored path feeds the harness `parseConfigValue(key, default)`.
+- **A request-wide dimension every rule must honour, read ambiently (`common/brand-scope.ts`,
+  `monetization/brands`, TASK-107a, ADR-011).** When a fact about the request (its white-label brand)
+  must change what **every** product rule and flag answers, do not thread a parameter through hundreds of
+  call sites — one forgotten caller silently answers as the core. Resolve it **once in a middleware**
+  (registered like `GeoContextMiddleware`, probes excluded) and run the rest of the request inside an
+  `AsyncLocalStorage` scope (`runInBrand(slug, next)`); the few **readers** (`ConfigStore.get`,
+  `FlagsService`) fall back to `currentBrand()` only when their caller named none, so an explicit value
+  still wins and work outside a request (jobs, consumers, boot) is the core unless it names the brand.
+  Prove it with **interleaved requests** that sleep between reads (sixty, three brands) and with a
+  mutation that calls `next()` outside the scope. A dimension the client can name (a header) is a
+  **storefront, not a credential**: never let it decide an entitlement or a price on its own. Look a
+  per-request lookup up in **one cached snapshot**, never a key per header value (made-up `Host`
+  headers would fill Redis with tombstones), invalidated after every committed write. A list of
+  overrides a tenant may write is a **closed contracts list** over existing catalogue keys
+  (`BRAND_OPERATOR_SETTINGS`), written through `ConfigStore.set` at the tenant's scope — no settings
+  table of its own — and a tenant's feature set can only **subtract** (`brand.disabled_features`); an
+  unreadable set turns every flag off.
