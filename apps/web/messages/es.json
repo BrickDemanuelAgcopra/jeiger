@@ -3,7 +3,8 @@
     "name": "JEIGER",
     "skipToContent": "Saltar al contenido principal",
     "mainLandmark": "Contenido principal",
-    "loading": "Cargando…"
+    "loading": "Cargando…",
+    "homeLink": "Inicio de {name}"
   },
   "nav": {
     "home": "Inicio",

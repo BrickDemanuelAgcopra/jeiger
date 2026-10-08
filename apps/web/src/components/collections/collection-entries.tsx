@@ -29,6 +29,7 @@ import { formatMoney } from '@jeiger/ui';
 
 import { RemoveEntryButton } from '@/components/collections/remove-entry-button';
 import { apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { business, gallery } from '@/lib/server/business';
 import {
   cachedImage,
@@ -203,7 +204,10 @@ interface ProductPayload {
 }
 
 async function resolveProduct(item: ApiCollectionItem, locale: string): Promise<ResolvedEntry> {
-  const product = await apiFetch<ProductPayload>({ path: `/products/${item.entityId}` });
+  const product = await apiFetch<ProductPayload>({
+    path: `/products/${item.entityId}`,
+    forward: await forwardedFromHeaders(),
+  });
   const [listing, image] = await Promise.all([
     business(product.businessId),
     product.images[0] === undefined

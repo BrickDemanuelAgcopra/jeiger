@@ -4660,3 +4660,90 @@ export async function globalConfigValue(key: string): Promise<unknown> {
     await client.end();
   }
 }
+
+/* ------------------------------------ TASK-107g · Brand-aware rendering, MON-4 */
+
+/** `BRAND_DIRECTORY_CACHE_KEY` in `brand-directory.service.ts` — named here for `setFlagState`'s reason. */
+const BRAND_DIRECTORY_KEY = 'brands:directory:v2';
+
+/**
+ * An **active** white-label brand answering on **verified** hostnames, with
+ * its theme as `brand:<slug>` config rows — the tenant manager's and the
+ * operator's acts (TASK-107e/f's consoles), planted because a `.localhost`
+ * name can publish no DNS TXT challenge. The operator is a `brand` partner
+ * with no business: nobody signs in as it here.
+ *
+ * The API's directory snapshot and the theme's config cache are dropped after
+ * the write, as `BrandDirectory.invalidate()` and `ConfigStore.set` do.
+ */
+export async function plantStorefront(input: {
+  readonly slug: string;
+  readonly name: string;
+  readonly hostnames: readonly string[];
+  readonly settings: Readonly<Record<string, unknown>>;
+}): Promise<{ readonly brandId: string }> {
+  const client = await connect();
+  try {
+    const partner = await client.query<{ id: string }>(
+      `INSERT INTO partners (kind, name, country, state) VALUES ('brand', $1, 'GB', 'active') RETURNING id`,
+      [input.name],
+    );
+    const brand = await client.query<{ id: string }>(
+      `INSERT INTO brands (slug, name, state, operator_partner_id, default_country)
+       VALUES ($1, $2, 'active', $3, 'GB') RETURNING id`,
+      [input.slug, input.name, partner.rows[0]!.id],
+    );
+    const brandId = brand.rows[0]!.id;
+    for (const hostname of input.hostnames) {
+      await client.query(
+        `INSERT INTO brand_domains (brand_id, hostname, state, token, verified_at)
+         VALUES ($1, $2, 'verified', $3, now())`,
+        [brandId, hostname, randomBytes(24).toString('base64url')],
+      );
+    }
+    for (const [key, value] of Object.entries(input.settings)) {
+      await client.query(
+        `INSERT INTO config (key, scope, value_json, updated_by) VALUES ($1, $2, $3::jsonb, NULL)`,
+        [key, `brand:${input.slug}`, JSON.stringify(value)],
+      );
+    }
+    return { brandId };
+  } finally {
+    await client.end();
+    await redisDel([
+      BRAND_DIRECTORY_KEY,
+      ...Object.keys(input.settings).map((key) => `config:v1:brand:${input.slug}:${key}`),
+    ]);
+  }
+}
+
+/**
+ * Take a planted storefront down: its hostnames freed, its theme rows gone and
+ * the brand retired (a brand row is kept, like every registry row — its slug
+ * is never reused). Every brand whose slug starts with `prefix`.
+ */
+export async function retireStorefronts(prefix: string): Promise<void> {
+  const client = await connect();
+  const keys: string[] = [BRAND_DIRECTORY_KEY];
+  try {
+    const { rows } = await client.query<{ id: string; slug: string }>(
+      `SELECT id, slug FROM brands WHERE slug LIKE $1 AND state <> 'retired'`,
+      [`${prefix}%`],
+    );
+    for (const { id, slug } of rows) {
+      const settings = await client.query<{ key: string }>(
+        `DELETE FROM config WHERE scope = $1 RETURNING key`,
+        [`brand:${slug}`],
+      );
+      keys.push(...settings.rows.map(({ key }) => `config:v1:brand:${slug}:${key}`));
+      await client.query(`DELETE FROM brand_domains WHERE brand_id = $1`, [id]);
+      await client.query(
+        `UPDATE brands SET state = 'retired', state_reason = 'End of an e2e run.' WHERE id = $1`,
+        [id],
+      );
+    }
+  } finally {
+    await client.end();
+    await redisDel(keys);
+  }
+}

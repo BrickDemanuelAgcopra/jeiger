@@ -141,6 +141,20 @@ export interface ForwardedHeaders {
    * request carried, and a header that is not there is simply absent.
    */
   readonly geo?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The hostname the browser addressed (TASK-107g · `MON-4`), sent as
+   * `X-Forwarded-Host`.
+   *
+   * `BrandContextMiddleware` decides which white-label brand a request is for
+   * from `request.hostname`, which honours `X-Forwarded-Host` from the one hop
+   * `trust proxy` admits — and this server is that hop, calling `api-core`
+   * directly over `API_INTERNAL_URL`. Without it every call from a brand's
+   * domain arrives under the API's own hostname: the brand's pages draw the
+   * core's look, and a brand account's session is refused as another brand's
+   * (ADR-170 §2). Only a hostname that could be a brand domain is sent
+   * (`brandHostOf`); the API alone knows whether it is one.
+   */
+  readonly host?: string | undefined;
 }
 
 /**
@@ -193,6 +207,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
   if (forward?.forwardedFor !== undefined) headers['X-Forwarded-For'] = forward.forwardedFor;
   if (forward?.acceptLanguage !== undefined) headers['Accept-Language'] = forward.acceptLanguage;
   for (const [name, value] of Object.entries(forward?.geo ?? {})) headers[name] = value;
+  if (forward?.host !== undefined) headers['X-Forwarded-Host'] = forward.host;
 
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);

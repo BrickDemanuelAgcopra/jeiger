@@ -26,6 +26,7 @@ import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { ErrorEnvelope } from '@jeiger/contracts';
 
+import { brandHostOf } from '@/lib/brand-view';
 import { ApiError } from '@/lib/server/api-client';
 import { assertCsrfRequest, assertSameOrigin, CsrfError } from '@/lib/server/csrf';
 import type { ForwardedHeaders } from '@/lib/server/api-client';
@@ -66,6 +67,8 @@ export function forwardedFrom(request: Request): ForwardedHeaders {
     // Without these the API sees no country, and every region rule fails
     // closed. See `ForwardedHeaders.geo`.
     ...(Object.keys(geo).length === 0 ? {} : { geo }),
+    // TASK-107g: which storefront this is. See `ForwardedHeaders.host`.
+    ...hostOf(request.headers.get('host')),
   };
 }
 
@@ -89,7 +92,31 @@ export async function forwardedFromHeaders(): Promise<ForwardedHeaders> {
     forwardedFor: inbound.get('x-forwarded-for') ?? undefined,
     acceptLanguage: inbound.get('accept-language') ?? undefined,
     ...(Object.keys(geo).length === 0 ? {} : { geo }),
+    ...hostOf(inbound.get('host')),
   };
+}
+
+/**
+ * The hostname this request was addressed to, read **outside** any `"use
+ * cache"` scope and passed into one as an argument (TASK-107g): a cached read
+ * whose answer depends on the storefront — the brand's look, its flags, its
+ * sign-in providers — is keyed on the host, and `headers()` inside a cache
+ * scope fails the render even when the error is caught (`workStore.
+ * invalidDynamicUsageError`, Next 16.4).
+ */
+export async function requestBrandHost(): Promise<string | null> {
+  return brandHostOf((await headers()).get('host'));
+}
+
+/** What a cached read keyed on {@link requestBrandHost} forwards: the host, and nothing of the visitor. */
+export function hostForward(host: string | null): ForwardedHeaders | undefined {
+  return host === null ? undefined : { host };
+}
+
+/** The `host` field, present only when the request's `Host` could be a brand's domain. */
+function hostOf(header: string | null): { host?: string } {
+  const host = brandHostOf(header);
+  return host === null ? {} : { host };
 }
 
 /**

@@ -38,6 +38,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import type { FlagKey } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
+import { hostForward, requestBrandHost } from '@/lib/server/bff';
 
 /**
  * Cache tags, so a Server Action can invalidate precisely.
@@ -61,6 +62,8 @@ export const CACHE_TAGS = {
    * away. Every cache tag therefore lives in this one non-action module.
    */
   datingMode: 'me-dating-mode',
+  /** The storefront's name, logo, favicon and colours (`GET /brand`, TASK-107g). */
+  storefront: 'brand-storefront',
 } as const;
 
 /**
@@ -74,12 +77,23 @@ export const CACHE_TAGS = {
  * who needs it gone immediately has `updateTag`.
  */
 export async function cachedOauthProviders(): Promise<readonly string[]> {
+  return oauthProvidersOn(await requestBrandHost());
+}
+
+/**
+ * Keyed on the storefront (TASK-107g): `oauth.providers` is brand-scoped, so a
+ * brand's sign-in page offers the providers its own row names.
+ */
+async function oauthProvidersOn(host: string | null): Promise<readonly string[]> {
   'use cache';
   cacheLife('hours');
   cacheTag(CACHE_TAGS.oauthProviders);
 
   try {
-    const response = await apiFetch<{ providers: string[] }>({ path: '/auth/oauth/providers' });
+    const response = await apiFetch<{ providers: string[] }>({
+      path: '/auth/oauth/providers',
+      forward: hostForward(host),
+    });
     return response.providers;
   } catch {
     /*
@@ -111,6 +125,15 @@ export async function cachedOauthProviders(): Promise<readonly string[]> {
  * safely hold — there is no token here to key on and none could be read.
  */
 export async function cachedPublicFlags(): Promise<Readonly<Record<string, boolean>>> {
+  return publicFlagsOn(await requestBrandHost());
+}
+
+/**
+ * Keyed on the storefront (TASK-107g): a brand's feature set
+ * (`brand.disabled_features`) and a flag targeted at brands both answer per
+ * brand, so one storefront's flags are never served to another.
+ */
+async function publicFlagsOn(host: string | null): Promise<Readonly<Record<string, boolean>>> {
   'use cache';
   cacheLife('minutes');
   cacheTag(CACHE_TAGS.publicFlags);
@@ -118,6 +141,7 @@ export async function cachedPublicFlags(): Promise<Readonly<Record<string, boole
   try {
     const response = await apiFetch<{ flags: Record<string, boolean> }>({
       path: '/flags/evaluate?platform=web',
+      forward: hostForward(host),
     });
     return response.flags;
   } catch {

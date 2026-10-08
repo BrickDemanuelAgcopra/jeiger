@@ -46,9 +46,10 @@
 
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Button, Wordmark } from '@jeiger/ui';
+import { Button } from '@jeiger/ui';
 
 import { MAIN_CONTENT_ID } from '@/components/a11y/skip-link';
+import { BrandHomeLink } from '@/components/brand/brand-home-link';
 import { CallProvider } from '@/components/calls/call-provider';
 import { CanProvider } from '@/components/can/can-provider';
 import { SiteFooter, SiteHeaderNav, SiteNotices } from '@/components/cms/site-chrome';
@@ -84,9 +85,7 @@ export default async function ConsumerLayout({
       <div className="flex min-h-dvh flex-col">
         <header className="sticky top-0 z-10 border-b border-border bg-surface/80 backdrop-blur">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3">
-            <Link href="/" aria-label="JEIGER home">
-              <Wordmark />
-            </Link>
+            <BrandHomeLink />
 
             {/* A real `<nav>` inside a real `<header>`, so "skip to
                 navigation" and landmark navigation both work. */}

@@ -1181,3 +1181,17 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   **A same-page `redirect()` does not remount a client form**, so a secret a mint form drew from its
   result survived a revoke on the same page (the first e2e run caught it): key the form on the landing
   (`?done=revoked&key=<id>`), never on the list its own `refresh()` changes, or the secret vanishes at once.
+- **A storefront decided by the host the visitor typed (`apps/web` brand-aware rendering, TASK-107g).**
+  The web never names a white-label brand: it forwards `Host` (normalised by contracts'
+  `normalizeBrandHostname`, never `localhost` or an address) as `X-Forwarded-Host` through the **existing
+  `forward` set** (`ForwardedHeaders.host`), which every per-request call already carries and
+  `brand-view.test.ts` now sweeps over `src/app` and `src/components` too — a call without it is a core
+  request, and a brand account's token is refused there. **Never read `headers()` implicitly inside the API
+  client**: in a `"use cache"` scope Next 16.4 records `invalidDynamicUsageError` even when the throw is
+  caught. A cached read whose answer depends on the storefront (`GET /brand`, public flags, sign-in
+  providers) is an exported per-request wrapper calling `requestBrandHost()` and a private
+  `fooOn(host: string | null)` scope forwarding `hostForward(host)` only. Operator text that becomes CSS is
+  re-judged by its catalogue shape and dropped, never escaped; an operator image is drawn only from the
+  CDN origin `img-src` admits. Locally, `*.localhost` names reach the standalone server with no hosts
+  file; plant verified `brand_domains` rows and `DEL brands:directory:v2`, and give each run its own slug,
+  because the look is cached per host for minutes.

@@ -36,6 +36,16 @@ export interface WordmarkProps
   tone?: 'default' | 'inverse';
   /** `mark` renders the monogram tile alone — for a collapsed sidebar or a favicon slot. */
   variant?: 'full' | 'mark';
+  /**
+   * The name drawn, `JEIGER` by default — a white-label brand's site name
+   * (`site.name`, TASK-107g). The tile shows its first letter or digit.
+   */
+  name?: string;
+}
+
+function monogram(name: string): string {
+  const [first] = name.trim().match(/[\p{L}\p{N}]/u) ?? [];
+  return (first ?? 'J').toLocaleUpperCase();
 }
 
 /**
@@ -55,12 +65,13 @@ export function Wordmark({
   size,
   tone = 'default',
   variant = 'full',
+  name = 'JEIGER',
   ...props
 }: WordmarkProps) {
   return (
     <span data-slot="wordmark" className={cn(wordmarkVariants({ size }), className)} {...props}>
       <span aria-hidden="true" className={tileVariants({ size, tone })}>
-        J
+        {monogram(name)}
       </span>
       {variant === 'full' ? (
         <span
@@ -69,10 +80,10 @@ export function Wordmark({
             tone === 'inverse' ? 'text-bone' : 'text-foreground',
           )}
         >
-          JEIGER
+          {name}
         </span>
       ) : (
-        <span className="sr-only">JEIGER</span>
+        <span className="sr-only">{name}</span>
       )}
     </span>
   );

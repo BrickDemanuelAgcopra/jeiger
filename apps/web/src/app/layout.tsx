@@ -28,7 +28,7 @@ import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import { JetBrains_Mono, Manrope, Sora } from 'next/font/google';
 import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getLocale } from 'next-intl/server';
 
 import './globals.css';
 
@@ -38,6 +38,9 @@ import '@/lib/zod-config';
 
 import { SkipLink } from '@/components/a11y/skip-link';
 import { ThemeScript } from '@/components/theme-script';
+import { brandAssetSrc, brandThemeStyle } from '@/lib/brand-view';
+import { storefront } from '@/lib/server/brand';
+import { publicEnv } from '@/lib/server/env';
 
 /*
  * Self-hosted by `next/font`, which is what keeps fonts.gstatic.com out of the
@@ -69,21 +72,30 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ['400', '500'],
 });
 
+/**
+ * The title, application name and icon are the **storefront's** (TASK-107g):
+ * `site.name` and `site.favicon_url` as `GET /brand` answered for this
+ * request's host — a white-label brand's on its own domain, the core's (the
+ * catalogue's `JEIGER` unless an administrator renamed it) everywhere else.
+ */
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('app');
+  const shop = await storefront();
+  const name = shop.siteName;
+  const favicon = brandAssetSrc(shop.faviconUrl, publicEnv().cdnUrl);
   const siteUrl = process.env['NEXT_PUBLIC_SITE_URL'];
 
   return {
     // Resolves every relative `openGraph.images` against the deployment's own
     // origin instead of `localhost`, which is what a share card needs.
     ...(siteUrl === undefined ? {} : { metadataBase: new URL(siteUrl) }),
-    title: { default: t('name'), template: `%s · ${t('name')}` },
+    title: { default: name, template: `%s · ${name}` },
     description:
       'Local business discovery, group events and dating, with the products that bring people together.',
-    applicationName: t('name'),
+    applicationName: name,
+    ...(favicon === null ? {} : { icons: { icon: favicon } }),
     // The invitation and Play deep links are `jeiger://` and
     // `https://jeiger.app/…`; the app-link files live at `/.well-known`.
-    appleWebApp: { capable: true, title: t('name') },
+    appleWebApp: { capable: true, title: name },
     formatDetection: { telephone: false },
     robots: { index: true, follow: true },
   };
@@ -122,7 +134,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>): Promise<React.JSX.Element> {
-  const [headerList, locale] = await Promise.all([headers(), getLocale()]);
+  const [headerList, locale, shop] = await Promise.all([headers(), getLocale(), storefront()]);
   const nonce = headerList.get('x-nonce') ?? undefined;
 
   return (
@@ -135,6 +147,13 @@ export default async function RootLayout({
       // `scroll-behavior: smooth` automatically, and this is the documented
       // opt-in. The reduced-motion query in `globals.css` still overrides it.
       data-scroll-behavior="smooth"
+      // TASK-107g: the storefront's colours as the `--jeiger-*` override layer
+      // the design tokens read first (`tailwind-preset.ts`). A style attribute,
+      // not a `<style>` block: `style-src-attr` admits it, and the values are
+      // already held to `#rrggbb` under `[a-z0-9-]+` names (`brandThemeStyle`).
+      // On `<html>`, outside the theme blocks, so it survives a light/dark flip.
+      style={brandThemeStyle(shop.colors)}
+      data-brand={shop.brand?.slug}
     >
       <body className="min-h-dvh bg-surface text-foreground antialiased">
         <ThemeScript nonce={nonce} />

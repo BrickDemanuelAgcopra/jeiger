@@ -1424,6 +1424,20 @@ trigger event → template lookup → audience resolution → preference & suppr
   declaration offers the term's ended months without a statement (`declarableMonths`, held to
   `sdkBillingMonths`) and reads the gross in the currency's own decimals. Another business's licence is
   the API's `not_found` (PRD §12 q1201).
+- **Brand-aware rendering on the web (P107g):** `apps/web` never names a brand. Every per-request API
+  call forwards the hostname the visitor addressed as `X-Forwarded-Host` (`ForwardedHeaders.host`, set by
+  `forwardedFrom`/`forwardedFromHeaders` from `Host` when contracts' `normalizeBrandHostname` accepts it —
+  never `localhost` or an address), which `BrandContextMiddleware` resolves against verified domains of
+  active brands; so a brand account's session works on its own domain and a core account's is refused
+  there (ADR-170 §2). A `"use cache"` read whose answer depends on the storefront takes the host as an
+  argument (read outside the scope by `requestBrandHost`) and forwards only it — `GET /brand`, the public
+  flags and the sign-in providers; every other cached read is the core's. The root layout draws
+  `site.name` as the title and application name, `site.favicon_url` as the icon and `site.brand_colors` as
+  `--jeiger-*` custom properties on `<html>` (`brandThemeStyle`: `#rrggbb` under `[a-z0-9-]+`, the rest
+  dropped); the consumer and sign-in headers draw `site.logo_url`, or the name in `Wordmark`'s type. A logo
+  or favicon is drawn only from the CDN's origin (`img-src`); a failed `GET /brand` draws the core,
+  uncached. Mutations on a brand's domain are refused by `assertSameOrigin` until it admits verified brand
+  origins (PRD §12 q1202).
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
   `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
   with each licence's releases and downloads on `permission.plan.read`, explains and edits

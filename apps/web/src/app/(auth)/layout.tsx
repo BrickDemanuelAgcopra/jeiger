@@ -21,19 +21,15 @@
  * asserts the pair.
  */
 
-import Link from 'next/link';
-import { Wordmark } from '@jeiger/ui';
-
 import { MAIN_CONTENT_ID } from '@/components/a11y/skip-link';
+import { BrandHomeLink } from '@/components/brand/brand-home-link';
 
 export default function AuthLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
-      <Link href="/" aria-label="JEIGER home">
-        <Wordmark />
-      </Link>
+      <BrandHomeLink />
 
       <main id={MAIN_CONTENT_ID} className="w-full max-w-sm">
         {children}
