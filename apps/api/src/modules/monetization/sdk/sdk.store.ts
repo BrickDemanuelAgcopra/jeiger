@@ -14,6 +14,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import type {
+  SdkBillingStatus,
   SdkEngine,
   SdkKeyStatus,
   SdkLicenceState,
@@ -32,7 +33,8 @@ type Raw = Record<string, unknown>;
 
 const LICENCE_COLUMNS = `id, partner_id, name, engines, rate_limit_per_minute,
   to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on,
-  state, state_reason, created_by, updated_by, created_at, updated_at`;
+  state, state_reason, billing_status, payer_user_id, activated_at, ended_at, created_by,
+  updated_by, created_at, updated_at`;
 const KEY_COLUMNS = `id, licence_id, name, prefix, allowed_cidrs, status, last_used_at, created_by,
   revoked_by, created_at, revoked_at`;
 
@@ -69,6 +71,10 @@ function toLicence(raw: Raw, prefix = ''): SdkLicenceRow {
     endsOn: textOrNull(at('ends_on')),
     state: String(at('state')) as SdkLicenceState,
     stateReason: textOrNull(at('state_reason')),
+    billingStatus: String(at('billing_status')) as SdkBillingStatus,
+    payerUserId: textOrNull(at('payer_user_id')),
+    activatedAt: dateOrNull(at('activated_at')),
+    endedAt: dateOrNull(at('ended_at')),
     createdBy: textOrNull(at('created_by')),
     updatedBy: textOrNull(at('updated_by')),
     createdAt: date(at('created_at')),
@@ -217,7 +223,12 @@ export class SdkStore {
     const rows: Raw[] = await manager.query(
       `WITH updated AS (
          UPDATE sdk_licences
-            SET state = $2, state_reason = $3, updated_by = $4, updated_at = now()
+            SET state = $2, state_reason = $3, updated_by = $4, updated_at = now(),
+                -- TASK-107d: the first activation starts what is billed, and the
+                -- end stops it (ADR-173 §2); a reinstatement moves neither.
+                activated_at = CASE WHEN $2 = 'active' THEN COALESCE(activated_at, now())
+                                    ELSE activated_at END,
+                ended_at = CASE WHEN $2 = 'ended' THEN now() ELSE ended_at END
           WHERE id = $1
          RETURNING *)
        SELECT ${LICENCE_COLUMNS} FROM updated`,
@@ -303,7 +314,9 @@ export class SdkStore {
               l.rate_limit_per_minute AS l_rate_limit_per_minute,
               to_char(l.starts_on, 'YYYY-MM-DD') AS l_starts_on,
               to_char(l.ends_on, 'YYYY-MM-DD') AS l_ends_on, l.state AS l_state,
-              l.state_reason AS l_state_reason, l.created_by AS l_created_by,
+              l.state_reason AS l_state_reason, l.billing_status AS l_billing_status,
+              l.payer_user_id AS l_payer_user_id, l.activated_at AS l_activated_at,
+              l.ended_at AS l_ended_at, l.created_by AS l_created_by,
               l.updated_by AS l_updated_by, l.created_at AS l_created_at,
               l.updated_at AS l_updated_at
          FROM sdk_keys k JOIN sdk_licences l ON l.id = k.licence_id

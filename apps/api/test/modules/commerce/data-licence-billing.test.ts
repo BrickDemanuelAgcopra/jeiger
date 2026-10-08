@@ -149,6 +149,7 @@ function handlerWith(row: Transaction, published: DomainEventEnvelope[], advance
     quiet as never,
     quiet as never,
     new DataLicencePaymentAnnouncer(events as never),
+    { announce: async () => undefined } as never,
   );
 }
 

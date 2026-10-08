@@ -7,11 +7,16 @@
 
 import { Module } from '@nestjs/common';
 
+import { SdkBillingStore } from './billing/sdk-billing.store.js';
 import { SdkDataRightsContributor } from './sdk-data-rights.contributor.js';
 import { SdkStore } from './sdk.store.js';
 
+/*
+ * TASK-107d: `SdkBillingStore` is here too, so erasure in either process
+ * detaches a payer or a declarant from the bills.
+ */
 @Module({
-  providers: [SdkStore, SdkDataRightsContributor],
-  exports: [SdkStore],
+  providers: [SdkStore, SdkBillingStore, SdkDataRightsContributor],
+  exports: [SdkStore, SdkBillingStore],
 })
 export class SdkDataModule {}

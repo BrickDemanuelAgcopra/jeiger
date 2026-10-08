@@ -17,7 +17,8 @@ brands in [`brands/`](brands/README.md) (ADR-011): a storefront over the shared 
 partner, its domains, theme and feature set, and the middleware that runs each request in its brand's
 ambient scope. **TASK-107c** added SDK licensing in [`sdk/`](sdk/README.md) (ADR-172): licences JEIGER
 issues to a business `integration` partner, their `jsk_` keys, the RPS, matching and review engine routes
-over the caller's own input, and per-engine metering.
+over the caller's own input, and per-engine metering. **TASK-107d** bills them (ADR-173): a monthly
+invoice on metered calls, a declared rev-share statement, and `past_due` that stops the keys.
 
 ## Why the fee engine came first
 

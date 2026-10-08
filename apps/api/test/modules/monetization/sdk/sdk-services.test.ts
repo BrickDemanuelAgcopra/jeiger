@@ -22,6 +22,8 @@ import {
 } from '../../../../src/modules/monetization/sdk/sdk-licences.service.js';
 import { SdkUsageService } from '../../../../src/modules/monetization/sdk/sdk-usage.service.js';
 import {
+  SDK_BILLING_JOB,
+  SDK_BILLING_SCHEDULER_ID,
   SDK_FLUSH_JOB,
   SDK_FLUSH_SCHEDULER_ID,
   SDK_ROLLUP_JOB,
@@ -53,6 +55,7 @@ describe('the sdk queue', () => {
         },
       } as never,
       { run: async () => ({ months: ['2026-10'], written: 3, failed: 0 }) } as never,
+      { run: async () => ({ raised: 2, charged: 1, failed: 0, reconciled: 1 }) } as never,
     );
     const handle = (name: string) =>
       (processor as unknown as { handle(job: { name: string }): Promise<unknown> }).handle({
@@ -64,10 +67,12 @@ describe('the sdk queue', () => {
     flushCalls = 0;
     await expect(handle(SDK_ROLLUP_JOB)).resolves.toEqual({ job: SDK_ROLLUP_JOB, count: 3 });
     expect(flushCalls).toBe(2);
+    // TASK-107d: the billing run counts what it raised, charged and reconciled.
+    await expect(handle(SDK_BILLING_JOB)).resolves.toEqual({ job: SDK_BILLING_JOB, count: 4 });
     await expect(handle('sdk-mystery')).rejects.toThrow(/unknown job name/u);
   });
 
-  it('schedules both jobs from their keys, and survives a boot that cannot', async () => {
+  it('schedules every job from its key, and survives a boot that cannot', async () => {
     const upserts: unknown[] = [];
     const scheduler = new SdkScheduler(
       {
@@ -76,13 +81,15 @@ describe('the sdk queue', () => {
         }),
       } as never,
       {
-        get: async (key: string) => (key === 'sdk.flush_cron' ? '* * * * *' : '15 * * * *'),
+        get: async (key: string) =>
+          ({ 'sdk.flush_cron': '* * * * *', 'sdk.rollup_cron': '15 * * * *' })[key] ?? '25 * * * *',
       } as never,
     );
     await scheduler.onApplicationBootstrap();
     expect(upserts).toEqual([
       [SDK_FLUSH_SCHEDULER_ID, { pattern: '* * * * *', tz: 'UTC' }, { name: SDK_FLUSH_JOB }],
       [SDK_ROLLUP_SCHEDULER_ID, { pattern: '15 * * * *', tz: 'UTC' }, { name: SDK_ROLLUP_JOB }],
+      [SDK_BILLING_SCHEDULER_ID, { pattern: '25 * * * *', tz: 'UTC' }, { name: SDK_BILLING_JOB }],
     ]);
     const broken = new SdkScheduler(
       {} as never,
@@ -233,6 +240,15 @@ describe('refusals as HTTP', () => {
       licence_ended: 409,
       too_many_keys: 409,
       already_revoked: 409,
+      // TASK-107d: billing.
+      no_payment_method: 409,
+      not_billing_member: 409,
+      not_payable: 409,
+      already_declared: 409,
+      month_not_billable: 409,
+      payments_frozen: 409,
+      unknown_method: 409,
+      payments_unavailable: 503,
     });
     await expect(
       run(async () => {
@@ -255,6 +271,7 @@ describe('refusals as HTTP', () => {
       switched_off: [403, 'flag'],
       invalid_credential: [401, 'invalid_credential'],
       licence_not_in_force: [403, 'licence_not_in_force'],
+      past_due: [402, 'past_due'],
       licensee_not_active: [403, 'licensee_not_active'],
       engine_not_licensed: [403, 'engine_not_licensed'],
       address_not_allowed: [403, 'address_not_allowed'],

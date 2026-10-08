@@ -27,10 +27,15 @@ import {
 import {
   RPS_DOUBLE_NO_PICK_POLICIES,
   SDK_ENGINES,
+  SDK_INVOICE_KINDS,
+  SDK_INVOICE_STATUSES,
   SDK_LICENCE_ACTIONS,
   SDK_LICENCE_STATES,
+  SDK_REV_SHARE_GROSS_CEILING,
   type RpsDoubleNoPickPolicy,
   type SdkEngine,
+  type SdkInvoiceKind,
+  type SdkInvoiceStatus,
   type SdkLicenceAction,
   type SdkLicenceState,
 } from '@jeiger/contracts';
@@ -72,6 +77,20 @@ export class BusinessLicenceKeyParamDto extends BusinessLicenceParamDto {
   keyId!: string;
 }
 
+/** TASK-107d: one bill of a licence the business holds. */
+export class BusinessLicenceInvoiceParamDto extends BusinessLicenceParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  invoiceId!: string;
+}
+
+/** TASK-107d: one bill, in the console. */
+export class SdkInvoiceIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  invoiceId!: string;
+}
+
 /* ------------------------------------------------------------------ queries */
 
 export class SdkPageQueryDto {
@@ -99,6 +118,61 @@ export class SdkLicenceListQueryDto extends SdkPageQueryDto {
   @IsOptional()
   @IsUUID()
   partnerId?: string;
+}
+
+/** TASK-107d: the console's bills, filtered. */
+export class SdkInvoiceListQueryDto extends SdkPageQueryDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Only this licence’s bills.' })
+  @IsOptional()
+  @IsUUID()
+  licenceId?: string;
+
+  @ApiPropertyOptional({ enum: SDK_INVOICE_KINDS })
+  @IsOptional()
+  @IsIn(SDK_INVOICE_KINDS)
+  kind?: SdkInvoiceKind;
+
+  @ApiPropertyOptional({ enum: SDK_INVOICE_STATUSES })
+  @IsOptional()
+  @IsIn(SDK_INVOICE_STATUSES)
+  status?: SdkInvoiceStatus;
+}
+
+/** TASK-107d: the licensee's rev-share statement for one ended month (q1195). */
+export class DeclareSdkRevShareDto {
+  @ApiProperty({
+    example: '2026-09',
+    description: '`YYYY-MM`, UTC: an ended month the licence owes.',
+  })
+  @IsString()
+  @Matches(MONTH)
+  month!: string;
+
+  @ApiProperty({
+    example: 1250000,
+    description: 'The gross revenue made with the engines that month, in minor units.',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(SDK_REV_SHARE_GROSS_CEILING)
+  grossMinor!: number;
+
+  @ApiProperty({ example: 'USD', description: 'ISO 4217.' })
+  @IsString()
+  @Matches(/^[A-Z]{3}$/u)
+  currency!: string;
+}
+
+/** TASK-107d: paying a failed bill by hand. */
+export class PaySdkInvoiceDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'One of the caller’s saved cards; omitted, the client confirms with Stripe Elements.',
+  })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string;
 }
 
 export class SdkUsageQueryDto {

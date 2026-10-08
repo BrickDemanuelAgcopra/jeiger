@@ -52,6 +52,7 @@
  * | `api.payment.updated`          | PDD §14; PRD `MON-3` (feature map §39 "invoicing"); P91b |
  * | `partner.payment.updated`      | PDD §14; PRD `MON-3` (feature map §39 "pay monthly membership"); P106b |
  * | `data_licence.payment.updated` | PDD §14; PRD `MON-3` (feature map §39 "licensing terms"); TASK-106j |
+ * | `sdk.payment.updated`          | PDD §14; PRD `MON-4` (feature map §39 "SDK license manager … revenue-share"); TASK-107d |
  * | `ticket.payment.updated`       | PDD §14; PRD `RSVP-4` (feature map §14 "Stripe checkout"); P86b |
  * | `ticket.order_updated`         | PDD §14; PRD `RSVP-4` (feature map §14 "refunds", "disputes"); P86b |
  * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
@@ -431,6 +432,15 @@ export const DOMAIN_EVENT_NAMES = [
    * shape and reason. The billing run's reconciliation is the guarantee.
    */
   'data_licence.payment.updated',
+  /*
+   * TASK-107d · `MON-4`. Commerce saw a payment for an SDK licence invoice or
+   * rev-share statement settle (ledger type `sdk_licence`). Subject
+   * `transaction`; payload `{ transactionId, status, reference }` where
+   * `reference` is the invoice id SDK licensing set in the intent's metadata —
+   * `data_licence.payment.updated`'s shape. The billing run's reconciliation is
+   * the guarantee.
+   */
+  'sdk.payment.updated',
   /*
    * P80 · `SVC-1`. A Request-a-Quote project changed (`change`: `sent | resent
    * | hired | closed | cancelled | expired | broadcast`). Subject

@@ -404,6 +404,7 @@ describe('data licence invoicing against PostgreSQL', () => {
         quiet as never,
         quiet as never,
         new DataLicencePaymentAnnouncer(events as never),
+        { announce: async () => undefined } as never,
       ),
       noop as never,
       { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

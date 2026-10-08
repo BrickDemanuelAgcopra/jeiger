@@ -78,6 +78,7 @@ export const SALE_TRANSACTION_TYPES = [
   'api_overage',
   'partner_statement',
   'data_licence',
+  'sdk_licence',
   // `order` (P98a) is deliberately absent: a provider took the guest's money
   // for the food, not JEIGER and not through JEIGER, so its subtotal is no
   // part of GMV. It is attributed like a payout — where it earns something.
@@ -284,6 +285,9 @@ export const STREAM_PAYER_AUDIENCES = {
   ad_syndication_share: [],
   // JEIGER pays the brand's operator; no account pays, so no plan is ever in force (ADR-171).
   brand_rev_share: [],
+  // A licensee is a business (ADR-172 §1); it pays the invoice and the share.
+  sdk_licence: ['business'],
+  sdk_rev_share: ['business'],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
 /**

@@ -302,6 +302,7 @@ beforeEach(async () => {
     // P106b: the partner statement announcer, which ignores every row that is not a statement.
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
   const registry = {
     register: (entry: { erase: (userId: string) => Promise<unknown> }) => (rights = entry),

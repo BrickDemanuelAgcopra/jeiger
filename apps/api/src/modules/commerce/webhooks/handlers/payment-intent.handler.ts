@@ -44,6 +44,11 @@ import {
 } from '../../data-licence-billing/data-licence-billing.service.js';
 import { DataLicencePaymentAnnouncer } from '../../data-licence-billing/data-licence-payment.announcer.js';
 import {
+  SDK_INVOICE_INTENT_KEY,
+  SDK_LICENCE_TRANSACTION_TYPE,
+} from '../../sdk-billing/sdk-billing.service.js';
+import { SdkPaymentAnnouncer } from '../../sdk-billing/sdk-payment.announcer.js';
+import {
   TICKET_TRANSACTION_TYPE,
   TicketPaymentAnnouncer,
 } from '../../tickets/ticket-payment.announcer.js';
@@ -77,6 +82,7 @@ export class PaymentIntentWebhookHandler {
     private readonly donationPayments: DonationPaymentAnnouncer,
     private readonly partnerPayments: PartnerPaymentAnnouncer,
     private readonly dataLicencePayments: DataLicencePaymentAnnouncer,
+    private readonly sdkPayments: SdkPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -139,6 +145,8 @@ export class PaymentIntentWebhookHandler {
       await this.partnerPayments.announce(existing, 'succeeded', partnerStatementOf(intent));
       // TASK-106j: and a data licence invoice is data licensing's; `data_licence.payment.updated`.
       await this.dataLicencePayments.announce(existing, 'succeeded', dataLicenceInvoiceOf(intent));
+      // TASK-107d: and an SDK bill is SDK licensing's; `sdk.payment.updated`.
+      await this.sdkPayments.announce(existing, 'succeeded', sdkInvoiceOf(intent));
       return;
     }
     if (type === 'payment_intent.payment_failed') {
@@ -171,6 +179,11 @@ export class PaymentIntentWebhookHandler {
         await this.dataLicencePayments.announce(existing, 'failed', dataLicenceInvoiceOf(intent));
         return;
       }
+      // TASK-107d: so does an SDK bill paid by hand.
+      if (existing.type === SDK_LICENCE_TRANSACTION_TYPE) {
+        await this.sdkPayments.announce(existing, 'failed', sdkInvoiceOf(intent));
+        return;
+      }
       await this.ledger.advance(existing.id, 'failed');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.ticketPayments.announce(existing, 'failed');
@@ -191,6 +204,7 @@ export class PaymentIntentWebhookHandler {
       await this.apiPayments.announce(existing, 'cancelled', apiInvoiceOf(intent));
       await this.partnerPayments.announce(existing, 'cancelled', partnerStatementOf(intent));
       await this.dataLicencePayments.announce(existing, 'cancelled', dataLicenceInvoiceOf(intent));
+      await this.sdkPayments.announce(existing, 'cancelled', sdkInvoiceOf(intent));
       return;
     }
     if (type === 'payment_intent.requires_action') {
@@ -258,6 +272,8 @@ export class PaymentIntentWebhookHandler {
         PARTNER_STATEMENT_TRANSACTION_TYPE,
         // TASK-106j: and a data licence invoice's.
         DATA_LICENCE_TRANSACTION_TYPE,
+        // TASK-107d: and an SDK bill's.
+        SDK_LICENCE_TRANSACTION_TYPE,
       ].includes(row.type)
     ) {
       return null;
@@ -285,4 +301,9 @@ function partnerStatementOf(intent: Record<string, unknown>): string | null {
 /** The data licence invoice a payment is for, as TASK-106j set it on the intent. */
 function dataLicenceInvoiceOf(intent: Record<string, unknown>): string | null {
   return str(nested(intent, 'metadata'), DATA_LICENCE_INVOICE_INTENT_KEY);
+}
+
+/** The SDK invoice or rev-share statement a payment is for, as TASK-107d set it on the intent. */
+function sdkInvoiceOf(intent: Record<string, unknown>): string | null {
+  return str(nested(intent, 'metadata'), SDK_INVOICE_INTENT_KEY);
 }

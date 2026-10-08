@@ -9,8 +9,8 @@
  * and a term of UTC days (q1188). Its **keys** are `jsk_` bearer secrets, shown
  * once (q1189). Each key calls the **engine routes**, which compute over the
  * request body and nothing else (q1190), and every served call is **metered**
- * per licence, engine and day, then per month (q1191). Pricing and the
- * rev-share statement are TASK-107d.
+ * per licence, engine and day, then per month (q1191). Pricing, the
+ * rev-share statement and the billing standing are TASK-107d (`sdk-billing.ts`).
  *
  * What lives here because a property test can hold it still:
  *
@@ -34,6 +34,7 @@ import { CalendarDateSchema } from './business-hours.js';
 import { DatingWeightsSchema, rankCandidates } from './dating.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { RATING_CEILING, visibleAggregate } from './reviews.js';
+import { SdkBillingStatusSchema } from './sdk-billing.js';
 import {
   EMPTY_RPS_SCORE,
   RpsDoubleNoPickPolicySchema,
@@ -172,6 +173,10 @@ export const SdkLicenceSchema = z
     stateReason: z.string().nullable(),
     /** {@link sdkLicenceInForce} at the moment of the read. */
     inForce: z.boolean(),
+    /** TASK-107d: `past_due` while a bill has failed — its keys are refused until it is paid. */
+    billingStatus: SdkBillingStatusSchema,
+    /** TASK-107d: the member whose saved card the next bill is charged to. */
+    payerUserId: IdSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })
@@ -284,18 +289,36 @@ export const SDK_REJECTIONS = [
   /** `sdk.keys_max_per_licence` live keys already. */
   'too_many_keys',
   'already_revoked',
+  /* TASK-107d — billing (ADR-173). */
+  /** Becoming the payer needs a saved card. */
+  'no_payment_method',
+  /** Only a member who manages billing at the business pays its licences. */
+  'not_billing_member',
+  /** Only a failed bill is paid by hand. */
+  'not_payable',
+  /** A month's statement is declared once. */
+  'already_declared',
+  /** The month has not ended, or the licence owes nothing for it. */
+  'month_not_billable',
+  'payments_frozen',
+  'unknown_method',
+  /** Payments are not configured here (503). */
+  'payments_unavailable',
 ] as const;
 export type SdkRejection = (typeof SDK_REJECTIONS)[number];
 
 /**
  * Why the engine gateway refused a call (ADR-172 §6), in the order it asks.
- * `invalid_credential` is 401, `rate_limited` 429, `unmetered` 503, every
- * other one 403 (`switched_off` as `reason: flag`). None of them is metered.
+ * `invalid_credential` is 401, `past_due` 402, `rate_limited` 429,
+ * `unmetered` 503, every other one 403 (`switched_off` as `reason: flag`).
+ * None of them is metered.
  */
 export const SDK_GATEWAY_REFUSALS = [
   'switched_off',
   'invalid_credential',
   'licence_not_in_force',
+  /** TASK-107d: a bill of the licence failed and is unpaid (ADR-173 §4). */
+  'past_due',
   'licensee_not_active',
   'engine_not_licensed',
   'address_not_allowed',

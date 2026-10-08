@@ -444,3 +444,19 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   comment that names the decorator is counted too. A freeze kept by two layers (the rollup's "already
   closed" check and the store's `WHERE status = 'open'`) needs a test that **writes through each layer
   alone**: the store mutation survived until the test wrote over a closed row directly.
+- **Billing a metered month, a figure only the buyer knows, and a standing that stops a key
+  (`monetization/sdk/billing`, TASK-107d, ADR-173).** When a licence is billed per period on usage
+  another job rolls up, raise the period's bill **only once its usage is final** — no row still open,
+  and either rolled up or with no daily row at all (a month with no calls is final and owes a flat
+  fee) — or an invoice can snapshot a month the rollup has not finished. Put "which periods are owed"
+  in a pure function over the **first activation and the end** (`activated_at` stamped once with
+  `COALESCE`, `ended_at` on end; a reinstatement moves neither), and treat licences open when billing
+  ships as activated **at the migration**, so no period before billing existed is invoiced. Price a
+  usage bill on the **call count** with the partner's `fee_schedule` row (`api_overage`'s base: one
+  row type gives a flat fee, a per-call price, a minimum and a ladder). A figure JEIGER cannot observe
+  (a licensee's revenue) is **declared once per period** by a billing member and priced at once,
+  capped at itself. A decline is a `billing_status` column the **gateway** reads straight after "in
+  force" (402, unmetered) — never a key revocation or a licence state, so paying ends it. One table
+  with a `kind` and `UNIQUE (licence, month, kind)` carries both bills through one claim, charge,
+  reconcile and pay-by-hand path. A new constructor parameter on `PaymentIntentWebhookHandler` went
+  into 20 positional constructions — append by matching parentheses (script in the task's log).

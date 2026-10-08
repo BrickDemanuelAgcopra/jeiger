@@ -35,6 +35,8 @@ export async function run<T>(work: () => Promise<T>): Promise<T> {
         });
       case 'switched_off':
         throw new ForbiddenException({ message: error.message, reason: 'flag' });
+      case 'payments_unavailable':
+        throw new ServiceUnavailableException(body);
       default:
         throw new ConflictException(body);
     }
@@ -47,6 +49,8 @@ export function gatewayHttpException(error: SdkGatewayError): HttpException {
   switch (error.reason) {
     case 'invalid_credential':
       return new UnauthorizedException(body);
+    case 'past_due':
+      return new HttpException(body, HttpStatus.PAYMENT_REQUIRED);
     case 'rate_limited':
       return new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
     case 'unmetered':

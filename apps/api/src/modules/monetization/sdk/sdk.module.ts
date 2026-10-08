@@ -8,17 +8,21 @@
  *   `api-core` and `api-worker`;
  * - `SdkModule` — the licence manager, the licensee's routes and the engine
  *   gateway. `api-core` only;
- * - `SdkJobsModule` — the minutely meter flush and the hourly rollup.
- *   `api-worker` only.
+ * - `SdkJobsModule` — the minutely meter flush, the hourly rollup and the
+ *   hourly billing run (TASK-107d). `api-worker` only.
  *
  * What it injects from elsewhere is `@Global()` only: `SDK_LICENSEES` (the
  * partner registry, `affiliates/`), `FlagsService`, `ConfigStore`,
- * `AuditService`, `RbacService` and the `cache` Redis role.
+ * `AuditService`, `RbacService` and the `cache` Redis role — and, for billing
+ * (TASK-107d), `SDK_BILLING` (commerce), `FEE_ENGINE` and `BusinessService`.
  */
 
 import { Module } from '@nestjs/common';
 
+import { AdminSdkInvoicesController } from './admin-sdk-invoices.controller.js';
 import { AdminSdkController } from './admin-sdk.controller.js';
+import { SdkInvoicesService } from './billing/sdk-invoices.service.js';
+import { SdkPaymentListener } from './billing/sdk-payment.listener.js';
 import { BusinessSdkController } from './business-sdk.controller.js';
 import { SdkEnginesService } from './engines/sdk-engines.service.js';
 import { SdkCallerResolver } from './gateway/sdk-caller.resolver.js';
@@ -33,7 +37,12 @@ import { SdkUsageService } from './sdk-usage.service.js';
 
 @Module({
   imports: [SdkDataModule],
-  controllers: [AdminSdkController, BusinessSdkController, SdkEnginesController],
+  controllers: [
+    AdminSdkController,
+    AdminSdkInvoicesController,
+    BusinessSdkController,
+    SdkEnginesController,
+  ],
   providers: [
     SdkLicencesService,
     SdkKeysService,
@@ -44,6 +53,8 @@ import { SdkUsageService } from './sdk-usage.service.js';
     SdkMeterService,
     SdkKeyGuard,
     SdkMeterInterceptor,
+    SdkInvoicesService,
+    SdkPaymentListener,
   ],
 })
 export class SdkModule {}

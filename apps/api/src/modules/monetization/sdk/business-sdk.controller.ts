@@ -13,6 +13,12 @@
  * `@Requires()`: §29's matrix sells no tier of SDK licensing (q543's shape),
  * so the `sdk_licensing` flag is asked in the service when a key is minted.
  * Listing, revoking and reading usage are never gated.
+ *
+ * TASK-107d: the licence's bills — reading them, declaring a month's rev-share
+ * statement, paying a failed bill by hand (with an `Idempotency-Key`) and
+ * becoming the payer — name `permission.billing.manage`, money's permission
+ * (the data licence invoices' rule, ADR-168). None is gated: a switch turned
+ * off stops a sale, not a debt.
  */
 
 import {
@@ -24,6 +30,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -36,11 +43,17 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  SdkInvoicePaySchema,
   SdkKeyInputSchema,
+  SdkRevShareDeclarationSchema,
   SdkUsageQuerySchema,
+  type SdkInvoice,
+  type SdkInvoiceList,
+  type SdkInvoicePayment,
   type SdkKeyCreated,
   type SdkKeyList,
   type SdkLicence,
@@ -48,18 +61,23 @@ import {
   type SdkUsageReport,
 } from '@jeiger/contracts';
 
+import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { SDK_BILLING_PERMISSION, SdkInvoicesService } from './billing/sdk-invoices.service.js';
 import { SdkKeysService } from './sdk-keys.service.js';
 import { SdkLicencesService, toSdkLicence } from './sdk-licences.service.js';
 import { SdkUsageService } from './sdk-usage.service.js';
 import { SDK_DEFAULT_PAGE, SDK_LICENSEE_PERMISSION } from './sdk.constants.js';
 import {
   BusinessIdParamDto,
+  BusinessLicenceInvoiceParamDto,
   BusinessLicenceKeyParamDto,
   BusinessLicenceParamDto,
+  DeclareSdkRevShareDto,
   MintSdkKeyDto,
+  PaySdkInvoiceDto,
   SdkPageQueryDto,
   SdkUsageQueryDto,
 } from './sdk.dto.js';
@@ -75,6 +93,7 @@ export class BusinessSdkController {
     private readonly licences: SdkLicencesService,
     private readonly keys: SdkKeysService,
     private readonly usage: SdkUsageService,
+    private readonly invoices: SdkInvoicesService,
   ) {}
 
   @Get()
@@ -171,6 +190,116 @@ export class BusinessSdkController {
     return run(async () => {
       await this.licences.heldBy(params.businessId, params.licenceId);
       return this.usage.report(params.licenceId, month);
+    });
+  }
+
+  /* --------------------------------------------------- billing (TASK-107d) */
+
+  @Get(':licenceId/invoices')
+  @RequiresPermission(SDK_BILLING_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'The licence’s bills — monthly invoices and rev-share statements — newest first.',
+  })
+  @ApiOkResponse({ description: 'An `SdkInvoiceList`.' })
+  @ApiNotFoundResponse({ description: 'No such licence held here.' })
+  async invoiceList(
+    @Param() params: BusinessLicenceParamDto,
+    @Query() query: SdkPageQueryDto,
+  ): Promise<SdkInvoiceList> {
+    return run(async () => {
+      await this.licences.heldBy(params.businessId, params.licenceId);
+      return this.invoices.listForLicence(params.businessId, params.licenceId, {
+        after: query.after ?? null,
+        limit: query.limit ?? SDK_DEFAULT_PAGE,
+      });
+    });
+  }
+
+  @Get(':licenceId/invoices/:invoiceId')
+  @RequiresPermission(SDK_BILLING_PERMISSION, SCOPE)
+  @ApiOperation({ summary: 'One bill of the licence.' })
+  @ApiOkResponse({ description: 'An `SdkInvoice`.' })
+  @ApiNotFoundResponse({ description: 'No such bill on a licence held here.' })
+  async invoice(@Param() params: BusinessLicenceInvoiceParamDto): Promise<SdkInvoice> {
+    return run(async () => {
+      await this.licences.heldBy(params.businessId, params.licenceId);
+      return this.invoices.getForBusiness(params.businessId, params.licenceId, params.invoiceId);
+    });
+  }
+
+  @Post(':licenceId/rev-share')
+  @RequiresPermission(SDK_BILLING_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'Declare the gross the engines made in an ended month — the rev-share statement.',
+    description:
+      'Once per month. JEIGER’s share is priced at once by the `sdk_rev_share` fee row in the declared currency (capped at the gross) and charged to the licence’s payer within the hour.',
+  })
+  @ApiCreatedResponse({ description: 'The statement: an `SdkInvoice` of kind `rev_share`.' })
+  @ApiBadRequestResponse({ description: 'Not a statement (`fieldErrors`).' })
+  @ApiNotFoundResponse({ description: 'No such licence held here.' })
+  @ApiConflictResponse({ description: '`month_not_billable` or `already_declared`.' })
+  async declare(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessLicenceParamDto,
+    @Body() body: DeclareSdkRevShareDto,
+  ): Promise<SdkInvoice> {
+    const input = parse(SdkRevShareDeclarationSchema, body, 'a rev-share statement');
+    return run(async () => {
+      const licence = await this.licences.heldBy(params.businessId, params.licenceId);
+      return this.invoices.declare(licence, input, principal.id);
+    });
+  }
+
+  @Post(':licenceId/invoices/:invoiceId/pay')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(SDK_BILLING_PERMISSION, SCOPE)
+  @RequiresIdempotencyKey()
+  @ApiOperation({
+    summary: 'Pay a failed bill on-session — the way out of past due.',
+    description:
+      'Answers the client secret to confirm with Stripe Elements when no saved card is named. ' +
+      'The licence’s keys work again when its last failed bill is paid.',
+  })
+  @ApiOkResponse({ description: 'An `SdkInvoicePayment`.' })
+  @ApiNotFoundResponse({ description: 'No such bill on a licence held here.' })
+  @ApiConflictResponse({ description: '`not_payable`, `payments_frozen` or `unknown_method`.' })
+  @ApiServiceUnavailableResponse({ description: '`payments_unavailable`.' })
+  async pay(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessLicenceInvoiceParamDto,
+    @Body() body: PaySdkInvoiceDto,
+  ): Promise<SdkInvoicePayment> {
+    const input = parse(SdkInvoicePaySchema, body, 'a payment');
+    return run(async () => {
+      await this.licences.heldBy(params.businessId, params.licenceId);
+      return this.invoices.payByHand(
+        params.businessId,
+        params.licenceId,
+        params.invoiceId,
+        principal.id,
+        input.paymentMethodId,
+      );
+    });
+  }
+
+  @Put(':licenceId/payer')
+  @RequiresPermission(SDK_BILLING_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'Make the caller the payer of this licence’s next bills.',
+    description: 'The caller needs a saved card; bills already raised keep their payer.',
+  })
+  @ApiOkResponse({ description: 'The `SdkLicence`.' })
+  @ApiNotFoundResponse({ description: 'No such licence held here.' })
+  @ApiConflictResponse({ description: '`no_payment_method` or `not_billing_member`.' })
+  async takeOverPayer(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessLicenceParamDto,
+  ): Promise<SdkLicence> {
+    return run(async () => {
+      const licence = await this.licences.heldBy(params.businessId, params.licenceId);
+      await this.invoices.takeOverPayer(params.businessId, licence, principal.id);
+      const updated = await this.licences.heldBy(params.businessId, params.licenceId);
+      return toSdkLicence(updated, new Date());
     });
   }
 }

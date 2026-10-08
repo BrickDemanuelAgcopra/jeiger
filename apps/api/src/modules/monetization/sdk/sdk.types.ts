@@ -4,6 +4,7 @@
  */
 
 import type {
+  SdkBillingStatus,
   SdkEngine,
   SdkGatewayRefusal,
   SdkKeyStatus,
@@ -47,6 +48,14 @@ export interface SdkLicenceRow {
   readonly endsOn: string | null;
   readonly state: SdkLicenceState;
   readonly stateReason: string | null;
+  /** TASK-107d: `past_due` while a bill has failed (ADR-173 §4). */
+  readonly billingStatus: SdkBillingStatus;
+  /** TASK-107d: whose saved card the next bill is charged to. */
+  readonly payerUserId: string | null;
+  /** TASK-107d: the first activation; nothing before it is billed. */
+  readonly activatedAt: Date | null;
+  /** TASK-107d: when it was ended; nothing after it is billed. */
+  readonly endedAt: Date | null;
   readonly createdBy: string | null;
   readonly updatedBy: string | null;
   readonly createdAt: Date;

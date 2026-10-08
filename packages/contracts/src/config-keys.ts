@@ -8558,6 +8558,19 @@ const sdkKeys = [
     description:
       'How often each SDK licence’s month is recomputed per engine from its daily usage, and ended months are closed (UTC).',
   }),
+  define({
+    key: 'sdk.billing_cron',
+    schema: CronPatternSchema,
+    // Hourly at :25, ten minutes after the rollup at :15 closes a month, so a
+    // month is invoiced within the hour after it closes, and clear of partner
+    // billing's :35 and data licensing's :40.
+    default: '25 * * * *',
+    scope: 'global',
+    source:
+      'Feature map §39 ("SDK license manager", "revenue-share") — TASK-107d working default (ADR-173)',
+    description:
+      'How often SDK licence invoices are raised for ended months, invoices and rev-share statements charged, and pending charges reconciled (UTC).',
+  }),
 ] as const;
 
 /*

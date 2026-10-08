@@ -26,6 +26,7 @@
  * | `API_BILLING` | public API (P91b) | charge an API billing member for a closed month, take a failed invoice by hand, read a charge's status |
  * | `PARTNER_BILLING` | partners (P106b) | charge a Certified Partner Program member's billing member for a monthly statement, take a failed one by hand, read a charge's status |
  * | `DATA_LICENCE_BILLING` | data licensing (TASK-106j) | charge a licence's payer for an invoice, take a failed one by hand, read a charge's status |
+ * | `SDK_BILLING` | SDK licensing (TASK-107d) | charge an SDK licence's payer for an invoice or a rev-share statement, take a failed one by hand, read a charge's status |
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
@@ -86,6 +87,9 @@ import { PartnerPaymentAnnouncer } from './partner-billing/partner-payment.annou
 import { DATA_LICENCE_BILLING } from './data-licence-billing/data-licence-billing.port.js';
 import { DataLicenceBillingService } from './data-licence-billing/data-licence-billing.service.js';
 import { DataLicencePaymentAnnouncer } from './data-licence-billing/data-licence-payment.announcer.js';
+import { SDK_BILLING } from './sdk-billing/sdk-billing.port.js';
+import { SdkBillingService } from './sdk-billing/sdk-billing.service.js';
+import { SdkPaymentAnnouncer } from './sdk-billing/sdk-payment.announcer.js';
 import { CARD_HOLDS } from './card-holds/card-holds.port.js';
 import { CardHoldsService } from './card-holds/card-holds.service.js';
 import { AdPaymentAnnouncer } from './ad-billing/ad-payment.announcer.js';
@@ -441,6 +445,11 @@ export class CommerceModule {
         { provide: DATA_LICENCE_BILLING, useExisting: DataLicenceBillingService },
         DataLicencePaymentAnnouncer,
 
+        // TASK-107d · `MON-4`: how SDK licensing charges a licence's bills, and hears them settled.
+        SdkBillingService,
+        { provide: SDK_BILLING, useExisting: SdkBillingService },
+        SdkPaymentAnnouncer,
+
         // P81 · `RST-1`: a reservation's card hold names one of the guest's saved methods.
         CardHoldsService,
         { provide: CARD_HOLDS, useExisting: CardHoldsService },
@@ -479,6 +488,8 @@ export class CommerceModule {
         // P106b: what the partners module charges a member's billing member through.
         PARTNER_BILLING,
         DATA_LICENCE_BILLING,
+        // TASK-107d: what SDK licensing charges a licence's invoices and statements through.
+        SDK_BILLING,
         // P81: whether a reservation's card hold names one of the guest's own saved cards.
         CARD_HOLDS,
         // P86b: whether an event's organizer can be paid, before a ticket is sold.

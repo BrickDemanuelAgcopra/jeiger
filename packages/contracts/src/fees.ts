@@ -198,6 +198,24 @@ export const FEE_STREAMS = [
    * it ships with no row and pays nothing until one is written.
    */
   'brand_rev_share',
+  /**
+   * `MON-4` "SDK licensing"; feature map §39 "SDK license manager … usage
+   * metering". TASK-107d. A licence's monthly invoice — a row keyed on the
+   * licensee partner (`partner_id`) applied to **the month's metered engine
+   * calls** (`api_overage`'s call-count base, so a `fixed` row is a flat
+   * licence fee, a `pct` row a price per call, `min` a monthly minimum and a
+   * `tiered` row a volume ladder; ADR-173). Ships with no row: nothing is
+   * charged until one is written.
+   */
+  'sdk_licence',
+  /**
+   * `MON-4` "SDK licensing"; feature map §39 "revenue-share". TASK-107d.
+   * JEIGER's share of the gross revenue a licensee **declares** for a month
+   * (its rev-share statement) — a row keyed on the licensee partner, applied
+   * to the declared gross in its currency and capped at it (ADR-173). Ships
+   * with no row.
+   */
+  'sdk_rev_share',
 ] as const;
 export const FeeStreamSchema = z.enum(FEE_STREAMS);
 export type FeeStream = z.infer<typeof FeeStreamSchema>;

@@ -11,8 +11,11 @@ export const SDK_ADMIN_WRITE = 'permission.api.manage' satisfies PermissionKey;
 export const SDK_QUEUE = 'sdk';
 export const SDK_FLUSH_JOB = 'sdk-flush';
 export const SDK_ROLLUP_JOB = 'sdk-rollup';
+/** TASK-107d: raise, charge and reconcile the licences' bills (`sdk.billing_cron`). */
+export const SDK_BILLING_JOB = 'sdk-billing';
 export const SDK_FLUSH_SCHEDULER_ID = 'sdk-flush-scheduler';
 export const SDK_ROLLUP_SCHEDULER_ID = 'sdk-rollup-scheduler';
+export const SDK_BILLING_SCHEDULER_ID = 'sdk-billing-scheduler';
 
 /** Dirty `(day, licence)` pairs copied per flush run. */
 export const SDK_METER_FLUSH_BATCH = 500;

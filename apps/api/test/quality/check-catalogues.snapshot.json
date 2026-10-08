@@ -262,7 +262,9 @@
     "affiliate_commission",
     "ad_email",
     "ad_syndication_share",
-    "brand_rev_share"
+    "brand_rev_share",
+    "sdk_licence",
+    "sdk_rev_share"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
@@ -449,6 +451,7 @@
     "api_overage",
     "partner_statement",
     "data_licence",
+    "sdk_licence",
     "order",
     "refund",
     "chargeback",
@@ -712,7 +715,10 @@
   ],
   "BRAND_REV_SHARE_ENTRY_KINDS": ["accrual", "reversal"],
   "BRAND_PAYOUT_STATUSES": ["pending", "paid", "failed"],
+  "SDK_BILLING_STATUSES": ["current", "past_due"],
   "SDK_ENGINES": ["rps", "matching", "reviews"],
+  "SDK_INVOICE_KINDS": ["licence", "rev_share"],
+  "SDK_INVOICE_STATUSES": ["pending", "paid", "failed", "nothing_due"],
   "SDK_KEY_STATUSES": ["active", "revoked"],
   "SDK_LICENCE_STATES": ["draft", "active", "suspended", "ended"],
   "SDK_USAGE_MONTH_STATUSES": ["open", "closed"]

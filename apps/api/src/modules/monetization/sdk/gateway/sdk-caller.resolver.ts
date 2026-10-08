@@ -9,7 +9,8 @@
  * 2. the key exists and is live (401 `invalid_credential`) — an API key (`jk_`)
  *    is refused here before any lookup, as a `jsk_` key is at the public API;
  * 3. its licence is in force: `active`, and today inside its term (403
- *    `licence_not_in_force`);
+ *    `licence_not_in_force`), and not `past_due` (402 `past_due`, TASK-107d —
+ *    a bill failed and is unpaid; ADR-173 §4);
  * 4. the licensee partner is active (403 `licensee_not_active`) — asked per
  *    call, cached for a minute, because a partner can be suspended while a key
  *    sits in somebody's server;
@@ -74,6 +75,12 @@ export class SdkCallerResolver {
         startsOn: caller.licence.startsOn,
         endsOn: caller.licence.endsOn,
       });
+    }
+    if (caller.licence.billingStatus === 'past_due') {
+      throw new SdkGatewayError(
+        'past_due',
+        'A bill of this licence is unpaid. Its keys work again once it is paid.',
+      );
     }
     if (!(await this.licenseeActive(caller.licence.partnerId))) {
       throw new SdkGatewayError('licensee_not_active', 'This licensee is not active.');

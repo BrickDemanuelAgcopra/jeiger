@@ -130,6 +130,8 @@ export const FEE_STREAM_CATALOGUE = {
   ad_syndication_share: { wave: 'second_wave', named: 'syndicated and email ads' },
   // JEIGER pays the operator its share (ADR-171), but `MON-4` names the brands.
   brand_rev_share: { wave: 'later', named: 'white-label/multi-brand' },
+  sdk_licence: { wave: 'later', named: 'SDK licensing' },
+  sdk_rev_share: { wave: 'later', named: 'SDK licensing' },
 } as const satisfies Readonly<Record<FeeStream, FeeStreamCatalogueEntry>>;
 
 /** A stream `MON-2` names, as a type, so a table keyed on it must price every one. */

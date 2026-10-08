@@ -5,7 +5,9 @@
  * - `sdk-flush` (`sdk.flush_cron`, minutely) — copy the Redis engine-call
  *   counters into `sdk_usage_daily`;
  * - `sdk-rollup` (`sdk.rollup_cron`, hourly) — flush what is left, then
- *   recompute each licence's month per engine and close the months that ended.
+ *   recompute each licence's month per engine and close the months that ended;
+ * - `sdk-billing` (`sdk.billing_cron`, hourly, TASK-107d) — raise each ended
+ *   month's invoice, charge every pending bill, reconcile charges in flight.
  *
  * The public API's shape (P91): a scheduler upserts both at boot, a failure to
  * do so is logged and retried on the next boot, and a job name this worker
@@ -19,10 +21,13 @@ import type { Job } from 'bullmq';
 import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { SdkInvoicesService } from './billing/sdk-invoices.service.js';
 import { SdkMeterService } from './gateway/sdk-meter.service.js';
 import { SdkDataModule } from './sdk-data.module.js';
 import { SdkUsageService } from './sdk-usage.service.js';
 import {
+  SDK_BILLING_JOB,
+  SDK_BILLING_SCHEDULER_ID,
   SDK_FLUSH_JOB,
   SDK_FLUSH_SCHEDULER_ID,
   SDK_METER_FLUSH_BATCH,
@@ -45,6 +50,7 @@ export class SdkProcessor extends JeigerWorkerHost<undefined, SdkJobResult> {
     queues: QueueService,
     private readonly meter: SdkMeterService,
     private readonly usage: SdkUsageService,
+    private readonly invoices: SdkInvoicesService,
   ) {
     super(queues);
   }
@@ -70,6 +76,10 @@ export class SdkProcessor extends JeigerWorkerHost<undefined, SdkJobResult> {
       const result = await this.usage.run(now);
       return { job: job.name, count: result.written };
     }
+    if (job.name === SDK_BILLING_JOB) {
+      const result = await this.invoices.run(now);
+      return { job: job.name, count: result.raised + result.charged + result.reconciled };
+    }
     throw new Error(`${SDK_QUEUE} received an unknown job name: ${job.name}`);
   }
 }
@@ -86,12 +96,13 @@ export class SdkScheduler implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     await this.schedule(SDK_FLUSH_SCHEDULER_ID, SDK_FLUSH_JOB, 'sdk.flush_cron');
     await this.schedule(SDK_ROLLUP_SCHEDULER_ID, SDK_ROLLUP_JOB, 'sdk.rollup_cron');
+    await this.schedule(SDK_BILLING_SCHEDULER_ID, SDK_BILLING_JOB, 'sdk.billing_cron');
   }
 
   private async schedule(
     id: string,
     name: string,
-    key: 'sdk.flush_cron' | 'sdk.rollup_cron',
+    key: 'sdk.flush_cron' | 'sdk.rollup_cron' | 'sdk.billing_cron',
   ): Promise<void> {
     try {
       const pattern = await this.config.get(key);
@@ -110,6 +121,6 @@ export class SdkScheduler implements OnApplicationBootstrap {
 
 @Module({
   imports: [BullModule.registerQueue({ name: SDK_QUEUE }), SdkDataModule],
-  providers: [SdkProcessor, SdkScheduler, SdkMeterService, SdkUsageService],
+  providers: [SdkProcessor, SdkScheduler, SdkMeterService, SdkUsageService, SdkInvoicesService],
 })
 export class SdkJobsModule {}

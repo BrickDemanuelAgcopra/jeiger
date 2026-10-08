@@ -55,6 +55,8 @@ export function toSdkLicence(row: SdkLicenceRow, now: Date): SdkLicence {
     state: row.state,
     stateReason: row.stateReason,
     inForce: sdkLicenceInForce(row, now),
+    billingStatus: row.billingStatus,
+    payerUserId: row.payerUserId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

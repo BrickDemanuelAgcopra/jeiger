@@ -123,6 +123,12 @@ export const TRANSACTION_TYPES = [
    */
   'data_licence',
   /**
+   * `MON-4` an SDK licence's monthly invoice or its rev-share statement, one
+   * charge each, on stream `sdk_licence` or `sdk_rev_share` (TASK-107d,
+   * ADR-173).
+   */
+  'sdk_licence',
+  /**
    * `RST-3` a food order a provider reported as coming from a JEIGER referral.
    * P98a. `amount` is the order's subtotal and `feeAmount` JEIGER's commission
    * on it; no money moves through JEIGER, so it is recorded `pending` until the

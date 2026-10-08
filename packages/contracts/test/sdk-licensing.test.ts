@@ -508,6 +508,8 @@ describe('the catalogues', () => {
     expect(defaults).toEqual({
       'sdk.keys_max_per_licence': 5,
       'sdk.flush_cron': '* * * * *',
+      // TASK-107d.
+      'sdk.billing_cron': '25 * * * *',
       'sdk.rollup_cron': '15 * * * *',
     });
   });

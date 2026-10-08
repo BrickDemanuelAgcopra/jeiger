@@ -67,6 +67,8 @@ import { SdkLicencesService } from '../../src/modules/monetization/sdk/sdk-licen
 import { SdkUsageService } from '../../src/modules/monetization/sdk/sdk-usage.service.js';
 import { sdkRedisKeys } from '../../src/modules/monetization/sdk/sdk.constants.js';
 import { SdkStore } from '../../src/modules/monetization/sdk/sdk.store.js';
+import { SdkBillingStore } from '../../src/modules/monetization/sdk/billing/sdk-billing.store.js';
+import { SdkInvoicesService } from '../../src/modules/monetization/sdk/billing/sdk-invoices.service.js';
 import { SdkRejectedError } from '../../src/modules/monetization/sdk/sdk.types.js';
 import type { DataRightsRegistry } from '../../src/infra/data-rights/data-rights.registry.js';
 import type { DataRightsContributor } from '../../src/infra/data-rights/data-rights.types.js';
@@ -242,6 +244,8 @@ describe('SDK licensing against PostgreSQL and Redis', () => {
         SdkKeyGuard,
         SdkMeterInterceptor,
         { provide: SdkStore, useValue: store },
+        // TASK-107d's billing routes share the dashboard's controller; `sdk-billing` tests them.
+        { provide: SdkInvoicesService, useValue: {} },
         { provide: AuditService, useValue: new AuditService(dataSource) },
         { provide: FlagsService, useValue: flags },
         { provide: ConfigStore, useValue: config },
@@ -275,7 +279,7 @@ describe('SDK licensing against PostgreSQL and Redis', () => {
     const registry = {
       register: (contributor: DataRightsContributor) => contributors.push(contributor),
     } as unknown as DataRightsRegistry;
-    new SdkDataRightsContributor(registry, store).onModuleInit();
+    new SdkDataRightsContributor(registry, store, new SdkBillingStore(dataSource)).onModuleInit();
   }, 300_000);
 
   afterAll(async () => {
@@ -338,8 +342,11 @@ describe('SDK licensing against PostgreSQL and Redis', () => {
     it('refuses an uncatalogued engine, a reversed term, a reason out of state and a bad usage row', async () => {
       const insert = (engines: string, startsOn: string, endsOn: string | null, state = 'draft') =>
         dataSource.query(
-          `INSERT INTO sdk_licences (partner_id, name, engines, rate_limit_per_minute, starts_on, ends_on, state)
-           VALUES ($1, 'x', $2::text[], 10, $3::date, $4::date, $5)`,
+          // TASK-107d: an open licence carries its first activation (sdk_licences_activated_check).
+          `INSERT INTO sdk_licences
+             (partner_id, name, engines, rate_limit_per_minute, starts_on, ends_on, state, activated_at)
+           VALUES ($1, 'x', $2::text[], 10, $3::date, $4::date, $5,
+                   CASE WHEN $5 NOT IN ('draft', 'ended') THEN now() END)`,
           [partnerA.partnerId, engines, startsOn, endsOn, state],
         );
       await expect(insert('{rps,tarot}', '2026-01-01', null)).rejects.toThrow(
@@ -376,19 +383,27 @@ describe('SDK licensing against PostgreSQL and Redis', () => {
     });
 
     it('goes down and up', async () => {
-      const migration = (await allMigrations()).find(
+      const migrations = await allMigrations();
+      const migration = migrations.find(
         (entry) => entry.constructor.name === 'SdkLicensing1789011800000',
       );
+      // TASK-107d's billing references `sdk_licences`: down first, up last (the P106b rule).
+      const billing = migrations.find(
+        (entry) => entry.constructor.name === 'SdkBilling1789011900000',
+      );
       expect(migration).toBeDefined();
+      expect(billing).toBeDefined();
       const runner = dataSource.createQueryRunner();
       try {
         // Only this suite's rows exist, so the reset is this test's own.
+        await billing!.down(runner);
         await migration!.down(runner);
         const [gone] = (await dataSource.query(`SELECT to_regclass('sdk_licences') AS t`)) as {
           t: string | null;
         }[];
         expect(gone?.t).toBeNull();
         await migration!.up(runner);
+        await billing!.up(runner);
       } finally {
         await runner.release();
       }
@@ -891,7 +906,12 @@ describe('SDK licensing against PostgreSQL and Redis', () => {
         keys: [{ id: minted.key.id, mintedByYou: true, revokedByYou: true }],
       });
       const outcome = await contributor!.erase(person);
-      expect(outcome.retained).toEqual({ sdk_actor_references: 4 });
+      expect(outcome.retained).toEqual({
+        sdk_actor_references: 4,
+        // TASK-107d: nobody here paid or declared a bill.
+        sdk_payer_references: 0,
+        sdk_declarant_references: 0,
+      });
       const [left] = (await dataSource.query(
         `SELECT
            (SELECT count(*) FROM sdk_licences WHERE created_by = $1 OR updated_by = $1) AS licences,
