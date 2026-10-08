@@ -19,7 +19,7 @@
     "@jeiger/ui": "workspace:*",
     "@stripe/react-stripe-js": "6.12.0",
     "@stripe/stripe-js": "9.17.0",
-    "next": "16.3.8",
+    "next": "16.4.0",
     "next-intl": "4.14.9",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.64.0",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "7.0.1",

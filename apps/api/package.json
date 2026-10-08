@@ -30,7 +30,7 @@
     "test:cov:unit": "vitest run --project unit --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.132.0",
+    "@anthropic-ai/sdk": "0.132.1",
     "@apple/app-store-server-library": "3.1.0",
     "@aws-sdk/client-s3": "3.1147.0",
     "@aws-sdk/s3-request-presigner": "3.1147.0",
@@ -73,7 +73,7 @@
     "express": "5.2.1",
     "fflate": "0.8.3",
     "file-type": "22.1.1",
-    "google-auth-library": "11.1.0",
+    "google-auth-library": "11.2.0",
     "handlebars": "4.7.10",
     "helmet": "8.3.0",
     "i18n-iso-countries": "7.14.0",
@@ -83,7 +83,7 @@
     "mjml": "5.4.1",
     "nestjs-pino": "5.3.1",
     "nodemailer": "10.0.16",
-    "openai": "7.28.0",
+    "openai": "7.30.0",
     "openid-client": "6.8.8",
     "otpauth": "9.5.2",
     "pg": "8.23.1",
