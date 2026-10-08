@@ -375,6 +375,18 @@ R8/ProGuard is on for release builds via `expo-build-properties`
 keeping the JSI, TurboModule and Expo-module entry points that are reached reflectively and would
 otherwise be stripped.
 
+### A white-label brand's build (P107h)
+
+A brand's app is this app built with **`EXPO_PUBLIC_BRAND`** set to the brand's slug in the profile's
+`env` (or the shell) — nothing else differs. Every API call then carries `x-jeiger-brand: <slug>`
+(`src/lib/api/http.ts`' `storefrontHeaders`, also sent by `src/lib/can.ts`), so the API answers as that
+storefront: its settings and feature set, its prices, and only its own accounts (ADR-011 §2, ADR-170 §2 — a
+core account is refused with "This account belongs to another storefront."). The look is read at launch
+and on every return to the foreground from `GET /brand` (`src/lib/api/brand.ts`, `components/brand/Storefront.tsx`):
+the site name, the logo from the CDN, the colours over both themes. While `white_label` is on, a brand that
+is not open answers `400 unknown_brand` to every call; while it is off, the build is answered as the core. The store identity (bundle id, name, icon, scheme, universal links, push
+credentials) is still JEIGER's — PRD §12 q1203.
+
 `eas-cli` is **not** a dependency: it peers on TypeScript `^5` and this workspace is on 7, which
 `strict-peer-dependencies=true` refuses. Run it with `npx eas-cli@latest build --profile staging`.
 
@@ -452,6 +464,13 @@ it loads the embedded bundle. Boot the AVD by hand (`-no-snapshot`), `adb revers
 then `DETOX_ADB_NAME=emulator-5554 npx detox test -c android.attached.debug <spec>`. An edit to app code
 needs a rebuild (~5 min warm); an edit to a spec or a fixture does not. P87f ran `e2e/instant-match.test.ts`
 6/6 and `e2e/dating.test.ts` this way.
+
+**A brand build for `e2e/brand.test.ts`** (P107h): the same command with `EXPO_PUBLIC_BRAND=<slug>` in
+the shell **and `:app:createBundleDebugJsAndAssets --rerun`** — Gradle does not track environment variables,
+so without it the bundle task is `UP-TO-DATE` and the APK keeps whichever brand (or none) it was last built
+with; `unzip -p app/build/outputs/apk/debug/app-debug.apk assets/index.android.bundle | grep -c <slug>`
+says which. Run the spec with the same `EXPO_PUBLIC_BRAND` (it skips without one) and rebuild the core
+APK the same way afterwards. P107h: `brand.test.ts` 3/3, and red 3/3 with `rawFetch` not sending the header.
 
 **Still open**: iOS (no macOS here), whether a Detox `userNotification`'s custom keys arrive as
 `content.data` (q358), and the root cause of the R3F evaluation failure.

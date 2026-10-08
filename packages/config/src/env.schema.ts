@@ -549,6 +549,20 @@ export const expoPublicEnv = {
    * Absent everywhere else; a release build has no LogBox to silence.
    */
   EXPO_PUBLIC_E2E: z.enum(['0', '1']).optional(),
+  /**
+   * The white-label brand this build is for (TASK-107h · `MON-4`, ADR-011 §2):
+   * its slug, sent as `x-jeiger-brand` on every API call, so the API answers
+   * as that storefront and binds the accounts made on it (ADR-170). Absent in
+   * the core's own app. The shape of contracts' `BrandIdSchema`, which this
+   * package cannot import (`apps/mobile`'s env test holds the two together).
+   * A storefront, not a credential (PRD §12 q1171): nothing secret.
+   */
+  EXPO_PUBLIC_BRAND: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9-]*$/u)
+    .optional(),
 } as const;
 
 // ---------------------------------------------------------------------------

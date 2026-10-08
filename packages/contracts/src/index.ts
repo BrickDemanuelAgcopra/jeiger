@@ -52,6 +52,7 @@ export * from './affiliates.js';
 export * from './brands.js';
 export * from './brand-rev-share.js';
 export * from './brand-theme.js';
+export * from './brand-storefront.js';
 export * from './data-licensing.js';
 export * from './bee.js';
 export * from './bee-presentation.js';

@@ -43,6 +43,7 @@ const RAW = {
   EXPO_PUBLIC_COLYSEUS_URL: process.env.EXPO_PUBLIC_COLYSEUS_URL,
   EXPO_PUBLIC_CDN_URL: process.env.EXPO_PUBLIC_CDN_URL,
   EXPO_PUBLIC_E2E: process.env.EXPO_PUBLIC_E2E,
+  EXPO_PUBLIC_BRAND: process.env.EXPO_PUBLIC_BRAND,
 } as const;
 
 let parsed: MobileEnv | undefined;
@@ -115,4 +116,25 @@ export function appVersion(): string {
 /** Whether this bundle was served for a Detox run (`EXPO_PUBLIC_E2E=1`, P73). */
 export function isEndToEndRun(): boolean {
   return env().EXPO_PUBLIC_E2E === '1';
+}
+
+/**
+ * The white-label brand this build is for (TASK-107h · `MON-4`), or `null` in
+ * JEIGER's own app — `EXPO_PUBLIC_BRAND`, baked into the bundle by the EAS
+ * profile that builds it.
+ *
+ * Sent as `x-jeiger-brand` on every API call (`api/http.ts`' `storefrontHeaders`):
+ * a phone reaches the API under the API's own hostname, so unlike the web it
+ * has no brand domain to forward, and the header is the one way the API learns
+ * which storefront it is answering (ADR-011 §2). A storefront, not a
+ * credential (PRD §12 q1171) — and a session made here is bound to the brand,
+ * so this build cannot sign in a core account (ADR-170 §2).
+ */
+export function buildBrand(): string | null {
+  return env().EXPO_PUBLIC_BRAND ?? null;
+}
+
+/** The public media CDN's base — the one origin an operator's logo is drawn from. */
+export function cdnBaseUrl(): string {
+  return env().EXPO_PUBLIC_CDN_URL;
 }

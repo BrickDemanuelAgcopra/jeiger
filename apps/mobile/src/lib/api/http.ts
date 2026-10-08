@@ -30,10 +30,15 @@
  * shared source both ends already validate against.
  */
 
-import { ErrorEnvelopeSchema, type ErrorEnvelope, type FieldError } from '@jeiger/contracts';
+import {
+  BRAND_HEADER,
+  ErrorEnvelopeSchema,
+  type ErrorEnvelope,
+  type FieldError,
+} from '@jeiger/contracts';
 import type { StandardSchemaV1 } from '@jeiger/contracts';
 
-import { apiBaseUrl } from '../env';
+import { apiBaseUrl, buildBrand } from '../env';
 
 /**
  * A read that outlives this is a screen the user has already left.
@@ -211,6 +216,20 @@ function deadline(
 }
 
 /**
+ * The storefront this build is, as the API reads it: `x-jeiger-brand` with the
+ * build's brand (`EXPO_PUBLIC_BRAND`), or nothing in JEIGER's own app
+ * (TASK-107h · `MON-4`). On **every** call — a call without it is answered as
+ * the core, and a brand account's token is refused there (ADR-170 §2) — so
+ * {@link rawFetch} and the one `fetch` outside it (`lib/can.ts`'s entitlement
+ * client) both send it, and a test holds every other module to calling neither
+ * `fetch` nor this file's lower layer directly.
+ */
+export function storefrontHeaders(): Record<string, string> {
+  const brand = buildBrand();
+  return brand === null ? {} : { [BRAND_HEADER]: brand };
+}
+
+/**
  * Call the API. Returns the raw `Response`.
  *
  * @throws {NetworkError} when there was no answer.
@@ -232,7 +251,7 @@ export async function rawFetch(request: HttpRequest): Promise<Response> {
     throw new TypeError('An API request carries a JSON body or a raw body, never both.');
   }
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...storefrontHeaders() };
   // Never set for `rawBody`: `fetch` derives it from the body, and a multipart
   // Content-Type without the matching boundary is unparseable at the other end.
   if (body !== undefined) headers['Content-Type'] = 'application/json';

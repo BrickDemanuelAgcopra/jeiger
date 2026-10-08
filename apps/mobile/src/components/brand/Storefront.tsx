@@ -1,0 +1,99 @@
+/**
+ * The storefront at the app root (TASK-107h · `MON-4`): what `GET /brand`
+ * said, painted on the theme and offered to every screen.
+ *
+ * The root layout reads the storefront before it hides the splash (beside the
+ * keychain), so the first screen is drawn in the brand's look rather than
+ * flashing the core's; this provider then keeps it, and asks again each time
+ * the app returns to the foreground — an operator's new colours, or a launch
+ * that was offline, reach the phone without a cold start. A re-read that draws
+ * the same changes nothing, so the theme is not rebuilt.
+ */
+
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AppState, Image, View } from 'react-native';
+import { ThemeProvider, Wordmark } from '@jeiger/ui-native';
+
+import {
+  CORE_STOREFRONT_VIEW,
+  readStorefront,
+  sameStorefront,
+  type StorefrontView,
+} from '@/lib/api/brand';
+
+const StorefrontContext = createContext<StorefrontView>(CORE_STOREFRONT_VIEW);
+
+/** The storefront this build is on; the core's outside a provider. */
+export function useStorefront(): StorefrontView {
+  return useContext(StorefrontContext);
+}
+
+export function StorefrontProvider({
+  initial,
+  children,
+}: {
+  initial: StorefrontView;
+  children: ReactNode;
+}) {
+  const [view, setView] = useState(initial);
+
+  useEffect(() => {
+    let mounted = true;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const reread = async (): Promise<void> => {
+        const next = await readStorefront();
+        if (mounted) setView((current) => (sameStorefront(current, next) ? current : next));
+      };
+      void reread();
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+
+  return (
+    <StorefrontContext.Provider value={view}>
+      {/* `system` is what an app should ship — see `ThemeProvider`. */}
+      <ThemeProvider brandColors={view.colors}>{children}</ThemeProvider>
+    </StorefrontContext.Provider>
+  );
+}
+
+/** The logo's box: the header's title row is this tall. */
+const LOGO_HEIGHT = 28;
+const LOGO_MAX_WIDTH = 120;
+
+/**
+ * The storefront's mark in a screen header: the operator's logo when it is on
+ * the CDN and loads, otherwise the wordmark's tile with the name's first
+ * letter. Decorative — the header's title beside it says the name — so it is
+ * hidden from the accessibility tree.
+ */
+export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
+  const storefront = useStorefront();
+  const [failed, setFailed] = useState<string | null>(null);
+  const logo =
+    storefront.logoUrl !== null && failed !== storefront.logoUrl ? storefront.logoUrl : null;
+
+  return (
+    <View
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {logo === null ? (
+        <Wordmark variant="mark" size={20} name={storefront.name} testID={`${testID}-wordmark`} />
+      ) : (
+        <Image
+          testID={`${testID}-logo`}
+          source={{ uri: logo }}
+          resizeMode="contain"
+          style={{ height: LOGO_HEIGHT, width: LOGO_MAX_WIDTH }}
+          onError={() => setFailed(logo)}
+        />
+      )}
+    </View>
+  );
+}

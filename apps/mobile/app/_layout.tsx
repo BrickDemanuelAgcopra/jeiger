@@ -8,7 +8,8 @@
  *    `setNotificationHandler` is global state, and a push that arrives during
  *    the first render would otherwise be swallowed by the default behaviour
  *    before any effect had run.
- * 2. **The splash screen is held until the fonts *and* the keychain are ready.**
+ * 2. **The splash screen is held until the fonts, the keychain and the
+ *    storefront (`GET /brand`, TASK-107h) are ready.**
  *    Two reasons, and the second is the important one: a font that loads late
  *    reflows every screen, and a session that loads late shows the sign-in
  *    screen to somebody who is already signed in — and then navigates away
@@ -37,10 +38,11 @@ import { StatusBar } from 'expo-status-bar';
 import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ThemeProvider } from '@jeiger/ui-native';
 
+import { StorefrontProvider } from '@/components/brand/Storefront';
 import { CallGate } from '@/components/calls/CallGate';
 import { installAnalyticsFlush } from '@/lib/analytics';
+import { readStorefront, type StorefrontView } from '@/lib/api/brand';
 import { isEndToEndRun } from '@/lib/env';
 import { FONT_ASSETS } from '@/lib/fonts';
 import { announceDatingChanged, datingPathOf } from '@/lib/dating/refresh';
@@ -71,6 +73,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
   const [sessionReady, setSessionReady] = useState(false);
+  const [storefront, setStorefront] = useState<StorefrontView | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +82,19 @@ export default function RootLayout() {
       await hydrateSession();
       if (!cancelled) setSessionReady(true);
     };
+
+    /*
+     * TASK-107h · `MON-4`: the storefront this build is on (`GET /brand`,
+     * bounded by `STOREFRONT_TIMEOUT_MS` and never throwing — a failure is the
+     * core), read beside the keychain so the first screen is drawn in the
+     * brand's look rather than flashing the core's.
+     */
+    const brand = async (): Promise<void> => {
+      const view = await readStorefront();
+      if (!cancelled) setStorefront(view);
+    };
+
+    void brand();
 
     void hydrate();
 
@@ -94,14 +110,14 @@ export default function RootLayout() {
    * legible. Holding the splash forever because a `.ttf` is corrupt would turn
    * that into an app that never starts, which is the worse failure.
    */
-  const ready = (fontsLoaded || fontError !== null) && sessionReady;
+  const ready = (fontsLoaded || fontError !== null) && sessionReady && storefront !== null;
 
   const onLayout = useCallback(() => {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);
 
   // Nothing is rendered until the splash can be replaced by a real screen.
-  if (!ready) return null;
+  if (!ready || storefront === null) return null;
 
   return (
     // The gesture root wraps everything: a pan handler (the dating deck's card)
@@ -109,8 +125,8 @@ export default function RootLayout() {
     // documents — a second one lower down would split the gesture tree.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider onLayout={onLayout}>
-        {/* `system` is what an app should ship — see `ThemeProvider`. */}
-        <ThemeProvider>
+        {/* The theme, painted with the storefront's colours (TASK-107h). */}
+        <StorefrontProvider initial={storefront}>
           {/*
           The design system is dark-first, so the status-bar glyphs are light.
 
@@ -137,7 +153,7 @@ export default function RootLayout() {
               }}
             />
           </CallGate>
-        </ThemeProvider>
+        </StorefrontProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

@@ -85,10 +85,13 @@ export type Colors = Readonly<Record<ColorName, string>>;
  * `var(--color-ember-500)` — or a literal `oklch()`, usually a translucent
  * wash. Both resolve to something React Native accepts.
  */
-function resolveToken(value: string): string {
+function resolveToken(value: string, paletteHex: Readonly<Record<string, string>> = {}): string {
   const reference = /^var\(--color-([a-z0-9-]+)\)$/.exec(value.trim());
   if (reference) {
     const name = reference[1] as PaletteKey;
+    // A brand's palette override (`brandTheme`), the web's `--jeiger-<ramp>`.
+    const brand = paletteHex[name];
+    if (brand !== undefined) return brand;
     const resolved = jeigerTokens.palette[name];
     if (resolved === undefined) {
       throw new Error(`semantic token references an unknown palette entry: ${value}`);
@@ -121,14 +124,14 @@ export const PLATFORM_OVERRIDES = {
   glass: { dark: 0.82, light: 0.86 },
 } as const;
 
-function buildColors(name: ThemeName): Colors {
+function buildColors(name: ThemeName, paletteHex: Readonly<Record<string, string>> = {}): Colors {
   const merged = {
     ...jeigerTokens.semantic.dark,
     ...(name === 'light' ? jeigerTokens.semantic.light : {}),
   };
 
   const entries = Object.entries(merged).map(([token, value]) => {
-    const resolved = resolveToken(value);
+    const resolved = resolveToken(value, paletteHex);
     if (token === 'glass') {
       // Re-alpha the resolved colour to the declared platform value.
       const opaque = resolved.startsWith('rgba')
@@ -496,4 +499,48 @@ const THEMES: Readonly<Record<ThemeName, Theme>> = Object.freeze({
 /** Both themes are built once at module load; there is nothing per-render here. */
 export function makeTheme(name: ThemeName): Theme {
   return THEMES[name];
+}
+
+/* -------------------------------------------------------------------------
+ * A white-label brand's colours (TASK-107h · `MON-4`)
+ * ---------------------------------------------------------------------- */
+
+const BRAND_HEX = /^#[0-9a-f]{6}$/iu;
+
+/**
+ * `theme` with a brand's `site.brand_colors` painted over it — the phone's
+ * twin of the web's `--jeiger-*` layer (`buildPresetCss`), and the same
+ * cascade: a key is a design-token name without the prefix, so
+ *
+ * - a **palette** step (`ember-500`) replaces that ramp entry, and every
+ *   semantic colour that references it (`brand: var(--color-ember-500)`)
+ *   follows, exactly as `--color-brand` follows `--color-ember-500` on the web;
+ * - a **semantic** name (`brand`, `brand-foreground`) replaces that colour
+ *   outright, on both themes, as one `--jeiger-brand` does.
+ *
+ * A name that is neither, or a value that is not `#rrggbb`, is ignored — the
+ * caller has already judged the pairs (`brandColorsDrawn`), and this package
+ * judges them again rather than trusting a style it is handed. The shadows
+ * and the type are the core's: no brand setting names them.
+ */
+export function brandTheme(theme: Theme, brandColors: Readonly<Record<string, string>>): Theme {
+  const paletteHex: Record<string, string> = {};
+  const semanticHex: Record<string, string> = {};
+  for (const [token, colour] of Object.entries(brandColors)) {
+    if (typeof colour !== 'string' || !BRAND_HEX.test(colour)) continue;
+    const hex = colour.toUpperCase();
+    if (Object.hasOwn(jeigerTokens.palette, token)) paletteHex[token] = hex;
+    else if (Object.hasOwn(jeigerTokens.semantic.dark, token)) semanticHex[camel(token)] = hex;
+  }
+  if (Object.keys(paletteHex).length === 0 && Object.keys(semanticHex).length === 0) return theme;
+
+  const painted = { ...buildColors(theme.name, paletteHex), ...semanticHex } as Colors;
+  return Object.freeze({
+    ...theme,
+    colors: Object.freeze(painted),
+    palette: Object.freeze({
+      ...theme.palette,
+      ...Object.fromEntries(Object.entries(paletteHex).map(([key, hex]) => [camel(key), hex])),
+    }) as typeof palette,
+  });
 }

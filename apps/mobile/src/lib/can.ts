@@ -32,6 +32,7 @@ import {
   type GateOutcome,
 } from '@jeiger/contracts';
 
+import { storefrontHeaders } from './api/http';
 import { apiBaseUrl } from './env';
 import { accessToken } from './session/session-store';
 
@@ -59,7 +60,13 @@ function entitlements(): EntitlementClient {
       // caller gets a 401 and the SDK resolves every key to its documented
       // `UNREACHABLE` — denied, control hidden. Correct for a signed-out
       // visitor browsing the public feed.
-      return token === null ? {} : { Authorization: `Bearer ${token}` };
+      // TASK-107h: the build's brand too — `/me/can` answers for a storefront
+      // (its feature set is step 1), and a brand account's token is refused
+      // on the core.
+      return {
+        ...storefrontHeaders(),
+        ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
+      };
     },
   });
 

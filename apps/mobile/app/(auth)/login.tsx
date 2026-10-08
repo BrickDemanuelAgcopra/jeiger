@@ -33,6 +33,7 @@ import { makeRedirectUri } from 'expo-auth-session';
 import type { OauthProvider } from '@jeiger/contracts';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
+import { BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { completeOauth, login, oauthProviders, startOauth } from '@/lib/api/identity';
@@ -41,6 +42,7 @@ import { returnPath } from '@/lib/return-path';
 import { adoptSession } from '@/lib/session/session-store';
 
 export default function LoginScreen() {
+  const storefront = useStorefront();
   const theme = useTheme();
   // Where to go once signed in — a screen a link opened on a signed-out phone
   // (`/play/:gameId`) sends the visitor here with its own path. Checked
@@ -171,7 +173,11 @@ export default function LoginScreen() {
 
   return (
     <Screen scroll insetBottom testID="login-screen">
-      <ScreenHeader title="Sign in" subtitle="Local places, real plans." />
+      <ScreenHeader
+        title="Sign in"
+        subtitle={`${storefront.name} — local places, real plans.`}
+        leading={<BrandMark />}
+      />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
         <Input

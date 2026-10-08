@@ -7,7 +7,7 @@ import { Button } from '../src/core/Button';
 import { ICON_NAMES, Icon } from '../src/core/Icon';
 import { IconButton, iconButtonColor } from '../src/core/IconButton';
 import { Tag } from '../src/core/Tag';
-import { Wordmark } from '../src/core/Wordmark';
+import { Wordmark, monogram } from '../src/core/Wordmark';
 import { makeTheme } from '../src/theme';
 import { MIN_TARGET, THEMES, effectiveTarget, flattenStyle, renderThemed } from './helpers';
 
@@ -363,6 +363,22 @@ describe('Wordmark', () => {
   it('keeps its name when only the monogram shows', async () => {
     await renderThemed(<Wordmark variant="mark" testID="mark" />);
     expect(screen.getByTestId('mark').props.accessibilityLabel).toBe('JEIGER');
+  });
+
+  it("draws a brand's name, its first letter or digit in the tile", async () => {
+    await renderThemed(<Wordmark name="Northwind Market" testID="mark" />);
+    expect(screen.getByTestId('mark').props.accessibilityLabel).toBe('Northwind Market');
+    expect(screen.getByText('Northwind Market', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('N', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it.each([
+    ['  élan', 'É'],
+    ['7 Seas', '7'],
+    ['— !', 'J'],
+    ['', 'J'],
+  ])('the monogram of %j is %s', (name, tile) => {
+    expect(monogram(name)).toBe(tile);
   });
 
   for (const theme of THEMES) {

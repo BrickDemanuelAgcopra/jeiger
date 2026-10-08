@@ -53,6 +53,7 @@ import {
 } from '@jeiger/contracts';
 import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
 
+import { BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { CardActionsSheet } from '@/components/CardActionsSheet';
 import { AnnouncementBanners } from '@/components/cms/AnnouncementBanners';
 import { FeedBands } from '@/components/cms/FeedBands';
@@ -95,6 +96,7 @@ const INITIAL: FeedState = {
 
 export default function HomeScreen() {
   const theme = useTheme();
+  const storefront = useStorefront();
   const { width } = useWindowDimensions();
 
   const [feed, setFeed] = useState<FeedState>(INITIAL);
@@ -248,7 +250,8 @@ export default function HomeScreen() {
 
   const header = (
     <ScreenHeader
-      title="JEIGER"
+      title={storefront.name}
+      leading={<BrandMark />}
       subtitle="Products near you"
       right={
         <IconButton

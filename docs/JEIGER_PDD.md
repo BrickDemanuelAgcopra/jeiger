@@ -1438,6 +1438,16 @@ trigger event → template lookup → audience resolution → preference & suppr
   or favicon is drawn only from the CDN's origin (`img-src`); a failed `GET /brand` draws the core,
   uncached. Mutations on a brand's domain are refused by `assertSameOrigin` until it admits verified brand
   origins (PRD §12 q1202).
+- **A brand's own phone build (P107h):** `apps/mobile` is built per brand by `EXPO_PUBLIC_BRAND` (the slug; absent in
+  JEIGER's app) and sends it as `x-jeiger-brand` on every API call (`api/http.ts`' `storefrontHeaders`, in `rawFetch` and
+  `lib/can.ts`' entitlement client — the only two `fetch` callers, swept by a test). The root layout reads `GET /brand`
+  without a session beside the keychain (`STOREFRONT_TIMEOUT_MS`, five seconds; a failure is the core) and
+  `StorefrontProvider` re-reads it on every return to the foreground, offers it through `useStorefront()` and paints
+  `site.brand_colors` on `@jeiger/ui-native`'s theme (`ThemeProvider`'s `brandColors` → `brandTheme`, the `--jeiger-*`
+  cascade restated: palette steps re-resolve the semantic colours, semantic names replace themselves). `BrandMark` draws
+  the logo from the CDN's origin or `Wordmark`'s tile; the home title and sign-in subtitle name the site. The rules the web
+  and the phone share live in contracts' `brand-storefront.ts` (`CORE_STOREFRONT`, `brandColorsDrawn`, `brandAssetSrc`
+  over a `URL`-free `httpOriginOf`). Store identity per brand is PRD §12 q1203.
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
   `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
   with each licence's releases and downloads on `permission.plan.read`, explains and edits

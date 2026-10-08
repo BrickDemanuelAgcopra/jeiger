@@ -31,7 +31,18 @@
  * so the name is drawn instead (PRD §12 q1202).
  */
 
-import { normalizeBrandHostname } from '@jeiger/contracts';
+import {
+  CORE_STOREFRONT as SHARED_CORE_STOREFRONT,
+  brandColorsDrawn,
+  normalizeBrandHostname,
+} from '@jeiger/contracts';
+
+/**
+ * A logo or favicon only from the CDN's origin — contracts' since TASK-107h,
+ * read without `URL` so the phone (whose `URL` is not WHATWG's) decides the
+ * same way.
+ */
+export { brandAssetSrc } from '@jeiger/contracts';
 
 /** `GET /brand`'s answer, as this app reads it (`BrandPresentationSchema`). */
 export interface Storefront {
@@ -46,15 +57,10 @@ export interface Storefront {
 /**
  * The core storefront as the catalogue ships it — what is drawn when `GET
  * /brand` cannot be read. Never a brand's look: a guess at one would be a
- * brand's customers shown somebody else's.
+ * brand's customers shown somebody else's. Contracts' since TASK-107h, which
+ * the phone draws too.
  */
-export const CORE_STOREFRONT: Storefront = {
-  brand: null,
-  siteName: 'JEIGER',
-  logoUrl: null,
-  faviconUrl: null,
-  colors: {},
-};
+export const CORE_STOREFRONT: Storefront = SHARED_CORE_STOREFRONT;
 
 /**
  * The hostname a request was addressed to, in the one form a brand domain is
@@ -73,9 +79,6 @@ export function brandHostOf(host: string | null | undefined): string | null {
   return normalizeBrandHostname(name);
 }
 
-const TOKEN = /^[a-z0-9-]+$/u;
-const COLOUR = /^#[0-9a-f]{6}$/iu;
-
 /** A design-token override as the `--jeiger-*` layer names it (`tailwind-preset.ts`). */
 export type BrandThemeVariable = `--jeiger-${string}`;
 
@@ -88,30 +91,8 @@ export function brandThemeStyle(
   colors: Readonly<Record<string, string>>,
 ): Readonly<Record<BrandThemeVariable, string>> {
   const style: Record<BrandThemeVariable, string> = {};
-  for (const [token, colour] of Object.entries(colors)) {
-    if (!TOKEN.test(token) || typeof colour !== 'string' || !COLOUR.test(colour)) continue;
-    style[`--jeiger-${token}`] = colour.toLowerCase();
+  for (const [token, colour] of Object.entries(brandColorsDrawn(colors))) {
+    style[`--jeiger-${token}`] = colour;
   }
   return style;
-}
-
-/** The origin of an absolute `http(s)` address, or `null`. */
-function originOf(address: string): string | null {
-  try {
-    const url = new URL(address);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The address a brand's logo or favicon is drawn from, or `null` when it is
- * unset or off the CDN's origin (`cdnUrl`, `NEXT_PUBLIC_CDN_URL`) — the
- * caller then draws the name, or the shipped icon.
- */
-export function brandAssetSrc(address: string | null, cdnUrl: string): string | null {
-  if (address === null || address.length === 0) return null;
-  const cdn = originOf(cdnUrl);
-  return cdn !== null && originOf(address) === cdn ? address : null;
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { makeTheme, type Theme, type ThemeName } from './theme';
+import { brandTheme, makeTheme, type Theme, type ThemeName } from './theme';
 
 /** `system` follows the OS; the two names pin it, matching the web's `data-theme`. */
 export type SchemePreference = ThemeName | 'system';
@@ -21,6 +21,12 @@ export interface ThemeProviderProps {
    * default the web takes when no `data-theme` attribute is present.
    */
   initial?: SchemePreference;
+  /**
+   * A white-label brand's `site.brand_colors` (TASK-107h), painted over both
+   * themes by `brandTheme`. Absent or empty is the core's look. Pass a stable
+   * object: a new one each render rebuilds the theme.
+   */
+  brandColors?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -36,14 +42,19 @@ export interface ThemeProviderProps {
  * anything sensitive, and a design-system package should not be choosing a
  * storage mechanism on an app's behalf.
  */
-export function ThemeProvider({ children, initial = 'system' }: ThemeProviderProps) {
+export function ThemeProvider({ children, initial = 'system', brandColors }: ThemeProviderProps) {
   const system = useColorScheme();
   const [scheme, setScheme] = useState<SchemePreference>(initial);
 
   const value = useMemo<ThemeContextValue>(() => {
     const name: ThemeName = scheme === 'system' ? (system === 'light' ? 'light' : 'dark') : scheme;
-    return { theme: makeTheme(name), scheme, setScheme };
-  }, [scheme, system]);
+    const base = makeTheme(name);
+    return {
+      theme: brandColors === undefined ? base : brandTheme(base, brandColors),
+      scheme,
+      setScheme,
+    };
+  }, [scheme, system, brandColors]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

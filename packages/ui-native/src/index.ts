@@ -35,6 +35,7 @@ export {
   PLATFORM_OVERRIDES,
   REQUIRED_FONTS,
   blur,
+  brandTheme,
   colors,
   control,
   fontSize,

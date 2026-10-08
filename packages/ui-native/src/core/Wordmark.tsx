@@ -10,6 +10,18 @@ export interface WordmarkProps {
   tone?: 'default' | 'inverse';
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /**
+   * The name drawn, `JEIGER` by default — a white-label brand's site name
+   * (`site.name`, TASK-107h; the web's `Wordmark` took it at TASK-107g). The
+   * tile shows its first letter or digit.
+   */
+  name?: string;
+}
+
+/** The tile's character: the name's first letter or digit, upper-cased. */
+export function monogram(name: string): string {
+  const [first] = name.trim().match(/[\p{L}\p{N}]/u) ?? [];
+  return (first ?? 'J').toLocaleUpperCase();
 }
 
 /**
@@ -20,7 +32,7 @@ export interface WordmarkProps {
  * setting.
  *
  * The whole lockup carries one accessible name and the tile is hidden from the
- * accessibility tree, so a screen reader says "JEIGER" once rather than "J,
+ * accessibility tree, so a screen reader says the name once rather than "J,
  * JEIGER" — the imported kit left both visible to it.
  */
 export function Wordmark({
@@ -29,6 +41,7 @@ export function Wordmark({
   tone = 'default',
   style,
   testID,
+  name = 'JEIGER',
 }: WordmarkProps) {
   const theme = useTheme();
   const tile = Math.round(size * 1.15);
@@ -40,7 +53,7 @@ export function Wordmark({
       testID={testID}
       accessible
       accessibilityRole="header"
-      accessibilityLabel="JEIGER"
+      accessibilityLabel={name}
       style={[{ flexDirection: 'row', alignItems: 'center', gap: Math.round(size * 0.4) }, style]}
     >
       <View
@@ -67,7 +80,7 @@ export function Wordmark({
             color: tileForeground,
           }}
         >
-          J
+          {monogram(name)}
         </Text>
       </View>
       {variant === 'full' ? (
@@ -82,7 +95,7 @@ export function Wordmark({
             color: tone === 'inverse' ? theme.palette.bone : theme.colors.foreground,
           }}
         >
-          JEIGER
+          {name}
         </Text>
       ) : null}
     </View>

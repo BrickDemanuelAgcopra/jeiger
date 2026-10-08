@@ -3764,3 +3764,131 @@ export async function cleanUpAffiliates(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-107h · a white-label brand's own build
+ * ---------------------------------------------------------------------------
+ */
+
+const BRAND_DIRECTORY_KEY = 'brands:directory:v2';
+
+/**
+ * The **active** brand a brand build names (`EXPO_PUBLIC_BRAND` is baked into
+ * the APK, so the slug is fixed), with its theme as `brand:<slug>` rows — the
+ * tenant manager's and operator's acts (TASK-107e/f), planted like the web's
+ * `plantStorefront`. A phone needs no domain: it names the brand in the header.
+ *
+ * Reopened rather than created on a later run: a slug is never reused, and
+ * `brands_guard` refuses any change to a retired brand, so the run's end
+ * **suspends** it ({@link closeBrandBuild}) instead of retiring it.
+ */
+export async function openBrandBuild(input: {
+  readonly slug: string;
+  readonly name: string;
+  readonly settings: Readonly<Record<string, unknown>>;
+}): Promise<{ readonly brandId: string }> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; state: string }>(
+      `SELECT id, state FROM brands WHERE slug = $1`,
+      [input.slug],
+    );
+    let brandId = found.rows[0]?.id;
+    if (found.rows[0]?.state === 'retired') {
+      throw new Error(
+        `brand ${input.slug} is retired; build the app with another EXPO_PUBLIC_BRAND`,
+      );
+    }
+    if (brandId === undefined) {
+      const partner = await client.query<{ id: string }>(
+        `INSERT INTO partners (kind, name, country, state) VALUES ('brand', $1, 'GB', 'active') RETURNING id`,
+        [input.name],
+      );
+      const brand = await client.query<{ id: string }>(
+        `INSERT INTO brands (slug, name, state, operator_partner_id, default_country)
+         VALUES ($1, $2, 'active', $3, 'GB') RETURNING id`,
+        [input.slug, input.name, partner.rows[0]!.id],
+      );
+      brandId = brand.rows[0]!.id;
+    } else {
+      await client.query(`UPDATE brands SET state = 'active', state_reason = NULL WHERE id = $1`, [
+        brandId,
+      ]);
+    }
+    await client.query(`DELETE FROM config WHERE scope = $1`, [`brand:${input.slug}`]);
+    for (const [key, value] of Object.entries(input.settings)) {
+      await client.query(
+        `INSERT INTO config (key, scope, value_json, updated_by) VALUES ($1, $2, $3::jsonb, NULL)`,
+        [key, `brand:${input.slug}`, JSON.stringify(value)],
+      );
+    }
+    return { brandId };
+  } finally {
+    await client.end();
+    await redisDel([
+      BRAND_DIRECTORY_KEY,
+      ...Object.keys(input.settings).map((key) => `config:v1:brand:${input.slug}:${key}`),
+    ]);
+  }
+}
+
+/** The brand build's storefront closed again: its theme rows gone, the brand suspended. */
+export async function closeBrandBuild(slug: string, keys: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM config WHERE scope = $1`, [`brand:${slug}`]);
+    await client.query(
+      `UPDATE brands SET state = 'suspended', state_reason = 'End of a phone e2e run.'
+        WHERE slug = $1 AND state = 'active'`,
+      [slug],
+    );
+  } finally {
+    await client.end();
+    await redisDel([BRAND_DIRECTORY_KEY, ...keys.map((key) => `config:v1:brand:${slug}:${key}`)]);
+  }
+}
+
+/**
+ * An account made **on the brand's storefront**: registered, verified and
+ * signed in with `x-jeiger-brand`, as the brand's own app would — so its home
+ * brand is the brand (ADR-170 §1).
+ */
+export async function freshBrandAccount(prefix: string, brand: string): Promise<Organizer> {
+  const email = `${prefix}-${randomBytes(6).toString('hex')}@jeiger.local`;
+  const password = 'Local-Password-1';
+  const headers = { 'content-type': 'application/json', 'x-jeiger-brand': brand };
+  const post = async (path: string, body: Json): Promise<unknown> => {
+    const response = await fetch(`${apiBase()}${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    const payload: unknown = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(`POST ${path} → ${String(response.status)}: ${JSON.stringify(payload)}`);
+    }
+    return payload;
+  };
+  await post('/auth/register', { email, password });
+  await verifyEmail(email);
+  const session = (await post('/auth/login', { email, password })) as {
+    user: { id: string };
+    tokens: { accessToken: string };
+  };
+  return { email, password, accessToken: session.tokens.accessToken, userId: session.user.id };
+}
+
+/** An account's home brand's slug, or `null` for the core (`users.home_brand_id`). */
+export async function homeBrandOf(userId: string): Promise<string | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ slug: string | null }>(
+      `SELECT b.slug FROM users u LEFT JOIN brands b ON b.id = u.home_brand_id WHERE u.id = $1`,
+      [userId],
+    );
+    return rows[0]?.slug ?? null;
+  } finally {
+    await client.end();
+  }
+}

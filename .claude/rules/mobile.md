@@ -226,3 +226,20 @@ Loaded only when Claude works with files matching the paths above.
   with a `…Settled()` seam the tests await; the Jest case that proves it routes the mock **by URL**,
   because the queued call's request goes out _after_ the unqueued one's. A Detox `launchApp({ url })`
   proves the route, the API's projection and the claim, **not** the OS association — say so in the spec.
+- **A storefront the build names, and a parser the runtime does not have (`apps/mobile` brand build,
+  TASK-107h).** The web forwards a host because only the API knows which hosts are brands; the phone has
+  no host of its own (it reaches the API's), so **the build names its storefront** — `EXPO_PUBLIC_BRAND`,
+  sent as `x-jeiger-brand` from the one place every request passes (`rawFetch`) **and** from the one
+  `fetch` that bypasses it (`lib/can.ts`'s entitlement client); a source sweep holds every other module off
+  `fetch`, because one call without the header is answered as the core and a brand account's token is
+  refused there. Before the phone drew a brand, the web's look rules moved to contracts
+  (`brand-storefront.ts`) — and **`URL` is not WHATWG's on React Native** (`Libraries/Blob/URL.js` is
+  regular expressions: it never throws, keeps case and default ports), so an origin rule is a hand
+  reader that **refuses** what it will not interpret (backslash, whitespace, userinfo, a percent escape,
+  non-ASCII) and a property test holds "admitted ⇒ WHATWG puts it on the CDN's origin". A theme override
+  restates the web's cascade (`brandTheme`: a palette step re-resolves the semantic colours that reference
+  it). A read the first screen depends on is taken **before the splash hides**, bounded and never
+  throwing, and re-read on foreground. Device facts: **Gradle does not track environment variables** — a
+  bundle built with another `EXPO_PUBLIC_BRAND` stays `UP-TO-DATE`; force `createBundleDebugJsAndAssets
+--rerun` and grep the APK's bundle for the slug; and a brand slug is never reused once retired, so a
+  spec reusing a baked-in slug **suspends** it at the end.

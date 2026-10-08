@@ -77,10 +77,13 @@ export function ScreenHeader({
   title,
   subtitle,
   right,
+  leading,
 }: {
   title: string;
   subtitle?: string;
   right?: ReactNode;
+  /** Drawn before the title — the storefront's mark on the home and sign-in screens. */
+  leading?: ReactNode;
 }) {
   const theme = useTheme();
 
@@ -95,6 +98,7 @@ export function ScreenHeader({
         paddingVertical: theme.space[3],
       }}
     >
+      {leading}
       <View style={{ flex: 1 }}>
         {/* `role="header"` is what lets a screen reader jump between sections. */}
         <Text
