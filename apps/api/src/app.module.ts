@@ -134,6 +134,7 @@ import { CmsModule } from './modules/cms/cms.module.js';
 import { PartnersModule } from './modules/monetization/partners/partners.module.js';
 import { AffiliatesModule } from './modules/monetization/affiliates/affiliates.module.js';
 import { BrandsModule } from './modules/monetization/brands/brands.module.js';
+import { SdkModule } from './modules/monetization/sdk/sdk.module.js';
 import { BrandOperatorsModule } from './modules/monetization/brands/brand-operators.module.js';
 import { DataLicensingModule } from './modules/monetization/data-licensing/data-licensing.module.js';
 import { PublicApiModule } from './modules/monetization/public-api/public-api.module.js';
@@ -257,6 +258,12 @@ import { ThrottlingModule } from './security/throttling.module.js';
     BrandsModule,
     // TASK-107i · who a brand's rev-share is paid to, for `commerce` (ADR-171).
     BrandOperatorsModule,
+    /*
+     * TASK-107c · `MON-4`. SDK licensing: the licence manager, the licensee's
+     * keys and usage, and the engine routes behind `SdkKeyGuard`. The licensee
+     * partner comes from `AffiliatesModule`'s `SDK_LICENSEES` (ADR-172).
+     */
+    SdkModule,
     /*
      * P106d · `MON-3`. The dataset catalogue, licences, consent and releases;
      * the registry `content` contributes its review source to.

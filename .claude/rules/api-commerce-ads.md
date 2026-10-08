@@ -425,3 +425,22 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   read**. With every migration applied, `TRUNCATE transactions … CASCADE` reaches a dozen append-only
   logs — reset in a `SET session_replication_role = replica` session on one query runner, back to
   `origin` in `finally`.
+- **Selling an engine to a third party, through a door of its own (`monetization/sdk`, TASK-107c,
+  ADR-172).** When outsiders buy the **computation** rather than the data (the RPS judge, the ranking,
+  the rating aggregate), do not widen the data API's owner/tier model to hold them: an application there
+  _is_ a tier (scopes, field masks, overage, invoices), and one tier edit would let the buyer read the
+  marketplace. Give the buyer its **own key table with its own visible prefix** (`jsk_` beside `jk_`, both
+  ADR-054 secrets) so each gateway refuses the other's key **before any lookup**, and share only the
+  helpers (`mintPrefixedSecret`, `credentialOf`, `addressAllowed`). Each engine is a **pure contracts
+  function over the request body built on the function JEIGER itself runs** (`resolveCycle`,
+  `rankCandidates`, `visibleAggregate`), with any `node:crypto` step **passed in** (`verify`) so the barrel
+  stays browser-safe; the caller states every rule, JEIGER's own config is never read, and the engine
+  service is constructed with **nothing injected** — a grep test holds it there. Property-test that the
+  engine _is_ the product's (a forged reveal ≡ no pick; the ranking ≡ `rankCandidates` and ignores input
+  order). Meter **after** the handler (interceptor) so a 400 from the pipe or the engine is never billed;
+  the guard's rate unit is taken before the body is read, so it is spent — say so. A new `@Public()`
+  POST family needs a `requires-sweep` **reason with its own assertion** (`licence-key`: every route of
+  the controller is an `@SdkEngineRoute`) — count decorator **lines** (`/^\s+@X\(/gmu`), or the header
+  comment that names the decorator is counted too. A freeze kept by two layers (the rollup's "already
+  closed" check and the store's `WHERE status = 'open'`) needs a test that **writes through each layer
+  alone**: the store mutation survived until the test wrote over a closed row directly.

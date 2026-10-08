@@ -1108,6 +1108,22 @@ const sectionGatedKeys = [
     source: 'Feature map §39 ("White-label / multi-brand deployments"); PRD MON-4; ADR-011',
     gates: [],
   }),
+  /*
+   * TASK-107c · `MON-4`. §29's matrix sells no tier of SDK licensing (q543's
+   * shape), so the flag gates no feature key. The engine gateway asks it on
+   * every call (a licensee's server is nobody, so no audience applies) and the
+   * licence manager when a licence is issued or a key minted. Revoking a key,
+   * suspending or ending a licence and reading usage are never gated.
+   */
+  define({
+    key: 'sdk_licensing',
+    description:
+      'SDK licensing: licensees calling the RPS, matching and review engines with their licence keys, ' +
+      'metered per engine. Off: every engine call is refused (`flag`) and no licence is issued or key ' +
+      'minted; licences, keys and usage are kept as they are.',
+    source: 'Feature map §39 ("Third-party technology / SDK licensing"); PRD MON-4; ADR-172',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

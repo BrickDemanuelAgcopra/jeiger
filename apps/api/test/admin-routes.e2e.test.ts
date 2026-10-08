@@ -244,6 +244,7 @@ describe('the admin surface', () => {
         'AdminOfficialEventsController',
         'AdminVenueBookingsController',
         'AdminRsvpsController',
+        'AdminSdkController',
         // P86a · `RSVP-2`, `RSVP-3`: §40's RSVPs & Attendance ▸ Waitlists, ▸ QR
         // Check-ins and ▸ No-shows, all read-only on `permission.community.read`
         // — a promotion has an organizer who decided it and a check-in has

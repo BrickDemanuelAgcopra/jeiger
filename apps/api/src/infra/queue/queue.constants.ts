@@ -368,6 +368,13 @@ export const QUEUE_NAMES = [
    */
   'brand-rev-share',
   /**
+   * SDK licensing's metering (`MON-4`), TASK-107c: the minutely copy of the
+   * Redis engine-call counters into `sdk_usage_daily` and the hourly rollup
+   * per licence and engine. Drained by `api-worker` alone. Its own queue so a
+   * rollup over every licence never sits in front of anything a person waits on.
+   */
+  'sdk',
+  /**
    * Outbound webhooks (`INT-1`), P91c: one delayed job per delivery attempt,
    * scheduled from the delivery's own `next_attempt_at`, plus the sweep that
    * re-enqueues an attempt whose job was lost. Drained by `api-worker` alone.

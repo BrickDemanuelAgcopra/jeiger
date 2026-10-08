@@ -8523,6 +8523,44 @@ const affiliateKeys = [
 ] as const;
 
 /*
+ * TASK-107c · `MON-4`: SDK licensing (feature map §39 "SDK license manager, keys,
+ * usage metering"; ADR-172). The meter is the public API's arrangement: Redis
+ * counts, the minutely flush copies, the hourly rollup recomputes each month.
+ */
+const sdkKeys = [
+  define({
+    key: 'sdk.keys_max_per_licence',
+    schema: z.int().min(1).max(100),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §39 ("keys") — TASK-107c working default (ADR-172, PRD §12 q1189)',
+    description: 'Live keys one SDK licence may hold at once. Revoked keys do not count.',
+  }),
+  define({
+    key: 'sdk.flush_cron',
+    schema: CronPatternSchema,
+    // `public_api.flush_cron`'s minute, for its reason: a lost Redis loses at
+    // most this much of the count.
+    default: '* * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("usage metering") — TASK-107c working default (ADR-172)',
+    description:
+      'How often the per-licence engine call counters are copied from Redis into the daily usage table (UTC).',
+  }),
+  define({
+    key: 'sdk.rollup_cron',
+    schema: CronPatternSchema,
+    // Hourly at :15, clear of the other hourly runs: a licensee's month-to-date
+    // is at most an hour old, and a month closes within the first hour after it.
+    default: '15 * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("usage metering") — TASK-107c working default (ADR-172)',
+    description:
+      'How often each SDK licence’s month is recomputed per engine from its daily usage, and ended months are closed (UTC).',
+  }),
+] as const;
+
+/*
  * TASK-106d · `MON-3`: data licensing (feature map §39 "anonymization &
  * consent rules"; ADR-165). The floor below which a cell is withheld is a
  * privacy decision nobody has made, so it has **no default**: until it is
@@ -8990,6 +9028,7 @@ export const CONFIG_KEYS = [
   ...partnerBillingKeys,
   ...affiliateKeys,
   ...dataLicensingKeys,
+  ...sdkKeys,
   ...integrationKeys,
   ...receptionistKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];

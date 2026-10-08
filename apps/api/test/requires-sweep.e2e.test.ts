@@ -47,7 +47,7 @@ import {
 /**
  * Why a mutating route carries no capability and no permission.
  *
- * Ten reasons, and each one asserts something about the route rather than only
+ * Eleven reasons, and each one asserts something about the route rather than only
  * labelling it — a waiver that could say anything would be a comment.
  *
  * - `no-principal` — the route *is* authentication. The pipeline's first
@@ -101,6 +101,14 @@ import {
  *   changed one. Must be authenticated, and — the assertion that makes this
  *   reason mean something, the `wallet` arrangement — the controller must say
  *   it runs through `AI_ENGINE`.
+ * - `licence-key` — a licensee's server is calling an SDK engine with its
+ *   licence key (TASK-107c, ADR-172 §6): no `Principal`, so the route is
+ *   `@Public()` to the JWT guard, and §29's matrix sells no tier of an engine.
+ *   What makes the reason mean something is that the route must be declared
+ *   with `@SdkEngineRoute(engine)` — `SdkKeyGuard` is the whole of the
+ *   authentication and asks the licence (in force, the engine covered, the
+ *   licensee active) and the `sdk_licensing` flag on every call. The engines
+ *   compute over the body and change nothing.
  */
 type WaiverReason =
   | 'no-principal'
@@ -112,7 +120,8 @@ type WaiverReason =
   | 'service-token'
   | 'beacon'
   | 'device'
-  | 'ai-prompt';
+  | 'ai-prompt'
+  | 'licence-key';
 
 interface GateWaiver {
   readonly controller: string;
@@ -730,6 +739,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'ConversionsController', handlers: 'all', reason: 'signed-callback' },
   { controller: 'CallTrackingWebhookController', handlers: 'all', reason: 'signed-callback' },
+  /* TASK-107c · `MON-4`. The SDK engines, called with a licence key. See `licence-key` above. */
+  { controller: 'SdkEnginesController', handlers: 'all', reason: 'licence-key' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */
@@ -739,6 +750,7 @@ const PUBLIC_REASONS: ReadonlySet<WaiverReason> = new Set([
   'service-token',
   'beacon',
   'device',
+  'licence-key',
 ]);
 
 /** `Controller.handler` keys a waiver applies to, resolved against the sweep. */
@@ -911,6 +923,28 @@ describe('every mutating endpoint is gated', () => {
       );
       if (source === undefined || !source[1].includes('UseGuards(KioskGuard)')) {
         wrong.push(`${waiver.controller}: waived as 'device' but never names KioskGuard`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('waives a route as `licence-key` only in a controller whose routes are SdkEngineRoutes', () => {
+    // The `device` arrangement: the licence key is the whole of the
+    // authentication, so a controller that lost `SdkKeyGuard` while keeping
+    // `@Public()` fails here rather than quietly opening.
+    const sources = controllerSources();
+    const wrong: string[] = [];
+    for (const waiver of GATE_WAIVERS.filter((entry) => entry.reason === 'licence-key')) {
+      const source = [...sources].find(([, text]) =>
+        new RegExp(`class ${waiver.controller}\\b`).test(text),
+      );
+      const posts = source === undefined ? 0 : (source[1].match(/^\s+@Post\(/gmu) ?? []).length;
+      const guarded =
+        source === undefined ? 0 : (source[1].match(/^\s+@SdkEngineRoute\(/gmu) ?? []).length;
+      if (posts === 0 || posts !== guarded) {
+        wrong.push(
+          `${waiver.controller}: waived as 'licence-key' but not every route is an SdkEngineRoute`,
+        );
       }
     }
     expect(wrong).toEqual([]);

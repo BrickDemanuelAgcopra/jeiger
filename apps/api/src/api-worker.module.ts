@@ -68,6 +68,7 @@ import { AnalyticsJobsModule } from './modules/analytics/analytics-jobs.module.j
 import { CmsDataModule } from './modules/cms/cms-data.module.js';
 import { CmsJobsModule } from './modules/cms/cms-jobs.module.js';
 import { PublicApiJobsModule } from './modules/monetization/public-api/public-api-jobs.module.js';
+import { SdkJobsModule } from './modules/monetization/sdk/sdk-jobs.module.js';
 import { OutboundWebhooksJobsModule } from './modules/notification/webhooks/outbound-webhooks-jobs.module.js';
 import { ContentJobsModule } from './modules/content/content-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
@@ -242,6 +243,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `api-core`'s.
      */
     PublicApiJobsModule,
+    /*
+     * TASK-107c · `MON-4`. `SdkJobsModule` for the engine meter's flush and the
+     * monthly rollup; it imports `SdkDataModule`, whose erasure contributor
+     * detaches a person from the licences and keys they made. The licence
+     * manager and the engine gateway are `api-core`'s.
+     */
+    SdkJobsModule,
     /*
      * P91c · `INT-1`. Outbound webhooks: the bus listener that creates a
      * delivery per endpoint, the `webhooks` queue's attempts and sweep, and —

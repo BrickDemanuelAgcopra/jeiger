@@ -15,7 +15,9 @@ clicks, and gifts attributed to them under `affiliate_commission`. **P106d** add
 k-anonymous releases of consenting people, licences and the download audit. **P107a** added white-label
 brands in [`brands/`](brands/README.md) (ADR-011): a storefront over the shared core per `brand`
 partner, its domains, theme and feature set, and the middleware that runs each request in its brand's
-ambient scope.
+ambient scope. **TASK-107c** added SDK licensing in [`sdk/`](sdk/README.md) (ADR-172): licences JEIGER
+issues to a business `integration` partner, their `jsk_` keys, the RPS, matching and review engine routes
+over the caller's own input, and per-engine metering.
 
 ## Why the fee engine came first
 

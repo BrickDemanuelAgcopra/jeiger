@@ -246,6 +246,11 @@ export * from './marketing-campaigns.js';
    OpenAPI document. */
 export * from './public-api.js';
 
+/* TASK-107c · `MON-4`: SDK licensing — licences, their keys, the three engines
+   as pure functions over the caller's input, and the per-engine rollup. After
+   `dating.js`, `reviews.js` and `rps.js`, which it reads. */
+export * from './sdk-licensing.js';
+
 /* P91c · `INT-1`: the integration provider catalogue and its failover order,
    and outbound webhooks — topics, the projection of a domain event, the retry
    schedule. After `domain-events.js` and `ai.js`, which they read. The

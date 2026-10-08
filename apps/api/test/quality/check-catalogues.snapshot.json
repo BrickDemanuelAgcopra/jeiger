@@ -711,5 +711,9 @@
     "cancelled"
   ],
   "BRAND_REV_SHARE_ENTRY_KINDS": ["accrual", "reversal"],
-  "BRAND_PAYOUT_STATUSES": ["pending", "paid", "failed"]
+  "BRAND_PAYOUT_STATUSES": ["pending", "paid", "failed"],
+  "SDK_ENGINES": ["rps", "matching", "reviews"],
+  "SDK_KEY_STATUSES": ["active", "revoked"],
+  "SDK_LICENCE_STATES": ["draft", "active", "suspended", "ended"],
+  "SDK_USAGE_MONTH_STATUSES": ["open", "closed"]
 }

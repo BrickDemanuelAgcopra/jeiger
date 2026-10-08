@@ -7595,6 +7595,154 @@
       }
     }
   },
+  "/api/v1/admin/sdk/licences": {
+    "get": {
+      "operationId": "AdminSdkController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:partnerId?:string",
+        "query:state?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminSdkController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateSdkLicenceDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/sdk/licences/{licenceId}": {
+    "get": {
+      "operationId": "AdminSdkController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminSdkController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:SdkLicenceTermsDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/sdk/licences/{licenceId}/keys": {
+    "get": {
+      "operationId": "AdminSdkController_keysOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/sdk/licences/{licenceId}/keys/{keyId}/revoke": {
+    "post": {
+      "operationId": "AdminSdkController_revokeKey_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:keyId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/sdk/licences/{licenceId}/status": {
+    "post": {
+      "operationId": "AdminSdkController_transition_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:SdkLicenceTransitionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/sdk/licences/{licenceId}/usage": {
+    "get": {
+      "operationId": "AdminSdkController_usageOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:licenceId!:string",
+        "query:month!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/search/analytics": {
     "get": {
       "operationId": "AdminSearchController_searchAnalytics_v1",
@@ -13974,6 +14122,123 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/sdk/licences": {
+    "get": {
+      "operationId": "BusinessSdkController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/sdk/licences/{licenceId}": {
+    "get": {
+      "operationId": "BusinessSdkController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/sdk/licences/{licenceId}/keys": {
+    "get": {
+      "operationId": "BusinessSdkController_keysOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessSdkController_mint_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": "application/json:MintSdkKeyDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/sdk/licences/{licenceId}/keys/{keyId}": {
+    "delete": {
+      "operationId": "BusinessSdkController_revoke_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:keyId!:string",
+        "path:licenceId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/sdk/licences/{licenceId}/usage": {
+    "get": {
+      "operationId": "BusinessSdkController_usageOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:licenceId!:string",
+        "query:month!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -24590,6 +24855,60 @@
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/engines/matching/rankings": {
+    "post": {
+      "operationId": "SdkEnginesController_rank_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SdkMatchingRankDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/engines/reviews/aggregates": {
+    "post": {
+      "operationId": "SdkEnginesController_aggregate_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SdkReviewAggregateDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/public/engines/rps/matches": {
+    "post": {
+      "operationId": "SdkEnginesController_judge_v1",
+      "security": [
+        "apiKey"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SdkRpsMatchDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },

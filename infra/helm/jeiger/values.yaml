@@ -595,6 +595,8 @@ deployables:
       - data-licensing
       # TASK-107i · `MON-4`: the hourly brand rev-share accrual and payout run.
       - brand-rev-share
+      # TASK-107c · `MON-4`: the SDK engine meter's flush (minutely) and monthly rollup (hourly).
+      - sdk
       - media
       - messaging-retention
       - product-stats
