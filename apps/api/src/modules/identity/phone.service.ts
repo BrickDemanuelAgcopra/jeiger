@@ -177,6 +177,8 @@ export class PhoneService {
           country: country ?? null,
           locale: input.locale ?? verified.locale ?? context.locale ?? null,
           userType: 'consumer',
+          // TASK-107b · the storefront it signed up on, for good (ADR-170 §1).
+          homeBrandId: context.brand ?? null,
         },
         manager,
       );

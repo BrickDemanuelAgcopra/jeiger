@@ -18,7 +18,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { IS_PUBLIC_KEY } from '../../../src/common/decorators/public.decorator.js';
-import { currentBrand, runInBrand } from '../../../src/common/brand-scope.js';
+import { currentBrand, currentBrandScope, runInBrand } from '../../../src/common/brand-scope.js';
 import {
   ADMIN_ONLY_KEY,
   PERMISSIONS_KEY,
@@ -47,10 +47,21 @@ import {
 } from '../../../src/modules/monetization/brands/brands.types.js';
 import { BusinessBrandsController } from '../../../src/modules/monetization/brands/business-brands.controller.js';
 
+const ACME_ID = 'acacacac-0000-4000-8000-000000000001';
+const ACME_OP = 'acacacac-0000-4000-8000-0000000000a1';
+const ZENITH_ID = 'acacacac-0000-4000-8000-000000000002';
+const ZENITH_OP = 'acacacac-0000-4000-8000-0000000000a2';
+
 const ROWS: DirectoryRow[] = [
-  { slug: 'acme', name: 'Acme', hostname: 'date.acme.com' },
-  { slug: 'acme', name: 'Acme', hostname: 'acme.example' },
-  { slug: 'zenith', name: 'Zenith', hostname: null },
+  {
+    id: ACME_ID,
+    slug: 'acme',
+    name: 'Acme',
+    operatorPartnerId: ACME_OP,
+    hostname: 'date.acme.com',
+  },
+  { id: ACME_ID, slug: 'acme', name: 'Acme', operatorPartnerId: ACME_OP, hostname: 'acme.example' },
+  { id: ZENITH_ID, slug: 'zenith', name: 'Zenith', operatorPartnerId: ZENITH_OP, hostname: null },
 ];
 
 class FakeRedis implements BrandsRedis {
@@ -125,7 +136,8 @@ describe('BrandContextMiddleware', () => {
       headers: { [BRAND_HEADER]: 'ghost' },
     };
     expect(await through(middleware, request)).toBeUndefined();
-    expect(request.brand).toBeNull();
+    // TASK-107b: absent, not null — nothing was resolved, so no session is bound.
+    expect(request.brand).toBeUndefined();
     expect(store.directory).not.toHaveBeenCalled();
   });
 
@@ -133,7 +145,21 @@ describe('BrandContextMiddleware', () => {
     const { middleware } = middlewareWith(true);
     const request: BrandAwareRequest = { hostname: 'Date.Acme.com', headers: {} };
     expect(await through(middleware, request)).toBe('acme');
-    expect(request.brand).toEqual({ slug: 'acme', name: 'Acme' });
+    expect(request.brand).toEqual({
+      id: ACME_ID,
+      slug: 'acme',
+      name: 'Acme',
+      operatorPartnerId: ACME_OP,
+    });
+  });
+
+  it('carries the brand’s id and operator into the scope, for the ledger and the fees (TASK-107b)', async () => {
+    const { middleware } = middlewareWith(true);
+    let scope: unknown;
+    await middleware.use({ hostname: 'acme.example', headers: {} }, {}, () => {
+      scope = currentBrandScope();
+    });
+    expect(scope).toEqual({ id: ACME_ID, slug: 'acme', name: 'Acme', operatorPartnerId: ACME_OP });
   });
 
   it('runs a header’s request as its brand off a brand host', async () => {
@@ -183,8 +209,18 @@ describe('BrandDirectory', () => {
   it('reads PostgreSQL once and answers from the snapshot until invalidated', async () => {
     const { directory, store, redis } = directoryOver(ROWS);
     const first = await directory.snapshot();
-    expect(first.brandOfHost('acme.example')).toEqual({ slug: 'acme', name: 'Acme' });
-    expect(first.brand('zenith')).toEqual({ slug: 'zenith', name: 'Zenith' });
+    expect(first.brandOfHost('acme.example')).toEqual({
+      id: ACME_ID,
+      slug: 'acme',
+      name: 'Acme',
+      operatorPartnerId: ACME_OP,
+    });
+    expect(first.brand('zenith')).toEqual({
+      id: ZENITH_ID,
+      slug: 'zenith',
+      name: 'Zenith',
+      operatorPartnerId: ZENITH_OP,
+    });
     expect(redis.sets).toEqual([{ key: BRAND_DIRECTORY_CACHE_KEY, seconds: SNAPSHOT_TTL_SECONDS }]);
 
     await directory.snapshot();
@@ -266,6 +302,40 @@ describe('who may reach a brand', () => {
       ]);
       expect(Reflect.getMetadata(PERMISSION_SCOPE_KEY, handler as object), name).toBe('businessId');
     }
+  });
+
+  it('answers an operator’s revenue for its own brand only, through BRAND_REVENUE (TASK-107b)', async () => {
+    const revenueOf = vi.fn(async () => []);
+    const operatedBy = vi.fn(async (businessId: string, brandId: string) => {
+      if (businessId !== 'b-acme' || brandId !== ACME_ID) {
+        throw new BrandRejectedError('not_found', 'No such brand.');
+      }
+      return { id: ACME_ID };
+    });
+    const controller = new BusinessBrandsController(
+      { operatedBy } as never,
+      {} as never,
+      {} as never,
+      { revenueOf } as never,
+    );
+    const window = { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' };
+    await expect(
+      controller.revenueOf({ businessId: 'b-acme', brandId: ACME_ID } as never, window as never),
+    ).resolves.toEqual({ brandId: ACME_ID, ...window, items: [] });
+    expect(revenueOf).toHaveBeenCalledWith(ACME_ID, {
+      from: new Date(window.from),
+      to: new Date(window.to),
+    });
+    await expect(
+      controller.revenueOf({ businessId: 'b-other', brandId: ACME_ID } as never, window as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      controller.revenueOf(
+        { businessId: 'b-acme', brandId: ACME_ID } as never,
+        { from: window.to, to: window.from } as never,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(revenueOf).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the tenant manager internal, and the storefront read public', () => {

@@ -35,6 +35,11 @@ export const DEVICE_HEADER = 'x-jeiger-device-id';
 export interface ContextualRequest {
   ip?: string | undefined;
   headers: Record<string, string | string[] | undefined>;
+  /**
+   * TASK-107b · what `BrandContextMiddleware` resolved: a brand, `null` for the
+   * core, absent while `white_label` is off.
+   */
+  brand?: { readonly id: string } | null | undefined;
 }
 
 /** What a request body may add — the `device` object of the auth DTOs. */
@@ -59,6 +64,9 @@ export function buildRequestContext(
     // turning it into one BCP-47 tag is the localisation layer's job, not the
     // auth layer's. A client that wants its locale recorded states it.
     locale: overrides.locale,
+    // Never from a header or the body: only the middleware's verdict, which a
+    // brand host decides and a header can only name (ADR-011 §2).
+    ...(request.brand === undefined ? {} : { brand: request.brand?.id ?? null }),
   };
 }
 

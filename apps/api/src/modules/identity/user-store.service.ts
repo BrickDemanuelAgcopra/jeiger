@@ -47,6 +47,11 @@ interface NewUserBase {
    */
   readonly emailVerified?: boolean;
   readonly phoneVerified?: boolean;
+  /**
+   * TASK-107b · the brand the account signs up on (`RequestContext.brand`);
+   * absent or `null` is the core. Written here once and never again.
+   */
+  readonly homeBrandId?: string | null | undefined;
 }
 
 /**
@@ -126,6 +131,7 @@ export class UserStore {
       country: input.country,
       locale: input.locale,
       userType: input.userType,
+      homeBrandId: input.homeBrandId ?? null,
       status: 'active',
     });
 

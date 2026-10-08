@@ -5,7 +5,9 @@ import {
   BRAND_ACTIONS,
   BRAND_FEATURE_SET_KEY,
   BRAND_OPERATOR_SETTINGS,
+  BRAND_REVENUE_MAX_DAYS,
   BRAND_STATES,
+  BrandRevenueQuerySchema,
   BrandDomainInputSchema,
   BrandFeatureSetWriteSchema,
   BrandHostnameSchema,
@@ -17,10 +19,12 @@ import {
   brandTransition,
   configKey,
   isBrandOperatorSetting,
+  movementBrandOf,
   normalizeBrandHostname,
   resolveRequestBrand,
   rolesHavePermission,
   rolesInScope,
+  sessionBrandAllowed,
   type BrandAction,
   type BrandState,
 } from '../src/index.js';
@@ -229,5 +233,98 @@ describe('what an operator writes', () => {
     expect(BrandInputSchema.safeParse({ ...base, slug: 'acme-dating' }).success).toBe(true);
     expect(BrandInputSchema.safeParse({ ...base, slug: 'Acme' }).success).toBe(false);
     expect(BrandInputSchema.safeParse({ ...base, slug: 'acme:x' }).success).toBe(false);
+  });
+});
+
+/* ----------------------------------------------------------- TASK-107b */
+
+const brandIds = fc.constantFrom(
+  'b0000000-0000-4000-8000-000000000001',
+  'b0000000-0000-4000-8000-000000000002',
+  'b0000000-0000-4000-8000-000000000003',
+);
+const brandOrCore = fc.option(brandIds, { nil: null });
+
+describe('sessionBrandAllowed (ADR-170 §2)', () => {
+  it('binds nothing while the switch is off', () => {
+    fc.assert(
+      fc.property(brandOrCore, (home) => sessionBrandAllowed(undefined, home)),
+      { numRuns: 200 },
+    );
+  });
+
+  it('admits a session only on its own brand, the core included', () => {
+    fc.assert(
+      fc.property(brandOrCore, brandOrCore, (request, home) => {
+        expect(sessionBrandAllowed(request, home)).toBe(request === home);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it('refuses a brand account on the core and a core account on a brand', () => {
+    expect(sessionBrandAllowed(null, 'b0000000-0000-4000-8000-000000000001')).toBe(false);
+    expect(sessionBrandAllowed('b0000000-0000-4000-8000-000000000001', null)).toBe(false);
+    expect(sessionBrandAllowed(null, null)).toBe(true);
+  });
+});
+
+describe('movementBrandOf (ADR-170 §4)', () => {
+  const absent = fc.constant(undefined);
+
+  it('takes the caller’s answer over everything, null included', () => {
+    fc.assert(
+      fc.property(
+        brandOrCore,
+        fc.oneof(absent, brandOrCore),
+        fc.oneof(absent, brandOrCore),
+        (explicit, payerHomeBrand, requestBrand) =>
+          movementBrandOf({ explicit, payerHomeBrand, requestBrand }) === explicit,
+      ),
+      { numRuns: 1000 },
+    );
+  });
+
+  it('is the paying account’s home brand whenever an account pays — never the request’s', () => {
+    fc.assert(
+      fc.property(brandOrCore, fc.oneof(absent, brandOrCore), (payerHomeBrand, requestBrand) => {
+        expect(movementBrandOf({ payerHomeBrand, requestBrand })).toBe(payerHomeBrand);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it('is the request’s brand only when no account pays, and the core without one', () => {
+    fc.assert(
+      fc.property(fc.oneof(absent, brandOrCore), (requestBrand) => {
+        expect(movementBrandOf({ requestBrand })).toBe(requestBrand ?? null);
+      }),
+      { numRuns: 500 },
+    );
+    expect(movementBrandOf({})).toBeNull();
+  });
+});
+
+const at = (iso: string) => ({ from: '2026-01-01T00:00:00Z', to: iso });
+
+describe('BrandRevenueQuerySchema', () => {
+  it('takes a forward window of up to the maximum', () => {
+    expect(BrandRevenueQuerySchema.safeParse(at('2026-01-02T00:00:00Z')).success).toBe(true);
+    const longest = new Date(
+      Date.parse('2026-01-01T00:00:00Z') + BRAND_REVENUE_MAX_DAYS * 86_400_000,
+    );
+    expect(BrandRevenueQuerySchema.safeParse(at(longest.toISOString())).success).toBe(true);
+  });
+
+  it('refuses an empty, reversed or over-long window, and anything unknown', () => {
+    expect(BrandRevenueQuerySchema.safeParse(at('2026-01-01T00:00:00Z')).success).toBe(false);
+    expect(BrandRevenueQuerySchema.safeParse(at('2025-12-31T00:00:00Z')).success).toBe(false);
+    const over = new Date(
+      Date.parse('2026-01-01T00:00:00Z') + (BRAND_REVENUE_MAX_DAYS * 86_400_000 + 1000),
+    );
+    expect(BrandRevenueQuerySchema.safeParse(at(over.toISOString())).success).toBe(false);
+    expect(
+      BrandRevenueQuerySchema.safeParse({ ...at('2026-02-01T00:00:00Z'), brand: 'x' }).success,
+    ).toBe(false);
   });
 });

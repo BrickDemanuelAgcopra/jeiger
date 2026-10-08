@@ -39,6 +39,7 @@ import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
+import { AccountHomeBrand1789011600000 } from '../../src/migrations/1789011600000-AccountHomeBrand.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { AuthResponseFactory } from '../../src/modules/identity/auth-response.factory.js';
 import { AuthenticationService } from '../../src/modules/identity/authentication.service.js';
@@ -237,6 +238,8 @@ describe('identity', () => {
       // `user_sessions_revoked_reason_check` — which never learned P13's
       // `impersonation_ended` and so refused a reason the code already wrote.
       await new AddEmailChangeTokens1789002100000().up(runner);
+      // TASK-107b · `users.home_brand_id`, which the `User` entity declares.
+      await new AccountHomeBrand1789011600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -426,6 +429,7 @@ describe('identity', () => {
         // `user_badges` reference `profiles`, and `user_identities` and
         // `profiles` reference `users`, so neither P18's nor P10's `down()` can
         // run first.
+        await new AccountHomeBrand1789011600000().down(runner);
         await new CreateProfileTables1789001100000().down(runner);
         await new CreatePhoneOauthAndProfiles1789000400000().down(runner);
         await new CreateIdentityTables1789000300000().down(runner);

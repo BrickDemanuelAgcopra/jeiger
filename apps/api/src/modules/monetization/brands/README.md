@@ -30,7 +30,7 @@ Routes: `/admin/brands/*` (read `permission.plan.read`, write `permission.financ
   brand), which is otherwise the core.
 - **A brand is a storefront, not a credential.** Naming one in `x-jeiger-brand` shows its settings and
   features, which anybody can see by visiting its site. Never gate an entitlement, a price a person is
-  charged or another account's data on the request's brand alone (TASK-107b binds accounts).
+  charged or another account's data on the request's brand alone.
 - **Another business's brand is `not_found`.** Every operator route goes through `operatedBy`; a domain
   is looked up through its brand. Keep both answers identical to "there is none".
 - **The slug is a config scope.** It is frozen by `brands_guard` and never reused; a retired brand
@@ -40,3 +40,21 @@ Routes: `/admin/brands/*` (read `permission.plan.read`, write `permission.financ
   suspended brand keeps resolving for up to the snapshot's TTL.
 - `brands` references `partners`: a suite that takes the affiliates migration down per test takes
   `WhiteLabelBrands` down first and up last.
+
+## Accounts and money per brand (TASK-107b, ADR-170)
+
+- **An account belongs to the brand it signed up on**, for good (`users.home_brand_id`, frozen by a
+  trigger). Identity takes it from `RequestContext.brand`, which `buildRequestContext` copies from
+  `request.brand` — this middleware's verdict, never a header.
+- **A session is its home brand's** (`sessionBrandAllowed`): `SessionService.open` refuses
+  `other_brand` after the credentials, `rotate` refuses without spending the token, and
+  `JwtAuthGuard` refuses the token on any other storefront. `request.brand` is **absent** while
+  `white_label` is off (binds nothing) and `null` on the core (binds core accounts) — keep the two
+  apart.
+- **The scope carries the brand's id and operator partner** (`currentBrandScope()`), from the
+  directory snapshot (cache key `v2`). The fee resolver prices a query that names no partner by the
+  operator; the ledger records `transactions.brand_id` by `movementBrandOf` and resolves the fee by
+  the same brand.
+- **`GET /businesses/:id/brands/:brandId/revenue`** is the operator's own revenue, read through
+  commerce's `BRAND_REVENUE` port — this module never reads `transactions`.
+- The operator's payment account and rev-share are TASK-107i.

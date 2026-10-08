@@ -129,6 +129,17 @@ describe('attributionGapsOf', () => {
       expect(attributionGapsOf({ ...full(type), partnerId: null })).not.toContain('partner');
     }
   });
+
+  it('never requires a brand: null is the core (TASK-107b)', () => {
+    for (const type of TRANSACTION_TYPES) {
+      for (const fee of [0, 1]) {
+        for (const payer of [true, false]) {
+          expect(requiredAttributionOf(type, fee, payer)).not.toContain('brand');
+        }
+      }
+      expect(attributionGapsOf({ ...full(type), brandId: null })).not.toContain('brand');
+    }
+  });
 });
 
 describe('attributionCoverageOf', () => {

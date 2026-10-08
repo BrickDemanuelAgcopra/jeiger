@@ -35,14 +35,20 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { sessionBrandAllowed } from '@jeiger/contracts';
 import { DataSource, In, IsNull, MoreThan, Not, Repository, type EntityManager } from 'typeorm';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { RefreshToken } from '../entities/refresh-token.entity.js';
+import { User } from '../entities/user.entity.js';
 import { UserDevice } from '../entities/user-device.entity.js';
 import { UserSession, type SessionRevocationReason } from '../entities/user-session.entity.js';
 import { normaliseUserAgent, RequestFingerprint } from '../crypto/request-fingerprint.js';
-import { RefreshRejectedError, type RequestContext } from '../identity.types.js';
+import {
+  AccountNotUsableError,
+  RefreshRejectedError,
+  type RequestContext,
+} from '../identity.types.js';
 import { hashOpaqueToken, mintOpaqueToken } from '../tokens/opaque-token.js';
 import { RevocationCache } from './revocation-cache.js';
 
@@ -93,7 +99,7 @@ type RotationOutcome =
   | { readonly ok: true; readonly rotated: RotatedSession }
   | {
       readonly ok: false;
-      readonly reason: 'unknown' | 'expired' | 'revoked' | 'reused';
+      readonly reason: 'unknown' | 'expired' | 'revoked' | 'reused' | 'other_brand';
       readonly revokeSessionId?: string;
     };
 
@@ -123,6 +129,15 @@ export class SessionService {
     const minted = mintOpaqueToken();
 
     const result = await this.dataSource.transaction(async (manager) => {
+      // TASK-107b · a session belongs to the account's home brand. Asked here,
+      // the one place every way in (password, passkey, OTP, provider,
+      // registration) opens one, and only after the caller proved who it is.
+      if (!(await this.brandAllows(manager, userId, context))) {
+        throw new AccountNotUsableError(
+          'other_brand',
+          'This account belongs to another storefront. Sign in there.',
+        );
+      }
       const { device, isNew } = await this.touchDevice(manager, userId, context);
 
       const session = await manager.save(
@@ -236,6 +251,11 @@ export class SessionService {
       if (session.expiresAt.getTime() <= Date.now() || existing.expiresAt.getTime() <= Date.now()) {
         return { ok: false, reason: 'expired' };
       }
+      // TASK-107b · refused before the token is spent and without revoking
+      // anything: the family is still good on its own storefront.
+      if (!(await this.brandAllows(manager, session.userId, context))) {
+        return { ok: false, reason: 'other_brand' };
+      }
 
       // The conditional update is what makes two concurrent refreshes resolve
       // to one success and one reuse rather than two successes.
@@ -288,6 +308,23 @@ export class SessionService {
     }
 
     throw new RefreshRejectedError(outcome.reason, outcome.revokeSessionId !== undefined);
+  }
+
+  /**
+   * Whether `context`'s request may hold a session of `userId` (ADR-170 §2).
+   * Nothing is read while `white_label` is off: the switch binds nothing.
+   */
+  private async brandAllows(
+    manager: EntityManager,
+    userId: string,
+    context: RequestContext,
+  ): Promise<boolean> {
+    if (context.brand === undefined) return true;
+    const owner = await manager.findOne(User, {
+      where: { id: userId },
+      select: { id: true, homeBrandId: true },
+    });
+    return sessionBrandAllowed(context.brand, owner?.homeBrandId ?? null);
   }
 
   /** Find a session by id — what the guard's status check reads. */

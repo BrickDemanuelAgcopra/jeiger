@@ -18,6 +18,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FeeScheduleRow } from '@jeiger/contracts';
 
+import { runInBrand } from '../../../src/common/brand-scope.js';
 import { FeeResolverService } from '../../../src/modules/monetization/fees/fee-resolver.service.js';
 import { FeeCurrencyMismatchError } from '../../../src/modules/monetization/fees/fee.port.js';
 import { fakeConfig } from './support/commerce-fakes.js';
@@ -167,5 +168,80 @@ describe('FeeResolverService', () => {
     expect(
       (await resolver.resolveFee({ stream: 'commission_gift' }, 100_000, 'USD')).feeAmount,
     ).toBe(250);
+  });
+});
+
+describe('FeeResolverService — a brand prices through its operator (TASK-107b, ADR-170 §3)', () => {
+  const OPERATOR = '00000000-2626-4626-8626-0000000000cc';
+  const ACME = '00000000-2626-4626-8626-0000000000dd';
+  const rows = [
+    row({ id: '00000000-2626-4626-8626-00000000000a', value: 500 }),
+    row({ id: '00000000-2626-4626-8626-00000000000b', partnerId: OPERATOR, value: 200 }),
+    row({ id: '00000000-2626-4626-8626-00000000000c', partnerId: PARTNER, value: 300 }),
+  ];
+  const resolverWith = (brandOperatorOf: (id: string) => Promise<string | null>) => {
+    const store = {
+      candidates: vi.fn(async () => [...rows]),
+      brandOperatorOf: vi.fn(brandOperatorOf),
+    };
+    return { resolver: new FeeResolverService(store as never, fakeConfig()), store };
+  };
+
+  it('uses the ambient brand’s operator when the query names no partner and no brand', async () => {
+    const { resolver, store } = resolverWith(async () => null);
+    const resolved = await runInBrand({ slug: 'acme', id: ACME, operatorPartnerId: OPERATOR }, () =>
+      resolver.resolveFee({ stream: 'commission_gift' }, 10_000, 'USD'),
+    );
+    expect(resolved.feeAmount).toBe(200);
+    expect(store.brandOperatorOf).not.toHaveBeenCalled();
+  });
+
+  it('looks a named brand’s operator up, and a named core ignores the ambient brand', async () => {
+    const { resolver, store } = resolverWith(async (id) => (id === ACME ? OPERATOR : null));
+    expect(
+      (await resolver.resolveFee({ stream: 'commission_gift', brandId: ACME }, 10_000, 'USD'))
+        .feeAmount,
+    ).toBe(200);
+    expect(store.brandOperatorOf).toHaveBeenCalledWith(ACME);
+    const core = await runInBrand({ slug: 'acme', id: ACME, operatorPartnerId: OPERATOR }, () =>
+      resolver.resolveFee({ stream: 'commission_gift', brandId: null }, 10_000, 'USD'),
+    );
+    expect(core.feeAmount).toBe(500);
+  });
+
+  it('never overrides a partner the caller named (an affiliate, a program)', async () => {
+    const { resolver } = resolverWith(async () => OPERATOR);
+    const resolved = await runInBrand({ slug: 'acme', id: ACME, operatorPartnerId: OPERATOR }, () =>
+      resolver.resolveFee(
+        { stream: 'commission_gift', partnerId: PARTNER, brandId: ACME },
+        10_000,
+        'USD',
+      ),
+    );
+    expect(resolved.feeAmount).toBe(300);
+  });
+
+  it('falls through to the core’s rows for a brand with no row of its own, and outside a request', async () => {
+    const { resolver } = resolverWith(async () => null);
+    expect(
+      (await resolver.resolveFee({ stream: 'commission_gift', brandId: ACME }, 10_000, 'USD'))
+        .feeAmount,
+    ).toBe(500);
+    expect(
+      (await resolver.resolveFee({ stream: 'commission_gift' }, 10_000, 'USD')).feeAmount,
+    ).toBe(500);
+  });
+
+  it('fails open when the brand cannot be looked up', async () => {
+    const { resolver } = resolverWith(async () => {
+      throw new Error('brands unreachable');
+    });
+    const resolved = await resolver.resolveFee(
+      { stream: 'commission_gift', brandId: ACME },
+      10_000,
+      'USD',
+    );
+    expect(resolved.row).toBeNull();
+    expect(resolved.feeAmount).toBe(0);
   });
 });

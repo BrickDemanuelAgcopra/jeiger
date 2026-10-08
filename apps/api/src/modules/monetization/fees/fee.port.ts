@@ -47,6 +47,15 @@ export interface FeeQuery {
   readonly planId?: string | undefined;
   /** The integration partner, affiliate or certified member, when there is one. */
   readonly partnerId?: string | undefined;
+  /**
+   * TASK-107b · the white-label brand the movement goes through (ADR-170 §3).
+   * When the query names no partner, the brand's **operator partner** is the
+   * partner — so a brand's prices are `fee_schedule` rows keyed on it, and a
+   * stream it has no row for falls through to the plan, region and global
+   * rows like everybody else's. Omitted, the request's ambient brand is used;
+   * `null` is the core, explicitly (a job pricing a core account's charge).
+   */
+  readonly brandId?: string | null | undefined;
   /** The instant the fee is charged *for*; defaults to now. */
   readonly at?: Date | undefined;
 }

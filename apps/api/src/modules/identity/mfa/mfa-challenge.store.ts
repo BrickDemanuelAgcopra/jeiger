@@ -56,6 +56,12 @@ export interface PendingLogin {
   readonly platform: ClientPlatform | undefined;
   readonly country: string | undefined;
   readonly locale: string | undefined;
+  /**
+   * TASK-107b · the brand the password step was asked on (`RequestContext.brand`),
+   * so the session the second factor opens is held to the same storefront. A
+   * record written before this field existed has none, and binds nothing.
+   */
+  readonly brand?: string | null | undefined;
   readonly issuedAt: number;
   readonly expiresAt: number;
 }

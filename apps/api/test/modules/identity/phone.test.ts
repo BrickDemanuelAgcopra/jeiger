@@ -226,6 +226,7 @@ describe('completing a phone registration', () => {
         country: 'US',
         locale: 'en',
         userType: 'consumer',
+        homeBrandId: null,
       },
     ]);
   });

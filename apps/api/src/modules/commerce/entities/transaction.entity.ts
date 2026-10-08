@@ -118,6 +118,13 @@ export class TransactionRow {
   @Column({ name: 'partner_id', type: 'uuid', nullable: true })
   partnerId!: string | null;
 
+  /**
+   * TASK-107b · the white-label brand the movement went through; `null` is the
+   * core (ADR-170 §4). Written once, like the rest of the attribution.
+   */
+  @Column({ name: 'brand_id', type: 'uuid', nullable: true })
+  brandId!: string | null;
+
   @Column({ type: 'jsonb', default: () => `'{}'::jsonb` })
   metadata!: Record<string, string>;
 

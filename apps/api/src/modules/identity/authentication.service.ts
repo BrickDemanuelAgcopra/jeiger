@@ -129,6 +129,7 @@ export class AuthenticationService {
       platform: pending.platform,
       country: pending.country,
       locale: pending.locale,
+      ...(pending.brand === undefined ? {} : { brand: pending.brand }),
     });
   }
 

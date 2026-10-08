@@ -40,6 +40,7 @@ function transaction(id: string, type: TransactionRow['type']): TransactionRow {
     parentTransactionId: null,
     feeScheduleId: null,
     partnerId: null,
+    brandId: null,
     createdAt: AT,
     updatedAt: AT,
   } as unknown as TransactionRow;

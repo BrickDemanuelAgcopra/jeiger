@@ -35,6 +35,8 @@
  * - **`partner`** is never required. It is set exactly when a partner-keyed
  *   `fee_schedule` row priced the movement; `null` means "no partner", which is
  *   every row until `MON-4`'s partner registry exists.
+ * - **`brand`** (TASK-107b, ADR-170) is never required either: `null` is the
+ *   core, which is every movement that went through no white-label brand.
  *
  * `surface` is `NOT NULL` in the database, so it can never be a gap on a stored
  * row. It is still checked here, because this function is also run over rows
@@ -47,8 +49,15 @@ import type { FeatureAudience } from './feature-keys.js';
 import type { FeeStream } from './fees.js';
 import { TRANSACTION_TYPES, TransactionTypeSchema, type TransactionType } from './commerce.js';
 
-/** The dimensions P92 names, in its order. */
-export const ATTRIBUTION_DIMENSIONS = ['stream', 'region', 'plan', 'surface', 'partner'] as const;
+/** The dimensions P92 names, in its order, and TASK-107b's `brand`. */
+export const ATTRIBUTION_DIMENSIONS = [
+  'stream',
+  'region',
+  'plan',
+  'surface',
+  'partner',
+  'brand',
+] as const;
 export const AttributionDimensionSchema = z.enum(ATTRIBUTION_DIMENSIONS);
 export type AttributionDimension = z.infer<typeof AttributionDimensionSchema>;
 
@@ -86,6 +95,7 @@ export interface AttributableRow {
   readonly planId?: string | null | undefined;
   readonly surface?: string | null | undefined;
   readonly partnerId?: string | null | undefined;
+  readonly brandId?: string | null | undefined;
 }
 
 /**
@@ -126,6 +136,8 @@ const valueOf = (
       return row.surface;
     case 'partner':
       return row.partnerId;
+    case 'brand':
+      return row.brandId;
   }
 };
 
@@ -141,7 +153,7 @@ export function attributionGapsOf(row: AttributableRow): AttributionDimension[] 
  * ---------------------------------------------------------------------------
  */
 
-/** Gap counts per dimension. `partner` is absent because it is never required. */
+/** Gap counts per dimension. `partner` and `brand` are absent: neither is ever required. */
 export const AttributionGapCountsSchema = z
   .object({
     stream: z.int().nonnegative(),
@@ -210,7 +222,7 @@ export function attributionCoverageOf(
       entry.attributed += count;
       attributed += count;
     }
-    for (const gap of gaps) if (gap !== 'partner') entry.gaps[gap] += count;
+    for (const gap of gaps) if (gap !== 'partner' && gap !== 'brand') entry.gaps[gap] += count;
     byType.set(row.type, entry);
   }
   return {

@@ -37,6 +37,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { sessionBrandAllowed } from '@jeiger/contracts';
 
 import { ActiveUsersService } from '../../modules/analytics/active-users.service.js';
 import { IdentityService } from '../../modules/identity/identity.service.js';
@@ -47,6 +48,8 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 interface AuthenticatableRequest {
   headers: Record<string, string | string[] | undefined>;
   user?: Principal;
+  /** TASK-107b · `BrandContextMiddleware`'s verdict; absent while `white_label` is off. */
+  brand?: { readonly id: string } | null;
 }
 
 @Injectable()
@@ -74,8 +77,13 @@ export class JwtAuthGuard implements CanActivate {
       // lie.
       if (token !== undefined) {
         try {
-          request.user = await this.identity.authenticate(token);
-          this.countActive(request.user);
+          const principal = await this.identity.authenticate(token);
+          // Another storefront's session is ignored here like any other token
+          // this request cannot use — the route is public.
+          if (bindsTo(request, principal)) {
+            request.user = principal;
+            this.countActive(principal);
+          }
         } catch {
           // Deliberately silent: a public route with a stale token is the
           // ordinary case of a client whose session lapsed while browsing.
@@ -87,8 +95,15 @@ export class JwtAuthGuard implements CanActivate {
     if (token === undefined) throw new UnauthorizedException('Authentication is required.');
 
     try {
-      request.user = await this.identity.authenticate(token);
-      this.countActive(request.user);
+      const principal = await this.identity.authenticate(token);
+      if (!bindsTo(request, principal)) {
+        // The same 401 as every other failure (header): the token is good on
+        // its own storefront and nowhere else, and a client on the wrong one
+        // signs in there.
+        throw new Error('the session belongs to another storefront');
+      }
+      request.user = principal;
+      this.countActive(principal);
       return true;
     } catch (error) {
       this.logger.debug(
@@ -116,6 +131,19 @@ export class JwtAuthGuard implements CanActivate {
       ]) === true
     );
   }
+}
+
+/**
+ * TASK-107b · whether this request may act as `principal` (ADR-170 §2): a
+ * session is good only on its account's home brand, so a brand's header — a
+ * storefront, not a credential (q1171) — cannot show a signed-in person
+ * another storefront's prices. An impersonation is exempt: the operator works
+ * from JEIGER's console, which is the core, and it reaches no gated route.
+ */
+function bindsTo(request: AuthenticatableRequest, principal: Principal): boolean {
+  if (principal.impersonatedBy !== null) return true;
+  const requestBrand = request.brand === undefined ? undefined : (request.brand?.id ?? null);
+  return sessionBrandAllowed(requestBrand, principal.homeBrandId ?? null);
 }
 
 /**

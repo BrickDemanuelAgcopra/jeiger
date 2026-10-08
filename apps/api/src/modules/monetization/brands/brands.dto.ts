@@ -83,6 +83,19 @@ export class BusinessBrandSettingParamDto extends BusinessBrandParamDto {
 
 /* ------------------------------------------------------------------ queries */
 
+/** TASK-107b · the operator's revenue window; `BrandRevenueQuerySchema` has the rules. */
+export class BrandRevenueQueryDto {
+  @ApiProperty({ description: 'Inclusive lower bound, ISO-8601 with an offset.' })
+  @IsString()
+  from!: string;
+
+  @ApiProperty({
+    description: 'Exclusive upper bound, ISO-8601 with an offset; at most 366 days on.',
+  })
+  @IsString()
+  to!: string;
+}
+
 export class PageQueryDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'The last id of the previous page.' })
   @IsOptional()

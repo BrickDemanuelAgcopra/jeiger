@@ -10564,6 +10564,28 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/revenue": {
+    "get": {
+      "operationId": "BusinessBrandsController_revenueOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/brands/{brandId}/settings": {
     "get": {
       "operationId": "BusinessBrandsController_settingList_v1",

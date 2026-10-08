@@ -16,6 +16,7 @@
 
 import { z } from 'zod';
 
+import { RevenueBucketSchema } from './commerce.js';
 import { BrandIdSchema } from './config-scope.js';
 import { FlagKeySchema } from './flag-keys.js';
 import { CountryCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
@@ -168,6 +169,86 @@ export function resolveRequestBrand(input: {
   if (!input.headerBrand) return { kind: 'refused', reason: 'unknown_brand' };
   return { kind: 'brand', slug: header };
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * Accounts and money per brand (TASK-107b · ADR-170)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Whether a session of an account whose home brand is `homeBrand` may be used
+ * by a request for `requestBrand` (ADR-170 §2).
+ *
+ * `requestBrand` is the brand id the request resolved to, `null` for the core,
+ * and `undefined` when nothing was resolved because `white_label` is off — the
+ * kill switch binds nothing, so every account keeps working on the core.
+ * Otherwise the two must be equal: a brand's account is refused on the core and
+ * on every other brand, and a core account on every brand. That is what stops
+ * the `x-jeiger-brand` header (a storefront, not a credential, q1171) changing
+ * which prices a signed-in person is shown.
+ */
+export function sessionBrandAllowed(
+  requestBrand: string | null | undefined,
+  homeBrand: string | null,
+): boolean {
+  return requestBrand === undefined || requestBrand === homeBrand;
+}
+
+/**
+ * The brand a money movement went through (ADR-170 §4), in order:
+ *
+ * 1. the caller's own answer, when it gave one (`null` included: "the core");
+ * 2. the **paying account's** home brand — a person pays their own storefront's
+ *    prices and their money is their storefront's, even when somebody else's
+ *    request set the charge off (the loser of a game a brand's member started);
+ * 3. the request's brand, for a movement no account pays (a guest's ticket);
+ * 4. otherwise the core.
+ *
+ * `payerHomeBrand` is `undefined` when no account pays, and `null` when a core
+ * account does — which is why a core payer on a brand's request is still the
+ * core.
+ */
+export function movementBrandOf(input: {
+  readonly explicit?: string | null | undefined;
+  readonly payerHomeBrand?: string | null | undefined;
+  readonly requestBrand?: string | null | undefined;
+}): string | null {
+  if (input.explicit !== undefined) return input.explicit;
+  if (input.payerHomeBrand !== undefined) return input.payerHomeBrand;
+  return input.requestBrand ?? null;
+}
+
+/** Why a sign-in on the wrong storefront is refused — after the credentials were proved. */
+export const BRAND_SIGN_IN_REJECTION = 'other_brand';
+
+/** The longest window one operator's revenue read covers. */
+export const BRAND_REVENUE_MAX_DAYS = 366;
+
+/** `GET /businesses/:id/brands/:brandId/revenue` — the operator's own brand, by stream. */
+export const BrandRevenueQuerySchema = z
+  .object({ from: IsoDateTimeSchema, to: IsoDateTimeSchema })
+  .strict()
+  .refine((query) => Date.parse(query.from) < Date.parse(query.to), {
+    message: '`from` must be before `to`.',
+    path: ['to'],
+  })
+  .refine(
+    (query) => Date.parse(query.to) - Date.parse(query.from) <= BRAND_REVENUE_MAX_DAYS * 86_400_000,
+    { message: `A window is at most ${BRAND_REVENUE_MAX_DAYS} days.`, path: ['to'] },
+  );
+export type BrandRevenueQuery = z.infer<typeof BrandRevenueQuerySchema>;
+
+export const BrandRevenueSchema = z
+  .object({
+    brandId: IdSchema,
+    from: IsoDateTimeSchema,
+    to: IsoDateTimeSchema,
+    /** One bucket per stream (`key`; `unattributed` for a movement no stream earns from) and currency. */
+    items: z.array(RevenueBucketSchema),
+  })
+  .strict();
+export type BrandRevenue = z.infer<typeof BrandRevenueSchema>;
 
 /*
  * ---------------------------------------------------------------------------

@@ -77,6 +77,8 @@ export class RegistrationService {
           // invitations, which set their own audience — accepting a `userType`
           // from the request body would let anyone self-declare as a business.
           userType: 'consumer',
+          // TASK-107b · the storefront it signed up on, for good (ADR-170 §1).
+          homeBrandId: context.brand ?? null,
         },
         manager,
       );

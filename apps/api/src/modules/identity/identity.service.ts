@@ -97,6 +97,7 @@ export class IdentityService {
       // `AUTH-7`. Straight off the token, because an impersonation's operator is
       // the one fact there is nothing server-side to look up from.
       impersonatedBy: claims.impersonatedBy,
+      homeBrandId: user.homeBrandId,
     };
   }
 

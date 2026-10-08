@@ -21,12 +21,16 @@ import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
 import { BrandsStore } from './brands.store.js';
 import type { BrandsRedis } from './brands.types.js';
 
-export const BRAND_DIRECTORY_CACHE_KEY = 'brands:directory:v1';
+// v2 (TASK-107b): a brand carries its id and operator, so a v1 snapshot is never read back.
+export const BRAND_DIRECTORY_CACHE_KEY = 'brands:directory:v2';
 export const SNAPSHOT_TTL_SECONDS = 300;
 
 export interface DirectoryBrand {
+  readonly id: string;
   readonly slug: string;
   readonly name: string;
+  /** TASK-107b · the `brand`-kind partner whose `fee_schedule` rows price this brand's movements. */
+  readonly operatorPartnerId: string;
 }
 
 /** The snapshot, as kept in Redis. */
@@ -71,7 +75,12 @@ export class BrandDirectory {
     const brands: Record<string, DirectoryBrand> = {};
     const hosts: Record<string, string> = {};
     for (const row of rows) {
-      brands[row.slug] = { slug: row.slug, name: row.name };
+      brands[row.slug] = {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        operatorPartnerId: row.operatorPartnerId,
+      };
       if (row.hostname !== null) hosts[row.hostname] = row.slug;
     }
     const snapshot: Snapshot = { brands, hosts };

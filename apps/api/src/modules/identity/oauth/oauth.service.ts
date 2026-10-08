@@ -149,7 +149,7 @@ export class OauthService {
       throw new OauthRejectedError('exchange_failed', 'That sign-in could not be completed.');
     }
 
-    const user = await this.resolveAccount(identity, input.appleUser);
+    const user = await this.resolveAccount(identity, input.appleUser, context.brand ?? null);
     const session = await this.sessions.open(user.id, context);
 
     this.logger.log(`user ${user.id} signed in with ${identity.provider}`);
@@ -246,6 +246,7 @@ export class OauthService {
   private async resolveAccount(
     identity: OidcIdentity,
     appleUser: AppleFirstLoginHint | undefined,
+    homeBrandId: string | null,
   ): Promise<User> {
     const linked = await this.links.findBySubject(identity.provider, identity.subject);
     if (linked !== null) {
@@ -293,7 +294,7 @@ export class OauthService {
       );
     }
 
-    return this.createFrom(identity, email, appleUser);
+    return this.createFrom(identity, email, appleUser, homeBrandId);
   }
 
   /** A brand-new account from a verified provider assertion, plus its link. */
@@ -301,6 +302,8 @@ export class OauthService {
     identity: OidcIdentity,
     email: string,
     appleUser: AppleFirstLoginHint | undefined,
+    /** TASK-107b · the storefront the account signs up on (ADR-170 §1). */
+    homeBrandId: string | null,
   ): Promise<User> {
     const displayName = identity.displayName ?? appleNameOf(appleUser);
 
@@ -319,6 +322,7 @@ export class OauthService {
           // path gives: accepting an audience from the request would let anyone
           // self-declare as a business.
           userType: 'consumer',
+          homeBrandId,
         },
         manager,
       );

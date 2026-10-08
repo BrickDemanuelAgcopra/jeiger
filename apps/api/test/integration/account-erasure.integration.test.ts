@@ -51,6 +51,7 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateProfileRecommendations1789007600000 } from '../../src/migrations/1789007600000-CreateProfileRecommendations.js';
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
+import { AccountHomeBrand1789011600000 } from '../../src/migrations/1789011600000-AccountHomeBrand.js';
 import { CreateDeviceTokens1789002300000 } from '../../src/migrations/1789002300000-CreateDeviceTokens.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { CreateMfaAndDataRequests1789000500000 } from '../../src/migrations/1789000500000-CreateMfaAndDataRequests.js';
@@ -234,6 +235,8 @@ describe('account erasure across every store (AUTH-6)', () => {
       // entity now declares — a chain that stops short fails on the first
       // `issue()` with "column payload_encrypted does not exist".
       await new AddEmailChangeTokens1789002100000().up(runner);
+      // TASK-107b · `users.home_brand_id`, which the `User` entity declares.
+      await new AccountHomeBrand1789011600000().up(runner);
       /*
        * P34 registers a data-rights contributor for `device_tokens`, and this
        * suite asserts that an erasure **finishes**. So a chain missing this

@@ -82,6 +82,14 @@ export interface Principal {
    * renders the banner feature map §1 requires.
    */
   readonly impersonatedBy: string | null;
+  /**
+   * TASK-107b · the white-label brand the account belongs to, `null` for the
+   * core (ADR-170). Read from the row `authenticate` already loads, so
+   * `JwtAuthGuard` can refuse a session on another brand's storefront with no
+   * second query. Optional only so the many hand-built principals in tests
+   * keep compiling; `authenticate` always sets it.
+   */
+  readonly homeBrandId?: string | null;
 }
 
 /**
@@ -99,6 +107,14 @@ export interface RequestContext {
   /** ISO-3166-1 alpha-2, when the caller stated one. P15 resolves it properly. */
   readonly country: string | undefined;
   readonly locale: string | undefined;
+  /**
+   * TASK-107b · the white-label brand the request resolved to (its id), `null`
+   * for the core, and absent when nothing was resolved because `white_label` is
+   * off. An account created by this request belongs to it, and a session may
+   * only be opened or refreshed by a request for the account's own brand
+   * (`sessionBrandAllowed`, ADR-170 §2).
+   */
+  readonly brand?: string | null | undefined;
 }
 
 /*
@@ -163,7 +179,10 @@ export class InvalidCredentialsError extends Error {
 /** The account cannot sign in: suspended, banned, deleted, or unverified. */
 export class AccountNotUsableError extends Error {
   constructor(
-    readonly reason: 'status' | 'email_unverified',
+    // `other_brand` (TASK-107b): the account belongs to another storefront. Only
+    // ever raised once the credentials were proved, so it tells nobody else
+    // that the account exists.
+    readonly reason: 'status' | 'email_unverified' | 'other_brand',
     message: string,
   ) {
     super(message);
@@ -180,7 +199,7 @@ export class AccountNotUsableError extends Error {
  */
 export class RefreshRejectedError extends Error {
   constructor(
-    readonly reason: 'unknown' | 'expired' | 'revoked' | 'reused',
+    readonly reason: 'unknown' | 'expired' | 'revoked' | 'reused' | 'other_brand',
     readonly familyRevoked: boolean,
   ) {
     super('The refresh token is not valid.');

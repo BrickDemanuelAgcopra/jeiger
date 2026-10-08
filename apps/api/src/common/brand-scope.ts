@@ -19,19 +19,36 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-interface BrandScope {
+/**
+ * The brand a request runs as. The slug is all `ConfigStore` and `FlagsService`
+ * need; the id and the operator partner (TASK-107b, ADR-170) are what the
+ * ledger records and the fee resolver prices by. A caller that only knows a
+ * slug (a test, an explicit core override) leaves them out, and those readers
+ * then fall back to their own lookups.
+ */
+export interface BrandScope {
   /** The brand's slug — its `brand:<slug>` config scope value. */
   readonly slug: string;
+  /** `brands.id` — what `users.home_brand_id` and `transactions.brand_id` hold. */
+  readonly id?: string | undefined;
+  /** The `brand`-kind partner that operates it — its `fee_schedule.partner_id`. */
+  readonly operatorPartnerId?: string | undefined;
 }
 
 const storage = new AsyncLocalStorage<BrandScope>();
 
 /** Run `work` as the given brand's request; `null` runs it as the core. */
-export function runInBrand<T>(slug: string | null, work: () => T): T {
-  return slug === null ? storage.exit(work) : storage.run({ slug }, work);
+export function runInBrand<T>(brand: string | BrandScope | null, work: () => T): T {
+  if (brand === null) return storage.exit(work);
+  return storage.run(typeof brand === 'string' ? { slug: brand } : brand, work);
 }
 
 /** The ambient brand's slug, or `undefined` outside a brand's request. */
 export function currentBrand(): string | undefined {
   return storage.getStore()?.slug;
+}
+
+/** The ambient brand in full, or `undefined` outside a brand's request. */
+export function currentBrandScope(): BrandScope | undefined {
+  return storage.getStore();
 }

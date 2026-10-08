@@ -315,6 +315,7 @@ describe('the linking rules', () => {
         country: null,
         locale: null,
         userType: 'consumer',
+        homeBrandId: null,
       },
     ]);
     expect(identities.rows).toHaveLength(1);

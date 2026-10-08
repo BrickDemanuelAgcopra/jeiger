@@ -57,8 +57,10 @@ function toDomain(raw: Raw): BrandDomainRow {
 
 /** What the request directory is built from: active brands and their verified names. */
 export interface DirectoryRow {
+  readonly id: string;
   readonly slug: string;
   readonly name: string;
+  readonly operatorPartnerId: string;
   readonly hostname: string | null;
 }
 
@@ -216,15 +218,17 @@ export class BrandsStore {
    */
   async directory(): Promise<DirectoryRow[]> {
     const rows: Raw[] = await this.dataSource.query(
-      `SELECT b.slug, b.name, d.hostname
+      `SELECT b.id, b.slug, b.name, b.operator_partner_id, d.hostname
          FROM brands b
          LEFT JOIN brand_domains d ON d.brand_id = b.id AND d.state = 'verified'
         WHERE b.state = 'active'
         ORDER BY b.slug, d.hostname`,
     );
     return rows.map((raw) => ({
+      id: String(raw['id']),
       slug: String(raw['slug']),
       name: String(raw['name']),
+      operatorPartnerId: String(raw['operator_partner_id']),
       hostname: textOrNull(raw['hostname']),
     }));
   }

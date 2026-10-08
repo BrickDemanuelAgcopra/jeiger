@@ -72,6 +72,7 @@ class FakeLedger {
       parentTransactionId: null,
       feeScheduleId: null,
       partnerId: null,
+      brandId: null,
       createdAt: NOW.toISOString(),
       updatedAt: NOW.toISOString(),
       metadata: { ...entry.metadata },

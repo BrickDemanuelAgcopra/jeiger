@@ -84,6 +84,8 @@ const DIMENSION_COLUMN: Readonly<Record<RevenueDimension, string>> = {
   type: 't.type',
   // P92a · the fifth attribution dimension.
   partner: 't.partner_id',
+  // TASK-107b · cross-brand reporting (ADR-170 §5).
+  brand: 't.brand_id',
 };
 
 /**
@@ -97,6 +99,7 @@ const NULL_KEY: Readonly<Record<RevenueDimension, string>> = {
   surface: 'unattributed',
   type: 'unattributed',
   partner: 'none',
+  brand: 'core',
 };
 
 /** One shape of row, counted — the input `attributionCoverageOf` sums. */
@@ -132,10 +135,14 @@ export class FinanceReadModelService {
    * the dimension is never interpolated from the request, which is what keeps
    * this parameterised in the sense CLAUDE.md means.
    */
-  async revenue(dimension: RevenueDimension, window: FinanceWindow): Promise<RevenueBucket[]> {
+  async revenue(
+    dimension: RevenueDimension,
+    window: FinanceWindow,
+    only: { readonly brandId?: string } = {},
+  ): Promise<RevenueBucket[]> {
     const column = DIMENSION_COLUMN[dimension];
 
-    const rows = (await this.transactions
+    const query = this.transactions
       .createQueryBuilder('t')
       .select(`COALESCE(${column}::text, '${NULL_KEY[dimension]}')`, 'key')
       .addSelect('t.currency', 'currency')
@@ -163,7 +170,12 @@ export class FinanceReadModelService {
         'tax',
       )
       .addSelect('COUNT(*)::int', 'count')
-      .where('t.created_at >= :from AND t.created_at < :to', window)
+      .where('t.created_at >= :from AND t.created_at < :to', window);
+    // TASK-107b · one brand's own rows — a reversal carries its parent's brand,
+    // so the brand's refunds come with it.
+    if (only.brandId !== undefined)
+      query.andWhere('t.brand_id = :brandId', { brandId: only.brandId });
+    const rows = (await query
       .groupBy(column)
       .addGroupBy('t.currency')
       .orderBy('gross', 'DESC')

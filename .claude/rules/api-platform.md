@@ -284,3 +284,19 @@ Loaded only when Claude works with files matching the paths above.
   (`BRAND_OPERATOR_SETTINGS`), written through `ConfigStore.set` at the tenant's scope — no settings
   table of its own — and a tenant's feature set can only **subtract** (`brand.disabled_features`); an
   unreadable set turns every flag off.
+- **Binding a person to a tenant the request names (`identity`, `commerce/ledger`, `monetization/fees`,
+  TASK-107b, ADR-170).** Once a request-wide dimension a client can name (a brand header) can change
+  what a **person** is charged, bind the person, not the request: a **home tenant column fixed at
+  creation** by a trigger, taken from the middleware's verdict on the request context (never a header or
+  body), and **one pure rule** (`sessionBrandAllowed`) asked wherever a session is opened, refreshed and
+  used — the guard reads it off the row it already loads. Keep "nothing resolved" (`undefined`, the kill
+  switch: binds nothing) distinct from "the core" (`null`). Refuse a sign-in on the wrong tenant only
+  **after** the credentials are proved, and refuse a refresh **before** the token is spent; a flow that
+  finishes later (a second factor) must carry the tenant it began on, or it is a bypass. For money, decide
+  "whose tenant is this movement" with one pure rule in a fixed order (caller's answer → **the paying
+  account's home** → the request's → none) and **price by the same answer you record**; keep the ambient
+  fallback in the resolver for the callers that resolve their own fee in-request, and prove that path
+  separately — the ledger names the tenant explicitly, so a suite over the ledger alone left the ambient
+  path's mutation alive. An entity column added for the tenant breaks every integration suite that
+  **hand-lists migrations** and loads that entity: split the migration per owning table so each suite
+  takes only what it has.

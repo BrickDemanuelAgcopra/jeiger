@@ -31,6 +31,7 @@ import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/178
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
+import { TransactionBrand1789011610000 } from '../../src/migrations/1789011610000-TransactionBrand.js';
 import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-LifetimePlans.js';
 import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-PriceBooks.js';
@@ -241,6 +242,8 @@ beforeAll(async () => {
     AdAudiencesAndCreatives1789010300000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,
+    // TASK-107b · `transactions.brand_id`, which `TransactionRow` declares.
+    TransactionBrand1789011610000,
     // TASK-092b · `auto_renew`, which the perpetual CHECK names.
     StoreBilling1789005900000,
     // TASK-092b · `perpetual`, `purchase_transaction_id`, the 3- and 6-month intervals.

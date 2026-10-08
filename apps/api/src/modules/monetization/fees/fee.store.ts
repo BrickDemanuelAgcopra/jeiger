@@ -54,6 +54,19 @@ export class FeeStore {
     return found.map(toContract);
   }
 
+  /**
+   * TASK-107b · the partner that operates a white-label brand, in any state —
+   * whose `fee_schedule` rows price a movement that names the brand (ADR-170
+   * §3). Read from `brands`, which is this module's table; `null` for none.
+   */
+  async brandOperatorOf(brandId: string): Promise<string | null> {
+    const found: { operator_partner_id: string }[] = await this.rows.manager.query(
+      `SELECT operator_partner_id FROM brands WHERE id = $1`,
+      [brandId],
+    );
+    return found[0]?.operator_partner_id ?? null;
+  }
+
   async findById(id: string): Promise<FeeScheduleRow | null> {
     const found = await this.rows.findOne({ where: { id } });
     return found === null ? null : toContract(found);

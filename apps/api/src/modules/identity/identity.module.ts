@@ -95,6 +95,8 @@ import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
 import { CREDENTIAL_VAULT } from './crypto/credential-vault.port.js';
 import { ROOM_TOKENS } from './tokens/room-token.port.js';
 import { ACCOUNT_CONTACTS } from './account/account-contacts.port.js';
+import { HOME_BRANDS } from './account/home-brands.port.js';
+import { HomeBrandsProvider } from './account/home-brands.provider.js';
 import { AccountContactsProvider } from './account/account-contacts.provider.js';
 import { ACCOUNT_SIGNALS } from './account/account-signals.port.js';
 import { AccountSignalsProvider } from './account/account-signals.provider.js';
@@ -241,6 +243,9 @@ export class IdentityModule {
         // P90d · verified addresses for the marketing fan-out only (q731, q247).
         AccountContactsProvider,
         { provide: ACCOUNT_CONTACTS, useExisting: AccountContactsProvider },
+        // TASK-107b · an account's home brand, for the ledger's brand attribution (ADR-170 §4).
+        HomeBrandsProvider,
+        { provide: HOME_BRANDS, useExisting: HomeBrandsProvider },
         RequestFingerprint,
         PasswordHasher,
         AccessTokenService,
@@ -333,6 +338,7 @@ export class IdentityModule {
         ROOM_TOKENS,
         ACCOUNT_SIGNALS,
         ACCOUNT_CONTACTS,
+        HOME_BRANDS,
       ],
     };
   }

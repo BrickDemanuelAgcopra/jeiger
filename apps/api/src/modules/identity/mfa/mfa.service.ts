@@ -193,6 +193,7 @@ export class MfaService {
       platform: context.platform,
       country: context.country,
       locale: context.locale,
+      ...(context.brand === undefined ? {} : { brand: context.brand }),
     });
   }
 

@@ -193,6 +193,15 @@ describe('IdentityService.authenticate', () => {
     expect((await service.authenticate('token')).roles).toEqual([]);
   });
 
+  it('carries the account’s home brand off the row it already read (TASK-107b)', async () => {
+    const brand = 'acacacac-0000-4000-8000-000000000001';
+    const { service, findById } = build({ user: { ...activeUser, homeBrandId: brand } as User });
+    expect((await service.authenticate('token')).homeBrandId).toBe(brand);
+    expect(findById).toHaveBeenCalledTimes(1);
+    const core = build({ user: { ...activeUser, homeBrandId: null } as User });
+    expect((await core.service.authenticate('token')).homeBrandId).toBeNull();
+  });
+
   it('carries the impersonating operator straight off the token', async () => {
     const { service } = build({
       verify: () => Promise.resolve({ ...claims, impersonatedBy: 'operator-1' }),

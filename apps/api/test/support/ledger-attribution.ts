@@ -24,6 +24,7 @@ import {
   PaymentMethodRow,
 } from '../../src/modules/commerce/entities/billing.entity.js';
 import { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
+import type { HomeBrandsPort } from '../../src/modules/identity/account/home-brands.port.js';
 import type { LedgerStore } from '../../src/modules/commerce/ledger/ledger.store.js';
 import { CommerceMetrics } from '../../src/modules/commerce/webhooks/commerce-metrics.js';
 import { PlanInForceService } from '../../src/modules/entitlement/subscriptions/plan-in-force.service.js';
@@ -35,6 +36,12 @@ export function attributedLedger(
   dataSource: DataSource,
   store: LedgerStore,
   fees: FeeEnginePort,
+  /**
+   * TASK-107b · `HOME_BRANDS`. Optional because most suites hand-list their
+   * migrations and have no `users.home_brand_id`; a suite about brands passes
+   * the real `HomeBrandsProvider`.
+   */
+  homeBrands?: HomeBrandsPort,
 ): LedgerService {
   return new LedgerService(
     store,
@@ -48,6 +55,7 @@ export function attributedLedger(
       dataSource.getRepository(PaymentMethodRow),
       dataSource,
     ),
+    homeBrands,
   );
 }
 

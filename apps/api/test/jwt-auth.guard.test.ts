@@ -37,6 +37,7 @@ const principal: Principal = {
 interface FakeRequest {
   headers: Record<string, string | string[] | undefined>;
   user?: Principal;
+  brand?: { readonly id: string } | null;
 }
 
 /** What the guard reads off an ExecutionContext, and nothing else. */
@@ -182,6 +183,64 @@ describe('JwtAuthGuard — bearer tokens', () => {
     const request: FakeRequest = { headers: { authorization: 'Bearer good' } };
     await new JwtAuthGuard(new Reflector(), accepting()).canActivate(closedRoute(request));
     expect(request.user?.roles).toEqual([]);
+  });
+});
+
+describe('JwtAuthGuard — a session is its home brand’s (TASK-107b, ADR-170 §2)', () => {
+  const ACME = 'acacacac-0000-4000-8000-000000000001';
+  const ZENITH = 'acacacac-0000-4000-8000-000000000002';
+  const acmeMember: Principal = { ...principal, homeBrandId: ACME };
+  const coreMember: Principal = { ...principal, homeBrandId: null };
+  const bearer = { authorization: 'Bearer t' };
+  const guardFor = (who: Principal) =>
+    new JwtAuthGuard(
+      new Reflector(),
+      identityThat(() => Promise.resolve(who)),
+    );
+  const closed = (request: FakeRequest) =>
+    contextFor(MixedController.prototype, MixedController.prototype.closed, request);
+  const open = (request: FakeRequest) =>
+    contextFor(MixedController.prototype, MixedController.prototype.open, request);
+
+  it('admits a brand’s member on its own storefront, and a core member on the core', async () => {
+    const onAcme: FakeRequest = { headers: bearer, brand: { id: ACME } };
+    await expect(guardFor(acmeMember).canActivate(closed(onAcme))).resolves.toBe(true);
+    expect(onAcme.user).toBe(acmeMember);
+    const onCore: FakeRequest = { headers: bearer, brand: null };
+    await expect(guardFor(coreMember).canActivate(closed(onCore))).resolves.toBe(true);
+  });
+
+  it('refuses a session on another brand, on the core, and a core session on a brand — the same 401', async () => {
+    for (const [who, brand] of [
+      [acmeMember, { id: ZENITH }],
+      [acmeMember, null],
+      [coreMember, { id: ACME }],
+    ] as const) {
+      const request: FakeRequest = { headers: bearer, brand };
+      // oxlint-disable-next-line no-await-in-loop -- one case at a time, so a failure names it
+      await expect(guardFor(who).canActivate(closed(request))).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(request.user).toBeUndefined();
+    }
+  });
+
+  it('ignores another storefront’s session on a public route rather than refusing it', async () => {
+    const request: FakeRequest = { headers: bearer, brand: { id: ZENITH } };
+    await expect(guardFor(acmeMember).canActivate(open(request))).resolves.toBe(true);
+    expect(request.user).toBeUndefined();
+  });
+
+  it('binds nothing while white_label is off (no brand resolved)', async () => {
+    const request: FakeRequest = { headers: bearer };
+    await expect(guardFor(acmeMember).canActivate(closed(request))).resolves.toBe(true);
+    expect(request.user).toBe(acmeMember);
+  });
+
+  it('lets an impersonation through from the core console', async () => {
+    const operatorAsAcme: Principal = { ...acmeMember, impersonatedBy: ZENITH };
+    const request: FakeRequest = { headers: bearer, brand: null };
+    await expect(guardFor(operatorAsAcme).canActivate(closed(request))).resolves.toBe(true);
   });
 });
 

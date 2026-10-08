@@ -19,6 +19,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LedgerEntryInput, Transaction } from '@jeiger/contracts';
 
+import { runInBrand } from '../../../src/common/brand-scope.js';
 import { LedgerService } from '../../../src/modules/commerce/ledger/ledger.service.js';
 import {
   LedgerParentMissingError,
@@ -124,6 +125,7 @@ function transaction(overrides: Partial<Transaction> & { id?: string } = {}): Tr
     parentTransactionId: null,
     feeScheduleId: null,
     partnerId: null,
+    brandId: null,
     createdAt: '2026-06-01T00:00:00.000Z',
     updatedAt: '2026-06-01T00:00:00.000Z',
     ...overrides,
@@ -139,6 +141,8 @@ function build(
     currency: string;
   } = { feeAmount: 0, rawAmount: 0, clampedBy: null, row: null, currency: 'USD' },
   attribution: { plan?: string | null; planThrows?: boolean; country?: string | null } = {},
+  /** TASK-107b · `HOME_BRANDS`; omitted, the port is absent, as in a root without identity. */
+  homeBrandOf?: (userId: string) => Promise<string | null>,
 ) {
   const store = new FakeLedgerStore();
   const fees = {
@@ -168,6 +172,7 @@ function build(
     plans as never,
     new CommerceMetrics(meter as never),
     billing as never,
+    homeBrandOf === undefined ? undefined : { homeBrandOf: vi.fn(homeBrandOf) },
   );
   return { service, store, fees, plans, billing, meter };
 }
@@ -582,5 +587,97 @@ describe('attribution (MON-5)', () => {
 
     expect(reversal.partnerId).toBe(PARTNER);
     expect(reversal.planId).toBe(PLAN);
+  });
+});
+
+describe('the brand a movement went through (TASK-107b, ADR-170 §4)', () => {
+  const ACME = 'acacacac-0000-4000-8000-000000000001';
+  const ZENITH = 'acacacac-0000-4000-8000-000000000002';
+  const sale = {
+    type: 'consumable',
+    payerId: ALICE,
+    amount: 599,
+    taxAmount: 0,
+    currency: 'USD',
+    region: 'US',
+    stream: 'consumables',
+    surface: 'checkout',
+    provider: 'stripe',
+    status: 'pending',
+  } as const;
+
+  it('is the paying account’s home brand, and the fee is resolved by that same brand', async () => {
+    const { service, fees } = build(undefined, {}, async () => ACME);
+    // Even on another brand's request: the payer pays their own storefront's prices.
+    const recorded = await runInBrand({ slug: 'zenith', id: ZENITH }, () =>
+      service.recordPriced({ ...sale } as never),
+    );
+    expect(recorded.brandId).toBe(ACME);
+    expect(fees.resolveFee.mock.calls[0]?.[0]).toMatchObject({ brandId: ACME });
+  });
+
+  it('is the core for a core payer on a brand’s request', async () => {
+    const { service, fees } = build(undefined, {}, async () => null);
+    const recorded = await runInBrand({ slug: 'acme', id: ACME }, () =>
+      service.recordPriced({ ...sale } as never),
+    );
+    expect(recorded.brandId).toBeNull();
+    expect(fees.resolveFee.mock.calls[0]?.[0]).toMatchObject({ brandId: null });
+  });
+
+  it('is the request’s brand when no account pays, and the core outside any request', async () => {
+    const { service } = build(undefined, {}, async () => ACME);
+    const guest = { ...sale, payerId: undefined };
+    const onAcme = await runInBrand({ slug: 'acme', id: ACME }, () =>
+      service.recordPriced(guest as never),
+    );
+    expect(onAcme.brandId).toBe(ACME);
+    expect((await service.recordPriced(guest as never)).brandId).toBeNull();
+  });
+
+  it('believes a caller that names the brand, null included, and asks nobody', async () => {
+    const homeBrandOf = vi.fn(async () => ACME);
+    const { service } = build(undefined, {}, homeBrandOf);
+    const named = await service.record({
+      ...sale,
+      feeAmount: 0,
+      metadata: {},
+      brandId: ZENITH,
+    } as LedgerEntryInput);
+    expect(named.brandId).toBe(ZENITH);
+    const core = await service.record({
+      ...sale,
+      feeAmount: 0,
+      metadata: {},
+      brandId: null,
+    } as LedgerEntryInput);
+    expect(core.brandId).toBeNull();
+    expect(homeBrandOf).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the request’s brand when the home brand cannot be read — never a failed record', async () => {
+    const { service } = build(undefined, {}, async () => {
+      throw new Error('users unreachable');
+    });
+    const recorded = await runInBrand({ slug: 'acme', id: ACME }, () =>
+      service.record({ ...sale, feeAmount: 0, metadata: {} } as LedgerEntryInput),
+    );
+    expect(recorded.brandId).toBe(ACME);
+  });
+
+  it('carries the parent’s brand onto a reversal, wherever the refund is asked from', async () => {
+    const { service, store } = build(undefined, {}, async () => null);
+    store.seed({ id: TXN, brandId: ACME });
+    const reversal = await runInBrand({ slug: 'zenith', id: ZENITH }, () =>
+      service.recordReversal({
+        parentTransactionId: TXN,
+        type: 'refund',
+        amount: 100,
+        surface: 'admin',
+        provider: 'stripe',
+        status: 'succeeded',
+      } as never),
+    );
+    expect(reversal.brandId).toBe(ACME);
   });
 });

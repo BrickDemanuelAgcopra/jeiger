@@ -88,6 +88,14 @@ export class User {
   @Column({ name: 'user_type', type: 'text', default: 'consumer' })
   userType!: UserType;
 
+  /**
+   * TASK-107b · the white-label brand the account signed up on, `null` for the
+   * core (ADR-170 §1). Fixed at sign-up by `users_home_brand_frozen`: every
+   * session's binding and every payment's brand is read from it.
+   */
+  @Column({ name: 'home_brand_id', type: 'uuid', nullable: true })
+  homeBrandId!: string | null;
+
   @Column({ name: 'display_name', type: 'text', nullable: true })
   displayName!: string | null;
 

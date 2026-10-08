@@ -261,6 +261,14 @@ describe('buildRequestContext', () => {
     const result = buildRequestContext(httpRequest({ [PLATFORM_HEADER]: ['web', 'ios'] }));
     expect(result.platform).toBeUndefined();
   });
+
+  it('carries the brand the middleware resolved, and nothing a header says (TASK-107b)', () => {
+    const brand = 'acacacac-0000-4000-8000-000000000001';
+    // Absent while white_label is off: nothing is bound.
+    expect('brand' in buildRequestContext(httpRequest({ 'x-jeiger-brand': 'acme' }))).toBe(false);
+    expect(buildRequestContext({ ...httpRequest({}), brand: null }).brand).toBeNull();
+    expect(buildRequestContext({ ...httpRequest({}), brand: { id: brand } }).brand).toBe(brand);
+  });
 });
 
 describe('platformOf', () => {

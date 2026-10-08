@@ -32,6 +32,7 @@ import {
   type FeeScheduleRow,
 } from '@jeiger/contracts';
 
+import { currentBrandScope } from '../../../common/brand-scope.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import {
   FeeCurrencyMismatchError,
@@ -95,12 +96,13 @@ export class FeeResolverService implements FeeEnginePort {
     const at = query.at ?? new Date();
 
     try {
-      const [rows, reference] = await Promise.all([
+      const [rows, reference, partnerId] = await Promise.all([
         this.store.candidates(query.stream, at),
         this.config.get('commerce.fee_schedule_ref', {
           ...(query.region === undefined ? {} : { region: query.region }),
           ...(query.planId === undefined ? {} : { planId: query.planId }),
         }),
+        this.partnerFor(query),
       ]);
 
       return rankFeeCandidates(
@@ -109,7 +111,7 @@ export class FeeResolverService implements FeeEnginePort {
           at,
           ...(query.region === undefined ? {} : { region: query.region }),
           ...(query.planId === undefined ? {} : { planId: query.planId }),
-          ...(query.partnerId === undefined ? {} : { partnerId: query.partnerId }),
+          ...(partnerId === undefined ? {} : { partnerId }),
         },
         reference.resolution_order,
       );
@@ -120,5 +122,20 @@ export class FeeResolverService implements FeeEnginePort {
       );
       return [];
     }
+  }
+
+  /**
+   * The partner the ladder matches (ADR-170 §3): the caller's own, else the
+   * operator of the brand the movement goes through — named explicitly, or the
+   * request's. A brand id with no row is no partner. A failed lookup fails the
+   * whole resolution open, inside `rank`'s `catch`, for the port's reason.
+   */
+  private async partnerFor(query: FeeQuery): Promise<string | undefined> {
+    if (query.partnerId !== undefined) return query.partnerId;
+    if (query.brandId === null) return undefined;
+    if (query.brandId !== undefined) {
+      return (await this.store.brandOperatorOf(query.brandId)) ?? undefined;
+    }
+    return currentBrandScope()?.operatorPartnerId;
   }
 }

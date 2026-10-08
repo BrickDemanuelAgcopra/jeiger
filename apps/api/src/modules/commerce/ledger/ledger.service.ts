@@ -23,18 +23,23 @@
  *    counter, **never a refusal**: a ledger that refused to record a charge
  *    because a report could not split it would be the one place the money
  *    disappeared (the same reason an unresolvable fee is a fee of zero).
+ *    TASK-107b adds the **brand** (ADR-170 §4, `movementBrandOf`): the paying
+ *    account's home brand, else the request's, else the core — and resolves
+ *    the fee by that same brand, so a row's price and its brand cannot
+ *    disagree.
  *
  * It does not charge anybody. Taking money is the Stripe gateway's; this
  * records that it happened.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
   LedgerEntryInputSchema,
   attributionGapsOf,
   canTransitionTransaction,
+  movementBrandOf,
   payerAudiencesOf,
   refundedStatusFor,
   requiredAttributionOf,
@@ -43,10 +48,12 @@ import {
   type TransactionStatus,
 } from '@jeiger/contracts';
 
+import { currentBrandScope } from '../../../common/brand-scope.js';
 import {
   PLAN_IN_FORCE,
   type PlanInForcePort,
 } from '../../entitlement/subscriptions/plan-in-force.port.js';
+import { HOME_BRANDS, type HomeBrandsPort } from '../../identity/account/home-brands.port.js';
 import { FEE_ENGINE, type FeeEnginePort } from '../../monetization/fees/fee.port.js';
 import { BillingStore } from '../billing/billing.store.js';
 import { CommerceMetrics } from '../webhooks/commerce-metrics.js';
@@ -96,6 +103,9 @@ export class LedgerService implements LedgerPort {
     @Inject(PLAN_IN_FORCE) private readonly plans: PlanInForcePort,
     private readonly metrics: CommerceMetrics,
     private readonly billing: BillingStore,
+    // TASK-107b. Optional so a composition root without identity still
+    // records money; it then attributes by the request's brand alone.
+    @Optional() @Inject(HOME_BRANDS) private readonly homeBrands?: HomeBrandsPort,
   ) {}
 
   async record(entry: LedgerEntryInput): Promise<Transaction> {
@@ -121,6 +131,7 @@ export class LedgerService implements LedgerPort {
     // The plan and the region first: both are inputs to the fee (rule 4).
     const planId = entry.planId ?? (await this.planFor(entry));
     const region = entry.region ?? (await this.regionFor(entry));
+    const brandId = await this.brandFor(entry);
     const resolved =
       entry.stream == null
         ? null
@@ -129,6 +140,7 @@ export class LedgerService implements LedgerPort {
               stream: entry.stream,
               ...(region == null ? {} : { region }),
               ...(planId == null ? {} : { planId }),
+              brandId,
             },
             entry.amount,
             entry.currency,
@@ -138,6 +150,7 @@ export class LedgerService implements LedgerPort {
       ...entry,
       ...(planId == null ? {} : { planId }),
       ...(region == null ? {} : { region }),
+      brandId,
       feeAmount: resolved?.feeAmount ?? 0,
       metadata: { ...entry.metadata },
       ...(resolved?.row == null
@@ -158,12 +171,41 @@ export class LedgerService implements LedgerPort {
       entry.partnerId !== undefined || entry.feeScheduleId == null
         ? entry.partnerId
         : await this.fees.partnerOf(entry.feeScheduleId);
+    const brandId = await this.brandFor(entry);
     return {
       ...entry,
       ...(planId == null ? {} : { planId }),
       ...(region == null ? {} : { region }),
       ...(partnerId == null ? {} : { partnerId }),
+      ...(brandId == null ? {} : { brandId }),
     };
+  }
+
+  /**
+   * The brand the movement went through (`movementBrandOf`, ADR-170 §4). The
+   * caller's answer wins (`null` included); otherwise an account payer's home
+   * brand, and only for a movement no account pays, the request's. A home
+   * brand that cannot be read falls back to the request's brand — logged,
+   * never a failed record.
+   */
+  private async brandFor(entry: {
+    readonly type: LedgerEntryInput['type'];
+    readonly payerId?: string | null | undefined;
+    readonly brandId?: string | null | undefined;
+  }): Promise<string | null> {
+    if (entry.brandId !== undefined) return entry.brandId;
+    let payerHomeBrand: string | null | undefined;
+    if (entry.payerId != null && this.homeBrands !== undefined) {
+      try {
+        payerHomeBrand = await this.homeBrands.homeBrandOf(entry.payerId);
+      } catch (error) {
+        this.logger.warn(
+          `could not read the payer's home brand for a ${entry.type} row; using the request's: ` +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
+    }
+    return movementBrandOf({ payerHomeBrand, requestBrand: currentBrandScope()?.id });
   }
 
   /**
@@ -266,6 +308,8 @@ export class LedgerService implements LedgerPort {
           region: parent.region,
           planId: parent.planId,
           partnerId: parent.partnerId,
+          // TASK-107b · a refund is its parent's brand's, wherever it is asked from.
+          brandId: parent.brandId,
           provider: input.provider,
           providerRef: input.providerRef ?? null,
           status: input.status,

@@ -302,6 +302,12 @@ export const LedgerEntryInputSchema = z
      * row. `null` means no partner — every row until `MON-4`'s registry exists.
      */
     partnerId: IdSchema.nullish(),
+    /**
+     * TASK-107b · the white-label brand the movement went through (ADR-170):
+     * the paying account's home brand, else the request's brand, else `null`
+     * — the core. Filled by the ledger when the caller leaves it out.
+     */
+    brandId: IdSchema.nullish(),
     /** Free-form, small, never rendered as HTML. */
     metadata: z.record(z.string(), z.string().max(500)).default({}),
   })
@@ -346,6 +352,8 @@ export const TransactionSchema = z
     feeScheduleId: IdSchema.nullable(),
     /** P92a · see {@link LedgerEntryInputSchema}. */
     partnerId: IdSchema.nullable(),
+    /** TASK-107b · see {@link LedgerEntryInputSchema}; `null` is the core. */
+    brandId: IdSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })
@@ -1108,7 +1116,8 @@ export const FRAUD_ALERT_EVENT_PREFIXES = ['radar.', 'review.'] as const;
 
 /**
  * How a finance query is sliced. `MON-5`: "by stream/region/plan/surface"; P92a
- * adds `partner`, the fifth attribution dimension P92 names.
+ * adds `partner`, the fifth attribution dimension P92 names; TASK-107b adds
+ * `brand`, feature map §39's "cross-brand reporting" (a brand id, or `core`).
  */
 export const REVENUE_DIMENSIONS = [
   'stream',
@@ -1117,6 +1126,7 @@ export const REVENUE_DIMENSIONS = [
   'surface',
   'type',
   'partner',
+  'brand',
 ] as const;
 export const RevenueDimensionSchema = z.enum(REVENUE_DIMENSIONS);
 export type RevenueDimension = z.infer<typeof RevenueDimensionSchema>;

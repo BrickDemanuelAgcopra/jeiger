@@ -125,6 +125,8 @@ import { TransactionRow } from './entities/transaction.entity.js';
 import { AdminFinanceController } from './finance/admin-finance.controller.js';
 import { AdminPriceTestsController } from './finance/admin-price-tests.controller.js';
 import { AdminLedgerController } from './finance/admin-ledger.controller.js';
+import { BRAND_REVENUE } from './finance/brand-revenue.port.js';
+import { BrandRevenueProvider } from './finance/brand-revenue.provider.js';
 import { FinanceReadModelService } from './finance/finance-read-model.service.js';
 import { InvoicePdfProcessor } from './invoices/invoice-pdf.processor.js';
 import { InvoiceStore } from './invoices/invoice.store.js';
@@ -349,6 +351,9 @@ export class CommerceModule {
         DonationPaymentAnnouncer,
         RefundService,
         FinanceReadModelService,
+        // TASK-107b · one brand's own revenue, for its operator's report (ADR-170 §5).
+        BrandRevenueProvider,
+        { provide: BRAND_REVENUE, useExisting: BrandRevenueProvider },
 
         // P68 · `PAY-2`: the consumables wallet, and the port dating spends through.
         WalletStore,
@@ -460,6 +465,8 @@ export class CommerceModule {
         TICKET_BILLING,
         // P106c: what `monetization/affiliates` reads a gift's purchase through.
         GIFT_FACTS,
+        // TASK-107b: what `monetization/brands` reads an operator's revenue through.
+        BRAND_REVENUE,
       ],
     };
   }

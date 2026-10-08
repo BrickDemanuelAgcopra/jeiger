@@ -23,6 +23,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Put,
@@ -43,14 +44,17 @@ import {
 import {
   BrandDomainInputSchema,
   BrandFeatureSetWriteSchema,
+  BrandRevenueQuerySchema,
   type Brand,
   type BrandDomain,
   type BrandDomainList,
   type BrandFeatureSet,
   type BrandList,
+  type BrandRevenue,
   type BrandSettings,
 } from '@jeiger/contracts';
 
+import { BRAND_REVENUE, type BrandRevenuePort } from '../../commerce/finance/brand-revenue.port.js';
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -60,6 +64,7 @@ import { BRANDS_DEFAULT_PAGE } from './brands.constants.js';
 import {
   AddBrandDomainDto,
   BrandFeatureSetDto,
+  BrandRevenueQueryDto,
   BrandSettingDto,
   BusinessBrandDomainParamDto,
   BusinessBrandParamDto,
@@ -81,6 +86,7 @@ export class BusinessBrandsController {
     private readonly brands: BrandsService,
     private readonly domains: BrandDomainsService,
     private readonly settings: BrandSettingsService,
+    @Inject(BRAND_REVENUE) private readonly revenue: BrandRevenuePort,
   ) {}
 
   @Get()
@@ -104,6 +110,37 @@ export class BusinessBrandsController {
   @ApiNotFoundResponse({ description: 'No such brand operated here.' })
   async get(@Param() params: BusinessBrandParamDto): Promise<Brand> {
     return run(async () => toBrand(await this.operated(params)));
+  }
+
+  /* ------------------------------------------------------------------ revenue */
+
+  @Get(':brandId/revenue')
+  @RequiresPermission(MANAGE, SCOPE)
+  @ApiOperation({
+    summary: 'The brand’s own money over a window, by stream and currency.',
+    description:
+      'TASK-107b · ADR-170 §5. Every `transactions` row attributed to this brand (its members’ payments, wherever they were made, and its storefront’s guests’), GMV and JEIGER’s net side by side; a refund counts against the brand of the charge it returns. At most 366 days.',
+  })
+  @ApiOkResponse({ description: 'A `BrandRevenue`.' })
+  @ApiBadRequestResponse({ description: 'A window that is empty, reversed or over 366 days.' })
+  @ApiNotFoundResponse({ description: 'No such brand operated here.' })
+  async revenueOf(
+    @Param() params: BusinessBrandParamDto,
+    @Query() query: BrandRevenueQueryDto,
+  ): Promise<BrandRevenue> {
+    const window = parse(BrandRevenueQuerySchema, query);
+    return run(async () => {
+      const brand = await this.operated(params);
+      return {
+        brandId: brand.id,
+        from: window.from,
+        to: window.to,
+        items: await this.revenue.revenueOf(brand.id, {
+          from: new Date(window.from),
+          to: new Date(window.to),
+        }),
+      };
+    });
   }
 
   /* -------------------------------------------------------------------- theme */
