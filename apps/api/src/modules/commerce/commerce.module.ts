@@ -31,6 +31,8 @@
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  * | `GIFT_FACTS` | affiliates (P106c) | what a gift's purchase was worth, to whom, and whether it still stands |
+ * | `BRAND_REVENUE` | brands (TASK-107b) | one brand's own money, by stream |
+ * | `BRAND_REV_SHARE` | brands (TASK-107i) | what a brand's operator has earned and been paid; retry a failed payout |
  *
  * No store is exported and no service is. A module that wants to charge
  * somebody records a ledger row and calls the gateway; a module that wants to
@@ -40,6 +42,8 @@
  * ## What it injects, and from where
  *
  * - `FEE_ENGINE` (`monetization`) — every charge resolves its fee through it.
+ * - `BRAND_OPERATORS` (`monetization/brands`, TASK-107i, `@Optional()`) — who
+ *   a white-label brand's rev-share is paid to.
  * - `RESTRICTIONS` (`trust`) — `TS-2`'s frozen payments, checked before a card
  *   is saved and before a charge. It fails closed by construction.
  * - `SUBSCRIPTION_WRITER` and `PLAN_PRICING` (`entitlement`) — the two halves of
@@ -127,6 +131,13 @@ import { AdminPriceTestsController } from './finance/admin-price-tests.controlle
 import { AdminLedgerController } from './finance/admin-ledger.controller.js';
 import { BRAND_REVENUE } from './finance/brand-revenue.port.js';
 import { BrandRevenueProvider } from './finance/brand-revenue.provider.js';
+import {
+  BrandRevShareProcessor,
+  BrandRevShareScheduler,
+} from './brand-rev-share/brand-rev-share.jobs.js';
+import { BRAND_REV_SHARE } from './brand-rev-share/brand-rev-share.port.js';
+import { BrandRevShareService } from './brand-rev-share/brand-rev-share.service.js';
+import { BrandRevShareStore } from './brand-rev-share/brand-rev-share.store.js';
 import { FinanceReadModelService } from './finance/finance-read-model.service.js';
 import { InvoicePdfProcessor } from './invoices/invoice-pdf.processor.js';
 import { InvoiceStore } from './invoices/invoice.store.js';
@@ -208,7 +219,15 @@ import { WalletStore } from './wallet/wallet.store.js';
 import { CommerceAnalyticsSource } from './analytics/commerce-analytics.source.js';
 
 /** The queues this module drains. Must match the `@Processor()` names below. */
-export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet', 'gift', 'settlement'] as const;
+export const COMMERCE_QUEUE_NAMES = [
+  'billing',
+  'invoice',
+  'wallet',
+  'gift',
+  'settlement',
+  // TASK-107i · brand operators' rev-share: accrue, reverse, decide, pay.
+  'brand-rev-share',
+] as const;
 
 /** P68 adds the wallet sweep and the scheduler that registers it — both worker-only. */
 const PROCESSORS = [
@@ -224,6 +243,9 @@ const PROCESSORS = [
   // P77 · settlement charge times, payouts and the sweep.
   SettlementProcessor,
   SettlementSweepScheduler,
+  // TASK-107i · the hourly brand rev-share run.
+  BrandRevShareProcessor,
+  BrandRevShareScheduler,
 ];
 
 const ENTITIES = [
@@ -354,6 +376,10 @@ export class CommerceModule {
         // TASK-107b · one brand's own revenue, for its operator's report (ADR-170 §5).
         BrandRevenueProvider,
         { provide: BRAND_REVENUE, useExisting: BrandRevenueProvider },
+        // TASK-107i · a brand operator's share of JEIGER's fee, and its payouts (ADR-171).
+        BrandRevShareStore,
+        BrandRevShareService,
+        { provide: BRAND_REV_SHARE, useExisting: BrandRevShareService },
 
         // P68 · `PAY-2`: the consumables wallet, and the port dating spends through.
         WalletStore,
@@ -467,6 +493,8 @@ export class CommerceModule {
         GIFT_FACTS,
         // TASK-107b: what `monetization/brands` reads an operator's revenue through.
         BRAND_REVENUE,
+        // TASK-107i: what `monetization/brands` reads (and retries) an operator's payouts through.
+        BRAND_REV_SHARE,
       ],
     };
   }

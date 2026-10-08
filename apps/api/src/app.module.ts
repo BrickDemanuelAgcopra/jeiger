@@ -134,6 +134,7 @@ import { CmsModule } from './modules/cms/cms.module.js';
 import { PartnersModule } from './modules/monetization/partners/partners.module.js';
 import { AffiliatesModule } from './modules/monetization/affiliates/affiliates.module.js';
 import { BrandsModule } from './modules/monetization/brands/brands.module.js';
+import { BrandOperatorsModule } from './modules/monetization/brands/brand-operators.module.js';
 import { DataLicensingModule } from './modules/monetization/data-licensing/data-licensing.module.js';
 import { PublicApiModule } from './modules/monetization/public-api/public-api.module.js';
 import { IntegrationsAdminModule } from './modules/config/integrations/integrations-admin.module.js';
@@ -254,6 +255,8 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * request but the probes inside its brand's ambient scope (ADR-011).
      */
     BrandsModule,
+    // TASK-107i · who a brand's rev-share is paid to, for `commerce` (ADR-171).
+    BrandOperatorsModule,
     /*
      * P106d · `MON-3`. The dataset catalogue, licences, consent and releases;
      * the registry `content` contributes its review source to.

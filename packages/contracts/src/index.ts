@@ -50,6 +50,7 @@ export * from './experiments.js';
 export * from './certified-partners.js';
 export * from './affiliates.js';
 export * from './brands.js';
+export * from './brand-rev-share.js';
 export * from './data-licensing.js';
 export * from './bee.js';
 export * from './bee-presentation.js';

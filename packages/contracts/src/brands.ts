@@ -448,5 +448,7 @@ export const BRAND_REJECTIONS = [
   'hostname_taken',
   'not_verified',
   'not_operator_setting',
+  // TASK-107i · only a failed operator payout is tried again by hand.
+  'not_retryable',
 ] as const;
 export type BrandRejection = (typeof BRAND_REJECTIONS)[number];

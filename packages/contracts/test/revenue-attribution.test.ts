@@ -215,8 +215,13 @@ describe('STREAM_PAYER_AUDIENCES', () => {
   it('names at least one audience for every stream an account pays, and only streams', () => {
     expect(Object.keys(STREAM_PAYER_AUDIENCES).toSorted()).toEqual([...FEE_STREAMS].toSorted());
     for (const stream of FEE_STREAMS) {
-      // P106c: JEIGER pays an affiliate, so no account's plan is in force (q1110).
-      if (stream === 'affiliate_commission' || stream === 'ad_syndication_share')
+      // P106c: JEIGER pays an affiliate, so no account's plan is in force (q1110);
+      // likewise a network's share (q1126) and a brand operator's (TASK-107i, ADR-171).
+      if (
+        stream === 'affiliate_commission' ||
+        stream === 'ad_syndication_share' ||
+        stream === 'brand_rev_share'
+      )
         expect(payerAudiencesOf(stream)).toEqual([]);
       else expect(payerAudiencesOf(stream).length, stream).toBeGreaterThan(0);
     }

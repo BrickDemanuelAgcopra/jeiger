@@ -12,12 +12,17 @@ import {
 } from '@nestjs/common';
 import type { z } from 'zod';
 
+import {
+  BrandPayoutNotFoundError,
+  BrandPayoutNotRetryableError,
+} from '../../commerce/brand-rev-share/brand-rev-share.port.js';
 import { BrandRejectedError } from './brands.types.js';
 
 export async function run<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
-  } catch (error) {
+  } catch (caught) {
+    const error = asBrandRejection(caught);
     if (!(error instanceof BrandRejectedError)) throw error;
     switch (error.reason) {
       case 'not_found':
@@ -36,6 +41,17 @@ export async function run<T>(work: () => Promise<T>): Promise<T> {
         throw new ConflictException({ message: error.message, reason: error.reason });
     }
   }
+}
+
+/** TASK-107i · the payout port's two refusals, in the brands' vocabulary. */
+function asBrandRejection(error: unknown): unknown {
+  if (error instanceof BrandPayoutNotFoundError) {
+    return new BrandRejectedError('not_found', error.message);
+  }
+  if (error instanceof BrandPayoutNotRetryableError) {
+    return new BrandRejectedError('not_retryable', error.message);
+  }
+  return error;
 }
 
 /**

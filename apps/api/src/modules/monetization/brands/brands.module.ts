@@ -2,7 +2,8 @@
  * White-label brands (TASK-107a · `MON-4`; ADR-011). See [README](README.md).
  *
  * What it needs from others arrives through `@Global()` providers —
- * `BRAND_PARTNERS` (the partner registry), `ConfigStore`, `FlagsService`,
+ * `BRAND_PARTNERS` (the partner registry), `BRAND_REVENUE` and
+ * `BRAND_REV_SHARE` (commerce), `ConfigStore`, `FlagsService`,
  * `AuditService`, `RbacService` and the `cache` Redis role — so it imports
  * nothing and exports nothing: the request's brand reaches every other module
  * through `common/brand-scope.ts`, never through an injected service.
@@ -13,6 +14,7 @@
 
 import { Module, RequestMethod, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 
+import { AdminBrandPayoutsController } from './admin-brand-payouts.controller.js';
 import { AdminBrandsController } from './admin-brands.controller.js';
 import { BrandContextMiddleware } from './brand-context.middleware.js';
 import { BrandController } from './brand.controller.js';
@@ -26,7 +28,12 @@ import { BusinessBrandsController } from './business-brands.controller.js';
 import { systemTxtResolver } from './dns-txt.resolver.js';
 
 @Module({
-  controllers: [AdminBrandsController, BusinessBrandsController, BrandController],
+  controllers: [
+    AdminBrandsController,
+    AdminBrandPayoutsController,
+    BusinessBrandsController,
+    BrandController,
+  ],
   providers: [
     BrandsStore,
     BrandDirectory,

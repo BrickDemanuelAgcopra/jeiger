@@ -8485,6 +8485,41 @@ const affiliateKeys = [
     source: 'Feature map §39 ("payouts") — TASK-106i working default (ADR-167)',
     description: 'How often affiliate payouts are made and failed transfers retried (UTC).',
   }),
+  /*
+   * TASK-107i · `MON-4`: a white-label brand's operator is paid its share of
+   * JEIGER's fee over Connect (ADR-171) — ADR-167's arithmetic, so the same
+   * two numbers decide when, and neither is documented.
+   */
+  define({
+    key: 'brand.rev_share_hold_days',
+    schema: z.int().min(0).max(365),
+    scope: 'global',
+    source:
+      'Feature map §39 ("Brand/tenant manager (… payment accounts)") — no default; unset pays nothing (PRD §12 q1182)',
+    description:
+      'Days a brand operator’s share of a charge waits before it is paid out — the window in which the charge can still be refunded. A reversal counts at once. Unset: no payouts.',
+  }),
+  define({
+    key: 'brand.rev_share_minimums',
+    schema: z.record(z.string().regex(/^[A-Z]{3}$/u), z.int().min(1).max(100_000_000)),
+    default: {},
+    scope: 'global',
+    source:
+      'Feature map §39 ("payment accounts") — no amount documented; empty pays nothing (PRD §12 q1182)',
+    description:
+      'Per currency, the least a brand operator’s payout may be (minor units); a smaller balance waits for the next run. A currency not listed is never paid out.',
+  }),
+  define({
+    key: 'brand.rev_share_cron',
+    schema: CronPatternSchema,
+    // Hourly at :55, after the affiliates' :50: the run first accrues every
+    // brand charge settled since the last one, then pays.
+    default: '55 * * * *',
+    scope: 'global',
+    source: 'Feature map §39 ("payment accounts") — TASK-107i working default (ADR-171)',
+    description:
+      'How often brand operators’ shares are accrued, payouts made and failed transfers retried (UTC).',
+  }),
 ] as const;
 
 /*

@@ -209,3 +209,21 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
   public the answer is `available: false` rather than a fallback about what the _sender_ likes. It answers
   rather than throwing, unlike the two event AI routes, because `gift.send` is a boolean and the guard
   spent nothing.
+
+## Brand operators' rev-share (TASK-107i, ADR-171)
+
+`brand-rev-share/` pays a white-label brand's operator its share of JEIGER's fee. The hourly
+`brand-rev-share` job (`brand.rev_share_cron`) runs four idempotent steps:
+
+1. **accrue** — every parentless brand row with a fee whose money arrived and that has no entry: the
+   `brand_rev_share` row resolved by the brand, at the charge's own instant, capped at the fee; one entry
+   per `transactions` row (`UNIQUE (transaction_id)`), a zero one when unpriced;
+2. **reverse** — every settled refund or lost chargeback of an accrued charge, cumulatively rounded down,
+   under the charge's advisory lock;
+3. **decide** — ADR-167's `affiliatePayoutOf` per brand and currency under the brand's lock, for an
+   active operator (`BRAND_OPERATORS`, `@Optional()`);
+4. **pay** — the core's `payout` row, then a Connect transfer to the operator's business, both keyed
+   `brand-payout:<id>`.
+
+The reads and the console's retry leave through `BRAND_REV_SHARE`; `monetization/brands` serves them.
+Both append-only tables carry row triggers only, because `TRUNCATE transactions … CASCADE` reaches them.

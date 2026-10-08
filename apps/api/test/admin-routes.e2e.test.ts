@@ -224,6 +224,9 @@ describe('the admin surface', () => {
         // P107a · `MON-4`: the white-label tenant manager — reads on
         // `permission.plan.read`, writes on `permission.finance.manage` (q1174).
         'AdminBrandsController',
+        // TASK-107i · `MON-4`: payouts to brand operators — read on
+        // `permission.plan.read`, retried on `permission.finance.manage`.
+        'AdminBrandPayoutsController',
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',

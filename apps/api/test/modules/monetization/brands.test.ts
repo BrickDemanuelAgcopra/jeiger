@@ -317,6 +317,7 @@ describe('who may reach a brand', () => {
       {} as never,
       {} as never,
       { revenueOf } as never,
+      {} as never,
     );
     const window = { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' };
     await expect(

@@ -8,7 +8,8 @@
  * commercial agreement with a `brand` partner, and opening one puts a
  * storefront on sale. Every write is audited in its own transaction. No
  * `@Requires()`: these are internal routes (the `/admin/flags` reasoning).
- * Pricing and payment accounts are TASK-107b's.
+ * Pricing is TASK-107b's; what the operator earns and is paid is TASK-107i's
+ * (`…/:brandId/rev-share` here, the payouts at `/admin/brand-payouts`).
  */
 
 import {
@@ -18,6 +19,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   Put,
@@ -46,9 +48,14 @@ import {
   type BrandDomainList,
   type BrandFeatureSet,
   type BrandList,
+  type BrandRevShare,
   type BrandSettings,
 } from '@jeiger/contracts';
 
+import {
+  BRAND_REV_SHARE,
+  type BrandRevSharePort,
+} from '../../commerce/brand-rev-share/brand-rev-share.port.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -62,6 +69,7 @@ import {
   BrandIdParamDto,
   BrandListQueryDto,
   BrandSettingDto,
+  PageQueryDto,
   BrandSettingParamDto,
   BrandTransitionDto,
   CreateBrandDto,
@@ -82,6 +90,7 @@ export class AdminBrandsController {
     private readonly brands: BrandsService,
     private readonly domains: BrandDomainsService,
     private readonly settings: BrandSettingsService,
+    @Inject(BRAND_REV_SHARE) private readonly revShare: BrandRevSharePort,
   ) {}
 
   /* ------------------------------------------------------------------ brands */
@@ -121,6 +130,28 @@ export class AdminBrandsController {
   @ApiNotFoundResponse({ description: 'No such brand.' })
   async get(@Param() params: BrandIdParamDto): Promise<Brand> {
     return run(() => this.brands.get(params.brandId));
+  }
+
+  @Get(':brandId/rev-share')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'What the brand’s operator has earned and not yet been paid, and its payouts.',
+    description:
+      'TASK-107i · ADR-171. Per currency: payable now (matured accruals less every reversal, negative while a reversal is carried), still held, and the payout minimum; whether the operator has a payable Connect account.',
+  })
+  @ApiOkResponse({ description: 'A `BrandRevShare`.' })
+  @ApiNotFoundResponse({ description: 'No such brand.' })
+  async revShareOf(
+    @Param() params: BrandIdParamDto,
+    @Query() query: PageQueryDto,
+  ): Promise<BrandRevShare> {
+    return run(async () => {
+      const brand = await this.brands.row(params.brandId);
+      return this.revShare.ofBrand(brand.id, {
+        after: query.after ?? null,
+        limit: query.limit ?? BRANDS_DEFAULT_PAGE,
+      });
+    });
   }
 
   @Put(':brandId')

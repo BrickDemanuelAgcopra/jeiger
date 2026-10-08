@@ -89,6 +89,7 @@ import { AdsModule } from './modules/ads/ads.module.js';
 import { ServicesJobsModule } from './modules/services/services-jobs.module.js';
 import { PartnersJobsModule } from './modules/monetization/partners/partners-jobs.module.js';
 import { AffiliatesJobsModule } from './modules/monetization/affiliates/affiliates-jobs.module.js';
+import { BrandOperatorsModule } from './modules/monetization/brands/brand-operators.module.js';
 import { DataLicensingDataRightsModule } from './modules/monetization/data-licensing/data-licensing.module.js';
 import { DataLicensingJobsModule } from './modules/monetization/data-licensing/data-licensing-jobs.module.js';
 import { ServicesModule } from './modules/services/services.module.js';
@@ -445,6 +446,8 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * clicks, purchases, a partner that is one account).
      */
     AffiliatesJobsModule,
+    // TASK-107i · who `commerce`'s hourly brand rev-share run pays (ADR-171).
+    BrandOperatorsModule,
     /*
      * P106d · `MON-3`. Here for the erasure reason: consent answers and the
      * download audit name accounts. No routes and no sources — releases are

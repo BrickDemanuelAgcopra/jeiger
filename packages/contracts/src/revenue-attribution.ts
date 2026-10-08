@@ -282,6 +282,8 @@ export const STREAM_PAYER_AUDIENCES = {
   ad_email: ['business'],
   // JEIGER pays the network; no account pays, so no plan is ever in force (q1126).
   ad_syndication_share: [],
+  // JEIGER pays the brand's operator; no account pays, so no plan is ever in force (ADR-171).
+  brand_rev_share: [],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
 /**

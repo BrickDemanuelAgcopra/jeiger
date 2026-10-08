@@ -261,7 +261,8 @@
     "commission_ordering",
     "affiliate_commission",
     "ad_email",
-    "ad_syndication_share"
+    "ad_syndication_share",
+    "brand_rev_share"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
@@ -708,5 +709,7 @@
     "unknown_order",
     "already_reconciled",
     "cancelled"
-  ]
+  ],
+  "BRAND_REV_SHARE_ENTRY_KINDS": ["accrual", "reversal"],
+  "BRAND_PAYOUT_STATUSES": ["pending", "paid", "failed"]
 }

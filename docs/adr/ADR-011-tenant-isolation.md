@@ -37,6 +37,7 @@ A brand is a **storefront and a commercial tenant over the shared core** (PRD §
 | its domains and the requests they resolve                                              | the code, the deployables and the data stores       |
 | who operates it (one `brand`-kind partner's business)                                  | JEIGER's own console and staff                      |
 | _(TASK-107b)_ accounts' home brand, pricing, payment accounts, attribution and reports |                                                     |
+| _(TASK-107i)_ the operator's share of JEIGER's fee and its payouts (ADR-171)           |                                                     |
 
 There is no `tenant_id` on any table: a shared marketplace has nothing to partition, and the isolated
 parts are scoped by the mechanisms that already exist (the config scope, flag targeting, the partner

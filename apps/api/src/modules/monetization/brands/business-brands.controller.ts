@@ -51,9 +51,14 @@ import {
   type BrandFeatureSet,
   type BrandList,
   type BrandRevenue,
+  type BrandRevShare,
   type BrandSettings,
 } from '@jeiger/contracts';
 
+import {
+  BRAND_REV_SHARE,
+  type BrandRevSharePort,
+} from '../../commerce/brand-rev-share/brand-rev-share.port.js';
 import { BRAND_REVENUE, type BrandRevenuePort } from '../../commerce/finance/brand-revenue.port.js';
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
@@ -87,6 +92,7 @@ export class BusinessBrandsController {
     private readonly domains: BrandDomainsService,
     private readonly settings: BrandSettingsService,
     @Inject(BRAND_REVENUE) private readonly revenue: BrandRevenuePort,
+    @Inject(BRAND_REV_SHARE) private readonly revShare: BrandRevSharePort,
   ) {}
 
   @Get()
@@ -140,6 +146,29 @@ export class BusinessBrandsController {
           to: new Date(window.to),
         }),
       };
+    });
+  }
+
+  @Get(':brandId/rev-share')
+  @RequiresPermission(MANAGE, SCOPE)
+  @ApiOperation({
+    summary:
+      'What the operator has earned through its brand and not yet been paid, and its payouts.',
+    description:
+      'TASK-107i · ADR-171. The operator’s share of JEIGER’s fee on each of the brand’s charges, reversed with each refund, paid over Stripe Connect to this business once held long enough and above the minimum. Per currency: payable now, still held, the minimum; whether this business has a payable Connect account; each payout and the entries it claimed.',
+  })
+  @ApiOkResponse({ description: 'A `BrandRevShare`.' })
+  @ApiNotFoundResponse({ description: 'No such brand operated here.' })
+  async revShareOf(
+    @Param() params: BusinessBrandParamDto,
+    @Query() query: PageQueryDto,
+  ): Promise<BrandRevShare> {
+    return run(async () => {
+      const brand = await this.operated(params);
+      return this.revShare.ofBrand(brand.id, {
+        after: query.after ?? null,
+        limit: query.limit ?? BRANDS_DEFAULT_PAGE,
+      });
     });
   }
 

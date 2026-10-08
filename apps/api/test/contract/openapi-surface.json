@@ -1652,6 +1652,63 @@
       }
     }
   },
+  "/api/v1/admin/brand-payouts": {
+    "get": {
+      "operationId": "AdminBrandPayoutsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:brandId?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brand-payouts/{payoutId}": {
+    "get": {
+      "operationId": "AdminBrandPayoutsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:payoutId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brand-payouts/{payoutId}/retry": {
+    "post": {
+      "operationId": "AdminBrandPayoutsController_retry_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:payoutId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/brands": {
     "get": {
       "operationId": "AdminBrandsController_list_v1",
@@ -1827,6 +1884,26 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/rev-share": {
+    "get": {
+      "operationId": "AdminBrandsController_revShareOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
@@ -10558,6 +10635,27 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/rev-share": {
+    "get": {
+      "operationId": "BusinessBrandsController_revShareOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"

@@ -188,6 +188,16 @@ export const FEE_STREAMS = [
    * payer, as with `affiliate_commission` (PRD §12 q1126).
    */
   'ad_syndication_share',
+  /**
+   * `MON-4` "white-label/multi-brand"; feature map §39 "Brand/tenant manager
+   * (… pricing, payment accounts)". TASK-107i. What JEIGER pays a white-label
+   * brand's operator of **its own fee** on every movement the brand carries —
+   * a row keyed on the operator partner (`partner_id`), applied to the
+   * `fee_amount` of the brand's charge and capped at it, reversed with its
+   * refund (ADR-171). JEIGER is the payer, as with `affiliate_commission`;
+   * it ships with no row and pays nothing until one is written.
+   */
+  'brand_rev_share',
 ] as const;
 export const FeeStreamSchema = z.enum(FEE_STREAMS);
 export type FeeStream = z.infer<typeof FeeStreamSchema>;

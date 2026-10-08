@@ -359,6 +359,15 @@ export const QUEUE_NAMES = [
    */
   'data-licensing',
   /**
+   * White-label brands' rev-share (`MON-4`), TASK-107i: the hourly job that
+   * accrues each brand operator's share of JEIGER's fee on every brand charge
+   * settled since the last run, reverses it with each refund, and pays it out
+   * over Connect, retrying failed transfers. Drained by `api-worker` alone, in
+   * `commerce` beside the `transactions` it reads. Its own queue so a run over
+   * every brand never sits in front of anything a person waits on.
+   */
+  'brand-rev-share',
+  /**
    * Outbound webhooks (`INT-1`), P91c: one delayed job per delivery attempt,
    * scheduled from the delivery's own `next_attempt_at`, plus the sweep that
    * re-enqueues an attempt whose job was lost. Drained by `api-worker` alone.

@@ -407,3 +407,21 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   histories. A line table that every sibling suite's `TRUNCATE … CASCADE` reaches gets **row** triggers
   only (no TRUNCATE trigger), and a suite that resets the referenced migration takes the new one down
   first and up last. Run a vendor ingest **before** the invoice that bills it.
+- **A share derived from ledger rows, accrued beside the ledger (`commerce/brand-rev-share`, TASK-107i,
+  ADR-171).** When a partner earns a cut of rows the ledger holds (a brand operator's share of JEIGER's
+  fee), do not hang it on an event or a cursor: a charge settles hours after it is created and commits
+  out of order, so `created_at`/`updated_at` cursors skip rows. Write **one entry per ledger row**
+  (`UNIQUE (transaction_id)`) found by an **anti-join** ("rows in a final-enough status with no entry
+  yet") — which only the ledger's owner may write, so the entries (and the payouts that claim them)
+  live in `commerce`, and the module that knows the payee gives one fact through a `@Global()` port
+  (`BRAND_OPERATORS`, injected `@Optional()`). Write the entry **whatever the answer** (unpriced = a
+  zero entry) or the sweep asks again forever, price it **as of the row's own instant**, and never
+  claim a zero entry. Reverse a partial return **cumulatively** —
+  `floor(accrual × returned ÷ charge) − reversed so far`, in `bigint`, under the charge's advisory
+  lock — so any order of refunds sums to the accrual exactly; property-test that over shuffled returns.
+  A payee's money leaving is the **core's** ledger row (`brand_id` NULL), or the tenant's own revenue
+  read counts its payouts as sales. Racing `Promise.all` sweeps rarely interleave the read and the
+  write, so a lock mutation survived them: prove a lock with a **store subclass that sleeps after the
+  read**. With every migration applied, `TRUNCATE transactions … CASCADE` reaches a dozen append-only
+  logs — reset in a `SET session_replication_role = replica` session on one query runner, back to
+  `origin` in `finally`.

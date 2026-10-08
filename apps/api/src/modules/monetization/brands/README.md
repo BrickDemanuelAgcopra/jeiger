@@ -57,4 +57,19 @@ Routes: `/admin/brands/*` (read `permission.plan.read`, write `permission.financ
   the same brand.
 - **`GET /businesses/:id/brands/:brandId/revenue`** is the operator's own revenue, read through
   commerce's `BRAND_REVENUE` port — this module never reads `transactions`.
-- The operator's payment account and rev-share are TASK-107i.
+- The operator's payment account and rev-share are TASK-107i (below).
+
+## The operator's rev-share (TASK-107i, ADR-171)
+
+- **The money is `commerce`'s** (`commerce/brand-rev-share/`): the accruals are decided from
+  `transactions` rows by an anti-join only the ledger's owner may write, and the payouts claim them by
+  line. This module supplies one fact and serves the reads.
+- **`BRAND_OPERATORS`** (`brand-operators.module.ts`, `@Global()`, in `api-core` and `api-worker`): a
+  brand's operator partner, whether it is active, and the business (else account) it is — one read over
+  `brands` and `partners`, the `FeeStore.brandOperatorOf` precedent.
+- **Routes**, over commerce's `BRAND_REV_SHARE`: `GET /businesses/:id/brands/:brandId/rev-share`
+  (`permission.brand.manage`, through `operatedBy`), `GET /admin/brands/:brandId/rev-share` and
+  `GET /admin/brand-payouts[/:payoutId]` (`permission.plan.read`), `POST
+/admin/brand-payouts/:payoutId/retry` (`permission.finance.manage`, audited here as
+  `brand.payout_retry`). The port's two refusals map to `not_found` (404) and `not_retryable` (409)
+  in `brands.http.ts`.

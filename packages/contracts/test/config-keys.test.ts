@@ -237,6 +237,10 @@ describe('CONFIG_KEYS', () => {
       // answers 503 until an administrator writes one.
       'billing.connect_countries',
       'billing.connect_currencies',
+      // TASK-107i. How long a brand operator's share waits before it is paid
+      // is affiliates.payout_hold_days' decision again (q1182). Nothing is
+      // paid out until it is set.
+      'brand.rev_share_hold_days',
       // P106d. The fewest people a licensed cell may hold is a privacy decision
       // no document makes; nothing is released until it is written (q1116).
       'data_licensing.k_min',

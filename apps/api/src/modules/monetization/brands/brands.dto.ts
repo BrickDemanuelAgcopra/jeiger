@@ -26,8 +26,10 @@ import {
 import {
   BRAND_ACTIONS,
   BRAND_OPERATOR_SETTINGS,
+  BRAND_PAYOUT_STATUSES,
   BRAND_STATES,
   type BrandAction,
+  type BrandPayoutStatus,
   type BrandState,
 } from '@jeiger/contracts';
 
@@ -54,6 +56,13 @@ export class BrandSettingParamDto extends BrandIdParamDto {
   @IsString()
   @MaxLength(120)
   key!: string;
+}
+
+/** TASK-107i · `/admin/brand-payouts/:payoutId`. */
+export class BrandPayoutParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  payoutId!: string;
 }
 
 export class BusinessIdParamDto {
@@ -121,6 +130,19 @@ export class BrandListQueryDto extends PageQueryDto {
   @IsOptional()
   @IsUUID()
   operatorPartnerId?: string;
+}
+
+/** TASK-107i · `GET /admin/brand-payouts`. */
+export class BrandPayoutListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Only this brand’s payouts.' })
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
+
+  @ApiPropertyOptional({ enum: BRAND_PAYOUT_STATUSES })
+  @IsOptional()
+  @IsIn(BRAND_PAYOUT_STATUSES)
+  status?: BrandPayoutStatus;
 }
 
 /* ------------------------------------------------------------------- bodies */
