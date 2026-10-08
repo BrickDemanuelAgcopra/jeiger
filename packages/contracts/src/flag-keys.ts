@@ -1090,6 +1090,24 @@ const sectionGatedKeys = [
     source: 'Feature map §39 ("Data licensing"); PRD MON-3',
     gates: [],
   }),
+  /*
+   * TASK-107a · `MON-4`. A platform switch rather than an audience: the
+   * request's brand is resolved before anybody is known, so the brand
+   * middleware asks it with no context and a targeted row resolves off.
+   * §29's matrix sells no tier of a white-label deployment (q543's shape), so
+   * it gates no feature key; the brand services ask it at the acts that begin
+   * something (registering a brand, claiming a domain).
+   */
+  define({
+    key: 'white_label',
+    description:
+      'White-label brands: requests resolved to a brand from a verified domain or the ' +
+      '`x-jeiger-brand` header, its theme and feature set, and brands and domains being set up. ' +
+      'Off: every request is the core JEIGER storefront and no brand or domain is added; ' +
+      'brands and their settings are kept as they are.',
+    source: 'Feature map §39 ("White-label / multi-brand deployments"); PRD MON-4; ADR-011',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

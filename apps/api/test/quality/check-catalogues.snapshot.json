@@ -74,6 +74,8 @@
     "rps_veteran"
   ],
   "BADGE_STATUSES": ["active", "revoked"],
+  "BRAND_DOMAIN_STATES": ["pending", "verified"],
+  "BRAND_STATES": ["draft", "active", "suspended", "retired"],
   "BOOKING_LINK_SOURCES": [
     "website",
     "google",

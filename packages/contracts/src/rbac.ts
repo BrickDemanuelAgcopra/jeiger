@@ -98,6 +98,8 @@ export const BUSINESS_MODULES = [
   'team',
   // P91: the developer portal — API applications, keys and OAuth clients.
   'developer',
+  // P107a: a white-label brand the business operates — theme, domains, feature set.
+  'brand',
 ] as const;
 export const BusinessModuleSchema = z.enum(BUSINESS_MODULES);
 export type BusinessModule = z.infer<typeof BusinessModuleSchema>;
@@ -1359,6 +1361,24 @@ const businessPermissions = [
     module: 'developer',
     source:
       'Feature map §36 row 2 ("Developer console"); §39 ("Developer portal: pick plan, keys, usage & billing")',
+  }),
+  /*
+   * P107a · `MON-4`: a white-label brand's operator. Its own permission rather
+   * than `marketing.manage`, because a brand's domains and feature set decide
+   * what a whole storefront's customers are offered — far beyond one listing's
+   * page. Owner and Administrator hold it by the ladder's derivation (PRD §12
+   * q1174).
+   */
+  permission({
+    key: 'permission.brand.manage',
+    label: 'Run a white-label brand',
+    description: 'The theme, domains and feature set of a brand this business operates.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'brand',
+    source:
+      'Feature map §39 ("White-label / multi-brand deployments … Brand admin"; "domain, theme, feature set")',
   }),
 ] as const;
 

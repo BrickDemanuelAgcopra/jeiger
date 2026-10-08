@@ -221,6 +221,9 @@ describe('the admin surface', () => {
         // P106d · `MON-3`: the dataset catalogue, licence terms and the download
         // log — reads on `permission.plan.read`, writes on `permission.finance.manage`.
         'AdminDataLicensingController',
+        // P107a · `MON-4`: the white-label tenant manager — reads on
+        // `permission.plan.read`, writes on `permission.finance.manage` (q1174).
+        'AdminBrandsController',
         'AdminProposalsController',
         // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
         'AdminQaController',

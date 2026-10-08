@@ -133,6 +133,7 @@ import { GroupModule } from './modules/group/group.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { PartnersModule } from './modules/monetization/partners/partners.module.js';
 import { AffiliatesModule } from './modules/monetization/affiliates/affiliates.module.js';
+import { BrandsModule } from './modules/monetization/brands/brands.module.js';
 import { DataLicensingModule } from './modules/monetization/data-licensing/data-licensing.module.js';
 import { PublicApiModule } from './modules/monetization/public-api/public-api.module.js';
 import { IntegrationsAdminModule } from './modules/config/integrations/integrations-admin.module.js';
@@ -247,6 +248,12 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * conversions' reads. The `gift.updated` listener runs in `api-worker`.
      */
     AffiliatesModule,
+    /*
+     * P107a · `MON-4`. White-label brands: the registry, domains, theme and
+     * feature set, `GET /brand`, and `BrandContextMiddleware`, which runs every
+     * request but the probes inside its brand's ambient scope (ADR-011).
+     */
+    BrandsModule,
     /*
      * P106d · `MON-3`. The dataset catalogue, licences, consent and releases;
      * the registry `content` contributes its review source to.

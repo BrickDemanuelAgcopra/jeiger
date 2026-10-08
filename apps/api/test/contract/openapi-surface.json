@@ -1652,6 +1652,263 @@
       }
     }
   },
+  "/api/v1/admin/brands": {
+    "get": {
+      "operationId": "AdminBrandsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:after?:string",
+        "query:limit?:number",
+        "query:operatorPartnerId?:string",
+        "query:state?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminBrandsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateBrandDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}": {
+    "get": {
+      "operationId": "AdminBrandsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminBrandsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": "application/json:UpdateBrandDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/domains": {
+    "get": {
+      "operationId": "AdminBrandsController_domainList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminBrandsController_addDomain_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": "application/json:AddBrandDomainDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/domains/{domainId}": {
+    "delete": {
+      "operationId": "AdminBrandsController_removeDomain_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:domainId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/domains/{domainId}/verify": {
+    "post": {
+      "operationId": "AdminBrandsController_verifyDomain_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:domainId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/features": {
+    "get": {
+      "operationId": "AdminBrandsController_features_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminBrandsController_setFeatures_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": "application/json:BrandFeatureSetDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/settings": {
+    "get": {
+      "operationId": "AdminBrandsController_settingList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/settings/{key}": {
+    "put": {
+      "operationId": "AdminBrandsController_setSetting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:BrandSettingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "AdminBrandsController_resetSetting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/brands/{brandId}/status": {
+    "post": {
+      "operationId": "AdminBrandsController_transition_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string"
+      ],
+      "requestBody": "application/json:BrandTransitionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/broadcast-segments": {
     "get": {
       "operationId": "AdminSegmentsController_list_v1",
@@ -9155,6 +9412,18 @@
       }
     }
   },
+  "/api/v1/brand": {
+    "get": {
+      "operationId": "BrandController_presentation_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/broadcast-segments": {
     "get": {
       "operationId": "SegmentsController_list_v1",
@@ -10138,6 +10407,220 @@
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands": {
+    "get": {
+      "operationId": "BusinessBrandsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:after?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}": {
+    "get": {
+      "operationId": "BusinessBrandsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/domains": {
+    "get": {
+      "operationId": "BusinessBrandsController_domainList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessBrandsController_addDomain_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AddBrandDomainDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/domains/{domainId}": {
+    "delete": {
+      "operationId": "BusinessBrandsController_removeDomain_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string",
+        "path:domainId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/domains/{domainId}/verify": {
+    "post": {
+      "operationId": "BusinessBrandsController_verifyDomain_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string",
+        "path:domainId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/features": {
+    "get": {
+      "operationId": "BusinessBrandsController_features_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessBrandsController_setFeatures_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:BrandFeatureSetDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/settings": {
+    "get": {
+      "operationId": "BusinessBrandsController_settingList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/brands/{brandId}/settings/{key}": {
+    "put": {
+      "operationId": "BusinessBrandsController_setSetting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string",
+        "path:key!:string"
+      ],
+      "requestBody": "application/json:BrandSettingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "BusinessBrandsController_resetSetting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:brandId!:string",
+        "path:businessId!:string",
+        "path:key!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

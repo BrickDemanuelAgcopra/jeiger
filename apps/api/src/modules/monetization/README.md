@@ -12,7 +12,10 @@ monthly partner statement (membership + commission net of claw-backs) through co
 [`affiliates/`](affiliates/README.md) (ADR-164): what `fee_schedule.partner_id` names, links,
 clicks, and gifts attributed to them under `affiliate_commission`. **P106d** added data licensing in
 [`data-licensing/`](data-licensing/README.md) (ADR-165): a catalogue over sources owners register,
-k-anonymous releases of consenting people, licences and the download audit.
+k-anonymous releases of consenting people, licences and the download audit. **P107a** added white-label
+brands in [`brands/`](brands/README.md) (ADR-011): a storefront over the shared core per `brand`
+partner, its domains, theme and feature set, and the middleware that runs each request in its brand's
+ambient scope.
 
 ## Why the fee engine came first
 

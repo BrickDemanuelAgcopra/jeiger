@@ -39,6 +39,7 @@ import type { DataRightsContributor } from '../../src/infra/data-rights/data-rig
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { Affiliates1789010900000 } from '../../src/migrations/1789010900000-Affiliates.js';
 import { AffiliatePayouts1789011200000 } from '../../src/migrations/1789011200000-AffiliatePayouts.js';
+import { WhiteLabelBrands1789011500000 } from '../../src/migrations/1789011500000-WhiteLabelBrands.js';
 import type { BusinessService } from '../../src/modules/business/listing/business.service.js';
 import type { ProductService } from '../../src/modules/business/products/product.service.js';
 import type { GiftFacts, GiftFactsPort } from '../../src/modules/commerce/gifts/gift-facts.port.js';
@@ -340,10 +341,13 @@ beforeEach(async () => {
   await dataSource.query(`DELETE FROM fee_schedule`);
   const runner = dataSource.createQueryRunner();
   try {
+    // TASK-107a's brands reference `partners`: down first, up last.
+    await new WhiteLabelBrands1789011500000().down(runner);
     await new AffiliatePayouts1789011200000().down(runner);
     await new Affiliates1789010900000().down(runner);
     await new Affiliates1789010900000().up(runner);
     await new AffiliatePayouts1789011200000().up(runner);
+    await new WhiteLabelBrands1789011500000().up(runner);
   } finally {
     await runner.release();
   }
@@ -387,6 +391,7 @@ describe('migration', () => {
     try {
       await expect(new Affiliates1789010900000().down(runner)).rejects.toThrow(/Refusing/u);
       await dataSource.query(`DELETE FROM fee_schedule`);
+      await new WhiteLabelBrands1789011500000().down(runner);
       await new AffiliatePayouts1789011200000().down(runner);
       await new Affiliates1789010900000().down(runner);
       expect(await tables()).toEqual([]);
@@ -399,6 +404,7 @@ describe('migration', () => {
       ).rejects.toThrow(/fee_schedule_stream_check/u);
       await new Affiliates1789010900000().up(runner);
       await new AffiliatePayouts1789011200000().up(runner);
+      await new WhiteLabelBrands1789011500000().up(runner);
     } finally {
       await runner.release();
     }

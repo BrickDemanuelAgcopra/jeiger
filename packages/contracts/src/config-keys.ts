@@ -31,6 +31,7 @@
 import { z } from 'zod';
 import type { ConfigScopeKind } from './config-scope.js';
 import { FLAG_PLATFORMS } from './flags.js';
+import { FlagKeySchema } from './flag-keys.js';
 import {
   LeaderboardRuleSchema,
   RpsBadgeThresholdsSchema,
@@ -2049,6 +2050,22 @@ const brandingKeys = [
       'Feature map §38 ("brand colors"); the `--jeiger-*` override layer added in TASK-004b (packages/config/src/tailwind-preset.ts) exists for exactly this, and an empty object means "use the theme tokens"',
     description:
       'Per-brand colour overrides, keyed by design-token name without the `--jeiger-` prefix.',
+  }),
+  define({
+    key: 'brand.disabled_features',
+    // A brand's feature set (feature map §39 "feature set"): the flags that are
+    // off on its storefront whatever their own state says. Meaningful only at
+    // `brand:<slug>`; the global row is the core's, and empty.
+    schema: z
+      .array(FlagKeySchema)
+      .max(500)
+      .refine((keys) => new Set(keys).size === keys.length, { message: 'A flag is listed twice' }),
+    default: [],
+    scope: 'brand',
+    source:
+      'Feature map §39 ("Brand/tenant manager (domain, theme, feature set …)"); TASK-107a working default: nothing is switched off (ADR-011 §4, PRD §12 q1175)',
+    description:
+      'Feature flags switched off for this brand’s storefront; a brand can only take features away, never add them.',
   }),
 ] as const;
 

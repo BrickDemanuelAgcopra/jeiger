@@ -29,6 +29,7 @@
 
 import { z } from 'zod';
 import { FEATURE_AUDIENCES } from './feature-keys.js';
+import { BrandIdSchema } from './config-scope.js';
 import { CountryCodeSchema, IdSchema } from './primitives.js';
 
 /**
@@ -113,6 +114,12 @@ export const FlagTargetingSchema = z
      * people *without* early access" is a segment nobody sells.
      */
     earlyAccess: z.literal(true).optional(),
+    /**
+     * TASK-107a · white-label brands (`MON-4`, ADR-011): matches a request on
+     * one of these brands' storefronts. A brand-only feature is a flag
+     * targeted here; the core (no brand) never matches.
+     */
+    brands: targetList(BrandIdSchema).optional(),
   })
   .readonly();
 export type FlagTargeting = z.infer<typeof FlagTargetingSchema>;
@@ -130,6 +137,7 @@ export const FLAG_TARGETING_DIMENSIONS = [
   'platforms',
   'cohort',
   'earlyAccess',
+  'brands',
 ] as const satisfies readonly (keyof FlagTargeting)[];
 
 /**
@@ -196,6 +204,11 @@ export interface FlagContext {
    * and only for a signed-in caller — through `EarlyAccessRegistry`.
    */
   readonly earlyAccess?: boolean | undefined;
+  /**
+   * TASK-107a · the storefront the request is on (a brand slug). Callers leave
+   * it out; `FlagsService` answers it from the request's ambient brand scope.
+   */
+  readonly brandId?: string | undefined;
 }
 
 /**

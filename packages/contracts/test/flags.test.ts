@@ -30,8 +30,9 @@ describe('vocabulary', () => {
     expect(FLAG_USER_TYPES).toBe(FEATURE_AUDIENCES);
   });
 
-  it('names all nine feature map §37 targeting dimensions plus the beta cohort and early access', () => {
+  it('names all nine feature map §37 targeting dimensions plus the beta cohort, early access and brands', () => {
     expect([...FLAG_TARGETING_DIMENSIONS].toSorted()).toEqual([
+      'brands',
       'businessCategories',
       'cities',
       'cohort',
@@ -64,8 +65,13 @@ describe('FlagTargetingSchema', () => {
       devices: ['iPhone17,2'],
       platforms: ['ios'],
       cohort: [PLAN_ID],
+      brands: ['acme-dating'],
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it('refuses a brand that is not a slug (TASK-107a)', () => {
+    expect(FlagTargetingSchema.safeParse({ brands: ['Acme Dating'] }).success).toBe(false);
   });
 
   it('rejects an unknown dimension', () => {

@@ -17,6 +17,7 @@ import type { Repository } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { runInBrand } from '../../../src/common/brand-scope.js';
 import type { RedisMultiKeyValue } from '../../../src/infra/redis/redis.types.js';
 import type { AuditService } from '../../../src/modules/config/audit.service.js';
 import { configCacheKey } from '../../../src/modules/config/config-cache.js';
@@ -135,6 +136,20 @@ describe('ConfigStore.get — scope resolution', () => {
       expect(value).toBe(expected);
     },
   );
+
+  it('reads as the request’s ambient brand when the caller names none (TASK-107a)', async () => {
+    const { store, settings } = harness();
+    settings.rows = [
+      settingRow('rps.best_of', 'global', 3),
+      settingRow('rps.best_of', 'brand:acme', 9),
+    ];
+
+    expect(await runInBrand('acme', () => store.get('rps.best_of'))).toBe(9);
+    expect(await runInBrand('zenith', () => store.get('rps.best_of'))).toBe(3);
+    expect(await store.get('rps.best_of')).toBe(3);
+    // A brand the caller names wins over the ambient one.
+    expect(await runInBrand('zenith', () => store.get('rps.best_of', { brandId: 'acme' }))).toBe(9);
+  });
 
   it('ignores a more specific row the caller has no context for', async () => {
     // A row for `region:GB` must not leak into a request from `US` — the whole

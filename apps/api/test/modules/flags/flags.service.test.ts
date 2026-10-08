@@ -16,6 +16,7 @@ import { Logger } from '@nestjs/common';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { runInBrand } from '../../../src/common/brand-scope.js';
 import type { EventBusPublisher } from '../../../src/infra/event-bus/event-bus.publisher.js';
 import type { RedisMultiKeyValue } from '../../../src/infra/redis/redis.types.js';
 import type { AuditService } from '../../../src/modules/config/audit.service.js';
@@ -25,6 +26,10 @@ import { flagCacheKey } from '../../../src/modules/flags/flag-cache.js';
 import { FlagsService } from '../../../src/modules/flags/flags.service.js';
 import { FlagNotCataloguedError } from '../../../src/modules/flags/flags.types.js';
 import { FakeCache, FakeFlagsRepository, FakePublisher, flagRow } from './support/fakes.js';
+import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
+
+/** TASK-107a · no brand switches anything off here; the brands suite proves the rule. */
+const NO_BRAND_FEATURES = { get: async () => [] } as unknown as ConfigStore;
 
 const USER = 'c0ffee00-0000-4000-8000-000000000001';
 const ADMIN = 'a2f1c9d4-0000-4000-8000-000000000001';
@@ -48,7 +53,7 @@ interface Harness {
  * audit row is written *inside* the same transaction, which is the property
  * `AuditService.record`'s signature exists to allow.
  */
-function harness(): Harness {
+function harness(brandFeatures: ConfigStore = NO_BRAND_FEATURES): Harness {
   const cache = new FakeCache();
   const flags = new FakeFlagsRepository();
   const publisher = new FakePublisher();
@@ -98,6 +103,7 @@ function harness(): Harness {
     audit,
     publisher as unknown as EventBusPublisher,
     earlyAccess,
+    brandFeatures,
   );
 
   return { service, cache, flags, publisher, queries, audits, deleted, earlyAccess };
@@ -188,6 +194,51 @@ describe('early access (TASK-092g)', () => {
     expect(resolved['date_events']).toBe(true);
     expect(resolved['ads']).toBe(true);
     expect(resolver).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A brand feature set that switches these flags off. */
+function switchedOff(keys: string[]): ConfigStore {
+  return { get: vi.fn(async () => keys) } as unknown as ConfigStore;
+}
+
+describe('a brand’s storefront (TASK-107a)', () => {
+  it('turns off what the brand switched off, for that brand only', async () => {
+    const config = switchedOff(['date_events']);
+    const { service, flags } = harness(config);
+    flags.rows = [flagRow('date_events', 'enabled'), flagRow('rps_challenge', 'enabled')];
+
+    expect(await service.isOn('date_events', { brandId: 'acme' })).toBe(false);
+    expect(await service.isOn('rps_challenge', { brandId: 'acme' })).toBe(true);
+    expect((await service.evaluateAll({ brandId: 'acme' }))['date_events']).toBe(false);
+    expect(await service.allowsFeature('event.create.date', { brandId: 'acme' })).toBe(false);
+    expect(config.get).toHaveBeenCalledWith('brand.disabled_features', { brandId: 'acme' });
+  });
+
+  it('asks nothing for the core', async () => {
+    const config = switchedOff(['date_events']);
+    const { service, flags } = harness(config);
+    flags.rows = [flagRow('date_events', 'enabled')];
+    expect(await service.isOn('date_events')).toBe(true);
+    expect(config.get).not.toHaveBeenCalled();
+  });
+
+  it('takes the ambient brand when the caller names none', async () => {
+    const { service, flags } = harness(switchedOff(['date_events']));
+    flags.rows = [flagRow('date_events', 'enabled')];
+    expect(await runInBrand('acme', () => service.isOn('date_events'))).toBe(false);
+    expect(await service.isOn('date_events')).toBe(true);
+  });
+
+  it('turns every flag off when the brand’s feature set cannot be read', async () => {
+    const broken = {
+      get: vi.fn(async () => Promise.reject(new Error('database down'))),
+    } as unknown as ConfigStore;
+    const { service, flags } = harness(broken);
+    flags.rows = [flagRow('date_events', 'enabled')];
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    expect(await service.isOn('date_events', { brandId: 'acme' })).toBe(false);
+    expect(Object.values(await service.evaluateAll({ brandId: 'acme' }))).not.toContain(true);
   });
 });
 

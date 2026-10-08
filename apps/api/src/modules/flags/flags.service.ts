@@ -24,6 +24,13 @@
  * *after* the commit, so a subscriber that reacts by reading the flag back
  * cannot observe the old value.
  *
+ * **A brand's storefront** (TASK-107a, ADR-011 §4). A context that names no
+ * brand takes the request's ambient one (`currentBrand()`), which a flag's
+ * `brands` targeting matches; and a flag listed in that brand's
+ * `brand.disabled_features` row is off there whatever its own state says — a
+ * brand can take a feature away, never grant one. An unreadable feature set
+ * turns **every** flag off for that request, the asymmetry below.
+ *
  * **Every failure resolves the flag off, never up.** A Redis outage falls
  * through to PostgreSQL; a row whose `state` no longer parses is logged and
  * treated as absent; an uncatalogued key throws on write but reads as off. The
@@ -46,10 +53,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 
+import { currentBrand } from '../../common/brand-scope.js';
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 import { InjectRedis } from '../../infra/redis/redis.decorators.js';
 import type { RedisMultiKeyValue } from '../../infra/redis/redis.types.js';
 import { AuditService } from '../config/audit.service.js';
+import { ConfigStore } from '../config/config-store.service.js';
 import { EarlyAccessRegistry } from './early-access.registry.js';
 import { FeatureFlag } from './entities/feature-flag.entity.js';
 import { evaluateFlag } from './flag-evaluator.js';
@@ -74,6 +83,10 @@ import {
 /** Every catalogued key, computed once — `evaluateAll` asks for all of them. */
 const ALL_FLAG_KEYS: readonly FlagKey[] = FLAG_KEYS.map((definition) => definition.key);
 
+/** What a brand has switched off: a set of flags, or everything when it could not be read. */
+type BrandSwitchedOff = ReadonlySet<string> | 'all';
+const NOTHING_OFF: BrandSwitchedOff = new Set<string>();
+
 @Injectable()
 export class FlagsService implements FlagsReader {
   private readonly logger = new Logger(FlagsService.name);
@@ -85,23 +98,48 @@ export class FlagsService implements FlagsReader {
     private readonly audit: AuditService,
     private readonly events: EventBusPublisher,
     private readonly earlyAccess: EarlyAccessRegistry,
+    private readonly config: ConfigStore,
   ) {}
 
   async isOn(key: FlagKey, context: FlagContext = {}): Promise<boolean> {
+    const branded = withAmbientBrand(context);
     const records = await this.recordsFor([key]);
     const record = records.get(key) ?? FLAG_DEFAULT_RECORD;
-    return evaluateFlag(key, record, await this.enrich(context, [record]));
+    const off = await this.switchedOffBy(branded);
+    if (isSwitchedOff(off, key)) return false;
+    return evaluateFlag(key, record, await this.enrich(branded, [record]));
   }
 
   async evaluateAll(context: FlagContext = {}): Promise<Record<string, boolean>> {
+    const branded = withAmbientBrand(context);
     const records = await this.recordsFor(ALL_FLAG_KEYS);
-    const enriched = await this.enrich(context, [...records.values()]);
+    const enriched = await this.enrich(branded, [...records.values()]);
+    const off = await this.switchedOffBy(branded);
 
     const resolved: Record<string, boolean> = {};
     for (const key of ALL_FLAG_KEYS) {
-      resolved[key] = evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, enriched);
+      resolved[key] =
+        !isSwitchedOff(off, key) &&
+        evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, enriched);
     }
     return resolved;
+  }
+
+  /**
+   * TASK-107a · the flags the context's brand has switched off. The core has
+   * none, and asks nothing; a brand's list is one cached config read.
+   */
+  private async switchedOffBy(context: FlagContext): Promise<BrandSwitchedOff> {
+    if (context.brandId === undefined) return NOTHING_OFF;
+    try {
+      const keys = await this.config.get('brand.disabled_features', { brandId: context.brandId });
+      return new Set(keys);
+    } catch (error) {
+      this.logger.error(
+        `brand ${context.brandId}'s feature set could not be read; every flag is off: ${String(error)}`,
+      );
+      return 'all';
+    }
   }
 
   /**
@@ -124,8 +162,11 @@ export class FlagsService implements FlagsReader {
     // returning early keeps `can()` from touching Redis for them at all.
     if (gating.length === 0) return true;
 
+    const branded = withAmbientBrand(context);
     const records = await this.recordsFor(gating);
-    const enriched = await this.enrich(context, [...records.values()]);
+    const off = await this.switchedOffBy(branded);
+    if (gating.some((key) => isSwitchedOff(off, key))) return false;
+    const enriched = await this.enrich(branded, [...records.values()]);
     return gating.every((key) =>
       evaluateFlag(key, records.get(key) ?? FLAG_DEFAULT_RECORD, enriched),
     );
@@ -445,4 +486,15 @@ export function withoutCohortMember(record: FlagRecord, userId: string): FlagRec
   const cohort = (record.targeting.cohort ?? []).filter((id) => id !== userId);
   const { cohort: _dropped, ...rest } = record.targeting;
   return { ...record, targeting: cohort.length === 0 ? rest : { ...rest, cohort } };
+}
+
+/** The request's ambient brand, unless the caller named one. */
+function withAmbientBrand(context: FlagContext): FlagContext {
+  if (context.brandId !== undefined) return context;
+  const brandId = currentBrand();
+  return brandId === undefined ? context : { ...context, brandId };
+}
+
+function isSwitchedOff(off: BrandSwitchedOff, key: string): boolean {
+  return off === 'all' || off.has(key);
 }

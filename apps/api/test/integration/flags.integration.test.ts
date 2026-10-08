@@ -34,6 +34,10 @@ import { FeatureFlag } from '../../src/modules/flags/entities/feature-flag.entit
 import { flagCacheKey } from '../../src/modules/flags/flag-cache.js';
 import { FlagsService } from '../../src/modules/flags/flags.service.js';
 import { flagDefaultRows } from '../../src/modules/flags/seed/flag-defaults.js';
+import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
+
+/** TASK-107a · no brand switches anything off here; the brands suite proves the rule. */
+const NO_BRAND_FEATURES = { get: async () => [] } as unknown as ConfigStore;
 
 const ADMIN = 'a2f1c9d4-0000-4000-8000-000000000001';
 const USER = 'c0ffee00-0000-4000-8000-000000000001';
@@ -254,6 +258,7 @@ describe('feature_flags and experiments', () => {
         new AuditService(dataSource),
         publisher as unknown as EventBusPublisher,
         new EarlyAccessRegistry(),
+        NO_BRAND_FEATURES,
       );
     });
 

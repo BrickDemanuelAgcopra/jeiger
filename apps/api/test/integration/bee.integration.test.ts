@@ -55,6 +55,10 @@ import { ExperimentsService } from '../../src/modules/flags/experiments/experime
 import { ExperimentsStore } from '../../src/modules/flags/experiments/experiments.store.js';
 import { FlagCohortsDataRightsContributor } from '../../src/modules/flags/flag-cohorts-data-rights.contributor.js';
 import { FlagsService } from '../../src/modules/flags/flags.service.js';
+import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
+
+/** TASK-107a · no brand switches anything off here; the brands suite proves the rule. */
+const NO_BRAND_FEATURES = { get: async () => [] } as unknown as ConfigStore;
 
 const MIGRATIONS_DIR = join(import.meta.dirname, '../../src/migrations');
 const ADMIN = 'a2f1c9d4-0000-4000-8000-000000000001';
@@ -285,6 +289,7 @@ describe('Bee', () => {
       audit,
       noPublisher,
       new EarlyAccessRegistry(),
+      NO_BRAND_FEATURES,
     );
     experiments = new ExperimentsService(new ExperimentsStore(dataSource), flags, audit, redis);
     store = new BeeStore(dataSource);

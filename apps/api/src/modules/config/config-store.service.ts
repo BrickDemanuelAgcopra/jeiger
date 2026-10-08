@@ -18,6 +18,12 @@
  * delete is the cross-pod invalidation — there is no in-process copy for
  * another replica to keep serving.
  *
+ * **The request's brand is ambient** (TASK-107a, ADR-011 §2). A caller whose
+ * context names no brand reads as the brand the request is for
+ * (`currentBrand()`, set by `BrandContextMiddleware`), so a white-label
+ * storefront's `brand:<slug>` rows apply to every rule its requests read; work
+ * outside a request is the core unless it names a brand.
+ *
  * **A bad row degrades one setting, not the request.** Rows are
  * administrator-supplied, so a stored value is re-validated on read as well as
  * on write (CLAUDE.md: validate every boundary). One that no longer satisfies
@@ -41,6 +47,7 @@ import {
 } from '@jeiger/contracts';
 import { DataSource, Repository } from 'typeorm';
 
+import { currentBrand } from '../../common/brand-scope.js';
 import { InjectRedis } from '../../infra/redis/redis.decorators.js';
 import type { RedisMultiKeyValue } from '../../infra/redis/redis.types.js';
 import { AuditService } from './audit.service.js';
@@ -78,7 +85,8 @@ export class ConfigStore implements ConfigReader {
     key: TKey,
     context: ConfigContext = {},
   ): Promise<ConfigValueOf<TKey>> {
-    const chain = configScopeChain(context);
+    const brandId = context.brandId ?? currentBrand();
+    const chain = configScopeChain(brandId === undefined ? context : { ...context, brandId });
     const entries = await this.entriesFor(key, chain);
 
     for (const scope of chain) {

@@ -15,7 +15,8 @@
  *
  * `@Global()` for one export (TASK-106i): `ORDERING_PARTNERS`, which
  * `restaurant/ordering` injects `@Optional()` to find the integration partner
- * an ordering provider is (PRD §12 q882).
+ * an ordering provider is (PRD §12 q882) — and, from TASK-107a, `BRAND_PARTNERS`,
+ * which `brands/` asks whether a partner may operate a brand (ADR-011 §5).
  */
 
 import { Global, Module } from '@nestjs/common';
@@ -30,6 +31,8 @@ import { AffiliatePayoutsService } from './affiliate-payouts.service.js';
 import { AffiliatePayoutsStore } from './affiliate-payouts.store.js';
 import { AffiliatesDataRightsContributor } from './affiliates-data-rights.contributor.js';
 import { AffiliatesStore } from './affiliates.store.js';
+import { BRAND_PARTNERS } from './brand-partners.port.js';
+import { BrandPartnersProvider } from './brand-partners.provider.js';
 import { BusinessAffiliateController } from './business-affiliate.controller.js';
 import { ORDERING_PARTNERS } from './ordering-partners.port.js';
 import { OrderingPartnersProvider } from './ordering-partners.provider.js';
@@ -47,7 +50,13 @@ import { OrderingPartnersProvider } from './ordering-partners.provider.js';
     AffiliatePayoutsService,
     AffiliatesDataRightsContributor,
     { provide: ORDERING_PARTNERS, useClass: OrderingPartnersProvider },
+    { provide: BRAND_PARTNERS, useClass: BrandPartnersProvider },
   ],
-  exports: [AffiliateConversionsService, AffiliatePayoutsService, ORDERING_PARTNERS],
+  exports: [
+    AffiliateConversionsService,
+    AffiliatePayoutsService,
+    ORDERING_PARTNERS,
+    BRAND_PARTNERS,
+  ],
 })
 export class AffiliatesModule {}

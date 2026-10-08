@@ -38,6 +38,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { Affiliates1789010900000 } from '../../src/migrations/1789010900000-Affiliates.js';
 import { AffiliatePayouts1789011200000 } from '../../src/migrations/1789011200000-AffiliatePayouts.js';
+import { WhiteLabelBrands1789011500000 } from '../../src/migrations/1789011500000-WhiteLabelBrands.js';
 import type { BusinessService } from '../../src/modules/business/listing/business.service.js';
 import type {
   PayableAccount,
@@ -332,10 +333,13 @@ beforeEach(async () => {
   await dataSource.query(`DELETE FROM fee_schedule WHERE stream = 'affiliate_commission'`);
   const runner = dataSource.createQueryRunner();
   try {
+    // TASK-107a's brands reference `partners`: down first, up last.
+    await new WhiteLabelBrands1789011500000().down(runner);
     await new AffiliatePayouts1789011200000().down(runner);
     await new Affiliates1789010900000().down(runner);
     await new Affiliates1789010900000().up(runner);
     await new AffiliatePayouts1789011200000().up(runner);
+    await new WhiteLabelBrands1789011500000().up(runner);
   } finally {
     await runner.release();
   }

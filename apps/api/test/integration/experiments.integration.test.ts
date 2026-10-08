@@ -35,6 +35,10 @@ import { assignExperiment } from '../../src/modules/flags/experiments/experiment
 import { ExperimentsService } from '../../src/modules/flags/experiments/experiments.service.js';
 import { ExperimentsStore } from '../../src/modules/flags/experiments/experiments.store.js';
 import { FlagsService } from '../../src/modules/flags/flags.service.js';
+import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
+
+/** TASK-107a · no brand switches anything off here; the brands suite proves the rule. */
+const NO_BRAND_FEATURES = { get: async () => [] } as unknown as ConfigStore;
 
 const ADMIN = 'a2f1c9d4-0000-4000-8000-000000000001';
 const users = Array.from(
@@ -135,6 +139,7 @@ describe('experiments', () => {
       audit,
       noPublisher,
       new EarlyAccessRegistry(),
+      NO_BRAND_FEATURES,
     );
     store = new ExperimentsStore(dataSource);
     service = new ExperimentsService(store, flags, audit, redis);
