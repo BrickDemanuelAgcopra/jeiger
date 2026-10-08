@@ -1178,3 +1178,6 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   hash** (`sha256(secret)` equals `key_hash`) and by its absence from the page after the next navigation.
   zod can raise two issues on one box (length and shape): keep **one sentence per box** (`onePerBox`).
   A business app without `fast-check` gets an exhaustive or seeded sweep, never a new dependency mid-task.
+  **A same-page `redirect()` does not remount a client form**, so a secret a mint form drew from its
+  result survived a revoke on the same page (the first e2e run caught it): key the form on the landing
+  (`?done=revoked&key=<id>`), never on the list its own `refresh()` changes, or the secret vanishes at once.
