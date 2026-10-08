@@ -21,6 +21,11 @@
  * the finance console, and a finding is a Trust & Safety case — the rows link
  * to their application and their case. Overage is priced by the `api_overage`
  * `fee_schedule` row; this page names it rather than editing a second copy.
+ *
+ * ## SDK licences (TASK-107j)
+ *
+ * §40 gives the SDK licence manager no node; its admin routes ask this node's
+ * keys, so it is the sub-page `./sdk-licences`, linked from the panel below.
  */
 
 import type { Metadata } from 'next';
@@ -43,6 +48,7 @@ import {
   apiConsoleOutcomeOf,
 } from '@/lib/api-plans';
 import { can } from '@/lib/operator';
+import { SDK_INVOICES_PATH, SDK_LICENCES_PATH } from '@/lib/sdk-licences';
 import { listConfig } from '@/lib/server/config';
 import { apiDetections, apiInvoices, apiPlans } from '@/lib/server/integrations';
 import { currentSession } from '@/lib/server/roles';
@@ -214,6 +220,21 @@ export default async function ApiPlansMeteringPage({
         <p className="text-sm text-foreground-muted">
           A month closes at the first rollup after it ends; later counters stay unbilled (PRD §12
           q753), and the tier in force at that rollup prices the whole month (q755).
+        </p>
+      </Panel>
+
+      <Panel
+        title="SDK licences"
+        description="The engines licensed to a partner's own servers: a licence, its jsk_ keys, per-engine usage and its bills. Read and written with the keys this page asks (PRD §12 q1188); a licence key never reaches the data gateway (ADR-172)."
+      >
+        <p className="text-sm">
+          <Link href={SDK_LICENCES_PATH as Route} className="underline underline-offset-4">
+            Open SDK licences
+          </Link>{' '}
+          ·{' '}
+          <Link href={SDK_INVOICES_PATH as Route} className="underline underline-offset-4">
+            SDK bills
+          </Link>
         </p>
       </Panel>
 

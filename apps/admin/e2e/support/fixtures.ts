@@ -4404,3 +4404,151 @@ export async function brandPayoutRow(payoutId: string): Promise<{
     await client.end();
   }
 }
+
+/* ------------------------------------------------------- SDK licences (P107j) */
+
+/**
+ * A published business for an SDK licensee partner to be — one per partner,
+ * because a business holds one live partner. Kept under the run's prefix like
+ * the partner and licence rows that reference it.
+ */
+export async function plantLicenseeBusiness(prefix: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status, timezone)
+       VALUES ($1, $2, 'published', 'Europe/London') RETURNING id`,
+      [prefix, `${prefix} Labs`],
+    );
+    return rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** An SDK licence as stored, by its (run-unique) name. */
+export async function sdkLicenceRowByName(name: string): Promise<
+  | {
+      readonly id: string;
+      readonly state: string;
+      readonly stateReason: string | null;
+      readonly engines: readonly string[];
+      readonly rateLimitPerMinute: number;
+      readonly startsOn: string;
+      readonly endsOn: string | null;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      state: string;
+      state_reason: string | null;
+      engines: string[];
+      rate_limit_per_minute: number;
+      starts_on: string;
+      ends_on: string | null;
+    }>(
+      `SELECT id, state, state_reason, engines, rate_limit_per_minute,
+              to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
+              to_char(ends_on, 'YYYY-MM-DD') AS ends_on
+         FROM sdk_licences WHERE name = $1`,
+      [name],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          id: row.id,
+          state: row.state,
+          stateReason: row.state_reason,
+          engines: row.engines,
+          rateLimitPerMinute: row.rate_limit_per_minute,
+          startsOn: row.starts_on,
+          endsOn: row.ends_on,
+        };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * What a licensee and the workers would have made of an active licence, which
+ * no console can make: a key the licensee minted (a hash of random bytes —
+ * there is no secret anywhere), last month's served calls on two days and its
+ * closed rollup, and that month's licence invoice **failed** on a declined
+ * card with the licence `past_due` — what `sdk-billing` writes when a charge
+ * is declined. The invoice names a fee row id that is no row (nothing reads
+ * it; the column has no foreign key), since pricing is not this console's.
+ * Every row is kept with the licence, under the run's prefix.
+ */
+export async function plantSdkLicenceActivity(input: {
+  readonly licenceId: string;
+  readonly keyName: string;
+}): Promise<{ readonly keyId: string; readonly invoiceId: string; readonly month: string }> {
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const key = await client.query<{ id: string }>(
+      `INSERT INTO sdk_keys (licence_id, name, key_hash, prefix, allowed_cidrs)
+       VALUES ($1, $2, $3, 'jsk_e2eKey', '{203.0.113.0/24}') RETURNING id`,
+      [input.licenceId, input.keyName, randomBytes(32).toString('hex')],
+    );
+    const month = (
+      await client.query<{ month: string }>(
+        `SELECT to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 month',
+                        'YYYY-MM') AS month`,
+      )
+    ).rows[0]!.month;
+    await client.query(
+      `INSERT INTO sdk_usage_daily (licence_id, day, engine, calls)
+       VALUES ($1, ($2 || '-03')::date, 'rps', 1200),
+              ($1, ($2 || '-03')::date, 'reviews', 7),
+              ($1, ($2 || '-04')::date, 'rps', 34)`,
+      [input.licenceId, month],
+    );
+    await client.query(
+      `INSERT INTO sdk_usage_monthly (licence_id, month, engine, calls, status, computed_at, closed_at)
+       VALUES ($1, $2, 'rps', 1234, 'closed', now(), now()),
+              ($1, $2, 'reviews', 7, 'closed', now(), now())`,
+      [input.licenceId, month],
+    );
+    const invoice = await client.query<{ id: string }>(
+      `INSERT INTO sdk_invoices (licence_id, partner_id, business_id, month, kind, base, currency,
+                                 fee_schedule_id, amount_minor, status, attempts, last_error)
+       SELECT l.id, l.partner_id, p.business_id, $2, 'licence', 1241, 'GBP', gen_random_uuid(),
+              4950, 'failed', 1, 'card_declined'
+         FROM sdk_licences l JOIN partners p ON p.id = l.partner_id
+        WHERE l.id = $1
+       RETURNING id`,
+      [input.licenceId, month],
+    );
+    await client.query(`UPDATE sdk_licences SET billing_status = 'past_due' WHERE id = $1`, [
+      input.licenceId,
+    ]);
+    await client.query('COMMIT');
+    return { keyId: key.rows[0]!.id, invoiceId: invoice.rows[0]!.id, month };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+/** An SDK key's status as stored. */
+export async function sdkKeyRow(
+  keyId: string,
+): Promise<{ readonly status: string; readonly revoked: boolean }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string; revoked_at: Date | null }>(
+      `SELECT status, revoked_at FROM sdk_keys WHERE id = $1`,
+      [keyId],
+    );
+    return { status: rows[0]!.status, revoked: rows[0]!.revoked_at !== null };
+  } finally {
+    await client.end();
+  }
+}

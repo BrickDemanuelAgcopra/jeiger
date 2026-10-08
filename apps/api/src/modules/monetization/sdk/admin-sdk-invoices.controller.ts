@@ -1,7 +1,7 @@
 /**
  * `/api/v1/admin/sdk/invoices` — every SDK licence's bills, for the console
  * (TASK-107d · `MON-4`; feature map §39 "SDK license manager … revenue-share";
- * ADR-173; the screen is TASK-107e, beside API Plans & Metering).
+ * ADR-173; the screen is TASK-107j, beside API Plans & Metering).
  *
  * Read-only, on `permission.api.read` — the licences' own read (q1188). Its own
  * path rather than `admin/sdk/licences/invoices`, which `AdminSdkController`'s

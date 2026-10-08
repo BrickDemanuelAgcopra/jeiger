@@ -212,6 +212,8 @@ describe("'use server' modules", () => {
         'actions/data-licensing.actions.ts',
         // P106l · partners, contracts and links — every one permission.finance.manage.
         'actions/partners.actions.ts',
+        // P107j · SDK licences: issue, terms, moves and key revocation — permission.api.manage.
+        'actions/sdk.actions.ts',
         // P90e · email and push campaigns: the audience count (permission.notification.read)
         // and the send (permission.campaign.send).
         'actions/campaigns.actions.ts',

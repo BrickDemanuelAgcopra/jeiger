@@ -1140,3 +1140,14 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   Console specs disable axe's `color-contrast` (the shell's tokens, tracked in `a11y.spec.ts`); a
   Playwright bump needs `pnpm exec playwright install chromium webkit` before the first run, or every
   spec fails at launch.
+- **A console §40 gives no node, beside the node whose keys it shares, and a task line that names a verb
+  the API refused (`apps/admin` API Plans & Metering ▸ SDK licences, TASK-107j).** A manager whose admin
+  routes ask **the same keys as an existing node** (`permission.api.read`/`.manage`) is a sub-page of that
+  node (`…/api-plans-metering/sdk-licences`) linked from a panel on it, and the unit test asserts no nav
+  node starts with its path — never a new child. When the pending line names a verb **the API deliberately
+  put elsewhere** (minting a `jsk_` key is the licensee's, shown once), build what the admin routes offer,
+  pin it with a test that the controller has no such route and the actions file exports nothing more, and
+  record the decision (q1199) rather than adding a staff route that would put a secret in a staff browser.
+  The licensee rule (`mayHoldSdkLicence`) is held to the service's literal predicates by a string test,
+  like the opening-move precondition. A move named **End** beside **Suspend** needs `exact: true` in a
+  spec — `name` is a substring match and "Suspend" contains "end".

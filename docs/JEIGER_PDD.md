@@ -1396,6 +1396,15 @@ trigger event → template lookup → audience resolution → preference & suppr
   read into what the key's own catalogue schema accepts (`themeValueOf`, colours as `token = #rrggbb`
   lines); the feature set is every catalogued flag as a box; Verify only on a pending domain; Retry only on
   a failed payout. A retired brand draws no control (PRD §12 q1180, q1186, q1198).
+- **The SDK licence console (P107j):** §40 has no node for the SDK licence manager, so it is a sub-page of
+  Monetization ▸ API Plans & Metering (`…/api-plans-metering/sdk-licences`), whose routes ask the same
+  keys: `/admin/sdk/licences[/:id[/keys|/usage]]` and `/admin/sdk/invoices[/:id]` are read on
+  `permission.api.read`, every write on `permission.api.manage`. Issue offers the live business
+  `integration` partners (the service's `mayHoldLicence`); the moves come from `sdkLicenceTransition` with
+  a reason box for suspend/end, and activate/reinstate are drawn only while the licensee partner is active
+  (`licensee_not_active`); the terms are replaced whole; Revoke only on a live key, never gated by the
+  licence's state. Usage is a month of days × engines and the rollup; bills are read only, with
+  `past_due` said beside the state and the keys' 402. The console never mints a key (PRD §12 q1199).
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
   `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
   with each licence's releases and downloads on `permission.plan.read`, explains and edits

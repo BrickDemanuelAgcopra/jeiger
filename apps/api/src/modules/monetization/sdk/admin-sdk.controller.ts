@@ -1,7 +1,7 @@
 /**
  * `/api/v1/admin/sdk/licences` — the SDK licence manager (TASK-107c · `MON-4`;
  * feature map §39 "SDK license manager, keys, usage metering"; the console is
- * TASK-107e, beside API Plans & Metering).
+ * TASK-107j, beside API Plans & Metering).
  *
  * Permissions (PRD §12 q1188): reading is `permission.api.read` and writing
  * `permission.api.manage`, the API Plans pair. Every write is audited in its
