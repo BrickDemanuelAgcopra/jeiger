@@ -1122,3 +1122,21 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   in the row's own currency exponent that names each bad line by number before any request
   (`statementLinesOf`); and a filter box beside a form must not share the form box's label
   (`getByLabel('Provider')` found both — so would a screen reader).
+- **A move gated on another table's row, a box read by its key's own schema, and the last §40 node
+  (`apps/admin` Monetization ▸ White-label Brands, TASK-107e).** When the service refuses a move on a
+  **row another module owns** (activate/reinstate need the operator partner `active`, checked before
+  the brand's lock), read that row on the page and draw the move only when it allows it, the reason
+  said in its place (`brandMovesToDraw`); when the row **cannot be read**, draw every move the machine
+  allows and let the service judge — never withhold on an unreadable precondition. Hold the console's
+  list of gated moves to the **service source** by a string test, so a new gated move fails it. A config
+  value the console writes (`site.*` at `brand:<slug>`) is read from its box into what **the key's own
+  catalogue schema** (`configKey(key).schema`) accepts — never a restated schema — with a textual form
+  for structured values (`token = #rrggbb` lines) and its inverse for the stored value, round-trip
+  tested. A box per catalogue entry (every flag) puts the entry's key **directly inside the
+  `<label>`** — oxlint's `label-has-associated-control` does not see text nested in spans — and its
+  description through `aria-describedby`. The controller sweep's regex must match a **bare `@Get()`**
+  (`\((?:'[^']*')?\)`), or the count assertion fails rather than a route going unread. Building the last
+  unbuilt §40 node turned `nav.test.ts`'s "something is still unbuilt" floor into `toEqual([])`.
+  Console specs disable axe's `color-contrast` (the shell's tokens, tracked in `a11y.spec.ts`); a
+  Playwright bump needs `pnpm exec playwright install chromium webkit` before the first run, or every
+  spec fails at launch.

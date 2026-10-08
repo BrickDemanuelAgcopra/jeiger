@@ -1386,6 +1386,16 @@ trigger event → template lookup → audience resolution → preference & suppr
   read-only (PRD §12 q1164, q1169). The person's answer is the switch on the web's
   `/settings/privacy` and the phone's Settings ▸ Privacy (P106h), each sentence chosen by contracts'
   `dataLicensingConsentState` (PRD §12 q1117, q1145–q1146).
+- **The white-label brands console (P107e):** §40 Monetization ▸ White-label Brands reads
+  `/admin/brands` (keyset, by state), a brand's domains, theme, feature set and `…/rev-share`, and
+  `/admin/brand-payouts[/:id]` on `permission.plan.read`; the cross-brand split is
+  `/admin/finance/revenue?dimension=brand` on `permission.analytics.view`, with brand names for the
+  newest 100 brands. Every write is on `permission.finance.manage`: the moves come from `brandTransition`
+  with a reason box for suspend/retire, and activate/reinstate are drawn only while the operator partner
+  is active (the service's `partner_not_active`), otherwise the sentence in their place; a theme box is
+  read into what the key's own catalogue schema accepts (`themeValueOf`, colours as `token = #rrggbb`
+  lines); the feature set is every catalogued flag as a box; Verify only on a pending domain; Retry only on
+  a failed payout. A retired brand draws no control (PRD §12 q1180, q1186, q1198).
 - **The data licensing console (P106m):** §40 Monetization ▸ Data Licensing reads
   `/admin/dataset-sources`, `/admin/datasets` (keyset), a dataset's preview and `/admin/data-licences`
   with each licence's releases and downloads on `permission.plan.read`, explains and edits

@@ -197,6 +197,8 @@ describe("'use server' modules", () => {
         // P105d · Bee's questionnaire (permission.catalog.edit) and its invite
         // list and countries (permission.flag.edit).
         'actions/bee.actions.ts',
+        // P107e · White-label Brands: the registry, domains, theme, feature set and payout retry.
+        'actions/brands.actions.ts',
         'actions/businesses.actions.ts',
         /*
          * P106f · the Certified Partner Program: programs, audits and decisions

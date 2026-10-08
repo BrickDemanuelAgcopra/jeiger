@@ -204,6 +204,13 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * `/admin/datasets` and `/admin/data-licences`.
    */
   'TASK-106m',
+  /*
+   * P107e · Monetization ▸ White-label Brands: the registry, domains, theme and
+   * feature set, the operators' rev-share and payouts, and revenue by brand.
+   * Named with its letter for 091d's reason: TASK-107 was split before the
+   * node was built.
+   */
+  'TASK-107e',
 ];
 
 /** This task, for the sections it introduces. */
@@ -748,7 +755,19 @@ const SECTIONS: readonly SectionSource[] = [
        * Games section's asset and skin manager (`permission.games.*`).
        */
       { label: 'Virtual Goods', task: 'TASK-102d', permission: 'permission.plan.read' },
-      { label: 'White-label Brands', task: 'TASK-107' },
+      /*
+       * P107e · the tenant manager over P107a/b/i's `/admin/brands`, the
+       * operators' payouts at `/admin/brand-payouts` and the `brand` split of
+       * `/admin/finance/revenue`. Every registry read asks `permission.plan.read`
+       * (q1174), not the section's `…finance.manage`; every write asks
+       * `…finance.manage` and says so. The SDK licences are TASK-107j's, beside
+       * API Plans & Metering.
+       */
+      {
+        label: 'White-label Brands',
+        task: 'TASK-107e',
+        permission: 'permission.plan.read',
+      },
     ],
   },
   {

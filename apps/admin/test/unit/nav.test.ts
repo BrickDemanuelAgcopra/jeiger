@@ -213,13 +213,12 @@ describe('the §40 catalogue', () => {
       /*
        * P92e · Monetization is built (Revenue Streams, Dynamic Pricing and
        * P91d's API Plans & Metering); its other seven children are the tasks
-       * whose features they are. White-label Brands is TASK-107's; the auction
-       * left this map at P95, virtual goods at P102d (the economy console over
+       * whose features they are. The auction left this map at P95, virtual goods at P102d (the economy console over
        * `/admin/coin-packs`), the Certified Partner Program at P106f,
        * Partnerships/Affiliates with Commissions & Rev-Share at P106l, and
-       * Data Licensing at P106m.
+       * Data Licensing at P106m, and White-label Brands at P107e (the tenant
+       * manager; its SDK half is TASK-107j's, beside API Plans & Metering).
        */
-      '/monetization/white-label-brands': 'TASK-107',
       /*
        * `/trust-safety/spam-fraud-deception` left this map at P85e: the nine
        * detectors exist and `/admin/trust/detections` answers six routes, so
@@ -291,7 +290,9 @@ describe('the §40 catalogue', () => {
     expect(openPhase5.size, 'Part F could not be read').toBeGreaterThan(0);
 
     const unbuilt = NAV_NODES.filter((node) => !node.built);
-    expect(unbuilt.length).toBeGreaterThan(0);
+    // P107e built the last one, White-label Brands: every §40 node is a
+    // console now. A node added later must still name an open Phase 5 task.
+    expect(unbuilt).toEqual([]);
     for (const node of unbuilt) {
       expect(openPhase5.has(node.task), `${node.path} names ${node.task}`).toBe(true);
     }
