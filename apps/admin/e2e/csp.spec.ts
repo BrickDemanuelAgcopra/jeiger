@@ -198,12 +198,16 @@ test('a path the catalogue does not know renders the not-found page', async ({ p
   expect(response?.status()).toBe(200);
 });
 
-test('a planned section names the task that builds it', async ({ page }) => {
+test('a section that was planned draws its console, not the panel that promised it', async ({
+  page,
+}) => {
   test.skip(admin === undefined, STACK_REQUIRED);
   await useSession(page, session);
 
-  // Kiosks was this example until P95 built it; Calls is `SOC-3`, TASK-104's.
+  // Calls was the planned example (Kiosks before it) until TASK-104c built it.
+  // Since TASK-107e no §40 node is planned (`nav.test.ts` pins the list empty),
+  // so what is left to assert is that the promise went with the build.
   await page.goto('/social/calls');
   await expect(page.getByRole('heading', { name: 'Calls', level: 1 })).toBeVisible();
-  await expect(page.getByText(/TASK-104/u).first()).toBeVisible();
+  await expect(page.getByText(/Not built yet/u)).toHaveCount(0);
 });

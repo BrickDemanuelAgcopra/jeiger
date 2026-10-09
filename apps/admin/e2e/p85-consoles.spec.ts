@@ -241,7 +241,12 @@ test.describe('the P85 consoles', () => {
     const seeded = await params.inputValue();
     expect(seeded).toContain('weights');
 
-    await params.fill(JSON.stringify({ ...JSON.parse(seeded), newAccountHours: 96 }));
+    // WebKit can drop a `fill()` on this textarea; read it back before writing.
+    const widened = JSON.stringify({ ...JSON.parse(seeded), newAccountHours: 96 });
+    await expect(async () => {
+      await params.fill(widened);
+      await expect(params).toHaveValue(widened, { timeout: 1_000 });
+    }).toPass();
     await page.getByLabel('Notes').fill('Widened the new-account window for the pilot market.');
     await page.getByRole('button', { name: 'Write version' }).click();
 
@@ -266,7 +271,11 @@ test.describe('the P85 consoles', () => {
     await useSession(page, adminSession);
     await page.goto('/trust-safety/spam-fraud-deception');
 
-    await page.getByLabel(/Parameters/u).fill('{ not json');
+    const params = page.getByLabel(/Parameters/u);
+    await expect(async () => {
+      await params.fill('{ not json');
+      await expect(params).toHaveValue('{ not json', { timeout: 1_000 });
+    }).toPass();
     await page.getByRole('button', { name: 'Write version' }).click();
 
     await expect(page.getByText('That is not valid JSON.').first()).toBeVisible();
