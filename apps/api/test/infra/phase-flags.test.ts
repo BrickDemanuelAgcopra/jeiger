@@ -97,6 +97,8 @@ describe('phase-flags.sh', () => {
   });
 
   it('never takes an enabled flag back down to a percentage', () => {
-    expect(engine).toMatch(/\(\(ENABLE == 0\)\) && \[\[ "\$\(flag_state "\$flag"\)" == enabled\* \]\]/u);
+    expect(engine).toMatch(
+      /\(\(ENABLE == 0\)\) && \[\[ "\$\(flag_state "\$flag"\)" == enabled\* \]\]/u,
+    );
   });
 });
