@@ -92,7 +92,8 @@ test('a host redeems a gift at the counter, once', async ({ page }) => {
 
   const typed = `${fixtures.code.slice(0, 4)} ${fixtures.code.slice(4, 8)} ${fixtures.code.slice(8)}`;
   await page.getByLabel('Gift code').fill(typed.toLowerCase());
-  await page.getByRole('button', { name: 'Redeem' }).click();
+  // `exact`: since P101 the page also carries the counter-code form's "Redeem code".
+  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
 
   await expect(shown(page, 'gift-redeemed')).toContainText(`Redeemed: ${fixtures.productName}`);
   await expect(shown(page, 'gift-redeemed')).toContainText("hasn't gone through yet");
@@ -103,11 +104,11 @@ test('a host redeems a gift at the counter, once', async ({ page }) => {
   ).toContainText('Redeemed');
 
   await page.getByLabel('Gift code').fill(fixtures.code);
-  await page.getByRole('button', { name: 'Redeem' }).click();
+  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
   await expect(page.getByText('That gift has already been redeemed.')).toBeVisible();
 
   await page.getByLabel('Gift code').fill('ZZZZ-ZZZZ-ZZZZ');
-  await page.getByRole('button', { name: 'Redeem' }).click();
+  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
   await expect(page.getByText('That code isn’t for a gift at this business.')).toBeVisible();
 });
 

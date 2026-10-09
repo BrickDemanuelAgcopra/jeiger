@@ -62,8 +62,8 @@ Loaded only when Claude works with files matching the paths above.
   `brands.module.ts`). **Liveness touches no store** — `health.integration.test.ts` boots `AppModule` on a
   database with **no schema** on purpose, as the guard, and a suite that does need the schema calls
   `applyFullSchema()` (`test/integration/support/full-schema.ts`, every migration file, never a hand list).
-  Each phase's flags are **one list script over a shared engine** (`phase-flags.sh`: `phase_flags_main
-<phase>` reading `WAVE_A`/`WAVE_B`/`HELD`/`EARLIER`/`HELD_WHY`), each list held to the catalogue by
+  Each phase's flags are **one list script over a shared engine** (`phase-flags.sh`, whose
+  `phase_flags_main <phase>` reads `WAVE_A`/`WAVE_B`/`HELD`/`EARLIER`/`HELD_WHY`), each list held to the catalogue by
   `test/infra/phase-flags.test.ts`'s `describe.each` — a new phase is a new list file and one test row, and a
   flag a later phase owns moves out of the earlier script's waves into its `EARLIER`. Advisories that appear
   between phases are cleared **at the gate** with `pnpm.overrides` scoped to the vulnerable range, and an
