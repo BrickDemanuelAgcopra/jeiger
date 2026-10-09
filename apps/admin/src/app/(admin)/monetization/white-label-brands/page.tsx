@@ -49,7 +49,7 @@ import { AFFILIATES_PATH, partnerPath } from '@/lib/partner-consoles';
 import { brandNames, listBrands } from '@/lib/server/brands';
 import { listFlags } from '@/lib/server/flags';
 import { revenueBy } from '@/lib/server/monetization';
-import { listPartners } from '@/lib/server/partners';
+import { listAllPartners } from '@/lib/server/partners';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'White-label Brands' };
@@ -71,7 +71,7 @@ export default async function WhiteLabelBrandsPage({
     brandNames(),
     revenueBy('brand', window),
     listFlags(),
-    listPartners({ kind: 'brand' }),
+    listAllPartners({ kind: 'brand' }),
   ]);
   const canManage = can(session, 'permission.finance.manage');
   const liveOperators = operators.ok

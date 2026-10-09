@@ -52,7 +52,7 @@ import {
 } from '@/lib/sdk-licences';
 import { listConfig } from '@/lib/server/config';
 import { listFlags } from '@/lib/server/flags';
-import { listPartners } from '@/lib/server/partners';
+import { listAllPartners } from '@/lib/server/partners';
 import { currentSession } from '@/lib/server/roles';
 import { listSdkLicences } from '@/lib/server/sdk';
 
@@ -77,7 +77,7 @@ export default async function SdkLicencesPage({
     currentSession(),
     listSdkLicences(filter),
     listFlags(),
-    listPartners({ kind: 'integration' }),
+    listAllPartners({ kind: 'integration' }),
     listConfig(),
   ]);
   const canManage = can(session, 'permission.api.manage');

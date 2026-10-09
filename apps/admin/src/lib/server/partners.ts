@@ -74,6 +74,43 @@ export function listPartners(filter: {
   );
 }
 
+/** The API's own maximum page, for a picker that must offer every row. */
+const PICKER_PAGE_SIZE = 100;
+/** A bound on the walk: a kind with more rows than this needs a search box, not a longer list. */
+export const PICKER_MAX_PAGES = 20;
+
+/**
+ * Every partner of a kind, for a form's picker. One page of the registry is
+ * `PARTNER_PAGE_SIZE` rows keyed on a random uuid, so a picker built from
+ * `listPartners` offered an arbitrary 25 once a kind had more — the brand and
+ * SDK licence forms could not offer a partner registered a minute earlier
+ * (TASK-108). Walks `nextAfter` to the end, or to `PICKER_MAX_PAGES`.
+ */
+export async function listAllPartners(filter: {
+  readonly kind: PartnerKind;
+  readonly state?: PartnerState;
+}): Promise<ReadResult<PartnerList>> {
+  const items: Partner[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < PICKER_MAX_PAGES; page += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- each page names the next
+    const result = await parsed(
+      `/admin/partners${queryString({
+        state: filter.state,
+        kind: filter.kind,
+        after,
+        limit: PICKER_PAGE_SIZE,
+      })}`,
+      PartnerListSchema,
+    );
+    if (!result.ok) return result;
+    items.push(...result.data.items);
+    if (result.data.nextAfter === null) return { ok: true, data: { items, nextAfter: null } };
+    after = result.data.nextAfter;
+  }
+  return { ok: true, data: { items, nextAfter: after ?? null } };
+}
+
 export function getPartner(id: string): Promise<ReadResult<Partner>> {
   return parsed(partnerBase(id), PartnerSchema);
 }
