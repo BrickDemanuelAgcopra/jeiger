@@ -283,11 +283,12 @@ describe('the §40 catalogue', () => {
     const openPhase5 = new Set(
       [...partF.matchAll(/^- \[ \] (TASK-\d{3}[a-z]?) /gmu)].map((m) => m[1]),
     );
-    // The section was found and parsed. Not a count: Part F shrinks as Phase 5
-    // completes (TASK-103d left five open), and a fixed floor would fail the
-    // task that closes the sixth-to-last item rather than a misread file.
+    // The section was found. Not a count of open lines: Part F empties as
+    // Phase 5 closes (TASK-108 left only its production half, 108b), and a
+    // floor would fail the task that closes the last line rather than a
+    // misread file — an unbuilt node below is what needs an open line.
     expect(partF.length, 'Part F could not be found').toBeGreaterThan(0);
-    expect(openPhase5.size, 'Part F could not be read').toBeGreaterThan(0);
+    expect(partF, 'Part F could not be read').toMatch(/^- \[[ x]\] TASK-\d{3}[a-z]? /mu);
 
     const unbuilt = NAV_NODES.filter((node) => !node.built);
     // P107e built the last one, White-label Brands: every §40 node is a
