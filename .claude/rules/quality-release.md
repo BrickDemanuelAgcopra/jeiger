@@ -52,3 +52,22 @@ Loaded only when Claude works with files matching the paths above.
   `test/quality/check-catalogues.test.ts` fails CI until the snapshot is updated beside one. **A new
   deployable, or the first real image of one, is a release event**: its Secret keys reach the rehearsal
   through `fleet-secrets.sh` and its health through `smoke.sh`, and both had to be taught `colyseus`.
+- **A gate that runs the suites nobody runs, and a probe that never matched (Phase 5 gate, TASK-108).**
+  Run **every** gate at the start, not only `lint typecheck test`: `infra/helm/jeiger/verify.sh` had been red
+  since TASK-104b on a key one template named and no `envSources` entry supplied (`CALLS_JITSI_ORIGIN`), and
+  only the full integration run found the next one. **A middleware `exclude()` on a URI-versioned app needs
+  `version`** (`{ path: 'health/{*rest}', method: RequestMethod.ALL, version: '1' }`): without it Nest builds
+  `/api/health/…`, which never matches `/api/v1/health/live`, so `BrandContextMiddleware`'s flag read ran on
+  the **liveness** probe and a store outage would have restarted every pod (`geo.module.ts`,
+  `brands.module.ts`). **Liveness touches no store** — `health.integration.test.ts` boots `AppModule` on a
+  database with **no schema** on purpose, as the guard, and a suite that does need the schema calls
+  `applyFullSchema()` (`test/integration/support/full-schema.ts`, every migration file, never a hand list).
+  Each phase's flags are **one list script over a shared engine** (`phase-flags.sh`: `phase_flags_main
+<phase>` reading `WAVE_A`/`WAVE_B`/`HELD`/`EARLIER`/`HELD_WHY`), each list held to the catalogue by
+  `test/infra/phase-flags.test.ts`'s `describe.each` — a new phase is a new list file and one test row, and a
+  flag a later phase owns moves out of the earlier script's waves into its `EARLIER`. Advisories that appear
+  between phases are cleared **at the gate** with `pnpm.overrides` scoped to the vulnerable range, and an
+  unfixable one goes into `auditConfig.ignoreGhsas` only beside its row in
+  `docs/security/dependency-exceptions.md` (reachability said). The migration audit since the previous tag
+  checks every re-created CHECK only **widens** and every narrowed key keeps the unique index the previous
+  release's `ON CONFLICT` names.

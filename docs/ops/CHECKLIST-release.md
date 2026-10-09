@@ -115,7 +115,19 @@ infra/release/phase4-flags.sh --environment staging --wave b --enable --smoke-ta
 
 The first time a phase's flags go on, move each wave `--to 10`, `--to 100`,
 then `--enable`, with the dashboards watched between. Which flags are held off,
-and why, is PRD §12 q864.
+and why, is PRD §12 q864 for Phase 4 and q1204 for Phase 5.
+
+**Phase 5's flags** (P108) are not reset by the seed hook, so they need no step
+after a release — but check where they stand, and move a wave the same way the
+first time it goes on in an environment:
+
+```sh
+infra/release/phase5-flags.sh --environment staging --show
+infra/release/phase5-flags.sh --environment staging --wave a --to 10 --smoke-tag vX.Y.Z
+```
+
+Both scripts share `phase-flags.sh`, and both fail a run that finds
+`virtual_goods` on.
 
 **When the release adds a fee stream or a region**, it needs no deploy (PDD §19
 step 4) — and `fee-stream.sh` proves that rather than assuming it: the resolver
