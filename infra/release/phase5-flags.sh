@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034 # the lists are read by phase_flags_main (phase-flags.sh)
+# Phase 5's flags, turned on progressively — one wave at a time, each flag
+# 10% -> 100% -> enabled, with the smoke gate between steps.
+#
+#   infra/release/phase5-flags.sh --environment staging --wave a --to 10 --smoke-tag v0.5.0
+#   infra/release/phase5-flags.sh --environment staging --wave a --to 100 --smoke-tag v0.5.0
+#   infra/release/phase5-flags.sh --environment staging --wave a --enable --smoke-tag v0.5.0
+#   infra/release/phase5-flags.sh --environment staging --show
+#   infra/release/phase5-flags.sh --environment staging --wave b --off
+#
+# P108 · TASK-108. The implementation plan's "flags on per legal/ops sign-off".
+# No document names which Phase-5 flag goes on and none has been signed off, so
+# the waves below are the owner's operational choice for the staging rehearsal,
+# recorded as PRD §12 q1204 (the q864 shape) rather than presented as a
+# requirement. Every Phase-5 flag seeds `disabled`, and no seed resets one.
+#
+# ## The waves
+#
+#   a  things that move no money: founding a Pro Network, the registration form
+#      builder, saved segments, enterprise organizations and their lead routing.
+#   b  things that move money: fundraising, membership dues, the Certified
+#      Partner Program, affiliates, enterprise advertising and its offline
+#      attribution, audiences and creative engine, white-label brands (the
+#      operator's rev-share) and SDK licensing (licence bills).
+#
+# A wave B flag is on only as far as Stripe is: with no key a purchase is
+# recorded and closed unpaid (the P87a refusal chain), which is safe.
+#
+# ## Held, on purpose (q1204)
+#
+#   · `virtual_goods` — the legal sign-off (docs/legal/VIRTUAL-GOODS-SIGNOFF.md),
+#     still unsigned. The engine FAILS a run that finds it on.
+#   · `ai_receptionist` — call recording periods and consent wording per region
+#     are open (q895), and it is model- and telephony-backed.
+#   · `data_licensing` — whether anonymised aggregates need consent is a legal
+#     question still open per region (q1117).
+#   · `calls` — no Jitsi deployment exists (q1062); on, a call has nowhere to go.
+#   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
+#     in staging, so on proves only that a disabled path answers.
+#   · `enterprise_data_feeds`, `ads_syndication`, `email_ads` — each sends to
+#     somebody outside the platform (a partner's server, a third-party network,
+#     members' inboxes), the reason q864 held `outbound_webhooks` and
+#     `marketing_campaigns`: a decision for a person, not a script.
+#
+# `test/infra/phase5-flags.test.ts` holds WAVE_A, WAVE_B, HELD and EARLIER to
+# the flag catalogue: every catalogued flag is in exactly one of them.
+
+source "$(dirname "${BASH_SOURCE[0]}")/phase-flags.sh"
+
+readonly WAVE_A=(
+  pro_networks registration_form_builder broadcast_segments
+  enterprise_organizations enterprise_lead_routing
+)
+readonly WAVE_B=(
+  fundraising member_dues certified_partners affiliates enterprise_ads
+  ads_offline_attribution ads_audiences ads_creative_engine white_label
+  sdk_licensing
+)
+readonly HELD=(
+  virtual_goods ai_receptionist data_licensing calls menu_vision bee_pilot
+  enterprise_data_feeds ads_syndication email_ads
+)
+# Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
+# pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell
+# "decided elsewhere" from "forgotten".
+readonly EARLIER=(
+  date_events rps_challenge gift_this masonry_home_v2 ai_assistant
+  friends_enabled qr_checkin event_waitlist hybrid_events network_events
+  event_templates community_events elite_events event_reviews opening_moves
+  ai_photo_feedback travel_mode liked_you discover suggest_a_date share_date
+  photo_verification id_verification photo_verification_required chat_gifs
+  voice_notes question_game review_before_send media_ai_moderation
+  trust_detectors snooze_mode talk_forum ads event_boost services restaurant
+  guest_survey page_upgrades business_posts portfolio sponsors business_qa
+  ai_business_qa ai_event_planner ai_gift_suggestions ai_business_digest
+  ai_lead_summaries rps_trash_talk event_ticketing instant_match
+  profile_recommendations organizer_broadcasts marketing_campaigns
+  outbound_webhooks ads_free_upsell support_requests
+)
+
+readonly HELD_WHY='PRD §12 q1204'
+
+phase_flags_main 5 "$@"

@@ -188,10 +188,15 @@ describe('infra/release', () => {
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',
+      // P108 · TASK-108. The engine both phase flag scripts source — order,
+      // read-back, the virtual_goods refusal, the smoke gate.
+      'phase-flags.sh',
       // P96 · TASK-096. Phase 4's flags, a wave at a time through
       // flag-rollout.sh; its lists are held to the catalogue by
-      // test/infra/phase4-flags.test.ts.
+      // test/infra/phase-flags.test.ts.
       'phase4-flags.sh',
+      // P108 · TASK-108. Phase 5's flags, the same way (PRD §12 q1204).
+      'phase5-flags.sh',
       // P75 · TASK-075. PDD §19 step 3 — Date Events and RPS for verified daters
       // in pilot cities — as a command, with the can() probes that are its evidence.
       'pilot-date-events.sh',
