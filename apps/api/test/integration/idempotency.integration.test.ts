@@ -21,6 +21,8 @@ import { Public } from '../../src/common/decorators/public.decorator.js';
 import { RequiresIdempotencyKey } from '../../src/infra/idempotency/idempotency.decorator.js';
 import { IDEMPOTENT_REPLAY_HEADER } from '../../src/infra/idempotency/idempotency.interceptor.js';
 
+import { applyFullSchema } from './support/full-schema.js';
+
 /**
  * A stand-in for the payment endpoints of P26.
  *
@@ -45,9 +47,11 @@ describe('idempotent replay', () => {
   let server: Parameters<typeof request>[0];
 
   beforeAll(async () => {
+    // Every request but the probes reads `feature_flags` since TASK-107a.
+    await applyFullSchema();
     app = await createApp(ChargeAppModule);
     server = app.getHttpServer() as Parameters<typeof request>[0];
-  });
+  }, 300_000);
 
   afterAll(async () => {
     await app.close();

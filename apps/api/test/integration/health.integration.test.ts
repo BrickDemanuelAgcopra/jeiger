@@ -8,6 +8,11 @@
  *
  * It boots through `createApp` — the same function `main.ts` calls — so the
  * connection settings under test are the ones that ship.
+ *
+ * It deliberately applies **no schema**: the probes must answer without any
+ * middleware reading a table (TASK-108 — `BrandContextMiddleware` reads
+ * `feature_flags`, and its probe exclusion never matched the versioned path,
+ * so a database outage failed liveness and every pod would have restarted).
  */
 
 import type { INestApplication } from '@nestjs/common';

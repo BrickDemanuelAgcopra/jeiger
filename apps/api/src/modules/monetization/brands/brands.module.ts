@@ -49,9 +49,12 @@ export class BrandsModule implements NestModule {
     consumer
       .apply(BrandContextMiddleware)
       // The probes run every few seconds and are no storefront's (GeoModule's exclusions).
+      // `version: '1'` because the routes are URI-versioned (`defaultVersion: '1'`):
+      // without it Nest builds `/api/health/…`, which never matched `/api/v1/health/live`,
+      // so a store outage failed the liveness probe through this middleware (TASK-108).
       .exclude(
-        { path: 'health/{*rest}', method: RequestMethod.ALL },
-        { path: 'metrics', method: RequestMethod.ALL },
+        { path: 'health/{*rest}', method: RequestMethod.ALL, version: '1' },
+        { path: 'metrics', method: RequestMethod.ALL, version: '1' },
       )
       .forRoutes({ path: '{*path}', method: RequestMethod.ALL });
   }
