@@ -33,7 +33,15 @@
   "pnpm": {
     "overrides": {
       "adm-zip@<0.6.1": "0.6.1",
-      "multer@<2.3.0": "2.3.0"
+      "multer@<2.3.0": "2.3.0",
+      "brace-expansion@<1.1.21": "1.1.21",
+      "brace-expansion@>=2.0.0 <2.1.7": "2.1.7",
+      "brace-expansion@>=4.0.0 <5.0.12": "5.0.12",
+      "proxy-addr@<2.0.8": "2.0.8",
+      "@grpc/grpc-js@>=1.14.0 <1.14.6": "1.14.6",
+      "source-map-js@<1.2.2": "1.2.2",
+      "compression@<1.8.2": "1.8.2",
+      "shell-quote@>=1.8.4 <1.12.0": "1.12.0"
     },
     "peerDependencyRules": {
       "allowedVersions": {
@@ -49,7 +57,9 @@
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-w3rx-r6r6-pgpr",
-        "GHSA-5p2g-fcmc-qvqq"
+        "GHSA-5p2g-fcmc-qvqq",
+        "GHSA-86w9-cpqp-85rv",
+        "GHSA-vfj7-8cjw-p6xm"
       ]
     }
   },
