@@ -41,7 +41,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 const UPDATING = process.env['UPDATE_OPENAPI_SNAPSHOT'] === '1';
-const OPTIONS = { serverUrl: 'https://api.jeiger.app/api/v1/public', version: '1' } as const;
+const OPTIONS = { serverUrl: 'https://api.jeiger.com/api/v1/public', version: '1' } as const;
 
 /** The Places ceiling a platform might opt in — `business.api_fields` ships empty. */
 const PLACES_CEILING = [...PUBLIC_API_FIELDS.places];

@@ -100,9 +100,9 @@ describe('buildCsp', () => {
   it('admits the API, socket and CDN origins to `connect-src` and nothing else', () => {
     const policy = buildCsp('n', {
       dev: false,
-      apiOrigin: 'https://api.jeiger.app',
-      socketOrigin: 'wss://rps.jeiger.app',
-      cdnOrigin: 'https://cdn.jeiger.app',
+      apiOrigin: 'https://api.jeiger.com',
+      socketOrigin: 'wss://rps.jeiger.com',
+      cdnOrigin: 'https://cdn.jeiger.com',
     });
 
     // The socket host twice (P62): the Colyseus SDK match-makes with an HTTPS
@@ -110,17 +110,17 @@ describe('buildCsp', () => {
     // matches by scheme.
     expect(directive(policy, 'connect-src')).toEqual([
       "'self'",
-      'https://api.jeiger.app',
-      'wss://rps.jeiger.app',
-      'https://rps.jeiger.app',
-      'https://cdn.jeiger.app',
+      'https://api.jeiger.com',
+      'wss://rps.jeiger.com',
+      'https://rps.jeiger.com',
+      'https://cdn.jeiger.com',
     ]);
   });
 
   it('admits a plain ws:// socket host through its http:// twin, and nothing for no host', () => {
     expect(httpTwinOf('ws://localhost:2567')).toBe('http://localhost:2567');
-    expect(httpTwinOf('wss://rps.jeiger.app')).toBe('https://rps.jeiger.app');
-    expect(httpTwinOf('https://rps.jeiger.app')).toBeUndefined();
+    expect(httpTwinOf('wss://rps.jeiger.com')).toBe('https://rps.jeiger.com');
+    expect(httpTwinOf('https://rps.jeiger.com')).toBeUndefined();
     expect(httpTwinOf(undefined)).toBeUndefined();
     const policy = buildCsp('n', { dev: false, socketOrigin: 'ws://localhost:2567' });
     expect(directive(policy, 'connect-src')).toEqual([
@@ -229,7 +229,7 @@ describe('createNonce', () => {
 
 describe('originOf', () => {
   it('reduces a URL to its origin', () => {
-    expect(originOf('https://cdn.jeiger.app/media-public/')).toBe('https://cdn.jeiger.app');
+    expect(originOf('https://cdn.jeiger.com/media-public/')).toBe('https://cdn.jeiger.com');
   });
 
   it('answers undefined for anything unusable, so the caller omits it', () => {

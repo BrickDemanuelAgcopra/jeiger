@@ -98,7 +98,7 @@ readonly DS_PROMETHEUS='prometheus' DS_TEMPO='tempo' DS_LOKI='loki' DS_ALERTMANA
 #
 # shellcheck disable=SC2034
 readonly DASHBOARD_LABEL='grafana_dashboard' DASHBOARD_LABEL_VALUE='1'
-# `jeiger.app/observability: "true"` — what ties a PrometheusRule, a ServiceMonitor
+# `jeiger.com/observability: "true"` — what ties a PrometheusRule, a ServiceMonitor
 # or a PodMonitor to THIS Prometheus — is deliberately NOT a variable here. It
 # appears only in manifests and values files, never in a script, so a constant would
 # be a comment pretending to be code. `values/kube-prometheus-stack.values.yaml` is

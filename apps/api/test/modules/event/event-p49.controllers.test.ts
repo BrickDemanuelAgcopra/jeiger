@@ -173,7 +173,7 @@ describe('CalendarFeedController', () => {
       status: vi.fn(async () => ({ active: true, createdAt: NOW, lastUsedAt: null })),
       rotate: vi.fn(async () => ({
         token: 't',
-        url: 'https://api.jeiger.app/api/v1/calendar/feed.ics?t=t',
+        url: 'https://api.jeiger.com/api/v1/calendar/feed.ics?t=t',
       })),
       revoke: vi.fn(async () => undefined),
     };
@@ -186,7 +186,7 @@ describe('CalendarFeedController', () => {
       lastUsedAt: null,
     });
     expect(await controller.rotate(principal)).toEqual({
-      url: 'https://api.jeiger.app/api/v1/calendar/feed.ics?t=t',
+      url: 'https://api.jeiger.com/api/v1/calendar/feed.ics?t=t',
     });
     await controller.revoke(principal);
     expect(feeds.revoke).toHaveBeenCalledWith(ORGANIZER);

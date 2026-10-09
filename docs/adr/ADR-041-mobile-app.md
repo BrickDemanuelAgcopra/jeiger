@@ -149,7 +149,7 @@ it reads manifests rather than source.
 ## 8. The Expo Router file tree _is_ the deep-link space
 
 `app/biz/[slug]/index.tsx` is `jeiger://biz/nori-ramen` and
-`https://jeiger.app/biz/nori-ramen`; there is no second routing table to keep in
+`https://jeiger.com/biz/nori-ramen`; there is no second routing table to keep in
 step.
 
 `src/lib/deep-links.ts` validates against `DeepLinkTemplateSchema` from

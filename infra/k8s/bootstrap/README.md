@@ -52,7 +52,7 @@ PRIVATE_CIDR=10.0.0.0/24 \
 
 # --- the first server -------------------------------------------------------
 K3S_ROLE=server-init PRIVATE_IP=10.0.0.11 PUBLIC_IP=203.0.113.11 \
-K3S_SERVER_COUNT=3 TLS_SAN=api.jeiger.app \
+K3S_SERVER_COUNT=3 TLS_SAN=api.jeiger.com \
   sudo -E ./02-install-k3s.sh
 # It prints the K3S_URL and where to read K3S_TOKEN.
 
@@ -68,7 +68,7 @@ K3S_URL=https://10.0.0.11:6443 K3S_TOKEN=… \
 # --- once, on the first server ----------------------------------------------
 sudo ./03-apply-cluster-config.sh            # namespaces, PSS, quotas, netpols
 sudo ./04-install-addons.sh                  # helm, ingress, cert-manager, sealed-secrets, KEDA
-sudo ACME_EMAIL=ops@jeiger.app ./05-apply-issuers.sh
+sudo ACME_EMAIL=ops@jeiger.com ./05-apply-issuers.sh
 sudo ./06-verify.sh | tee evidence/acceptance.txt
 
 # --- once more, when the release pipeline needs to reach this cluster --------
@@ -185,7 +185,7 @@ entirely.
 | `06-verify.sh`                                 | The acceptance checks. `--cleanup` removes what they created.                                                                                                                                   |
 | `07-ci-access.sh`                              | The release pipeline's identity: the API server's GitHub JWT authenticator and one Role per environment. `--verify` runs the authorisation matrix; `--local` targets the k3s-in-Docker cluster. |
 | `seal.sh`                                      | `kubeseal`, wrapped so the three easy mistakes are not available.                                                                                                                               |
-| `manifests/00-namespaces.yaml`                 | Nine namespaces, the `jeiger.app/*` selectors, the PSS labels.                                                                                                                                  |
+| `manifests/00-namespaces.yaml`                 | Nine namespaces, the `jeiger.com/*` selectors, the PSS labels.                                                                                                                                  |
 | `manifests/40-ci-access-cluster.yaml.tmpl`     | What the deployer may do cluster-wide: read a namespace, own KEDA's `ClusterTriggerAuthentication`. Nothing else.                                                                               |
 | `manifests/40-ci-access-namespace.yaml.tmpl`   | Rendered once per environment: one namespace's workloads, plus `get` on exactly two CA Secrets in `<env>-data`.                                                                                 |
 | `manifests/41-authentication-config.yaml.tmpl` | The API server's JWT authenticator. Pins repository, owner id, `deploy.yml` and a job that named an Environment.                                                                                |
@@ -204,9 +204,9 @@ entirely.
 ## How traffic is allowed to move
 
 Everything selects on labels, never on an address. The namespaces carry
-`jeiger.app/env` (`prod`/`staging`) and `jeiger.app/tier` (`app`/`data`/`ingress`);
-P38's pods carry `jeiger.app/public: "true"` (the three web surfaces, `api-core`,
-`colyseus`) and `jeiger.app/data-client: "true"` (`api-core`, `api-worker`,
+`jeiger.com/env` (`prod`/`staging`) and `jeiger.com/tier` (`app`/`data`/`ingress`);
+P38's pods carry `jeiger.com/public: "true"` (the three web surfaces, `api-core`,
+`colyseus`) and `jeiger.com/data-client: "true"` (`api-core`, `api-worker`,
 `notification-worker`, `indexer`, `colyseus`).
 
 - **`prod-data` / `staging-data`** deny ingress _and_ egress. The only way in is from

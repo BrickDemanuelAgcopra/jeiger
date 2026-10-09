@@ -31,7 +31,7 @@ then in production. `web-consumer`, `web-business` and `web-admin` are built
 
 `next build` inlines every `NEXT_PUBLIC_*` value into the client bundle. A web
 image promoted from staging to production would therefore serve production
-visitors a bundle that calls `api.staging.jeiger.app` — not a configuration
+visitors a bundle that calls `api.staging.jeiger.com` — not a configuration
 mistake anybody could see in a manifest, because the server half of the same
 pod would be configured correctly. PRD §12 question 196 recorded this when P38
 found it; the working answer it wrote down is what this implements.

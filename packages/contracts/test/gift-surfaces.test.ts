@@ -32,7 +32,7 @@ describe('giftCheckoutPath', () => {
   it('carries the list and the row the web page reads as a wishlist gift', () => {
     const url = new URL(
       giftCheckoutPath(PRODUCT, { collectionId: LIST, itemId: ITEM }),
-      'https://jeiger.app',
+      'https://jeiger.com',
     );
     expect(url.pathname).toBe(GIFT_CHECKOUT_PATH);
     // The three names apps/web `/gifts/new` reads, and nothing about the owner.

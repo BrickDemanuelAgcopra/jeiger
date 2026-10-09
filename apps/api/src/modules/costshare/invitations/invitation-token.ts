@@ -2,7 +2,7 @@
  * The invitation link's token (`CS-5`; PDD §8.4, §15; ADR-054).
  *
  * > "generate `invite_token` (random 256-bit), store SHA-256 hash, sign a URL
- * > `https://jeiger.app/i/{eventId}?t={token}` with expiry"
+ * > `https://jeiger.com/i/{eventId}?t={token}` with expiry"
  *
  * Three pure functions, so the rules are tested without a database:
  *
@@ -47,7 +47,7 @@ export function invitationPath(eventId: string): string {
   return `/i/${eventId}`;
 }
 
-/** `https://jeiger.app/i/{eventId}?t={token}` from `notification.web_base_url`. */
+/** `https://jeiger.com/i/{eventId}?t={token}` from `notification.web_base_url`. */
 export function buildInviteUrl(webBaseUrl: string, eventId: string, token: string): string {
   if (!IdSchema.safeParse(eventId).success || !InvitationTokenSchema.safeParse(token).success) {
     throw new TypeError('An invitation link is built from an event id and a minted token only.');

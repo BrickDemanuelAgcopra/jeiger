@@ -109,7 +109,7 @@ export class StripeClient implements StripeGatewayPort {
       typescript: true,
       maxNetworkRetries: 0,
       timeout: 20_000,
-      appInfo: { name: 'JEIGER', url: 'https://jeiger.app' },
+      appInfo: { name: 'JEIGER', url: 'https://jeiger.com' },
     });
   }
 

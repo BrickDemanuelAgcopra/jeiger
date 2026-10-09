@@ -1,5 +1,5 @@
 /**
- * `https://jeiger.app/c/:shareSlug` — a collection opened from its share link
+ * `https://jeiger.com/c/:shareSlug` — a collection opened from its share link
  * (`COL-1` "shareable", `COL-2`; P94d · TASK-094d).
  *
  * The web's `/c/:shareSlug`, on the phone: the universal link a friend sends

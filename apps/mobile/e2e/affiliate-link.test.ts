@@ -1,7 +1,7 @@
 /**
  * Affiliate links on the phone (TASK-106s · `MON-4`; ADR-164 §3, PRD §12 q1139).
  *
- * What a device proves: the shared `https://jeiger.app/a/<code>` — typed the
+ * What a device proves: the shared `https://jeiger.com/a/<code>` — typed the
  * way a person might (lower case, a dash) — opens `app/a/[code].tsx`, which
  * records the click **as the running API answers it** (`surface = 'phone'`, the
  * contract's 30-day window, nobody's account) and lands on the product; the id
@@ -11,7 +11,7 @@
  *
  * What it does not: the OS association itself. Detox hands the URL to the app
  * (`launchApp({ url })`), so neither `apple-app-site-association` nor Android's
- * `autoVerify` against `jeiger.app` is exercised — no local domain can serve
+ * `autoVerify` against `jeiger.com` is exercised — no local domain can serve
  * them to a device. `apps/web`'s `app-links.test.ts` holds `/a/*` in the
  * association and `test/p106s-affiliate.test.tsx` holds the parse.
  *
@@ -59,7 +59,7 @@ async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean):
 
 /** The shared address, written the way somebody retyping it might. */
 function sharedUrl(code: string): string {
-  return `https://jeiger.app/a/${code.slice(0, 5).toLowerCase()}-${code.slice(5).toLowerCase()}`;
+  return `https://jeiger.com/a/${code.slice(0, 5).toLowerCase()}-${code.slice(5).toLowerCase()}`;
 }
 
 describe('TASK-106s on the phone — affiliate links', () => {
@@ -141,7 +141,7 @@ describe('TASK-106s on the phone — affiliate links', () => {
 
   it('lands a code nobody minted on the sentence and records nothing', async () => {
     if (!ready) return;
-    await device.launchApp({ newInstance: true, url: 'https://jeiger.app/a/ZZZZZZZZZZ' });
+    await device.launchApp({ newInstance: true, url: 'https://jeiger.com/a/ZZZZZZZZZZ' });
     await waitFor(element(by.id('affiliate-link-unavailable')))
       .toBeVisible()
       .withTimeout(TIMEOUT);

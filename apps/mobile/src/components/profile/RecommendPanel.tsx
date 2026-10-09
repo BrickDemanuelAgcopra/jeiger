@@ -18,7 +18,7 @@
  *
  * ## It shares the `url`, not the `appUrl`
  *
- * The mint answers both: `https://jeiger.app/r?t=…`, which universal-links into
+ * The mint answers both: `https://jeiger.com/r?t=…`, which universal-links into
  * the app, and `jeiger://r?t=…`, which does not exist for anybody who has not
  * installed it. P87e's web panel predicted the phone would hand the share sheet
  * the second one. It does not, and the reason is what the sheet is for: the

@@ -28,7 +28,7 @@ there and it cannot be forgotten on a host added later.
 
 `enableSnippets: false` on the controller, deliberately: a snippet is arbitrary
 NGINX configuration injected into the process that terminates all production
-TLS. That is also why `www.jeiger.app` is an extra *host* on the consumer
+TLS. That is also why `www.jeiger.com` is an extra *host* on the consumer
 Ingress rather than a `return 301` — the redirect belongs to the application.
 PRD §12 carries it.
 */}}

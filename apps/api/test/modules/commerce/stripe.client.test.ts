@@ -911,14 +911,14 @@ describe('Connect', () => {
     expect(
       await client.createAccountLink({
         accountId: 'acct_1',
-        refreshUrl: 'https://jeiger.app/refresh',
-        returnUrl: 'https://jeiger.app/done',
+        refreshUrl: 'https://jeiger.com/refresh',
+        returnUrl: 'https://jeiger.com/done',
       }),
     ).toBe('https://connect.stripe.com/setup/x');
     expect(calls[0]?.args[0]).toEqual({
       account: 'acct_1',
-      refresh_url: 'https://jeiger.app/refresh',
-      return_url: 'https://jeiger.app/done',
+      refresh_url: 'https://jeiger.com/refresh',
+      return_url: 'https://jeiger.com/done',
       type: 'account_onboarding',
     });
   });

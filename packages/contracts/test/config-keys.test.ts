@@ -106,7 +106,7 @@ describe('CONFIG_KEYS', () => {
     // PDD §12 fixes both halves of a deep link; they are configuration so a
     // white-label brand (MON-4) can change them without a deploy.
     expect(configKey('notification.deep_link_scheme')?.default).toBe('jeiger');
-    expect(configKey('notification.web_base_url')?.default).toBe('https://jeiger.app');
+    expect(configKey('notification.web_base_url')?.default).toBe('https://jeiger.com');
     expect(configKey('notification.inbox_retention_days')?.default).toBe(365);
   });
 

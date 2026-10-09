@@ -414,7 +414,7 @@ describe('recommending a profile', () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
     mockLinks.recommendProfile.mockResolvedValue({
       recommendation: { id: 'r-1' },
-      url: 'https://jeiger.app/r?t=abc',
+      url: 'https://jeiger.com/r?t=abc',
       appUrl: 'jeiger://r?t=abc',
     });
 
@@ -422,8 +422,8 @@ describe('recommending a profile', () => {
     await fireEvent.press(screen.getByTestId('recommend-share'));
     await waitFor(() => expect(share).toHaveBeenCalled());
     expect(share.mock.calls[0]?.[0]).toEqual({
-      message: 'https://jeiger.app/r?t=abc',
-      url: 'https://jeiger.app/r?t=abc',
+      message: 'https://jeiger.com/r?t=abc',
+      url: 'https://jeiger.com/r?t=abc',
     });
     share.mockRestore();
   });

@@ -50,7 +50,7 @@ export class InboxItemRow {
   @Column({ type: 'text' })
   body!: string;
 
-  /** `https://jeiger.app/…`, rendered at send time; `null` when there is none. */
+  /** `https://jeiger.com/…`, rendered at send time; `null` when there is none. */
   @Column({ name: 'link_web', type: 'text', nullable: true })
   linkWeb!: string | null;
 

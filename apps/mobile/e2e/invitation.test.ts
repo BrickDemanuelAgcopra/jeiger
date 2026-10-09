@@ -117,7 +117,7 @@ describe('invitation link → counter-propose → organizer approves', () => {
     await device.launchApp({
       delete: true,
       newInstance: true,
-      url: `https://jeiger.app/i/${sent.eventId}?t=${sent.token}`,
+      url: `https://jeiger.com/i/${sent.eventId}?t=${sent.token}`,
       permissions: { notifications: 'YES' },
     });
 
@@ -171,7 +171,7 @@ describe('invitation link → counter-propose → organizer approves', () => {
   itWhenReady('refuses the same link a second time — it is single-use', async () => {
     await device.launchApp({
       newInstance: true,
-      url: `https://jeiger.app/i/${sent.eventId}?t=${sent.token}`,
+      url: `https://jeiger.com/i/${sent.eventId}?t=${sent.token}`,
     });
 
     await waitFor(element(by.id('invitation-used')))

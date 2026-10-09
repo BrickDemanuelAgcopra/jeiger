@@ -229,9 +229,9 @@ describe('StorageService', () => {
 
   it('builds a CDN URL without a double slash', () => {
     // `CDN_BASE_URL` is written with and without a trailing slash in the wild.
-    const service = new StorageService(fakeEnv({ CDN_BASE_URL: 'https://cdn.jeiger.app/' }));
+    const service = new StorageService(fakeEnv({ CDN_BASE_URL: 'https://cdn.jeiger.com/' }));
 
-    expect(service.publicUrl('media/1.webp')).toBe('https://cdn.jeiger.app/media/1.webp');
+    expect(service.publicUrl('media/1.webp')).toBe('https://cdn.jeiger.com/media/1.webp');
   });
 
   it('signs a read URL that expires', async () => {

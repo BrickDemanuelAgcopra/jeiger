@@ -24,7 +24,7 @@ metadata:
   name: jeiger-commerce
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'
 spec:
   groups:
     - name: jeiger-commerce

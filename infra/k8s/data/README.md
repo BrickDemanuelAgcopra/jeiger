@@ -14,8 +14,8 @@ MinIO                  the S3 buckets: pg-backups, media-private, media-public
 Everything lives in `<env>-data` (`staging-data`, `prod-data`). Nothing in
 either namespace is reachable from outside the cluster: default-deny in both
 directions, `services.loadbalancers: "0"`, `services.nodeports: "0"`, and the
-only way in is a pod labelled `jeiger.app/data-client: "true"` in the app
-namespace carrying the same `jeiger.app/env`.
+only way in is a pod labelled `jeiger.com/data-client: "true"` in the app
+namespace carrying the same `jeiger.com/env`.
 
 The nightly restore-verify runs in `<env>-restore`, which holds nothing else.
 

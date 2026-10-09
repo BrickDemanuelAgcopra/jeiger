@@ -674,7 +674,7 @@ describe('the fill', () => {
     const ads = groupOf(await fill('send-1', [ALICE, BOB]), ALICE)?.ads as EmailAdsVariables;
     if (!ads.top.shown) throw new Error('expected a unit');
     const url = new URL(ads.top.url);
-    expect(`${url.origin}${url.pathname}`).toBe(`https://jeiger.app/products/${PRODUCT}`);
+    expect(`${url.origin}${url.pathname}`).toBe(`https://jeiger.com/products/${PRODUCT}`);
     const token = url.searchParams.get(EMAIL_AD_CLICK_PARAM)!;
     // Alice and Bob share the group's token: it says which send, never who.
     const bobs = groupOf(await fill('send-1', [ALICE, BOB]), BOB)?.ads as EmailAdsVariables;
@@ -805,7 +805,7 @@ describe('syndication', () => {
     expect(await syndication.sweep(now, 50)).toEqual({ synced: 1, withdrawn: 0, failed: 0 });
     expect(adapter.upserts[0]).toMatchObject({
       campaignId,
-      destinationUrl: `https://jeiger.app/products/${PRODUCT}`,
+      destinationUrl: `https://jeiger.com/products/${PRODUCT}`,
       dailyBudgetMinor: 2000,
       currency: 'GBP',
       region: 'GB',

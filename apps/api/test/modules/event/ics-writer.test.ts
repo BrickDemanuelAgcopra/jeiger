@@ -21,14 +21,14 @@ import {
 } from '../../../src/modules/event/calendar/ics/ics-writer.js';
 
 const EVENT: IcsEvent = {
-  uid: 'eeeeeeee-0000-4000-8000-000000000001@jeiger.app',
+  uid: 'eeeeeeee-0000-4000-8000-000000000001@jeiger.com',
   startsAt: new Date('2026-10-31T18:00:00Z'),
   endsAt: new Date('2026-10-31T20:00:00Z'),
   updatedAt: new Date('2026-09-14T08:30:00Z'),
   summary: 'Bake-off; round 2, finals',
   description: 'Bring an apron.\nDoors at 18:45 — ask for "Café Zoë".',
   location: 'Kastanienallee 1, Berlin',
-  url: 'https://jeiger.app/events/eeeeeeee-0000-4000-8000-000000000001',
+  url: 'https://jeiger.com/events/eeeeeeee-0000-4000-8000-000000000001',
   status: 'CONFIRMED',
 };
 
@@ -78,7 +78,7 @@ describe('the .ics document (EVT-9 acceptance: validates with an iCal parser)', 
       generatedAt: new Date(),
       events: [
         { ...EVENT, status: 'CANCELLED' },
-        { ...EVENT, uid: 'second@jeiger.app', status: 'TENTATIVE', transparent: true },
+        { ...EVENT, uid: 'second@jeiger.com', status: 'TENTATIVE', transparent: true },
       ],
     });
     const { events } = parse(text);

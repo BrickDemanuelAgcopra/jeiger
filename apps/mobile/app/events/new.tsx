@@ -2,7 +2,7 @@
  * Start an event — the kind and a title (`EVT-1`, `EVT-3`, `HOME-4`).
  *
  * P34 left a placeholder here that showed a product-card draft and said the
- * form "is set on jeiger.app", with a header saying P56 would replace the body
+ * form "is set on jeiger.com", with a header saying P56 would replace the body
  * and keep the route. This is that replacement.
  *
  * ## Why this screen is two fields

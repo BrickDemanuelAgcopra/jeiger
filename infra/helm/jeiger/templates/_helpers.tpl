@@ -69,7 +69,7 @@ app.kubernetes.io/part-of: jeiger
 app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace "+" "_" }}
 app.kubernetes.io/version: {{ include "jeiger.tag" .root | quote }}
-jeiger.app/env: {{ include "jeiger.env" .root }}
+jeiger.com/env: {{ include "jeiger.env" .root }}
 {{- end -}}
 
 {{/*
@@ -89,8 +89,8 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 The two labels P36's NetworkPolicies select on, and the whole reason they are
 per-deployable.
 
-  jeiger.app/public: "true"       admits the ingress controller's namespace
-  jeiger.app/data-client: "true"  permits egress into `<env>-data`
+  jeiger.com/public: "true"       admits the ingress controller's namespace
+  jeiger.com/data-client: "true"  permits egress into `<env>-data`
 
 A pod missing the first cannot be reached by any Ingress; a pod missing the
 second cannot open a socket to a database. Both failures look like the
@@ -99,10 +99,10 @@ exactly which deployables carry each.
 */}}
 {{- define "jeiger.policyLabels" -}}
 {{- if .d.labels.public }}
-jeiger.app/public: "true"
+jeiger.com/public: "true"
 {{- end }}
 {{- if .d.labels.dataClient }}
-jeiger.app/data-client: "true"
+jeiger.com/data-client: "true"
 {{- end }}
 {{- end -}}
 
@@ -539,7 +539,7 @@ inside the script anyway, and a pod that will not start says so in
 `STAGING_SEED_WEB_BASE_URL` is derived from the same `jeiger.host` helper the
 consumer Ingress uses, so it cannot name a host this environment does not serve.
 Without it the seed leaves `notification.web_base_url` at its shipped
-`https://jeiger.app` — which is production, and every link staging sends would
+`https://jeiger.com` — which is production, and every link staging sends would
 point there.
 */}}
 {{- define "jeiger.seedEnv" -}}

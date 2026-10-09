@@ -167,4 +167,4 @@ monitoring:
   serviceMonitor:
     enabled: true
     labels:
-      jeiger.app/observability: 'true'
+      jeiger.com/observability: 'true'

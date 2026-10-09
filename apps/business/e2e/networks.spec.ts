@@ -275,7 +275,7 @@ test('approved, it gathers groups: its own at once, another only when that owner
 
   // The founder's own group, named by the address of its page: joins at once.
   await page.goto(`/n/${networkId}/groups`);
-  await page.getByLabel(/^group$/iu).fill(`https://jeiger.app/groups/${fixtures.groupA.slug}`);
+  await page.getByLabel(/^group$/iu).fill(`https://jeiger.com/groups/${fixtures.groupA.slug}`);
   await page.getByRole('button', { name: /send invitation/iu }).click();
   await expect(membershipRow(page, fixtures.groupA.name)).toContainText(/member/iu, {
     timeout: 30_000,

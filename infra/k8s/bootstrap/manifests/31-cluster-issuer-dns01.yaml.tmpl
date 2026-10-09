@@ -5,7 +5,7 @@
 #
 # Why it exists at all, when HTTP-01 already works:
 #
-#  * A wildcard certificate can only be issued over DNS-01. `*.staging.jeiger.app`
+#  * A wildcard certificate can only be issued over DNS-01. `*.staging.jeiger.com`
 #    covers api., business., admin., game. and anything P41 adds, as one
 #    certificate with one renewal, instead of five challenges that each need a
 #    public A record and a reachable :80.
@@ -30,7 +30,7 @@
 # for Route53, Google CloudDNS, AzureDNS, ACME-DNS and RFC2136, plus a webhook
 # interface for anything else. Only the `cloudflare:` block below changes; the
 # selector and the wildcard dnsNames do not. PRD §12 carries the question of
-# which registrar jeiger.app actually lives at.
+# which registrar jeiger.com actually lives at.
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer

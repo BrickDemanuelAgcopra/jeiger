@@ -1,5 +1,5 @@
 /**
- * `https://jeiger.app/book/:code` — a booking link a restaurant published on
+ * `https://jeiger.com/book/:code` — a booking link a restaurant published on
  * its own site, a map listing or a social profile (P94e · TASK-094e · `RST-1`;
  * the web's `/book/:code`, feature map §22 "booking links").
  *

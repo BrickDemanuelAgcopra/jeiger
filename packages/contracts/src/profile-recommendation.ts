@@ -65,7 +65,7 @@ export const RECOMMENDATION_PATH = '/r';
 
 /** Both surfaces of one link (PDD §12's last line). */
 export interface RecommendationLinks {
-  /** `https://jeiger.app/r?t=…` — the one to share; it universal-links into the app. */
+  /** `https://jeiger.com/r?t=…` — the one to share; it universal-links into the app. */
   readonly url: string;
   /** `jeiger://r?t=…` — the same destination, for a client that already has the app. */
   readonly appUrl: string;

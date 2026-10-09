@@ -912,7 +912,7 @@ export function apiUsageAlertsDue(
 /* --------------------------------------------------------- per-tier OpenAPI */
 
 export interface PublicApiDocumentOptions {
-  /** Absolute base URL of the public API, e.g. `https://api.jeiger.app/api/v1/public`. */
+  /** Absolute base URL of the public API, e.g. `https://api.jeiger.com/api/v1/public`. */
   readonly serverUrl: string;
   /** The version the document describes. */
   readonly version: string;

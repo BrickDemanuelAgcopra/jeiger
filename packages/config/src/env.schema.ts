@@ -722,7 +722,7 @@ export const webEnvSchema = z.object({
  *
  * `apps/web/src/app/.well-known/apple-app-site-association/route.ts` and its
  * `assetlinks.json` sibling read them, and they are served only from the
- * **consumer** origin — PDD §12's universal links are `https://jeiger.app/…`,
+ * **consumer** origin — PDD §12's universal links are `https://jeiger.com/…`,
  * not `business.` or `admin.`. So they belong here rather than in
  * `webEnvSchema`, exactly as `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` belongs to
  * the business surface: "an unused-but-required value is how a wrong one
@@ -755,7 +755,7 @@ export const consumerEnvSchema = webEnvSchema.extend({
     .string()
     .min(1)
     .optional()
-    .describe('The Android application id, e.g. `app.jeiger`.'),
+    .describe('The Android application id, e.g. `com.jeiger`.'),
   ANDROID_CERT_FINGERPRINTS: z
     .string()
     .min(1)

@@ -83,8 +83,8 @@ describe('the refusals', () => {
 
 describe('the iOS declaration', () => {
   it('pins the key, not the leaf certificate', () => {
-    const domains = plugin.pinnedDomains(PINS, ['api.jeiger.app']);
-    const entry = domains['api.jeiger.app'] as Record<string, unknown>;
+    const domains = plugin.pinnedDomains(PINS, ['api.jeiger.com']);
+    const entry = domains['api.jeiger.com'] as Record<string, unknown>;
 
     // `NSPinnedCAIdentities`, not `NSPinnedLeafIdentities`: the digests are of
     // the *public key*, so a certificate reissued for the same key keeps
@@ -103,7 +103,7 @@ describe('the iOS declaration', () => {
 });
 
 describe('the Android declaration', () => {
-  const xml = plugin.networkSecurityConfig(PINS, ['api.jeiger.app']);
+  const xml = plugin.networkSecurityConfig(PINS, ['api.jeiger.com']);
 
   it('writes a pin-set with both digests', () => {
     expect(xml).toContain('<pin-set>');
@@ -115,7 +115,7 @@ describe('the Android declaration', () => {
     // A pinned build that still accepted plain HTTP has pinned nothing: a
     // downgrade skips TLS entirely.
     expect(xml).toContain('cleartextTrafficPermitted="false"');
-    expect(xml).toContain('<domain includeSubdomains="true">api.jeiger.app</domain>');
+    expect(xml).toContain('<domain includeSubdomains="true">api.jeiger.com</domain>');
   });
 
   it('sets no expiration, so the pin-set cannot switch itself off', () => {

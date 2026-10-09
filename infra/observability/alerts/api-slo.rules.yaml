@@ -75,7 +75,7 @@ metadata:
   labels:
     # What ties this to JEIGER's Prometheus (`ruleSelector`). Without it the object
     # is applied, accepted and never evaluated — no error anywhere.
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'
 spec:
   groups:
     # -----------------------------------------------------------------------

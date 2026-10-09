@@ -34,7 +34,7 @@ import { SOCIAL_CONSOLES, SOCIAL_CONSOLE_PATHS } from '@/lib/social-consoles';
 const READY: CallRules['provider'] = {
   name: 'jitsi',
   configured: true,
-  domain: 'meet.jeiger.app',
+  domain: 'meet.jeiger.com',
   appId: 'jeiger',
   audience: 'jitsi',
 };
@@ -56,7 +56,7 @@ describe('the provider status', () => {
   });
 
   it('when ready, names the origin the consumer site must be deployed with', () => {
-    expect(providerStatus(READY)).toEqual({ ready: true, origin: 'https://meet.jeiger.app' });
+    expect(providerStatus(READY)).toEqual({ ready: true, origin: 'https://meet.jeiger.com' });
   });
 });
 

@@ -301,7 +301,7 @@ check_target() {
     fail "NO scrape target for ${what} (searched for '${needle}').
         A missing target is silent: Prometheus reports nothing down because there is
         nothing to be down. Check that the object carries the label
-        jeiger.app/observability=true — for the chart's own monitors that is
+        jeiger.com/observability=true — for the chart's own monitors that is
         commonLabels in values/kube-prometheus-stack.values.yaml."
   fi
 }

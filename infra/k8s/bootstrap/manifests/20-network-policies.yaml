@@ -3,14 +3,14 @@
 #
 # Everything here selects on labels, never on an address or an image name:
 #
-#   namespaces   jeiger.app/env: prod|staging     pairs an app namespace with
-#                jeiger.app/tier: app|data        its own data namespace
-#   pods         jeiger.app/data-client: "true"   api-core, api-worker,
+#   namespaces   jeiger.com/env: prod|staging     pairs an app namespace with
+#                jeiger.com/tier: app|data        its own data namespace
+#   pods         jeiger.com/data-client: "true"   api-core, api-worker,
 #                                                 notification-worker, indexer,
 #                                                 colyseus — set by P38's charts
-#                jeiger.app/public: "true"        the three web surfaces,
+#                jeiger.com/public: "true"        the three web surfaces,
 #                                                 api-core, colyseus
-#                jeiger.app/egress-internet: "true"
+#                jeiger.com/egress-internet: "true"
 #                                                 a pod that genuinely must call
 #                                                 out from a data namespace. In
 #                                                 practice exactly one: the MinIO
@@ -21,15 +21,15 @@
 #                                                 which is what keeps "no data
 #                                                 store is ever internet-exposed"
 #                                                 true in BOTH directions.
-#                jeiger.app/kube-api: "true"      a pod in an APP namespace that
+#                jeiger.com/kube-api: "true"      a pod in an APP namespace that
 #                                                 must reach the Kubernetes API
 #                                                 server. Added by P38; in
 #                                                 practice exactly one, the
 #                                                 store-CA sync hook. No
 #                                                 application pod carries it.
-#   namespaces   jeiger.app/tier: platform        cert-manager, keda and — from
+#   namespaces   jeiger.com/tier: platform        cert-manager, keda and — from
 #                                                 P40 — observability. Deliberately
-#                                                 NOT `jeiger.app/env`: the stack
+#                                                 NOT `jeiger.com/env`: the stack
 #                                                 belongs to neither environment,
 #                                                 which is why the env-pairing
 #                                                 rules cannot match it and it
@@ -170,14 +170,14 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/public: 'true'
+      jeiger.com/public: 'true'
   policyTypes:
     - Ingress
   ingress:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/tier: ingress
+              jeiger.com/tier: ingress
 ---
 # CLAUDE.md's rule, as a rule: api-core, api-worker, notification-worker,
 # indexer and colyseus carry data-client, and nothing else in the namespace can
@@ -190,15 +190,15 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/data-client: 'true'
+      jeiger.com/data-client: 'true'
   policyTypes:
     - Egress
   egress:
     - to:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: prod
-              jeiger.app/tier: data
+              jeiger.com/env: prod
+              jeiger.com/tier: data
 ---
 # Outbound to the internet, minus every private range — so a compromised pod
 # cannot sweep the Contabo private network it shares with the data stores, or
@@ -298,14 +298,14 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/public: 'true'
+      jeiger.com/public: 'true'
   policyTypes:
     - Ingress
   ingress:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/tier: ingress
+              jeiger.com/tier: ingress
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -315,15 +315,15 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/data-client: 'true'
+      jeiger.com/data-client: 'true'
   policyTypes:
     - Egress
   egress:
     - to:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: staging
-              jeiger.app/tier: data
+              jeiger.com/env: staging
+              jeiger.com/tier: data
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -431,11 +431,11 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: prod
-              jeiger.app/tier: app
+              jeiger.com/env: prod
+              jeiger.com/tier: app
           podSelector:
             matchLabels:
-              jeiger.app/data-client: 'true'
+              jeiger.com/data-client: 'true'
 ---
 # P37's backup CronJob runs in this namespace and has to reach the object store,
 # so it opts in by label. The stores themselves never carry it, which is the
@@ -448,7 +448,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/egress-internet: 'true'
+      jeiger.com/egress-internet: 'true'
   policyTypes:
     - Egress
   egress:
@@ -529,11 +529,11 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: staging
-              jeiger.app/tier: app
+              jeiger.com/env: staging
+              jeiger.com/tier: app
           podSelector:
             matchLabels:
-              jeiger.app/data-client: 'true'
+              jeiger.com/data-client: 'true'
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -543,7 +543,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/egress-internet: 'true'
+      jeiger.com/egress-internet: 'true'
   policyTypes:
     - Egress
   egress:
@@ -664,8 +664,8 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: prod
-              jeiger.app/tier: restore
+              jeiger.com/env: prod
+              jeiger.com/tier: restore
       ports:
         - protocol: TCP
           port: 9000
@@ -762,8 +762,8 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: staging
-              jeiger.app/tier: restore
+              jeiger.com/env: staging
+              jeiger.com/tier: restore
       ports:
         - protocol: TCP
           port: 9000
@@ -774,7 +774,7 @@ spec:
 # Denied in both directions, like the data namespaces. What lives here is a
 # CronJob and, for an hour a night, a PostgreSQL cluster restored from the
 # archive — a full copy of the data, which is why it is not reachable from the
-# application namespace at all: no rule admits `jeiger.app/tier: app`, and the
+# application namespace at all: no rule admits `jeiger.com/tier: app`, and the
 # namespace carries `tier: restore` so `allow-egress-to-data` cannot match it
 # either.
 apiVersion: networking.k8s.io/v1
@@ -894,8 +894,8 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: prod
-              jeiger.app/tier: data
+              jeiger.com/env: prod
+              jeiger.com/tier: data
           podSelector:
             matchLabels:
               app.kubernetes.io/name: minio
@@ -909,7 +909,7 @@ spec:
 # Denied in both directions, like the data namespaces. What lives here is a
 # CronJob and, for an hour a night, a PostgreSQL cluster restored from the
 # archive — a full copy of the data, which is why it is not reachable from the
-# application namespace at all: no rule admits `jeiger.app/tier: app`, and the
+# application namespace at all: no rule admits `jeiger.com/tier: app`, and the
 # namespace carries `tier: restore` so `allow-egress-to-data` cannot match it
 # either.
 apiVersion: networking.k8s.io/v1
@@ -1029,8 +1029,8 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/env: staging
-              jeiger.app/tier: data
+              jeiger.com/env: staging
+              jeiger.com/tier: data
           podSelector:
             matchLabels:
               app.kubernetes.io/name: minio
@@ -1051,7 +1051,7 @@ spec:
 #       store-CA sync hook is the only workload here that talks to it, so
 #       unlike the data namespaces' version of this rule (which is
 #       `podSelector: {}`) this one selects a LABEL. A pod that does not carry
-#       `jeiger.app/kube-api` cannot reach the control plane, which is every
+#       `jeiger.com/kube-api` cannot reach the control plane, which is every
 #       application pod in the platform.
 #
 #   allow-from-keda (prod-data, staging-data)
@@ -1070,7 +1070,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/kube-api: 'true'
+      jeiger.com/kube-api: 'true'
   policyTypes:
     - Egress
   egress:
@@ -1095,7 +1095,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      jeiger.app/kube-api: 'true'
+      jeiger.com/kube-api: 'true'
   policyTypes:
     - Egress
   egress:
@@ -1282,7 +1282,7 @@ spec:
 # direction is the mirror of `allow-egress-to-observability` above, and both are
 # needed — a NetworkPolicy on the sender does not grant ingress on the receiver.
 #
-# `jeiger.app/tier: app` rather than naming `prod` and `staging`, so a third
+# `jeiger.com/tier: app` rather than naming `prod` and `staging`, so a third
 # environment would be admitted by having the label rather than by editing this.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -1299,7 +1299,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/tier: app
+              jeiger.com/tier: app
       ports:
         - protocol: TCP
           port: 4318
@@ -1327,7 +1327,7 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              jeiger.app/tier: data
+              jeiger.com/tier: data
       ports:
         # CloudNativePG's instance exporter.
         - protocol: TCP

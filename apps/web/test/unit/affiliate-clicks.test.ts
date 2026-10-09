@@ -31,7 +31,7 @@ let token: string | undefined;
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: async () => store }));
 vi.mock('@/lib/server/env', () => ({
-  serverEnv: () => ({ NEXT_PUBLIC_SITE_URL: 'https://jeiger.app' }),
+  serverEnv: () => ({ NEXT_PUBLIC_SITE_URL: 'https://jeiger.com' }),
 }));
 vi.mock('@/lib/server/session', () => ({ accessToken: async () => token }));
 vi.mock('@/lib/server/api-client', () => ({ rawApiFetch }));
@@ -119,7 +119,7 @@ function answer(status: number, body: unknown = null): Response {
 
 async function follow(code: string): Promise<Response> {
   return GET(
-    new Request(`https://jeiger.app/a/${code}`, {
+    new Request(`https://jeiger.com/a/${code}`, {
       headers: { 'x-forwarded-for': '203.0.113.7', 'user-agent': 'test' },
     }),
     { params: Promise.resolve({ code }) },

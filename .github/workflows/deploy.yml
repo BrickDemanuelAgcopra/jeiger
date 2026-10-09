@@ -272,7 +272,7 @@ jobs:
     timeout-minutes: 40
     environment:
       name: staging
-      url: https://staging.jeiger.app
+      url: https://staging.jeiger.com
     # Never cancel a deploy in flight: a `helm upgrade` killed halfway leaves a
     # release in `pending-upgrade`, which the next run cannot upgrade and a
     # human has to unpick. Queue instead.
@@ -339,7 +339,7 @@ jobs:
     timeout-minutes: 45
     environment:
       name: prod
-      url: https://jeiger.app
+      url: https://jeiger.com
     concurrency:
       group: deploy-prod
       cancel-in-progress: false

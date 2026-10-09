@@ -124,7 +124,7 @@ export function InboxList({ initial, unread, csrf }: InboxListProps): React.JSX.
 /**
  * The path part of a deep link, for `next/link`.
  *
- * `linkWeb` is a full `https://jeiger.app/…` URL because the same row is
+ * `linkWeb` is a full `https://jeiger.com/…` URL because the same row is
  * rendered into an email, where a relative path means nothing. In the app the
  * path is what soft-navigates; a full URL to this same origin would be a hard
  * navigation. A link to another origin is returned whole and left to the

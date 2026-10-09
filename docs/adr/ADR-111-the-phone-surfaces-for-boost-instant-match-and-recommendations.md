@@ -106,7 +106,7 @@ store's guidelines answer for us. Recorded as q688, not guessed at.
 ### 4. The share sheet gets the `url`, and `appUrl` has no caller anywhere
 
 `POST /profiles/:userId/recommendations` answers both surfaces of one link:
-`https://jeiger.app/r?t=…`, which universal-links into the app, and
+`https://jeiger.com/r?t=…`, which universal-links into the app, and
 `jeiger://r?t=…`, which does not exist for anybody who has not installed it.
 ADR-110's `RecommendPanel` predicted that "the `appUrl` is what the phone hands its share sheet".
 

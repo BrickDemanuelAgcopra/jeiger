@@ -22,7 +22,7 @@
 #            archive a WAL segment, because the archive runs in the instance's
 #            own sidecar. Keeping the write target in-cluster is what lets the
 #            databases keep no route off the cluster at all, with exactly one
-#            pod (MinIO) carrying `jeiger.app/egress-internet`.
+#            pod (MinIO) carrying `jeiger.com/egress-internet`.
 #
 # `serverName` is deliberately absent. The plugin's API retains the field only
 # for compatibility with the in-tree stanza and requires it to be empty; the

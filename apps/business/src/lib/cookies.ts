@@ -6,7 +6,7 @@
  * `jgb_*` rather than `jg_*` (consumer) or `jga_*` (admin). The three apps are
  * separate deployables that will often share a parent domain, and cookies are
  * **not** origin-scoped the way `localStorage` is: a cookie set for
- * `business.jeiger.app` with no `Domain` is fine, but one set at the apex would
+ * `business.jeiger.com` with no `Domain` is fine, but one set at the apex would
  * be sent to all three. Distinct names mean that even a misconfigured `Domain`
  * cannot have one app's session silently adopted by another — the browser would
  * carry both, and each app reads only its own.
@@ -58,7 +58,7 @@ export const EXPIRES_COOKIE = 'jgb_at_exp';
  * Readable, because nothing about it is secret and because `next-intl`'s
  * request config reads it server-side while the switcher writes it. Shared
  * *name* with the consumer app deliberately: somebody who chose Spanish on
- * `jeiger.app` should not be asked again on the dashboard, and a language
+ * `jeiger.com` should not be asked again on the dashboard, and a language
  * preference is exactly the kind of cookie that benefits from travelling.
  */
 export const LOCALE_COOKIE = 'jg_locale';

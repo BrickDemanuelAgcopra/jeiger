@@ -15,7 +15,7 @@
 # THE OTHER HALF OF THE `*NilUsesHelmValues: false` DECISION BELOW, and without it
 # that decision quietly breaks the chart's own monitoring.
 #
-# Narrowing `serviceMonitorSelector` to `jeiger.app/observability: "true"` means an
+# Narrowing `serviceMonitorSelector` to `jeiger.com/observability: "true"` means an
 # object WITHOUT the label is never scraped — and the chart's own ServiceMonitors
 # for the kubelet, the API server, CoreDNS, kube-state-metrics, Grafana,
 # Alertmanager and Prometheus itself do not have it unless it is put there. So the
@@ -32,7 +32,7 @@
 # kubelet, the API server and kube-state-metrics are each among the live targets,
 # rather than only that none is down. "None down" was true and useless.
 commonLabels:
-  jeiger.app/observability: 'true'
+  jeiger.com/observability: 'true'
 
 # ---------------------------------------------------------------------------
 # CRDs
@@ -139,7 +139,7 @@ prometheus-node-exporter:
   prometheus:
     monitor:
       additionalLabels:
-        jeiger.app/observability: 'true'
+        jeiger.com/observability: 'true'
   # The chart mounts the node's `/` at `/host/root` with `HostToContainer`
   # propagation, which the runtime refuses unless the host's `/` is itself a shared
   # or slave mount. On a systemd host — the Contabo VPS — it is. Inside the
@@ -176,7 +176,7 @@ kube-state-metrics:
   prometheus:
     monitor:
       additionalLabels:
-        jeiger.app/observability: 'true'
+        jeiger.com/observability: 'true'
   # The chart's defaults are already `restricted`-compliant (non-root, all
   # capabilities dropped, read-only root filesystem), which is why nothing else is
   # set here — said out loud rather than left to a reader to verify.
@@ -221,7 +221,7 @@ defaultRules:
   # Every default rule gets the selector label too, so one `ruleSelector` covers
   # the chart's rules and JEIGER's alike.
   labels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'
 
 # ---------------------------------------------------------------------------
 # Prometheus
@@ -255,13 +255,13 @@ prometheus:
 
     ruleSelector:
       matchLabels:
-        jeiger.app/observability: 'true'
+        jeiger.com/observability: 'true'
     serviceMonitorSelector:
       matchLabels:
-        jeiger.app/observability: 'true'
+        jeiger.com/observability: 'true'
     podMonitorSelector:
       matchLabels:
-        jeiger.app/observability: 'true'
+        jeiger.com/observability: 'true'
 
     # Across namespaces: the exporters live in `prod-data` and `staging-data`, and
     # the collector here. `nil` means "every namespace", which is what is wanted
@@ -564,7 +564,7 @@ grafana:
   serviceMonitor:
     enabled: true
     labels:
-      jeiger.app/observability: 'true'
+      jeiger.com/observability: 'true'
 
   # `helm test` installs a pod that curls Grafana. It uses `bats` from an
   # unpinned image and adds nothing `02-verify.sh` does not check properly.

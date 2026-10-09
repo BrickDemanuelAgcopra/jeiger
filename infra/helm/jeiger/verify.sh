@@ -9,7 +9,7 @@
 # ## Why a snapshot and not only a lint
 #
 # `helm lint` checks that the chart renders and that the YAML parses. It says
-# nothing about WHAT was rendered — so removing `jeiger.app/data-client` from
+# nothing about WHAT was rendered — so removing `jeiger.com/data-client` from
 # every pod, dropping a PodDisruptionBudget, or changing a probe path all lint
 # perfectly. The snapshot is the diff a reviewer actually reads: a one-line
 # values change that alters four hundred lines of output is visible before it

@@ -20,7 +20,7 @@
 #
 # ## Every object needs the selector label
 #
-# `jeiger.app/observability: "true"`. `serviceMonitorSelector` and
+# `jeiger.com/observability: "true"`. `serviceMonitorSelector` and
 # `podMonitorSelector` match on it (`values/kube-prometheus-stack.values.yaml`),
 # and an object without it is applied, accepted, and never scraped — with no error
 # anywhere. That is the failure mode this whole directory is most exposed to, so
@@ -50,8 +50,8 @@ metadata:
   name: postgres-${JEIGER_ENV}
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
-    jeiger.app/store: postgres
+    jeiger.com/observability: 'true'
+    jeiger.com/store: postgres
 spec:
   namespaceSelector:
     matchNames: [${DATA_NS}]
@@ -93,8 +93,8 @@ metadata:
   name: cassandra-${JEIGER_ENV}
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
-    jeiger.app/store: cassandra
+    jeiger.com/observability: 'true'
+    jeiger.com/store: cassandra
 spec:
   namespaceSelector:
     matchNames: [${DATA_NS}]
@@ -133,8 +133,8 @@ metadata:
   name: redis-${JEIGER_ENV}
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
-    jeiger.app/store: redis
+    jeiger.com/observability: 'true'
+    jeiger.com/store: redis
 spec:
   namespaceSelector:
     matchNames: [${DATA_NS}]
@@ -168,8 +168,8 @@ metadata:
   name: opensearch-${JEIGER_ENV}
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
-    jeiger.app/store: opensearch
+    jeiger.com/observability: 'true'
+    jeiger.com/store: opensearch
 spec:
   namespaceSelector:
     matchNames: [${DATA_NS}]

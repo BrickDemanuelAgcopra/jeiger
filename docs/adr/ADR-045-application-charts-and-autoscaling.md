@@ -13,7 +13,7 @@
 P36 built the cluster and P37 the data plane. Nothing deployed the **application**:
 `infra/docker/images.json` names eight images and there was no way to run one on the
 cluster. P36's own notes end with the two labels it left for this task
-(`jeiger.app/public`, `jeiger.app/data-client`) and P37's with "`pnpm db:migrate` has not
+(`jeiger.com/public`, `jeiger.com/data-client`) and P37's with "`pnpm db:migrate` has not
 run against the cluster — P38's pre-deploy job owns that".
 
 PDD §16 asks for four things this record decides: one image per deployable, "HPA on CPU +
@@ -168,7 +168,7 @@ at which point every pod's next restart fails TLS and a two-year-old copy is the
 Its ServiceAccount may `get` **exactly two named Secrets** in the data namespace — not
 `list`, which on secrets returns every database password in the platform. It is also the
 only pod in this chart that mounts a token, and the only one labelled
-`jeiger.app/kube-api: "true"`, which is the new NetworkPolicy's selector: P36's app
+`jeiger.com/kube-api: "true"`, which is the new NetworkPolicy's selector: P36's app
 namespaces deny egress to every private range, and the API server is inside one.
 
 ---

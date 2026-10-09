@@ -29,7 +29,7 @@
  *
  * ### 2. `notification.web_base_url` → the staging consumer origin
  *
- * It ships `https://jeiger.app`, which is **production**. Every verification
+ * It ships `https://jeiger.com`, which is **production**. Every verification
  * link, reset link, unsubscribe link and universal link a staging environment
  * sends therefore points at production — where the token does not exist, so the
  * reader sees an error page and the staging flow cannot be completed at all.
@@ -83,7 +83,7 @@ export class ConfigStagingSeedContributor implements OnModuleInit, StagingSeedCo
       written += 1;
     } else {
       deferred['notification.web_base_url'] =
-        'STAGING_SEED_WEB_BASE_URL is not set, so the shipped https://jeiger.app is left in ' +
+        'STAGING_SEED_WEB_BASE_URL is not set, so the shipped https://jeiger.com is left in ' +
         'place — every link this environment sends will point at production until it is set';
     }
 

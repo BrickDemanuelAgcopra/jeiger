@@ -81,7 +81,7 @@ describe('IntegrationProviderRegistry', () => {
       provider: 'zoom',
       clientId: 'zoom-client',
       clientSecret: 'zs',
-      redirectUri: 'https://jeiger.app/settings/integrations/zoom/callback',
+      redirectUri: 'https://jeiger.com/settings/integrations/zoom/callback',
     });
   });
 
@@ -169,7 +169,7 @@ describe('IntegrationConnections — the flow', () => {
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       response_type: 'code',
       client_id: 'google-client',
-      redirect_uri: 'https://jeiger.app/settings/integrations/google_calendar/callback',
+      redirect_uri: 'https://jeiger.com/settings/integrations/google_calendar/callback',
       code_challenge_method: 'S256',
       access_type: 'offline',
       prompt: 'consent',
@@ -371,7 +371,7 @@ describe('IntegrationHttp', () => {
     ...enabled[provider],
     provider,
     clientSecret: 'secret',
-    redirectUri: 'https://jeiger.app/cb',
+    redirectUri: 'https://jeiger.com/cb',
   });
 
   it('authenticates Zoom with HTTP Basic and Google in the body, and reads the token response', async () => {

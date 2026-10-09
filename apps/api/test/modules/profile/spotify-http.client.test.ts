@@ -33,7 +33,7 @@ const CREDENTIALS = {
   clientSecret: 'client-secret',
   tokenUrl: 'https://accounts.spotify.com/api/token',
   apiBaseUrl: 'https://api.spotify.com/v1',
-  redirectUri: 'https://jeiger.app/settings/spotify',
+  redirectUri: 'https://jeiger.com/settings/spotify',
 } as never;
 
 interface Call {
@@ -102,7 +102,7 @@ describe('SpotifyHttpClient', () => {
       new URLSearchParams({
         grant_type: 'authorization_code',
         code: 'the-code',
-        redirect_uri: 'https://jeiger.app/settings/spotify',
+        redirect_uri: 'https://jeiger.com/settings/spotify',
       }).toString(),
     );
     expect(calls[0]?.init?.signal).toBeInstanceOf(AbortSignal);

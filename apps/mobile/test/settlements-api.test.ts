@@ -33,7 +33,7 @@ describe('settlements', () => {
 
   it('opens the share from the push and inbox deep link, on both schemes', () => {
     expect(pathFromDeepLink(`jeiger://settlements/${CHARGE}`)).toBe(`/settlements/${CHARGE}`);
-    expect(pathFromDeepLink(`https://jeiger.app/settlements/${CHARGE}`, 'https://jeiger.app')).toBe(
+    expect(pathFromDeepLink(`https://jeiger.com/settlements/${CHARGE}`, 'https://jeiger.com')).toBe(
       `/settlements/${CHARGE}`,
     );
   });

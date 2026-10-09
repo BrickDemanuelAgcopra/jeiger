@@ -21,7 +21,7 @@ global:
   env: staging
   # `letsencrypt-staging` while a host is being brought up for the first time,
   # then this. Staging's certificate is the DNS-01 wildcard for
-  # `*.staging.jeiger.app` (docs/DNS.md), so it renews without staging being
+  # `*.staging.jeiger.com` (docs/DNS.md), so it renews without staging being
   # reachable from the internet at all.
   clusterIssuer: letsencrypt-prod
   logLevel: debug
@@ -38,14 +38,14 @@ global:
     - name: ghcr-pull
 
 hosts:
-  consumer: staging.jeiger.app
-  business: business.staging.jeiger.app
-  admin: admin.staging.jeiger.app
-  api: api.staging.jeiger.app
-  game: game.staging.jeiger.app
+  consumer: staging.jeiger.com
+  business: business.staging.jeiger.com
+  admin: admin.staging.jeiger.com
+  api: api.staging.jeiger.com
+  game: game.staging.jeiger.com
   # No CDN is deployed anywhere yet — see the note in values.yaml and PRD §12.
   # The name is set so that when one exists, nothing has to be re-sealed.
-  cdn: cdn.staging.jeiger.app
+  cdn: cdn.staging.jeiger.com
 
 # The mobile app this origin is associated with — P41b · TASK-041b.
 #
@@ -71,7 +71,7 @@ hosts:
 platform:
   mobile:
     appleAppId: 6L8XT3VQ29.app.jeiger.staging
-    androidPackageName: app.jeiger.staging
+    androidPackageName: com.jeiger.staging
     androidCertFingerprints: 'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90'
 
 # The post-deploy seed hook — P41 · TASK-041a, PDD §19 step 1.

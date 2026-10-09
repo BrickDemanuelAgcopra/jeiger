@@ -75,7 +75,7 @@ export function looksLikeAttendeeToken(value: unknown): value is string {
 /**
  * **The QR carries the bare token and nothing else** (P86c).
  *
- * The tempting alternative is a URL — `https://jeiger.app/check-in?t=…` — so
+ * The tempting alternative is a URL — `https://jeiger.com/check-in?t=…` — so
  * that a generic camera app "does something". That is precisely what must not
  * happen: the token is a bearer credential, and a URL puts it in an address
  * bar, a browser history entry, a `Referer` and whatever the phone syncs. A

@@ -224,7 +224,7 @@ describe('MapboxGeocodingProvider', () => {
 
 describe('NominatimGeocodingProvider', () => {
   const BASE = 'https://nominatim.example.test';
-  const UA = 'JEIGER-test/1.0 (+https://jeiger.app)';
+  const UA = 'JEIGER-test/1.0 (+https://jeiger.com)';
 
   it('is always configured — there is no credential to be missing', () => {
     expect(new NominatimGeocodingProvider(BASE, UA, TIMEOUT, fakeFetch([])).isConfigured()).toBe(

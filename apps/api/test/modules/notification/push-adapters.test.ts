@@ -129,7 +129,7 @@ function apnsEnv(environment?: string): EnvService {
     APNS_TEAM_ID: 'TEAM123456',
     APNS_KEY_ID: 'ABC123',
     APNS_PRIVATE_KEY_PATH: apnsKeyPath,
-    APNS_BUNDLE_ID: 'app.jeiger.consumer',
+    APNS_BUNDLE_ID: 'com.jeiger.consumer',
     ...(environment === undefined ? {} : { APNS_ENVIRONMENT: environment }),
   });
 }
@@ -381,7 +381,7 @@ describe('ApnsPushAdapter — sending', () => {
     const request = http.requests[0];
     expect(request?.path).toBe('/3/device/ios-1');
     // Omitting apns-topic is a 400 MissingTopic that reads like a code bug.
-    expect(request?.headers['apns-topic']).toBe('app.jeiger.consumer');
+    expect(request?.headers['apns-topic']).toBe('com.jeiger.consumer');
     expect(request?.headers['apns-push-type']).toBe('alert');
     expect(request?.headers['apns-priority']).toBe('10');
     expect(request?.headers['authorization']).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/u);

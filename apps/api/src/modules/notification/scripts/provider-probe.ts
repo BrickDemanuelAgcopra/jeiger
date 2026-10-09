@@ -100,7 +100,7 @@ try {
         // A URL that goes nowhere on purpose: the probe asks whether the message
         // is DELIVERED, and a real verification link in a message nobody
         // requested would be a live credential in somebody's inbox.
-        verifyUrl: 'https://jeiger.app/verify-email?probe=1',
+        verifyUrl: 'https://jeiger.com/verify-email?probe=1',
         expiresInHours: 0,
       },
       idempotencyKey: `probe:email:${marker}`,

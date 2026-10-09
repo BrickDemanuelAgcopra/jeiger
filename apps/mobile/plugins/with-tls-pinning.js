@@ -38,7 +38,7 @@
  *
  * `JEIGER_TLS_PINS`, as a comma-separated list of base64 SHA-256 SPKI digests —
  * exactly what
- * `openssl s_client -connect api.jeiger.app:443 | openssl x509 -pubkey -noout |
+ * `openssl s_client -connect api.jeiger.com:443 | openssl x509 -pubkey -noout |
  *  openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`
  * prints. They are **public** values (a digest of a public key), so they live
  * in `eas.json`'s env rather than in EAS secrets; what must not leak is the
@@ -58,7 +58,7 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 
 /** The hosts a pinned build is allowed to talk to. */
-const PINNED_HOSTS = ['api.jeiger.app', 'jeiger.app'];
+const PINNED_HOSTS = ['api.jeiger.com', 'jeiger.com'];
 
 /** The Android file the pin-set is written to, relative to the project root. */
 const NETWORK_SECURITY_CONFIG_PATH = 'android/app/src/main/res/xml/network_security_config.xml';
@@ -109,7 +109,7 @@ function pinsFor(props, environment) {
 /**
  * The `NSPinnedDomains` value for `Info.plist`.
  *
- * `NSIncludesSubdomains` is on so `api.jeiger.app` covers a regional
+ * `NSIncludesSubdomains` is on so `api.jeiger.com` covers a regional
  * subdomain, and `NSPinnedCAIdentities` — rather than `NSPinnedLeafIdentities`
  * — because the digests are of the *key*, and a certificate reissued for the
  * same key must keep working.

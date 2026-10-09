@@ -68,7 +68,7 @@ import {
 import { qaScreenPath, questionScreenPath, readQaSort, readQuestionId } from '@/lib/qa-routes';
 import { searchFromVoice, visibleChips, withoutInterpreted } from '@/lib/voice-search';
 
-const SITE = 'https://jeiger.app';
+const SITE = 'https://jeiger.com';
 const APP = join(__dirname, '..', 'app');
 const ID = (n: number): string => `9a777777-0000-4000-8000-${String(n).padStart(12, '0')}`;
 

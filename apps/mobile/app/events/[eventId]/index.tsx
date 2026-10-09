@@ -1,7 +1,7 @@
 /**
  * The event page — `/events/:eventId` (`EVT-6`, `EVT-9`, `CS-3`, `RSVP-1`).
  *
- * Also where `jeiger://events/:id` and `https://jeiger.app/events/:id` land:
+ * Also where `jeiger://events/:id` and `https://jeiger.com/events/:id` land:
  * `buildDeepLinks` renders that path for several notification templates, and
  * `pathFromDeepLink` allows it, so this route has to exist for a push about an
  * event to open anything at all.

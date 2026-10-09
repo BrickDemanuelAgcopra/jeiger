@@ -165,7 +165,7 @@ describe('calendar', () => {
     const url = new URL(
       googleCalendarUrl(
         { title: 'Dinner', startsAt: '2026-10-01T18:00:00.000Z', durationMin: 90, address: null },
-        'https://jeiger.app/events/x',
+        'https://jeiger.com/events/x',
       ) ?? '',
     );
     expect(url.hostname).toBe('calendar.google.com');

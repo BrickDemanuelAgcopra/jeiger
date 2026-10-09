@@ -954,7 +954,7 @@ export function grantAndroidPermissions(deviceId: string, permissions: readonly 
 }
 
 /** `app.config.ts`'s `BUNDLE_ID`. */
-const ANDROID_PACKAGE = 'app.jeiger.consumer';
+const ANDROID_PACKAGE = 'com.jeiger.consumer';
 
 /* ------------------------------------------------------------ P75: the other player */
 

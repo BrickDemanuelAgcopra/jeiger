@@ -573,7 +573,7 @@ describe('links and tracking codes', () => {
     const link = await linkFor(partnerId);
     expect(link.code).toMatch(new RegExp(`^[${AFFILIATE_CODE_ALPHABET}]{10}$`, 'u'));
     // TASK-106p · the shared URL is the consumer origin's `/a/<code>`.
-    expect(link.url).toBe(`https://jeiger.app/a/${link.code}`);
+    expect(link.url).toBe(`https://jeiger.com/a/${link.code}`);
     expect(link).toMatchObject({ targetKind: 'product', targetId: CAKE, businessId: BAKERY });
     const venue = await linkFor(partnerId, { kind: 'venue', id: BAKERY });
     expect(venue.businessId).toBe(BAKERY);

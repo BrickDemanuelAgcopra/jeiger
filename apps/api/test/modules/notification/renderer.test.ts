@@ -216,7 +216,7 @@ describe('marketing.campaign email ad slots', () => {
     campaignId: 'c',
     siteName: 'JEIGER',
     subject: 'Spring in the city',
-    unsubscribeUrl: 'https://jeiger.app/notifications/unsubscribe?token=t',
+    unsubscribeUrl: 'https://jeiger.com/notifications/unsubscribe?token=t',
   };
 
   it('renders no sponsored block when no unit was bought', async () => {
@@ -245,13 +245,13 @@ describe('marketing.campaign email ad slots', () => {
         headline: 'Fresh bread & rolls',
         body: '',
         cta: 'view',
-        url: 'https://jeiger.app/products/p?eac=tok',
+        url: 'https://jeiger.com/products/p?eac=tok',
       },
     };
     const { body } = await renderBody('mc:bottom', copy, { ...values, ads }, 'email');
     expect(body.match(/Sponsored/gu)).toHaveLength(1);
     // Escaped like any value (`=` → `&#x3D;`); an HTML parser decodes it back in an `href`.
-    expect(body).toContain('href="https://jeiger.app/products/p?eac&#x3D;tok"');
+    expect(body).toContain('href="https://jeiger.com/products/p?eac&#x3D;tok"');
     // Escaped like every other value.
     expect(body).toContain('Fresh bread &amp; rolls');
     expect(body.indexOf('Forty new places')).toBeLessThan(body.indexOf('Sponsored'));

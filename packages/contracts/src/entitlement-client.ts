@@ -102,7 +102,7 @@ export interface EntitlementFetch {
 }
 
 export interface EntitlementClientOptions {
-  /** Where the API lives, e.g. `https://api.jeiger.app/api/v1`. Trailing slash optional. */
+  /** Where the API lives, e.g. `https://api.jeiger.com/api/v1`. Trailing slash optional. */
   readonly baseUrl: string;
   readonly fetch: EntitlementFetch;
   /**

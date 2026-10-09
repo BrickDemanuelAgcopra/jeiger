@@ -104,7 +104,7 @@ log '4. rollouts the apply does not trigger by itself'
 redis_secret_version="$(kube -n "$DATA_NS" get secret redis-credentials \
   -o jsonpath='{.metadata.resourceVersion}')"
 kube -n "$DATA_NS" patch deployment redis-haproxy --type=merge -p "$(
-  printf '{"spec":{"template":{"metadata":{"annotations":{"jeiger.app/redis-credentials-version":"%s"}}}}}' \
+  printf '{"spec":{"template":{"metadata":{"annotations":{"jeiger.com/redis-credentials-version":"%s"}}}}}' \
     "$redis_secret_version"
 )" >/dev/null
 skip "redis-haproxy pinned to redis-credentials@${redis_secret_version}"
@@ -123,11 +123,11 @@ skip "redis-haproxy pinned to redis-credentials@${redis_secret_version}"
 object_store_generation="$(kube -n "$DATA_NS" get objectstore "$PG_OBJECT_STORE" \
   -o jsonpath='{.metadata.generation}' 2>/dev/null || printf '0')"
 applied_generation="$(kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME" \
-  -o jsonpath='{.metadata.annotations.jeiger\.app/object-store-generation}' 2>/dev/null || printf '')"
+  -o jsonpath='{.metadata.annotations.jeiger\.com/object-store-generation}' 2>/dev/null || printf '')"
 if [[ $object_store_generation != "$applied_generation" ]]; then
   kube -n "$DATA_NS" annotate cluster "$PG_CLUSTER_NAME" \
     "cnpg.io/restartedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    "jeiger.app/object-store-generation=${object_store_generation}" \
+    "jeiger.com/object-store-generation=${object_store_generation}" \
     --overwrite >/dev/null
   log "   ObjectStore generation ${object_store_generation}: rolling the PostgreSQL instances"
 else

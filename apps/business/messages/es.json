@@ -4725,7 +4725,7 @@
       "heading": "Crear un enlace",
       "hint": "Pega la dirección de la página de un negocio en JEIGER (o de uno de sus productos) y elige el local o un producto.",
       "label": "Dirección del negocio o producto",
-      "example": "Por ejemplo https://jeiger.app/biz/corner-bakery",
+      "example": "Por ejemplo https://jeiger.com/biz/corner-bakery",
       "submit": "Buscar",
       "unreadable": "Esa no es la dirección de un negocio o producto de JEIGER.",
       "none": "No se encontró nada público en esa dirección.",

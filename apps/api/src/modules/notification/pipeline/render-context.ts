@@ -21,7 +21,7 @@ import type { NotificationRecipient } from '../notification.types.js';
 
 export interface EngineValues {
   readonly siteName: string;
-  /** `https://jeiger.app/…`; empty string when the template has no deep link. */
+  /** `https://jeiger.com/…`; empty string when the template has no deep link. */
   readonly deepLink: string;
   readonly deepLinkApp: string;
   /** The one-click unsubscribe URL, or `''` for a template that carries none. */

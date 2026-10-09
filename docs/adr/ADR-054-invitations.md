@@ -14,7 +14,7 @@
 
 P45 left the negotiation able to move (`NegotiationService.respond`) with nothing that reaches
 a participant. PDD §8.4 describes the invitation: a random 256-bit token per participant, its
-SHA-256 stored, a URL `https://jeiger.app/i/{eventId}?t={token}` with expiry, a public form with
+SHA-256 stored, a URL `https://jeiger.com/i/{eventId}?t={token}` with expiry, a public form with
 the event summary, product pictures for Date Events, the apportionment table and three actions,
 the same form in-app with the session instead of the token, `event.participant.responded` →
 organizer notification, and counter-proposals creating a `proposal_rounds` row. PDD §15 adds

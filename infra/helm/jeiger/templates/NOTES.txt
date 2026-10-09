@@ -36,7 +36,7 @@ missing. It creates none; see infra/helm/jeiger/docs/SECRETS.md.
 {{- end }}
 
 If a pod is Running and cannot reach a store, check the two NetworkPolicy labels
-P36 selects on -- a pod without jeiger.app/data-client cannot open a socket into
+P36 selects on -- a pod without jeiger.com/data-client cannot open a socket into
 {{ include "jeiger.dataNamespace" . }}, and the failure looks like the application:
 
   kubectl -n {{ .Release.Namespace }} get pods --show-labels

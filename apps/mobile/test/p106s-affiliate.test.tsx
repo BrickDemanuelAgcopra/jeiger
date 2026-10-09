@@ -4,7 +4,7 @@
  * The OS delivers a universal link, which no e2e here can make it do, so the
  * parts a device would prove are held here:
  *
- * - **The parse.** The shared `https://jeiger.app/a/<code>` (and `jeiger://a/…`)
+ * - **The parse.** The shared `https://jeiger.com/a/<code>` (and `jeiger://a/…`)
  *   becomes `/a/<code>`, and `app/a/[code].tsx` is the file that path opens.
  * - **The click carries no `Authorization` header**, a code that cannot be one
  *   is never sent, and the API's ends become `unavailable` or `failed`.

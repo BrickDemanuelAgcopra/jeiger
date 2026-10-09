@@ -20,7 +20,7 @@
 #
 # That is a deliberate choice rather than a shortcut. `next build` inlines every
 # `NEXT_PUBLIC_*` value (PRD §12 question 196), so the deployed bundle believes
-# its origin is `https://staging.jeiger.app`. A browser pointed at a
+# its origin is `https://staging.jeiger.com`. A browser pointed at a
 # port-forwarded pod sends `Origin: http://127.0.0.1:PORT`, `assertSameOrigin`
 # refuses every mutation, and the suite fails in a way that looks like a broken
 # CSRF implementation and is not. Making it work would need a second set of web

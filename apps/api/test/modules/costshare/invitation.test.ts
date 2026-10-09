@@ -84,8 +84,8 @@ import {
 
 const NOW = new Date('2026-09-20T12:00:00.000Z');
 const HOUR = 3_600_000;
-const CDN = 'https://cdn.jeiger.app/media/wine/medium.webp';
-const WEB = 'https://jeiger.app';
+const CDN = 'https://cdn.jeiger.com/media/wine/medium.webp';
+const WEB = 'https://jeiger.com';
 const BAR = 'dddddddd-0000-4000-8000-00000000d0ff';
 
 function mediaView(variants: MediaView['variants']): MediaView {
@@ -224,7 +224,7 @@ describe('the token (PDD §8.4, §15)', () => {
     expect(new Set(Array.from({ length: 200 }, () => mintInvitationToken().token)).size).toBe(200);
   });
 
-  it('builds https://jeiger.app/i/{eventId}?t={token} and nothing else', () => {
+  it('builds https://jeiger.com/i/{eventId}?t={token} and nothing else', () => {
     const { token } = mintInvitationToken();
     expect(buildInviteUrl(WEB, EVENT, token)).toBe(`${WEB}/i/${EVENT}?t=${token}`);
     expect(buildInviteUrl(`${WEB}/`, EVENT, token)).toBe(`${WEB}/i/${EVENT}?t=${token}`);

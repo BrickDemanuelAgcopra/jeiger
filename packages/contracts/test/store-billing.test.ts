@@ -247,8 +247,8 @@ describe('wire', () => {
 
   it('manage links point at the store', () => {
     expect(storeManageUrl('apple')).toBe('https://apps.apple.com/account/subscriptions');
-    expect(storeManageUrl('google', { productId: 'p.m', packageName: 'app.jeiger' })).toBe(
-      'https://play.google.com/store/account/subscriptions?sku=p.m&package=app.jeiger',
+    expect(storeManageUrl('google', { productId: 'p.m', packageName: 'com.jeiger' })).toBe(
+      'https://play.google.com/store/account/subscriptions?sku=p.m&package=com.jeiger',
     );
   });
 });

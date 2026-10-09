@@ -43,8 +43,8 @@ describe('the recommendation token shape', () => {
 
 describe('buildRecommendationLinks', () => {
   it('builds both surfaces of one destination', () => {
-    expect(buildRecommendationLinks(TOKEN, 'jeiger', 'https://jeiger.app')).toEqual({
-      url: `https://jeiger.app${RECOMMENDATION_PATH}?t=${TOKEN}`,
+    expect(buildRecommendationLinks(TOKEN, 'jeiger', 'https://jeiger.com')).toEqual({
+      url: `https://jeiger.com${RECOMMENDATION_PATH}?t=${TOKEN}`,
       // `jeiger://r?t=…`, not `jeiger:///r?t=…` — the path's leading slash
       // becomes the separator's own, which is what the mobile router expects.
       appUrl: `jeiger://r?t=${TOKEN}`,
@@ -52,15 +52,15 @@ describe('buildRecommendationLinks', () => {
   });
 
   it('carries a trailing slash on the origin without doubling the path', () => {
-    const links = buildRecommendationLinks(TOKEN, 'jeiger', 'https://jeiger.app/');
-    expect(links.url).toBe(`https://jeiger.app${RECOMMENDATION_PATH}?t=${TOKEN}`);
+    const links = buildRecommendationLinks(TOKEN, 'jeiger', 'https://jeiger.com/');
+    expect(links.url).toBe(`https://jeiger.com${RECOMMENDATION_PATH}?t=${TOKEN}`);
   });
 
   it('refuses anything that is not a token we minted', () => {
-    expect(() => buildRecommendationLinks('short', 'jeiger', 'https://jeiger.app')).toThrow(
+    expect(() => buildRecommendationLinks('short', 'jeiger', 'https://jeiger.com')).toThrow(
       TypeError,
     );
-    expect(() => buildRecommendationLinks('x"><script>', 'jeiger', 'https://jeiger.app')).toThrow(
+    expect(() => buildRecommendationLinks('x"><script>', 'jeiger', 'https://jeiger.com')).toThrow(
       TypeError,
     );
   });
@@ -69,7 +69,7 @@ describe('buildRecommendationLinks', () => {
     expect(() => buildRecommendationLinks(TOKEN, 'jeiger', 'javascript:alert(1)//')).toThrow(
       TypeError,
     );
-    expect(() => buildRecommendationLinks(TOKEN, 'not a scheme', 'https://jeiger.app')).toThrow(
+    expect(() => buildRecommendationLinks(TOKEN, 'not a scheme', 'https://jeiger.com')).toThrow(
       TypeError,
     );
   });

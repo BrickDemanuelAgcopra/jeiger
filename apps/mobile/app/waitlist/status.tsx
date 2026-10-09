@@ -1,5 +1,5 @@
 /**
- * `https://jeiger.app/waitlist/status?t=…` — the live-status link a party with
+ * `https://jeiger.com/waitlist/status?t=…` — the live-status link a party with
  * **no account** is texted (P94e · TASK-094e · `RST-1`; the web's
  * `/waitlist/status`).
  *

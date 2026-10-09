@@ -204,7 +204,7 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
   itWhenReady(
     'a cold start on the Play link finds the seal in the keychain and reclaims its held seat',
     async () => {
-      await device.launchApp({ newInstance: true, url: `https://jeiger.app/play/${gameId}` });
+      await device.launchApp({ newInstance: true, url: `https://jeiger.com/play/${gameId}` });
       await waitFor(element(by.id('play-screen')))
         .toBeVisible()
         .withTimeout(TIMEOUT);

@@ -127,4 +127,4 @@ alloy:
 serviceMonitor:
   enabled: true
   additionalLabels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'

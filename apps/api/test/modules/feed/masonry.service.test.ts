@@ -363,7 +363,7 @@ describe('MasonryService', () => {
       expect(card?.businessName).toBe('Joe’s Bakery');
       expect(card?.priceMinor).toBe(1_299);
       expect(card?.currency).toBe('USD');
-      expect(card?.share.url).toBe(`https://jeiger.app/products/${card?.productId}`);
+      expect(card?.share.url).toBe(`https://jeiger.com/products/${card?.productId}`);
       expect(card?.share.appUrl).toBe(`jeiger://products/${card?.productId}`);
       expect(card?.visitUrl).toBe('https://joes.example');
       expect(card?.image.variants.at(-1)?.width).toBe(2_048);

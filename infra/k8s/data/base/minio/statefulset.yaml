@@ -81,7 +81,7 @@ spec:
         # backup bucket to Contabo Object Storage; PostgreSQL, Cassandra, Redis
         # and OpenSearch never carry it, and that is what makes "no data store
         # is ever internet-exposed" true in both directions.
-        jeiger.app/egress-internet: 'true'
+        jeiger.com/egress-internet: 'true'
     spec:
       securityContext:
         runAsNonRoot: true

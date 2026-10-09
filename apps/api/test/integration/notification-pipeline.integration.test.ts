@@ -235,7 +235,7 @@ describe('the PDD §12 pipeline', () => {
       recipients: [{ userId, email, displayName: 'Ada', locale: 'en' }],
       variables: {
         displayName: 'Ada',
-        verifyUrl: 'https://jeiger.app/verify/abc',
+        verifyUrl: 'https://jeiger.com/verify/abc',
         expiresInHours: 24,
       },
       idempotencyKey: `verify:${userId}`,
@@ -252,7 +252,7 @@ describe('the PDD §12 pipeline', () => {
     const body = await messageBody(summary?.ID ?? '');
     // …the body went through MJML, so it is a real HTML email…
     expect(body.HTML).toContain('Verify email');
-    expect(body.HTML).toContain('https://jeiger.app/verify/abc');
+    expect(body.HTML).toContain('https://jeiger.com/verify/abc');
     expect(body.HTML).toMatch(/<!doctype html>/iu);
     // …and it carries the plain-text alternative every message gets.
     expect(body.Text).toContain('Verify email');
@@ -281,7 +281,7 @@ describe('the PDD §12 pipeline', () => {
     await notifications.trigger({
       templateKey: 'account.verification',
       recipients: [{ userId, email, displayName: 'Ada' }],
-      variables: { displayName: 'Ada', verifyUrl: 'https://jeiger.app/v', expiresInHours: 24 },
+      variables: { displayName: 'Ada', verifyUrl: 'https://jeiger.com/v', expiresInHours: 24 },
     });
 
     const rows = await until(async () => {
@@ -322,7 +322,7 @@ describe('the PDD §12 pipeline', () => {
     ])) as { title: string; link_web: string; link_app: string }[];
 
     expect(item?.title).toBe('Welcome to JEIGER');
-    expect(item?.link_web).toBe('https://jeiger.app/profile/edit');
+    expect(item?.link_web).toBe('https://jeiger.com/profile/edit');
     expect(item?.link_app).toBe('jeiger://profile/edit');
   }, 90_000);
 });
@@ -340,7 +340,7 @@ describe('suppression', () => {
     const { notificationId } = await notifications.trigger({
       templateKey: 'account.verification',
       recipients: [{ userId, email, displayName: 'Ada' }],
-      variables: { displayName: 'Ada', verifyUrl: 'https://jeiger.app/v', expiresInHours: 24 },
+      variables: { displayName: 'Ada', verifyUrl: 'https://jeiger.com/v', expiresInHours: 24 },
     });
 
     const log = await until(async () => {
@@ -368,7 +368,7 @@ describe('suppression', () => {
     const { notificationId } = await notifications.trigger({
       templateKey: 'account.verification',
       recipients: [{ userId: randomUUID(), email, displayName: 'Ada' }],
-      variables: { displayName: 'Ada', verifyUrl: 'https://jeiger.app/v', expiresInHours: 24 },
+      variables: { displayName: 'Ada', verifyUrl: 'https://jeiger.com/v', expiresInHours: 24 },
     });
 
     const log = await until(async () => {
@@ -397,7 +397,7 @@ describe('throttling', () => {
       variables: {
         displayName: 'Ada',
         restoreUntil: '2026-10-05',
-        restoreUrl: 'https://jeiger.app/restore/1',
+        restoreUrl: 'https://jeiger.com/restore/1',
       },
     });
 
@@ -413,7 +413,7 @@ describe('throttling', () => {
       variables: {
         displayName: 'Grace',
         restoreUntil: '2026-10-05',
-        restoreUrl: 'https://jeiger.app/restore/2',
+        restoreUrl: 'https://jeiger.com/restore/2',
       },
     });
 
@@ -496,7 +496,7 @@ describe('provider failover', () => {
         planName: 'Plus',
         amount: '$9.99',
         renewsOn: '2026-10-07',
-        billingUrl: 'https://jeiger.app/billing',
+        billingUrl: 'https://jeiger.com/billing',
       },
       channels: ['email'],
     });

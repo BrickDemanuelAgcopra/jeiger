@@ -295,9 +295,9 @@ export const fakeConfig = (values: Record<string, unknown> = {}) =>
         'event.recurrence_horizon_days': 90,
         'calendar.feed_past_days': 30,
         'calendar.feed_max_events': 500,
-        'calendar.feed_base_url': 'https://api.jeiger.app',
+        'calendar.feed_base_url': 'https://api.jeiger.com',
         'calendar.sync_upcoming_days': 365,
-        'notification.web_base_url': 'https://jeiger.app',
+        'notification.web_base_url': 'https://jeiger.com',
       };
       return defaults[key];
     }),

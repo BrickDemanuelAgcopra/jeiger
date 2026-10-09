@@ -216,13 +216,13 @@ describe('organizer broadcasts', () => {
       }
       // Two in-app copies arrive, one of them read; a third account's copy of
       // some other broadcast must not count.
-      const link = `https://jeiger.app/broadcasts/${sent.id}`;
+      const link = `https://jeiger.com/broadcasts/${sent.id}`;
       await dataSource.query(
         `INSERT INTO inbox_items (user_id, template_key, category, title, body, link_web, notification_id, read_at)
          VALUES ($1, 'events.organizer_broadcast', 'events', 't', 'b', $3, gen_random_uuid(), now()),
                 ($2, 'events.organizer_broadcast', 'events', 't', 'b', $3, gen_random_uuid(), NULL),
                 ($2, 'events.organizer_broadcast', 'events', 't', 'b',
-                 'https://jeiger.app/broadcasts/00000000-0000-4000-8000-000000000000', gen_random_uuid(), now())`,
+                 'https://jeiger.com/broadcasts/00000000-0000-4000-8000-000000000000', gen_random_uuid(), now())`,
         [MEMBERS[0], MEMBERS[1], link],
       );
       await service.received({ userId: MEMBERS[2] as string, entitlement: {} }, sent.id, NOW);

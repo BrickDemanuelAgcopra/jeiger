@@ -12,7 +12,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   minAvailable: 1
   selector:
@@ -35,7 +35,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   minAvailable: 1
   selector:
@@ -58,7 +58,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   minAvailable: 1
   selector:
@@ -80,7 +80,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -99,7 +99,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -118,7 +118,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -137,7 +137,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -156,7 +156,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -175,7 +175,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -194,7 +194,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -213,7 +213,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 automountServiceAccountToken: false
 imagePullSecrets:
   - name: ghcr-pull
@@ -232,7 +232,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   AI_DEFAULT_MODEL: "claude-opus-5"
   AI_PROVIDER: "anthropic"
@@ -244,18 +244,18 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_api"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.app"
+  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
   COLYSEUS_URL: "ws://colyseus.staging.svc.cluster.local:2567"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
-  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
   EMAIL_PROVIDER: "sendgrid"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
-  JWT_ISSUER: "https://api.staging.jeiger.app"
+  JWT_ISSUER: "https://api.staging.jeiger.com"
   LOG_LEVEL: "debug"
   MAPS_PROVIDER: "google"
   NODE_ENV: "production"
@@ -288,7 +288,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   AI_DEFAULT_MODEL: "claude-opus-5"
   AI_PROVIDER: "anthropic"
@@ -300,18 +300,18 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_worker"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.app"
+  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
   CMS_REVALIDATE_URL: "http://web-consumer-pods.staging.svc.cluster.local:3000/api/revalidate"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
-  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
   EMAIL_PROVIDER: "sendgrid"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
-  JWT_ISSUER: "https://api.staging.jeiger.app"
+  JWT_ISSUER: "https://api.staging.jeiger.com"
   LOG_LEVEL: "debug"
   NODE_ENV: "production"
   NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
@@ -343,15 +343,15 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
   COLYSEUS_RECONNECT_SECONDS: "300"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   GAME_HEARTBEAT_SECONDS: "15"
   GAME_STATE_POLL_SECONDS: "20"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
-  JWT_ISSUER: "https://api.staging.jeiger.app"
+  JWT_ISSUER: "https://api.staging.jeiger.com"
   LOG_LEVEL: "debug"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
@@ -372,7 +372,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   CASSANDRA_CONTACT_POINTS: "cassandra.staging-data.svc.cluster.local"
   CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
@@ -382,14 +382,14 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_indexer"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.app"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
-  JWT_ISSUER: "https://api.staging.jeiger.app"
+  JWT_ISSUER: "https://api.staging.jeiger.com"
   LOG_LEVEL: "debug"
   NODE_ENV: "production"
   NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
@@ -421,7 +421,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   AI_DEFAULT_MODEL: "claude-opus-5"
   AI_PROVIDER: "anthropic"
@@ -433,11 +433,11 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_worker"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.app"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
-  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
   EMAIL_PROVIDER: "sendgrid"
   LOG_LEVEL: "debug"
@@ -465,11 +465,11 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
-  NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.app"
-  NEXT_PUBLIC_SITE_URL: "https://admin.staging.jeiger.app"
+  NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
+  NEXT_PUBLIC_SITE_URL: "https://admin.staging.jeiger.com"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
   OTEL_SERVICE_NAME: "jeiger-web-admin"
@@ -488,13 +488,13 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
-  NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.app"
-  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.app"
-  NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.app"
-  NEXT_PUBLIC_SITE_URL: "https://business.staging.jeiger.app"
+  NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
+  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.com"
+  NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.com"
+  NEXT_PUBLIC_SITE_URL: "https://business.staging.jeiger.com"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
   OTEL_SERVICE_NAME: "jeiger-web-business"
@@ -513,17 +513,17 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 data:
   ANDROID_CERT_FINGERPRINTS: "A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90"
-  ANDROID_PACKAGE_NAME: "app.jeiger.staging"
+  ANDROID_PACKAGE_NAME: "com.jeiger.staging"
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
   APPLE_APP_ID: "6L8XT3VQ29.app.jeiger.staging"
   CALLS_JITSI_ORIGIN: ""
-  NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.app"
-  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.app"
-  NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.app"
-  NEXT_PUBLIC_SITE_URL: "https://staging.jeiger.app"
+  NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
+  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.com"
+  NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.com"
+  NEXT_PUBLIC_SITE_URL: "https://staging.jeiger.com"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
   OTEL_SERVICE_NAME: "jeiger-web-consumer"
@@ -542,7 +542,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   # ClusterIP, always. `services.nodeports: "0"` and
   # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
@@ -572,7 +572,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   # ClusterIP, always. `services.nodeports: "0"` and
   # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
@@ -602,7 +602,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   # ClusterIP, always. `services.nodeports: "0"` and
   # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
@@ -632,7 +632,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   # ClusterIP, always. `services.nodeports: "0"` and
   # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
@@ -662,7 +662,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   # ClusterIP, always. `services.nodeports: "0"` and
   # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
@@ -692,7 +692,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   type: ClusterIP
   clusterIP: None
@@ -719,7 +719,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   revisionHistoryLimit: 3
   strategy:
@@ -743,15 +743,15 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/public: "true"
-        jeiger.app/data-client: "true"
+        jeiger.com/env: staging
+        jeiger.com/public: "true"
+        jeiger.com/data-client: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 206a8ee198b4f006b81ef6ddf4308382b39811a6361e30e7a7476bfd28243de6
+        checksum/config: fc2c226286e64f5f800c5e06b86380adf3f03941dfdfa47f1b63fb86c611102c
     spec:
       serviceAccountName: api-core
       automountServiceAccountToken: false
@@ -885,7 +885,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   revisionHistoryLimit: 3
   strategy:
@@ -909,14 +909,14 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/data-client: "true"
+        jeiger.com/env: staging
+        jeiger.com/data-client: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: a26ea39097ed805240f95e0100e17c59913018d6b261ac431efec07be46872b9
+        checksum/config: 05019ed3dab4a3ef4ce94c3f9e73de81fdc1bfa7339e7a973f4de55adfee9327
     spec:
       serviceAccountName: api-worker
       automountServiceAccountToken: false
@@ -1015,7 +1015,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   replicas: 2
   revisionHistoryLimit: 3
@@ -1040,15 +1040,15 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/public: "true"
-        jeiger.app/data-client: "true"
+        jeiger.com/env: staging
+        jeiger.com/public: "true"
+        jeiger.com/data-client: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 75d1e44a9236330c6422004da9d121319d0729a472a04c7c4255b52e550594d5
+        checksum/config: ee630a22a04618168a9b012ce1a5ec6313b44d782de484034f44beab3ca47f36
     spec:
       serviceAccountName: colyseus
       automountServiceAccountToken: false
@@ -1154,7 +1154,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   revisionHistoryLimit: 3
   strategy:
@@ -1178,14 +1178,14 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/data-client: "true"
+        jeiger.com/env: staging
+        jeiger.com/data-client: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: d2a6f2eee1a1da5535b1ba35e635c3562f41efee853e7eeb01b9d04ee8f7b219
+        checksum/config: 4664823001434213538b55856c112e371d9b1100a33898910be14d989bc5d0e7
     spec:
       serviceAccountName: indexer
       automountServiceAccountToken: false
@@ -1284,7 +1284,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   revisionHistoryLimit: 3
   strategy:
@@ -1308,14 +1308,14 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/data-client: "true"
+        jeiger.com/env: staging
+        jeiger.com/data-client: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 4f07d58b08d1c3935c70a487546defb26bf6b8e7193b8591654e02b3fcad7248
+        checksum/config: 25321f22964d4820433dece865943d1af117a0049eb0397fa99ee7ac197a03c9
     spec:
       serviceAccountName: notification-worker
       automountServiceAccountToken: false
@@ -1404,7 +1404,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   replicas: 1
   revisionHistoryLimit: 3
@@ -1429,14 +1429,14 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/public: "true"
+        jeiger.com/env: staging
+        jeiger.com/public: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 2c01ec94f47f77d85027c1ab96ffe96197b33503aec7d1954b380fb3f43b381d
+        checksum/config: d82b5b353a0fb8d61977c85ed2a3fac66eea1c1110d1095481687a11c86743f4
     spec:
       serviceAccountName: web-admin
       automountServiceAccountToken: false
@@ -1543,7 +1543,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   revisionHistoryLimit: 3
   strategy:
@@ -1567,14 +1567,14 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/public: "true"
+        jeiger.com/env: staging
+        jeiger.com/public: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 628ea553694868285bd1eba4ca41908fa9954371d79b106adf851464e5fb20eb
+        checksum/config: 16bfeed2fa17f26196575712a50792f1dc68d97db5e20e334239673acc6a8c1c
     spec:
       serviceAccountName: web-business
       automountServiceAccountToken: false
@@ -1681,7 +1681,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   revisionHistoryLimit: 3
   strategy:
@@ -1705,14 +1705,14 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
-        jeiger.app/public: "true"
+        jeiger.com/env: staging
+        jeiger.com/public: "true"
       annotations:
         # Roll the pods when their configuration changes. A ConfigMap update is
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: b0a6d035d0f24023f3c0c2a76097f3c7824a50c7fdd3cb54c97eaace5c9115ab
+        checksum/config: d875b3315a74c5df2dc64a37b874b5a41b8cf4e382f0733f23dad7a1024f5d22
     spec:
       serviceAccountName: web-consumer
       automountServiceAccountToken: false
@@ -1819,7 +1819,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -1866,7 +1866,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -1913,7 +1913,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -1960,7 +1960,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -1972,10 +1972,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - "api.staging.jeiger.app"
+        - "api.staging.jeiger.com"
       secretName: api-core-tls
   rules:
-    - host: "api.staging.jeiger.app"
+    - host: "api.staging.jeiger.com"
       http:
         paths:
           - path: /
@@ -2000,7 +2000,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -2025,10 +2025,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - "game.staging.jeiger.app"
+        - "game.staging.jeiger.com"
       secretName: colyseus-tls
   rules:
-    - host: "game.staging.jeiger.app"
+    - host: "game.staging.jeiger.com"
       http:
         paths:
           - path: /
@@ -2053,7 +2053,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -2064,10 +2064,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - "admin.staging.jeiger.app"
+        - "admin.staging.jeiger.com"
       secretName: web-admin-tls
   rules:
-    - host: "admin.staging.jeiger.app"
+    - host: "admin.staging.jeiger.com"
       http:
         paths:
           - path: /
@@ -2092,7 +2092,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -2103,10 +2103,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - "business.staging.jeiger.app"
+        - "business.staging.jeiger.com"
       secretName: web-business-tls
   rules:
-    - host: "business.staging.jeiger.app"
+    - host: "business.staging.jeiger.com"
       http:
         paths:
           - path: /
@@ -2131,7 +2131,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -2142,10 +2142,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - "staging.jeiger.app"
+        - "staging.jeiger.com"
       secretName: web-consumer-tls
   rules:
-    - host: "staging.jeiger.app"
+    - host: "staging.jeiger.com"
       http:
         paths:
           - path: /
@@ -2167,7 +2167,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
 spec:
   secretTargetRef:
     - parameter: password
@@ -2189,7 +2189,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # Without this, deleting the ScaledObject leaves the Deployment at whatever
     # replica count the autoscaler last chose — so an operator who removes the
@@ -2986,7 +2986,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # Without this, deleting the ScaledObject leaves the Deployment at whatever
     # replica count the autoscaler last chose — so an operator who removes the
@@ -3069,7 +3069,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     # Without this, deleting the ScaledObject leaves the Deployment at whatever
     # replica count the autoscaler last chose — so an operator who removes the
@@ -3217,7 +3217,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-5"
@@ -3238,7 +3238,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: post-install,post-upgrade
     helm.sh/hook-weight: "-5"
@@ -3259,7 +3259,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-20"
@@ -3278,7 +3278,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-5"
@@ -3294,18 +3294,18 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_api"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.app"
+  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
   COLYSEUS_URL: "ws://colyseus.staging.svc.cluster.local:2567"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
-  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
   EMAIL_PROVIDER: "sendgrid"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
-  JWT_ISSUER: "https://api.staging.jeiger.app"
+  JWT_ISSUER: "https://api.staging.jeiger.com"
   LOG_LEVEL: "debug"
   MAPS_PROVIDER: "google"
   NODE_ENV: "production"
@@ -3336,7 +3336,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: post-install,post-upgrade
     helm.sh/hook-weight: "-5"
@@ -3352,18 +3352,18 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_api"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.app"
+  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
   COLYSEUS_URL: "ws://colyseus.staging.svc.cluster.local:2567"
-  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.app,https://business.staging.jeiger.app,https://admin.staging.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
-  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
   EMAIL_PROVIDER: "sendgrid"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
-  JWT_ISSUER: "https://api.staging.jeiger.app"
+  JWT_ISSUER: "https://api.staging.jeiger.com"
   LOG_LEVEL: "debug"
   MAPS_PROVIDER: "google"
   NODE_ENV: "production"
@@ -3394,7 +3394,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-20"
@@ -3419,7 +3419,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-20"
@@ -3445,7 +3445,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-20"
@@ -3471,7 +3471,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-20"
@@ -3498,7 +3498,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: test
     helm.sh/hook-delete-policy: before-hook-creation
@@ -3584,7 +3584,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "0"
@@ -3604,10 +3604,10 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
+        jeiger.com/env: staging
         # It reaches all three stores, so it needs the same NetworkPolicy label
         # the application pods carry. It is emphatically NOT `public`.
-        jeiger.app/data-client: "true"
+        jeiger.com/data-client: "true"
     spec:
       serviceAccountName: jeiger-migrate
       automountServiceAccountToken: false
@@ -3760,7 +3760,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: post-install,post-upgrade
     helm.sh/hook-weight: "0"
@@ -3779,11 +3779,11 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
+        jeiger.com/env: staging
         # It reaches PostgreSQL, Redis, Cassandra and OpenSearch (it builds the
         # whole `AppModule` graph), so it needs the data-client label. It is
         # emphatically NOT `public`.
-        jeiger.app/data-client: "true"
+        jeiger.com/data-client: "true"
     spec:
       serviceAccountName: jeiger-seed
       automountServiceAccountToken: false
@@ -3831,7 +3831,7 @@ spec:
             - name: JEIGER_ENV
               value: "staging"
             - name: STAGING_SEED_WEB_BASE_URL
-              value: "https://staging.jeiger.app"
+              value: "https://staging.jeiger.com"
             - name: OTEL_SERVICE_NAME
               value: jeiger-seed
             - name: STAGING_SEED_SECRET
@@ -3880,7 +3880,7 @@ spec:
             - name: JEIGER_ENV
               value: "staging"
             - name: STAGING_SEED_WEB_BASE_URL
-              value: "https://staging.jeiger.app"
+              value: "https://staging.jeiger.com"
             - name: OTEL_SERVICE_NAME
               value: jeiger-seed
             - name: STAGING_SEED_SECRET
@@ -3923,7 +3923,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     helm.sh/chart: jeiger-0.1.0
     app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.app/env: staging
+    jeiger.com/env: staging
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     # Before the migrations (weight 0), because a migration connects to
@@ -3941,10 +3941,10 @@ spec:
         app.kubernetes.io/managed-by: Helm
         helm.sh/chart: jeiger-0.1.0
         app.kubernetes.io/version: "v0.0.0-snapshot"
-        jeiger.app/env: staging
+        jeiger.com/env: staging
         # The one pod in this namespace permitted to reach the Kubernetes API
         # server; see 20-network-policies.yaml.
-        jeiger.app/kube-api: "true"
+        jeiger.com/kube-api: "true"
     spec:
       serviceAccountName: jeiger-store-ca
       automountServiceAccountToken: true

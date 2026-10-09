@@ -30,7 +30,7 @@ import {
 } from '../../../src/modules/identity/oauth/openid-client.adapter.js';
 import type { ResolvedOauthProvider } from '../../../src/modules/identity/oauth/oidc.types.js';
 
-const REDIRECT = 'https://jeiger.app/auth/oauth/callback';
+const REDIRECT = 'https://jeiger.com/auth/oauth/callback';
 const ISSUER = 'https://provider.test';
 const ENDPOINTS = {
   authorization: `${ISSUER}/dialog/oauth`,

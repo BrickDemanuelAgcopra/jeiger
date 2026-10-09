@@ -117,7 +117,7 @@ rules bounding what versioning would otherwise accumulate.
 The alternative — pointing the `ObjectStore` straight at Contabo Object Storage — was
 rejected for a specific reason: **the WAL archive runs in a sidecar inside every
 PostgreSQL pod**, so an external endpoint means every database pod needs internet egress.
-With MinIO in-cluster, exactly one pod carries `jeiger.app/egress-internet: "true"` and
+With MinIO in-cluster, exactly one pod carries `jeiger.com/egress-internet: "true"` and
 the databases keep no route off the cluster at all.
 
 **This is not yet a disaster-recovery plan and the runbook says so in those words.** What
@@ -291,7 +291,7 @@ compressible — a throttled query is slow, an evicted database is an outage.
 
 ## Consequences
 
-- P38's charts must set `jeiger.app/data-client: "true"` on api/worker/game pods, mount
+- P38's charts must set `jeiger.com/data-client: "true"` on api/worker/game pods, mount
   the PostgreSQL CA at `DATABASE_SSL_CA_PATH` and the OpenSearch CA at
   `NODE_EXTRA_CA_CERTS`, and read the same Secrets `docs/SECRETS.md` lists.
 - P40 flips `monitoring.enablePodMonitor` to `true` once the Prometheus Operator CRDs

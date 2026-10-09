@@ -129,7 +129,7 @@ spec:
         {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
         # It reaches all three stores, so it needs the same NetworkPolicy label
         # the application pods carry. It is emphatically NOT `public`.
-        jeiger.app/data-client: "true"
+        jeiger.com/data-client: "true"
     spec:
       serviceAccountName: jeiger-migrate
       automountServiceAccountToken: false

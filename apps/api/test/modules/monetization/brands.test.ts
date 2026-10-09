@@ -166,7 +166,7 @@ describe('BrandContextMiddleware', () => {
     const { middleware } = middlewareWith(true);
     expect(
       await through(middleware, {
-        hostname: 'api.jeiger.app',
+        hostname: 'api.jeiger.com',
         headers: { [BRAND_HEADER]: 'zenith' },
       }),
     ).toBe('zenith');
@@ -174,16 +174,16 @@ describe('BrandContextMiddleware', () => {
 
   it('is the core with neither', async () => {
     const { middleware } = middlewareWith(true);
-    const request: BrandAwareRequest = { hostname: 'api.jeiger.app', headers: {} };
+    const request: BrandAwareRequest = { hostname: 'api.jeiger.com', headers: {} };
     expect(await through(middleware, request)).toBeUndefined();
     expect(request.brand).toBeNull();
   });
 
   it.each([
     [{ hostname: 'date.acme.com', headers: { [BRAND_HEADER]: 'zenith' } }, 'brand_mismatch'],
-    [{ hostname: 'api.jeiger.app', headers: { [BRAND_HEADER]: 'ghost' } }, 'unknown_brand'],
+    [{ hostname: 'api.jeiger.com', headers: { [BRAND_HEADER]: 'ghost' } }, 'unknown_brand'],
     [
-      { hostname: 'api.jeiger.app', headers: { [BRAND_HEADER]: ['acme', 'zenith'] } },
+      { hostname: 'api.jeiger.com', headers: { [BRAND_HEADER]: ['acme', 'zenith'] } },
       'unknown_brand',
     ],
   ])('refuses %j with 400 %s and never calls next', async (request, reason) => {

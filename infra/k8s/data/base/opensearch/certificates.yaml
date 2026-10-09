@@ -29,7 +29,7 @@
 ---
 # A CA of our own rather than the platform's Let's Encrypt issuer, and the
 # reason is scope: this CA signs certificates that are trusted *as cluster
-# members*. A publicly-trusted certificate for `jeiger.app` must never be able
+# members*. A publicly-trusted certificate for `jeiger.com` must never be able
 # to join a search cluster, and a private CA whose only job is this is what
 # keeps the two sets disjoint. It is also why nothing outside these three
 # certificates ever trusts it.

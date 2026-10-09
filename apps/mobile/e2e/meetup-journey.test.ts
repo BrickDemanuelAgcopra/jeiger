@@ -138,7 +138,7 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
       await device.launchApp({
         delete: true,
         newInstance: true,
-        url: `https://jeiger.app/i/${meetup.eventId}?t=${first.token}`,
+        url: `https://jeiger.com/i/${meetup.eventId}?t=${first.token}`,
         permissions: { notifications: 'YES' },
       });
 
@@ -202,7 +202,7 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
       await device.launchApp({
         delete: true,
         newInstance: true,
-        url: `https://jeiger.app/i/${meetup.eventId}?t=${second.token}`,
+        url: `https://jeiger.com/i/${meetup.eventId}?t=${second.token}`,
       });
       await waitFor(element(by.id('invitation-screen')))
         .toBeVisible()

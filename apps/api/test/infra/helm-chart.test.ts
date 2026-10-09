@@ -18,7 +18,7 @@
  *     now prints it, and so does `helm template` in a CI log);
  *   · a queue added by a later prompt with no worker scaling on it (nothing
  *     fails; the backlog just never drains any faster);
- *   · `jeiger.app/data-client` missing from a pod (every store call times out,
+ *   · `jeiger.com/data-client` missing from a pod (every store call times out,
  *     and it looks like the database).
  *
  * It runs on every `pnpm test` and needs neither Helm nor a cluster: it reads

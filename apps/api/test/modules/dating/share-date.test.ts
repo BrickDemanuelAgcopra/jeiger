@@ -232,10 +232,10 @@ describe('the Share Date token', () => {
 
   it('builds a link from a minted token and the configured origin only', () => {
     const { token } = mintShareToken();
-    expect(buildShareDateUrl('https://jeiger.app', token)).toBe(
-      `https://jeiger.app/share/date?t=${token}`,
+    expect(buildShareDateUrl('https://jeiger.com', token)).toBe(
+      `https://jeiger.com/share/date?t=${token}`,
     );
-    expect(() => buildShareDateUrl('https://jeiger.app', 'x"><script>')).toThrow(TypeError);
+    expect(() => buildShareDateUrl('https://jeiger.com', 'x"><script>')).toThrow(TypeError);
     expect(() => buildShareDateUrl('javascript:alert(1)//', token)).toThrow(TypeError);
     expect(isShareToken('short')).toBe(false);
   });
@@ -254,7 +254,7 @@ describe('DateShareService.create', () => {
       ],
     });
 
-    expect(created.url).toMatch(/^https:\/\/jeiger\.app\/share\/date\?t=[A-Za-z0-9_-]{43}$/u);
+    expect(created.url).toMatch(/^https:\/\/jeiger\.com\/share\/date\?t=[A-Za-z0-9_-]{43}$/u);
     expect(created.share.expiresAt).toBe('2026-10-03T21:00:00.000Z');
     expect(created.share.contacts.map((contact) => contact.channel)).toEqual(['email', 'sms']);
     // Only the hash is stored, and the contacts are ciphertext.

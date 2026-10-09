@@ -281,7 +281,7 @@ describe('the network’s writes', () => {
     apiFetch.mockResolvedValueOnce({ id: 'membership' });
     const result = await actions.inviteNetworkGroupAction(
       undefined,
-      form({ networkId: NETWORK, group: 'https://jeiger.app/groups/walkers?ref=x' }),
+      form({ networkId: NETWORK, group: 'https://jeiger.com/groups/walkers?ref=x' }),
     );
     expect(result).toMatchObject({ ok: true });
     expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({ path: '/groups/walkers' });

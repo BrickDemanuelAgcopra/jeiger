@@ -93,7 +93,7 @@ describe('the received broadcast', () => {
     // The template the seeded copy writes, as a push delivers it, routes here…
     const path = BROADCAST_DEEP_LINK_TEMPLATE.replace('{{broadcastId}}', ID(9));
     expect(pathFromDeepLink(`jeiger:/${path}`)).toBe(broadcastPath(ID(9)));
-    expect(pathFromDeepLink(`https://jeiger.app${path}`, 'https://jeiger.app')).toBe(path);
+    expect(pathFromDeepLink(`https://jeiger.com${path}`, 'https://jeiger.com')).toBe(path);
     // …and Expo Router maps that path to this file. Moving it breaks every push.
     expect(existsSync(join(__dirname, '..', 'app', 'broadcasts', '[broadcastId].tsx'))).toBe(true);
     // A signed-out reader comes back to the same broadcast after signing in.

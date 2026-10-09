@@ -83,7 +83,7 @@ describe('the Analytics consoles', () => {
   it('export through a closed dashboard list', () => {
     const href = new URL(
       analyticsExportHref('revenue', { from: '2026-08-26', to: '2026-09-24' }),
-      'https://admin.jeiger.app',
+      'https://admin.jeiger.com',
     );
     expect(href.pathname).toBe('/api/analytics/export');
     expect(Object.fromEntries(href.searchParams)).toEqual({

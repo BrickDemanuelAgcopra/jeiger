@@ -298,7 +298,7 @@ describe('InboxItemSchema', () => {
       category: 'account',
       title: 'Welcome',
       body: 'Welcome to JEIGER',
-      linkWeb: 'https://jeiger.app/settings/account',
+      linkWeb: 'https://jeiger.com/settings/account',
       linkApp: 'jeiger://settings/account',
       createdAt: '2026-09-07T10:00:00.000Z',
       readAt: null,

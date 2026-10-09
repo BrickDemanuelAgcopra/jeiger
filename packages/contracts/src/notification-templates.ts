@@ -1443,7 +1443,7 @@ const newFamilyTemplates = [
    * Every time is a **number of minutes**, never a clock time: the engine does
    * not know the recipient's zone, and "closes in 30 minutes" is true
    * everywhere. Every Play button is `RPS_PLAY_DEEP_LINK_TEMPLATE`, which the
-   * engine turns into `https://jeiger.app/play/{gameId}` and
+   * engine turns into `https://jeiger.com/play/{gameId}` and
    * `jeiger://play/{gameId}`.
    *
    * `new.rps_challenge` and `new.rps_declined` are fired by P61, which owns the

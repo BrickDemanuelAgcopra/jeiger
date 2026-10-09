@@ -463,7 +463,7 @@ describe('alert rules', () => {
     // Without it the object is applied, accepted and never evaluated — the
     // failure mode with no error message anywhere. See
     // `ruleSelectorNilUsesHelmValues: false` in the chart values.
-    expect(doc.metadata?.labels?.['jeiger.app/observability']).toBe('true');
+    expect(doc.metadata?.labels?.['jeiger.com/observability']).toBe('true');
   });
 
   it.each(REQUIRED_ALERTS)('%s is defined', (name) => {

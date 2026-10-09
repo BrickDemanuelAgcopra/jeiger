@@ -212,14 +212,14 @@ test('an active partner links another business’s product and venue, and disabl
   await expect(visible(page, 'affiliate-window')).toHaveText('30 days');
 
   // Its own listing is found, and explained instead of offered (`own_target`).
-  await visible(page, 'affiliate-find').fill(`https://jeiger.app/biz/${businessSlug}`);
+  await visible(page, 'affiliate-find').fill(`https://jeiger.com/biz/${businessSlug}`);
   await visible(page, 'affiliate-find-submit').click();
   await page.waitForURL('**/affiliate-links?find=*');
   await expect(visible(page, 'found-venue')).toContainText('This is your own business.');
   await expect(visible(page, `make-link-${businessId}`)).toHaveCount(0);
 
   // The seller's listing, by the address a visitor would copy: its venue and its products.
-  await visible(page, 'affiliate-find').fill(`https://jeiger.app/biz/${sellerSlug}/products`);
+  await visible(page, 'affiliate-find').fill(`https://jeiger.com/biz/${sellerSlug}/products`);
   await visible(page, 'affiliate-find-submit').click();
   await expect(visible(page, 'found-products')).toContainText('p106p Lemon cake', {
     timeout: 30_000,

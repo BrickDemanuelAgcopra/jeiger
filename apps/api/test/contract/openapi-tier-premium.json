@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://api.jeiger.app/api/v1/public"
+      "url": "https://api.jeiger.com/api/v1/public"
     }
   ],
   "paths": {
@@ -1207,7 +1207,7 @@
         "type": "oauth2",
         "flows": {
           "clientCredentials": {
-            "tokenUrl": "https://api.jeiger.app/api/v1/public/oauth/token",
+            "tokenUrl": "https://api.jeiger.com/api/v1/public/oauth/token",
             "scopes": {
               "places:read": "Read places",
               "events:read": "Read events",

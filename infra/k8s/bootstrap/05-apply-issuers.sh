@@ -4,7 +4,7 @@
 #
 # Usage:
 #   ACME_EMAIL=ops@example.com ./05-apply-issuers.sh
-#   ACME_EMAIL=... DNS01_ZONE=jeiger.app ./05-apply-issuers.sh   # adds DNS-01
+#   ACME_EMAIL=... DNS01_ZONE=jeiger.com ./05-apply-issuers.sh   # adds DNS-01
 #   ./05-apply-issuers.sh --local                                # local CA only
 #
 # The two ACME issuers are rendered from templates rather than committed as

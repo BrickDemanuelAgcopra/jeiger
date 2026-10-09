@@ -34,7 +34,7 @@ case "${1-}" in
 esac
 
 readonly TEST_NS=staging
-readonly TEST_HOST=ingress-test.staging.jeiger.app
+readonly TEST_HOST=ingress-test.staging.jeiger.com
 # Pinned by digest like everything else; this one is the multi-architecture index
 # digest for alpine/curl:8.22.0.
 readonly PROBE_IMAGE='alpine/curl:8.22.0@sha256:d7720f8cffb47e7a80d01fb2c1b38562fab0e436948537e9b77dc312d29d12d6'
@@ -89,7 +89,7 @@ printf '\n'
 log '2. namespaces, Pod Security Standards and quotas'
 # ---------------------------------------------------------------------------
 kube get namespaces prod staging prod-data staging-data prod-restore staging-restore nginx-ingress \
-  observability observability-node -L jeiger.app/env,jeiger.app/tier,pod-security.kubernetes.io/enforce
+  observability observability-node -L jeiger.com/env,jeiger.com/tier,pod-security.kubernetes.io/enforce
 printf '\n'
 # The two `*-restore` namespaces arrived with P37 and `observability` with P40.
 # They all enforce `restricted`: the only namespace that cannot is nginx-ingress,
@@ -419,7 +419,7 @@ YAML
 }
 
 log "from default/netpol-probe -> ${target}  (must be blocked)"
-denied="$(probe default netpol-probe jeiger.app/probe denied)"
+denied="$(probe default netpol-probe jeiger.com/probe denied)"
 printf '    result: %s\n' "${denied:-<no output>}"
 if [[ $denied == *BLOCKED* || -z $denied ]]; then
   pass 'a pod in default cannot reach prod-data'
@@ -427,10 +427,10 @@ else
   fail "a pod in default reached prod-data (got '${denied}') — the default-deny is not in force"
 fi
 
-log "from prod/netpol-probe-allowed (jeiger.app/data-client=true) -> ${target}  (must succeed)"
+log "from prod/netpol-probe-allowed (jeiger.com/data-client=true) -> ${target}  (must succeed)"
 # Same request from the namespace and label CLAUDE.md says may reach a data store.
 # Without this half, a cluster that drops everything would look like a pass.
-allowed="$(probe prod netpol-probe-allowed jeiger.app/data-client true)"
+allowed="$(probe prod netpol-probe-allowed jeiger.com/data-client true)"
 printf '    result: %s\n' "${allowed:-<no output>}"
 if [[ $allowed == 200 ]]; then
   pass 'a data-client pod in prod does reach prod-data'

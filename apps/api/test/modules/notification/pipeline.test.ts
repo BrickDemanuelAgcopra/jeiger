@@ -218,7 +218,7 @@ describe('address derivation', () => {
 describe('buildRenderValues', () => {
   const engine = {
     siteName: 'JEIGER',
-    deepLink: 'https://jeiger.app/x',
+    deepLink: 'https://jeiger.com/x',
     deepLinkApp: 'jeiger://x',
     unsubscribeUrl: '',
     displayName: 'there',
@@ -228,7 +228,7 @@ describe('buildRenderValues', () => {
   it('supplies the engine values a template can use without a trigger passing them', () => {
     const values = buildRenderValues(undefined, engine, {});
     expect(values['siteName']).toBe('JEIGER');
-    expect(String(values['deepLink'])).toBe('https://jeiger.app/x');
+    expect(String(values['deepLink'])).toBe('https://jeiger.com/x');
   });
 
   it('marks the three URLs safe, so `=` survives into a plain-text body', () => {

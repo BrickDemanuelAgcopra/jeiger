@@ -105,13 +105,13 @@ persistence:
   # `reclaimPolicy: Retain` on the `jeiger-data` StorageClass (ADR-044).
   enableStatefulSetAutoDeletePVC: false
 
-# Tempo's own metrics, into the same Prometheus. `jeiger.app/observability` is
+# Tempo's own metrics, into the same Prometheus. `jeiger.com/observability` is
 # what this Prometheus selects on — without the label the ServiceMonitor is
 # created, accepted and never scraped, which is the failure with no error message.
 serviceMonitor:
   enabled: true
   additionalLabels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'
 
 # The chart can write its own NetworkPolicy. Left off: every policy on this
 # cluster lives in `infra/k8s/bootstrap/manifests/20-network-policies.yaml`, where

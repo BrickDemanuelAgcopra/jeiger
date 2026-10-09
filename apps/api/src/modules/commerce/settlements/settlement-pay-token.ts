@@ -1,7 +1,7 @@
 /**
  * The pay link's token (P77 · `CS-8`; ADR-054's recipe, ADR-085).
  *
- * `https://jeiger.app/pay/{chargeId}?t={token}` — the invitation link's shape,
+ * `https://jeiger.com/pay/{chargeId}?t={token}` — the invitation link's shape,
  * for a share somebody owes:
  *
  * - **256 bits from the CSPRNG, base64url** — 43 URL-safe characters;

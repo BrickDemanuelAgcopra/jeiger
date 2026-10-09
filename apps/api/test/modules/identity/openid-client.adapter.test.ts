@@ -21,7 +21,7 @@ import { OauthProviderRegistry } from '../../../src/modules/identity/oauth/oauth
 import { OpenIdClientAdapter } from '../../../src/modules/identity/oauth/openid-client.adapter.js';
 import { FakeConfig } from './support/fakes.js';
 
-const REDIRECT = 'https://jeiger.app/auth/oauth/google/callback';
+const REDIRECT = 'https://jeiger.com/auth/oauth/google/callback';
 
 const ENDPOINTS = {
   authorization: 'https://provider.test/dialog/oauth',

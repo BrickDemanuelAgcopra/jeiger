@@ -391,7 +391,7 @@ jobs:
   #
   # The snapshot is the half that matters. `helm lint` says the chart renders
   # and the YAML parses; it says nothing about WHAT was rendered, so deleting
-  # `jeiger.app/data-client` from every pod, dropping a PodDisruptionBudget or
+  # `jeiger.com/data-client` from every pod, dropping a PodDisruptionBudget or
   # changing a probe path all lint perfectly. `verify.sh` diffs the rendered
   # output against `infra/helm/jeiger/snapshots/`, so a one-line values change
   # that alters four hundred lines of manifest is visible in review.

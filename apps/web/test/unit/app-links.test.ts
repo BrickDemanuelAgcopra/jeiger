@@ -149,7 +149,7 @@ describe('/.well-known/apple-app-site-association', () => {
 
 describe('/.well-known/assetlinks.json', () => {
   it('associates the origin when the package and a fingerprint are set', async () => {
-    process.env['ANDROID_PACKAGE_NAME'] = 'app.jeiger';
+    process.env['ANDROID_PACKAGE_NAME'] = 'com.jeiger';
     process.env['ANDROID_CERT_FINGERPRINTS'] = 'AA:BB:CC';
 
     const body = (await (await assetlinks()).json()) as {
@@ -158,7 +158,7 @@ describe('/.well-known/assetlinks.json', () => {
     }[];
 
     expect(body).toHaveLength(1);
-    expect(body[0]?.target.package_name).toBe('app.jeiger');
+    expect(body[0]?.target.package_name).toBe('com.jeiger');
     expect(body[0]?.target.sha256_cert_fingerprints).toEqual(['AA:BB:CC']);
     expect(body[0]?.relation).toContain('delegate_permission/common.handle_all_urls');
     expect(body[0]?.relation).toContain('delegate_permission/common.get_login_creds');
@@ -168,7 +168,7 @@ describe('/.well-known/assetlinks.json', () => {
     // An app signed by Play App Signing has an upload certificate and a
     // Play-managed one, and the association breaks for one half of the users if
     // only one is listed.
-    process.env['ANDROID_PACKAGE_NAME'] = 'app.jeiger';
+    process.env['ANDROID_PACKAGE_NAME'] = 'com.jeiger';
     process.env['ANDROID_CERT_FINGERPRINTS'] = ' AA:BB , CC:DD ,, ';
 
     const body = (await (await assetlinks()).json()) as {
@@ -181,7 +181,7 @@ describe('/.well-known/assetlinks.json', () => {
   it('serves an empty statement list when either half is missing', async () => {
     // A package name with no fingerprint is not half an association — Android
     // rejects the statement — so both halves are required together.
-    process.env['ANDROID_PACKAGE_NAME'] = 'app.jeiger';
+    process.env['ANDROID_PACKAGE_NAME'] = 'com.jeiger';
     expect(await (await assetlinks()).json()).toEqual([]);
 
     delete process.env['ANDROID_PACKAGE_NAME'];

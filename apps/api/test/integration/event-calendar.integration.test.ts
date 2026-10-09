@@ -379,7 +379,7 @@ describe('P49 recurrence, saved events and calendars', () => {
       expect(row.token_hash).toBe(hashFeedToken(first.token));
 
       const text = await feeds.feed(first.token, NOW);
-      expect(text).toContain(`UID:${event.id}@jeiger.app`);
+      expect(text).toContain(`UID:${event.id}@jeiger.com`);
       expect((await feeds.status(ORGANIZER)).lastUsedAt).toEqual(NOW);
 
       const second = await feeds.rotate(ORGANIZER);

@@ -153,7 +153,7 @@ const withPasskey = async (
       userVerified: true,
       credentialDeviceType: 'multiDevice',
       credentialBackedUp: true,
-      origin: 'https://jeiger.app',
+      origin: 'https://jeiger.com',
     },
   });
 
@@ -186,14 +186,14 @@ describe('WebAuthnRelyingParty', () => {
       new FakeConfig({
         'auth.webauthn': {
           rpName: 'Acme Dates',
-          rpId: 'jeiger.app',
-          origins: ['https://jeiger.app', 'android:apk-key-hash:abc'],
+          rpId: 'jeiger.com',
+          origins: ['https://jeiger.com', 'android:apk-key-hash:abc'],
         },
       }),
     );
 
     const resolved = await relyingParty.resolve(null);
-    expect(resolved.rpId).toBe('jeiger.app');
+    expect(resolved.rpId).toBe('jeiger.com');
     expect(resolved.rpName).toBe('Acme Dates');
     // A native app sends no `https://` origin at all, which is why this is a
     // list a deployment states rather than one string derived from a URL.
@@ -260,8 +260,8 @@ describe('PasskeyService assertion', () => {
       userVerified: true,
       credentialDeviceType: 'multiDevice' as const,
       credentialBackedUp: true,
-      origin: 'https://jeiger.app',
-      rpID: 'jeiger.app',
+      origin: 'https://jeiger.com',
+      rpID: 'jeiger.com',
     },
   });
 

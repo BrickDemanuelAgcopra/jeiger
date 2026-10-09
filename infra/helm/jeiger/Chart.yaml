@@ -25,11 +25,11 @@ type: application
 version: 0.1.0
 appVersion: '0.0.0'
 kubeVersion: '>=1.31.0-0'
-home: https://jeiger.app
+home: https://jeiger.com
 sources:
   - https://github.com/jeiger/jeiger
 keywords:
   - jeiger
 annotations:
-  jeiger.app/prompt: 'P38 · TASK-038'
-  jeiger.app/adr: ADR-045
+  jeiger.com/prompt: 'P38 · TASK-038'
+  jeiger.com/adr: ADR-045

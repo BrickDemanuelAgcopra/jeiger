@@ -119,7 +119,7 @@ export default function MfaScreen() {
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
         {onlyPasskey ? (
           <Text style={{ ...theme.type.body, color: theme.colors.foregroundMuted }}>
-            This account signs in with a passkey. Use jeiger.app on this device for now.
+            This account signs in with a passkey. Use jeiger.com on this device for now.
           </Text>
         ) : (
           <>

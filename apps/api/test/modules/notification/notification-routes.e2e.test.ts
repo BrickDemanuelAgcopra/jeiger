@@ -106,7 +106,7 @@ describe('notification routes', () => {
     it('offers both surfaces of a deep link on an inbox item', () => {
       const schema = document.components?.schemas?.['InboxItemResponse'] as
         { properties: Record<string, { example?: unknown }> } | undefined;
-      expect(schema?.properties?.['linkWeb']?.example).toBe('https://jeiger.app/profile/edit');
+      expect(schema?.properties?.['linkWeb']?.example).toBe('https://jeiger.com/profile/edit');
       expect(schema?.properties?.['linkApp']?.example).toBe('jeiger://profile/edit');
     });
   });

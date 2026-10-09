@@ -65,7 +65,7 @@ function build(
 
   const config = fakeConfig({
     'spotify.integration': options.integration ?? CONFIGURED,
-    'notification.web_base_url': 'https://jeiger.app',
+    'notification.web_base_url': 'https://jeiger.com',
   } as never);
 
   const values = new ProfileValueService(
@@ -137,7 +137,7 @@ describe('the authorization URL', () => {
     const { url } = await service.authorizeUrl(USER);
 
     expect(new URL(url).searchParams.get('redirect_uri')).toBe(
-      'https://jeiger.app/settings/spotify/callback',
+      'https://jeiger.com/settings/spotify/callback',
     );
   });
 

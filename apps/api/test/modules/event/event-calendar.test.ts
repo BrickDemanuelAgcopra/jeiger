@@ -122,7 +122,7 @@ describe('.ics export of one event (EVT-9)', () => {
     const [event] = parseEvents(
       await service.eventIcs(null, EVENT_ID, new Date('2030-01-01T00:00:00Z')),
     );
-    expect(event?.uid).toBe(`${EVENT_ID}@jeiger.app`);
+    expect(event?.uid).toBe(`${EVENT_ID}@jeiger.com`);
     expect(event?.summary).toBe('Sourdough, online');
     expect(event?.startDate.toJSDate().toISOString()).toBe(STARTS.toISOString());
     expect(event?.endDate.toJSDate().toISOString()).toBe('2030-03-01T19:30:00.000Z');
@@ -137,7 +137,7 @@ describe('.ics export of one event (EVT-9)', () => {
     const [event] = parseEvents(await service.eventIcs(ATTENDEE, EVENT_ID));
     expect(event?.description).toContain(`Join online: ${ZOOM}`);
     expect(event?.description).toContain('Password: crumb');
-    expect(event?.description).toContain(`https://jeiger.app/events/${EVENT_ID}`);
+    expect(event?.description).toContain(`https://jeiger.com/events/${EVENT_ID}`);
   });
 
   it('is a 404 for an event the viewer may not see, and for a draft', async () => {
@@ -164,7 +164,7 @@ describe('the personal calendar feed (EVT-9)', () => {
     expect(stored?.tokenHash).not.toContain(first.token);
     expect(first.token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     expect(new URL(first.url).searchParams.get('t')).toBe(first.token);
-    expect(first.url.startsWith('https://api.jeiger.app/api/v1/calendar/feed.ics?')).toBe(true);
+    expect(first.url.startsWith('https://api.jeiger.com/api/v1/calendar/feed.ics?')).toBe(true);
 
     const now = new Date('2030-02-01T00:00:00Z');
     const text = await service.feed(first.token, now);
@@ -227,11 +227,11 @@ describe('calendarEntryFor', () => {
       address: '1 Mill Lane',
       directions: 'Blue door',
     });
-    expect(calendarEntryFor(placed as never, null, 'https://jeiger.app').location).toBe(
+    expect(calendarEntryFor(placed as never, null, 'https://jeiger.com').location).toBe(
       '1 Mill Lane',
     );
     const lost = eventRow({ startsAt: STARTS, durationMin: 60, directions: 'Blue door' });
-    expect(calendarEntryFor(lost as never, null, 'https://jeiger.app').location).toBe('Blue door');
+    expect(calendarEntryFor(lost as never, null, 'https://jeiger.com').location).toBe('Blue door');
   });
 });
 

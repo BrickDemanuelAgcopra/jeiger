@@ -21,7 +21,7 @@
  *
  * ## The router is the deep-link table
  *
- * `jeiger://events/1` and `https://jeiger.app/events/1` both resolve to
+ * `jeiger://events/1` and `https://jeiger.com/events/1` both resolve to
  * `app/events/1` because Expo Router maps a URL path to a file path
  * (`app.config.ts` registers the scheme and the universal-link association).
  * What it does *not* handle is a push payload's `data.deepLink`, which no OS

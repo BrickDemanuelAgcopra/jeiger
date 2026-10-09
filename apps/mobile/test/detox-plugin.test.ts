@@ -24,7 +24,7 @@ const APP_GRADLE = `react {
 
 android {
     defaultConfig {
-        applicationId 'app.jeiger.consumer'
+        applicationId 'com.jeiger.consumer'
         versionCode 1
     }
     signingConfigs {
@@ -131,8 +131,8 @@ describe('with-detox', () => {
   });
 
   it('writes the DetoxTest class in the app’s package, against its MainActivity', () => {
-    const source = plugin.detoxTestSource('app.jeiger.consumer');
-    expect(source).toMatch(/^package app\.jeiger\.consumer;/u);
+    const source = plugin.detoxTestSource('com.jeiger.consumer');
+    expect(source).toMatch(/^package com\.jeiger\.consumer;/u);
     expect(source).toContain('ActivityTestRule<MainActivity>');
     expect(source).toContain('Detox.runTests(mActivityRule, detoxConfig);');
   });

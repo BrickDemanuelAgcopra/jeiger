@@ -778,7 +778,7 @@ function apportion(scheme, participants, estimatedCost) {
 Validation errors are returned as structured field errors so the form can highlight rows. Estimated cost = `venue_pricing(event) + Σ product.price × qty`; organizer overrides are stored alongside the computed value for analytics.
 
 ### 8.4 Invitation form (`CS-5`)
-- On submit, for each participant: generate `invite_token` (random 256-bit), store SHA-256 hash, sign a URL `https://jeiger.app/i/{eventId}?t={token}` with expiry = `event.invite_expiry_hours`.
+- On submit, for each participant: generate `invite_token` (random 256-bit), store SHA-256 hash, sign a URL `https://jeiger.com/i/{eventId}?t={token}` with expiry = `event.invite_expiry_hours`.
 - The public form route renders event summary, product pictures (Date Events), apportionment table and the three actions; for logged-in app users the same form appears in-app and the token is bypassed via session.
 - Each response emits `event.participant.responded` → organizer notification; counter-proposals create a `proposal_rounds` row.
 - When the counter-proposal changes venue, the system optionally issues a new venue availability request (open question in PRD; default off via config `event.counter.auto_reverify_venue`).
@@ -1243,7 +1243,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 
 - Implemented with BullMQ queues per channel; providers behind adapters (Twilio, SendGrid/Brevo, FCM/APNs).
 - New trigger family: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted`.
-- Deep links follow `jeiger://` (mobile) and `https://jeiger.app/…` (web) with universal-link association; the Play button and invitation forms resolve to the correct surface.
+- Deep links follow `jeiger://` (mobile) and `https://jeiger.com/…` (web) with universal-link association; the Play button and invitation forms resolve to the correct surface.
 - A link **shared by a person** is the `https://` one on every surface, never the `jeiger://` one: a
   custom scheme in somebody's messaging app is an unclickable string for every recipient who has not
   installed the app, and the universal-link association already opens it for the ones who have. The
@@ -2155,7 +2155,7 @@ Slack, `ticket` to Slack only.
 | `review.elite_criteria` | `{ windowDays: 365, gold: { minReviews: 20, keepReviews: 15, … }, black: { minReviews: 50, keepReviews: 40, … } }` | When each Elite tier is earned and kept (`REV-3`). Working numbers with hysteresis, on `group.super_organizer_criteria`' terms: awarding a badge harms nobody and a tier that flickers night to night is worse than no tier. The two tiers are **exclusive** — Elite Black replaces Elite rather than stacking — and `maxNotRecommended` is the one place `REV-2` and `REV-3` meet — P85c, ADR-101 §2 (q620) |
 | `review.review_of_the_day` | `{ lookbackDays: 30, minLength: 200, minRating: 4, minHelpfulVotes: 0, requireMedia: false, weights: { helpful: 0, length: 0, recency: 0, rating: 0 } }` | Which reviews may be Review of the Day, and how the day's pick is ordered **inside** that pool. A pool and an order, kept apart (ADR-094 §2): the pool is what the feature's name promises and has defaults, every weight is zero because a weight is an invented ordering, and with nothing weighted the pick is a **seeded draw** on `(day, reviewId)` reporting a null score — P85c, ADR-101 §4 (q622) |
 | `review.recognition_cron` | `40 4 * * *` | When the nightly pass recomputes reviewer recognitions and picks the Review of the Day. One job, two steps in that order — P85c |
-| `public_api.base_url` | `https://api.jeiger.app` | Public origin the public API's documents and token URL are written against — never the request's Host — P91a, ADR-118 |
+| `public_api.base_url` | `https://api.jeiger.com` | Public origin the public API's documents and token URL are written against — never the request's Host — P91a, ADR-118 |
 | `public_api.oauth_token_ttl_seconds` | `3600` | Lifetime of a client-credentials access token; revoking the client ends it sooner — P91a |
 | `public_api.applications_max_per_business` | `5` | API applications one business may hold (suspended ones count) — P91a |
 | `public_api.credentials_max_per_application` | `10` | Live keys plus live OAuth clients per application — P91a |

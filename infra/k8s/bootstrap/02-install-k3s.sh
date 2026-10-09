@@ -9,7 +9,7 @@
 #   K3S_ROLE=agent          every agent. Needs K3S_URL and K3S_TOKEN.
 #
 #   K3S_ROLE=server-init PRIVATE_IP=10.0.0.11 PUBLIC_IP=203.0.113.11 \
-#     K3S_SERVER_COUNT=3 TLS_SAN=api.jeiger.app sudo -E ./02-install-k3s.sh
+#     K3S_SERVER_COUNT=3 TLS_SAN=api.jeiger.com sudo -E ./02-install-k3s.sh
 #
 #   K3S_ROLE=server-join PRIVATE_IP=10.0.0.12 PUBLIC_IP=203.0.113.12 \
 #     K3S_URL=https://10.0.0.11:6443 K3S_TOKEN=... sudo -E ./02-install-k3s.sh

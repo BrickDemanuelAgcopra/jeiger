@@ -134,7 +134,7 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
 
 - Tokens/PII only in `expo-secure-store` / `react-native-keychain`, never `AsyncStorage`. SSL pinning in prod;
   Hermes on; ProGuard/R8; biometrics fall back to device passcode without exposing credentials.
-- Deep links `jeiger://` + universal `https://jeiger.app/…` for invitations and Play buttons. Store receipts
+- Deep links `jeiger://` + universal `https://jeiger.com/…` for invitations and Play buttons. Store receipts
   validated server-side; entitlements updated on webhook. R3F via `expo-gl`, 2D fallback per `rps.render_mode`.
   Detox for e2e.
 

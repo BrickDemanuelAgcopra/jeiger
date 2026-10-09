@@ -104,7 +104,7 @@ describe('the re-exported surface the pages use', () => {
     expect(
       googleCalendarUrl(
         { title: 'Dinner', startsAt: '2026-10-01T18:00:00.000Z', durationMin: 90, address: null },
-        'https://jeiger.app/events/x',
+        'https://jeiger.com/events/x',
       ),
     ).toContain('dates=20261001T180000Z%2F20261001T193000Z');
   });

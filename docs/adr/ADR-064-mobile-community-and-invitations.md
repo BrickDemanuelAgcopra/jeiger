@@ -13,7 +13,7 @@
 
 Phase 2 shipped the engine (P42–P50) and both web surfaces (P51–P55). `apps/mobile` stopped at Phase 1,
 and two of its files said so in their own headers: `app/events/new.tsx` showed a product-card draft and
-told the reader the form "is set on jeiger.app", and `app/i/[eventId].tsx` named an invitation and opened
+told the reader the form "is set on jeiger.com", and `app/i/[eventId].tsx` named an invitation and opened
 a browser. Both ended with the same sentence — _P56 replaces this body and keeps the route_.
 
 The second of those is the one that matters. A `CS-4` invitation is a single-use link mailed to a phone.

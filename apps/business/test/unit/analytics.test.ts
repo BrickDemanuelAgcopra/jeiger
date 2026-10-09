@@ -121,7 +121,7 @@ describe('the export link', () => {
       from: '2026-08-26',
       to: '2026-09-24',
     });
-    const url = new URL(href, 'https://business.jeiger.app');
+    const url = new URL(href, 'https://business.jeiger.com');
     expect(url.pathname).toBe('/api/analytics/export');
     expect(Object.fromEntries(url.searchParams)).toEqual({
       subject: 'group',

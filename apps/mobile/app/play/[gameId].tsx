@@ -2,7 +2,7 @@
  * `/play/:gameId` — the Rock-Paper-Scissors arena (`RPS-2`; PDD §9, feature
  * map §13; P63 · TASK-063).
  *
- * Also where `jeiger://play/:gameId` and `https://jeiger.app/play/:gameId`
+ * Also where `jeiger://play/:gameId` and `https://jeiger.com/play/:gameId`
  * land: every live game message carries that Play link
  * (`RPS_PLAY_DEEP_LINK_TEMPLATE`), the push handler routes it, and Expo Router
  * maps the path to this file. So this route has to answer three visitors:

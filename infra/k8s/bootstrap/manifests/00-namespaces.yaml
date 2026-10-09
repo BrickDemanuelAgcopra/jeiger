@@ -17,9 +17,9 @@
 # comment has the measurement. PRD §12 carries the questions.
 #
 # Labels, and what reads them:
-#   jeiger.app/env    prod | staging  — pairs an app namespace with its data
+#   jeiger.com/env    prod | staging  — pairs an app namespace with its data
 #                                       namespace in 20-network-policies.yaml
-#   jeiger.app/tier   app | data | ingress | platform
+#   jeiger.com/tier   app | data | ingress | platform
 #   pod-security.*    Pod Security Standards, pinned to the cluster minor so a
 #                     k3s upgrade cannot retighten admission under a running
 #                     workload. `warn` and `audit` normally sit at the same level
@@ -36,8 +36,8 @@ kind: Namespace
 metadata:
   name: prod
   labels:
-    jeiger.app/env: prod
-    jeiger.app/tier: app
+    jeiger.com/env: prod
+    jeiger.com/tier: app
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -50,8 +50,8 @@ kind: Namespace
 metadata:
   name: staging
   labels:
-    jeiger.app/env: staging
-    jeiger.app/tier: app
+    jeiger.com/env: staging
+    jeiger.com/tier: app
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -76,8 +76,8 @@ kind: Namespace
 metadata:
   name: prod-data
   labels:
-    jeiger.app/env: prod
-    jeiger.app/tier: data
+    jeiger.com/env: prod
+    jeiger.com/tier: data
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -90,8 +90,8 @@ kind: Namespace
 metadata:
   name: staging-data
   labels:
-    jeiger.app/env: staging
-    jeiger.app/tier: data
+    jeiger.com/env: staging
+    jeiger.com/tier: data
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -113,7 +113,7 @@ metadata:
 # nothing else that power is uninteresting, and in the data namespace it would
 # be a credential that can delete the platform's database.
 #
-# They carry `jeiger.app/tier: restore` rather than `data`, so the
+# They carry `jeiger.com/tier: restore` rather than `data`, so the
 # `allow-from-app-data-clients` rule in 20-network-policies.yaml — which pairs
 # an app namespace with "the data namespace of my own env" — does not match
 # them. An application pod has no business reaching a restore.
@@ -122,8 +122,8 @@ kind: Namespace
 metadata:
   name: prod-restore
   labels:
-    jeiger.app/env: prod
-    jeiger.app/tier: restore
+    jeiger.com/env: prod
+    jeiger.com/tier: restore
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -136,8 +136,8 @@ kind: Namespace
 metadata:
   name: staging-restore
   labels:
-    jeiger.app/env: staging
-    jeiger.app/tier: restore
+    jeiger.com/env: staging
+    jeiger.com/tier: restore
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -174,7 +174,7 @@ kind: Namespace
 metadata:
   name: nginx-ingress
   labels:
-    jeiger.app/tier: ingress
+    jeiger.com/tier: ingress
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: baseline
     pod-security.kubernetes.io/audit-version: v1.36
@@ -186,7 +186,7 @@ kind: Namespace
 metadata:
   name: cert-manager
   labels:
-    jeiger.app/tier: platform
+    jeiger.com/tier: platform
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -215,7 +215,7 @@ kind: Namespace
 metadata:
   name: keda
   labels:
-    jeiger.app/tier: platform
+    jeiger.com/tier: platform
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -238,8 +238,8 @@ metadata:
 # named `otel-collector.observability.svc.cluster.local` since P38, so eight
 # ConfigMaps and two committed Helm snapshots already assume this name.
 #
-# `jeiger.app/tier: platform`, like `cert-manager` and `keda`, and deliberately NOT
-# `jeiger.app/env`: the `allow-from-app-data-clients` rule in
+# `jeiger.com/tier: platform`, like `cert-manager` and `keda`, and deliberately NOT
+# `jeiger.com/env`: the `allow-from-app-data-clients` rule in
 # 20-network-policies.yaml pairs an app namespace with "the data namespace of my
 # own env", and this namespace belongs to neither environment. What reaches the
 # data stores from here is a scrape, granted by its own rule.
@@ -259,7 +259,7 @@ kind: Namespace
 metadata:
   name: observability
   labels:
-    jeiger.app/tier: platform
+    jeiger.com/tier: platform
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted
@@ -306,7 +306,7 @@ kind: Namespace
 metadata:
   name: observability-node
   labels:
-    jeiger.app/tier: platform
+    jeiger.com/tier: platform
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: baseline
     pod-security.kubernetes.io/audit-version: v1.36

@@ -30,7 +30,7 @@ Two narrow Roles and nothing else:
                     the two verbs are split across two rules rather than one.
 
 It is also the only pod in this chart that mounts a ServiceAccount token, and
-the only one labelled `jeiger.app/kube-api: "true"` — P36's app-namespace
+the only one labelled `jeiger.com/kube-api: "true"` — P36's app-namespace
 NetworkPolicies deny egress to every private range, and that label is what opens
 the API server for this pod and no other.
 
@@ -158,7 +158,7 @@ spec:
         {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
         # The one pod in this namespace permitted to reach the Kubernetes API
         # server; see 20-network-policies.yaml.
-        jeiger.app/kube-api: "true"
+        jeiger.com/kube-api: "true"
     spec:
       serviceAccountName: jeiger-store-ca
       automountServiceAccountToken: true

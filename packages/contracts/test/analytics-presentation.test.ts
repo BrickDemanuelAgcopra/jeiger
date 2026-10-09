@@ -225,7 +225,7 @@ describe('traffic sources', () => {
 
   it('round-trips every source through a URL', () => {
     for (const source of TRAFFIC_SOURCES) {
-      const url = new URL(withTrafficSource('/biz/nori#top', source), 'https://jeiger.app');
+      const url = new URL(withTrafficSource('/biz/nori#top', source), 'https://jeiger.com');
       expect(trafficSourceOf(url.searchParams.get(TRAFFIC_SOURCE_PARAM), false)).toBe(source);
     }
   });

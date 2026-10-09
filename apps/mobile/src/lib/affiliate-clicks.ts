@@ -3,7 +3,7 @@
  * (TASK-106s · `MON-4`; ADR-164 §3, PRD §12 q1139) — the web's TASK-106p half,
  * with the secure store where the web has its `HttpOnly` cookie.
  *
- * A partner shares `https://jeiger.app/a/<code>` (`affiliateLinkUrl`). Where the
+ * A partner shares `https://jeiger.com/a/<code>` (`affiliateLinkUrl`). Where the
  * app is installed the OS hands that to `app/a/[code].tsx` through the
  * universal-link association, and the screen calls {@link followAffiliateLink}:
  *

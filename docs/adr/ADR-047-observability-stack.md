@@ -39,7 +39,7 @@ later.
 
 ## 1. One `observability` namespace, not a `prod-obs`/`staging-obs` pair
 
-**Decision.** A single namespace, `jeiger.app/tier: platform`, alongside
+**Decision.** A single namespace, `jeiger.com/tier: platform`, alongside
 `cert-manager` and `keda`. One Prometheus, one Alertmanager, one Grafana, one Tempo,
 one Loki serving both environments, separated by the `k8s_namespace_name` label.
 
@@ -60,7 +60,7 @@ two committed Helm snapshots name `otel-collector.observability.svc.cluster.loca
 for two things only — which _sizing_ file to use, and which environment's store
 scrapes to render. That makes it possible to run it twice with different arguments
 and accidentally shrink a production Prometheus to staging's memory and retention.
-So the namespace carries a `jeiger.app/observability-sizing` label and the script
+So the namespace carries a `jeiger.com/observability-sizing` label and the script
 **refuses** to downsize, naming `--scrapes-only` as what the operator probably
 meant. A cluster running both environments gets both sets of scrapes and one stack.
 

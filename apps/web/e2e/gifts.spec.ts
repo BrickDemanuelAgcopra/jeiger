@@ -147,7 +147,7 @@ test('a shared Wishlist shows its product and offers Gift this addressed to the 
   await expect(page.getByRole('link', { name: listing.productName, exact: true })).toBeVisible();
   const gift = page.getByTestId('wishlist-gift');
   await expect(gift).toHaveCount(1);
-  const href = new URL((await gift.getAttribute('href')) ?? '', 'https://jeiger.app');
+  const href = new URL((await gift.getAttribute('href')) ?? '', 'https://jeiger.com');
   expect(href.pathname).toBe('/gifts/new');
   expect(Object.fromEntries(href.searchParams)).toEqual({
     productId: listing.productId,

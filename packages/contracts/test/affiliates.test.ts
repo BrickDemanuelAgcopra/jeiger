@@ -516,15 +516,15 @@ describe('the shared link (TASK-106p)', () => {
 
   it('is /a/<code> on the consumer origin, built from a minted code only', () => {
     expect(affiliateLinkPath(CODE)).toBe('/a/ABCDEFGHJK');
-    expect(affiliateLinkUrl('https://jeiger.app', CODE)).toBe('https://jeiger.app/a/ABCDEFGHJK');
-    expect(affiliateLinkUrl('https://jeiger.app/', CODE)).toBe('https://jeiger.app/a/ABCDEFGHJK');
+    expect(affiliateLinkUrl('https://jeiger.com', CODE)).toBe('https://jeiger.com/a/ABCDEFGHJK');
+    expect(affiliateLinkUrl('https://jeiger.com/', CODE)).toBe('https://jeiger.com/a/ABCDEFGHJK');
     expect(affiliateLinkUrl('http://127.0.0.1:3000', CODE)).toBe(
       'http://127.0.0.1:3000/a/ABCDEFGHJK',
     );
     for (const bad of ['abcdefghjk', '../admin', 'ABCDEFGHJ', 'ABCDEFGHJ0', '']) {
       expect(() => affiliateLinkPath(bad)).toThrow(TypeError);
     }
-    expect(() => affiliateLinkUrl('ftp://jeiger.app', CODE)).toThrow(TypeError);
+    expect(() => affiliateLinkUrl('ftp://jeiger.com', CODE)).toThrow(TypeError);
   });
 
   it('lands a product on /products/:id and a venue on /businesses/:id', () => {
@@ -542,7 +542,7 @@ describe('the shared link (TASK-106p)', () => {
       targetId: ID,
       businessId: ID,
       label: null,
-      url: affiliateLinkUrl('https://jeiger.app', CODE),
+      url: affiliateLinkUrl('https://jeiger.com', CODE),
       createdAt: '2026-10-05T10:00:00.000Z',
       disabledAt: null,
     };

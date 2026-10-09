@@ -29,7 +29,7 @@ import {
 const CONFIG: Record<string, string> = {
   'site.name': 'JEIGER',
   'notification.deep_link_scheme': 'jeiger',
-  'notification.web_base_url': 'https://jeiger.app',
+  'notification.web_base_url': 'https://jeiger.com',
 };
 
 interface Harness {
@@ -270,9 +270,9 @@ describe('DispatchProcessor', () => {
     await run(h, job({ variables: { displayName: 'Ada', eventId: '42' }, channels: ['email'] }));
 
     const data = h.queues.added[0]?.data as ChannelJob | undefined;
-    expect(data?.linkWeb).toBe('https://jeiger.app/events/42');
+    expect(data?.linkWeb).toBe('https://jeiger.com/events/42');
     expect(data?.linkApp).toBe('jeiger://events/42');
-    expect(data?.body).toContain('https://jeiger.app/events/42');
+    expect(data?.body).toContain('https://jeiger.com/events/42');
   });
 
   it('logs `failed` when a variable turns a safe path into a traversal', async () => {
@@ -302,7 +302,7 @@ describe('DispatchProcessor', () => {
       job({ templateKey: 'dating.profile_activity', channels: ['email'], variables: {} }),
     );
     const marketing = h.queues.added[0]?.data as ChannelJob | undefined;
-    expect(marketing?.body).toContain('https://jeiger.app/notifications/unsubscribe?token=');
+    expect(marketing?.body).toContain('https://jeiger.com/notifications/unsubscribe?token=');
 
     const transactional = harness();
     transactional.templates.put(

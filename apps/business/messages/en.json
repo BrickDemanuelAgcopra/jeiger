@@ -4725,7 +4725,7 @@
       "heading": "Make a link",
       "hint": "Paste the address of a business’s page on JEIGER (or of one of its products), then pick the venue or a product.",
       "label": "Business or product address",
-      "example": "For example https://jeiger.app/biz/corner-bakery",
+      "example": "For example https://jeiger.com/biz/corner-bakery",
       "submit": "Find",
       "unreadable": "That is not a JEIGER business or product address.",
       "none": "Nothing public was found at that address.",

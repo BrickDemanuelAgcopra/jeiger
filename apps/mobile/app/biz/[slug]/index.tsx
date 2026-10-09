@@ -2,7 +2,7 @@
  * A business listing (`BIZ-5`, `BIZ-6`).
  *
  * Reached by slug, because that is what a deep link carries:
- * `https://jeiger.app/biz/nori-ramen` and `jeiger://biz/nori-ramen` both land
+ * `https://jeiger.com/biz/nori-ramen` and `jeiger://biz/nori-ramen` both land
  * here, and `GET /businesses/:idOrSlug` takes either.
  *
  * ## Open/closed is a field, not a computation

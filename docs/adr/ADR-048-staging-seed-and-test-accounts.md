@@ -129,7 +129,7 @@ staging seed hook on every release, with a failure that reads as a broken seeder
 rather than a guard doing what it was told.
 
 The signal that distinguishes the two is the chart's own `global.env`, already
-what stamps `jeiger.app/env` on every object. `jeiger.seedEnv` passes it as
+what stamps `jeiger.com/env` on every object. `jeiger.seedEnv` passes it as
 `JEIGER_ENV`.
 
 Three independent controls, because this Job creates a Super Admin whose password
@@ -216,7 +216,7 @@ ever; one that cannot observe failure is worse.
   — needs a TOTP implementation in `smoke.sh` and in the Playwright fixtures.
   PRD §12 q211.
 - **`notification.web_base_url` is written from the chart's own consumer host.**
-  It ships `https://jeiger.app` — production — so before this every verification,
+  It ships `https://jeiger.com` — production — so before this every verification,
   reset and unsubscribe link a staging environment sent pointed at production,
   where the token does not exist.
 - **The six organizer accounts hold no role.** A `group.*` role must name the group

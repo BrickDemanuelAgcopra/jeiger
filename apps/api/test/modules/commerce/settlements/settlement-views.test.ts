@@ -479,7 +479,7 @@ function announcerHarness(options: {
         published.push(event);
       },
     } as never,
-    new FakeConfigStore({ 'notification.web_base_url': 'https://jeiger.app' }) as never,
+    new FakeConfigStore({ 'notification.web_base_url': 'https://jeiger.com' }) as never,
     costShare as never,
   );
   return { announcer, sent, published };

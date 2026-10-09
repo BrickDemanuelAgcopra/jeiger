@@ -538,7 +538,7 @@ function ConfirmForm({
             </Text>
             {cards.length === 0 ? (
               <Text style={theme.type.bodySm} testID="confirm-no-card">
-                You have no saved card. Add one on jeiger.app under Settings, then come back — this
+                You have no saved card. Add one on jeiger.com under Settings, then come back — this
                 table stays held until the countdown above runs out.
               </Text>
             ) : (

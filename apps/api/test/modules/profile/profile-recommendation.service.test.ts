@@ -183,7 +183,7 @@ function harness(): Harness {
     get: async (key: string) => {
       if (key === 'profile.recommendation_rules') return rules;
       if (key === 'notification.deep_link_scheme') return 'jeiger';
-      if (key === 'notification.web_base_url') return 'https://jeiger.app';
+      if (key === 'notification.web_base_url') return 'https://jeiger.com';
       throw new Error(`unexpected config key ${key}`);
     },
   } as unknown as ConfigStore;

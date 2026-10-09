@@ -21,7 +21,7 @@
  *
  * The signal that actually distinguishes the two is the chart's own
  * `global.env`, which is `staging` or `prod` and is already what stamps
- * `jeiger.app/env` on every object. `jeiger.seedEnv` passes it as `JEIGER_ENV`.
+ * `jeiger.com/env` on every object. `jeiger.seedEnv` passes it as `JEIGER_ENV`.
  *
  * ## Three independent controls, and this file is two of them
  *

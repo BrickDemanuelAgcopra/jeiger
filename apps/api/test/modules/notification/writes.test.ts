@@ -168,7 +168,7 @@ describe('InboxService.deliver', () => {
       category: 'account',
       title: 'Welcome',
       body: 'Hi',
-      linkWeb: 'https://jeiger.app/x',
+      linkWeb: 'https://jeiger.com/x',
       linkApp: 'jeiger://x',
     });
 
@@ -178,7 +178,7 @@ describe('InboxService.deliver', () => {
     expect(call.values).toMatchObject({
       notificationId: 'n1',
       userId: 'u1',
-      linkWeb: 'https://jeiger.app/x',
+      linkWeb: 'https://jeiger.com/x',
       linkApp: 'jeiger://x',
     });
   });

@@ -148,14 +148,14 @@ describe('Http2PushHttp', () => {
     const response = await client.post({
       origin,
       path: '/3/device/abc',
-      headers: { 'apns-topic': 'app.jeiger' },
+      headers: { 'apns-topic': 'com.jeiger' },
       body: '{"aps":{}}',
     });
 
     expect(seen[0]).toEqual({
       method: 'POST',
       path: '/3/device/abc',
-      topic: 'app.jeiger',
+      topic: 'com.jeiger',
       body: '{"aps":{}}',
     });
     expect(response).toEqual({ status: 200, body: '' });

@@ -54,7 +54,7 @@ export async function collection(collectionId: string): Promise<Collection> {
 
 /**
  * A collection by its share link (`COL-1`, "shareable"; P94d). The slug is the
- * opaque half of `https://jeiger.app/c/:shareSlug`, which the universal link
+ * opaque half of `https://jeiger.com/c/:shareSlug`, which the universal link
  * opens here; `relation` says whether the reader owns it.
  */
 export async function sharedCollection(shareSlug: string): Promise<Collection> {

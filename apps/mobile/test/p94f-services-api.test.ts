@@ -66,7 +66,7 @@ import {
   readOutcomeParam,
 } from '@/lib/services-routes';
 
-const SITE = 'https://jeiger.app';
+const SITE = 'https://jeiger.com';
 const APP = join(__dirname, '..', 'app');
 const ID = (n: number): string => `9a444444-0000-4000-8000-${String(n).padStart(12, '0')}`;
 

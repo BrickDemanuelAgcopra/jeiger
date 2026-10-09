@@ -59,7 +59,7 @@ import {
   reservePath,
 } from '@/lib/restaurant-routes';
 
-const SITE = 'https://jeiger.app';
+const SITE = 'https://jeiger.com';
 const ID = (n: number): string => `9a222222-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const APP = join(__dirname, '..', 'app');
 

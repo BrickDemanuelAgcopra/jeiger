@@ -310,7 +310,7 @@ describe('the session', () => {
     accountToken: jest.fn(async () => '6f2c0000-0000-4000-8000-000000000001'),
     record: jest.fn(async () => result()),
     restore: jest.fn(async () => ({ items: [result({ outcome: 'unchanged' })], refused: [] })),
-    packageName: 'app.jeiger',
+    packageName: 'com.jeiger',
     ...overrides,
   });
 

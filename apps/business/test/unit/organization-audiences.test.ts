@@ -260,7 +260,7 @@ describe('variant moves and partner answers', () => {
 
   it('reads a partner address as a slug, refusing anything else', () => {
     expect(creatives.partnerSlugOf('/b/corner-cafe')).toBe('corner-cafe');
-    expect(creatives.partnerSlugOf('https://jeiger.app/b/corner-cafe/')).toBe('corner-cafe');
+    expect(creatives.partnerSlugOf('https://jeiger.com/b/corner-cafe/')).toBe('corner-cafe');
     expect(creatives.partnerSlugOf('corner-cafe')).toBe('corner-cafe');
     expect(creatives.partnerSlugOf('../admin')).toBeNull();
     expect(creatives.partnerSlugOf('')).toBeNull();

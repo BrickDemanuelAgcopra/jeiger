@@ -158,7 +158,7 @@ describe('the paths the gift copy and a share link use', () => {
     expect(existsSync(join(app, 'gifts', 'received', 'index.tsx'))).toBe(true);
     expect(RECEIVED_GIFTS_PATH).toBe('/gifts/received');
     // A friend's share link, as the universal link hands it over.
-    expect(pathFromDeepLink('https://jeiger.app/c/abcdEFGH1234', 'https://jeiger.app')).toBe(
+    expect(pathFromDeepLink('https://jeiger.com/c/abcdEFGH1234', 'https://jeiger.com')).toBe(
       '/c/abcdEFGH1234',
     );
     expect(existsSync(join(app, 'c', '[shareSlug].tsx'))).toBe(true);

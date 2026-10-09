@@ -149,8 +149,8 @@ describe('RPS_PLAY_DEEP_LINK_TEMPLATE', () => {
     expect(DeepLinkTemplateSchema.safeParse(RPS_PLAY_DEEP_LINK_TEMPLATE).success).toBe(true);
     const gameId = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
     const path = RPS_PLAY_DEEP_LINK_TEMPLATE.replace('{{gameId}}', gameId);
-    expect(buildDeepLinks(path, 'jeiger', 'https://jeiger.app')).toEqual({
-      web: `https://jeiger.app/play/${gameId}`,
+    expect(buildDeepLinks(path, 'jeiger', 'https://jeiger.com')).toEqual({
+      web: `https://jeiger.com/play/${gameId}`,
       app: `jeiger://play/${gameId}`,
     });
   });

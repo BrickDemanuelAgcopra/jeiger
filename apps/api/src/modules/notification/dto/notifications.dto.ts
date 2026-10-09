@@ -154,7 +154,7 @@ export class InboxItemResponse {
   @ApiProperty({ enum: NOTIFICATION_CATEGORIES }) category!: NotificationCategory;
   @ApiProperty() title!: string;
   @ApiProperty() body!: string;
-  @ApiProperty({ nullable: true, example: 'https://jeiger.app/profile/edit' })
+  @ApiProperty({ nullable: true, example: 'https://jeiger.com/profile/edit' })
   linkWeb!: string | null;
   @ApiProperty({ nullable: true, example: 'jeiger://profile/edit' })
   linkApp!: string | null;
@@ -255,7 +255,7 @@ export class SetTemplateDto {
 
   @ApiPropertyOptional({
     description:
-      'A path, never a URL: the engine builds both `jeiger://` and `https://jeiger.app/…` from it.',
+      'A path, never a URL: the engine builds both `jeiger://` and `https://jeiger.com/…` from it.',
     nullable: true,
     example: '/events/{{eventId}}',
   })

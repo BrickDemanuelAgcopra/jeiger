@@ -1,7 +1,7 @@
 /**
  * `/.well-known/apple-app-site-association` — universal-link association (iOS).
  *
- * PDD §12: "deep links follow `jeiger://` (mobile) and `https://jeiger.app/…`
+ * PDD §12: "deep links follow `jeiger://` (mobile) and `https://jeiger.com/…`
  * (web) with universal-link association; the Play button and invitation forms
  * resolve to the correct surface." CLAUDE.md names this file and its Android
  * counterpart as P28's to serve.
@@ -53,7 +53,7 @@ const CLAIMED_PATHS: readonly string[] = [
   '/p/*',
   '/games/*',
   /*
-   * P30: the Play deep link. P57 sends `https://jeiger.app/play/{gameId}` in
+   * P30: the Play deep link. P57 sends `https://jeiger.com/play/{gameId}` in
    * `rps.challenge`, `rps.cycle_opened` and the countdown reminders, and
    * `/games/*` above claims a path nothing sends — so the link that exists was
    * the one not claimed, and would have opened Safari rather than the app.

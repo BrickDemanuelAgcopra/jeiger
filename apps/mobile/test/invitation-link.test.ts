@@ -6,7 +6,7 @@
  *
  * - **A link has to become the invitation route with its token intact.** Both
  *   surfaces of it — `jeiger://i/…?t=` from a share sheet, and
- *   `https://jeiger.app/i/…?t=` that the OS hands the app through the
+ *   `https://jeiger.com/i/…?t=` that the OS hands the app through the
  *   universal-link association — and neither from anybody else's origin.
  * - **A token that is not even the right shape must not become a request.**
  *   `linkInvitation` answers `not_found` without a round trip, so a truncated

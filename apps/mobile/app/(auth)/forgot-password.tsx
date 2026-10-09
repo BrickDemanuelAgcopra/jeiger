@@ -11,7 +11,7 @@
  *
  * ## The reset itself happens on the web
  *
- * The link in the email is `https://jeiger.app/auth/reset-password/:token`,
+ * The link in the email is `https://jeiger.com/auth/reset-password/:token`,
  * which the universal-link association opens *in this app* — and there is no
  * `app/auth/reset-password/[token].tsx`, so it falls through to the browser.
  * That is deliberate for now: a reset is a credential change, the web screen

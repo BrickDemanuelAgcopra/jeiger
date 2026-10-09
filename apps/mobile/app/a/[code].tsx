@@ -1,5 +1,5 @@
 /**
- * `https://jeiger.app/a/:code` — an affiliate link, opened in the app
+ * `https://jeiger.com/a/:code` — an affiliate link, opened in the app
  * (TASK-106s · `MON-4`; feature map §39 "tracking codes, cookie windows";
  * ADR-164 §3, PRD §12 q1139).
  *

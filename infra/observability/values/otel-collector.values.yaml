@@ -309,4 +309,4 @@ serviceMonitor:
   metricsEndpoints:
     - port: metrics
   extraLabels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'

@@ -1,6 +1,6 @@
 /**
  * An invitation link — `jeiger://i/:eventId?t=` and
- * `https://jeiger.app/i/:eventId?t=` (`CS-4`, `CS-5`; PDD §12).
+ * `https://jeiger.com/i/:eventId?t=` (`CS-4`, `CS-5`; PDD §12).
  *
  * P34 left a placeholder here that named the invitation and opened a browser,
  * with a header saying P56 would replace the body and keep the route. This is

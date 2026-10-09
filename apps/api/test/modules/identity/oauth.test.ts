@@ -177,7 +177,7 @@ async function build(
             issuerUrl: 'https://provider.test',
             endpoints: undefined,
             scopes: ['openid', 'email'],
-            redirectUri: 'https://jeiger.app/auth/oauth/google/callback',
+            redirectUri: 'https://jeiger.com/auth/oauth/google/callback',
           },
     enabled: async () => (options.providerEnabled === false ? [] : (['google'] as OauthProvider[])),
   };
@@ -548,7 +548,7 @@ describe('Apple’s minted client secret', () => {
 
     const now = Date.UTC(2026, 8, 7, 12);
     const secret = await mintAppleClientSecret(
-      { teamId: 'TEAM123', keyId: 'KEY456', clientId: 'app.jeiger.service' },
+      { teamId: 'TEAM123', keyId: 'KEY456', clientId: 'com.jeiger.service' },
       key,
       now,
     );
@@ -557,7 +557,7 @@ describe('Apple’s minted client secret', () => {
     const claims = decodeJwt(secret);
     expect(claims).toMatchObject({
       iss: 'TEAM123',
-      sub: 'app.jeiger.service',
+      sub: 'com.jeiger.service',
       aud: APPLE_AUDIENCE,
     });
     // Minutes, not Apple's six-month maximum: a secret that lives for one

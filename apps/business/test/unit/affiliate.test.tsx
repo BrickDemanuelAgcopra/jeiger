@@ -238,9 +238,9 @@ describe('finding what to link', () => {
   const ID = TARGET;
 
   it('reads the addresses the web answers, on any origin', () => {
-    expect(findQueryOf(`https://jeiger.app/products/${ID}`)).toEqual({ kind: 'product', id: ID });
+    expect(findQueryOf(`https://jeiger.com/products/${ID}`)).toEqual({ kind: 'product', id: ID });
     expect(findQueryOf(`/businesses/${ID}`)).toEqual({ kind: 'venue', idOrSlug: ID });
-    expect(findQueryOf('https://jeiger.app/biz/corner-bakery/products#cake')).toEqual({
+    expect(findQueryOf('https://jeiger.com/biz/corner-bakery/products#cake')).toEqual({
       kind: 'venue',
       idOrSlug: 'corner-bakery',
     });

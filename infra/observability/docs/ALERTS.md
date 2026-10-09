@@ -23,9 +23,9 @@ nobody is worse than one that says it is not configured.
 
 ```sh
 export ALERT_EMAIL_TO='oncall@example.com'
-export ALERT_EMAIL_FROM='alerts@jeiger.app'
+export ALERT_EMAIL_FROM='alerts@jeiger.com'
 export ALERT_SMTP_SMARTHOST='smtp.example.com:587'
-export ALERT_SMTP_USERNAME='alerts@jeiger.app'
+export ALERT_SMTP_USERNAME='alerts@jeiger.com'
 export ALERT_SMTP_PASSWORD='…'            # a credential
 export ALERT_SLACK_CHANNEL='#jeiger-alerts'
 export ALERT_SLACK_WEBHOOK_URL='https://hooks.slack.com/services/…'   # a credential

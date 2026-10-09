@@ -31,15 +31,15 @@ global:
     - name: ghcr-pull
 
 hosts:
-  consumer: jeiger.app
-  business: business.jeiger.app
-  admin: admin.jeiger.app
-  api: api.jeiger.app
-  game: game.jeiger.app
+  consumer: jeiger.com
+  business: business.jeiger.com
+  admin: admin.jeiger.com
+  api: api.jeiger.com
+  game: game.jeiger.com
   # As in staging: named so nothing has to be re-sealed when a CDN exists, and
   # serving nothing until one does. PRD §12.
-  cdn: cdn.jeiger.app
-  # `www.jeiger.app` is a CNAME to the apex (docs/DNS.md) and is listed here so
+  cdn: cdn.jeiger.com
+  # `www.jeiger.com` is a CNAME to the apex (docs/DNS.md) and is listed here so
   # the consumer Ingress claims it and its certificate covers it.
   #
   # DNS.md calls it a "redirect to the apex" and THIS CHART DOES NOT REDIRECT.
@@ -50,7 +50,7 @@ hosts:
   # belongs and which is not an infrastructure prompt's to write. Until then
   # `www.` serves the same pages as the apex. PRD §12 carries it.
   consumerExtra:
-    - www.jeiger.app
+    - www.jeiger.com
 
 # The staging seed hook — OFF, and this line is the least important of the three
 # controls that keep it off.

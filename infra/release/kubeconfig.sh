@@ -31,7 +31,7 @@
 #
 # ## The three repository variables
 #
-#   KUBE_API_SERVER      https://k8s.jeiger.app:6443
+#   KUBE_API_SERVER      https://k8s.jeiger.com:6443
 #   KUBE_CA_CERT         the cluster CA, base64-encoded. A PUBLIC certificate:
 #                        it is a variable rather than a secret on purpose, so
 #                        nobody is tempted to treat the pair as credentials.

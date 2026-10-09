@@ -23,7 +23,7 @@ metadata:
   name: jeiger-datastores
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'
 spec:
   groups:
     # =======================================================================
@@ -192,7 +192,7 @@ spec:
               that the node-exporter DaemonSet is running in `observability-node`,
               that the namespace still enforces `privileged` (it needs hostPID,
               hostNetwork and a hostPath mount), and that its ServiceMonitor carries
-              `jeiger.app/observability: "true"`.
+              `jeiger.com/observability: "true"`.
             runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerdiskmetricsabsent
 
     # =======================================================================

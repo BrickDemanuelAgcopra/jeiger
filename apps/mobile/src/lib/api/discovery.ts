@@ -259,7 +259,7 @@ export async function dietaryMarks(): Promise<readonly DietaryMark[]> {
  * `GET /businesses/:idOrSlug` — `BIZ-5`.
  *
  * Takes a slug or a uuid, because a deep link carries a slug
- * (`https://jeiger.app/biz/nori-ramen`) and a search result carries an id.
+ * (`https://jeiger.com/biz/nori-ramen`) and a search result carries an id.
  */
 export async function business(idOrSlug: string): Promise<Listing> {
   return api({ path: `/businesses/${encodeURIComponent(idOrSlug)}` }, ListingSchema);

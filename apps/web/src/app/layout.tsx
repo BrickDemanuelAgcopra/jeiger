@@ -94,7 +94,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: name,
     ...(favicon === null ? {} : { icons: { icon: favicon } }),
     // The invitation and Play deep links are `jeiger://` and
-    // `https://jeiger.app/…`; the app-link files live at `/.well-known`.
+    // `https://jeiger.com/…`; the app-link files live at `/.well-known`.
     appleWebApp: { capable: true, title: name },
     formatDetection: { telephone: false },
     robots: { index: true, follow: true },

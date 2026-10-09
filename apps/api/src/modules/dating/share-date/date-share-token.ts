@@ -36,7 +36,7 @@ export function isShareToken(value: string): boolean {
 /** The web page a trusted contact opens (`apps/web` `/share/date`). */
 export const SHARE_DATE_PATH = '/share/date';
 
-/** `https://jeiger.app/share/date?t={token}` from `notification.web_base_url`. */
+/** `https://jeiger.com/share/date?t={token}` from `notification.web_base_url`. */
 export function buildShareDateUrl(webBaseUrl: string, token: string): string {
   if (!isShareToken(token)) {
     throw new TypeError('A Share Date link is built from a minted token only.');

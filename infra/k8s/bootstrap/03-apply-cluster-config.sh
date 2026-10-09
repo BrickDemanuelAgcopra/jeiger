@@ -27,7 +27,7 @@ apply_manifest "${BOOTSTRAP_DIR}/manifests/20-network-policies.yaml"
 
 log 'applied. Current state:'
 kube get namespaces \
-  -L jeiger.app/env,jeiger.app/tier,pod-security.kubernetes.io/enforce
+  -L jeiger.com/env,jeiger.com/tier,pod-security.kubernetes.io/enforce
 printf '\n'
 kube get networkpolicy --all-namespaces \
   -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,TYPES:.spec.policyTypes'

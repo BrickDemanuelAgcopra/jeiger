@@ -111,7 +111,7 @@ on this cluster are empty.
    therefore deployed to be _checked_, not browsed. `next build` inlines
    `NEXT_PUBLIC_*`, so a browser on a port-forwarded pod sends
    `Origin: http://127.0.0.1:PORT` while the bundle believes it is
-   `https://staging.jeiger.app`, and `assertSameOrigin` refuses every mutation.
+   `https://staging.jeiger.com`, and `assertSameOrigin` refuses every mutation.
    `e2e-against-staging.sh` therefore serves the web tier locally from
    `.next/standalone` — the same artefact `web.Dockerfile` runs — against the
    deployed API.

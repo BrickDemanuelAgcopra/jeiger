@@ -142,7 +142,7 @@ log '4. CloudNativePG operator'
 # and a namespace Helm creates arrives with none.
 kube create namespace "$CNPG_NAMESPACE" --dry-run=client -o yaml | kube apply -f - >/dev/null
 kube label namespace "$CNPG_NAMESPACE" \
-  jeiger.app/tier=platform \
+  jeiger.com/tier=platform \
   pod-security.kubernetes.io/enforce=restricted \
   "pod-security.kubernetes.io/enforce-version=${PSS_VERSION}" \
   pod-security.kubernetes.io/audit=restricted \

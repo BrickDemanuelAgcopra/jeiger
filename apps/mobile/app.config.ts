@@ -19,7 +19,7 @@
  * ## Deep links are the route table
  *
  * `scheme: 'jeiger'` plus the universal-link association below mean
- * `jeiger://events/1` and `https://jeiger.app/events/1` both resolve to
+ * `jeiger://events/1` and `https://jeiger.com/events/1` both resolve to
  * `app/events/1`, because Expo Router maps a URL path to a file path. That is
  * the reason the route tree mirrors `apps/web`'s: one stored path, built by
  * `buildDeepLinks` in `@jeiger/contracts`, has to open the right screen on both
@@ -27,16 +27,16 @@
  *
  * `autoVerify` on the Android intent filter is what makes the https link open
  * the app rather than the browser; it requires `.well-known/assetlinks.json` on
- * `jeiger.app`, which is the web deployment's job (PRD §12).
+ * `jeiger.com`, which is the web deployment's job (PRD §12).
  */
 
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /** Both stores key an app by this, so it is committed rather than computed. */
-const BUNDLE_ID = 'app.jeiger.consumer';
+const BUNDLE_ID = 'com.jeiger.consumer';
 
 /** The universal-link host. The `web_base_url` config row must agree with it. */
-const APP_HOST = 'jeiger.app';
+const APP_HOST = 'jeiger.com';
 
 /**
  * Which EAS profile is building.
@@ -96,7 +96,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: true,
     // Universal links. Needs `apple-app-site-association` served from
-    // https://jeiger.app/.well-known/ — the web deployment's job.
+    // https://jeiger.com/.well-known/ — the web deployment's job.
     associatedDomains: [`applinks:${APP_HOST}`],
     infoPlist: {
       // Face ID, and the passcode fallback `AUTH-4` requires: iOS shows the

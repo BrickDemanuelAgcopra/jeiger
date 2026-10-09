@@ -126,7 +126,7 @@ fi
 # already been installed as `prod` would halve Prometheus's memory and its
 # retention. That is a real risk and an easy mistake, so it is refused rather than
 # warned about.
-readonly SIZING_LABEL='jeiger.app/observability-sizing'
+readonly SIZING_LABEL='jeiger.com/observability-sizing'
 existing_sizing="$(kube get namespace "$OBS_NAMESPACE" \
   -o "jsonpath={.metadata.labels.${SIZING_LABEL//./\\.}}" 2>/dev/null || true)"
 if [[ -n $existing_sizing && $existing_sizing != "$JEIGER_ENV" ]]; then

@@ -2578,7 +2578,7 @@ export async function plantStoreSubscription(
       `INSERT INTO billing_subscriptions
          (user_id, plan_id, status, currency, store, store_original_id, store_product_id,
           store_environment, current_period_start, current_period_end)
-       SELECT $1::uuid, id, 'active', 'GBP', $2, 'p94b-' || $1::text, 'app.jeiger.plus', 'sandbox',
+       SELECT $1::uuid, id, 'active', 'GBP', $2, 'p94b-' || $1::text, 'com.jeiger.plus', 'sandbox',
               now() - interval '1 day', now() + interval '29 days'
          FROM plans WHERE audience = 'consumer' AND is_default LIMIT 1`,
       [userId, store],

@@ -76,7 +76,7 @@ actually raises:
 `next build` inlines every `NEXT_PUBLIC_*` (PRD §12 q196, the reason the three
 web images are built per environment). A browser pointed at a port-forwarded
 `web-consumer` sends `Origin: http://127.0.0.1:PORT` while the bundle believes it
-is `https://staging.jeiger.app`, so `assertSameOrigin` refuses every mutation —
+is `https://staging.jeiger.com`, so `assertSameOrigin` refuses every mutation —
 which looks exactly like a broken CSRF implementation and is not.
 
 So `e2e-against-staging.sh` points the suites at the **deployed API** through a

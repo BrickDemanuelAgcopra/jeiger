@@ -647,7 +647,7 @@ const eventKeys = [
     // A calendar application fetches the feed itself, with no browser and no
     // web app in between, so the URL is the API's public origin — the `api`
     // host in `infra/helm/jeiger/values-prod.yaml` — not `notification.web_base_url`.
-    default: 'https://api.jeiger.app',
+    default: 'https://api.jeiger.com',
     scope: 'brand',
     source: 'Feature map §11 (".ics"); infra/helm/jeiger/values-prod.yaml (hosts.api)',
     description: 'Public origin of the API that personal calendar feed URLs are built on.',
@@ -2201,7 +2201,7 @@ const geoKeys = [
     // requests without one. A default that identifies the product is the only
     // way the shipped adapter can work at all; an operator running their own
     // instance overrides it with their own contact.
-    default: 'JEIGER/1.0 (+https://jeiger.app)',
+    default: 'JEIGER/1.0 (+https://jeiger.com)',
     scope: 'brand',
     source: 'Nominatim usage policy ("provide a valid HTTP Referer or User-Agent")',
     description:
@@ -5349,9 +5349,9 @@ const notificationKeys = [
   define({
     key: 'notification.web_base_url',
     schema: z.url(),
-    default: 'https://jeiger.app',
+    default: 'https://jeiger.com',
     scope: 'brand',
-    source: 'PDD §12 ("universal `https://jeiger.app/…`"); CLAUDE.md (Mobile)',
+    source: 'PDD §12 ("universal `https://jeiger.com/…`"); CLAUDE.md (Mobile)',
     description: 'Origin every universal link and unsubscribe link is built on.',
   }),
   define({
@@ -8264,7 +8264,7 @@ const publicApiKeys = [
     // calls the API directly. Read from configuration rather than from the
     // request's Host header, so a published document cannot be made to name
     // another host.
-    default: 'https://api.jeiger.app',
+    default: 'https://api.jeiger.com',
     scope: 'global',
     source: 'PDD §14 (public API); infra/helm/jeiger/values-prod.yaml (hosts.api) — ADR-118',
     description:

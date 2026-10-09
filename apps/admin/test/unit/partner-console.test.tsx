@@ -281,7 +281,7 @@ describe('links', () => {
       targetId: TARGET_ID,
       businessId: TARGET_ID,
       label: null,
-      url: 'https://jeiger.app/a/ABCDEFGH23',
+      url: 'https://jeiger.com/a/ABCDEFGH23',
       createdAt: '2026-10-06T00:00:00.000Z',
       disabledAt: null,
     });

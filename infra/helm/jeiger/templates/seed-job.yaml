@@ -117,7 +117,7 @@ spec:
         # It reaches PostgreSQL, Redis, Cassandra and OpenSearch (it builds the
         # whole `AppModule` graph), so it needs the data-client label. It is
         # emphatically NOT `public`.
-        jeiger.app/data-client: "true"
+        jeiger.com/data-client: "true"
     spec:
       serviceAccountName: jeiger-seed
       automountServiceAccountToken: false

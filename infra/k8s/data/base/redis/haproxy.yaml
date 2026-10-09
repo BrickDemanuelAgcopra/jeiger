@@ -62,7 +62,7 @@ spec:
         # Redis away from the platform the moment somebody rotated a credential.
         # The value is replaced by 02-deploy.sh with the Secret's
         # resourceVersion.
-        jeiger.app/redis-credentials-version: 'unset'
+        jeiger.com/redis-credentials-version: 'unset'
     spec:
       securityContext:
         runAsNonRoot: true

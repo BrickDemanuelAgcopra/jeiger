@@ -21,8 +21,8 @@ import { InvalidDeepLinkError, buildDeepLinks } from '../src/deep-links.js';
 
 describe('buildDeepLinks', () => {
   it('builds both surfaces from one path', () => {
-    expect(buildDeepLinks('/events/42', 'jeiger', 'https://jeiger.app')).toEqual({
-      web: 'https://jeiger.app/events/42',
+    expect(buildDeepLinks('/events/42', 'jeiger', 'https://jeiger.com')).toEqual({
+      web: 'https://jeiger.com/events/42',
       app: 'jeiger://events/42',
     });
   });
@@ -30,25 +30,25 @@ describe('buildDeepLinks', () => {
   it('does not double the slash after the scheme', () => {
     // `jeiger:///events/42` is a URL whose authority is empty; the mobile router
     // and the universal-link association file both expect `jeiger://events/42`.
-    expect(buildDeepLinks('/events/42', 'jeiger', 'https://jeiger.app').app).not.toContain(':///');
+    expect(buildDeepLinks('/events/42', 'jeiger', 'https://jeiger.com').app).not.toContain(':///');
   });
 
   it('tolerates a trailing slash on the configured origin', () => {
-    expect(buildDeepLinks('/x', 'jeiger', 'https://jeiger.app///').web).toBe(
-      'https://jeiger.app/x',
+    expect(buildDeepLinks('/x', 'jeiger', 'https://jeiger.com///').web).toBe(
+      'https://jeiger.com/x',
     );
   });
 
   it('refuses a rendered path that escaped the allow-list', () => {
     // The case that matters: the *template* was `/events/{{id}}` and passed
     // validation; the variable is what carried the traversal.
-    expect(() => buildDeepLinks('/events/../../admin', 'jeiger', 'https://jeiger.app')).toThrow(
+    expect(() => buildDeepLinks('/events/../../admin', 'jeiger', 'https://jeiger.com')).toThrow(
       InvalidDeepLinkError,
     );
-    expect(() => buildDeepLinks('//evil.example/', 'jeiger', 'https://jeiger.app')).toThrow(
+    expect(() => buildDeepLinks('//evil.example/', 'jeiger', 'https://jeiger.com')).toThrow(
       InvalidDeepLinkError,
     );
-    expect(() => buildDeepLinks('https://evil.example', 'jeiger', 'https://jeiger.app')).toThrow(
+    expect(() => buildDeepLinks('https://evil.example', 'jeiger', 'https://jeiger.com')).toThrow(
       InvalidDeepLinkError,
     );
   });
@@ -68,10 +68,10 @@ describe('buildDeepLinks', () => {
       buildDeepLinks(
         '/products/8a010000-0000-4000-8000-000000000001',
         'jeiger',
-        'https://jeiger.app',
+        'https://jeiger.com',
       ),
     ).toEqual({
-      web: 'https://jeiger.app/products/8a010000-0000-4000-8000-000000000001',
+      web: 'https://jeiger.com/products/8a010000-0000-4000-8000-000000000001',
       app: 'jeiger://products/8a010000-0000-4000-8000-000000000001',
     });
   });

@@ -46,7 +46,7 @@ there is how a checkout times out.
 | `unsubscribe-token.ts`        | the signed, non-expiring, address-free one-click token                        |
 | `pipeline/audience.ts`        | AND across dimensions, OR within one, unknown does not match                  |
 | `pipeline/renderer.ts`        | Handlebars in an isolated environment, then MJML; the compiled-template cache |
-| `pipeline/deep-links.ts`      | one stored path → `jeiger://…` and `https://jeiger.app/…`                     |
+| `pipeline/deep-links.ts`      | one stored path → `jeiger://…` and `https://jeiger.com/…`                     |
 | `pipeline/delay-policy.ts`    | immediate / scheduled / batched, and the job id that makes batching real      |
 | `pipeline/throttle.ts`        | the two Redis fixed-window counters                                           |
 | `providers/`                  | SMTP, SendGrid, Brevo, Twilio (SMS + voice), the console sink, FCM, APNs      |

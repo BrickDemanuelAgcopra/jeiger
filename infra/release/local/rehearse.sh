@@ -118,7 +118,7 @@ kind: Service
 metadata:
   name: ${name}
   namespace: ${DATA_NS}
-  labels: {jeiger.app/rehearsal: "true"}
+  labels: {jeiger.com/rehearsal: "true"}
 spec:
   ports:
     - {name: tcp, port: ${port}, targetPort: ${port}, protocol: TCP}
@@ -130,7 +130,7 @@ metadata:
   namespace: ${DATA_NS}
   labels:
     kubernetes.io/service-name: ${name}
-    jeiger.app/rehearsal: "true"
+    jeiger.com/rehearsal: "true"
 addressType: IPv4
 ports:
   - {name: tcp, port: ${port}, protocol: TCP}
@@ -159,9 +159,9 @@ kind: NetworkPolicy
 metadata:
   name: rehearsal-allow-compose-egress
   namespace: ${NS}
-  labels: {jeiger.app/rehearsal: "true"}
+  labels: {jeiger.com/rehearsal: "true"}
   annotations:
-    jeiger.app/why: >-
+    jeiger.com/why: >-
       The rehearsal data plane is docker-compose, so its addresses are not pods
       and allow-egress-to-data cannot select them. Never apply this to a real
       cluster.

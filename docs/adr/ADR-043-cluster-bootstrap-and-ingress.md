@@ -109,8 +109,8 @@ PDD §16 names `prod` and `staging`. CLAUDE.md requires that "only api/worker/ga
 pods reach data stores", and a NetworkPolicy can express that cheaply only if the
 stores sit somewhere with its own default-deny. Hence `prod-data` and
 `staging-data`, denied in **both** directions, reachable only from pods labelled
-`jeiger.app/data-client: "true"` in the app namespace carrying the **same**
-`jeiger.app/env` — so nothing has to name `prod` or `staging` for a cross-environment
+`jeiger.com/data-client: "true"` in the app namespace carrying the **same**
+`jeiger.com/env` — so nothing has to name `prod` or `staging` for a cross-environment
 reach to be impossible. PRD §12 carries the naming question.
 
 Two things are deliberately belt-and-braces. App namespaces deny egress by default

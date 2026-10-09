@@ -665,7 +665,7 @@ describe('payout accounts', () => {
       },
       ...parts.connect,
     };
-    const config = { get: async () => parts.webBaseUrl ?? 'https://jeiger.app' };
+    const config = { get: async () => parts.webBaseUrl ?? 'https://jeiger.com' };
 
     return {
       mine: new MePayoutsController(connect as never, config as never),
@@ -691,7 +691,7 @@ describe('payout accounts', () => {
   });
 
   it('points the onboarding redirects at the dashboard, not the API', async () => {
-    const { mine, calls } = harness({ webBaseUrl: 'https://staging.jeiger.app' });
+    const { mine, calls } = harness({ webBaseUrl: 'https://staging.jeiger.com' });
 
     await mine.onboard(ACTOR, { country: 'GB' } as never);
 
@@ -699,8 +699,8 @@ describe('payout accounts', () => {
       ownerType: 'user',
       ownerId: ACTOR.id,
       country: 'GB',
-      refreshUrl: 'https://staging.jeiger.app/dashboard/payouts?state=refresh',
-      returnUrl: 'https://staging.jeiger.app/dashboard/payouts?state=done',
+      refreshUrl: 'https://staging.jeiger.com/dashboard/payouts?state=refresh',
+      returnUrl: 'https://staging.jeiger.com/dashboard/payouts?state=done',
     });
   });
 

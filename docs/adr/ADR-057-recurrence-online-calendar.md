@@ -122,7 +122,7 @@ connection nightly.
 `event.recurrence_max_occurrences` 52, `event.recurrence_horizon_days` 90, `event.recurrence_materialise_cron`
 `30 2 * * *`, `event.online_providers` Zoom/Google Meet/Microsoft Teams/Webex, `event.online_link_policy`
 `organizer_choice`, `event.online_instructions_max_length` 2 000, `calendar.feed_past_days` 30,
-`calendar.feed_base_url` `https://api.jeiger.app`, `calendar.feed_max_events` 500, `calendar.sync_upcoming_days`
+`calendar.feed_base_url` `https://api.jeiger.com`, `calendar.feed_max_events` 500, `calendar.sync_upcoming_days`
 365, `calendar.sync_cron` `45 3 * * *`, `integrations.oauth` both off.
 
 ### 11. Gates and composition (q282)

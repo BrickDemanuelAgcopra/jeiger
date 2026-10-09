@@ -80,10 +80,10 @@ the app. Recorded under PRD §12.
 ## Deep links
 
 The Expo Router file tree **is** the deep-link space: `app/biz/[slug]/index.tsx` is
-`jeiger://biz/nori-ramen` and `https://jeiger.app/biz/nori-ramen`.
+`jeiger://biz/nori-ramen` and `https://jeiger.com/biz/nori-ramen`.
 
 - **Scheme:** `jeiger://` (`app.config.ts`, `scheme`).
-- **Universal links:** `https://jeiger.app/*` — iOS `associatedDomains: ['applinks:jeiger.app']`,
+- **Universal links:** `https://jeiger.com/*` — iOS `associatedDomains: ['applinks:jeiger.com']`,
   Android `intentFilters` with `autoVerify: true`.
 - **Resolution** goes through `src/lib/deep-links.ts`, which validates against
   `DeepLinkTemplateSchema` from `@jeiger/contracts` and returns `null` for anything else. An `https`
@@ -105,7 +105,7 @@ git-ignored — so `router.push('/nowhere')` is a compile error on a machine tha
 file, run the dev server once before trusting `pnpm typecheck`.
 
 Universal links do not work until the association files are hosted — `/.well-known/assetlinks.json`
-(Android) and `/.well-known/apple-app-site-association` (iOS), both on `jeiger.app`, both needing the
+(Android) and `/.well-known/apple-app-site-association` (iOS), both on `jeiger.com`, both needing the
 real signing fingerprints. Neither exists yet; until they do, the Android `intentFilters` fall back
 to the app chooser and iOS opens Safari. Recorded under PRD §12.
 
@@ -114,7 +114,7 @@ to the app chooser and iOS opens Safari. Recorded under PRD §12.
 ## Play — the Rock-Paper-Scissors arena (P63)
 
 `app/play/[gameId].tsx` is where the **Play** link lands (`jeiger://play/{gameId}`,
-`https://jeiger.app/play/{gameId}`, or a push's `data.deepLink`). A signed-out phone gets a sign-in that
+`https://jeiger.com/play/{gameId}`, or a push's `data.deepLink`). A signed-out phone gets a sign-in that
 returns through `next` (checked against the deep-link allow-list, `src/lib/return-path.ts`); a signed-in
 stranger gets a sentence; a player gets the arena.
 
@@ -346,7 +346,7 @@ JEIGER_PROFILE=staging JEIGER_TLS_PINS="<spki-1>,<spki-2>" npx expo config --typ
 Getting the SPKI digest for a host:
 
 ```bash
-openssl s_client -connect api.jeiger.app:443 -servername api.jeiger.app < /dev/null \
+openssl s_client -connect api.jeiger.com:443 -servername api.jeiger.com < /dev/null \
   | openssl x509 -pubkey -noout \
   | openssl pkey -pubin -outform der \
   | openssl dgst -sha256 -binary | openssl enc -base64

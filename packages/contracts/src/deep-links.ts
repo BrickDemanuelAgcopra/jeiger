@@ -1,7 +1,7 @@
 /**
  * One destination, two surfaces — PDD §12's last line.
  *
- * > "deep links follow `jeiger://` (mobile) and `https://jeiger.app/…` (web)
+ * > "deep links follow `jeiger://` (mobile) and `https://jeiger.com/…` (web)
  * > with universal-link association; the Play button and invitation forms
  * > resolve to the correct surface".
  *
@@ -32,7 +32,7 @@
 import { DeepLinkTemplateSchema } from './notifications.js';
 
 export interface DeepLinks {
-  /** `https://jeiger.app/…`, for an email, a share sheet or the web app. */
+  /** `https://jeiger.com/…`, for an email, a share sheet or the web app. */
   readonly web: string;
   /** `jeiger://…`, the same destination on mobile. */
   readonly app: string;
@@ -57,7 +57,7 @@ export class InvalidDeepLinkError extends Error {
  *
  * @param path the rendered path, e.g. `/events/3f25…` or `/products/8a01…`.
  * @param scheme `notification.deep_link_scheme`, e.g. `jeiger`.
- * @param webBaseUrl `notification.web_base_url`, e.g. `https://jeiger.app`.
+ * @param webBaseUrl `notification.web_base_url`, e.g. `https://jeiger.com`.
  */
 export function buildDeepLinks(path: string, scheme: string, webBaseUrl: string): DeepLinks {
   const parsed = DeepLinkTemplateSchema.safeParse(path);

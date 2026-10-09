@@ -27,8 +27,8 @@ namespace with the wrong image.
 | Probes                   | Terminus   | —                     | —                     | —                    | —          | `/api/health`  | `/api/health`  | `/api/health` |
 | Autoscaling              | HPA (cpu)  | KEDA (cpu + 9 queues) | KEDA (cpu + 5 queues) | KEDA (cpu + 1 queue) | —          | HPA (cpu)      | HPA (cpu)      | —             |
 | PDB                      | ✅         | —                     | —                     | —                    | ✅         | ✅             | prod only      | —             |
-| `jeiger.app/public`      | ✅         | —                     | —                     | —                    | ✅         | ✅             | ✅             | ✅            |
-| `jeiger.app/data-client` | ✅         | ✅                    | ✅                    | ✅                   | ✅         | —              | —              | —             |
+| `jeiger.com/public`      | ✅         | —                     | —                     | —                    | ✅         | ✅             | ✅             | ✅            |
+| `jeiger.com/data-client` | ✅         | ✅                    | ✅                    | ✅                   | ✅         | —              | —              | —             |
 
 Plus, before any of it: the **store-CA sync** hook and the **migration** hook. 54 objects in
 staging, 55 in production — `snapshots/` is the exact list.
@@ -142,7 +142,7 @@ pnpm --filter api exec vitest run --project unit helm-chart   # the values/schem
 
 `snapshots/` holds the committed output. `helm lint` says the chart renders and
 the YAML parses; it says nothing about _what_ was rendered, so removing
-`jeiger.app/data-client` from every pod or changing a probe path lints
+`jeiger.com/data-client` from every pod or changing a probe path lints
 perfectly. The snapshot is the diff a reviewer actually reads.
 
 CI runs the offline half in the `helm` job. `--dry-run=server` is the P38
@@ -159,7 +159,7 @@ acceptance criterion and needs a cluster.
   arguments and Next.js inlines them into the client bundle, so one image cannot
   serve both environments' browsers. Setting them here governs only the server
   half. PRD §12.
-- **`www.jeiger.app` is served, not redirected.** DNS.md calls it a redirect to
+- **`www.jeiger.com` is served, not redirected.** DNS.md calls it a redirect to
   the apex; a 301 needs either a `server-snippets` annotation (snippets are off
   on the controller, deliberately) or a `redirects()` entry in
   `apps/web/next.config.ts`, which is where it belongs. PRD §12.

@@ -407,7 +407,7 @@ export function rpsReminderSchedule(input: {
 
 /**
  * The path a **Play** button opens (PDD §12: `jeiger://play/{gameId}` and
- * `https://jeiger.app/play/{gameId}`), as a notification `deep_link_tpl`.
+ * `https://jeiger.com/play/{gameId}`), as a notification `deep_link_tpl`.
  *
  * One constant, so the six RPS templates, the web route (P62) and the mobile
  * router (P63) name the same place.

@@ -1,9 +1,9 @@
 /**
- * `jeiger://r?t=…` and `https://jeiger.app/r?t=…` — a friend's recommendation
+ * `jeiger://r?t=…` and `https://jeiger.com/r?t=…` — a friend's recommendation
  * (`PROF-6`; P87f · TASK-087f, over P87d's API; ADR-109, ADR-110).
  *
  * §2 calls the link **app-only**, and this is the screen that makes that true:
- * the universal-link association sends `https://jeiger.app/r?t=…` here for
+ * the universal-link association sends `https://jeiger.com/r?t=…` here for
  * anybody who has JEIGER installed, and `RECOMMENDATION_PATH` is the same `/r`
  * the server built the link from — `DeepLinkTemplateSchema` admits it, so
  * `pathFromDeepLink` routes a push carrying one here too. The route file is at

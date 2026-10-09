@@ -236,7 +236,7 @@ export const MAX_DEEP_LINK_TEMPLATE_LENGTH = 500;
  * The `deep_link_tpl` column: a **path**, never a full URL.
  *
  * PDD §12 requires every deep link to resolve on both surfaces —
- * `jeiger://…` on mobile and `https://jeiger.app/…` on web — so the template
+ * `jeiger://…` on mobile and `https://jeiger.com/…` on web — so the template
  * stores the half that differs between messages and the engine supplies the half
  * that differs between surfaces. Storing a whole URL would let one template
  * hard-code one surface, and an administrator editing copy would be choosing a
@@ -418,7 +418,7 @@ export const InboxItemSchema = z
     category: NotificationCategorySchema,
     title: z.string(),
     body: z.string(),
-    /** `https://jeiger.app/…`; `null` when the template carries no deep link. */
+    /** `https://jeiger.com/…`; `null` when the template carries no deep link. */
     linkWeb: z.string().nullable(),
     /** `jeiger://…` — the same destination on mobile. */
     linkApp: z.string().nullable(),

@@ -56,11 +56,11 @@ describe('the pay link', () => {
 
   it('builds the link from the origin, a charge id and a minted token only', () => {
     const { token } = mintPayToken();
-    expect(buildPayUrl('https://jeiger.app', CHARGE, token)).toBe(
-      `https://jeiger.app${payPath(CHARGE)}?t=${token}`,
+    expect(buildPayUrl('https://jeiger.com', CHARGE, token)).toBe(
+      `https://jeiger.com${payPath(CHARGE)}?t=${token}`,
     );
-    expect(() => buildPayUrl('https://jeiger.app', 'not-a-uuid', token)).toThrow(TypeError);
-    expect(() => buildPayUrl('https://jeiger.app', CHARGE, 'short')).toThrow(TypeError);
+    expect(() => buildPayUrl('https://jeiger.com', 'not-a-uuid', token)).toThrow(TypeError);
+    expect(() => buildPayUrl('https://jeiger.com', CHARGE, 'short')).toThrow(TypeError);
     expect(() => buildPayUrl('javascript:alert(1)', CHARGE, token)).toThrow(TypeError);
   });
 });

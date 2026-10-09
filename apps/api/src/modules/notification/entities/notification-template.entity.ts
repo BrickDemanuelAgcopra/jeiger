@@ -57,7 +57,7 @@ export class NotificationTemplate {
 
   /**
    * A path, never a URL — the engine supplies the `jeiger://` and
-   * `https://jeiger.app` halves (PDD §12). Nullable: most templates link
+   * `https://jeiger.com` halves (PDD §12). Nullable: most templates link
    * nowhere in particular.
    */
   @Column({ name: 'deep_link_tpl', type: 'text', nullable: true })

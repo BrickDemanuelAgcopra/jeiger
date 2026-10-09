@@ -84,7 +84,7 @@ export function apiBaseUrl(): string {
   return `${env().EXPO_PUBLIC_API_URL.replace(/\/+$/u, '')}/api/v1`;
 }
 
-/** `https://jeiger.app` — the universal-link origin, and what a share sheet sends. */
+/** `https://jeiger.com` — the universal-link origin, and what a share sheet sends. */
 export function siteBaseUrl(): string {
   return env().EXPO_PUBLIC_SITE_URL.replace(/\/+$/u, '');
 }

@@ -90,7 +90,7 @@ Channels follow RPS-4's "email/SMS/push" (q343): accepted and cycle opened on em
 the countdown on email, SMS and push — an inbox line saying "one minute left", read an hour later, is
 noise. Times are always "N minutes", never a clock time, because the engine does not know the
 recipient's zone. Every live message's link is `RPS_PLAY_DEEP_LINK_TEMPLATE` (`/play/{{gameId}}`), which
-the engine renders as `https://jeiger.app/play/…` and `jeiger://play/…`; the result and fallback link to
+the engine renders as `https://jeiger.com/play/…` and `jeiger://play/…`; the result and fallback link to
 the event, since what still needs attention is who pays.
 
 `new.rps_challenge` and `new.rps_declined` ship copy and a declared payload now, because the prompt names

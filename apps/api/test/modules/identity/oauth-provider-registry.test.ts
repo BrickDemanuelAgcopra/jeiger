@@ -120,7 +120,7 @@ describe('resolving a provider', () => {
       { GOOGLE_OAUTH_CLIENT_SECRET: 's' },
     ).resolve('google');
 
-    expect(resolved?.redirectUri).toBe('https://jeiger.app/auth/oauth/google/callback');
+    expect(resolved?.redirectUri).toBe('https://jeiger.com/auth/oauth/google/callback');
   });
 
   it('lets the row override it, because the provider’s console is the authority', async () => {

@@ -396,7 +396,7 @@ describe('MarketingCampaignService', () => {
         headline: 'Fresh bread',
         body: '',
         cta: 'learn_more' as const,
-        url: 'https://jeiger.app/products/p?eac=t',
+        url: 'https://jeiger.com/products/p?eac=t',
       };
       const emailAds: EmailAdsPort = {
         unitsFor: async (request) => {

@@ -20,7 +20,7 @@ metadata:
   name: jeiger-queues
   namespace: ${OBS_NAMESPACE}
   labels:
-    jeiger.app/observability: 'true'
+    jeiger.com/observability: 'true'
 spec:
   groups:
     - name: jeiger-queues

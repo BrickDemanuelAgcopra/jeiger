@@ -15,7 +15,7 @@
  * ## Every live message carries the Play button
  *
  * `RPS_PLAY_DEEP_LINK_TEMPLATE` (`/play/{{gameId}}`) becomes
- * `https://jeiger.app/play/…` in an email or SMS and `jeiger://play/…` in a
+ * `https://jeiger.com/play/…` in an email or SMS and `jeiger://play/…` in a
  * push. The result and fallback link to the **event** instead: the match is
  * over, and what still needs the reader's attention is who pays.
  *

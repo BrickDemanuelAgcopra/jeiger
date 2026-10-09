@@ -26,7 +26,7 @@ together.
 
 What closes that gap is replication of the `pg-backups` bucket to **Contabo
 Object Storage**, off-cluster. MinIO is the only pod in either data namespace
-that carries `jeiger.app/egress-internet: "true"`, precisely so it can do this
+that carries `jeiger.com/egress-internet: "true"`, precisely so it can do this
 and so the databases cannot. Configuring it needs Contabo credentials, which is
 a prerequisite this repository does not have yet (the same list as the DNS and
 the VPS access P36 deferred), so:
@@ -248,7 +248,7 @@ kubectl -n $NS port-forward deploy/redis-haproxy 8404:8404
 An HAProxy with no backend UP means no node is answering `role:master`: either
 Sentinel has not finished a failover, or the password the proxy renders its
 health check with no longer matches. The second is what the
-`jeiger.app/redis-credentials-version` annotation exists to prevent.
+`jeiger.com/redis-credentials-version` annotation exists to prevent.
 
 ### Memory
 

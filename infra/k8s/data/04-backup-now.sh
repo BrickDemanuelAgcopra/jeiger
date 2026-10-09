@@ -89,7 +89,7 @@ metadata:
   name: ${name}
   labels:
     app.kubernetes.io/part-of: jeiger
-    jeiger.app/trigger: manual
+    jeiger.com/trigger: manual
 spec:
   cluster:
     name: ${PG_CLUSTER_NAME}

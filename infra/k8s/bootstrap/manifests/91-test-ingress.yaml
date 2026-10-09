@@ -36,7 +36,7 @@ spec:
         # Without this the ingress controller cannot reach the pod at all:
         # 20-network-policies.yaml only admits traffic from the ingress namespace
         # to pods carrying it. So a 200 here also proves that policy is right.
-        jeiger.app/public: 'true'
+        jeiger.com/public: 'true'
     spec:
       serviceAccountName: jeiger-ingress-test
       automountServiceAccountToken: false
@@ -114,10 +114,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - ingress-test.staging.jeiger.app
+        - ingress-test.staging.jeiger.com
       secretName: jeiger-ingress-test-tls
   rules:
-    - host: ingress-test.staging.jeiger.app
+    - host: ingress-test.staging.jeiger.com
       http:
         paths:
           - path: /

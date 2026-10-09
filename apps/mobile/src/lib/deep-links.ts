@@ -1,7 +1,7 @@
 /**
  * One stored path, two surfaces, one screen (PDD §12's last line).
  *
- * > "deep links follow `jeiger://` (mobile) and `https://jeiger.app/…` (web)
+ * > "deep links follow `jeiger://` (mobile) and `https://jeiger.com/…` (web)
  * > with universal-link association; the Play button and invitation forms
  * > resolve to the correct surface"
  *
@@ -19,7 +19,7 @@
  * - A **push payload** carries `data.deepLink`, which is a `jeiger://…` string
  *   the app has to route itself (`push.processor.ts` sends it as data rather
  *   than as text in the body, for exactly this).
- * - A **share sheet** hands back an `https://jeiger.app/…` URL that another
+ * - A **share sheet** hands back an `https://jeiger.com/…` URL that another
  *   part of the app may want to open internally rather than in a browser.
  *
  * So the parse has to exist as a value, not only as a router behaviour. Having
@@ -44,7 +44,7 @@ import { siteBaseUrl } from './env';
 export const APP_SCHEME = 'jeiger';
 
 /**
- * A `jeiger://…` or `https://jeiger.app/…` URL as an in-app path.
+ * A `jeiger://…` or `https://jeiger.com/…` URL as an in-app path.
  *
  * @returns the path (`/events/1`), or `null` when the link is not one of ours
  * or does not survive the allow-list. `null` is a *route to the home screen*

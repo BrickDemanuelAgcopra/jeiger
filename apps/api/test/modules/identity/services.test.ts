@@ -243,7 +243,7 @@ describe('IdentityNotifications', () => {
     const call = firstCall(trigger);
     expect(call.templateKey).toBe('account.verification');
     expect(call.variables['verifyUrl']).toBe(
-      `https://jeiger.app${AUTH_LINK_PATHS.verifyEmail}/tok`,
+      `https://jeiger.com${AUTH_LINK_PATHS.verifyEmail}/tok`,
     );
     expect(call.variables['expiresInHours']).toBe(24);
   });
@@ -273,7 +273,7 @@ describe('IdentityNotifications', () => {
     const call = firstCall(trigger);
     expect(call.templateKey).toBe('account.password_reset');
     expect(call.variables['resetUrl']).toBe(
-      `https://jeiger.app${AUTH_LINK_PATHS.resetPassword}/tok`,
+      `https://jeiger.com${AUTH_LINK_PATHS.resetPassword}/tok`,
     );
     expect(call.variables['expiresInMinutes']).toBe(60);
   });

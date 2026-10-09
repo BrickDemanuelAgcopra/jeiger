@@ -532,7 +532,7 @@ describe('tenant isolation: which brand a request is for', () => {
     expect((await request({ host: 'date.acme.com' }, siteName)).brand).toBe('acme');
     expect((await request({ host: 'DATE.ACME.COM' }, siteName)).brand).toBe('acme');
     expect((await request({ host: 'pending.acme.com' }, siteName)).brand).toBeNull();
-    expect((await request({ host: 'api.jeiger.app' }, siteName)).brand).toBeNull();
+    expect((await request({ host: 'api.jeiger.com' }, siteName)).brand).toBeNull();
     expect((await request({}, siteName)).brand).toBeNull();
   });
 
@@ -555,7 +555,7 @@ describe('tenant isolation: which brand a request is for', () => {
 
   it('lets the header name an open brand off a brand host, and refuses one naming nothing open', async () => {
     await openBrand('acme', ACME_CO);
-    expect((await request({ host: 'api.jeiger.app', header: 'acme' }, siteName)).brand).toBe(
+    expect((await request({ host: 'api.jeiger.com', header: 'acme' }, siteName)).brand).toBe(
       'acme',
     );
     const unknown = request({ header: 'ghost' }, siteName);

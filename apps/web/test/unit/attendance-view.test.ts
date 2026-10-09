@@ -156,7 +156,7 @@ describe('what the scanner will send', () => {
     // A loyalty card held up to the camera, a URL, an empty frame: each is
     // refused here rather than spending a request and an audit line.
     expect(looksScannable('9781234567897')).toBe(false);
-    expect(looksScannable(`https://jeiger.app/check-in?t=${token}`)).toBe(false);
+    expect(looksScannable(`https://jeiger.com/check-in?t=${token}`)).toBe(false);
     expect(looksScannable('')).toBe(false);
     expect(looksScannable('a'.repeat(42))).toBe(false);
     expect(looksScannable('a'.repeat(44))).toBe(false);

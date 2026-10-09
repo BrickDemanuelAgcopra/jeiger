@@ -411,7 +411,7 @@ describe('templates', () => {
           headline: 'h',
           body: '',
           cta: 'learn_more',
-          url: 'https://jeiger.app/p',
+          url: 'https://jeiger.com/p',
         },
         bottom: { shown: false },
       }).success,

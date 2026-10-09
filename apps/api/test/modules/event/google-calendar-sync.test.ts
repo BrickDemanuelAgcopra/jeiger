@@ -43,7 +43,7 @@ const entry = (n: number, overrides: Partial<CalendarEntry> = {}): CalendarEntry
   startsAt: new Date(NOW.getTime() + n * 86_400_000),
   endsAt: new Date(NOW.getTime() + n * 86_400_000 + 3_600_000),
   timezone: 'Europe/Berlin',
-  url: `https://jeiger.app/events/${id(n)}`,
+  url: `https://jeiger.com/events/${id(n)}`,
   cancelled: false,
   updatedAt: NOW,
   ...overrides,

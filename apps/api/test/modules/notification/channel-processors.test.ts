@@ -212,9 +212,9 @@ describe('EmailProcessor', () => {
 
   it('uses the template’s sender when it names one, and the default otherwise', async () => {
     const h = emailHarness();
-    await h.processor.process(jobOf(channelJob({ sender: 'events@jeiger.app' })));
+    await h.processor.process(jobOf(channelJob({ sender: 'events@jeiger.com' })));
     await h.processor.process(jobOf(channelJob()));
-    expect(h.sent[0]?.fromAddress).toBe('events@jeiger.app');
+    expect(h.sent[0]?.fromAddress).toBe('events@jeiger.com');
     expect(h.sent[1]?.fromAddress).toBe('no-reply@jeiger.local');
   });
 
@@ -223,12 +223,12 @@ describe('EmailProcessor', () => {
     await h.processor.process(
       jobOf(
         channelJob({
-          body: 'Bye. https://jeiger.app/notifications/unsubscribe?token=abc.def here',
+          body: 'Bye. https://jeiger.com/notifications/unsubscribe?token=abc.def here',
         }),
       ),
     );
     expect(h.sent[0]?.headers).toEqual({
-      'List-Unsubscribe': '<https://jeiger.app/notifications/unsubscribe?token=abc.def>',
+      'List-Unsubscribe': '<https://jeiger.com/notifications/unsubscribe?token=abc.def>',
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     });
   });
@@ -253,10 +253,10 @@ describe('isHtmlBody', () => {
 describe('unsubscribeHeaders', () => {
   it('finds the link inside an HTML attribute and un-escapes the ampersands', () => {
     const headers = unsubscribeHeaders({
-      body: '<a href="https://jeiger.app/notifications/unsubscribe?token=a&amp;b">Unsubscribe</a>',
+      body: '<a href="https://jeiger.com/notifications/unsubscribe?token=a&amp;b">Unsubscribe</a>',
     });
     expect(headers?.['List-Unsubscribe']).toBe(
-      '<https://jeiger.app/notifications/unsubscribe?token=a&b>',
+      '<https://jeiger.com/notifications/unsubscribe?token=a&b>',
     );
   });
 
@@ -266,10 +266,10 @@ describe('unsubscribeHeaders', () => {
 
   it('does not swallow trailing markup into the URL', () => {
     const headers = unsubscribeHeaders({
-      body: '<p>https://jeiger.app/notifications/unsubscribe?token=abc</p>',
+      body: '<p>https://jeiger.com/notifications/unsubscribe?token=abc</p>',
     });
     expect(headers?.['List-Unsubscribe']).toBe(
-      '<https://jeiger.app/notifications/unsubscribe?token=abc>',
+      '<https://jeiger.com/notifications/unsubscribe?token=abc>',
     );
   });
 });
@@ -439,7 +439,7 @@ describe('InboxProcessor', () => {
       jobOf(
         channelJob({
           channel: 'inbox',
-          linkWeb: 'https://jeiger.app/x',
+          linkWeb: 'https://jeiger.com/x',
           linkApp: 'jeiger://x',
         }),
       ),
@@ -450,7 +450,7 @@ describe('InboxProcessor', () => {
       userId: 'u1',
       category: 'account',
       title: 'Welcome',
-      linkWeb: 'https://jeiger.app/x',
+      linkWeb: 'https://jeiger.com/x',
       linkApp: 'jeiger://x',
     });
   });
