@@ -14,6 +14,13 @@ Each line says **where it stands** and **who owns what is left**:
 
 `v0.4.0` has **not** been pushed, published or deployed anywhere but the rehearsal.
 
+**P108 · TASK-108.** `v0.5.0` (Phase 5) replaced it on the rehearsal: revision 14, smoke 25/25, with the
+Phase-5 flags moved by `phase5-flags.sh` (PRD §12 q1204). Evidence:
+[`infra/release/evidence/p108-staging-release.txt`](../../infra/release/evidence/p108-staging-release.txt).
+Its production release is **TASK-108b** (q1205), which waits on everything below that names TASK-096b: the
+first release to reach production will be whichever tag is current when TASK-096b's blockers clear, so
+every TASK-096b line here is TASK-108b's too. `v0.5.0` is local and unpushed, like `v0.4.0`.
+
 ---
 
 ## 1. What production needs to exist first
@@ -56,6 +63,7 @@ Each line says **where it stands** and **who owns what is left**:
 | **Done (staging)** | Phase-4 flags moved progressively: two waves, 10% → 100% → enabled, smoke after every step           | `phase4-flags.sh`; PRD §12 q864          |
 | **Done (staging)** | PDD §19 step 4: a fee stream expanded with no deploy                                                 | `fee-stream.sh`                          |
 | **Done (staging)** | `virtual_goods` stays off until the legal sign-off                                                   | both pilot scripts and `phase4-flags.sh` |
+| **Done (staging)** | Phase-5 flags (`v0.5.0`): two waves, 10% → 100% → enabled, smoke after every step; nine held         | `phase5-flags.sh`; PRD §12 q1204         |
 | **TASK-096b**      | The same four steps against `prod`: the tag without a prerelease suffix, after the reviewer approves | `CHECKLIST-release.md`                   |
 | **TASK-096b**      | `smoke.sh --ingress`: real hostnames and certificates                                                | the rehearsal has no public ingress      |
 

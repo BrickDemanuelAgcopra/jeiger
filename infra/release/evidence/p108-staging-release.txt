@@ -1,0 +1,224 @@
+=================================================================
+JEIGER — v0.5.0 to staging, the Phase-5 gate
+=================================================================
+
+P108 · TASK-108 · PDD §18, §19 · docs/ops/CHECKLIST-release.md · docs/ops/GO-LIVE.md
+Recorded 2026-10-09. Driven by hand against the local k3s rehearsal cluster
+(infra/release/local/README.md lists its deviations from a real cluster).
+
+THE HEADLINE
+------------
+v0.5.0 is on staging (revision 14, smoke 25/25, first attempt). The Phase-5
+flags went on progressively, two waves, 10% -> 100% -> enabled, with smoke
+25/25 after every step. The nine held flags stayed off.
+
+Nothing went to production. There is still no git remote, no VPS and no
+second reviewer (PRD §12 q865). The production release of v0.5.0 is TASK-108b
+(q1205), blocked on TASK-096b like the release before it.
+
+  revision 13  v0.4.0   (P96)
+  revision 14  v0.5.0   smoke 25/25
+
+  245 commits since v0.4.0 (P97–P107 and this gate).
+
+WHAT THE GATE FOUND BEFORE THE TAG
+----------------------------------
+  1. infra/helm/jeiger/verify.sh had been red since TASK-104b: the env block
+     named CALLS_JITSI_ORIGIN and no envSources entry supplied it. Fixed with
+     `platform.calls.jitsiOrigin` (q1062); the snapshot also picked up the six
+     Phase-5 KEDA queue triggers. (966c4c59)
+  2. The probes were never excluded from the geo and brand middlewares. Nest
+     builds a URI-versioned exclusion without `version` as /api/health/…, which
+     never matches /api/v1/health/live, so BrandContextMiddleware read
+     `feature_flags` on the LIVENESS probe: a store outage would have restarted
+     every api-core pod. Found because health.integration.test.ts and
+     idempotency.integration.test.ts answered 500 to everything on a database
+     with no schema. Fixed with `version: '1'`; the health suite keeps its
+     schema-less database as the regression guard (2/2 red without the fix).
+     (a95fc70e)
+  3. apps/admin's brand and SDK licence forms offered one page (25) of a
+     partner registry keyed on a random uuid, so past 25 partners of a kind a
+     partner registered a minute earlier could not be chosen. Found by the
+     brands and sdk-licences e2e on a long-lived database; fixed with
+     listAllPartners (walks nextAfter, bounded), mutation-checked. (64710d28)
+  4. Spec drift no unit gate sees: the business gift redeem click matched
+     P101's "Redeem code" button (6dc9378d); the admin CSP spec still asserted
+     a planned section TASK-104c had built; WebKit dropped a fill() on the
+     deception-model textarea (6e3b5381). nav.test.ts needed Part F found, not
+     an open line in it (fc1880be).
+  5. Advisories since v0.4.0 cleared with scoped pnpm.overrides; two with no
+     fix recorded as accepted with reachability
+     (docs/security/dependency-exceptions.md). (b264f0f9)
+
+BEFORE THE TAG (docs/ops/CHECKLIST-release.md)
+----------------------------------------------
+  pnpm outdated                   Expo 57 patch set and @tanstack/react-table
+                                  9.2.8 taken; react-native-svg stays 15.15.4
+                                  (SDK 57 pins it); rrule-temporal 2.2.8 still
+                                  fails the P49 DST test (held at 2.2.5); held
+                                  pins unchanged (@swc/core, socket.io, oxlint,
+                                  jsdom, Stripe majors, RN 0.87)
+  turbo run lint typecheck        23/23 successful
+  pnpm format:check               clean
+  turbo run test                  config 68 · contracts 3,694 · ui 322 ·
+    (--concurrency=1)             api 12,066 + 1 skipped · game 50 ·
+                                  ui-native 358 · mobile 709 · web 1,511 (+ the
+                                  recorded menu-ordering waitFor flake, 7/7
+                                  three times alone) · business 912 · admin 1,032
+  vitest run --coverage (api)     unit + integration, 788 files, 13,788 passed,
+                                  7 skipped; the 8 failures were item 2 above,
+                                  green after it (health 2/2, idempotency 6/6)
+                                    90.04 / 83.35 / 88.09 / 91.59
+                                    (statements / branches / functions / lines;
+                                     floor 80; P96 was 93.01 / 87.32 / 92.38 / 94.12)
+  boot sweeps                     27 e2e-style files, 383 tests (requires,
+                                  admin/public routes, route shadowing, geo, brands)
+  pnpm audit --audit-level=high   exit 0 (8 moderate; 2 high accepted, documented)
+  shellcheck --severity=warning   every infra/release script, exit 0
+                                  (koalaman/shellcheck:v0.11.0)
+  infra/helm/jeiger/verify.sh     snapshot matches (3,834 lines)
+  migrations since v0.4.0         48 files, +6,938 / -0. Backward-compatible with
+                                  v0.4.0: every re-created CHECK only widens its
+                                  catalogue; experiments.definition_json dropped
+                                  from a stub table v0.4.0 never wrote; the
+                                  api_billing_accounts primary key changed but
+                                  UNIQUE(business_id) stays, so v0.4.0's
+                                  ON CONFLICT (business_id) still resolves; the
+                                  only NOT NULL columns without a default are on
+                                  experiments (new in Phase 5)
+
+  git tag -a v0.5.0               annotated, local, unpushed (as v0.1.0–v0.4.0),
+                                  at 6e3b5381
+
+BROWSERS (local stack, Chromium and WebKit, every spec)
+-------------------------------------------------------
+  apps/web       451 passed, 12 skipped; 25 failed, every one classified:
+                   11  CSP report-only "eval" from zod's JIT (8 csp routes,
+                       a11y /i/<uuid>, auth /settings, p85f's reveal) — red on
+                       HEAD since TASK-107g, recorded
+                    8  P57's pilot rows on the shared database:
+                       cost_share_schemes.enabled_regions = {CA} hides every
+                       scheme from a caller the edge gave no country (events,
+                       invitations, meetup-journey, play × 2 engines)
+                    2  calls: needs an api-core with a made-up JITSI secret
+                    2  ai: three "Kōya Izakaya p84ai" cards from earlier runs
+                       (strict mode) — local residue
+                    1  discovery (WebKit): the suggest request is not seen
+                       within 10 s; reproduces alone; no web source changed
+                       in this gate — open
+                    1  virtual-goods (WebKit): passed alone (flake)
+  apps/business  per file and per engine, 65 s apart: the batched run spent
+                 THROTTLE_BUCKETS.auth (20 sign-ins a minute) and failed 60
+                 on 429s. Per file: 272 passed, 24 skipped, 10 failed ->
+                 claim-to-masonry (4) and venue-bookings (4), recorded on
+                 main since P75; gifts (2) fixed (item 4), 2/2 per engine
+  apps/admin     per file and per engine: 355 passed, 9 failed -> community
+                 (2, P57's Meetup draft, recorded since P74); csp, brands,
+                 sdk-licences and p85-consoles fixed (items 3 and 4) and
+                 green on both engines on re-run
+
+WHAT THE ENVIRONMENT NEEDED FIRST
+---------------------------------
+jeiger-k3s had been stopped for eleven days. All five staging-data
+EndpointSlices pointed at old container addresses (fourth sighting):
+
+  postgres .3 -> .2   redis .4 -> .3   opensearch .6 -> .5   minio .9 -> .6
+  cassandra .8 -> .4
+
+fleet-secrets.sh re-applied all eight Secrets with the same key counts as
+v0.4.0 (api-core 14, api-worker 14, notification-worker 12, indexer 6,
+colyseus 2, web-consumer 2, web-business 1, web-admin 1): Phase 5 added no
+required Secret key; every Phase-5 provider resolves as unavailable without one.
+
+THE RELEASE
+-----------
+  infra/release/local/build-fleet.sh v0.5.0      eight images, all imported
+                                                 complete into k3s
+  deploy.sh --environment staging --tag v0.5.0 \
+    --values infra/release/local/values-local.yaml \
+    --values infra/release/local/values-fleet.yaml
+
+  ==> current release: revision 13 at v0.4.0
+  ==> revision 14 is deployed
+  25 passed, 0 failed
+  ==> released v0.5.0 to staging (revision 14)
+
+  jobs:  jeiger-migrate Complete (13 s; nothing pending — the rehearsal shares
+         the database db:migrate had already brought up to date)
+         jeiger-seed    Complete (12 s)
+  pods:  all eight deployables on jeiger/*:v0.5.0 (web images v0.5.0-staging),
+         ready, 0 restarts
+
+PDD §19 STEP 3, PUT BACK (q457)
+-------------------------------
+  pilot-date-events.sh --environment staging            22 passed, 0 failed
+
+PHASE-4 WAVE B, PUT BACK (the seed resets gift_this)
+----------------------------------------------------
+  phase4-flags.sh --environment staging --wave b --enable --smoke-tag v0.5.0
+    9 read back "enabled 100"; smoke 25/25; 11 passed, 0 failed
+
+PHASE-5 FLAGS, PROGRESSIVELY (PRD §12 q1204)
+--------------------------------------------
+  phase5-flags.sh --environment staging --wave <a|b> <step> --smoke-tag v0.5.0
+  (the new list script over phase-flags.sh, the engine phase4-flags.sh now
+   shares; each run 90 s after the last, for the auth throttle)
+
+  before: every wave and held flag disabled, except fundraising "enabled 0"
+          (left by an earlier local run; the engine never lowers an enabled
+          flag, so it rose to 100 with its wave)
+
+  wave a  pro_networks registration_form_builder broadcast_segments
+          enterprise_organizations enterprise_lead_routing
+          --to 10     5 read back; smoke 25/25; 7 passed, 0 failed
+          --to 100    5 read back; smoke 25/25; 7 passed, 0 failed
+          --enable    5 read back "enabled 100"; smoke 25/25; 7 passed
+  wave b  fundraising member_dues certified_partners affiliates enterprise_ads
+          ads_offline_attribution ads_audiences ads_creative_engine
+          white_label sdk_licensing
+          --to 10     10 read back; smoke 25/25; 12 passed, 0 failed
+          --to 100    10 read back; smoke 25/25; 12 passed, 0 failed
+          --enable    10 read back "enabled 100"; smoke 25/25; 12 passed
+  held    virtual_goods ai_receptionist data_licensing calls menu_vision
+          bee_pilot enterprise_data_feeds ads_syndication email_ads
+          — all "disabled 0" after the run
+  PASS    virtual_goods is disabled — coins wait for the legal sign-off
+
+DASHBOARDS AGAINST LIVE PROMETHEUS
+----------------------------------
+Every Prometheus panel of jeiger-api, jeiger-queues and jeiger-commerce with
+$env=staging, after the smoke and flag traffic above:
+
+  jeiger-api       Availability 30d, error budget, both burn rates, latency
+                   p50/p95: 1 series each; Responses by status class 2;
+                   Requests by module 8; Denials by reason 2; Most-denied
+                   keys 2; Failing modules (5xx) 0; api-core errors 0
+  jeiger-queues    51 queues scraped (count(jeiger_queue_waiting) = 51),
+                   sum waiting 0, dead-lettered 0 — every panel filters `> 0`,
+                   so idle queues draw no series by design
+  jeiger-commerce  0 series on the PaymentIntent and webhook panels: no Stripe
+                   key in the rehearsal (the P87a refusal chain, as at P96);
+                   Venue payouts 1 series. "Webhook failures" is a Loki panel.
+
+  The P96 zero-fallback rules held: availability and the budget answer a
+  series with no 5xx in the window.
+
+AFTERWARDS
+----------
+  jeiger-k3s stopped again (it was Exited when the gate began). The local
+  api-core, api-worker, notification-worker and game processes used for the
+  browser suites were stopped to free memory for the image build.
+
+  The rehearsal shares the compose database: the Phase-4 and Phase-5 wave
+  flags are now enabled there for local development too, as at P96.
+
+WHAT THIS DID NOT DO
+--------------------
+  · No production release and no 24-hour production watch — TASK-108b
+    (q1205), blocked on TASK-096b (q865: no remote, no VPS, no reviewer).
+  · No GitHub Actions run; the tag is local and deploy.sh was driven by hand.
+  · The Playwright suites ran against the local stack, not against staging.
+  · No real payment, call, model or telephony provider: none is configured
+    in the rehearsal, which is why their flags are held.
+  · The Detox journeys were not re-run at the gate (each Phase-5 mobile task
+    ran its own on the emulator; TASK-107h was the last).
