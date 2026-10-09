@@ -263,6 +263,7 @@ is the truth when no app is associated.
 APPLE_APP_ID: {{ $root.Values.platform.mobile.appleAppId | quote }}
 ANDROID_PACKAGE_NAME: {{ $root.Values.platform.mobile.androidPackageName | quote }}
 ANDROID_CERT_FINGERPRINTS: {{ $root.Values.platform.mobile.androidCertFingerprints | quote }}
+CALLS_JITSI_ORIGIN: {{ $root.Values.platform.calls.jitsiOrigin | quote }}
 
 {{/*
 P90b · `CMS-1` (ADR-116 §4, PRD §12 q732): where `api-worker` pushes a

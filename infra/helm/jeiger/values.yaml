@@ -177,6 +177,13 @@ platform:
     appleAppId: ''
     androidPackageName: ''
     androidCertFingerprints: ''
+  # TASK-104b · `SOC-3` (ADR-156): the Jitsi Meet origin `web-consumer`'s call
+  # screen frames — `https://` + the `calls.jitsi.domain` config row. BLANK
+  # until a Jitsi deployment exists (PRD §12 q1062): blank names no origin in
+  # `frame-src`/`Permissions-Policy` (`originOf('')` is undefined), so a call
+  # joins with no camera or microphone, which is the truth while `calls` is off.
+  calls:
+    jitsiOrigin: ''
   game:
     # PDD §9.2: `allowReconnection(client, 300s)`.
     reconnectSeconds: '300'
