@@ -113,6 +113,9 @@ export interface StartedStores {
  * plus the schema agreement wait — so the five start concurrently rather than
  * in sequence. The wall-clock difference is minutes, not seconds.
  */
+/** The JVM stores' startup ceiling; their modules default to 120 s (TASK-108f). */
+const STORE_STARTUP_TIMEOUT_MS = 300_000;
+
 export async function startStores(): Promise<StartedStores> {
   const [postgres, redis, cassandra, opensearch, mailpit, minio] = await Promise.all([
     new PostgreSqlContainer(CONTAINER_IMAGES.postgres)
@@ -121,11 +124,26 @@ export async function startStores(): Promise<StartedStores> {
       .withPassword('jeiger_test')
       .start(),
     new RedisContainer(CONTAINER_IMAGES.redis).start(),
-    new CassandraContainer(CONTAINER_IMAGES.cassandra).withDatacenter('dc1').start(),
+    // Five minutes, not the module's 120 s: on a hosted CI runner (2-4 vCPU,
+    // every store booting at once) Cassandra's health check missed 120 s in two
+    // of four shards (TASK-108f). Locally it is healthy in about a minute, and
+    // a longer ceiling costs nothing when the store is quicker.
+    new CassandraContainer(CONTAINER_IMAGES.cassandra)
+      .withDatacenter('dc1')
+      .withStartupTimeout(STORE_STARTUP_TIMEOUT_MS)
+      .start(),
     // Security off: the plugin's demo certificates and its zxcvbn password rule
     // are worth exercising in `infra/local`, but here they would only make the
     // suite slower and its failures harder to read.
-    new OpenSearchContainer(CONTAINER_IMAGES.opensearch).withSecurityEnabled(false).start(),
+    new OpenSearchContainer(CONTAINER_IMAGES.opensearch)
+      .withSecurityEnabled(false)
+      // A throwaway node: its disk watermarks protect a cluster from filling a
+      // real disk, and on a hosted CI runner — mostly full of images — the
+      // flood stage blocked every index creation (`cluster create-index
+      // blocked`, four search suites, TASK-108f). Nothing here outlives the run.
+      .withEnvironment({ 'cluster.routing.allocation.disk.threshold_enabled': 'false' })
+      .withStartupTimeout(STORE_STARTUP_TIMEOUT_MS)
+      .start(),
     // `MP_SMTP_AUTH_ACCEPT_ANY` so the path the suite exercises is the
     // *authenticated* one, exactly as `infra/local/docker-compose.yml` does —
     // an integration test that only proved anonymous submission works would
