@@ -1,0 +1,28 @@
+# TASK-096b / TASK-108e - 07-ci-access.sh --verify on jeiger-1, 2026-10-10 16:32 -04:00
+# Run on jeiger-1, -2, -3 (one at a time, all nodes Ready after each k3s restart); UFW 6443 opened after the skip bug.
+# Anonymous GET https://k8s.jeiger.com:6443/version from outside: HTTP 401
+==> what the staging identity may do
+  PASS  staging create apps/deployments                   staging        -> true
+  PASS  staging create secrets                            staging        -> true
+  PASS  staging create pods/portforward                   staging        -> true
+  PASS  staging create keda.sh/clustertriggerauthentications cluster-wide   -> true
+  PASS  staging create rbac.authorization.k8s.io/roles    staging-data   -> true
+  PASS  staging get    secrets                            staging-data/pg-jeiger-ca -> true
+  PASS  staging get    secrets                            staging-data/opensearch-ca -> true
+==> and what it may not
+  PASS  staging create apps/deployments                   prod           -> false
+  PASS  staging get    secrets                            prod           -> false
+  PASS  staging get    secrets                            staging-data/pg-jeiger-superuser -> false
+  PASS  staging list   secrets                            staging-data   -> false
+  PASS  staging list   secrets                            cluster-wide   -> false
+  PASS  staging get    nodes                              cluster-wide   -> false
+  PASS  staging create rbac.authorization.k8s.io/clusterrolebindings cluster-wide   -> false
+  PASS  staging delete namespaces                         cluster-wide   -> false
+  PASS  staging delete apps/statefulsets                  staging-data   -> false
+  PASS  staging delete postgresql.cnpg.io/clusters        staging-data   -> false
+  PASS  staging create apps/deployments                   staging-data   -> false
+==> the production identity is the mirror image
+  PASS  prod    create apps/deployments                   prod           -> true
+  PASS  prod    create apps/deployments                   staging        -> false
+  PASS  prod    get    secrets                            prod-data      -> false
+==> every authorisation check matched
