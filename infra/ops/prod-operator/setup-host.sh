@@ -25,7 +25,8 @@
 set -euo pipefail
 
 readonly OPERATOR="${OPERATOR_USER:-claude-ops}"
-readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly HERE
 readonly POLICY_DIR='/etc/claude-code'
 
 C_GREEN=$'\e[32m' C_YELLOW=$'\e[33m' C_RED=$'\e[31m' C_DIM=$'\e[2m' C_OFF=$'\e[0m'

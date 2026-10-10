@@ -14,10 +14,13 @@
 # shape for this cluster, and the durability story is replication *off* the
 # cluster — see docs/RUNBOOK.md § "What this backup is not".
 #
-# WHY quay.io. `minio/minio` no longer exists on Docker Hub: the Hub API answers
-# 404 and the registry answers `insufficient_scope`. The images are on quay.io,
-# at the same digests. infra/local and the Testcontainers setup were pinned at
-# the Hub path and could not be pulled on a clean machine; P37 repointed both.
+# WHY cgr.dev. MinIO stopped publishing pullable images: `minio/minio` is gone
+# from Docker Hub (P37 moved to quay.io) and quay.io has answered 401 since
+# (TASK-108f, PRD §12 q1208). Chainguard's `-dev` rebuild is the same server
+# with a shell and `mc`, which the provision Job needs; its entrypoint is the
+# binary, so the `server /data …` args are unchanged, and runAsUser below
+# overrides its default 65532. Its free tier keeps only `latest-dev`, so a pin
+# can be garbage-collected: refresh it from `docker buildx imagetools inspect`.
 ---
 apiVersion: v1
 kind: Service
@@ -96,7 +99,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: minio
-          image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772@sha256:cf3dadcfa1fb0324f43958bad1abba986d53c4ecc04d4d50b46c7dcda28bd3cd
+          image: cgr.dev/chainguard/minio:latest-dev@sha256:74ef50b64473eddd005d5c9ac89240f01b5d92adf231635d04c7d0c36675a0e7
           args:
             - server
             - /data

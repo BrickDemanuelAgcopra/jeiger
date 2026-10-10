@@ -43,13 +43,13 @@ export const CONTAINER_IMAGES = {
   // P12's is an erasure that removes rows in *every* store (PDD §15), and
   // object storage is the fourth of them. A fake would prove that
   // `deletePrefix` was called; only a real bucket proves the objects are gone.
-  // quay.io, NOT Docker Hub: `minio/minio` no longer exists there (404 from the
-  // Hub API, `insufficient_scope` from the registry), so the previous pin could
-  // not be pulled on a machine that had not already cached it. Same image,
-  // different registry — P37, which repointed infra/local/docker-compose.yml in
-  // the same change; `container-images.test.ts` asserts the two still agree.
+  // Chainguard's rebuild, NOT MinIO's own images: `minio/minio` is gone from
+  // Docker Hub and quay.io now answers 401, so the first GitHub CI run could not
+  // pull it (TASK-108f, PRD §12 q1208). Same server; the entrypoint is the
+  // binary, so `server /data` below is unchanged. `container-images.test.ts`
+  // asserts this and infra/local/docker-compose.yml still agree.
   minio:
-    'quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772@sha256:cf3dadcfa1fb0324f43958bad1abba986d53c4ecc04d4d50b46c7dcda28bd3cd',
+    'cgr.dev/chainguard/minio:latest-dev@sha256:74ef50b64473eddd005d5c9ac89240f01b5d92adf231635d04c7d0c36675a0e7',
 } as const;
 
 /** The four keyspaces `CassandraService` opens a client for (ADR-002). */

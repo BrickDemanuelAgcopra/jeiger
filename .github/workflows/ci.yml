@@ -107,7 +107,13 @@ jobs:
         # exercised it against real PostgreSQL). The floor is therefore enforced
         # in the `integration` job below, which already has a Docker daemon. This
         # step stays because it is the one that fails in ninety seconds.
-        run: pnpm test
+        #
+        # One package at a time (TASK-108f). Run in parallel on a hosted runner,
+        # mobile's and ui-native's Jest workers and the web apps' Vitest pools
+        # starve one another: the first GitHub runs timed out `rps-game.test.tsx`
+        # and `p94f-services.test.tsx` after 200+ s per file, which pass alone.
+        # Local sweeps already run this way for the same reason.
+        run: pnpm test --concurrency=1
 
       - name: Formatting
         run: pnpm format:check
