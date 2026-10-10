@@ -214,7 +214,11 @@ printf '\n'
 # ---------------------------------------------------------------------------
 log '4. a test Ingress with TLS'
 # ---------------------------------------------------------------------------
-issuer='letsencrypt-staging'
+# DNS-01 against Let's Encrypt's staging endpoint: HTTP-01 cannot issue behind
+# the NGINX Inc. controller, which rejects the solver's second Ingress for a host
+# (31-cluster-issuer-dns01.yaml.tmpl). Staging, because a failed test must not
+# spend the production rate limit.
+issuer='letsencrypt-dns01-staging'
 if ((LOCAL)); then
   issuer='jeiger-local-ca'
   log "local run: issuing from ${issuer}, because Let's Encrypt cannot reach a"

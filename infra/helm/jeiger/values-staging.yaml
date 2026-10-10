@@ -19,11 +19,11 @@
 
 global:
   env: staging
-  # `letsencrypt-staging` while a host is being brought up for the first time,
-  # then this. Staging's certificate is the DNS-01 wildcard for
-  # `*.staging.jeiger.com` (docs/DNS.md), so it renews without staging being
-  # reachable from the internet at all.
-  clusterIssuer: letsencrypt-prod
+  # DNS-01 through Cloudflare: HTTP-01 cannot issue behind the NGINX Inc.
+  # controller, which rejects the solver's second Ingress for a host
+  # (31-cluster-issuer-dns01.yaml.tmpl, TASK-096b). It also renews without
+  # staging being reachable from the internet at all (docs/DNS.md).
+  clusterIssuer: letsencrypt-dns01
   logLevel: debug
 
   # The GHCR pull secret. `deploy.yml` publishes to a PRIVATE package, so the

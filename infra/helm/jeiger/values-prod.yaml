@@ -16,7 +16,7 @@
 
 global:
   env: prod
-  clusterIssuer: letsencrypt-prod
+  clusterIssuer: letsencrypt-dns01
   logLevel: info
 
   # The GHCR pull secret. `deploy.yml` publishes to a PRIVATE package, so the

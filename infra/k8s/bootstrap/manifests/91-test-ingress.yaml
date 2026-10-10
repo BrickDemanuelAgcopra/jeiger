@@ -97,9 +97,9 @@ metadata:
   annotations:
     # cert-manager's ingress-shim reads this and creates the Certificate named by
     # spec.tls[].secretName. 05-apply-issuers.sh --local rewrites it to
-    # jeiger-local-ca; on a real cluster it is letsencrypt-staging first, then
-    # letsencrypt-prod once that host has issued once.
-    cert-manager.io/cluster-issuer: letsencrypt-staging
+    # jeiger-local-ca; on a real cluster it is letsencrypt-dns01-staging, since
+    # HTTP-01 cannot issue behind this controller (31-cluster-issuer-dns01).
+    cert-manager.io/cluster-issuer: letsencrypt-dns01-staging
     # --- the two PDD §16 Colyseus requirements, verbatim ---
     # Comma-separated with NO spaces: ParseServiceList in the controller does not
     # trim, so "a, b" would look for a service literally named " b".
