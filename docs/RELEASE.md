@@ -56,9 +56,9 @@ serves a browser bundle that talks to staging **wherever it runs**. They are
 therefore built once per environment and their tags say so:
 
 ```
-ghcr.io/jeiger/api-core:v0.1.0              # one artefact, both environments
-ghcr.io/jeiger/web-consumer:v0.1.0-staging  # two artefacts, and they differ
-ghcr.io/jeiger/web-consumer:v0.1.0-prod
+ghcr.io/brickdemanuelagcopra/api-core:v0.1.0              # one artefact, both environments
+ghcr.io/brickdemanuelagcopra/web-consumer:v0.1.0-staging  # two artefacts, and they differ
+ghcr.io/brickdemanuelagcopra/web-consumer:v0.1.0-prod
 ```
 
 Nothing hard-codes that suffix twice: `infra/helm/jeiger`'s `jeiger.image`

@@ -113,7 +113,7 @@ carries the environment as well.
 THAT SUFFIX IS NOT A NAMING CONVENTION, it is Next.js. `next build` inlines
 every `NEXT_PUBLIC_*` value into the client bundle, so the three web images are
 built per environment by `deploy.yml` (PRD §12 question 196) and
-`ghcr.io/jeiger/web-consumer:v0.1.0` does not exist — `:v0.1.0-staging` and
+`ghcr.io/brickdemanuelagcopra/web-consumer:v0.1.0` does not exist — `:v0.1.0-staging` and
 `:v0.1.0-prod` do. Deriving it here rather than asking a values file to set it
 is what makes a web image reference unable to be environment-agnostic by
 accident: the mistake it prevents is promoting one artefact from staging to

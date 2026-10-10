@@ -2,8 +2,8 @@
 # The exact image references one environment's release will pull.
 #
 #   infra/release/image-refs.sh staging v0.1.0-rc.1
-#   api-core            ghcr.io/jeiger/api-core:v0.1.0-rc.1
-#   web-consumer        ghcr.io/jeiger/web-consumer:v0.1.0-rc.1-staging
+#   api-core            ghcr.io/brickdemanuelagcopra/api-core:v0.1.0-rc.1
+#   web-consumer        ghcr.io/brickdemanuelagcopra/web-consumer:v0.1.0-rc.1-staging
 #   …
 #
 # ## Why the chart is asked rather than told

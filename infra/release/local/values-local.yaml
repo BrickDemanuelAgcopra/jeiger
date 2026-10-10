@@ -13,7 +13,7 @@
 
 global:
   # Local images, loaded straight into containerd. `jeiger/api-core:v0.1.0-rc.1`
-  # rather than `ghcr.io/jeiger/…`, and nothing to pull.
+  # rather than `ghcr.io/brickdemanuelagcopra/…`, and nothing to pull.
   registry: jeiger
   imagePullPolicy: Never
   # And therefore no registry credential. `ghcr-pull` does not exist here and
