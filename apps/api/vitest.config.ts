@@ -41,7 +41,16 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['test/**/*.test.ts'],
-          exclude: ['test/integration/**'],
+          // `VITEST_SKIP_APP_BOOTS=1` leaves out the twelve `*.e2e.test.ts` files,
+          // which boot the whole application against the stores `pnpm infra:up`
+          // runs. CI's two store-less unit shards set it, and a third part runs
+          // the twelve on the local stack (ci.yml, TASK-108f). It is an
+          // environment variable because a CLI `--exclude` does not reach a
+          // project's own list. Unset — every local run — nothing changes.
+          exclude: [
+            'test/integration/**',
+            ...(process.env['VITEST_SKIP_APP_BOOTS'] === '1' ? ['test/**/*.e2e.test.ts'] : []),
+          ],
           // Loads .env.example into process.env, so the schema every deployable
           // validates against is checked against the file developers actually copy.
           setupFiles: ['./test/support/env.setup.ts'],
@@ -73,7 +82,14 @@ export default defineConfig({
            * one, including downward, so those were the binding constraint.
            */
           testTimeout: 30_000,
-          hookTimeout: 120_000,
+          // 300 s, the integration project's figure (TASK-108f). Under coverage
+          // on a 2-4 vCPU hosted runner, the eleven files whose `beforeAll`
+          // boots the whole application took over 120 s and failed there while
+          // passing locally and in CI without coverage. Still a hang detector:
+          // a boot that never finishes fails in five minutes rather than two.
+          // `--hookTimeout` on the CLI does not override a project's own value,
+          // which is why it is set here and not in ci.yml.
+          hookTimeout: 300_000,
           /*
            * Run before the integration project, never beside it.
            *

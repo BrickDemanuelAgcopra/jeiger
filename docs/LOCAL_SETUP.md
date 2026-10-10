@@ -64,13 +64,24 @@ Every port is published on `127.0.0.1` only.
 | Cassandra 5.0.9             | `cassandra:5.0.9`                              | `127.0.0.1:9042`                     | `jeiger_api` … (PasswordAuthenticator) |
 | Redis 8.10.1                | `redis:8.10.1`                                 | `127.0.0.1:6379`                     | `requirepass`                          |
 | OpenSearch 3.8              | `opensearchproject/opensearch:3.8.0`           | `https://127.0.0.1:9200`             | `admin` (security plugin on)           |
-| MinIO                       | `minio/minio:RELEASE.2025-09-07T16-13-09Z`     | `http://127.0.0.1:9000`              | `jeiger_app` (scoped)                  |
+| MinIO                       | `cgr.dev/chainguard/minio:latest-dev`          | `http://127.0.0.1:9000`              | `jeiger_app` (scoped)                  |
 | Mailpit 1.31                | `axllent/mailpit:v1.31.1`                      | SMTP 1025 · UI http://127.0.0.1:8025 | any                                    |
 | OTel collector              | `otel/opentelemetry-collector-contrib:0.160.0` | OTLP grpc 4317 · http 4318           | —                                      |
 | Jaeger 2.20                 | `jaegertracing/jaeger:2.20.0`                  | UI http://127.0.0.1:16686            | —                                      |
 
 Every image is pinned **by digest** as well as by tag, so a rebuilt upstream tag
 cannot silently change what a developer runs.
+
+**MinIO is Chainguard's rebuild** (TASK-108f, PRD §12 q1208): MinIO's own images
+can no longer be pulled. The rebuild runs as uid 65532 where the old image ran as
+root, so a `minio-data` volume created before 2026-10-09 needs its owner changed
+once, with the stack stopped:
+
+```sh
+docker compose -f infra/local/docker-compose.yml stop minio
+docker run --rm -v jeiger-local_minio-data:/data alpine chown -R 65532:65532 /data
+pnpm infra:up
+```
 
 ## What is enforced, and how
 

@@ -185,16 +185,16 @@ services:
 
   # --- MinIO (S3-compatible object store) ----------------------------------
   #
-  # quay.io, NOT Docker Hub. `minio/minio` no longer exists there: the Hub API
-  # answers 404 and the registry answers `insufficient_scope`, so the digest
-  # this file used to pin could not be pulled on a clean machine and
-  # `pnpm infra:up` failed on a fresh checkout. P37 found it while choosing the
-  # cluster's object store and repointed both images; the digests are unchanged
-  # for `mc` and are the newest hotfix rebuild for the server, so it is the same
-  # MinIO. infra/k8s/data/versions.env carries the same two pins.
+  # Chainguard's rebuild, NOT MinIO's own images: `minio/minio` is gone from
+  # Docker Hub and quay.io answers 401, so a fresh checkout could not pull it
+  # (TASK-108f, PRD §12 q1208). Same MinIO; the `-dev` variant keeps the shell
+  # and `mc` the healthcheck and minio-init use. It runs as uid 65532, so a
+  # `minio-data` volume written by the old root image needs one chown first —
+  # docs/LOCAL_SETUP.md has the command. infra/k8s/data/versions.env carries
+  # the same two pins.
   minio:
     <<: *restart
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772@sha256:cf3dadcfa1fb0324f43958bad1abba986d53c4ecc04d4d50b46c7dcda28bd3cd
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:74ef50b64473eddd005d5c9ac89240f01b5d92adf231635d04c7d0c36675a0e7
     container_name: jeiger-local-minio
     command: ['server', '/data', '--console-address', ':9001']
     environment:
@@ -213,7 +213,7 @@ services:
       start_period: 10s
 
   minio-init:
-    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    image: cgr.dev/chainguard/minio-client:latest-dev@sha256:b32dc636c2b3cc2a4c15fd8f690d5826a255ace61e18a7652296b158895169ca
     profiles: ['init']
     restart: 'no'
     entrypoint: ['bash', '/opt/jeiger/init.sh']
