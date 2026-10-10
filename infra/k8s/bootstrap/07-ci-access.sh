@@ -109,15 +109,13 @@ spec:
     name: ${name}
 YAML
     )"
-    got="${got//[$'
-'$'
-']/}"
+    got="${got//[$'\r\n']/}"
     if [[ $got == "$expect" ]]; then
-      printf '  %sPASS%s  %-7s %-6s %-34s %-14s -> %s
-' "$C_GREEN" "$C_OFF"         "${user##*:environment:}" "$verb" "${group:+$group/}$resource" "$where" "$got"
+      printf '  %sPASS%s  %-7s %-6s %-34s %-14s -> %s\n' "$C_GREEN" "$C_OFF" \
+        "${user##*:environment:}" "$verb" "${group:+$group/}$resource" "$where" "$got"
     else
-      printf '  %sFAIL%s  %-7s %-6s %-34s %-14s -> %s (expected %s)
-' "$C_RED" "$C_OFF"         "${user##*:environment:}" "$verb" "${group:+$group/}$resource" "$where" "${got:-?}" "$expect"
+      printf '  %sFAIL%s  %-7s %-6s %-34s %-14s -> %s (expected %s)\n' "$C_RED" "$C_OFF" \
+        "${user##*:environment:}" "$verb" "${group:+$group/}$resource" "$where" "${got:-?}" "$expect"
       failures=$((failures + 1))
     fi
   }

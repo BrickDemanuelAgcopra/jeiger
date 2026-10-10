@@ -351,19 +351,16 @@ done
 #
 # The failing rule's own name is between the previous `"name":` and the error, so it
 # is pulled out rather than printing the whole object.
-broken="$(tr '}' '
-' <<<"$rules" | grep -B4 '"health":"err"' |
+broken="$(tr '}' '\n' <<<"$rules" | grep -B4 '"health":"err"' |
   grep -oE '"name":"[^"]*"' | sed 's/"name":"//;s/"//' | sort -u || true)"
 if [[ -n $broken ]]; then
   fail 'at least one rule cannot be evaluated:'
   while IFS= read -r name; do
     [[ -n $name ]] || continue
     if [[ $name == jeiger* || $name == Jeiger* ]]; then
-      printf '          %s   <- JEIGER'"'"'s own (alerts/ or the SLI)
-' "$name" >&2
+      printf '          %s   <- JEIGER'"'"'s own (alerts/ or the SLI)\n' "$name" >&2
     else
-      printf '          %s   (kube-prometheus-stack)
-' "$name" >&2
+      printf '          %s   (kube-prometheus-stack)\n' "$name" >&2
     fi
   done <<<"$broken"
   grep -oE '"lastError":"[^"]+"' <<<"$rules" | sort -u | head -3 |
@@ -752,7 +749,9 @@ if ((REDACTION)); then
     # A 400 is the expected answer (`forbidNonWhitelisted` rejects the unknown
     # parameter) and is beside the point: the request is logged either way, which is
     # what this measures.
-    if app_probe -o /dev/null       -H "Authorization: Bearer ${secret}"       "${api_base}/api/v1/search?q=redaction-probe&password=${secret}"; then
+    if app_probe -o /dev/null \
+      -H "Authorization: Bearer ${secret}" \
+      "${api_base}/api/v1/search?q=redaction-probe&password=${secret}"; then
       note 'the API answered; the secret was in req.query.password and in Authorization'
       driven=1
     else
@@ -849,7 +848,9 @@ if ((BURST)); then
   # What the SLI reads before anything is sent, on exactly the selector the
   # recording rules use — so a zero here and a zero afterwards distinguishes "the
   # burst did nothing" from "the metric is not being collected at all".
-  before="$(probe --get --data-urlencode     "query=sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",http_response_status_code=~\"5..\"}[5m]))"     "${PROM}/api/v1/query" || true)"
+  before="$(probe --get --data-urlencode \
+    "query=sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",http_response_status_code=~\"5..\"}[5m]))" \
+    "${PROM}/api/v1/query" || true)"
   before_n="$(printf '%s' "$before" | grep -oE '"value":\[[^]]*\]' | grep -oE '"[0-9.e+-]+"$' | tr -d '"' || true)"
   note "5xx in the last 5m before the burst: ${before_n:-0 (no series yet)}"
 
@@ -861,8 +862,7 @@ if ((BURST)); then
     codes="$(kube -n "$APP_NS" exec "$APP_PROBE" -- sh -c "
       i=0
       while [ \$i -lt ${BURST_COUNT} ]; do
-        curl -s -o /dev/null -w '%{http_code}
-' --max-time 5 '${api_base}${BURST_ROUTE}' || true
+        curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 '${api_base}${BURST_ROUTE}' || true
         i=\$((i+1))
       done
     " 2>/dev/null || true)"
@@ -891,7 +891,8 @@ if ((BURST)); then
     local now_ns
     now_ns="$(date +%s)000000000"
     burst_total=$((burst_total + BURST_COUNT))
-    probe -o /dev/null -X POST -H 'Content-Type: application/json'       --data '{"resourceMetrics":[{"resource":{"attributes":[
+    probe -o /dev/null -X POST -H 'Content-Type: application/json' \
+      --data '{"resourceMetrics":[{"resource":{"attributes":[
         {"key":"service.name","value":{"stringValue":"jeiger-api-core"}},
         {"key":"k8s.namespace.name","value":{"stringValue":"'"${APP_NS}"'"}}]},
         "scopeMetrics":[{"scope":{"name":"obs-verify"},"metrics":[{
@@ -903,7 +904,8 @@ if ((BURST)); then
             "attributes":[
               {"key":"http.response.status_code","value":{"intValue":500}},
               {"key":"http.request.method","value":{"stringValue":"GET"}}]
-          }]}}]}]}]}'       "${COLLECTOR}:4318/v1/metrics"
+          }]}}]}]}]}' \
+      "${COLLECTOR}:4318/v1/metrics"
   }
 
   if ((server_errors == 0)); then
@@ -936,7 +938,9 @@ if ((BURST)); then
     # `"state"` lives outside the `labels` object, so an expression anchored on
     # `"alertname"` and bounded by `[^}]*` stops at the end of the labels and never
     # sees it. A check for an alert that cannot see the alert is the worst kind.
-    state="$(probe --get --data-urlencode       'query=ALERTS{alertname="JeigerApiErrorBudgetBurnFast",alertstate="firing"}'       "${PROM}/api/v1/query" || true)"
+    state="$(probe --get --data-urlencode \
+      'query=ALERTS{alertname="JeigerApiErrorBudgetBurnFast",alertstate="firing"}' \
+      "${PROM}/api/v1/query" || true)"
     if grep -q '"status":"success"' <<<"$state" &&
       ! grep -q '"result":\[\]' <<<"$state"; then
       fired=1
@@ -974,8 +978,7 @@ if ((BURST)); then
         "api-core" matches nothing? Is jeiger:api_error_ratio:rate1h above
         0.0144? Prometheus -> Alerts shows the expression and its value.'
   fi
-  printf '
-'
+  printf '\n'
 fi
 
 # ===========================================================================
