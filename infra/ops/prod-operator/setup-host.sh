@@ -20,7 +20,8 @@
 #
 # It does NOT install Claude Code, sign in, create the GitHub token or the
 # kubeconfig: the first three are the owner's (their account), the last is
-# TASK-108e. docs/ops/PROD-OPERATOR.md — Host setup — has the order.
+# observer-access.sh (TASK-108e). docs/ops/PROD-OPERATOR.md — Host setup —
+# has the order.
 
 set -euo pipefail
 

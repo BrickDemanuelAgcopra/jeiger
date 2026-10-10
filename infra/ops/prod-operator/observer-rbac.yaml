@@ -1,0 +1,146 @@
+# What the production operator may see in the cluster (ADR-174, TASK-108e).
+#
+# Applied by `observer-access.sh`, which also mints the token and writes the
+# kubeconfig for `claude-ops`. The operator watches releases: it reads pods,
+# their logs, events and the state of every workload the chart creates in
+# `prod` and `staging`. It writes nothing, and it reads no Secret.
+#
+# What is left out, and why each omission matters:
+#
+#   secrets                 the boundary docs/ops/PROD-OPERATOR.md promises.
+#   configmaps              not needed to watch a rollout, and a value that
+#                           ought to be a Secret sometimes is not.
+#   pods/exec, attach,      each is `create` on a subresource — a shell in a pod
+#   portforward             is every Secret the pod mounts, and a port-forward
+#                           is a route to the stores.
+#   <env>-data, kube-system the stores and the cluster's own machinery; the
+#                           operator reports, the owner looks there.
+#   nodes, namespaces       cluster-scoped: there is no ClusterRole at all, so
+#                           nothing here reaches past the two namespaces.
+#
+# The two Roles are identical; YAML anchors do not cross `---`, so the rules
+# are written out twice rather than templated.
+#
+# The ServiceAccount lives in kube-system, where the release pipeline's
+# identity has no rights: a deployer that can write ServiceAccounts in `prod`
+# should not be able to delete the operator's.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-observer
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-prod-operator
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-observer
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-prod-operator
+rules:
+  - apiGroups: ['']
+    resources: [pods, pods/log, events, services, endpoints, serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [keda.sh]
+    resources: [scaledobjects]
+    verbs: [get, list, watch]
+  # `kubectl top pods`.
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-observer
+  namespace: staging
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-prod-operator
+rules:
+  - apiGroups: ['']
+    resources: [pods, pods/log, events, services, endpoints, serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [keda.sh]
+    resources: [scaledobjects]
+    verbs: [get, list, watch]
+  # `kubectl top pods`.
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-observer
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-prod-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-observer
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-observer
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-observer
+  namespace: staging
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-prod-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-observer
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-observer
+    namespace: kube-system

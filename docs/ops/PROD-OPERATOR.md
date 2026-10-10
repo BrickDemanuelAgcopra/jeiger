@@ -131,7 +131,7 @@ Order matters: the node is hardened and running k3s before you exist, so you sta
 | `sudo infra/ops/prod-operator/setup-host.sh` on `jeiger-1` | local Claude, over SSH as `brick` | after `02`       |
 | Install Claude Code and sign in as `claude-ops`            | **owner**                         | after the script |
 | Fine-grained token and the clone                           | **owner**                         | after the script |
-| Observer kubeconfig (TASK-108e)                            | local Claude                      | after `03`       |
+| `sudo infra/ops/prod-operator/observer-access.sh`          | owner, over SSH as `brick`        | after `03`       |
 
 **The script** (`infra/ops/prod-operator/setup-host.sh`, idempotent) creates `claude-ops` with no password,
 no sudo and no SSH (sshd's `AllowUsers` names only `brick`), installs `git`, `gh`, `jq` and `ripgrep`, and
@@ -159,6 +159,7 @@ repository permissions — nothing else:
 | Actions                   | Read and write | watch runs, `workflow_dispatch` a rollback |
 | Deployments               | Read and write | approve or reject the `prod` gate          |
 | Environments              | Read           | find the `prod` environment id             |
+| Checks                    | Read           | `gh pr checks` — without it, a 403         |
 | Commit statuses, Metadata | Read           | CI state                                   |
 
 The organisation may hold the token for approval before it works. Then, as `claude-ops`:
@@ -172,3 +173,13 @@ git -C ~/jeiger config user.email 'brickagcopra@users.noreply.github.com'
 ```
 
 When the token expires, the owner generates a new one and repeats `gh auth login`.
+
+**The cluster credential** (`infra/ops/prod-operator/observer-access.sh`, idempotent; TASK-108e) applies
+`observer-rbac.yaml` — ServiceAccount `kube-system/jeiger-observer` and a Role in `prod` and `staging` that
+can `get`/`list`/`watch` pods, `pods/log`, events, services and every workload kind the chart creates —
+and writes `~claude-ops/.kube/config` (0600): the API server on `127.0.0.1`, the cluster CA, a bound token
+for 90 days, default namespace `prod`. No Secrets, no ConfigMaps, no `exec`/`attach`/`port-forward`, no
+writes, nothing in `<env>-data` or `kube-system`, no ClusterRole. It applies RBAC, so the owner runs it
+(the local Claude's auto mode refuses cluster applies); `--verify` then prints the `kubectl auth can-i`
+matrix, run as `claude-ops` with that file. Renew on the GitHub token's day: a run with under 14 days left
+re-mints the token; `--rotate` deletes the ServiceAccount first, which revokes every token minted for it.

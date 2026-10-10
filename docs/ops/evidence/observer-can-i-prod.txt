@@ -1,0 +1,82 @@
+# TASK-108e - observer-access.sh --verify on jeiger-1, 2026-10-10 12:24 -04:00, run as claude-ops with ~/.kube/config
+  PASS  kubeconfig claude-ops:claude-ops 600
+  PASS  whoami system:serviceaccount:kube-system:jeiger-observer
+  PASS  token expires 2027-01-08T15:51Z
+==> what the operator may read in prod
+  PASS  prod     list   pods                                     -> yes
+  PASS  prod     watch  pods                                     -> yes
+  PASS  prod     get    pods log                                 -> yes
+  PASS  prod     list   events                                   -> yes
+  PASS  prod     list   events.events.k8s.io                     -> yes
+  PASS  prod     list   deployments.apps                         -> yes
+  PASS  prod     list   replicasets.apps                         -> yes
+  PASS  prod     list   statefulsets.apps                        -> yes
+  PASS  prod     list   jobs.batch                               -> yes
+  PASS  prod     list   cronjobs.batch                           -> yes
+  PASS  prod     list   horizontalpodautoscalers.autoscaling     -> yes
+  PASS  prod     list   poddisruptionbudgets.policy              -> yes
+  PASS  prod     list   ingresses.networking.k8s.io              -> yes
+  PASS  prod     list   scaledobjects.keda.sh                    -> yes
+  PASS  prod     list   pods.metrics.k8s.io                      -> yes
+  PASS  prod     list   services                                 -> yes
+==> and what it may not, in prod
+  PASS  prod     get    secrets                                  -> no
+  PASS  prod     list   secrets                                  -> no
+  PASS  prod     get    configmaps                               -> no
+  PASS  prod     create pods exec                                -> no
+  PASS  prod     create pods attach                              -> no
+  PASS  prod     create pods portforward                         -> no
+  PASS  prod     create pods                                     -> no
+  PASS  prod     delete pods                                     -> no
+  PASS  prod     patch  deployments.apps                         -> no
+  PASS  prod     update deployments.apps scale                   -> no
+  PASS  prod     create jobs.batch                               -> no
+  PASS  prod     create serviceaccounts token                    -> no
+  PASS  prod     create roles.rbac.authorization.k8s.io          -> no
+  PASS  prod     create rolebindings.rbac.authorization.k8s.io   -> no
+==> what the operator may read in staging
+  PASS  staging  list   pods                                     -> yes
+  PASS  staging  watch  pods                                     -> yes
+  PASS  staging  get    pods log                                 -> yes
+  PASS  staging  list   events                                   -> yes
+  PASS  staging  list   events.events.k8s.io                     -> yes
+  PASS  staging  list   deployments.apps                         -> yes
+  PASS  staging  list   replicasets.apps                         -> yes
+  PASS  staging  list   statefulsets.apps                        -> yes
+  PASS  staging  list   jobs.batch                               -> yes
+  PASS  staging  list   cronjobs.batch                           -> yes
+  PASS  staging  list   horizontalpodautoscalers.autoscaling     -> yes
+  PASS  staging  list   poddisruptionbudgets.policy              -> yes
+  PASS  staging  list   ingresses.networking.k8s.io              -> yes
+  PASS  staging  list   scaledobjects.keda.sh                    -> yes
+  PASS  staging  list   pods.metrics.k8s.io                      -> yes
+  PASS  staging  list   services                                 -> yes
+==> and what it may not, in staging
+  PASS  staging  get    secrets                                  -> no
+  PASS  staging  list   secrets                                  -> no
+  PASS  staging  get    configmaps                               -> no
+  PASS  staging  create pods exec                                -> no
+  PASS  staging  create pods attach                              -> no
+  PASS  staging  create pods portforward                         -> no
+  PASS  staging  create pods                                     -> no
+  PASS  staging  delete pods                                     -> no
+  PASS  staging  patch  deployments.apps                         -> no
+  PASS  staging  update deployments.apps scale                   -> no
+  PASS  staging  create jobs.batch                               -> no
+  PASS  staging  create serviceaccounts token                    -> no
+  PASS  staging  create roles.rbac.authorization.k8s.io          -> no
+  PASS  staging  create rolebindings.rbac.authorization.k8s.io   -> no
+==> and nothing outside prod and staging
+  PASS  prod-data list   pods                                     -> no
+  PASS  prod-data get    secrets                                  -> no
+  PASS  staging-data list   pods                                     -> no
+  PASS  kube-system list   pods                                     -> no
+  PASS  kube-system get    secrets                                  -> no
+  PASS  default  list   pods                                     -> no
+  PASS  prod     list   nodes                                    -> no
+  PASS  prod     list   namespaces                               -> no
+  PASS  prod     impersonate users                                    -> no
+  PASS  prod     impersonate serviceaccounts                          -> no
+  PASS  prod     create certificatesigningrequests.certificates.k8s.io -> no
+  PASS  live read: kubectl get pods -n prod (0 pod(s))
+==> OK — every check matched
