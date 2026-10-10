@@ -292,8 +292,12 @@ START with rather than ignoring. To recover: rm ${K3S_CONFIG_DROPIN} && systemct
   log 'the API server accepted the authentication config and is serving again'
 
   if command -v ufw >/dev/null 2>&1; then
-    if ufw status | grep -q '6443'; then
-      skip '6443 is already allowed'
+    # The rule that matters is the one from ANYWHERE. 01-harden-vps.sh already
+    # allows 6443 from the private network for the other servers, so a bare
+    # `grep 6443` matched that rule, skipped this one, and left GitHub's runners
+    # with no route — on all three production nodes (TASK-108e).
+    if ufw status | grep -qE '^6443/tcp[[:space:]]+ALLOW[[:space:]]+Anywhere([[:space:]]|$)'; then
+      skip '6443 is already allowed from anywhere'
     else
       log 'opening 6443 — see the header for why this is not an allow-list'
       ufw allow 6443/tcp comment 'kubernetes api (github actions, OIDC only)'

@@ -1,11 +1,12 @@
 JEIGER — VPS firewall on the production fleet, as applied
 ==========================================================
 
-TASK-096b . infra/k8s/bootstrap/01-harden-vps.sh . captured 2026-10-10 with
-`sudo ufw status verbose` on each node. Redacted: the admin SSH source address
-(the owner's home IP) is <admin-ip>. Public node addresses are in docs/DNS.md's
-records anyway and are not redacted. 6443 is private-only until 07-ci-access.sh.
-
+TASK-096b . infra/k8s/bootstrap/01-harden-vps.sh, then 07-ci-access.sh (TASK-108e)
+. captured 2026-10-10 with `sudo ufw status verbose` on each node. Redacted: the
+admin SSH source address (the owner's home IP) is <admin-ip>. Public node addresses are in docs/DNS.md's
+records anyway and are not redacted. 6443 is open to anywhere since 07-ci-access.sh (ADR-046 §3): GitHub's
+runners have no stable egress, and the API admits only the OIDC identity of one repository's deploy.yml
+(anonymous auth off: an anonymous GET /version from outside answers 401).
 ### jeiger-1
 Status: active
 Logging: on (low)
@@ -23,8 +24,10 @@ To                         Action      From
 2379:2380/tcp              ALLOW IN    10.0.0.0/22                # embedded etcd (servers)
 Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
 Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+6443/tcp                   ALLOW IN    Anywhere                   # kubernetes api (github actions, OIDC only)
 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
+6443/tcp (v6)              ALLOW IN    Anywhere (v6)              # kubernetes api (github actions, OIDC only)
 
 
 ### jeiger-2
@@ -44,8 +47,10 @@ To                         Action      From
 2379:2380/tcp              ALLOW IN    10.0.0.0/22                # embedded etcd (servers)
 Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
 Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+6443/tcp                   ALLOW IN    Anywhere                   # kubernetes api (github actions, OIDC only)
 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
+6443/tcp (v6)              ALLOW IN    Anywhere (v6)              # kubernetes api (github actions, OIDC only)
 
 
 ### jeiger-3
@@ -65,7 +70,7 @@ To                         Action      From
 2379:2380/tcp              ALLOW IN    10.0.0.0/22                # embedded etcd (servers)
 Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
 Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+6443/tcp                   ALLOW IN    Anywhere                   # kubernetes api (github actions, OIDC only)
 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
-
-
+6443/tcp (v6)              ALLOW IN    Anywhere (v6)              # kubernetes api (github actions, OIDC only)
