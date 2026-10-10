@@ -41,7 +41,16 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['test/**/*.test.ts'],
-          exclude: ['test/integration/**'],
+          // `VITEST_SKIP_APP_BOOTS=1` leaves out the twelve `*.e2e.test.ts` files,
+          // which boot the whole application against the stores `pnpm infra:up`
+          // runs. CI's two store-less unit shards set it, and a third part runs
+          // the twelve on the local stack (ci.yml, TASK-108f). It is an
+          // environment variable because a CLI `--exclude` does not reach a
+          // project's own list. Unset — every local run — nothing changes.
+          exclude: [
+            'test/integration/**',
+            ...(process.env['VITEST_SKIP_APP_BOOTS'] === '1' ? ['test/**/*.e2e.test.ts'] : []),
+          ],
           // Loads .env.example into process.env, so the schema every deployable
           // validates against is checked against the file developers actually copy.
           setupFiles: ['./test/support/env.setup.ts'],

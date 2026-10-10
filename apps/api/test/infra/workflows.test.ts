@@ -142,7 +142,8 @@ describe('the workflows', () => {
       // with the floor at 0 by design, so the merge step is the gate. The
       // advisory gate is a job of its own so an overnight advisory reads as one.
       'run: pnpm --filter @jeiger/api test:cov:blob ${{ matrix.args }}',
-      '{ part: unit 2/2, args: --project unit --shard=2/2 }',
+      "{ part: unit 2/2, args: --project unit --shard=2/2, skip_boots: '1' }",
+      '{ part: unit app boots, args: --project unit e2e.test.ts, stack: true }',
       '{ part: integration 4/4, args: --project integration --shard=4/4 }',
       'run: pnpm --filter @jeiger/api test:cov:merge',
       'run: pnpm audit --audit-level=high',

@@ -178,14 +178,15 @@ jobs:
   # needs nothing from this file.
   # -------------------------------------------------------------------------
   #
-  # **Six parts, then one merge (TASK-108f).** The whole API suite (unit +
+  # **Seven parts, then one merge (TASK-108f).** The whole API suite (unit +
   # integration, with coverage) ran past 36 minutes on one hosted runner and was
   # cancelled at the 45-minute limit; locally it is ~25 minutes on 16 cores.
-  # The unit project is two shards (41 minutes as one) and the integration
-  # project four, each against its own containers. Unit is apart because six of its files boot the
-  # whole application and, sharing a 2-4 vCPU runner with six booting stores,
-  # missed the 120 s hook (they pass beside no containers). Each part writes a
-  # Vitest blob report that carries its coverage; `coverage` merges all six and
+  # The unit project is three parts: two store-less shards (41 minutes as one
+  # part), and its twelve app-boot files on the local stack they are written
+  # against. The integration project is four shards, each against its own
+  # Testcontainers. Unit and integration never share a runner, the rule
+  # `sequence.groupOrder` applies locally. Each part writes a
+  # Vitest blob report that carries its coverage; `coverage` merges all seven and
   # enforces the floor once, on the whole — one part's coverage is under 80% by
   # construction, so the parts run with the thresholds at 0.
   # -------------------------------------------------------------------------
@@ -201,8 +202,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: unit 1/2, args: --project unit --shard=1/2 }
-          - { part: unit 2/2, args: --project unit --shard=2/2 }
+          # The twelve `*.e2e.test.ts` files of the unit project boot the whole
+          # application against the stores a developer runs (`pnpm infra:up`),
+          # as they do locally; with none running they hang in `beforeAll` (the
+          # first GitHub runs: SIGABRT, then 120 s and 300 s hook timeouts). So
+          # they are a part of their own, on the local stack, and the other
+          # unit files need nothing.
+          - { part: unit 1/2, args: --project unit --shard=1/2, skip_boots: '1' }
+          - { part: unit 2/2, args: --project unit --shard=2/2, skip_boots: '1' }
+          - { part: unit app boots, args: --project unit e2e.test.ts, stack: true }
           - { part: integration 1/4, args: --project integration --shard=1/4 }
           - { part: integration 2/4, args: --project integration --shard=2/4 }
           - { part: integration 3/4, args: --project integration --shard=3/4 }
@@ -229,13 +237,54 @@ jobs:
         # The API imports @jeiger/config and @jeiger/contracts through their
         # `exports`, which resolve to `dist`. Only those two: building the three
         # Next.js apps here cost eight minutes per shard and nothing reads them.
+        if: ${{ !matrix.stack }}
         run: pnpm exec turbo run build --filter=@jeiger/api^...
+
+      - name: Build the API and its dependencies
+        # The app-boots part migrates a database, and the migration scripts run
+        # from `apps/api/dist`.
+        if: ${{ matrix.stack }}
+        run: pnpm exec turbo run build --filter=@jeiger/api...
+
+      - name: Bring up the local stack, migrated and seeded
+        # What `docs/LOCAL_SETUP.md` has a developer run, and what the e2e job
+        # below runs: the app-boot files are written against it.
+        if: ${{ matrix.stack }}
+        run: |
+          pnpm infra:up
+          cp apps/api/.env.example apps/api/.env
+          pnpm --filter api db:migrate
+          pnpm --filter api db:migrate:cql
+          pnpm --filter api db:seed
+
+      - name: Pull the store images, with retries
+        # A Docker Hub token request that timed out once failed a whole shard
+        # before any test ran (TASK-108f). Pulled here, with three attempts each,
+        # Testcontainers finds them local. The list is read from the harness, so
+        # the pins stay in one place (`container-images.test.ts` guards it).
+        if: startsWith(matrix.part, 'integration')
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(grep -oE "'[^']+@sha256:[0-9a-f]{64}'" apps/api/test/setup/containers.ts | tr -d "'")
+          echo "pulling ${#images[@]} images"
+          for image in "${images[@]}"; do
+            for attempt in 1 2 3; do
+              if docker pull --quiet "$image"; then break; fi
+              if [ "$attempt" = 3 ]; then echo "::error::could not pull $image"; exit 1; fi
+              echo "pull of $image failed (attempt $attempt); retrying in 15s"
+              sleep 15
+            done
+          done
 
       - name: API tests, ${{ matrix.part }}
         # `test:cov:blob` is `test:cov` with the blob reporter and the floor
         # off; `args` picks the Vitest project and the shard. A unit part and
         # an integration part never share a runner, which is the same rule
         # `sequence.groupOrder` in `apps/api/vitest.config.ts` applies locally.
+        # `VITEST_SKIP_APP_BOOTS` keeps the twelve app-boot files out of the
+        # store-less unit shards (a CLI `--exclude` does not reach a project).
+        env:
+          VITEST_SKIP_APP_BOOTS: ${{ matrix.skip_boots || '0' }}
         run: pnpm --filter @jeiger/api test:cov:blob ${{ matrix.args }}
 
       - name: Upload the part's blob report
@@ -377,8 +426,13 @@ jobs:
       - name: Start api-core
         # Backgrounded with its log kept, so a failing suite has the server's
         # side of the story in the artifact below.
+        #
+        # From apps/api, as colyseus below starts from apps/game (TASK-108f):
+        # `.env`'s paths — the database CA `../../infra/local/certs/ca.crt` and
+        # the `.keys/*` signing keys — are relative to the package, and started
+        # from the repository root api-core refused to boot without its CA.
         run: |
-          node --env-file-if-exists=apps/api/.env             --import ./apps/api/dist/telemetry/otel.js             apps/api/dist/main.js > api-core.log 2>&1 &
+          (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/main.js > ../../api-core.log 2>&1 &)
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:3001/api/v1/health/live > /dev/null; then
               echo "api-core is live"
