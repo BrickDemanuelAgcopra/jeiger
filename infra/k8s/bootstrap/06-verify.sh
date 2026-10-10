@@ -396,7 +396,11 @@ spec:
       command:
         - sh
         - -c
-        - curl --silent --show-error --max-time 6 -o /dev/null -w '%{http_code}' http://${target}/ || echo BLOCKED
+        # Ten tries, 3 s apart: kube-router adds a new pod's IP to the policy
+        # ipsets on its next sync, so a single curl from a pod seconds old was
+        # refused on the allowed path too (first production bootstrap, TASK-096b).
+        # A blocked path stays blocked across all ten.
+        - for i in 1 2 3 4 5 6 7 8 9 10; do c="\$(curl --silent --max-time 6 -o /dev/null -w '%{http_code}' http://${target}/)" && { echo "\$c"; exit 0; }; sleep 3; done; echo BLOCKED
       resources:
         requests:
           cpu: 10m
