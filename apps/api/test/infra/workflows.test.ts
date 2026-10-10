@@ -136,13 +136,13 @@ describe('the workflows', () => {
       'run: pnpm test',
       'run: pnpm format:check',
       'run: pnpm build',
-      // P35's floor, enforced where Docker is — since TASK-108f as five
-      // `test:cov:blob` parts (the unit project, four integration shards) and
+      // P35's floor, enforced where Docker is — since TASK-108f as six
+      // `test:cov:blob` parts (two unit shards, four integration shards) and
       // one merge that applies the thresholds to the whole. A part alone runs
       // with the floor at 0 by design, so the merge step is the gate. The
       // advisory gate is a job of its own so an overnight advisory reads as one.
       'run: pnpm --filter @jeiger/api test:cov:blob ${{ matrix.args }}',
-      '{ part: unit, args: --project unit }',
+      '{ part: unit 2/2, args: --project unit --shard=2/2 }',
       '{ part: integration 4/4, args: --project integration --shard=4/4 }',
       'run: pnpm --filter @jeiger/api test:cov:merge',
       'run: pnpm audit --audit-level=high',

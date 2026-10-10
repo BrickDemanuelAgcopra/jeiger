@@ -121,7 +121,7 @@ jobs:
         # Local sweeps already run this way for the same reason.
         #
         # Every package but the API: its unit project runs once, with coverage,
-        # as the `unit` part of the `integration` matrix, whose report the floor
+        # as the two `unit` parts of the `integration` matrix, whose report the floor
         # is measured from. Running it here as well cost ten minutes for nothing.
         run: pnpm test --concurrency=1 --filter=!@jeiger/api
 
@@ -178,14 +178,14 @@ jobs:
   # needs nothing from this file.
   # -------------------------------------------------------------------------
   #
-  # **Five parts, then one merge (TASK-108f).** The whole API suite (unit +
+  # **Six parts, then one merge (TASK-108f).** The whole API suite (unit +
   # integration, with coverage) ran past 36 minutes on one hosted runner and was
   # cancelled at the 45-minute limit; locally it is ~25 minutes on 16 cores.
-  # The unit project is one part and the integration project four shards, each
-  # against its own containers. Unit is apart because six of its files boot the
+  # The unit project is two shards (41 minutes as one) and the integration
+  # project four, each against its own containers. Unit is apart because six of its files boot the
   # whole application and, sharing a 2-4 vCPU runner with six booting stores,
   # missed the 120 s hook (they pass beside no containers). Each part writes a
-  # Vitest blob report that carries its coverage; `coverage` merges all five and
+  # Vitest blob report that carries its coverage; `coverage` merges all six and
   # enforces the floor once, on the whole — one part's coverage is under 80% by
   # construction, so the parts run with the thresholds at 0.
   # -------------------------------------------------------------------------
@@ -201,7 +201,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: unit, args: --project unit }
+          - { part: unit 1/2, args: --project unit --shard=1/2 }
+          - { part: unit 2/2, args: --project unit --shard=2/2 }
           - { part: integration 1/4, args: --project integration --shard=1/4 }
           - { part: integration 2/4, args: --project integration --shard=2/4 }
           - { part: integration 3/4, args: --project integration --shard=3/4 }
@@ -347,6 +348,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Build
+        # Before the stack, not after it (TASK-108f): with Cassandra, OpenSearch
+        # and the rest already holding their memory, three parallel Next.js
+        # builds took the hosted runner down mid-build ("received a shutdown
+        # signal"). The build reads nothing from the stack — the quality job
+        # builds with none running.
+        run: pnpm build
+
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
         # waits for every health check.
@@ -358,9 +367,6 @@ jobs:
         run: |
           cp apps/api/.env.example apps/api/.env
           pnpm --filter api keys:dev
-
-      - name: Build
-        run: pnpm build
 
       - name: Migrate and seed
         run: |

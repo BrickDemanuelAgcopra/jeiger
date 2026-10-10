@@ -73,7 +73,14 @@ export default defineConfig({
            * one, including downward, so those were the binding constraint.
            */
           testTimeout: 30_000,
-          hookTimeout: 120_000,
+          // 300 s, the integration project's figure (TASK-108f). Under coverage
+          // on a 2-4 vCPU hosted runner, the eleven files whose `beforeAll`
+          // boots the whole application took over 120 s and failed there while
+          // passing locally and in CI without coverage. Still a hang detector:
+          // a boot that never finishes fails in five minutes rather than two.
+          // `--hookTimeout` on the CLI does not override a project's own value,
+          // which is why it is set here and not in ci.yml.
+          hookTimeout: 300_000,
           /*
            * Run before the integration project, never beside it.
            *
