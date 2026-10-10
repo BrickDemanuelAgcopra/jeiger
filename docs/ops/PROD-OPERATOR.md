@@ -29,8 +29,14 @@ cd ~/jeiger && git fetch origin --prune
 gh pr list --state open
 gh pr checkout <n> --detach        # read-only: you never commit here
 gh pr diff <n>
-gh pr checks <n>
+sha="$(gh pr view <n> --json headRefOid -q .headRefOid)"
+gh run list --commit "$sha"                                    # every workflow on the head commit
+gh run view "$(gh run list --commit "$sha" --workflow ci.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 ```
+
+Not `gh pr checks`: it reads check runs, and a fine-grained token cannot be granted the Checks permission
+(only GitHub Apps can), so it fails with 403. CI is GitHub Actions, and the token's Actions read sees the
+same result job by job.
 
 Check, in this order:
 
@@ -159,7 +165,6 @@ repository permissions — nothing else:
 | Actions                   | Read and write | watch runs, `workflow_dispatch` a rollback |
 | Deployments               | Read and write | approve or reject the `prod` gate          |
 | Environments              | Read           | find the `prod` environment id             |
-| Checks                    | Read           | `gh pr checks` — without it, a 403         |
 | Commit statuses, Metadata | Read           | CI state                                   |
 
 The organisation may hold the token for approval before it works. Then, as `claude-ops`:
