@@ -163,4 +163,10 @@ install_kubeseal
 assert_metrics_server
 
 log 'add-ons installed:'
-helm list --all-namespaces
+# helm_install's kubeconfig fallback, which a bare `helm list` does not get:
+# on a k3s node it dialled localhost:8080 and ended a good run with an error.
+if [[ -z ${KUBECONFIG-} && -r /etc/rancher/k3s/k3s.yaml ]]; then
+  helm list --all-namespaces --kubeconfig /etc/rancher/k3s/k3s.yaml
+else
+  helm list --all-namespaces
+fi

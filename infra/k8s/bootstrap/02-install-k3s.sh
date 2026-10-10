@@ -109,6 +109,12 @@ server_args=(
   '--disable=traefik'
   '--disable=servicelb'
   '--secrets-encryption'
+  # The address the apiserver publishes in the `kubernetes` EndpointSlice and
+  # the one every other server's tunnel dials. k3s defaults it to
+  # --node-external-ip, and on this fleet that is the public address, where UFW
+  # admits 6443 from the private CIDR only: pods timed out on 10.43.0.1:443 and
+  # `kubectl logs` on another node answered 502 (TASK-108b, first bootstrap).
+  "--advertise-address=${PRIVATE_IP}"
   "--tls-san=${PRIVATE_IP}"
 )
 [[ -n ${PUBLIC_IP-} ]] && server_args+=("--tls-san=${PUBLIC_IP}")

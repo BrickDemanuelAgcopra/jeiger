@@ -96,7 +96,7 @@ part of the first pass. `docs/RELEASE.md` — One-time setup — is the rest of 
 | `PRIVATE_CIDR`         | 01      | The Contabo private network. Scopes every node-to-node rule, and is excluded from fail2ban. |
 | `SSH_PORT`             | 01      | Default 22.                                                                                 |
 | `PRIVATE_IP`           | 02      | This host's private address.                                                                |
-| `PUBLIC_IP`            | 02      | Optional; becomes `--node-external-ip` and a TLS SAN.                                       |
+| `PUBLIC_IP`            | 02      | Optional; becomes `--node-external-ip` and a TLS SAN (servers advertise `PRIVATE_IP`).      |
 | `PRIVATE_IFACE`        | 02      | Derived from `PRIVATE_IP`; set it if detection fails.                                       |
 | `K3S_ROLE`             | 02      | `server-init`, `server-join` or `agent`.                                                    |
 | `K3S_SERVER_COUNT`     | 02      | `--cluster-init` (embedded etcd) only when ≥3.                                              |
