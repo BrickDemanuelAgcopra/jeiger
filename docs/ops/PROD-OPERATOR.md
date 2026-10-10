@@ -29,14 +29,24 @@ cd ~/jeiger && git fetch origin --prune
 gh pr list --state open
 gh pr checkout <n> --detach        # read-only: you never commit here
 gh pr diff <n>
-gh pr checks <n>
+sha="$(gh pr view <n> --json headRefOid -q .headRefOid)"
+gh run list --commit "$sha"                                    # every workflow on the head commit
+gh run view "$(gh run list --commit "$sha" --workflow ci.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 ```
+
+Not `gh pr checks`: it reads check runs, and a fine-grained token cannot be granted the Checks permission
+(only GitHub Apps can), so it fails with 403. CI is GitHub Actions, and the token's Actions read sees the
+same result job by job.
 
 Check, in this order:
 
 1. **The cited PRD ID exists** and the change does what that requirement says. A behaviour in no document is
    a finding (CLAUDE.md: "Never invent requirements").
 2. **CI is green** on the head commit. A red check is `changes requested` regardless of the diff.
+   **One waiver, until TASK-108g is completed** (PRD §12 q1209): the `Playwright (consumer, business,
+admin)` job may be red. Every other job must be green, and the verdict says the waiver was used and
+   names the run. When TASK-108g is in `Completed_Tasks.md`, the waiver is gone — whether or not this
+   paragraph has been removed yet.
 3. **CLAUDE.md's absolute prohibitions**: secrets, `*` CORS, string-built SQL/CQL, float money, audit or
    ledger mutation, client-trusted prices or game results, plan/region conditionals in client code.
 4. **Migrations are backward-compatible with the previous release** (`docs/RELEASE.md` — "The rule that
@@ -131,7 +141,7 @@ Order matters: the node is hardened and running k3s before you exist, so you sta
 | `sudo infra/ops/prod-operator/setup-host.sh` on `jeiger-1` | local Claude, over SSH as `brick` | after `02`       |
 | Install Claude Code and sign in as `claude-ops`            | **owner**                         | after the script |
 | Fine-grained token and the clone                           | **owner**                         | after the script |
-| Observer kubeconfig (TASK-108e)                            | local Claude                      | after `03`       |
+| `sudo infra/ops/prod-operator/observer-access.sh`          | owner, over SSH as `brick`        | after `03`       |
 
 **The script** (`infra/ops/prod-operator/setup-host.sh`, idempotent) creates `claude-ops` with no password,
 no sudo and no SSH (sshd's `AllowUsers` names only `brick`), installs `git`, `gh`, `jq` and `ripgrep`, and
@@ -172,3 +182,13 @@ git -C ~/jeiger config user.email 'brickagcopra@users.noreply.github.com'
 ```
 
 When the token expires, the owner generates a new one and repeats `gh auth login`.
+
+**The cluster credential** (`infra/ops/prod-operator/observer-access.sh`, idempotent; TASK-108e) applies
+`observer-rbac.yaml` — ServiceAccount `kube-system/jeiger-observer` and a Role in `prod` and `staging` that
+can `get`/`list`/`watch` pods, `pods/log`, events, services and every workload kind the chart creates —
+and writes `~claude-ops/.kube/config` (0600): the API server on `127.0.0.1`, the cluster CA, a bound token
+for 90 days, default namespace `prod`. No Secrets, no ConfigMaps, no `exec`/`attach`/`port-forward`, no
+writes, nothing in `<env>-data` or `kube-system`, no ClusterRole. It applies RBAC, so the owner runs it
+(the local Claude's auto mode refuses cluster applies); `--verify` then prints the `kubectl auth can-i`
+matrix, run as `claude-ops` with that file. Renew on the GitHub token's day: a run with under 14 days left
+re-mints the token; `--rotate` deletes the ServiceAccount first, which revokes every token minted for it.
