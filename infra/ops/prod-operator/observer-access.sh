@@ -251,6 +251,10 @@ if ((renew)); then
   [[ -n $token ]] || die 'kubectl create token returned nothing.'
   install -d -m 0700 -o "$OPERATOR" -g "$OPERATOR" "${OPERATOR_HOME}/.kube"
   tmp="$(mktemp "${OPERATOR_HOME}/.kube/config.XXXXXX")"
+  # The partial files hold the token: a run that dies between here and the
+  # final `mv` must not leave them behind. After the `mv`, `$tmp` names
+  # nothing and the trap removes nothing.
+  trap 'rm -f "$tmp" "${tmp}.user" "${tmp}.merged"' EXIT
   # Written by kubectl itself, field by field, rather than from a heredoc: the
   # token never appears on a command line another user could read in `ps`
   # (`--token` would put it there), and the CA is embedded rather than linked
