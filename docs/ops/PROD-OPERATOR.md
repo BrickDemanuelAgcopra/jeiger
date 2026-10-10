@@ -43,6 +43,10 @@ Check, in this order:
 1. **The cited PRD ID exists** and the change does what that requirement says. A behaviour in no document is
    a finding (CLAUDE.md: "Never invent requirements").
 2. **CI is green** on the head commit. A red check is `changes requested` regardless of the diff.
+   **One waiver, until TASK-108g is completed** (PRD §12 q1209): the `Playwright (consumer, business,
+admin)` job may be red. Every other job must be green, and the verdict says the waiver was used and
+   names the run. When TASK-108g is in `Completed_Tasks.md`, the waiver is gone — whether or not this
+   paragraph has been removed yet.
 3. **CLAUDE.md's absolute prohibitions**: secrets, `*` CORS, string-built SQL/CQL, float money, audit or
    ledger mutation, client-trusted prices or game results, plan/region conditionals in client code.
 4. **Migrations are backward-compatible with the previous release** (`docs/RELEASE.md` — "The rule that
