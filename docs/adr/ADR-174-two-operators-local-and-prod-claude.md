@@ -1,0 +1,94 @@
+# ADR-174 — Two operators: the local Claude writes and merges, a Claude on a production node reviews and releases
+
+- **Status:** Accepted
+- **Date:** 2026-10-09
+- **Task:** TASK-108d
+- **Refs:** CLAUDE.md (Workflow; GitHub Actions) · PDD §16, §19 · ADR-046 (release pipeline and rollback),
+  ADR-043 (cluster bootstrap) · `docs/RELEASE.md` · `docs/ops/PROD-OPERATOR.md` (new) ·
+  `infra/release/environments.sh` · PRD §12 q865 (updated), q1207 (new)
+
+## Context
+
+CLAUDE.md was written for one operator: "Claude is the only developer and its own reviewer", with releases
+cut by tag and production held behind "a required reviewer" who is "not the tagger" (q865). The owner runs
+a different workflow across their other applications and asked for it here: **one Claude on the owner's
+machine changes code, commits, pushes and merges; a second Claude, installed on a production server,
+reviews and deploys.** JEIGER is the first of their applications on a three-node cluster (three Contabo VPS
+in Japan, `jeiger-1…3`, PRD §12 q1206 for the domain).
+
+Three choices were the owner's, asked on 2026-10-09:
+
+| Question                                        | Answer                                                                                                                      |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Which GitHub identity does the prod Claude use? | **The owner's own account** (`brickagcopra`), not a bot account                                                             |
+| Who approves the `prod` gate in `deploy.yml`?   | **The prod Claude**, under that same account                                                                                |
+| What does "deployment" mean for it?             | **Tag, monitor, roll back** — it cuts the `v*` tag, watches staging and prod, and rolls back the way `docs/RELEASE.md` says |
+
+## Decision
+
+### 1. Two roles, one repository
+
+|                         | Local Claude (owner's machine)                                | Prod Claude (`jeiger-1`, user `claude-ops`)                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code, tests, docs       | writes them                                                   | reads them; never edits                                                                                                                                        |
+| Branches, commits, push | yes                                                           | never pushes a branch                                                                                                                                          |
+| Pull requests           | opens them; **merges after the prod Claude's review comment** | reviews against PRD/PDD and CLAUDE.md, comments a verdict                                                                                                      |
+| Release tag `v*`        | never                                                         | creates and pushes it (the one write it makes to git)                                                                                                          |
+| `deploy.yml`            | —                                                             | watches it; approves `prod` after staging's smoke passed                                                                                                       |
+| Rollback                | —                                                             | `deploy.sh` already rolls back on a failed smoke; otherwise it re-deploys the last good tag with `workflow_dispatch` (`docs/RELEASE.md` — Rollback, "By hand") |
+| Data stores, Secrets    | through migrations and sealed secrets in code                 | never touched directly                                                                                                                                         |
+
+The prod Claude's instructions are `docs/ops/PROD-OPERATOR.md`, so they are reviewed like code and the
+server holds only a pointer to them.
+
+### 2. One account on both sides of every gate
+
+Because both Claudes act as `brickagcopra`:
+
+- **A pull request cannot be formally approved.** GitHub refuses an approval from the author's own account.
+  The prod Claude's review is a **comment** whose first line is `VERDICT: approve` or
+  `VERDICT: changes requested`, and `main` cannot require approvals. What it can require is the CI check.
+- **The `prod` environment allows self-review.** `environments.sh` sets `prevent_self_review: true` by
+  default; `--allow-self-review` is the explicit exception, logged as a warning and required on every run,
+  so re-running without it restores the stricter gate.
+
+### 2a. What GitHub enforces, whatever either Claude decides
+
+Two repository rulesets (2026-10-09, kept by the owner): **`main` changes only through a pull request** — no
+direct push, no force-push, no deletion, zero required approvals because none can be given — and **`v*` tags
+cannot be updated or deleted**, which is `docs/RELEASE.md`'s "a broken release is fixed with a new tag, never
+by moving one" as a rule rather than advice. `main` does not yet require the CI check: the first CI run on
+GitHub has not yet been seen green, and a required check that cannot pass blocks every merge.
+
+### 3. Least privilege on the node
+
+The prod Claude runs as `claude-ops`: no sudo, no SSH login (sshd's `AllowUsers` names only the admin
+user), reached by `sudo -iu claude-ops` from it. Its GitHub credential is a **fine-grained token scoped to
+this one repository**, not the owner's `gh` login. Its cluster credential is a **read-only observer
+kubeconfig** for `prod` and `staging` — pods, logs, events and workload status, **no Secrets and no
+writes** — never `/etc/rancher/k3s/k3s.yaml`, which is cluster-admin, and not the pipeline's deploy role,
+which can read Secrets because Helm stores releases in them. It changes the cluster only through
+`deploy.yml`, which leaves a record. Claude Code's permission rules deny destructive commands on top of
+RBAC, which is the actual boundary.
+
+## Consequences
+
+- **No human approves a production release.** The owner chose this knowing it; the gate that remains is
+  the staging smoke suite (`smoke.sh`), which `deploy.yml` runs before `prod` can start, plus the prod
+  Claude's own pre-approval checklist in `PROD-OPERATOR.md`. q865's "a required reviewer who is not the
+  tagger" is answered by this ADR: not adopted.
+- A compromise of `jeiger-1`'s `claude-ops` account is a compromise of the release path. The blast radius
+  is bounded by the token's single-repository scope and the read-only kubeconfig; it cannot read Secrets,
+  write to the cluster or reach the data namespaces — it can only start a deploy of a tagged release.
+- Moving to a bot account later is a configuration change, not a redesign: new token, `environments.sh`
+  without `--allow-self-review`, and branch protection that requires one approval.
+- The prod Claude is installed **after** bootstrap `01`/`02` (hardening and k3s), and its observer
+  kubeconfig after `03-apply-cluster-config.sh` creates the namespaces, because those are what create the
+  boundaries it runs inside. The observer Role and its kubeconfig are TASK-108e, written against the real
+  cluster.
+
+## References
+
+- `docs/ops/PROD-OPERATOR.md` — the prod Claude's role, checklists and host setup.
+- `docs/RELEASE.md` — the pipeline both operators drive.
+- `infra/release/environments.sh` — `--allow-self-review`.

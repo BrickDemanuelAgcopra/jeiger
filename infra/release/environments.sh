@@ -5,6 +5,8 @@
 #   infra/release/environments.sh --reviewers alice,bob
 #   infra/release/environments.sh --reviewers org/release-managers --wait 10
 #   infra/release/environments.sh --show   # print what is configured now
+#   infra/release/environments.sh --reviewers brickagcopra --allow-self-review
+#                                         # the two-operator workflow (ADR-174)
 #
 # ## Why this is a script and not a paragraph in a runbook
 #
@@ -24,6 +26,13 @@
 #   prod      required reviewers, a wait timer, self-review prevented, and a
 #             deployment policy that admits tags only.
 #
+# `--allow-self-review` is the one deliberate exception (ADR-174, PRD §12
+# q1207): the owner runs a second Claude on a production node under the owner's
+# own GitHub account, which both pushes the release tag and approves `prod`.
+# With self-review prevented GitHub refuses that approval, because it sees one
+# account on both sides. The flag must be typed on every run, so re-running the
+# script without it puts the stricter gate back.
+#
 # The tag-only policy matters more than it looks: without it, anybody able to
 # run a `workflow_dispatch` on a branch could produce a production deployment
 # of code that never had a tag, and therefore never had a release.
@@ -33,6 +42,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 REVIEWERS=''
 WAIT_MINUTES=5
 SHOW_ONLY=0
+PREVENT_SELF_REVIEW=true
 REPO="${GITHUB_REPOSITORY-}"
 
 while (($#)); do
@@ -48,6 +58,10 @@ while (($#)); do
     --repo)
       REPO="${2-}"
       shift 2
+      ;;
+    --allow-self-review)
+      PREVENT_SELF_REVIEW=false
+      shift
       ;;
     --show)
       SHOW_ONLY=1
@@ -73,6 +87,7 @@ show() {
       jq -r '
         "  wait_timer: \(([.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | first) // 0) min",
         "  reviewers: \(([.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?.reviewer.login // .reviewers[]?.reviewer.slug] | join(", ")) // "none")",
+        "  self-review prevented: \(([.protection_rules[]? | select(.type == "required_reviewers") | .prevent_self_review] | first) | if . == null then "n/a" else tostring end)",
         "  branch policy: \(.deployment_branch_policy // "any ref")"' ||
       warn "  not configured"
   done
@@ -122,14 +137,20 @@ for entry in "${entries[@]}"; do
   fi
 done
 
-log "prod: ${WAIT_MINUTES} minute wait, reviewers ${REVIEWERS}, self-review prevented"
+if [[ $PREVENT_SELF_REVIEW == true ]]; then
+  log "prod: ${WAIT_MINUTES} minute wait, reviewers ${REVIEWERS}, self-review prevented"
+else
+  warn "prod: ${WAIT_MINUTES} minute wait, reviewers ${REVIEWERS}, SELF-REVIEW ALLOWED (ADR-174)"
+fi
 jq -nc \
   --argjson wait "$WAIT_MINUTES" \
   --argjson reviewers "$reviewers" \
+  --argjson self "$PREVENT_SELF_REVIEW" \
   '{wait_timer: $wait,
     reviewers: $reviewers,
-    # The person who pushed the tag is not a second pair of eyes.
-    prevent_self_review: true,
+    # The person who pushed the tag is not a second pair of eyes, unless
+    # --allow-self-review said otherwise (ADR-174).
+    prevent_self_review: $self,
     # `custom_branch_policies` is what lets the tag rule below exist at all.
     deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
   gh api --method PUT "repos/${REPO}/environments/prod" --input - >/dev/null

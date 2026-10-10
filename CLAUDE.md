@@ -11,9 +11,12 @@ RPS design, config keys), `docs/jeiger-feature-map.md` (41 sections, Consumer/Da
 If scope changes: update the feature map first, then PRD and PDD, then code. Never invent requirements —
 if a behaviour is not in these docs, ask or record it under PRD §12 Open Questions.
 
-## Workflow (solo developer = Claude)
+## Workflow (two operators, ADR-174)
 
-- Claude is the only developer and its own reviewer. Every task ends with a self-review pass: re-read the diff,
+- **Local Claude** (owner's machine) writes code, commits, pushes a branch, opens a PR and merges it only after
+  the **prod Claude** (`claude-ops` on `jeiger-1`, `docs/ops/PROD-OPERATOR.md`) comments `VERDICT: approve`.
+  The prod Claude reviews, tags `v*`, approves the `prod` gate and rolls back; it never writes code.
+- The local Claude still self-reviews before opening a PR. Every task ends with a self-review pass: re-read the diff,
   run `pnpm lint typecheck test`, confirm behaviour against the cited PRD ID, and hunt for hallucinations —
   verify every import, decorator, config key and CLI flag against installed `node_modules` or official docs.
 - Never mark a task done without executed proof (test output, build log, applied migration).
