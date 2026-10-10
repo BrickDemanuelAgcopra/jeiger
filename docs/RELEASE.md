@@ -237,6 +237,16 @@ of code that never had a release.
 This is deliberately not run by CI: a workflow that could grant itself its own
 approvers is not an approval gate.
 
+**This repository runs it with `--allow-self-review`** (ADR-174, PRD §12
+q1207): the production operator Claude on `jeiger-1` acts as the owner's own
+account, pushes the tag and approves `prod`, which GitHub refuses while
+self-review is prevented. What it checks before approving is
+[`docs/ops/PROD-OPERATOR.md`](ops/PROD-OPERATOR.md) §2.
+
+```sh
+infra/release/environments.sh --reviewers brickagcopra --allow-self-review
+```
+
 ### 4. Smoke credentials, per environment
 
 Two accounts that exist in that environment — one ordinary consumer, one
