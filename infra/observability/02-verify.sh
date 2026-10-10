@@ -362,8 +362,7 @@ if [[ -n $broken ]]; then
       printf '          %s   <- JEIGER'"'"'s own (alerts/ or the SLI)
 ' "$name" >&2
     else
-      printf '          %s   (kube-prometheus-stack)
-' "$name" >&2
+      printf '          %s   (kube-prometheus-stack)\n' "$name" >&2
     fi
   done <<<"$broken"
   grep -oE '"lastError":"[^"]+"' <<<"$rules" | sort -u | head -3 |
@@ -974,8 +973,7 @@ if ((BURST)); then
         "api-core" matches nothing? Is jeiger:api_error_ratio:rate1h above
         0.0144? Prometheus -> Alerts shows the expression and its value.'
   fi
-  printf '
-'
+  printf '\n'
 fi
 
 # ===========================================================================

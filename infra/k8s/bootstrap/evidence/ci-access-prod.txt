@@ -1,4 +1,4 @@
-# TASK-096b / TASK-108e - 07-ci-access.sh --verify on jeiger-1, 2026-10-10 17:18 -04:00; both identities get the full matrix (PR #8 review)
+# TASK-096b / TASK-108e - 07-ci-access.sh --verify on jeiger-1, 2026-10-10 18:07 -04:00; both identities get the full matrix (PR #8 review)
 # Run on jeiger-1, -2, -3 (one at a time, all nodes Ready after each k3s restart); UFW 6443 opened after the skip bug.
 # Anonymous GET https://k8s.jeiger.com:6443/version from outside: HTTP 401
 ==> what the staging identity may do
