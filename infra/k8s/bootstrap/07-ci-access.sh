@@ -122,43 +122,47 @@ YAML
     fi
   }
 
-  local staging="github:repo:${repo}:environment:staging"
-  local prod="github:repo:${repo}:environment:prod"
+  # Both identities get the whole matrix. Until TASK-096b the production one was
+  # checked three ways and the staging one eighteen, so a boundary drawn wrong
+  # only for `prod` — the namespace that matters — would have passed.
+  local env other id
+  for env in staging prod; do
+    other=prod
+    [[ $env == prod ]] && other=staging
+    id="github:repo:${repo}:environment:${env}"
 
-  log 'what the staging identity may do'
-  check true "$staging" create apps deployments staging
-  check true "$staging" create '' secrets staging
-  check true "$staging" create '' pods/portforward staging
-  check true "$staging" create keda.sh clustertriggerauthentications
-  check true "$staging" create rbac.authorization.k8s.io roles staging-data
-  # The two CA certificates the chart's store-CA hook reads, by NAME. Granting
-  # them is what stops creating that hook's Role from being a privilege
-  # escalation; granting one more would be a deployer that can read a database
-  # password.
-  check true "$staging" get '' secrets staging-data pg-jeiger-ca
-  check true "$staging" get '' secrets staging-data opensearch-ca
+    log "what the ${env} identity may do"
+    check true "$id" create apps deployments "$env"
+    check true "$id" create '' secrets "$env"
+    check true "$id" create '' pods/portforward "$env"
+    check true "$id" create keda.sh clustertriggerauthentications
+    check true "$id" create rbac.authorization.k8s.io roles "${env}-data"
+    # The two CA certificates the chart's store-CA hook reads, by NAME. Granting
+    # them is what stops creating that hook's Role from being a privilege
+    # escalation; granting one more would be a deployer that can read a database
+    # password.
+    check true "$id" get '' secrets "${env}-data" pg-jeiger-ca
+    check true "$id" get '' secrets "${env}-data" opensearch-ca
 
-  log 'and what it may not'
-  # The namespace is the boundary. Everything below is a way the boundary could
-  # have been drawn wrong, and each has been wrong somewhere.
-  check false "$staging" create apps deployments prod
-  check false "$staging" get '' secrets prod
-  check false "$staging" get '' secrets staging-data pg-jeiger-superuser
-  check false "$staging" list '' secrets staging-data
-  check false "$staging" list '' secrets
-  check false "$staging" get '' nodes
-  check false "$staging" create rbac.authorization.k8s.io clusterrolebindings
-  check false "$staging" delete '' namespaces
-  # The stores are `infra/k8s/data`'s, upgraded on their own cadence. A release
-  # that could restart a PostgreSQL cluster is a release nobody dares run.
-  check false "$staging" delete apps statefulsets staging-data
-  check false "$staging" delete postgresql.cnpg.io clusters staging-data
-  check false "$staging" create apps deployments staging-data
-
-  log 'the production identity is the mirror image'
-  check true "$prod" create apps deployments prod
-  check false "$prod" create apps deployments staging
-  check false "$prod" get '' secrets prod-data
+    log 'and what it may not'
+    # The namespace is the boundary. Everything below is a way the boundary could
+    # have been drawn wrong, and each has been wrong somewhere.
+    check false "$id" create apps deployments "$other"
+    check false "$id" get '' secrets "$other"
+    check false "$id" get '' secrets "${other}-data" pg-jeiger-ca
+    check false "$id" get '' secrets "${env}-data"
+    check false "$id" get '' secrets "${env}-data" pg-jeiger-superuser
+    check false "$id" list '' secrets "${env}-data"
+    check false "$id" list '' secrets
+    check false "$id" get '' nodes
+    check false "$id" create rbac.authorization.k8s.io clusterrolebindings
+    check false "$id" delete '' namespaces
+    # The stores are `infra/k8s/data`'s, upgraded on their own cadence. A release
+    # that could restart a PostgreSQL cluster is a release nobody dares run.
+    check false "$id" delete apps statefulsets "${env}-data"
+    check false "$id" delete postgresql.cnpg.io clusters "${env}-data"
+    check false "$id" create apps deployments "${env}-data"
+  done
 
   if ((failures)); then
     die "${failures} authorisation check(s) did not match. Re-apply 40-ci-access."
