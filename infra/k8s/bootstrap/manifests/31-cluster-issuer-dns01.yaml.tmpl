@@ -14,9 +14,9 @@
 #    between "staging is locked down" and "staging has a browser warning nobody
 #    reads any more".
 #
-# The token is Cloudflare's, scoped to Zone:DNS:Edit on ${DNS01_ZONE} and nothing
-# else — not a Global API Key, which would let anything holding it edit the
-# account. It reaches the cluster the way every other secret does: as a
+# The token is Cloudflare's, scoped to Zone:DNS:Edit and Zone:Zone:Read on
+# ${DNS01_ZONE} and nothing else (cert-manager reads the zone to find its ID) —
+# not a Global API Key, which would let anything holding it edit the account. It reaches the cluster the way every other secret does: as a
 # SealedSecret committed under infra/k8s/secrets/, unsealed by the controller into
 # the Secret named below. 05-apply-issuers.sh refuses to apply this issuer when
 # that Secret is absent, because a ClusterIssuer pointing at a missing token fails
@@ -32,6 +32,13 @@
 # selector and the wildcard dnsNames do not. PRD §12 carries the question of
 # which registrar jeiger.com actually lives at.
 ---
+# The production issuer, and since the first production bootstrap (TASK-096b)
+# the one every Helm Ingress names: the NGINX Inc. controller admits one Ingress
+# per host, so HTTP-01's separate solver Ingress was rejected ("All hosts are
+# taken by other resources") and the host's own Ingress redirected the challenge
+# to an HTTPS listener with no certificate yet. DNS-01 never touches the
+# Ingress. letsencrypt-dns01-staging is the same solver against Let's Encrypt's
+# staging endpoint, for 06-verify.sh and any first issuance on a new host.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -42,6 +49,26 @@ spec:
     email: ${ACME_EMAIL}
     privateKeySecretRef:
       name: letsencrypt-dns01-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+        selector:
+          dnsZones:
+            - ${DNS01_ZONE}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-dns01-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    privateKeySecretRef:
+      name: letsencrypt-dns01-staging-account-key
     solvers:
       - dns01:
           cloudflare:

@@ -1986,7 +1986,7 @@ metadata:
     jeiger.com/env: prod
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/cluster-issuer: letsencrypt-dns01
     nginx.org/client-max-body-size: "1024m"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
@@ -2026,7 +2026,7 @@ metadata:
     jeiger.com/env: prod
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/cluster-issuer: letsencrypt-dns01
     nginx.org/websocket-services: colyseus
     # Both players of one game must reach the pod that holds its room, so the
     # upstream is chosen by the game, not by the browser: every matchmaking
@@ -2079,7 +2079,7 @@ metadata:
     jeiger.com/env: prod
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/cluster-issuer: letsencrypt-dns01
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what
@@ -2118,7 +2118,7 @@ metadata:
     jeiger.com/env: prod
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/cluster-issuer: letsencrypt-dns01
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what
@@ -2157,7 +2157,7 @@ metadata:
     jeiger.com/env: prod
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/cluster-issuer: letsencrypt-dns01
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what

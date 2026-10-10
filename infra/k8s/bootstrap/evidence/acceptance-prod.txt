@@ -1,0 +1,135 @@
+JEIGER — cluster bootstrap acceptance
+=====================================
+
+P36 . TASK-036 . infra/k8s/bootstrap . 2026-10-10 15:06:40Z
+kubeconfig: /etc/rancher/k3s/k3s.yaml
+context:    default
+
+==> 1. nodes Ready
+NAME       STATUS   ROLES                AGE     VERSION        INTERNAL-IP   EXTERNAL-IP      OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+jeiger-1   Ready    control-plane,etcd   3h23m   v1.36.4+k3s1   10.0.0.2      84.247.158.100   Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+jeiger-2   Ready    control-plane,etcd   3h22m   v1.36.4+k3s1   10.0.0.3      84.247.158.99    Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+jeiger-3   Ready    control-plane,etcd   3h22m   v1.36.4+k3s1   10.0.0.1      84.247.158.97    Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+  PASS  every node Ready (3)
+
+==> 2. namespaces, Pod Security Standards and quotas
+NAME                 STATUS   AGE     ENV       TIER       ENFORCE
+prod                 Active   3h16m   prod      app        restricted
+staging              Active   3h16m   staging   app        restricted
+prod-data            Active   3h16m   prod      data       restricted
+staging-data         Active   3h16m   staging   data       restricted
+prod-restore         Active   3h16m   prod      restore    restricted
+staging-restore      Active   3h16m   staging   restore    restricted
+nginx-ingress        Active   3h16m             ingress    privileged
+observability        Active   3h16m             platform   restricted
+observability-node   Active   3h16m             platform   privileged
+
+  PASS  prod enforces restricted
+  PASS  staging enforces restricted
+  PASS  prod-data enforces restricted
+  PASS  staging-data enforces restricted
+  PASS  prod-restore enforces restricted
+  PASS  staging-restore enforces restricted
+  PASS  observability enforces restricted
+  PASS  nginx-ingress enforces privileged (hostPort — see 00-namespaces.yaml)
+  PASS  observability-node enforces privileged (node-exporter — see 00-namespaces.yaml)
+
+NAMESPACE            NAME      CPU-REQ   MEM-REQ   PODS   LB
+keda                 compute   1         1Gi       8      0
+nginx-ingress        compute   2         1Gi       8      0
+observability-node   compute   1         512Mi     8      0
+observability        compute   2         6Gi       20     0
+prod-data            compute   8         48Gi      24     0
+prod-restore         compute   2         4Gi       6      0
+prod                 compute   12        24Gi      60     0
+staging-data         compute   4         16Gi      24     0
+staging-restore      compute   1         2Gi       6      0
+staging              compute   4         8Gi       40     0
+
+  PASS  prod-data refuses a LoadBalancer Service (quota services.loadbalancers=0)
+
+==> 3. add-ons
+nginx-ingress  nginx-ingress-controller-899r9   1/1   Running   0               3h16m   10.42.1.2   jeiger-2   <none>   <none>
+nginx-ingress  nginx-ingress-controller-jdjmr   1/1   Running   1 (3h15m ago)   3h16m   10.42.2.2   jeiger-3   <none>   <none>
+nginx-ingress  nginx-ingress-controller-kxxc5   1/1   Running   1 (3h15m ago)   3h16m   10.42.0.5   jeiger-1   <none>   <none>
+cert-manager  cert-manager-77cf96b977-84cmr             1/1   Running   0     38m    10.42.2.14   jeiger-3   <none>   <none>
+cert-manager  cert-manager-cainjector-94f75b7bc-rjgvv   1/1   Running   0     177m   10.42.1.6    jeiger-2   <none>   <none>
+cert-manager  cert-manager-webhook-7447f446f-tzkml      1/1   Running   0     177m   10.42.2.4    jeiger-3   <none>   <none>
+kube-system  sealed-secrets-controller-5f5cf75569-wkcn2   1/1   Running   0     176m    10.42.2.7   jeiger-3   <none>   <none>
+keda  keda-admission-webhooks-bbc77f9cb-cwfgd            1/1   Running   0              175m   10.42.2.8   jeiger-3   <none>   <none>
+keda  keda-admission-webhooks-bbc77f9cb-vjbjk            1/1   Running   0              175m   10.42.1.9   jeiger-2   <none>   <none>
+keda  keda-operator-79458985bd-clhqc                     1/1   Running   1 (175m ago)   175m   10.42.1.7   jeiger-2   <none>   <none>
+keda  keda-operator-metrics-apiserver-59595fb8cf-7hh6q   1/1   Running   0              175m   10.42.1.8   jeiger-2   <none>   <none>
+  PASS  nginx-ingress/daemonset/nginx-ingress-controller rolled out
+  PASS  cert-manager/deployment/cert-manager rolled out
+  PASS  cert-manager/deployment/cert-manager-webhook rolled out
+  PASS  kube-system/deployment/sealed-secrets-controller rolled out
+  PASS  keda/deployment/keda-operator rolled out
+  PASS  keda/deployment/keda-operator-metrics-apiserver rolled out
+  PASS  keda/deployment/keda-admission-webhooks rolled out
+  PASS  metrics.k8s.io is serving (bundled-with-k3s)
+NAME       CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+jeiger-1   274m         1%       954Mi           1%          
+jeiger-2   397m         2%       940Mi           1%          
+jeiger-3   250m         1%       881Mi           1%          
+  PASS  CRD scaledobjects.keda.sh is installed
+  PASS  CRD clustertriggerauthentications.keda.sh is installed
+  PASS  the KEDA operator cannot list secrets cluster-wide
+  PASS  the KEDA operator can read secrets in its own namespace
+
+==> 4. a test Ingress with TLS
+serviceaccount/jeiger-ingress-test serverside-applied
+deployment.apps/jeiger-ingress-test serverside-applied
+service/jeiger-ingress-test serverside-applied
+ingress.networking.k8s.io/jeiger-ingress-test serverside-applied
+Waiting for deployment "jeiger-ingress-test" rollout to finish: 0 of 1 updated replicas are available...
+deployment "jeiger-ingress-test" successfully rolled out
+==> waiting for the certificate
+  PASS  certificate issued by letsencrypt-dns01-staging
+NAME                      READY   ISSUER                      SECRET                    NOTAFTER
+jeiger-ingress-test-tls   True    letsencrypt-dns01-staging   jeiger-ingress-test-tls   2027-01-08T14:08:23Z
+
+==> GET https://ingress-test.staging.jeiger.com/ via 127.0.0.1:443
+    HTTP/2 200 
+    server: nginx
+    date: Sat, 10 Oct 2026 15:06:59 GMT
+    content-type: text/plain; charset=utf-8
+    content-length: 403
+    set-cookie: jeiger_room=1e8b2e63d216f0fb69309f56b9d1888f; expires=Sat, 10-Oct-26 16:06:59 GMT; max-age=3600; httponly; secure; path=/
+    strict-transport-security: max-age=31536000; includeSubDomains; preload
+    
+    Hostname: jeiger-ingress-test-86d4c5f5d8-82rp8
+    IP: 127.0.0.1
+    IP: ::1
+    IP: 10.42.2.19
+    IP: fe80::3473:ff:fe95:53b6
+    RemoteAddr: 10.42.0.5:35480
+
+  PASS  the test Ingress serves 200 over TLS
+  PASS  nginx.org/sticky-cookie-services is in force (jeiger_room was set)
+  PASS  HSTS is set
+    served  C3:94:66:DA:44:E0:97:94:3D:A3:02:73:FB:53:25:88:5A:7D:E1:F9:2E:44:08:5B:0D:AB:57:8D:90:15:6C:50
+    issued  C3:94:66:DA:44:E0:97:94:3D:A3:02:73:FB:53:25:88:5A:7D:E1:F9:2E:44:08:5B:0D:AB:57:8D:90:15:6C:50
+  PASS  NGINX is serving exactly the certificate cert-manager issued
+
+==> 5. NetworkPolicy — a pod in default cannot reach the data-store namespace
+Waiting for deployment "netpol-target" rollout to finish: 0 of 1 updated replicas are available...
+deployment "netpol-target" successfully rolled out
+==> from default/netpol-probe -> netpol-target.prod-data.svc.cluster.local:8080  (must be blocked)
+    result: BLOCKED
+  PASS  a pod in default cannot reach prod-data
+==> from prod/netpol-probe-allowed (jeiger.com/data-client=true) -> netpol-target.prod-data.svc.cluster.local:8080  (must succeed)
+    result: 200
+  PASS  a data-client pod in prod does reach prod-data
+
+==> 6. Sealed Secrets — a full seal, apply, unseal round trip
+  PASS  kubeseal --fetch-cert returns the sealing certificate
+  PASS  a sealed secret applies and the controller unseals it to the right value
+
+Release pipeline access
+warn: jeiger-deployer is absent; run 07-ci-access.sh (CI cannot deploy until it has)
+  PASS  an anonymous request to the API server is refused 401
+  PASS  an unsigned GitHub-shaped token is refused 401
+
+-----------------------------------------------------------------
+34 passed, 0 failed

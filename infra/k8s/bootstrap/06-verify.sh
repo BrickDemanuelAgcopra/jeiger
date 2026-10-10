@@ -214,7 +214,11 @@ printf '\n'
 # ---------------------------------------------------------------------------
 log '4. a test Ingress with TLS'
 # ---------------------------------------------------------------------------
-issuer='letsencrypt-staging'
+# DNS-01 against Let's Encrypt's staging endpoint: HTTP-01 cannot issue behind
+# the NGINX Inc. controller, which rejects the solver's second Ingress for a host
+# (31-cluster-issuer-dns01.yaml.tmpl). Staging, because a failed test must not
+# spend the production rate limit.
+issuer='letsencrypt-dns01-staging'
 if ((LOCAL)); then
   issuer='jeiger-local-ca'
   log "local run: issuing from ${issuer}, because Let's Encrypt cannot reach a"
@@ -392,7 +396,11 @@ spec:
       command:
         - sh
         - -c
-        - curl --silent --show-error --max-time 6 -o /dev/null -w '%{http_code}' http://${target}/ || echo BLOCKED
+        # Ten tries, 3 s apart: kube-router adds a new pod's IP to the policy
+        # ipsets on its next sync, so a single curl from a pod seconds old was
+        # refused on the allowed path too (first production bootstrap, TASK-096b).
+        # A blocked path stays blocked across all ten.
+        - for i in 1 2 3 4 5 6 7 8 9 10; do c="\$(curl --silent --max-time 6 -o /dev/null -w '%{http_code}' http://${target}/)" && { echo "\$c"; exit 0; }; sleep 3; done; echo BLOCKED
       resources:
         requests:
           cpu: 10m

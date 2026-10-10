@@ -128,6 +128,15 @@ retry() {
   done
 }
 
+# On a k3s server node with no KUBECONFIG, export the node's own, so the tools
+# these scripts call directly (kubeseal, helm, kubectl in seal.sh) find the same
+# cluster `kube` does. kubeseal does not fall back to k3s.yaml by itself, and the
+# first production bootstrap failed seal.sh and 06's round trip on exactly that
+# (TASK-096b). A caller's KUBECONFIG still wins.
+if [[ -z ${KUBECONFIG-} && -r /etc/rancher/k3s/k3s.yaml ]]; then
+  export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+fi
+
 # kube <kubectl args...> — kubectl against the cluster this host bootstrapped.
 #
 # k3s writes a root-owned kubeconfig; KUBECONFIG set by the caller wins so the

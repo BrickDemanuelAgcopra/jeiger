@@ -68,8 +68,9 @@ global:
   # P36 creates this IngressClass and deliberately does not make it the default,
   # so every Ingress names it.
   ingressClassName: nginx
-  # `letsencrypt-staging` until a host has issued once; see docs/DNS.md.
-  clusterIssuer: letsencrypt-prod
+  # DNS-01 through Cloudflare; HTTP-01 cannot issue behind this controller
+  # (docs/DNS.md). `letsencrypt-dns01-staging` for a first issuance on a new host.
+  clusterIssuer: letsencrypt-dns01
 
   nodeEnv: production
   logLevel: info

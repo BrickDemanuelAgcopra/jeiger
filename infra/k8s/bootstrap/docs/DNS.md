@@ -23,18 +23,35 @@ unless `controller.disableIPV6` is set.
 
 | Host                  | Type    | Value           | Serves                 | Certificate |
 | --------------------- | ------- | --------------- | ---------------------- | ----------- |
-| `jeiger.com`          | `A` × n | node-1 … node-n | `web-consumer`         | HTTP-01     |
-| `www.jeiger.com`      | `CNAME` | `jeiger.com`    | redirect to the apex   | HTTP-01     |
-| `api.jeiger.com`      | `A` × n | node-1 … node-n | `api-core`             | HTTP-01     |
-| `business.jeiger.com` | `A` × n | node-1 … node-n | `web-business`         | HTTP-01     |
-| `admin.jeiger.com`    | `A` × n | node-1 … node-n | `web-admin`            | HTTP-01     |
-| `game.jeiger.com`     | `A` × n | node-1 … node-n | `colyseus` — WebSocket | HTTP-01     |
+| `jeiger.com`          | `A` × n | node-1 … node-n | `web-consumer`         | DNS-01      |
+| `www.jeiger.com`      | `CNAME` | `jeiger.com`    | redirect to the apex   | DNS-01      |
+| `api.jeiger.com`      | `A` × n | node-1 … node-n | `api-core`             | DNS-01      |
+| `business.jeiger.com` | `A` × n | node-1 … node-n | `web-business`         | DNS-01      |
+| `admin.jeiger.com`    | `A` × n | node-1 … node-n | `web-admin`            | DNS-01      |
+| `game.jeiger.com`     | `A` × n | node-1 … node-n | `colyseus` — WebSocket | DNS-01      |
 
 `game.jeiger.com` is the only host with behaviour the DNS has to respect: a
 Colyseus room is a long-lived WebSocket bound to one pod, held together by the
 `jeiger_room` cookie the ingress sets. Round-robin across node addresses is fine —
 the cookie survives reconnecting to a different node, because the controller on
 every node routes it to the same pod.
+
+## Why DNS-01 everywhere (TASK-096b)
+
+The first production bootstrap found that HTTP-01 cannot issue here. The NGINX
+Inc. controller admits **one Ingress per host**, so cert-manager's separate
+solver Ingress was rejected ("All hosts are taken by other resources"), and the
+host's own Ingress redirected the challenge to an HTTPS listener that had no
+certificate yet. Every Helm Ingress therefore names `letsencrypt-dns01`
+(`manifests/31-cluster-issuer-dns01.yaml.tmpl`), which writes a TXT record
+through a Cloudflare token scoped to `Zone:DNS:Edit` + `Zone:Zone:Read` on
+`jeiger.com`, and never touches an Ingress. `letsencrypt-dns01-staging` is the
+same solver on Let's Encrypt's staging endpoint, for `06-verify.sh` and a first
+issuance on a new host. The two HTTP-01 issuers stay applied but unused.
+
+DNS is on Cloudflare (nameservers `may`/`sonny.ns.cloudflare.com`, registrar
+GoDaddy), records **DNS only** (grey cloud): the proxy would hide client IPs
+from the per-IP throttles and terminate TLS outside the cluster.
 
 ## Staging
 
@@ -82,26 +99,21 @@ there is a signed build (question 166).
 ## TTLs and the order to do things in
 
 Set TTLs to **300 seconds while bootstrapping** and raise them afterwards. The
-first HTTP-01 issuance is the step that punishes a stale record: Let's Encrypt's
+first issuance is the step that punishes a mistake: Let's Encrypt's
 production endpoint allows 5 duplicate certificates per week per hostname, and a
 failed challenge against an old address burns one. Hence:
 
 1. Create the records, wait for them to resolve from outside your own network
    (`dig +short api.jeiger.com @1.1.1.1`, not your resolver's cache).
-2. Issue against **`letsencrypt-staging`** first — untrusted chain, effectively no
-   rate limit. This is what catches a missing record, a firewall rule, and a
-   redirect loop.
-3. Only then switch that host's Ingress to `letsencrypt-prod`.
+2. Issue against **`letsencrypt-dns01-staging`** first — untrusted chain,
+   effectively no rate limit. This is what catches a token without the right
+   scope or a zone the selector does not match.
+3. Only then switch that host's Ingress to `letsencrypt-dns01`.
 
 A week with no certificate on a live host is not a recoverable mistake, and step 2
 is what makes it impossible.
 
 ## Not yet answered
 
-- **Where `jeiger.com` is registered.** `31-cluster-issuer-dns01.yaml.tmpl` is
-  written for Cloudflare because a token there can be scoped to
-  `Zone:DNS:Edit` on one zone; cert-manager also has in-tree solvers for Route53,
-  CloudDNS, AzureDNS, ACME-DNS and RFC2136, and only the `cloudflare:` block
-  changes. PRD §12 carries this.
 - **Whether staging is public at all.** The records above assume it is reachable;
   DNS-01 means it does not have to be.

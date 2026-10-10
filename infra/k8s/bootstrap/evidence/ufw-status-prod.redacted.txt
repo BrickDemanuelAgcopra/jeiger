@@ -1,0 +1,71 @@
+JEIGER — VPS firewall on the production fleet, as applied
+==========================================================
+
+TASK-096b . infra/k8s/bootstrap/01-harden-vps.sh . captured 2026-10-10 with
+`sudo ufw status verbose` on each node. Redacted: the admin SSH source address
+(the owner's home IP) is <admin-ip>. Public node addresses are in docs/DNS.md's
+records anyway and are not redacted. 6443 is private-only until 07-ci-access.sh.
+
+### jeiger-1
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+80/tcp                     ALLOW IN    Anywhere                   # ingress http
+443/tcp                    ALLOW IN    Anywhere                   # ingress https
+22/tcp                     ALLOW IN    <admin-ip>               # ssh (admin cidr only)
+6443/tcp                   ALLOW IN    10.0.0.0/22                # k3s apiserver (nodes)
+10250/tcp                  ALLOW IN    10.0.0.0/22                # kubelet metrics (nodes)
+8472/udp                   ALLOW IN    10.0.0.0/22                # flannel vxlan (nodes)
+2379:2380/tcp              ALLOW IN    10.0.0.0/22                # embedded etcd (servers)
+Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
+Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
+443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
+
+
+### jeiger-2
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+80/tcp                     ALLOW IN    Anywhere                   # ingress http
+443/tcp                    ALLOW IN    Anywhere                   # ingress https
+22/tcp                     ALLOW IN    <admin-ip>               # ssh (admin cidr only)
+6443/tcp                   ALLOW IN    10.0.0.0/22                # k3s apiserver (nodes)
+10250/tcp                  ALLOW IN    10.0.0.0/22                # kubelet metrics (nodes)
+8472/udp                   ALLOW IN    10.0.0.0/22                # flannel vxlan (nodes)
+2379:2380/tcp              ALLOW IN    10.0.0.0/22                # embedded etcd (servers)
+Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
+Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
+443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
+
+
+### jeiger-3
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+80/tcp                     ALLOW IN    Anywhere                   # ingress http
+443/tcp                    ALLOW IN    Anywhere                   # ingress https
+22/tcp                     ALLOW IN    <admin-ip>               # ssh (admin cidr only)
+6443/tcp                   ALLOW IN    10.0.0.0/22                # k3s apiserver (nodes)
+10250/tcp                  ALLOW IN    10.0.0.0/22                # kubelet metrics (nodes)
+8472/udp                   ALLOW IN    10.0.0.0/22                # flannel vxlan (nodes)
+2379:2380/tcp              ALLOW IN    10.0.0.0/22                # embedded etcd (servers)
+Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
+Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
+443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
+
+
