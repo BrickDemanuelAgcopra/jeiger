@@ -17,6 +17,7 @@ packages/config/.tailwind-test-*/
 packages/ui/.tw-*/
 coverage/
 .nyc_output/
+.vitest/
 test-results/
 playwright-report/
 

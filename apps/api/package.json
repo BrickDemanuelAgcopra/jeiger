@@ -27,7 +27,9 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:cov": "vitest run --coverage",
-    "test:cov:unit": "vitest run --project unit --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0"
+    "test:cov:unit": "vitest run --project unit --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0",
+    "test:cov:shard": "vitest run --coverage --reporter=blob --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0",
+    "test:cov:merge": "vitest run --mergeReports --coverage"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.132.1",

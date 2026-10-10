@@ -34,6 +34,15 @@ if (!existsSync(exampleEnvPath)) {
 
 process.loadEnvFile(exampleEnvPath);
 process.env['NODE_ENV'] = 'test';
+// The example points at `infra/local/certs/ca.crt`, which `pnpm infra:up`
+// generates and git ignores. On a clean checkout — a CI runner — the file does
+// not exist, and `readCaCertificate` rightly refuses to boot without a CA it
+// was told to use (TASK-108f: the composition-root boots failed only there).
+// No unit test reaches PostgreSQL, so the path is dropped rather than faked.
+const caPath = process.env['DATABASE_SSL_CA_PATH'];
+if (caPath !== undefined && !existsSync(resolve(packageRoot, caPath))) {
+  delete process.env['DATABASE_SSL_CA_PATH'];
+}
 useTestKeys();
 // The suite boots a real HTTP server per file; at `debug` every request would
 // print a full req/res object and bury the assertions. `fatal` keeps the
