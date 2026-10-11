@@ -156,7 +156,8 @@ readonly COLLECTOR="http://${OTELCOL_RELEASE}.${OBS_NAMESPACE}.svc"
 # cannot drift from the chart.
 api_core_base() {
   local port
-  port="$(kube -n "$APP_NS" get svc api-core     -o jsonpath='{.spec.ports[0].port}' 2>/dev/null || true)"
+  port="$(kube -n "$APP_NS" get svc api-core \
+    -o jsonpath='{.spec.ports[0].port}' 2>/dev/null || true)"
   [[ -n $port ]] || return 1
   printf 'http://api-core.%s.svc:%s' "$APP_NS" "$port"
 }
