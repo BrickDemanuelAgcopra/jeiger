@@ -34,6 +34,13 @@ set -eu
 : "${RESTORE_STORAGE:=20Gi}"
 : "${STORAGE_CLASS:=jeiger-data}"
 : "${OPERAND_IMAGE:?OPERAND_IMAGE is required}"
+# A private operand image (production pulls from GHCR) needs its pull Secret in
+# THIS namespace; a local image does not, so it is optional (TASK-096c).
+pull_secrets=''
+if [ -n "${IMAGE_PULL_SECRET-}" ]; then
+  pull_secrets="  imagePullSecrets:
+    - name: ${IMAGE_PULL_SECRET}"
+fi
 
 started_at="$(date -u +%FT%TZ)"
 echo "backup-verify: run started ${started_at}"
@@ -93,6 +100,7 @@ spec:
   instances: 1
   imageName: ${OPERAND_IMAGE}
   imagePullPolicy: IfNotPresent
+${pull_secrets}
   enableSuperuserAccess: false
   # NO \`plugins\` STANZA, and that is load-bearing: with one, the restored
   # cluster would start archiving ITS OWN WAL into the production archive under

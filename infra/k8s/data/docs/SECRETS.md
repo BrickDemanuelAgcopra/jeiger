@@ -13,6 +13,14 @@ scope is `strict`: the sealed value is bound to that exact namespace **and**
 name, so a renamed or moved manifest becomes permanently unreadable rather than
 silently readable somewhere it should not be.
 
+**`../seal-secrets.sh <env>` does every recipe below in one run** (TASK-096c):
+on a server node, as root, it generates each value with `openssl rand`, seals it
+through `seal.sh --from-file=` (never an argument), sets the PostgreSQL type, and
+refuses to overwrite a SealedSecret that already exists. `--ghcr-pull` seals the
+registry credential into `<env>-data` and `<env>-restore` from a hidden prompt.
+The recipes stay below as the reference for what it produces and for rotating
+one Secret by hand.
+
 ---
 
 ## The rule for every value below

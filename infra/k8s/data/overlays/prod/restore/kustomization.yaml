@@ -36,6 +36,13 @@ patches:
                       # staging's.
                       - name: RESTORE_STORAGE
                         value: 100Gi
+                      # The source cluster's operand image and the Secret that
+                      # pulls it (TASK-096c): a restore onto anything else is
+                      # not a test of this backup.
+                      - name: OPERAND_IMAGE
+                        value: ghcr.io/brickdemanuelagcopra/postgis:16.15-postgis-3.6@sha256:41752becc8cfa0d05da1709452079fb8d6e2bc479edf201850bee53ae4a02757
+                      - name: IMAGE_PULL_SECRET
+                        value: ghcr-pull
                       # A 100 GiB restore streams from the object store and then
                       # replays WAL; an hour is a realistic ceiling and the
                       # CronJob's own activeDeadlineSeconds is raised to match.

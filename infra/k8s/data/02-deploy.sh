@@ -50,6 +50,15 @@ for secret in pg-jeiger-api pg-jeiger-worker pg-jeiger-indexer pg-jeiger-game \
 done
 kube -n "$RESTORE_NS" get secret object-store-credentials >/dev/null 2>&1 ||
   missing+=("${RESTORE_NS}/object-store-credentials")
+# The registry credential, when the overlay pulls a private image (production:
+# the operand images live on GHCR, TASK-096c). Asked of the overlay rather than
+# of the environment name, so a staging overlay that starts pulling from GHCR is
+# held to the same check.
+if grep -rqs 'name: ghcr-pull' "$OVERLAY_DIR"; then
+  for ns in "$DATA_NS" "$RESTORE_NS"; do
+    kube -n "$ns" get secret ghcr-pull >/dev/null 2>&1 || missing+=("${ns}/ghcr-pull")
+  done
+fi
 if ((${#missing[@]})); then
   die "these Secrets do not exist yet:
 
@@ -58,7 +67,7 @@ $(printf '  %s\n' "${missing[@]}")
 Create them with ../bootstrap/seal.sh (see docs/SECRETS.md), or — on a local
 cluster only — with ./dev-secrets.sh ${JEIGER_ENV}."
 fi
-skip 'ten Secrets present'
+skip 'every Secret present'
 
 # The operand image, because a `Cluster` that references a missing image sits in
 # ImagePullBackOff and reports itself as merely "Setting up primary".
