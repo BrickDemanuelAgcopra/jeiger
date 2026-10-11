@@ -24,6 +24,14 @@ namespace: prod-data
 resources:
   - ../../../base
 
+# The Cassandra metrics sidecar from GHCR, by digest (TASK-096c, PRD §12 q1210):
+# published by .github/workflows/operand-images.yml run 38100886308, provenance
+# attested. The pull Secret is in the Cassandra patch below.
+images:
+  - name: jeiger/jmx-exporter
+    newName: ghcr.io/brickdemanuelagcopra/jmx-exporter
+    digest: sha256:ab5f655d809bc17c3e5a31dbba468c1596603608014f43e6f6317be203f67286
+
 patches:
   # --- PostgreSQL ----------------------------------------------------------
   - target:
