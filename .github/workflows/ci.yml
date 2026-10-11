@@ -153,6 +153,17 @@ jobs:
           mapfile -t scripts < <(git ls-files '*.sh')
           echo "checking ${#scripts[@]} shell scripts"
           shellcheck --severity=warning --external-sources "${scripts[@]}"
+          # Every script that is run rather than sourced must be executable in
+          # git: Windows never notices the mode, a Linux runner or node refuses
+          # with "Permission denied" (TASK-096c: build-jmx-exporter.sh failed
+          # operand-images.yml that way). A library says so in its header.
+          not_exec="$(git ls-files -s '*.sh' | awk '$1 != "100755" {print $4}' |
+            while read -r f; do head -5 "$f" | grep -q 'Sourced, never executed' || echo "$f"; done)"
+          if [[ -n $not_exec ]]; then
+            echo "::error::not executable in git (git update-index --chmod=+x <file>):"
+            echo "$not_exec"
+            exit 1
+          fi
 
       - name: Build
         run: pnpm build
