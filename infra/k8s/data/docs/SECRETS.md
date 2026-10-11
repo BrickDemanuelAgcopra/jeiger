@@ -151,7 +151,8 @@ and `dev-secrets.sh --rotate` prints the commands.
 # upper-case letter, a lower-case letter, a digit and a symbol.
 ospw() { printf '%sA1!' "$(gen)"; }
 ./seal.sh "${ENV}-data" opensearch-credentials \
-    "ADMIN_PASSWORD=$(ospw)" "API_PASSWORD=$(ospw)" "INDEXER_PASSWORD=$(ospw)"
+    "ADMIN_PASSWORD=$(ospw)" "API_PASSWORD=$(ospw)" "INDEXER_PASSWORD=$(ospw)" \
+    "METRICS_PASSWORD=$(ospw)"
 ```
 
 These are never hashed by hand. `internal_users.yml` carries

@@ -3,6 +3,7 @@
 #
 #   sudo ./seal-secrets.sh prod                # the ten Secrets docs/SECRETS.md lists
 #   sudo ./seal-secrets.sh prod --ghcr-pull    # the registry credential (asks for the token)
+#   sudo ./seal-secrets.sh prod --only <name>  # one store Secret whose file you removed
 #
 # Runs where `../bootstrap/seal.sh` can reach the cluster's sealed-secrets
 # controller — on a server node, as root. It writes SealedSecrets only:
@@ -30,13 +31,21 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 ENV_NAME="${1-}"
 MODE='stores'
+ONLY=''
 case "${2-}" in
   '') ;;
   --ghcr-pull) MODE='ghcr-pull' ;;
+  # Before anything is applied, a SealedSecret that turns out to be wrong is
+  # re-made by deleting its file and sealing just that name. After it has been
+  # applied, that is a rotation — docs/RUNBOOK.md, not this flag.
+  --only)
+    ONLY="${3-}"
+    [[ -n $ONLY ]] || die 'usage: seal-secrets.sh <env> --only <secret name>'
+    ;;
   *) die "unknown argument: $2" ;;
 esac
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
-  die 'usage: seal-secrets.sh <staging|prod> [--ghcr-pull]'
+  die 'usage: seal-secrets.sh <staging|prod> [--ghcr-pull | --only <name>]'
 
 require_root
 require_cmd openssl
@@ -64,6 +73,7 @@ sealed_path() { printf '%s/%s/%s.sealedsecret.yaml' "$OUT_DIR" "$1" "$2"; }
 seal() {
   local ns="$1" name="$2" args=() pair
   shift 2
+  [[ -z $ONLY || $name == "$ONLY" ]] || return 0
   if [[ -e $(sealed_path "$ns" "$name") ]]; then
     die "$(sealed_path "$ns" "$name") already exists. This script never rotates;
 see the header."
@@ -79,6 +89,7 @@ see the header."
 # encrypted data, so setting it afterwards does not disturb the seal.
 set_type() {
   local file type="$2"
+  [[ -z $ONLY || $1 == "$ONLY" ]] || return 0
   file="$(sealed_path "$DATA_NS" "$1")"
   grep -q '^  template:' "$file" || die "no spec.template in ${file}"
   grep -q "^    type: ${type}\$" "$file" && return 0
@@ -144,8 +155,17 @@ gen "${WORK}/redis"
 seal "$DATA_NS" redis-credentials "REDIS_PASSWORD=${WORK}/redis"
 
 # --- OpenSearch -----------------------------------------------------------------
-for k in ADMIN API INDEXER; do ospw "${WORK}/os-${k}"; done
+# METRICS is the exporter's read-only account (values/opensearch.values.yaml,
+# `jeiger_metrics`); the nodes and the exporter both refuse to start without it.
+for k in ADMIN API INDEXER METRICS; do ospw "${WORK}/os-${k}"; done
 seal "$DATA_NS" opensearch-credentials \
-  "ADMIN_PASSWORD=${WORK}/os-ADMIN" "API_PASSWORD=${WORK}/os-API" "INDEXER_PASSWORD=${WORK}/os-INDEXER"
+  "ADMIN_PASSWORD=${WORK}/os-ADMIN" "API_PASSWORD=${WORK}/os-API" \
+  "INDEXER_PASSWORD=${WORK}/os-INDEXER" "METRICS_PASSWORD=${WORK}/os-METRICS"
 
-log "done: eleven SealedSecrets under ${OUT_DIR}/{${DATA_NS},${RESTORE_NS}}. Next: --ghcr-pull."
+if [[ -n $ONLY ]]; then
+  ls "${OUT_DIR}"/*/"${ONLY}.sealedsecret.yaml" >/dev/null 2>&1 ||
+    die "nothing sealed: ${ONLY} is not one of the store Secrets."
+  log "done: ${ONLY} only."
+else
+  log "done: eleven SealedSecrets under ${OUT_DIR}/{${DATA_NS},${RESTORE_NS}}. Next: --ghcr-pull."
+fi
