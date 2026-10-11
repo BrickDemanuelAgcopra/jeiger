@@ -12,7 +12,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { API_REQUIRED, apiIsUp } from './support/api';
+import { API_REQUIRED, apiIsUp, hydrated } from './support/api';
 import { CASSANDRA_REQUIRED, cassandraIsLocal, recordedEvents } from './support/analytics';
 import {
   cleanUp,
@@ -78,8 +78,8 @@ test('a product a feed link anchored counts a product view with the feed as its 
   await expect(page.getByText(listing.productName).first()).toBeVisible();
   // The name is server-rendered, so it is visible before React hydrates and
   // the beacon's effect queues the view; leaving at once left nothing to send
-  // on a slower runner (TASK-108g). Idle network is hydration done.
-  await page.waitForLoadState('networkidle');
+  // on a slower runner (TASK-108g).
+  await hydrated(page, `[id="${listing.productSlug}"]`);
   await page.goto('about:blank');
 
   await expect

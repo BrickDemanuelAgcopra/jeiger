@@ -245,7 +245,13 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await axe(page);
 
     // Another tab of the listing: its link dropped the query, the id is remembered.
-    await page.getByRole('link', { name: 'Reviews', exact: true }).first().click();
+    // The visible tab: Next keeps the route it left mounted and hidden, and on
+    // WebKit `.first()` was that copy, waited on until the test ran out (TASK-108g).
+    await page
+      .getByRole('link', { name: 'Reviews', exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
     await page.waitForURL(new RegExp(`/biz/${brand.slug}/reviews`, 'u'));
     expect(page.url()).not.toContain('jeiger_unit');
     const later = page.locator('a[data-ad-handoff]').filter({ visible: true }).first();

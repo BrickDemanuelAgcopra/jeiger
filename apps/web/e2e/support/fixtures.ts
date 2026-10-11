@@ -417,6 +417,15 @@ export async function plantAdPackage(options: {
 export async function cleanUpAdPackages(codePrefix: string): Promise<void> {
   const client = await connect();
   try {
+    // The rollup's rows for the run's campaigns: with api-worker running (CI
+    // starts it) a served unit is counted, and the campaign cannot go first.
+    await client.query(
+      `DELETE FROM ad_daily_stats
+        WHERE campaign_id IN (
+          SELECT id FROM ad_campaigns WHERE package_id IN (SELECT id FROM ad_packages WHERE code LIKE $1)
+        )`,
+      [`${codePrefix}%`],
+    );
     await client.query(
       `DELETE FROM ad_campaign_transitions
         WHERE campaign_id IN (

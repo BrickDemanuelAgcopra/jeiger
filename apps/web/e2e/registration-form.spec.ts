@@ -44,7 +44,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { configKey } from '@jeiger/contracts';
 
-import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
+import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
 import {
   allowEventCreation,
   cleanUpAccounts,
@@ -393,6 +393,10 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
   test('with the flag back off, the builder keeps what it cannot edit, and capacity still saves', async () => {
     await disableFlag(FLAG);
     await organizer.reload();
+    // Hydrated before the boxes are touched: on a slow WebKit runner the
+    // fills and the Save click all landed within two seconds of the reload,
+    // before React owned the form, and the click submitted nothing (TASK-108g).
+    await hydrated(organizer, '[data-testid="rsvp-settings-save"]');
     expect(await offeredKinds(organizer)).toEqual(['text', 'textarea', 'dropdown', 'yes_no']);
     // A number question needs the builder: kept as stored, not editable.
     await expect(

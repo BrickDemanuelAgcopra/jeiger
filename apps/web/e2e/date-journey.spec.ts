@@ -150,13 +150,19 @@ async function findInDeck(page: Page, other: Person): Promise<void> {
   }
 }
 
+/**
+ * The match's card once its conversation exists. The match and its
+ * conversation are written apart, and "Open chat" is drawn only once the
+ * card has a `conversationId`: a card found before that had no link, and the
+ * click waited on it until the test ran out (TASK-108g).
+ */
 async function matchCard(page: Page, other: Person) {
   const deadline = Date.now() + 30_000;
   for (;;) {
     await page.goto('/dating/matches');
     const card = shown(page, 'match-card').filter({ has: page.getByText(other.displayName) });
-    if ((await card.count()) > 0) return card;
-    if (Date.now() > deadline) throw new Error(`No match with ${other.displayName} appeared.`);
+    if ((await card.getByRole('link', { name: 'Open chat' }).count()) > 0) return card;
+    if (Date.now() > deadline) throw new Error(`No chat with ${other.displayName} appeared.`);
     await page.waitForTimeout(1_000);
   }
 }
