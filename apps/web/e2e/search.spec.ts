@@ -18,6 +18,7 @@ import {
   cleanUp,
   DATABASE_REQUIRED,
   databaseIsLocal,
+  reindexBusinesses,
   seedListing,
   type SeededListing,
 } from './support/fixtures';
@@ -33,6 +34,9 @@ test.describe('search', () => {
 
     await cleanUp(PREFIX);
     listing = await seedListing({ prefix: PREFIX, open: true });
+    // A row inserted by SQL emits no `business.updated`, so the indexer never
+    // sees it; the operator's rebuild puts it in `business_index` (TASK-108h).
+    reindexBusinesses();
   });
 
   test.afterAll(async () => {
@@ -124,16 +128,20 @@ test.describe('search', () => {
   });
 
   test('finds a seeded listing by name', async ({ page }) => {
-    // The index is written by the `indexer` worker, so this is skipped rather
-    // than failed when nothing has indexed the fixture yet: the criterion above
-    // is about the filters, and a missing worker is not a defect in this app.
-    await page.goto(`/search?q=${encodeURIComponent(listing.name)}`);
-
+    // Until TASK-108h this skipped whenever the page showed no result, and in
+    // CI it always did: the fixture was never indexed (see `beforeAll`), so a
+    // broken search read as a skip. The rebuilt index can still take a refresh
+    // interval to answer, so the page is reloaded until it does.
     const result = page.getByRole('link', { name: listing.name });
-    test.skip(
-      (await result.count()) === 0,
-      'Nothing indexed this fixture; the indexer is not running.',
-    );
+    await expect
+      .poll(
+        async () => {
+          await page.goto(`/search?q=${encodeURIComponent(listing.name)}`);
+          return result.count();
+        },
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(0);
 
     await expect(result.first()).toBeVisible();
   });
