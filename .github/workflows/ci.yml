@@ -382,15 +382,38 @@ jobs:
   # Separate from `quality` because it is the slowest job by a wide margin: three
   # Next.js standalone builds, two browser engines, and a stack to start.
   # -------------------------------------------------------------------------
+  #
+  # **One job per app and engine** (TASK-108g). As one job the suites ran one
+  # after another and the first red step hid the rest: business and admin never
+  # ran at all. Each job has its own stack and its own api-core, so a suite's
+  # sign-ins only count against its own process's auth bucket.
   e2e:
-    name: Playwright (consumer, business, admin)
+    name: Playwright (${{ matrix.suite.app }}, ${{ matrix.project }})
     needs: [quality]
     runs-on: ubuntu-24.04
-    # Three standalone builds plus two browser engines per app.
-    timeout-minutes: 60
+    # The consumer suite alone ran 52 minutes on WebKit with the stack's own
+    # start on top; at 60 its Chromium twin was cancelled mid-run (TASK-108g).
+    timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { app: web, filter: '@jeiger/web' }
+          - { app: business, filter: '@jeiger/business' }
+          - { app: admin, filter: '@jeiger/admin' }
+        project: [chromium, webkit]
     steps:
+      - name: Make room
+        # The consumer suite filled the runner's disk near its end ("No space
+        # left on device", TASK-108g): the stack's images, three standalone
+        # builds and a browser leave too little of the 72 GB. These toolchains
+        # are preinstalled on the image and nothing in this job uses them.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -414,11 +437,22 @@ jobs:
         # builds took the hosted runner down mid-build ("received a shutdown
         # signal"). The build reads nothing from the stack — the quality job
         # builds with none running.
-        run: pnpm build
+        #
+        # Only what the stack runs, plus what this job's app is built from
+        # (`^...`: its dependencies, not the app). Playwright's webServer runs the
+        # app's own `next build`, so `pnpm build` built all three Next.js apps for
+        # nothing — and still took the web job's runner down once (TASK-108g).
+        env:
+          FILTER: ${{ matrix.suite.filter }}
+        run: pnpm turbo run build --filter='@jeiger/api...' --filter='@jeiger/game...' --filter="${FILTER}^..."
 
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
-        # waits for every health check.
+        # waits for every health check. No disk watermarks for this throwaway
+        # OpenSearch: on a runner the flood stage blocked index creation and
+        # every search-backed page rendered empty (TASK-108g).
+        env:
+          OPENSEARCH_DISK_THRESHOLD_ENABLED: 'false'
         run: pnpm infra:up
 
       - name: API environment and signing keys
@@ -427,6 +461,10 @@ jobs:
         run: |
           cp apps/api/.env.example apps/api/.env
           pnpm --filter api keys:dev
+          # calls.spec needs api-core to believe Jitsi is configured, and skips
+          # otherwise. A value made up per run: never a real secret, and never
+          # one committed anywhere.
+          echo "JITSI_APP_SECRET=$(openssl rand -hex 32)" >> apps/api/.env
 
       - name: Migrate and seed
         run: |
@@ -473,29 +511,73 @@ jobs:
           tail -50 colyseus.log
           exit 1
 
-      - name: Install browsers
-        # Chromium and WebKit: WebKit covers the one class of failure Chromium
-        # cannot, which is Safari's cookie handling — and this app's whole
-        # session model is cookies.
-        run: pnpm --filter @jeiger/web exec playwright install --with-deps chromium webkit
+      - name: Start the workers
+        # Broadcast fan-out, notification inboxes and the date journey need
+        # them (api-worker, notification-worker); their logs go in the evidence.
+        # The indexer too: every OpenSearch read — search, the venue search a
+        # claimed listing must reach — sees only what it wrote (TASK-108g).
+        run: |
+          (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/worker.js > ../../api-worker.log 2>&1 &)
+          (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/notification.js > ../../notification-worker.log 2>&1 &)
+          (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/indexer.js > ../../indexer.log 2>&1 &)
 
-      - name: Consumer journeys
-        run: pnpm --filter @jeiger/web test:e2e
+      - name: The specs' view of the stores
+        # The specs seed and clean PostgreSQL, Redis and Cassandra themselves and
+        # read where they are from the environment — NOT from any .env file.
+        # Until TASK-108g this step did not exist, so every spec that checks
+        # `databaseIsLocal()` skipped itself in CI (376 of 514 in the consumer
+        # suite). Exactly these keys: exporting the whole api .env would put
+        # NODE_ENV=development into the webServer's `next build`, which then
+        # fails prerendering. The CA path is relative and resolves the same from
+        # apps/<app> as from apps/api.
+        run: |
+          for key in DATABASE_URL DATABASE_SSL_CA_PATH REDIS_URL CASSANDRA_USERNAME CASSANDRA_PASSWORD CASSANDRA_KEYSPACE_ANALYTICS; do
+            line="$(grep -m1 "^${key}=" apps/api/.env || true)"
+            [[ -n $line ]] || { echo "::error::${key} is not in apps/api/.env"; exit 1; }
+            echo "$line" >> "$GITHUB_ENV"
+          done
+          echo 'CALLS_JITSI_ORIGIN=https://meet.jeiger.invalid' >> "$GITHUB_ENV"
 
-      - name: Business dashboard journeys
-        run: pnpm --filter @jeiger/business test:e2e
+      - name: The app's own environment
+        # The web servers read API_INTERNAL_URL and CSRF_SECRET at run time
+        # (lib/server/env.ts), from the .env `next build` copies into the
+        # standalone output. CI had none, so serverEnv() threw on the first
+        # request and every page that called the API rendered "JEIGER could not
+        # be reached" — 478 times in one run (TASK-108g). The example's local
+        # values, with a CSRF key made up per run.
+        env:
+          APP: ${{ matrix.suite.app }}
+        run: |
+          cp "apps/${APP}/.env.example" "apps/${APP}/.env"
+          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" "apps/${APP}/.env"
+          grep -q '^API_INTERNAL_URL=' "apps/${APP}/.env"
 
-      - name: Admin console journeys
-        run: pnpm --filter @jeiger/admin test:e2e
+      - name: Install the browser
+        # WebKit covers the one class of failure Chromium cannot, which is
+        # Safari's cookie handling — and this app's whole session model is
+        # cookies. Each job installs only its own engine.
+        env:
+          FILTER: ${{ matrix.suite.filter }}
+          PROJECT: ${{ matrix.project }}
+        run: pnpm --filter "$FILTER" exec playwright install --with-deps "$PROJECT"
+
+      - name: Journeys
+        env:
+          FILTER: ${{ matrix.suite.filter }}
+          PROJECT: ${{ matrix.project }}
+        run: pnpm --filter "$FILTER" exec playwright test --project="$PROJECT"
 
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: playwright-report
+          name: playwright-${{ matrix.suite.app }}-${{ matrix.project }}
           path: |
             api-core.log
             colyseus.log
+            api-worker.log
+            notification-worker.log
+            indexer.log
             apps/*/playwright-report/
             apps/*/test-results/
           retention-days: 14

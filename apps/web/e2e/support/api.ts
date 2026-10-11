@@ -125,6 +125,36 @@ export async function registerThroughForm(
 }
 
 /**
+ * Wait until React has hydrated the node `selector` names (TASK-108g).
+ *
+ * Server-rendered text is visible before hydration, so a spec that acts on
+ * sight can press a button React does not own yet (nothing is submitted) or
+ * leave before an effect ran (nothing is recorded); on a two-core CI runner
+ * both happened. Hydration tags every node it adopts with a `__reactFiber$…`
+ * key, which is the one signal that means "React owns this now" — an idle
+ * network did not.
+ */
+export async function hydrated(
+  page: import('@playwright/test').Page,
+  selector: string,
+): Promise<void> {
+  await page.waitForFunction((css) => {
+    const node = document.querySelector(css);
+    return node !== null && Object.keys(node).some((key) => key.startsWith('__reactFiber$'));
+  }, selector);
+  // Adopted is not the same as its effects having run: React may run a
+  // hydration commit's `useEffect`s in a later task, and the beacon spec left
+  // 0.3 s after the key appeared with the view never queued. A frame and then
+  // a task lets those run first.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+      }),
+  );
+}
+
+/**
  * Somebody else's Wishlist holding one product, shared by link (P94d · `COL-2`).
  *
  * Through the API as the owner's taps would do it: register, find the default

@@ -287,23 +287,24 @@ test('every §40 community screen renders what only a working read produces', as
   await expect(page.getByRole('heading', { name: 'Where the rules are' })).toBeVisible();
 });
 
-test('the six unbuilt children name the task that builds them', async ({ page }) => {
+test('the six children P55 left planned are built now, and none is a placeholder', async ({
+  page,
+}) => {
   await useSession(page, session);
 
-  for (const [path, task] of [
-    ['/events/paid', 'TASK-086'],
-    ['/events/templates', 'TASK-087'],
-    ['/rsvps-attendance/waitlists', 'TASK-086'],
-    ['/rsvps-attendance/tickets', 'TASK-086'],
-    ['/rsvps-attendance/qr-check-ins', 'TASK-086'],
-    ['/rsvps-attendance/no-shows', 'TASK-086'],
+  // P55 drew these as `PlannedPanel`s naming TASK-086/087; P86c and P87 built
+  // them. The assertion kept naming the placeholders, and nobody saw it because
+  // a failing `beforeAll` above had kept this test from running (TASK-108g).
+  for (const [path, heading] of [
+    ['/events/paid', 'Paid events'],
+    ['/events/templates', 'Event templates'],
+    ['/rsvps-attendance/waitlists', 'Waitlists'],
+    ['/rsvps-attendance/tickets', 'Ticket orders'],
+    ['/rsvps-attendance/qr-check-ins', 'QR check-ins'],
+    ['/rsvps-attendance/no-shows', 'No-shows'],
   ] as const) {
     await page.goto(path);
-    // Not a 404 and not an empty table: an operator who clicks Tickets learns
-    // that nothing has built it, which is a different fact from "no tickets".
-    // The heading, specifically — the placeholder also prints the task id in a
-    // `<span>`, and matching both is a strict-mode violation rather than a
-    // stronger assertion.
-    await expect(page.getByRole('heading', { name: `Planned in ${task}` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+    await expect(page.getByRole('heading', { name: /^Planned in /u })).toHaveCount(0);
   }
 });
