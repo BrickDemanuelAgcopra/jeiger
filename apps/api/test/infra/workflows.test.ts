@@ -24,6 +24,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const workflowDir = resolve(repoRoot, '.github/workflows');
@@ -150,6 +151,37 @@ describe('the workflows', () => {
     ]) {
       expect(ci, `ci.yml no longer runs \`${step}\``).toContain(step);
     }
+  });
+
+  it('makes the required `CI` check wait on every other job', () => {
+    // `main`'s ruleset requires the one `CI` check (TASK-108h), which is the
+    // `ci` job. A job missing from its `needs` is a job a pull request can
+    // merge red through — the prod review of PR #16 named exactly that.
+    const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
+      jobs: Record<string, { needs?: string | string[]; if?: string }>;
+    };
+    const gate = jobs['ci'];
+
+    expect(gate, 'ci.yml has no `ci` job').toBeDefined();
+    expect(gate?.if, 'the gate must run even when a job it needs failed').toBe('always()');
+    expect([gate?.needs ?? []].flat().toSorted()).toEqual(
+      Object.keys(jobs)
+        .filter((job) => job !== 'ci')
+        .toSorted(),
+    );
+  });
+
+  it('lets only Playwright skip a docs-only pull request', () => {
+    // The `changes` classification may skip `e2e` and nothing else: the quality
+    // job runs the tests that read the documents (TASK-108h).
+    const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
+      jobs: Record<string, { if?: string }>;
+    };
+    const gated = Object.entries(jobs)
+      .filter(([, job]) => (job.if ?? '').includes('needs.changes'))
+      .map(([name]) => name);
+
+    expect(gated).toEqual(['e2e']);
   });
 
   it('never weakens the audit gate below high', () => {

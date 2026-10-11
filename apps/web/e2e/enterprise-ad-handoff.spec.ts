@@ -34,7 +34,7 @@
 
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { AD_PLACEMENTS } from '@jeiger/contracts';
+import { AD_PLACEMENTS, configKey } from '@jeiger/contracts';
 
 import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
 import { apiLogin } from './support/cms';
@@ -50,6 +50,7 @@ import {
   disableFlag,
   enableFlag,
   businessPlanCellOf,
+  globalConfigValue,
   flagStateOf,
   grantListingRole,
   offlineConversionSources,
@@ -62,6 +63,25 @@ import {
   userIdByDisplayName,
   type SeededListing,
 } from './support/fixtures';
+
+/**
+ * Wait until a click on a unit drawn at `shownAt` would count.
+ *
+ * `ads.invalid_click_rules.minMsAfterServe` refuses a click sooner than that
+ * after the serve as `too_fast` — it keeps the counter and drops the unit's
+ * memo, rightly. A unit is served before its card is visible, so waiting that
+ * long from `shownAt` always clears it. The first test happened to (an axe scan
+ * sits between); the Visit test clicked at once and failed when the runner was
+ * quick (`too_fast` in api-core's log, TASK-108h).
+ */
+async function clickable(page: Page, shownAt: number): Promise<void> {
+  type Rules = { readonly minMsAfterServe?: number } | undefined;
+  const stored = (await globalConfigValue('ads.invalid_click_rules')) as Rules;
+  const shipped = configKey('ads.invalid_click_rules')?.default as Rules;
+  const minimum = stored?.minMsAfterServe ?? shipped?.minMsAfterServe ?? 0;
+  const left = shownAt + minimum + 250 - Date.now();
+  if (left > 0) await page.waitForTimeout(left);
+}
 
 const PREFIX = 'p101n';
 const HEADLINE = 'p101n Fresh at the corner';
@@ -208,6 +228,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
       ).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 90_000 });
     if (page === undefined) throw new Error('No page');
+    const shownAt = Date.now();
 
     const card = page
       .getByRole('article')
@@ -230,6 +251,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     const unit = new URL(href, 'http://x').searchParams.get('jeiger_unit') ?? '';
     expect(unit).toMatch(/^[A-Za-z0-9_-]{22}$/u);
 
+    await clickable(page, shownAt);
     await title.click();
     await page.waitForURL(new RegExp(`/biz/${brand.slug}/products\\?.*jeiger_unit=${unit}`, 'u'));
     await expect.poll(() => conversionMemoExists(unit), { timeout: 10_000 }).toBe(true);
@@ -310,6 +332,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
       ).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 90_000 });
     if (page === undefined) throw new Error('No page');
+    const shownAt = Date.now();
     // The listing's own site, `https://example.test`, is not on the network: answer it here.
     await page.context().route(
       (url) => url.hostname === 'example.test',
@@ -330,6 +353,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     expect(await conversionMemoExists(unit)).toBe(false);
 
     await card.hover();
+    await clickable(page, shownAt);
     const opened = page.context().waitForEvent('page');
     await card.getByRole('button', { name: `Visit ${brand.name}'s site` }).click();
     const site = await opened;

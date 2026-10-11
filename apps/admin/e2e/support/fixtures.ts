@@ -1764,6 +1764,11 @@ export async function cleanUpOfficialEvents(titlePrefix: string): Promise<void> 
  * thread; getting one there through the consumer composer is P88e's spec. It
  * is filed under a supported city and an active category, whichever the local
  * database has first, so the taxonomy read names both.
+ *
+ * `db:seed` supports no city, and a fresh database may hold no active category
+ * either: the unsharded CI run passed only because an earlier spec had left
+ * both behind (TASK-108h). Whichever is missing is created under `prefix`, and
+ * `cleanUpForumThreads` removes it.
  */
 export async function seedForumThread(prefix: string): Promise<{
   readonly threadId: string;
@@ -1777,9 +1782,31 @@ export async function seedForumThread(prefix: string): Promise<{
       `SELECT (SELECT id FROM locations WHERE kind = 'city' AND supported ORDER BY name LIMIT 1) AS city,
               (SELECT id FROM categories WHERE status = 'active' ORDER BY slug LIMIT 1) AS category`,
     );
-    const { city, category } = place.rows[0] ?? {};
-    if (city === undefined || category === undefined || city === null || category === null) {
-      throw new Error('seedForumThread needs a supported city and an active category (db:seed).');
+    let { city, category } = place.rows[0] ?? {};
+    const unique = randomBytes(3).toString('hex');
+    if (city === undefined || city === null) {
+      const country = await client.query<{ id: string }>(
+        `INSERT INTO locations (kind, parent_id, name, slug, code)
+         VALUES ('country', NULL, 'Japan', $1, NULL) RETURNING id`,
+        [`${prefix}-jp-${unique}`],
+      );
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO locations (kind, parent_id, name, slug, code, supported)
+         VALUES ('city', $1, $2, $3, NULL, true) RETURNING id`,
+        [country.rows[0]?.id, `${prefix} Tokyo`, `${prefix}-tokyo-${unique}`],
+      );
+      city = created.rows[0]?.id;
+    }
+    if (category === undefined || category === null) {
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO categories (kind, parent_id, name, slug, status)
+         VALUES ('business', NULL, $1, $1, 'active') RETURNING id`,
+        [`${prefix}-talk-${unique}`],
+      );
+      category = created.rows[0]?.id;
+    }
+    if (city === undefined || category === undefined) {
+      throw new Error('seedForumThread could not find or create a supported city and a category.');
     }
     const title = `${prefix} thread ${randomBytes(3).toString('hex')}`;
     const thread = await client.query<{ id: string }>(
@@ -1843,6 +1870,12 @@ export async function cleanUpForumThreads(prefix: string): Promise<void> {
            OR removal_reason LIKE $1`,
       [`${prefix}%`],
     );
+    // What `seedForumThread` had to create on a fresh database (TASK-108h).
+    await client.query(`DELETE FROM categories WHERE slug LIKE $1`, [`${prefix}-talk-%`]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1 AND kind = 'city'`, [
+      `${prefix}-%`,
+    ]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, [`${prefix}-jp-%`]);
   } finally {
     await client.end();
   }

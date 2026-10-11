@@ -231,6 +231,15 @@ test.describe('RSVP-5 — running a fundraiser, the organizer’s Money page (TA
     await expect
       .poll(async () => (await campaignRowOf(eventId))?.goalMinor, { timeout: 30_000 })
       .toBe(200_000);
+    // The row is stored before the save's `refresh()` has re-rendered the page:
+    // on WebKit a Close pressed in between landed on the form being replaced
+    // and was never sent (TASK-108h). "Saved." is drawn once the save settles.
+    await expect(
+      organizer
+        .getByTestId('campaign-form')
+        .filter({ visible: true })
+        .getByText('Saved.', { exact: true }),
+    ).toBeVisible();
 
     await organizer.getByRole('button', { name: 'Close the campaign now' }).click();
     await expect

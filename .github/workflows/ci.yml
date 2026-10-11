@@ -55,6 +55,57 @@ env:
 
 jobs:
   # -------------------------------------------------------------------------
+  # changes — whether a pull request touches anything Playwright exercises
+  # (TASK-108h). Only `e2e` reads the answer.
+  #
+  # Docs-only means every path the pull request touches — a rename's old path
+  # too, so moving code into docs/ is not "docs" — is under docs/ or ends in
+  # .md. No app or spec reads either at build or run time; the tests that read
+  # the documents run in `quality`, which never skips. Anything else, a push to
+  # `main`, or a file list the API cannot give whole (3,000 files) runs
+  # everything. Per job rather than a workflow `paths` filter, which would never
+  # start the required `CI` check at all and leave the pull request waiting.
+  # -------------------------------------------------------------------------
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      e2e: ${{ steps.classify.outputs.e2e }}
+    steps:
+      - name: Classify the change set
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [[ $EVENT != pull_request ]]; then
+            echo "Not a pull request: Playwright runs."
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          paths="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          count="$(grep -c . <<< "$paths" || true)"
+          echo "${count} paths touched."
+          if (( count == 0 || count >= 3000 )); then
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          other="$(grep -vE '^docs/|\.md$' <<< "$paths" || true)"
+          if [[ -z $other ]]; then
+            echo "::notice::Docs and task files only: the Playwright jobs are skipped."
+            echo "e2e=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Playwright runs for:"
+            echo "$other"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # -------------------------------------------------------------------------
   # quality — lint, types, unit tests with the coverage floor, formatting, build.
   #
   # One job rather than five parallel ones: each would repeat a two-minute pnpm
@@ -387,9 +438,21 @@ jobs:
   # after another and the first red step hid the rest: business and admin never
   # ran at all. Each job has its own stack and its own api-core, so a suite's
   # sign-ins only count against its own process's auth bucket.
+  #
+  # **And one job per shard** (TASK-108h): as six jobs a run still took ~45 min,
+  # admin WebKit alone 42. Playwright shards whole files in path order by test
+  # count, so the counts are what the per-file times of run 38157178708 say
+  # balances: admin 4, business 3, web 2 put every shard's tests under ~14 min.
+  # Admin's `a11y.spec.ts` is ~9 min of one file and sets that floor. Each
+  # shard repeats ~8 min of stack start, which is the price of the wall clock.
+  #
+  # **Skipped when a pull request changes only docs and task files** (the
+  # `changes` job below, TASK-108h): nothing Playwright exercises reads them.
+  # `main` always runs it, and the `ci` job accepts the skip only then.
   e2e:
-    name: Playwright (${{ matrix.suite.app }}, ${{ matrix.project }})
-    needs: [quality]
+    name: Playwright (${{ matrix.suite.app }} ${{ matrix.suite.shard }}/${{ matrix.suite.of }}, ${{ matrix.project }})
+    needs: [quality, changes]
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     # The consumer suite alone ran 52 minutes on WebKit with the stack's own
     # start on top; at 60 its Chromium twin was cancelled mid-run (TASK-108g).
@@ -400,9 +463,15 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { app: web, filter: '@jeiger/web' }
-          - { app: business, filter: '@jeiger/business' }
-          - { app: admin, filter: '@jeiger/admin' }
+          - { app: web, filter: '@jeiger/web', shard: 1, of: 2 }
+          - { app: web, filter: '@jeiger/web', shard: 2, of: 2 }
+          - { app: business, filter: '@jeiger/business', shard: 1, of: 3 }
+          - { app: business, filter: '@jeiger/business', shard: 2, of: 3 }
+          - { app: business, filter: '@jeiger/business', shard: 3, of: 3 }
+          - { app: admin, filter: '@jeiger/admin', shard: 1, of: 4 }
+          - { app: admin, filter: '@jeiger/admin', shard: 2, of: 4 }
+          - { app: admin, filter: '@jeiger/admin', shard: 3, of: 4 }
+          - { app: admin, filter: '@jeiger/admin', shard: 4, of: 4 }
         project: [chromium, webkit]
     steps:
       - name: Make room
@@ -445,6 +514,19 @@ jobs:
         env:
           FILTER: ${{ matrix.suite.filter }}
         run: pnpm turbo run build --filter='@jeiger/api...' --filter='@jeiger/game...' --filter="${FILTER}^..."
+
+      - name: Build apps/web for the business suite's cross-app specs
+        # business-page, group-branding, groups-flow and reservations finish in
+        # the consumer app and skip without one at :3000 (TASK-108h). Built here,
+        # before the stack, for the memory reason above; with its own .env, which
+        # `next build` copies into the standalone output, and its origin inlined.
+        if: matrix.suite.app == 'business'
+        env:
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+        run: |
+          cp apps/web/.env.example apps/web/.env
+          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" apps/web/.env
+          pnpm --filter @jeiger/web build
 
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
@@ -552,6 +634,21 @@ jobs:
           sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" "apps/${APP}/.env"
           grep -q '^API_INTERNAL_URL=' "apps/${APP}/.env"
 
+      - name: Serve apps/web for the business suite
+        if: matrix.suite.app == 'business'
+        run: |
+          (cd apps/web && node scripts/serve-standalone.mjs 3000 > ../../web.log 2>&1 &)
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/api/health > /dev/null; then
+              echo "apps/web is live"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::apps/web did not answer /api/health within 60s"
+          tail -50 web.log
+          exit 1
+
       - name: Install the browser
         # WebKit covers the one class of failure Chromium cannot, which is
         # Safari's cookie handling — and this app's whole session model is
@@ -565,15 +662,17 @@ jobs:
         env:
           FILTER: ${{ matrix.suite.filter }}
           PROJECT: ${{ matrix.project }}
-        run: pnpm --filter "$FILTER" exec playwright test --project="$PROJECT"
+          SHARD: ${{ matrix.suite.shard }}/${{ matrix.suite.of }}
+        run: pnpm --filter "$FILTER" exec playwright test --project="$PROJECT" --shard="$SHARD"
 
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: playwright-${{ matrix.suite.app }}-${{ matrix.project }}
+          name: playwright-${{ matrix.suite.app }}-${{ matrix.suite.shard }}of${{ matrix.suite.of }}-${{ matrix.project }}
           path: |
             api-core.log
+            web.log
             colyseus.log
             api-worker.log
             notification-worker.log
@@ -759,21 +858,29 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [quality, integration, coverage, e2e, helm, audit, images]
+    needs: [changes, quality, integration, coverage, e2e, helm, audit, image-matrix, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Verify every job succeeded
-        # `needs.*.result` is 'success', 'failure', 'cancelled' or 'skipped'.
+        # `needs.<job>.result` is 'success', 'failure', 'cancelled' or 'skipped'.
         # Skipped counts as failure here: a job that did not run has not proved
         # anything, and `if: always()` means this step is reached even then.
+        # The one exception is `e2e` skipped because `changes` classified the
+        # pull request as docs-only (TASK-108h) — not skipped because `quality`
+        # failed, which `quality`'s own result reports anyway.
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          results='${{ join(needs.*.result, ' ') }}'
-          echo "job results: $results"
-          for result in $results; do
-            if [ "$result" != "success" ]; then
-              echo "::error::a required job did not succeed ($results)"
-              exit 1
-            fi
-          done
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          failed="$(jq -r '
+            (.changes.outputs.e2e // "") as $e2e
+            | to_entries[]
+            | select(.value.result != "success")
+            | select((.key == "e2e" and .value.result == "skipped" and $e2e == "false") | not)
+            | .key' <<< "$NEEDS")"
+          if [[ -n $failed ]]; then
+            echo "::error::a required job did not succeed: $(xargs <<< "$failed")"
+            exit 1
+          fi
