@@ -26,7 +26,7 @@
 
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { JetBrains_Mono, Manrope, Sora } from 'next/font/google';
+import localFont from 'next/font/local';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale } from 'next-intl/server';
 
@@ -43,33 +43,42 @@ import { storefront } from '@/lib/server/brand';
 import { publicEnv } from '@/lib/server/env';
 
 /*
- * Self-hosted by `next/font`, which is what keeps fonts.gstatic.com out of the
- * CSP and off the critical path. `display: 'swap'` shows fallback text
- * immediately rather than blocking first paint on a face.
+ * Served from this origin by `next/font/local`, which is what keeps
+ * fonts.gstatic.com out of the CSP and off the critical path. `display: 'swap'`
+ * shows fallback text immediately rather than blocking first paint on a face.
+ *
+ * The files are Google's own latin subsets of the variable faces, committed in
+ * `packages/ui/fonts` with their OFL licences (TASK-108g). `next/font/google`
+ * fetched them at build time, and Google sometimes answers with
+ * `/l/font?kit=…&skey=…` URLs that Turbopack's loader cannot parse ("queries
+ * have exactly one entry"), failing whichever build met one, release images
+ * included. Latin only, as before: a character outside it (Ł, Cyrillic) is
+ * drawn in the fallback face, where `next/font/google` would have fetched
+ * another subset.
  *
  * The variable names are the handshake `globals.css` documents: these become
  * `--font-sora` etc., which `:root` maps onto `--jeiger-font-*`, which the
  * preset reads.
  */
-const sora = Sora({
-  subsets: ['latin'],
+const sora = localFont({
+  src: '../../../../packages/ui/fonts/sora-latin.woff2',
   display: 'swap',
   variable: '--font-sora',
-  weight: ['600', '700', '800'],
+  weight: '600 800',
 });
 
-const manrope = Manrope({
-  subsets: ['latin'],
+const manrope = localFont({
+  src: '../../../../packages/ui/fonts/manrope-latin.woff2',
   display: 'swap',
   variable: '--font-manrope',
-  weight: ['400', '500', '600', '700'],
+  weight: '400 700',
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetbrainsMono = localFont({
+  src: '../../../../packages/ui/fonts/jetbrains-mono-latin.woff2',
   display: 'swap',
   variable: '--font-jetbrains-mono',
-  weight: ['400', '500'],
+  weight: '400 500',
 });
 
 /**

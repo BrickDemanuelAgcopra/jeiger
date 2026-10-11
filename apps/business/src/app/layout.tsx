@@ -26,7 +26,7 @@
 
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { JetBrains_Mono, Manrope, Sora } from 'next/font/google';
+import localFont from 'next/font/local';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
 
@@ -35,25 +35,30 @@ import '@/lib/zod-config';
 import { CanProvider } from '@/components/can/can-provider';
 import { ZodClientConfig } from '@/components/zod-client';
 
-const sora = Sora({
-  subsets: ['latin'],
+/*
+ * Google's latin subsets, committed in `packages/ui/fonts` and served from this
+ * origin (TASK-108g): `next/font/google` fetched them at build time and
+ * sometimes met a URL its loader could not parse. `apps/web`'s layout says more.
+ */
+const sora = localFont({
+  src: '../../../../packages/ui/fonts/sora-latin.woff2',
   display: 'swap',
   variable: '--font-sora',
-  weight: ['600', '700'],
+  weight: '600 700',
 });
 
-const manrope = Manrope({
-  subsets: ['latin'],
+const manrope = localFont({
+  src: '../../../../packages/ui/fonts/manrope-latin.woff2',
   display: 'swap',
   variable: '--font-manrope',
-  weight: ['400', '500', '600'],
+  weight: '400 600',
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetbrainsMono = localFont({
+  src: '../../../../packages/ui/fonts/jetbrains-mono-latin.woff2',
   display: 'swap',
   variable: '--font-jetbrains-mono',
-  weight: ['400', '500'],
+  weight: '400 500',
 });
 
 export const metadata: Metadata = {
