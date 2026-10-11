@@ -430,7 +430,11 @@ jobs:
 
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
-        # waits for every health check.
+        # waits for every health check. No disk watermarks for this throwaway
+        # OpenSearch: on a runner the flood stage blocked index creation and
+        # every search-backed page rendered empty (TASK-108g).
+        env:
+          OPENSEARCH_DISK_THRESHOLD_ENABLED: 'false'
         run: pnpm infra:up
 
       - name: API environment and signing keys
@@ -512,6 +516,20 @@ jobs:
             echo "$line" >> "$GITHUB_ENV"
           done
           echo 'CALLS_JITSI_ORIGIN=https://meet.jeiger.invalid' >> "$GITHUB_ENV"
+
+      - name: The app's own environment
+        # The web servers read API_INTERNAL_URL and CSRF_SECRET at run time
+        # (lib/server/env.ts), from the .env `next build` copies into the
+        # standalone output. CI had none, so serverEnv() threw on the first
+        # request and every page that called the API rendered "JEIGER could not
+        # be reached" — 478 times in one run (TASK-108g). The example's local
+        # values, with a CSRF key made up per run.
+        env:
+          APP: ${{ matrix.suite.app }}
+        run: |
+          cp "apps/${APP}/.env.example" "apps/${APP}/.env"
+          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" "apps/${APP}/.env"
+          grep -q '^API_INTERNAL_URL=' "apps/${APP}/.env"
 
       - name: Install the browser
         # WebKit covers the one class of failure Chromium cannot, which is
