@@ -60,7 +60,9 @@ const NETWORK_SLUG = `p100i-runners-${UNIQUE}`;
 
 /** The cells this spec writes on the organizer plan, as it found them. */
 const CELLS = ['network.create', 'sponsors', 'analytics.pro', 'api.access'] as const;
-const FLAGS = ['pro_networks', 'organizer_broadcasts'] as const;
+// `sponsors` too: it ships off like every flag, and the sponsor test passed only
+// on a database where an earlier run had left it on (TASK-108g).
+const FLAGS = ['pro_networks', 'organizer_broadcasts', 'sponsors'] as const;
 
 interface Fixtures {
   readonly founder: Account;
@@ -100,6 +102,7 @@ test.beforeAll(async ({ browser }) => {
   const flags = await Promise.all(FLAGS.map(async (key) => setFlagState(key, 'disabled')));
   FLAGS.forEach((key, index) => previousFlags.set(key, flags[index] ?? 'disabled'));
   await setFlagState('pro_networks', 'enabled');
+  await setFlagState('sponsors', 'enabled');
   await Promise.all(
     (['sponsors', 'analytics.pro', 'api.access'] as const).map(async (key) =>
       setOrganizerPlanCell(key, null, [founder.userId]),

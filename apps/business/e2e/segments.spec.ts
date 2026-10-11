@@ -37,9 +37,11 @@ import {
   seedAccount,
   seedOrganizer,
   seedStaff,
+  organizerPlanCell,
   segmentCampaignRows,
   segmentRowsFor,
   setFlagState,
+  setOrganizerPlanCell,
   STACK_REQUIRED,
   type Account,
 } from './support/fixtures';
@@ -60,6 +62,8 @@ let fixtures: Fixtures | undefined;
 let skipReason: string | undefined;
 let founderCookies: readonly Cookie[] = [];
 const previousFlags = new Map<string, string>();
+/** `network.create` on the organizer plan as this suite found it, to put back. */
+let previousNetworkCell: unknown;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -82,6 +86,10 @@ test.beforeAll(async ({ browser }) => {
   FLAGS.forEach((key, index) => previousFlags.set(key, flags[index] ?? 'disabled'));
   await setFlagState('pro_networks', 'enabled');
   await setFlagState('organizer_broadcasts', 'enabled');
+  // `entitlements` ships empty, so founding the network is refused `plan` on a
+  // fresh database (CI, TASK-108g) — network-sections grants the same cell.
+  previousNetworkCell = await organizerPlanCell('network.create');
+  await setOrganizerPlanCell('network.create', true, [founder.userId]);
 
   const groupName = `${PREFIX} Canal Walkers ${UNIQUE}`;
   const created = await apiAs(founder, '/groups', {
@@ -142,6 +150,7 @@ test.afterAll(async () => {
       setFlagState(key, state === 'enabled' ? 'enabled' : 'disabled'),
     ),
   );
+  await setOrganizerPlanCell('network.create', previousNetworkCell ?? null, []);
   await cleanUpNetworks(PREFIX);
   await cleanUpGroups(PREFIX);
   await cleanUp(PREFIX);

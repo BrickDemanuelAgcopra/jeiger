@@ -65,7 +65,9 @@ import {
   seedCategory,
   seedStaff,
   seedUnclaimedBusiness,
+  restoreGlobalConfig,
   setFlagState,
+  setGlobalConfig,
   STACK_REQUIRED,
   claimAndApprove,
   venueBookingRows,
@@ -90,6 +92,7 @@ interface Fixtures {
 let fixtures: Fixtures | undefined;
 let ownerSession: readonly Cookie[] = [];
 let previousDateFlag = 'disabled';
+let previousRequireMatch: unknown;
 
 /** A test id on the page the person is looking at (Next keeps the previous route mounted, hidden). */
 function shown(page: Page, testId: string) {
@@ -98,6 +101,15 @@ function shown(page: Page, testId: string) {
 
 function daysAhead(days: number): string {
   return new Date(Date.now() + days * 86_400_000).toISOString();
+}
+
+/**
+ * The `?week=` that shows an instant: its date in the venue's zone. Bookings is
+ * one week at a time and its queue holds only that week's requests, so a Date
+ * Event a week out is on the next page, not the default one (TASK-108g).
+ */
+function weekOf(instant: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(instant));
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -150,6 +162,13 @@ test.beforeAll(async ({ browser }) => {
     });
   }
   previousDateFlag = await allowDateEvents(organizer.userId);
+  /*
+   * The invitee is invited by address, with no account, and
+   * `date_event.require_match` ships on and refuses that (`not_an_account`).
+   * Off for this suite, as the consumer suite's fixture does, and back as found
+   * — it passed locally only while an earlier run had left it off (TASK-108g).
+   */
+  previousRequireMatch = await setGlobalConfig('date_event.require_match', false);
 
   fixtures = { owner, host, reader, organizer, businessId };
   ownerSession = await sessionCookies(browser, owner);
@@ -160,6 +179,7 @@ test.afterAll(async () => {
   await cleanUpVenueBookings(PREFIX);
   await cleanUp(PREFIX);
   await setFlagState('date_events', previousDateFlag as 'enabled' | 'disabled');
+  await restoreGlobalConfig('date_event.require_match', previousRequireMatch);
 });
 
 /**
@@ -172,7 +192,8 @@ async function sendDateEventAt(
   organizer: Account,
   businessId: string,
   title: string,
-): Promise<{ eventId: string; participantId: string; token: string }> {
+): Promise<{ eventId: string; participantId: string; token: string; week: string }> {
+  const startsAt = daysAhead(7);
   const created = await apiAs(organizer, '/events', {
     method: 'POST',
     body: { type: 'date', title, format: 'in_person', isPaid: false },
@@ -184,7 +205,7 @@ async function sendDateEventAt(
     method: 'PATCH',
     body: {
       venueBusinessId: businessId,
-      startsAt: daysAhead(7),
+      startsAt,
       durationMin: 120,
       timezone: 'Europe/London',
       description: 'Dinner and a walk.',
@@ -200,7 +221,10 @@ async function sendDateEventAt(
 
   const terms = await apiAs(organizer, `/events/${eventId}/cost-share`, {
     method: 'PUT',
-    body: { eventType: 'date', scheme: 'FIFTY_FIFTY' },
+    // The organizer's own figure: a Date Event with no priced lines has an
+    // incomplete estimate, and the send refuses that (`no_cost`) — a rule this
+    // spec predated (TASK-108g).
+    body: { eventType: 'date', scheme: 'FIFTY_FIFTY', estimatedCostOverrideMinor: 6000 },
   });
   expect(terms.status, await terms.clone().text()).toBe(200);
 
@@ -218,7 +242,7 @@ async function sendDateEventAt(
   expect(sent.status, await sent.clone().text()).toBe(200);
 
   const planted = await plantInvitationLink(eventId, INVITEE);
-  return { eventId, ...planted };
+  return { eventId, ...planted, week: weekOf(startsAt) };
 }
 
 /** The invitee approves by link, which is what confirms a two-person Date Event. */
@@ -245,7 +269,11 @@ test.describe('a confirmed Date Event reaches its venue', () => {
     /* ------------------------------------------ 1 · confirm a Date Event */
 
     const title = `${PREFIX} Dinner at the Old Hall`;
-    const { eventId, participantId, token } = await sendDateEventAt(organizer, businessId, title);
+    const { eventId, participantId, token, week } = await sendDateEventAt(
+      organizer,
+      businessId,
+      title,
+    );
     await approveByLink(eventId, participantId, token);
 
     // `Confirmed` is what fires `event.confirmed`, which is what asks the venue.
@@ -273,7 +301,7 @@ test.describe('a confirmed Date Event reaches its venue', () => {
     await useSession(page, ownerSession);
 
     // …in the Bookings queue.
-    await page.goto(`/b/${businessId}/bookings`);
+    await page.goto(`/b/${businessId}/bookings?week=${week}`);
     const card = shown(page, 'booking-card').first();
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute('data-status', 'requested');
@@ -298,7 +326,9 @@ test.describe('a confirmed Date Event reaches its venue', () => {
     await thread.click();
     await expect(shown(page, 'booking-card')).toBeVisible();
     await shown(page, 'booking-accept').click();
-    await expect(page.getByText('Accepted. The places are held')).toBeVisible();
+    // The card answers in its new state; the success sentence is not drawn once
+    // the thread re-renders the decided card (TASK-108g found it).
+    await expect(shown(page, 'booking-card').first()).toHaveAttribute('data-status', 'accepted');
 
     await expect
       .poll(async () => (await venueBookingRows(businessId))[0]?.status, {
@@ -308,7 +338,7 @@ test.describe('a confirmed Date Event reaches its venue', () => {
       .toBe('accepted');
 
     // The capacity view moves with it: the party now holds its places.
-    await page.goto(`/b/${businessId}/bookings`);
+    await page.goto(`/b/${businessId}/bookings?week=${week}`);
     await expect(shown(page, 'booking-card').first()).toHaveAttribute('data-status', 'accepted');
 
     /* --------------------------------------- 4 · the organizer is told */
@@ -351,11 +381,25 @@ test.describe('a confirmed Date Event reaches its venue', () => {
     }
   });
 
-  test('an inbox-only account reads the request and is told who may answer', async ({
+  test('a Customer Service member reads the request in the inbox and may answer it', async ({
     browser,
   }) => {
     test.skip(fixtures === undefined, STACK_REQUIRED);
-    const { reader, businessId } = fixtures!;
+    test.setTimeout(240_000);
+    const { reader, organizer, businessId } = fixtures!;
+
+    // Its own open request: the first test's is accepted by now, and an answered
+    // request says "nothing left to do" to everybody (TASK-108g).
+    const title = `${PREFIX} Supper for the reader`;
+    const { eventId, participantId, token } = await sendDateEventAt(organizer, businessId, title);
+    await approveByLink(eventId, participantId, token);
+    await expect
+      .poll(
+        async () =>
+          (await venueBookingRows(businessId)).filter((row) => row.status === 'requested').length,
+        { timeout: 60_000, message: 'no second venue booking was requested' },
+      )
+      .toBeGreaterThan(0);
 
     const context = await browser.newContext();
     try {
@@ -364,14 +408,18 @@ test.describe('a confirmed Date Event reaches its venue', () => {
 
       await page.goto(`/b/${businessId}/inbox?subjectType=venue_booking`);
       await page
-        .getByRole('link', { name: /Venue request/u })
+        .getByRole('link', { name: new RegExp(title, 'u') })
         .first()
         .click();
 
-      await expect(shown(page, 'booking-permission-required')).toContainText(
-        'permission.reservation.manage',
-      );
-      await expect(page.getByTestId('booking-accept')).toHaveCount(0);
+      // Customer Service holds `permission.reservation.manage` beside the inbox
+      // (the RBAC catalogue since TASK-013), so the decisions are drawn and the
+      // "needs permission" sentence is not. This test used to assert the
+      // opposite and could not have passed; no shipped business role holds the
+      // inbox without reservations, so that branch is unreachable today
+      // (TASK-108g).
+      await expect(shown(page, 'booking-accept')).toBeVisible();
+      await expect(page.getByTestId('booking-permission-required')).toHaveCount(0);
     } finally {
       await context.close();
     }

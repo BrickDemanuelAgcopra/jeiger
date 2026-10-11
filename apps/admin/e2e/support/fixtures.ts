@@ -815,6 +815,46 @@ export async function isolateFeatureKey(
   }
 }
 
+/** The value of one cell on an audience's default plan, `undefined` when there is none. */
+async function defaultPlanCell(audience: string, featureKey: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = $1 AND p.is_default AND e.feature_key = $2`,
+      [audience, featureKey],
+    );
+    return found.rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Write one cell on an audience's default plan, or remove it for `undefined`. */
+async function setDefaultPlanCell(
+  audience: string,
+  featureKey: string,
+  value: unknown,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await (value === undefined
+      ? client.query(
+          `DELETE FROM entitlements e USING plans p
+            WHERE p.id = e.plan_id AND p.audience = $1 AND p.is_default AND e.feature_key = $2`,
+          [audience, featureKey],
+        )
+      : client.query(
+          `INSERT INTO entitlements (plan_id, feature_key, value_json)
+           SELECT id, $2, $3::jsonb FROM plans WHERE audience = $1 AND is_default
+           ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+          [audience, featureKey, JSON.stringify(value)],
+        ));
+  } finally {
+    await client.end();
+  }
+}
+
 /** Put back exactly what {@link isolateFeatureKey} removed. */
 export async function restoreFeatureKey(
   featureKey: string,
@@ -1111,12 +1151,28 @@ export async function seedMeetupDraft(
   title: string,
 ): Promise<{ eventId: string }> {
   const token = await accessTokenFor(account);
-  const response = await fetch(`${API_BASE}/events`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ type: 'meetup', title, currency: 'GBP' }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  /*
+   * `event.create.meetup` on the consumer default plan for the one create, then
+   * back as found. `entitlements` ships empty, so on a fresh database (CI,
+   * TASK-108g) the create is refused `plan`; locally it passed only because the
+   * staging seed had granted the key on `free`. A cell on the shared default
+   * plan is every account's, hence the restore.
+   */
+  const found = await defaultPlanCell('consumer', 'event.create.meetup');
+  await setDefaultPlanCell('consumer', 'event.create.meetup', true);
+  await redisDel([`entitlement:v1:${account.userId}`]);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ type: 'meetup', title, currency: 'GBP' }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } finally {
+    await setDefaultPlanCell('consumer', 'event.create.meetup', found);
+    await redisDel([`entitlement:v1:${account.userId}`]);
+  }
   if (!response.ok) {
     throw new Error(`Could not create a Meetup Event draft: ${String(response.status)}`);
   }
@@ -1972,10 +2028,12 @@ export async function seedApiCaller(prefix: string): Promise<{
       [`${prefix}_api_biz`],
     );
     const planId = plan.rows[0]?.id ?? '';
-    // A `quota` cell is `{ "limit": n }`; `api.access` is asked with `consume: false`.
+    // A `quota` cell is `{ "limit": n, "period": … }` — without the period the
+    // API ignores the row and answers `plan` (TASK-108g); `api.access` is asked
+    // with `consume: false`.
     await client.query(
       `INSERT INTO entitlements (plan_id, feature_key, value_json)
-       VALUES ($1, 'api.access', '{"limit": 5}'::jsonb)`,
+       VALUES ($1, 'api.access', '{"limit": 5, "period": "monthly"}'::jsonb)`,
       [planId],
     );
     await client.query(
