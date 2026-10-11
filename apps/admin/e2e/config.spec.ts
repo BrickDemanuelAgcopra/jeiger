@@ -66,6 +66,9 @@ test.afterAll(async () => {
 
 test.beforeEach(() => {
   test.skip(admin === undefined, STACK_REQUIRED);
+  // A save may take most of `SAVED` on a CI runner, which left a 30-second
+  // test no time for what follows it on WebKit (TASK-108g).
+  test.slow();
 });
 
 /**
