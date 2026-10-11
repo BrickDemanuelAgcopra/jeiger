@@ -166,7 +166,23 @@ jobs:
           fi
 
       - name: Build
+        # Turbopack's next/font/google loader puts each font URL Google's
+        # stylesheet names into a query it then parses as exactly one entry,
+        # unencoded (crates/next-core next_font/google), so what Google happens
+        # to answer can fail a build nothing in this repository changed: one
+        # TASK-108g run lost every e2e job to "queries have exactly one entry"
+        # on Sora alone, and a re-run of the same commit built. Hence one more
+        # try below. turbo replays every package that built, so it re-runs only
+        # the one that failed, and a real error fails it the same way again.
+        id: build
+        continue-on-error: true
         run: pnpm build
+
+      - name: Build once more
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "::warning::the build failed once; building again (see the Build step's comment)"
+          pnpm build
 
       # After the build, because it reads `.next/static` — which is the point.
       # P28's acceptance criterion is that only `NEXT_PUBLIC_*` reaches the
