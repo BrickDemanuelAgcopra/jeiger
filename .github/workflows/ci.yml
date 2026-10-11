@@ -403,6 +403,15 @@ jobs:
           - { app: admin, filter: '@jeiger/admin' }
         project: [chromium, webkit]
     steps:
+      - name: Make room
+        # The consumer suite filled the runner's disk near its end ("No space
+        # left on device", TASK-108g): the stack's images, three standalone
+        # builds and a browser leave too little of the 72 GB. These toolchains
+        # are preinstalled on the image and nothing in this job uses them.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -426,7 +435,14 @@ jobs:
         # builds took the hosted runner down mid-build ("received a shutdown
         # signal"). The build reads nothing from the stack — the quality job
         # builds with none running.
-        run: pnpm build
+        #
+        # Only what the stack runs, plus what this job's app is built from
+        # (`^...`: its dependencies, not the app). Playwright's webServer runs the
+        # app's own `next build`, so `pnpm build` built all three Next.js apps for
+        # nothing — and still took the web job's runner down once (TASK-108g).
+        env:
+          FILTER: ${{ matrix.suite.filter }}
+        run: pnpm turbo run build --filter='@jeiger/api...' --filter='@jeiger/game...' --filter="${FILTER}^..."
 
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
@@ -496,9 +512,12 @@ jobs:
       - name: Start the workers
         # Broadcast fan-out, notification inboxes and the date journey need
         # them (api-worker, notification-worker); their logs go in the evidence.
+        # The indexer too: every OpenSearch read — search, the venue search a
+        # claimed listing must reach — sees only what it wrote (TASK-108g).
         run: |
           (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/worker.js > ../../api-worker.log 2>&1 &)
           (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/notification.js > ../../notification-worker.log 2>&1 &)
+          (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/indexer.js > ../../indexer.log 2>&1 &)
 
       - name: The specs' view of the stores
         # The specs seed and clean PostgreSQL, Redis and Cassandra themselves and
@@ -556,6 +575,7 @@ jobs:
             colyseus.log
             api-worker.log
             notification-worker.log
+            indexer.log
             apps/*/playwright-report/
             apps/*/test-results/
           retention-days: 14
