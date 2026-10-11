@@ -50,11 +50,13 @@ import {
   disableFlag,
   enableFlag,
   businessPlanCellOf,
+  flagStateOf,
   grantListingRole,
   offlineConversionSources,
   plantCoBrandedVariant,
   plantOrganizationSpotlight,
   seedListing,
+  restoreFlagState,
   setBusinessPlanCell,
   setConfig,
   userIdByDisplayName,
@@ -97,6 +99,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
   let trackingPhone = '';
   let logoMediaId = '';
   let brandingBefore: unknown = null;
+  let pageUpgradesWas = '';
   /** TASK-101p · Customer Service at the brand's location: the till. */
   let till = freshAccount();
 
@@ -159,6 +162,10 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await enableFlag('masonry_home_v2');
     await enableFlag('ads_creative_engine');
     await enableFlag('ads_offline_attribution');
+    // `branding` sits behind it: off, as a fresh database has it, every
+    // partner is drawn by name alone (TASK-108g).
+    pageUpgradesWas = await flagStateOf('page_upgrades');
+    await enableFlag('page_upgrades');
     await clearFeedOrderCache();
   });
 
@@ -169,6 +176,7 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
     await disableFlag('masonry_home_v2');
     await disableFlag('ads_creative_engine');
     await disableFlag('ads_offline_attribution');
+    if (pageUpgradesWas !== '') await restoreFlagState('page_upgrades', pageUpgradesWas);
     await clearConfig('ads.inventory');
     await clearConfig('ads.cache_seconds');
     await clearConfig('feed.page_size');

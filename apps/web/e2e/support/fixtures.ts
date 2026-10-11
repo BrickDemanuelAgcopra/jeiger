@@ -582,6 +582,13 @@ export async function allowEventCreation(
        * control, a queue or a door.
        */
       ['event.create.standard', true],
+      /*
+       * A draft from a product card carries that product's business as its
+       * venue, and binding a venue asks `venue.book` (P44). A fresh database
+       * grants it to no plan; a long-lived one had it from the business
+       * suite's fixtures, which is why only CI refused (TASK-108g).
+       */
+      ['venue.book', true],
       ['attendees.max', { limit: 500 }],
       ['rps.challenge', true],
       ['events.per_month', { limit: null, period: 'monthly' }],

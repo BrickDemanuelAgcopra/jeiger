@@ -76,6 +76,10 @@ test('a product a feed link anchored counts a product view with the feed as its 
   const since = new Date();
   await page.goto(`/biz/${listing.slug}/products?via=feed#${listing.productSlug}`);
   await expect(page.getByText(listing.productName).first()).toBeVisible();
+  // The name is server-rendered, so it is visible before React hydrates and
+  // the beacon's effect queues the view; leaving at once left nothing to send
+  // on a slower runner (TASK-108g). Idle network is hydration done.
+  await page.waitForLoadState('networkidle');
   await page.goto('about:blank');
 
   await expect
