@@ -142,6 +142,16 @@ export async function hydrated(
     const node = document.querySelector(css);
     return node !== null && Object.keys(node).some((key) => key.startsWith('__reactFiber$'));
   }, selector);
+  // Adopted is not the same as its effects having run: React may run a
+  // hydration commit's `useEffect`s in a later task, and the beacon spec left
+  // 0.3 s after the key appeared with the view never queued. A frame and then
+  // a task lets those run first.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+      }),
+  );
 }
 
 /**

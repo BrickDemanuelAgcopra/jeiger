@@ -24,7 +24,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
+import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
 
 test.describe('discovery and the search field', () => {
   test.beforeAll(async () => {
@@ -138,6 +138,9 @@ test.describe('discovery and the search field', () => {
       timeout: 10_000,
     });
 
+    // Typed before React owned the field, the change never reached it and
+    // nothing was asked: WebKit's first try in two CI runs (TASK-108g).
+    await hydrated(page, 'input[role="combobox"]');
     await page.getByRole('combobox').fill('izakaya');
     const request = await asked;
 
