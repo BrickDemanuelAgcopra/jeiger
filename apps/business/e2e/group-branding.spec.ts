@@ -38,9 +38,11 @@ import {
   databaseIsLocal,
   groupIdBySlug,
   ONE_PIXEL_PNG,
+  organizerPlanCell,
   seedOrganizer,
   seedStaff,
   setFlagState,
+  setOrganizerPlanCell,
   STACK_REQUIRED,
   type Account,
 } from './support/fixtures';
@@ -52,6 +54,7 @@ interface Fixtures {
   readonly organizer: Account;
   readonly reviewer: Account;
   readonly previousFlags: Readonly<Record<string, string>>;
+  readonly previousCells: Readonly<Record<string, unknown>>;
 }
 
 let fixtures: Fixtures | undefined;
@@ -92,8 +95,11 @@ test.beforeAll(async () => {
 
   /*
    * `branding` and `sponsors` are **organizer**-audience cells, and
-   * `seedOrganizer` already comps the account a Starter plan — so the two
-   * flags are all that is left, and both ship off as CLAUDE.md requires.
+   * `seedOrganizer` comps the account a Starter plan. Both flags ship off as
+   * CLAUDE.md requires, and `entitlements` ships empty, so the Starter plan
+   * holds neither cell on a fresh database: this spec skipped in CI until
+   * apps/web was served there, and then the save was refused `plan`
+   * (TASK-108h). Each is set and put back as found.
    */
   const previousFlags: Record<string, string> = {};
   for (const flag of ['page_upgrades', 'sponsors']) {
@@ -101,10 +107,20 @@ test.beforeAll(async () => {
     previousFlags[flag] = await setFlagState(flag, 'enabled');
   }
 
+  const organizer = await seedOrganizer(`${PREFIX}org`);
+  const previousCells: Record<string, unknown> = {};
+  for (const cell of ['branding', 'sponsors']) {
+    // oxlint-disable-next-line no-await-in-loop -- two cells, each read before it is written.
+    previousCells[cell] = await organizerPlanCell(cell);
+    // oxlint-disable-next-line no-await-in-loop -- see above.
+    await setOrganizerPlanCell(cell, true, [organizer.userId]);
+  }
+
   fixtures = {
-    organizer: await seedOrganizer(`${PREFIX}org`),
+    organizer,
     reviewer: await seedStaff(`${PREFIX}rev`, 'super_admin'),
     previousFlags,
+    previousCells,
   };
 });
 
@@ -113,6 +129,10 @@ test.afterAll(async () => {
   for (const [flag, state] of Object.entries(fixtures.previousFlags)) {
     // oxlint-disable-next-line no-await-in-loop -- two writes, in order.
     await setFlagState(flag, state === 'enabled' ? 'enabled' : 'disabled');
+  }
+  for (const [cell, value] of Object.entries(fixtures.previousCells)) {
+    // oxlint-disable-next-line no-await-in-loop -- two cells, in order.
+    await setOrganizerPlanCell(cell, value, [fixtures.organizer.userId]);
   }
   await cleanUpGroups(PREFIX);
 });

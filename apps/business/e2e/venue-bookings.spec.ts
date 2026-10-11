@@ -161,6 +161,18 @@ test.beforeAll(async ({ browser }) => {
       userId: account.userId,
     });
   }
+  /*
+   * And the organizer's side of the same key: binding a venue to the Date
+   * Event asks `venue.book` of a consumer (P44). `claim-to-masonry` grants that
+   * cell too, and the suite passed only while it ran first; sharded, this file
+   * runs without it (TASK-108h).
+   */
+  await grantEntitlementOnDefaultPlan({
+    audience: 'consumer',
+    featureKey: 'venue.book',
+    value: true,
+    userId: organizer.userId,
+  });
   previousDateFlag = await allowDateEvents(organizer.userId);
   /*
    * The invitee is invited by address, with no account, and
