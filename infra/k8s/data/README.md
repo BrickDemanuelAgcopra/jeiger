@@ -41,7 +41,8 @@ cannot raise it from inside a pod under the `restricted` Pod Security Standard.
 export KUBECONFIG=...                     # check `kubectl config current-context`
 
 ./01-install-operators.sh                 # once per cluster
-./images/build-postgis.sh --load-local    # or --push <registry/org>
+./images/build-postgis.sh --load-local    # local; a real cluster pulls what
+                                          # .github/workflows/operand-images.yml publishes
 
 # the ten Secrets — see docs/SECRETS.md
 ./dev-secrets.sh staging                  # LOCAL clusters only; refuses others

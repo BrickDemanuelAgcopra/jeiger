@@ -813,7 +813,7 @@ spec:
             defaultMode: 0444
       containers:
         - name: api-core
-          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/api-core:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -983,7 +983,7 @@ spec:
             defaultMode: 0444
       containers:
         - name: api-worker
-          image: ghcr.io/jeiger/api-worker:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/api-worker:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           env:
             - name: POD_NAME
@@ -1111,7 +1111,7 @@ spec:
             defaultMode: 0440
       containers:
         - name: colyseus
-          image: ghcr.io/jeiger/colyseus:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/colyseus:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1252,7 +1252,7 @@ spec:
             defaultMode: 0444
       containers:
         - name: indexer
-          image: ghcr.io/jeiger/indexer:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/indexer:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           env:
             - name: POD_NAME
@@ -1375,7 +1375,7 @@ spec:
             defaultMode: 0444
       containers:
         - name: notification-worker
-          image: ghcr.io/jeiger/notification-worker:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/notification-worker:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           env:
             - name: POD_NAME
@@ -1487,7 +1487,7 @@ spec:
             sizeLimit: 256Mi
       containers:
         - name: web-admin
-          image: ghcr.io/jeiger/web-admin:v0.0.0-snapshot-prod
+          image: ghcr.io/brickdemanuelagcopra/web-admin:v0.0.0-snapshot-prod
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1625,7 +1625,7 @@ spec:
             sizeLimit: 256Mi
       containers:
         - name: web-business
-          image: ghcr.io/jeiger/web-business:v0.0.0-snapshot-prod
+          image: ghcr.io/brickdemanuelagcopra/web-business:v0.0.0-snapshot-prod
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1763,7 +1763,7 @@ spec:
             sizeLimit: 256Mi
       containers:
         - name: web-consumer
-          image: ghcr.io/jeiger/web-consumer:v0.0.0-snapshot-prod
+          image: ghcr.io/brickdemanuelagcopra/web-consumer:v0.0.0-snapshot-prod
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -3593,7 +3593,7 @@ spec:
             defaultMode: 0444
       initContainers:
         - name: migrate-postgres
-          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/api-core:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           command: ["node", "dist/infra/database/scripts/migrate.js"]
           envFrom:
@@ -3629,7 +3629,7 @@ spec:
               mountPath: /run/jeiger/certs
               readOnly: true
         - name: migrate-cassandra
-          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/api-core:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           command: ["node", "dist/infra/cassandra/scripts/migrate-cql.js"]
           envFrom:
@@ -3666,7 +3666,7 @@ spec:
               readOnly: true
       containers:
         - name: migrate-search
-          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          image: ghcr.io/brickdemanuelagcopra/api-core:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
           command: ["node", "dist/modules/search/scripts/ensure-indexes.js"]
           envFrom:

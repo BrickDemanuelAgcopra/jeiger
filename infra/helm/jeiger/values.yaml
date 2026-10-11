@@ -48,7 +48,7 @@ global:
 
   # `ghcr.io/<owner>` — the registry `deploy.yml` pushes to. The image reference
   # is `<registry>/<image>:<tag>`, and `images.json` is the list of `<image>`.
-  registry: ghcr.io/jeiger
+  registry: ghcr.io/brickdemanuelagcopra
 
   # `IfNotPresent` so a cluster that already has the digest does not re-pull on
   # every restart. Tags are immutable release tags, never `latest`, so there is

@@ -11,12 +11,10 @@
 # ../versions.env, so the tag can never claim a version the jar does not carry.
 # See jmx-exporter.Dockerfile for why this image exists at all.
 #
-# NOT YET IN CI, for the same reason `build-postgis.sh` is not:
-# `.github/workflows/ci.yml` builds the eight PDD §16 deployables from
-# `infra/docker/images.json`, and this is a store sidecar rather than a deployable.
-# Until a later prompt publishes it, a cluster pulls it from wherever `--push` put
-# it, and `02-deploy.sh` fails loudly with this command in the message if the image
-# is missing.
+# PUBLISHED BY `.github/workflows/operand-images.yml` (TASK-096b), which runs this
+# script with `--push ghcr.io/<owner>`: it is a store sidecar rather than one of
+# the PDD §16 deployables `infra/docker/images.json` lists, so no release tag
+# builds it. The data overlays pin the digest that run prints.
 
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"

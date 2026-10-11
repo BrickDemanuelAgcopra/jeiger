@@ -1,0 +1,121 @@
+# The two images infra/k8s/data builds itself, published where a real cluster
+# can pull them (TASK-096b).
+#
+#   postgis        CloudNativePG's operand: PostgreSQL + PostGIS, pgcrypto,
+#                  citext, pg_trgm (images/postgis.Dockerfile says why it exists)
+#   jmx-exporter   Cassandra's metrics sidecar (images/jmx-exporter.Dockerfile)
+#
+# They are operands, not deployables: no release tag names them, they change
+# when `infra/k8s/data/versions.env` changes, and the data overlays pin them by
+# DIGEST. So this is a button, not a trigger — run it after a versions.env bump,
+# then copy the digests from the run summary into the overlay.
+#
+# Each image is built by its own script, which also checks what it built (the
+# four extensions; the jar readable by the runtime user) before anything is
+# pushed. A tag that already exists is left alone, as deploy.yml does for
+# release images: the overlay pins a digest, and a re-run must never move the
+# image a running cluster already trusts.
+
+name: Operand images
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish ${{ matrix.image.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      # The Sigstore identity the provenance attestation is signed with.
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - name: postgis
+            script: infra/k8s/data/images/build-postgis.sh
+            name_var: POSTGIS_IMAGE_NAME
+            tag_var: POSTGIS_IMAGE_TAG
+          - name: jmx-exporter
+            script: infra/k8s/data/images/build-jmx-exporter.sh
+            name_var: JMX_EXPORTER_IMAGE_NAME
+            tag_var: JMX_EXPORTER_IMAGE_TAG
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve the reference
+        id: ref
+        env:
+          NAME_VAR: ${{ matrix.image.name_var }}
+          TAG_VAR: ${{ matrix.image.tag_var }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          source infra/k8s/data/versions.env
+          name="${!NAME_VAR}"
+          tag="${!TAG_VAR}"
+          # GHCR paths are lower-case; the account name is not.
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          ref="${repo}/${name##*/}:${tag}"
+          {
+            echo "repo=${repo}"
+            echo "ref=${ref}"
+            echo "subject=${repo}/${name##*/}"
+          } >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$ref" > /dev/null 2>&1; then
+            echo 'published=true' >> "$GITHUB_OUTPUT"
+            echo "::notice title=Skipped::${ref} is already published"
+          else
+            echo 'published=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build, check and push
+        if: steps.ref.outputs.published == 'false'
+        env:
+          SCRIPT: ${{ matrix.image.script }}
+          REPO: ${{ steps.ref.outputs.repo }}
+          # The scripts ask before publishing; this run IS the decision.
+          BOOTSTRAP_ASSUME_YES: '1'
+        run: '"$SCRIPT" --push "$REPO"'
+
+      - name: Digest
+        id: digest
+        env:
+          REF: ${{ steps.ref.outputs.ref }}
+          IMAGE: ${{ matrix.image.name }}
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect "$REF" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ $digest == sha256:* ]] || { echo "::error::no digest for ${REF}"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${IMAGE}"
+            echo
+            echo '```'
+            echo "${REF}@${digest}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the provenance
+        if: steps.ref.outputs.published == 'false'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.ref.outputs.subject }}
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          push-to-registry: true
