@@ -57,6 +57,13 @@ log 'verifying the extensions are present in the built image'
 docker run --rm --entrypoint sh "$LOCAL_TAG" -c "
   set -eu
   for e in postgis pgcrypto citext pg_trgm; do
+    # The check that fails. A missing file would otherwise only empty the
+    # version below: a failing command substitution in an argument does not
+    # trip set -e, so this step printed and passed (prod operator, PR #11).
+    test -f /usr/share/postgresql/${POSTGRES_MAJOR}/extension/\$e.control || {
+      echo \"    missing extension: \$e\" >&2
+      exit 1
+    }
     printf '    %-10s %s\n' \"\$e\" \"\$(sed -n \"s/^default_version = //p\" \
       /usr/share/postgresql/${POSTGRES_MAJOR}/extension/\$e.control)\"
   done

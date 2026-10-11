@@ -24,6 +24,14 @@ namespace: prod-data
 resources:
   - ../../../base
 
+# The Cassandra metrics sidecar from GHCR, by digest (TASK-096c, PRD §12 q1210):
+# published by .github/workflows/operand-images.yml run 38100886308, provenance
+# attested. The pull Secret is in the Cassandra patch below.
+images:
+  - name: jeiger/jmx-exporter
+    newName: ghcr.io/brickdemanuelagcopra/jmx-exporter
+    digest: sha256:ab5f655d809bc17c3e5a31dbba468c1596603608014f43e6f6317be203f67286
+
 patches:
   # --- PostgreSQL ----------------------------------------------------------
   - target:
@@ -74,6 +82,17 @@ patches:
       - op: replace
         path: /spec/postgresql/parameters/min_wal_size
         value: 1GB
+      # The operand image, from the registry a real node can reach, by digest
+      # (TASK-096c, PRD §12 q1210). The tag stays in front of the digest: the
+      # operator reads the PostgreSQL major from it. `ghcr-pull` is sealed into
+      # this namespace beside the stores' own Secrets (docs/SECRETS.md).
+      - op: replace
+        path: /spec/imageName
+        value: ghcr.io/brickdemanuelagcopra/postgis:16.15-postgis-3.6@sha256:41752becc8cfa0d05da1709452079fb8d6e2bc479edf201850bee53ae4a02757
+      - op: add
+        path: /spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
 
   # --- Cassandra -----------------------------------------------------------
   - target:
@@ -98,6 +117,10 @@ patches:
                     labelSelector:
                       matchLabels:
                         app.kubernetes.io/name: cassandra
+            # The jmx-exporter sidecar is the private image here; `images:`
+            # below points it at GHCR.
+            imagePullSecrets:
+              - name: ghcr-pull
             containers:
               - name: cassandra
                 env:

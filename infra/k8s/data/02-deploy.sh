@@ -43,22 +43,47 @@ kube get storageclass "$STORAGE_CLASS" >/dev/null 2>&1 ||
 # stuck in `CreateContainerConfigError` — which says the Secret's name and
 # nothing about which of eight it is or what belongs in it.
 missing=()
-for secret in pg-jeiger-api pg-jeiger-worker pg-jeiger-indexer pg-jeiger-game \
-  minio-root object-store-credentials media-object-credentials \
-  cassandra-credentials redis-credentials opensearch-credentials; do
-  kube -n "$DATA_NS" get secret "$secret" >/dev/null 2>&1 || missing+=("${DATA_NS}/${secret}")
-done
-kube -n "$RESTORE_NS" get secret object-store-credentials >/dev/null 2>&1 ||
-  missing+=("${RESTORE_NS}/object-store-credentials")
+# need <namespace> <secret> <key>... — the Secret exists AND carries every key a
+# workload reads. Existence alone let a Secret without METRICS_PASSWORD through
+# (TASK-096c, prod operator on #13): OpenSearch and its exporter would have sat
+# in CreateContainerConfigError and the waits below would have timed out on it.
+need() {
+  local ns="$1" secret="$2" key keys
+  shift 2
+  if ! keys="$(kube -n "$ns" get secret "$secret" -o 'go-template={{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}' 2>/dev/null)"; then
+    missing+=("${ns}/${secret}")
+    return
+  fi
+  for key in "$@"; do
+    grep -qxF "$key" <<<"$keys" || missing+=("${ns}/${secret} (no key ${key})")
+  done
+}
+for role in api worker indexer game; do need "$DATA_NS" "pg-jeiger-${role}" username password; done
+need "$DATA_NS" minio-root MINIO_ROOT_USER MINIO_ROOT_PASSWORD
+need "$DATA_NS" object-store-credentials ACCESS_KEY_ID ACCESS_SECRET_KEY
+need "$RESTORE_NS" object-store-credentials ACCESS_KEY_ID ACCESS_SECRET_KEY
+need "$DATA_NS" media-object-credentials S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+need "$DATA_NS" cassandra-credentials SUPERUSER_PASSWORD API_PASSWORD WORKER_PASSWORD INDEXER_PASSWORD GAME_PASSWORD
+need "$DATA_NS" redis-credentials REDIS_PASSWORD
+need "$DATA_NS" opensearch-credentials ADMIN_PASSWORD API_PASSWORD INDEXER_PASSWORD METRICS_PASSWORD
+# The registry credential, when the overlay pulls a private image (production:
+# the operand images live on GHCR, TASK-096c). Asked of the overlay rather than
+# of the environment name, so a staging overlay that starts pulling from GHCR is
+# held to the same check.
+if grep -rqs 'name: ghcr-pull' "$OVERLAY_DIR"; then
+  for ns in "$DATA_NS" "$RESTORE_NS"; do
+    need "$ns" ghcr-pull .dockerconfigjson
+  done
+fi
 if ((${#missing[@]})); then
-  die "these Secrets do not exist yet:
+  die "these Secrets are missing or incomplete:
 
 $(printf '  %s\n' "${missing[@]}")
 
 Create them with ../bootstrap/seal.sh (see docs/SECRETS.md), or — on a local
 cluster only — with ./dev-secrets.sh ${JEIGER_ENV}."
 fi
-skip 'ten Secrets present'
+skip 'every Secret present'
 
 # The operand image, because a `Cluster` that references a missing image sits in
 # ImagePullBackOff and reports itself as merely "Setting up primary".
