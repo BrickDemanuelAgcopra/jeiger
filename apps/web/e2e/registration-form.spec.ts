@@ -44,7 +44,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { configKey } from '@jeiger/contracts';
 
-import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
+import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
 import {
   allowEventCreation,
   cleanUpAccounts,
@@ -112,6 +112,43 @@ async function offeredKinds(page: Page): Promise<string[]> {
 }
 
 /** Add a question of one kind and write its label; returns the question's box. */
+/**
+ * Empty a `datetime-local` box without focusing it (TASK-108g).
+ *
+ * Linux WebKit draws its own date-time editor, and a box `fill('')` emptied
+ * while focused was left invalid: Save submitted nothing and the browser moved
+ * focus back to "Answers open", three tries out of three in CI. Windows WebKit
+ * draws a plain text box, so it never showed there.
+ */
+async function clearWithoutFocus(box: Locator): Promise<void> {
+  await box.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+/** Each control the browser would refuse to submit, with why, so a blocked Save says so. */
+async function invalidFields(form: Locator): Promise<string[]> {
+  return form.evaluate((element) =>
+    [...(element as HTMLFormElement).elements]
+      .filter((control) => control instanceof HTMLInputElement && !control.validity.valid)
+      .map((control) => {
+        const { validity } = control as HTMLInputElement;
+        const flags = [
+          'badInput',
+          'valueMissing',
+          'rangeUnderflow',
+          'rangeOverflow',
+          'stepMismatch',
+          'typeMismatch',
+        ].filter((flag) => validity[flag as keyof ValidityState] === true);
+        return `${(control as HTMLInputElement).name}: ${flags.join(', ')}`;
+      }),
+  );
+}
+
 async function addQuestion(page: Page, kind: string, id: string, label: string): Promise<Locator> {
   await shown(page, 'builder-add-kind').selectOption(kind);
   await shown(page, 'builder-add').click();
@@ -393,10 +430,6 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
   test('with the flag back off, the builder keeps what it cannot edit, and capacity still saves', async () => {
     await disableFlag(FLAG);
     await organizer.reload();
-    // Hydrated before the boxes are touched: on a slow WebKit runner the
-    // fills and the Save click all landed within two seconds of the reload,
-    // before React owned the form, and the click submitted nothing (TASK-108g).
-    await hydrated(organizer, '[data-testid="rsvp-settings-save"]');
     expect(await offeredKinds(organizer)).toEqual(['text', 'textarea', 'dropdown', 'yes_no']);
     // A number question needs the builder: kept as stored, not editable.
     await expect(
@@ -409,8 +442,9 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
     await type(shown(organizer, 'rsvp-capacity'), '30');
     // Empty window boxes keep what is stored. Re-sending them is P86c's own
     // round trip, which reads a UTC wall clock in the server's zone (q947).
-    await organizer.getByLabel('Answers open').fill('');
-    await organizer.getByLabel('Answers close').fill('');
+    await clearWithoutFocus(organizer.getByLabel('Answers open'));
+    await clearWithoutFocus(organizer.getByLabel('Answers close'));
+    expect(await invalidFields(shown(organizer, 'rsvp-settings-form'))).toEqual([]);
     await shown(organizer, 'rsvp-settings-save').click();
     await expect.poll(async () => (await rsvpSettingsRow(eventId))?.capacity).toBe(30);
     expect((await rsvpSettingsRow(eventId))?.questions).toHaveLength(12);
