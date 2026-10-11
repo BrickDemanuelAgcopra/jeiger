@@ -500,6 +500,19 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Secrets made up for this run
+        # The specs that drive a signed path — the CMS push (cms), a voice
+        # call (receptionist), a Stripe success (data-licensing's past-due
+        # test) — sign it with a key the server must share, and skip without
+        # one (TASK-108h). Random per run and masked: never a real credential,
+        # and never one stored anywhere.
+        run: |
+          for name in E2E_CMS_SECRET E2E_VOICE_TOKEN E2E_STRIPE_SECRET; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::${value}"
+            echo "${name}=${value}" >> "$GITHUB_ENV"
+          done
+
       - name: Build
         # Before the stack, not after it (TASK-108f): with Cassandra, OpenSearch
         # and the rest already holding their memory, three parallel Next.js
@@ -540,6 +553,9 @@ jobs:
       - name: API environment and signing keys
         # `keys:dev` writes the HKDF root and the Ed25519 pair a clean checkout
         # needs; key material is a boot-time dependency, unlike a store.
+        env:
+          APP: ${{ matrix.suite.app }}
+          VOICE_BASE: https://voice.e2e.invalid/api/v1/webhooks/voice/twilio
         run: |
           cp apps/api/.env.example apps/api/.env
           pnpm --filter api keys:dev
@@ -547,6 +563,36 @@ jobs:
           # otherwise. A value made up per run: never a real secret, and never
           # one committed anywhere.
           echo "JITSI_APP_SECRET=$(openssl rand -hex 32)" >> apps/api/.env
+          set_key() {
+            if grep -q "^$1=" apps/api/.env; then
+              sed -i "s|^$1=.*|$1=$2|" apps/api/.env
+            else
+              echo "$1=$2" >> apps/api/.env
+            fi
+          }
+          case "$APP" in
+            web)
+              # cms.spec: api-worker pushes a publish to this suite's own
+              # server, which shares the key ("The app's own environment").
+              set_key CMS_REVALIDATE_URL http://127.0.0.1:3000/api/revalidate
+              set_key CMS_REVALIDATE_SECRET "$E2E_CMS_SECRET"
+              ;;
+            business)
+              # receptionist.spec rings the voice webhook signed with the
+              # token it was given; the base is `.invalid`, so nothing could
+              # leave the runner. data-licensing.spec signs a Stripe success.
+              set_key TWILIO_ACCOUNT_SID AC00000000000000000000000000000000
+              set_key TWILIO_AUTH_TOKEN "$E2E_VOICE_TOKEN"
+              set_key TWILIO_VOICE_WEBHOOK_BASE_URL "$VOICE_BASE"
+              set_key STRIPE_WEBHOOK_SECRET "whsec_${E2E_STRIPE_SECRET}"
+              {
+                echo "RECEPTIONIST_E2E_WEBHOOK_BASE=$VOICE_BASE"
+                echo "RECEPTIONIST_E2E_AUTH_TOKEN=$E2E_VOICE_TOKEN"
+                echo "STRIPE_E2E_WEBHOOK_URL=http://127.0.0.1:3001/api/v1/webhooks/stripe"
+                echo "STRIPE_E2E_WEBHOOK_SECRET=whsec_${E2E_STRIPE_SECRET}"
+              } >> "$GITHUB_ENV"
+              ;;
+          esac
 
       - name: Migrate and seed
         run: |
@@ -633,6 +679,10 @@ jobs:
           cp "apps/${APP}/.env.example" "apps/${APP}/.env"
           sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" "apps/${APP}/.env"
           grep -q '^API_INTERNAL_URL=' "apps/${APP}/.env"
+          # The CMS push's receiver (cms.spec) takes what api-core signs.
+          if [[ $APP == web ]]; then
+            echo "CMS_REVALIDATE_SECRET=${E2E_CMS_SECRET}" >> "apps/${APP}/.env"
+          fi
 
       - name: Serve apps/web for the business suite
         if: matrix.suite.app == 'business'

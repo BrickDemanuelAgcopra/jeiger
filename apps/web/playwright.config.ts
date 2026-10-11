@@ -38,6 +38,8 @@ const BASE_URL = process.env['WEB_E2E_BASE_URL'] ?? `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: './e2e',
+  // Rows a page caches for hours must exist before the first page renders.
+  globalSetup: './e2e/global-setup.ts',
   // A form submit that takes 30s is a failure worth seeing as one.
   timeout: 30_000,
   expect: { timeout: 10_000 },

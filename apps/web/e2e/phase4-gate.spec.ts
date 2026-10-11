@@ -21,7 +21,8 @@
  *    page's refusal sentence — and which feature spec sweeps the rest.
  *
  * Needs api-core, notification-worker is not required, and the local stores;
- * skips with the commands otherwise. Talk needs the staging seed's Toronto.
+ * skips with the commands otherwise. Talk posts in a supported Toronto, which
+ * `e2e/global-setup.ts` makes when no staging seed has (TASK-108h).
  */
 
 /* oxlint-disable no-await-in-loop -- the sweep visits pages one at a time in one tab, and
@@ -63,6 +64,8 @@ import {
   seedListing,
   setConfig,
   supportedCityId,
+  TALK_CATEGORY,
+  TALK_CITY,
   userIdByDisplayName,
   waitlistRowOf,
   type OpenRestaurant,
@@ -73,8 +76,8 @@ import { PHASE4_ROUTES, type Phase4World } from './support/phase4-routes';
 const PREFIX = 'p94jgate';
 /** Daters' homes get their own prefix, or they inherit the listing's centroid-less city. */
 const DATER_PREFIX = 'p94jdaters';
-const CITY = 'Toronto';
-const CATEGORY = 'Coffee Shops';
+const CITY = TALK_CITY;
+const CATEGORY = TALK_CATEGORY;
 const QUESTION = `${PREFIX}: is there step-free access to the back room?`;
 const THREAD_TITLE = `${PREFIX} Best late dinner near Union Station?`;
 const THREAD_BODY = `Somewhere open past eleven on a weeknight, ${PREFIX}.`;
@@ -354,7 +357,7 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
     /* --- Talk: a thread in her city --------------------------------------- */
     test.skip(
       cityId === null,
-      `needs a supported city named ${CITY} (pnpm --filter api db:seed:staging)`,
+      `needs a supported city named ${CITY} (e2e/global-setup.ts makes one)`,
     );
     await page.goto(`/talk/new?city=${cityId ?? ''}`);
     const form = page.getByRole('form', { name: 'New thread' });

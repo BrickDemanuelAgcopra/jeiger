@@ -1930,13 +1930,16 @@ export async function restoreDeveloper(
  * default plan is every account's, and a cell left behind silently changes
  * what the next suite sees (the P89b rule).
  */
-export async function defaultPlanCell(featureKey: string): Promise<unknown> {
+export async function defaultPlanCell(
+  featureKey: string,
+  audience: 'business' | 'consumer' = 'business',
+): Promise<unknown> {
   const client = await connect();
   try {
     const found = await client.query<{ value_json: unknown }>(
       `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
-        WHERE p.audience = 'business' AND p.is_default AND e.feature_key = $1`,
-      [featureKey],
+        WHERE p.audience = $2 AND p.is_default AND e.feature_key = $1`,
+      [featureKey, audience],
     );
     return found.rows[0]?.value_json ?? null;
   } finally {
@@ -1954,22 +1957,23 @@ export async function setDefaultPlanCell(
   featureKey: string,
   value: unknown,
   userIds: readonly string[],
+  audience: 'business' | 'consumer' = 'business',
 ): Promise<void> {
   const client = await connect();
   try {
     if (value === null) {
       await client.query(
         `DELETE FROM entitlements e USING plans p
-          WHERE p.id = e.plan_id AND p.audience = 'business' AND p.is_default
+          WHERE p.id = e.plan_id AND p.audience = $2 AND p.is_default
             AND e.feature_key = $1`,
-        [featureKey],
+        [featureKey, audience],
       );
     } else {
       await client.query(
         `INSERT INTO entitlements (plan_id, feature_key, value_json)
-         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'business' AND is_default
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = $3 AND is_default
          ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
-        [featureKey, JSON.stringify(value)],
+        [featureKey, JSON.stringify(value), audience],
       );
     }
   } finally {

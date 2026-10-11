@@ -19,7 +19,8 @@
  * ## What it needs
  *
  * `api-core` and a local database holding a supported city named Toronto and
- * an active "Coffee Shops" category (both `db:seed:staging`). The fixtures
+ * an active "Coffee Shops" category — `e2e/global-setup.ts` makes both when
+ * the database has none, before any page caches the forum's lists. The fixtures
  * switch `talk_forum` on (it ships off) and narrow `forum.limits` so the
  * allowance and the configured lengths are visible; both are restored after.
  */
@@ -38,13 +39,15 @@ import {
   forumThreadRow,
   setConfig,
   supportedCityId,
+  TALK_CATEGORY,
+  TALK_CITY,
   talkReportCount,
   userIdByDisplayName,
 } from './support/fixtures';
 
 const PREFIX = 'p88etalk';
-const CITY = 'Toronto';
-const CATEGORY = 'Coffee Shops';
+const CITY = TALK_CITY;
+const CATEGORY = TALK_CATEGORY;
 const TITLE = `${PREFIX} Where is the quietest cafe to work from?`;
 const RETITLED = `${PREFIX} Quietest cafe with good wifi?`;
 const BODY = `Somewhere with plugs and no music, ${PREFIX}.`;
@@ -94,7 +97,7 @@ test.describe('SOC-4 — the Talk forum (P88e)', () => {
     const found = await supportedCityId(CITY);
     test.skip(
       found === null,
-      `needs a supported city named ${CITY} (pnpm --filter api db:seed:staging)`,
+      `needs a supported city named ${CITY} (e2e/global-setup.ts makes one)`,
     );
     cityId = found ?? '';
 
