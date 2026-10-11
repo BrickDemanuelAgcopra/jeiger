@@ -152,7 +152,36 @@ function ensureCertificates() {
   ]);
 }
 
+/**
+ * Pull every image `up` will start, three tries each, before anything starts.
+ *
+ * One registry hiccup ("connection reset by peer" fetching cgr.dev's token)
+ * failed a whole CI job before any test ran (TASK-108h), and the sharded e2e
+ * matrix runs this in eighteen jobs per pipeline. A pull that still fails after
+ * the retries is left to `up`, which uses an image already present — so a
+ * developer offline with a warm cache is not stopped here.
+ */
+function pullImages() {
+  heading('Pulling the pinned images');
+  const services = [...CORE_SERVICES, 'cassandra-init', 'minio-init'];
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (
+      compose(['--profile', 'init', 'pull', '--quiet', '--policy', 'missing', ...services], {
+        allowFailure: true,
+      }).status === 0
+    ) {
+      return;
+    }
+    if (attempt < 3) {
+      console.warn(`infra: pull failed (attempt ${String(attempt)} of 3); retrying in 15s`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15_000);
+    }
+  }
+  console.warn('infra: could not pull every image; starting with what is present');
+}
+
 function up() {
+  pullImages();
   ensureCertificates();
 
   heading('Starting the JEIGER local data plane');
