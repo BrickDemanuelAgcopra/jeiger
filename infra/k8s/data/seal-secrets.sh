@@ -46,6 +46,15 @@ case "${2-}" in
 esac
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
   die 'usage: seal-secrets.sh <staging|prod> [--ghcr-pull | --only <name>]'
+# Checked before anything is generated: a name outside this list would match no
+# seal() call, and the run would end having sealed nothing (prod operator, #13).
+readonly STORE_SECRETS=(pg-jeiger-api pg-jeiger-worker pg-jeiger-indexer pg-jeiger-game
+  minio-root object-store-credentials media-object-credentials
+  cassandra-credentials redis-credentials opensearch-credentials)
+if [[ -n $ONLY ]] && ! printf '%s\n' "${STORE_SECRETS[@]}" | grep -qxF -- "$ONLY"; then
+  die "--only takes a store Secret: ${STORE_SECRETS[*]}.
+ghcr-pull has its own mode (--ghcr-pull)."
+fi
 
 require_root
 require_cmd openssl
@@ -163,8 +172,6 @@ seal "$DATA_NS" opensearch-credentials \
   "INDEXER_PASSWORD=${WORK}/os-INDEXER" "METRICS_PASSWORD=${WORK}/os-METRICS"
 
 if [[ -n $ONLY ]]; then
-  ls "${OUT_DIR}"/*/"${ONLY}.sealedsecret.yaml" >/dev/null 2>&1 ||
-    die "nothing sealed: ${ONLY} is not one of the store Secrets."
   log "done: ${ONLY} only."
 else
   log "done: eleven SealedSecrets under ${OUT_DIR}/{${DATA_NS},${RESTORE_NS}}. Next: --ghcr-pull."
