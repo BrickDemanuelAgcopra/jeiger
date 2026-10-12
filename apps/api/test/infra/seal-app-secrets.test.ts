@@ -94,16 +94,47 @@ describe('seal-app-secrets.sh', () => {
     expect(start).toBeGreaterThan(-1);
     const body = logicalLines.slice(start + 1, end).map((line) => line.trim());
 
-    // What ask() writes: the answer, the identifier placeholder, or random bytes.
+    // What ask() writes: the answer, the identifier placeholder, the reader's
+    // own refused value (next test), or random bytes.
     const writes = body.filter((line) => /^(put|hex32) /u.test(line));
     expect(writes.toSorted()).toEqual([
       'hex32 "${WORK}/${key}"',
       'put "${WORK}/${key}" "$value"',
+      'put "${WORK}/${key}" "${ABSENT[$key]}"',
       `put "\${WORK}/\${key}" 'not-configured'`,
     ]);
     const fixed = body.indexOf(`put "\${WORK}/\${key}" 'not-configured'`);
     expect(body[fixed - 1]).toBe('if [[ $IDENTIFIERS == *" ${key} "* ]]; then');
+    const absent = body.indexOf('put "${WORK}/${key}" "${ABSENT[$key]}"');
+    expect(body[absent - 1]).toBe('elif [[ -n ${ABSENT[$key]-} ]]; then');
     expect(body.join('\n')).not.toMatch(/value=(?!'')\S/u);
+  });
+
+  // Review of PR #23, non-blocking: a random Stripe key fails at Stripe with a
+  // 401, where the code's own placeholder answers 503. A secret may be sealed
+  // as a known value only when the code reading it refuses exactly that value.
+  it('seals an ABSENT value only where its reader refuses it', () => {
+    const source = (path: string) => readFileSync(resolve(repoRoot, 'apps/api/src', path), 'utf8');
+    const placeholderKeys =
+      /const PLACEHOLDER_KEYS = new Set\(\[([^\]]*)\]\)/u.exec(
+        source('modules/commerce/stripe/stripe.client.ts'),
+      )?.[1] ?? '';
+    const refused: Record<string, string[]> = {
+      STRIPE_SECRET_KEY: [...placeholderKeys.matchAll(/'([^']+)'/gu)].map((match) => match[1]!),
+      STRIPE_WEBHOOK_SECRET: [
+        /const PLACEHOLDER_SECRET = '([^']+)'/u.exec(
+          source('modules/commerce/webhooks/stripe-webhook.controller.ts'),
+        )?.[1] ?? '',
+      ],
+    };
+
+    const declared = /^declare -A ABSENT=\((.*)\)$/mu.exec(script)?.[1] ?? '';
+    const absent = [...declared.matchAll(/\[([A-Z_]+)\]='([^']+)'/gu)];
+    expect(absent.length).toBeGreaterThan(0);
+    for (const [, key = '', value = ''] of absent) {
+      expect(refused[key], `${key} has no reader known to refuse a placeholder`).toBeDefined();
+      expect(refused[key]).toContain(value);
+    }
   });
 
   it('seals the key material the chart mounts', () => {

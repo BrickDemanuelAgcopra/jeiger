@@ -48,9 +48,10 @@ plane and generates the rest; nothing is printed. Stripe and Twilio keys are
 asked at hidden prompts — **Enter leaves the key unconfigured**: the site runs,
 payments and SMS fail until the real keys are sealed. An unanswered identifier
 (`*_ACCOUNT_SID`, `*_CLIENT_ID`, `*_MESSAGING_SERVICE_SID`) is sealed as
-`not-configured`; an unanswered secret (`STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`, `TWILIO_AUTH_TOKEN`) as a random value nobody ever sees,
-so no one can sign a webhook the API would accept. With Twilio unanswered, SMS
+`not-configured`; the two Stripe secrets as the API's own placeholders
+(`sk_test_replace_me`, `whsec_replace_me`), which it refuses, so payments and the
+Stripe webhook answer 503; `TWILIO_AUTH_TOKEN` as a random value nobody ever
+sees. Either way no one can sign a webhook the API would accept. With Twilio unanswered, SMS
 (OTP by phone included) is attempted and fails at Twilio: sign the smoke
 accounts in by email and password, not by phone.
 

@@ -45,8 +45,9 @@
 #     (STRIPE_WEBHOOK_SECRET, TWILIO_AUTH_TOKEN): a string printed in this repo
 #     there would let anyone sign a `payment_intent.succeeded` the API accepts
 #     (the controller refuses only '' and `whsec_replace_me`). So an unanswered
-#     secret seals a random 32-byte value that is never kept or shown — nobody,
-#     the operator included, can sign with it.
+#     secret seals either the value its reader itself refuses (ABSENT: the two
+#     Stripe secrets, which then answer 503) or a random 32-byte value that is
+#     never kept or shown — nobody, the operator included, can sign with it.
 # The run lists which keys it left unanswered.
 #
 # It refuses to overwrite a SealedSecret that already exists: a second run
@@ -198,6 +199,12 @@ for app in consumer business admin; do hex32 "${WORK}/csrf-${app}"; done
 # Only an identifier may be sealed as a known string (the header);
 # seal-app-secrets.test.ts holds every *SECRET*, *TOKEN* and *KEY* out of it.
 IDENTIFIERS=' STRIPE_CONNECT_CLIENT_ID TWILIO_ACCOUNT_SID TWILIO_MESSAGING_SERVICE_SID '
+# A secret whose reader names its own "absent" value is sealed as that value:
+# the API answers 503 for it (stripe.client.ts PLACEHOLDER_KEYS, the webhook
+# controller's PLACEHOLDER_SECRET) instead of a 401 from Stripe that reads like
+# an outage. The code refuses it, so knowing it signs nothing — the test holds
+# each value here to the constant its reader refuses.
+declare -A ABSENT=([STRIPE_SECRET_KEY]='sk_test_replace_me' [STRIPE_WEBHOOK_SECRET]='whsec_replace_me')
 PLACEHOLDERS=()
 ask() {
   local key="$1" value=''
@@ -212,6 +219,8 @@ ask() {
   PLACEHOLDERS+=("$key")
   if [[ $IDENTIFIERS == *" ${key} "* ]]; then
     put "${WORK}/${key}" 'not-configured'
+  elif [[ -n ${ABSENT[$key]-} ]]; then
+    put "${WORK}/${key}" "${ABSENT[$key]}"
   else
     hex32 "${WORK}/${key}"
   fi
