@@ -42,9 +42,15 @@ Check, in this order:
 
 1. **The cited PRD ID exists** and the change does what that requirement says. A behaviour in no document is
    a finding (CLAUDE.md: "Never invent requirements").
-2. **CI is green** on the head commit. A red check is `changes requested` regardless of the diff.
-   No job is waived: the six `Playwright (<app>, <engine>)` jobs count like every other (q1209's waiver
-   ended with TASK-108g).
+2. **CI is not red** on the head commit. Review as soon as the pull request opens — **do not wait for CI
+   to finish** (owner, 2026-10-12): a run takes ~30 min, and waiting for it before reading the diff made
+   every change take an hour. A check that has already failed is `changes requested` regardless of the
+   diff. While CI is still running, `VERDICT: approve` approves the diff only: the local Claude then
+   turns on GitHub auto-merge pinned to that head (`gh pr merge --auto --merge --match-head-commit`), so
+   the merge happens only if the required `CI` check passes, and a red run merges nothing. No job is
+   waived: the `Playwright (<app> <n>/<of>, <engine>)` jobs count like every other (q1209's waiver ended
+   with TASK-108g). A pull request runs only the Playwright suites of the apps it touches — any shared
+   code runs all of them — and a push to `main` always runs all of them (`ci.yml`'s `changes` job).
 3. **CLAUDE.md's absolute prohibitions**: secrets, `*` CORS, string-built SQL/CQL, float money, audit or
    ledger mutation, client-trusted prices or game results, plan/region conditionals in client code.
 4. **Migrations are backward-compatible with the previous release** (`docs/RELEASE.md` — "The rule that

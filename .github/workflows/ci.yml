@@ -72,38 +72,105 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: read
+      checks: read
     outputs:
       e2e: ${{ steps.classify.outputs.e2e }}
+      suites: ${{ steps.classify.outputs.suites }}
     steps:
       - name: Classify the change set
         id: classify
+        # Which Playwright suites this run needs (owner, 2026-10-12: CI time
+        # and Actions minutes). Every rule fails towards running more:
+        #
+        # 1. Not a pull request (a push to `main`): every suite.
+        # 2. A push whose only new files are docs or task files, on top of a
+        #    commit whose `CI` check passed: none — that commit's Playwright
+        #    result stands. Its diff must be a fast-forward of fewer than 300
+        #    files (the compare API's page), or this rule does not apply.
+        # 3. A pull request touching only docs and task files: none (TASK-108h).
+        # 4. A pull request touching only some apps: those apps' suites —
+        #    business's too when apps/web changes, because its legs serve
+        #    apps/web for the cross-app specs. apps/mobile has no suite.
+        # 5. Anything else (the API, the game server, packages, infra, the
+        #    lockfile, this workflow): every suite.
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [[ $EVENT != pull_request ]]; then
-            echo "Not a pull request: Playwright runs."
+          all='[
+            {"app":"web","filter":"@jeiger/web","shard":1,"of":2},
+            {"app":"web","filter":"@jeiger/web","shard":2,"of":2},
+            {"app":"business","filter":"@jeiger/business","shard":1,"of":3},
+            {"app":"business","filter":"@jeiger/business","shard":2,"of":3},
+            {"app":"business","filter":"@jeiger/business","shard":3,"of":3},
+            {"app":"admin","filter":"@jeiger/admin","shard":1,"of":4},
+            {"app":"admin","filter":"@jeiger/admin","shard":2,"of":4},
+            {"app":"admin","filter":"@jeiger/admin","shard":3,"of":4},
+            {"app":"admin","filter":"@jeiger/admin","shard":4,"of":4}
+          ]'
+          run_suites() {
+            local suites
+            suites="$(jq -c --argjson apps "$1" '[.[] | select(.app as $a | $apps | index($a))]' <<< "$all")"
+            echo "Playwright suites: $(jq -r 'map(.app) | unique | join(", ")' <<< "$suites")"
             echo "e2e=true" >> "$GITHUB_OUTPUT"
+            echo "suites=${suites}" >> "$GITHUB_OUTPUT"
             exit 0
+          }
+          skip_all() {
+            echo "::notice::$1"
+            echo "e2e=false" >> "$GITHUB_OUTPUT"
+            echo "suites=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          docs_only() { [[ -z "$(grep -vE '^docs/|\.md$' <<< "$1" || true)" ]]; }
+
+          if [[ $EVENT != pull_request ]]; then
+            echo "Not a pull request."
+            run_suites '["web","business","admin"]'
           fi
+
+          if [[ $ACTION == synchronize && -n $BEFORE ]]; then
+            compare="$(gh api "repos/${REPO}/compare/${BEFORE}...${HEAD}" || echo '{}')"
+            status="$(jq -r '.status // ""' <<< "$compare")"
+            changed="$(jq -r '.files // [] | .[] | .filename, (.previous_filename // empty)' <<< "$compare")"
+            count="$(jq '.files // [] | length' <<< "$compare")"
+            passed="$(gh api "repos/${REPO}/commits/${BEFORE}/check-runs?check_name=CI" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion] | any(. == "success")' \
+              || echo false)"
+            if [[ $status == ahead ]] && (( count > 0 && count < 300 )) && [[ $passed == true ]] && docs_only "$changed"; then
+              skip_all "Docs and task files only since ${BEFORE:0:8}, whose CI passed: Playwright is not run again."
+            fi
+          fi
+
           paths="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | .filename, (.previous_filename // empty)')"
           count="$(grep -c . <<< "$paths" || true)"
           echo "${count} paths touched."
           if (( count == 0 || count >= 3000 )); then
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            run_suites '["web","business","admin"]'
           fi
-          other="$(grep -vE '^docs/|\.md$' <<< "$paths" || true)"
-          if [[ -z $other ]]; then
-            echo "::notice::Docs and task files only: the Playwright jobs are skipped."
-            echo "e2e=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Playwright runs for:"
-            echo "$other"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
+          if docs_only "$paths"; then
+            skip_all "Docs and task files only: the Playwright jobs are skipped."
           fi
+          code="$(grep -vE '^docs/|\.md$' <<< "$paths")"
+          shared="$(grep -vE '^apps/(web|business|admin|mobile)/' <<< "$code" || true)"
+          if [[ -n $shared ]]; then
+            echo "Shared code changed:"
+            head -20 <<< "$shared"
+            run_suites '["web","business","admin"]'
+          fi
+          apps='[]'
+          grep -qE '^apps/web/' <<< "$code" && apps="$(jq -c '. + ["web","business"]' <<< "$apps")"
+          grep -qE '^apps/business/' <<< "$code" && apps="$(jq -c '. + ["business"]' <<< "$apps")"
+          grep -qE '^apps/admin/' <<< "$code" && apps="$(jq -c '. + ["admin"]' <<< "$apps")"
+          if [[ $apps == '[]' ]]; then
+            skip_all "Only apps/mobile and docs changed: no Playwright suite covers them."
+          fi
+          run_suites "$(jq -c 'unique' <<< "$apps")"
 
   # -------------------------------------------------------------------------
   # quality — lint, types, unit tests with the coverage floor, formatting, build.
@@ -462,16 +529,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite:
-          - { app: web, filter: '@jeiger/web', shard: 1, of: 2 }
-          - { app: web, filter: '@jeiger/web', shard: 2, of: 2 }
-          - { app: business, filter: '@jeiger/business', shard: 1, of: 3 }
-          - { app: business, filter: '@jeiger/business', shard: 2, of: 3 }
-          - { app: business, filter: '@jeiger/business', shard: 3, of: 3 }
-          - { app: admin, filter: '@jeiger/admin', shard: 1, of: 4 }
-          - { app: admin, filter: '@jeiger/admin', shard: 2, of: 4 }
-          - { app: admin, filter: '@jeiger/admin', shard: 3, of: 4 }
-          - { app: admin, filter: '@jeiger/admin', shard: 4, of: 4 }
+        # Chosen by `changes`: the suites this change set needs (owner, 2026-10-12).
+        suite: ${{ fromJSON(needs.changes.outputs.suites) }}
         project: [chromium, webkit]
     steps:
       - name: Make room
