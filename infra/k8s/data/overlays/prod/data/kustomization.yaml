@@ -115,8 +115,15 @@ patches:
                 requiredDuringSchedulingIgnoredDuringExecution:
                   - topologyKey: kubernetes.io/hostname
                     labelSelector:
+                      # The nodes only (`component: database`). `name: cassandra`
+                      # alone also matched the init, snapshot and backup Jobs, and
+                      # a required rule is symmetric: with a node on each of the
+                      # three machines no Job could be placed anywhere, so
+                      # `cassandra-init` never ran on the first production
+                      # deploy (2026-10-12).
                       matchLabels:
                         app.kubernetes.io/name: cassandra
+                        app.kubernetes.io/component: database
             # The jmx-exporter sidecar is the private image here; `images:`
             # below points it at GHCR.
             imagePullSecrets:

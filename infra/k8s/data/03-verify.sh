@@ -420,8 +420,14 @@ printf '\n'
 # lifecycle rule then bounds. Read from the server, not from the Job's log.
 root_user="$(secret_value minio-root MINIO_ROOT_USER)"
 root_password="$(secret_value minio-root MINIO_ROOT_PASSWORD)"
+# `MC_CONFIG_DIR` under /tmp: the MinIO container's root filesystem is
+# read-only, and without a writable config directory `mc` refuses every command
+# ("Unable to save new mc config. mkdir /.mc: read-only file system") — which
+# this function's `2>/dev/null` turned into "versioning is 'unknown'" on the
+# first production run (2026-10-12). The rehearsal's image had a writable $HOME.
 mc_run() {
   kube -n "$DATA_NS" exec "$minio_pod" -- env \
+    MC_CONFIG_DIR=/tmp/.mc \
     MC_HOST_v="http://${root_user}:${root_password}@127.0.0.1:9000" \
     mc "$@" 2>/dev/null
 }
@@ -688,7 +694,9 @@ else
   printf '\n'
   log '    what is in the archive'
   mc_run ls --recursive v/pg-backups | tail -20 | sed 's/^/    /' || true
-  archived="$(mc_run ls --recursive v/pg-backups | wc -l | tr -d ' ')"
+  # `|| true`: a failed `mc` under pipefail ended the whole run here, before
+  # the restore (2026-10-12); an unreadable bucket is the FAIL below instead.
+  archived="$(mc_run ls --recursive v/pg-backups | wc -l | tr -d ' ' || true)"
   if [[ ${archived:-0} -gt 0 ]]; then
     pass "${archived} objects in the backup bucket"
   else

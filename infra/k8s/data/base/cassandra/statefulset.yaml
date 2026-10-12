@@ -129,6 +129,7 @@ spec:
                 labelSelector:
                   matchLabels:
                     app.kubernetes.io/name: cassandra
+                    app.kubernetes.io/component: database
       initContainers:
         - name: prepare-conf
           image: cassandra:5.0.9@sha256:da9dad3aaf67c4e5126c6aafa769460d75f27c1716951c48896ff5c4e97d2af3
