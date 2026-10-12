@@ -19,8 +19,8 @@
  * its own for two files would be a package nobody runs.
  */
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -182,6 +182,33 @@ describe('the workflows', () => {
       .map(([name]) => name);
 
     expect(gated).toEqual(['e2e']);
+  });
+
+  it('can choose every Playwright suite, each shard once', () => {
+    // `changes` picks the suites a pull request needs from one list; an app
+    // with a Playwright config missing from it would never run in CI, and a
+    // missing shard would drop a slice of its files silently (owner, 2026-10-12).
+    const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
+      jobs: Record<string, { steps?: { run?: string }[]; strategy?: { matrix?: unknown } }>;
+    };
+    const script = jobs['changes']?.steps?.[0]?.run ?? '';
+    const listed = /all='(\[[\s\S]*?\])'/u.exec(script)?.[1];
+    expect(listed, 'the `all` suite list in `changes`').toBeDefined();
+    const suites = JSON.parse(listed ?? '[]') as { app: string; shard: number; of: number }[];
+
+    const apps = readdirSync(join(repoRoot, 'apps')).filter((app) =>
+      existsSync(join(repoRoot, 'apps', app, 'playwright.config.ts')),
+    );
+    expect([...new Set(suites.map((suite) => suite.app))].toSorted()).toEqual(apps.toSorted());
+    for (const app of apps) {
+      const mine = suites.filter((suite) => suite.app === app);
+      const of = mine[0]?.of ?? 0;
+      expect(mine.every((suite) => suite.of === of)).toBe(true);
+      expect(mine.map((suite) => suite.shard)).toEqual(Array.from({ length: of }, (_, i) => i + 1));
+    }
+    expect(jobs['e2e']?.strategy?.matrix).toMatchObject({
+      suite: '${{ fromJSON(needs.changes.outputs.suites) }}',
+    });
   });
 
   it('never weakens the audit gate below high', () => {
