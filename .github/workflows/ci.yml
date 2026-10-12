@@ -418,7 +418,7 @@ jobs:
 
       - name: Upload the part's blob report
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-blob-${{ strategy.job-index }}
           path: apps/api/.vitest/blob/
@@ -473,7 +473,7 @@ jobs:
         # On failure too: the report is how somebody finds out *which* measure
         # fell under the floor without re-running ten minutes of containers.
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-coverage
           path: apps/api/coverage/
@@ -805,7 +805,7 @@ jobs:
 
       - name: Keep the evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-${{ matrix.suite.app }}-${{ matrix.suite.shard }}of${{ matrix.suite.of }}-${{ matrix.project }}
           path: |
