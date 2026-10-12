@@ -298,7 +298,7 @@ if [[ $ENV_NAME == staging ]]; then
 fi
 
 if ((${#PLACEHOLDERS[@]} > 0)); then
-  warn "not answered: ${PLACEHOLDERS[*]} — identifiers sealed as 'not-configured', secrets as an unknown random value; payments/SMS fail until sealed for real"
+  warn "not answered: ${PLACEHOLDERS[*]} — identifiers sealed as 'not-configured', the Stripe secrets as the API's own refused placeholders, the rest as an unknown random value; payments/SMS fail until sealed for real"
 fi
 log "done. Next:
   --ghcr-pull (asks for the token), then apply:
