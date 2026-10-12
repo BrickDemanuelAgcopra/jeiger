@@ -667,16 +667,22 @@ jobs:
         # `.env`'s paths — the database CA `../../infra/local/certs/ca.crt` and
         # the `.keys/*` signing keys — are relative to the package, and started
         # from the repository root api-core refused to boot without its CA.
+        #
+        # Waits for /health/ready, not /health/live: the specs skip themselves
+        # unless `ready` answers within 3 s (e2e/support/api.ts, admin and
+        # business fixtures), and the "No test skipped" step then fails the job.
+        # On main's 23f49831 the first specs of two shards ran while api-core was
+        # live but not yet ready, skipped, and turned a green suite red.
         run: |
           (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/main.js > ../../api-core.log 2>&1 &)
-          for _ in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:3001/api/v1/health/live > /dev/null; then
-              echo "api-core is live"
+          for _ in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3001/api/v1/health/ready > /dev/null; then
+              echo "api-core is ready"
               exit 0
             fi
             sleep 2
           done
-          echo "::error::api-core did not answer /health/live within 120s"
+          echo "::error::api-core did not answer /health/ready within 180s"
           tail -50 api-core.log
           exit 1
 
@@ -688,13 +694,13 @@ jobs:
           cp apps/game/.env.example apps/game/.env
           (cd apps/game && node --env-file=.env dist/main.js > ../../colyseus.log 2>&1 &)
           for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:2567/health/live > /dev/null; then
-              echo "colyseus is live"
+            if curl -fsS http://127.0.0.1:2567/health/ready > /dev/null; then
+              echo "colyseus is ready"
               exit 0
             fi
             sleep 2
           done
-          echo "::error::colyseus did not answer /health/live within 60s"
+          echo "::error::colyseus did not answer /health/ready within 60s"
           tail -50 colyseus.log
           exit 1
 
