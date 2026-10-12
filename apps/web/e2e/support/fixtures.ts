@@ -2269,6 +2269,94 @@ export async function supportedCityId(name: string): Promise<string | null> {
   }
 }
 
+/** The city and category `talk.spec.ts` and `phase4-gate.spec.ts` post a thread in. */
+export const TALK_CITY = 'Toronto';
+export const TALK_CATEGORY = 'Coffee Shops';
+
+/** What `ensureTalkPlace` had to create, so `removeTalkPlace` takes away only that. */
+export interface CreatedTalkPlace {
+  readonly locationIds: readonly string[];
+  readonly categoryId: string | null;
+}
+
+/**
+ * The supported city and the category `talk.spec.ts` and `phase4-gate.spec.ts`
+ * post in (TASK-108h). Only the staging seed makes a Toronto, so on a database
+ * seeded by `db:seed` alone — every CI run — both specs skipped. Created when
+ * absent, under a slug no other row uses, and taken away by `removeTalkPlace`.
+ *
+ * Called from `global-setup.ts`, before any page renders: the consumer app
+ * keeps the forum's cities and categories under `'use cache'` for hours, so a
+ * city created after `a11y.spec.ts` had rendered `/talk` would never appear.
+ */
+export async function ensureTalkPlace(
+  city: string = TALK_CITY,
+  category: string = TALK_CATEGORY,
+): Promise<CreatedTalkPlace> {
+  const client = await connect();
+  try {
+    const unique = randomBytes(4).toString('hex');
+    const locationIds: string[] = [];
+    let categoryId: string | null = null;
+    const foundCity = await client.query(
+      `SELECT 1 FROM locations WHERE kind = 'city' AND supported AND name = $1 LIMIT 1`,
+      [city],
+    );
+    if (foundCity.rowCount === 0) {
+      const country = await client.query<{ id: string }>(
+        `INSERT INTO locations (kind, parent_id, name, slug, code)
+         VALUES ('country', NULL, 'Canada', $1, NULL) RETURNING id`,
+        [`e2e-talk-ca-${unique}`],
+      );
+      const countryId = country.rows[0]!.id;
+      locationIds.push(countryId);
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO locations (kind, parent_id, name, slug, code, supported)
+         VALUES ('city', $1, $2, $3, NULL, true) RETURNING id`,
+        [countryId, city, `e2e-talk-city-${unique}`],
+      );
+      locationIds.unshift(created.rows[0]!.id);
+    }
+    const foundCategory = await client.query(
+      `SELECT 1 FROM categories WHERE kind = 'business' AND status = 'active' AND name = $1 LIMIT 1`,
+      [category],
+    );
+    if (foundCategory.rowCount === 0) {
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO categories (kind, parent_id, name, slug, status)
+         VALUES ('business', NULL, $1, $2, 'active') RETURNING id`,
+        [category, `e2e-talk-category-${unique}`],
+      );
+      categoryId = created.rows[0]!.id;
+    }
+    return { locationIds, categoryId };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take away what `ensureTalkPlace` created, with any thread a failed spec left in it. */
+export async function removeTalkPlace(created: CreatedTalkPlace): Promise<void> {
+  if (created.locationIds.length === 0 && created.categoryId === null) return;
+  const client = await connect();
+  try {
+    const threads = `SELECT id FROM forum_threads
+                      WHERE location_id = ANY($1::uuid[]) OR category_id = $2::uuid`;
+    const ids = [[...created.locationIds], created.categoryId];
+    await client.query(`DELETE FROM forum_replies WHERE thread_id IN (${threads})`, ids);
+    await client.query(`DELETE FROM forum_threads WHERE id IN (${threads})`, ids);
+    // City first, then its country: `locationIds` is in that order.
+    for (const id of created.locationIds) {
+      await client.query(`DELETE FROM locations WHERE id = $1`, [id]);
+    }
+    if (created.categoryId !== null) {
+      await client.query(`DELETE FROM categories WHERE id = $1`, [created.categoryId]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 /*
  * ---------------------------------------------------------------------------
  * P88f · an official event on the consumer surface

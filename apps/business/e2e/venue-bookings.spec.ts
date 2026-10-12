@@ -57,6 +57,7 @@ import {
   cleanUp,
   cleanUpVenueBookings,
   databaseIsLocal,
+  defaultPlanCell,
   grantBusinessRole,
   grantEntitlementOnDefaultPlan,
   makeVenue,
@@ -66,6 +67,7 @@ import {
   seedStaff,
   seedUnclaimedBusiness,
   restoreGlobalConfig,
+  setDefaultPlanCell,
   setFlagState,
   setGlobalConfig,
   STACK_REQUIRED,
@@ -93,6 +95,9 @@ let fixtures: Fixtures | undefined;
 let ownerSession: readonly Cookie[] = [];
 let previousDateFlag = 'disabled';
 let previousRequireMatch: unknown;
+/** The `venue.book` cells as this file found them, put back after it (prod review, PR #18). */
+let venueBookBefore: { readonly business: unknown; readonly consumer: unknown } | undefined;
+let grantedTo: readonly string[] = [];
 
 /** A test id on the page the person is looking at (Next keeps the previous route mounted, hidden). */
 function shown(page: Page, testId: string) {
@@ -144,8 +149,15 @@ test.beforeAll(async ({ browser }) => {
    * Two plans, two audiences. The venue's *decisions* carry
    * `@Requires('venue.book')`, so the business plan needs that cell; the
    * organizer's event needs the consumer cells. `entitlements` ships empty, so
-   * without both every write is a correct `reason: 'plan'` denial.
+   * without both every write is a correct `reason: 'plan'` denial. Both are
+   * read first and restored in `afterAll`: the default plans are every
+   * account's, and a long-lived local database would keep the grants.
    */
+  venueBookBefore = {
+    business: await defaultPlanCell('venue.book'),
+    consumer: await defaultPlanCell('venue.book', 'consumer'),
+  };
+  grantedTo = [owner, host, reader, organizer].map((account) => account.userId);
   await grantEntitlementOnDefaultPlan({
     audience: 'business',
     featureKey: 'venue.book',
@@ -188,6 +200,10 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   if (!(await databaseIsLocal())) return;
+  if (venueBookBefore !== undefined) {
+    await setDefaultPlanCell('venue.book', venueBookBefore.business, grantedTo);
+    await setDefaultPlanCell('venue.book', venueBookBefore.consumer, grantedTo, 'consumer');
+  }
   await cleanUpVenueBookings(PREFIX);
   await cleanUp(PREFIX);
   await setFlagState('date_events', previousDateFlag as 'enabled' | 'disabled');
