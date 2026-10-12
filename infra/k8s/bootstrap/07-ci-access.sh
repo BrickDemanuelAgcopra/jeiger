@@ -208,7 +208,7 @@ if [[ -z ${CI_GITHUB_REPOSITORY_ID-} ]]; then
   require_cmd curl
   log "looking up the numeric id of ${CI_GITHUB_REPOSITORY}"
   CI_GITHUB_REPOSITORY_ID="$(curl -sSf --max-time 20 "https://api.github.com/repos/${CI_GITHUB_REPOSITORY}" 2>/dev/null |
-    sed -n 's/^  "id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*//p' | head -1)" || true
+    sed -n 's/^  "id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)" || true
 fi
 [[ ${CI_GITHUB_REPOSITORY_ID-} =~ ^[0-9]+$ ]] ||
   die "could not resolve a numeric id for ${CI_GITHUB_REPOSITORY} (a private repository is not

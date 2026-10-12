@@ -24,6 +24,7 @@
  * nobody runs.
  */
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -317,7 +318,49 @@ describe('the per-environment web images', () => {
   });
 });
 
+/** Every file under `dir` (relative to the repository root), recursively. */
+const filesUnder = (dir: string): string[] =>
+  readdirSync(resolve(repoRoot, dir), { recursive: true, encoding: 'utf8' })
+    .map((name) => `${dir}/${name.replaceAll('\\', '/')}`)
+    .filter((path) => statSync(resolve(repoRoot, path)).isFile());
+
+describe('scripts carry no control characters', () => {
+  // PR #29: a patch tool decoded `\1` in a sed replacement into the byte 0x01,
+  // so 07-ci-access.sh's repository-id lookup could never succeed. Counted by
+  // code point here, so this test cannot be broken the same way.
+  it('has none in infra/ or .github/ text files', () => {
+    const text = [...filesUnder('infra'), ...filesUnder('.github')].filter((path) =>
+      /\.(sh|tmpl|ya?ml|tpl|env|md|json|conf)$/u.test(path),
+    );
+    expect(text.length).toBeGreaterThan(50);
+    const offenders = text.filter((path) =>
+      [...read(path)].some((char) => {
+        const code = char.charCodeAt(0);
+        return code < 32 && code !== 9 && code !== 10 && code !== 13;
+      }),
+    );
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('the cluster side of the pipeline', () => {
+  const hasSed = spawnSync('sed', ['--version'], { encoding: 'utf8' }).status === 0;
+
+  it.skipIf(!hasSed)("looks up the repository's id, not its owner's", () => {
+    const script = read('infra/k8s/bootstrap/07-ci-access.sh');
+    const expression = /sed -n '(s\/\^ {2}"id"[^']*)'/u.exec(script)?.[1];
+    expect(expression).toBeDefined();
+    // The shape `api.github.com/repos/<owner>/<repo>` answers: two-space
+    // top-level keys, the owner's id nested deeper.
+    const body = JSON.stringify(
+      { id: 1412167711, node_id: 'R_x', owner: { id: 271116071 } },
+      null,
+      2,
+    );
+    const result = spawnSync('sed', ['-n', expression!], { input: body, encoding: 'utf8' });
+    expect(result.stdout.trim()).toBe('1412167711');
+  });
+
   const authn = read('infra/k8s/bootstrap/manifests/41-authentication-config.yaml.tmpl');
   const rbacCluster = read('infra/k8s/bootstrap/manifests/40-ci-access-cluster.yaml.tmpl');
   const rbacNamespace = read('infra/k8s/bootstrap/manifests/40-ci-access-namespace.yaml.tmpl');
