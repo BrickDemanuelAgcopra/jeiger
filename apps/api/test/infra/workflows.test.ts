@@ -211,6 +211,25 @@ describe('the workflows', () => {
     });
   });
 
+  it('fails a Playwright job that skipped a test', () => {
+    // The prod Claude approves while CI runs, so nobody reads the skip count
+    // before a merge: the job itself must refuse a skip (owner, 2026-10-12).
+    const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
+      jobs: Record<
+        string,
+        { steps?: { name?: string; run?: string; env?: Record<string, string> }[] }
+      >;
+    };
+    const steps = jobs['e2e']?.steps ?? [];
+    const journeys = steps.findIndex((step) => step.name === 'Journeys');
+    const check = steps.findIndex((step) => step.name === 'No test skipped');
+
+    expect(steps[journeys]?.run).toContain('--reporter=github,list,json');
+    expect(steps[journeys]?.env?.['PLAYWRIGHT_JSON_OUTPUT_FILE']).toBeDefined();
+    expect(check).toBe(journeys + 1);
+    expect(steps[check]?.run).toMatch(/titles skipped[\s\S]*exit 1/u);
+  });
+
   it('never weakens the audit gate below high', () => {
     // `--audit-level=critical` would leave a reachable high advisory in the
     // build, which is the one thing CLAUDE.md is unambiguous about.

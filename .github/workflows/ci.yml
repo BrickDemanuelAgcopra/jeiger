@@ -772,7 +772,36 @@ jobs:
           FILTER: ${{ matrix.suite.filter }}
           PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.suite.shard }}/${{ matrix.suite.of }}
-        run: pnpm --filter "$FILTER" exec playwright test --project="$PROJECT" --shard="$SHARD"
+          # Read by the step below; the config's own reporters are kept.
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/playwright-results.json
+        run: |
+          pnpm --filter "$FILTER" exec playwright test --project="$PROJECT" --shard="$SHARD"             --reporter=github,list,json
+
+      - name: No test skipped
+        # A skipped test reads green, and since TASK-108h none skips here: a
+        # skip is a lost dependency or a broken precondition, so it fails the
+        # job rather than waiting for somebody to read the count (owner,
+        # 2026-10-12 — the prod Claude approves while CI runs). A test that
+        # passed only on a retry is named as a warning: failing it would make
+        # every flake a re-run.
+        run: |
+          report=playwright-results.json
+          [[ -s $report ]] || { echo "::error::Playwright wrote no JSON report"; exit 1; }
+          jq -r '.stats | "expected \(.expected), skipped \(.skipped), flaky \(.flaky), unexpected \(.unexpected)"' "$report"
+          titles() {
+            jq -r --arg status "$1" '
+              .. | objects | select(has("specs")) | .specs[]
+              | select(any(.tests[]; .status == $status))
+              | "\(.file):\(.line) \(.title)"' "$report"
+          }
+          while IFS= read -r test; do
+            [[ -n $test ]] && echo "::warning::passed only on a retry: ${test}"
+          done <<< "$(titles flaky)"
+          skipped="$(titles skipped)"
+          if [[ -n $skipped ]]; then
+            while IFS= read -r test; do echo "::error::skipped: ${test}"; done <<< "$skipped"
+            exit 1
+          fi
 
       - name: Keep the evidence
         if: always()
@@ -786,6 +815,7 @@ jobs:
             api-worker.log
             notification-worker.log
             indexer.log
+            playwright-results.json
             apps/*/playwright-report/
             apps/*/test-results/
           retention-days: 14
