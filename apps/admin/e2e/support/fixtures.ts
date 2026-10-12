@@ -815,6 +815,46 @@ export async function isolateFeatureKey(
   }
 }
 
+/** The value of one cell on an audience's default plan, `undefined` when there is none. */
+async function defaultPlanCell(audience: string, featureKey: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ value_json: unknown }>(
+      `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+        WHERE p.audience = $1 AND p.is_default AND e.feature_key = $2`,
+      [audience, featureKey],
+    );
+    return found.rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Write one cell on an audience's default plan, or remove it for `undefined`. */
+async function setDefaultPlanCell(
+  audience: string,
+  featureKey: string,
+  value: unknown,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await (value === undefined
+      ? client.query(
+          `DELETE FROM entitlements e USING plans p
+            WHERE p.id = e.plan_id AND p.audience = $1 AND p.is_default AND e.feature_key = $2`,
+          [audience, featureKey],
+        )
+      : client.query(
+          `INSERT INTO entitlements (plan_id, feature_key, value_json)
+           SELECT id, $2, $3::jsonb FROM plans WHERE audience = $1 AND is_default
+           ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+          [audience, featureKey, JSON.stringify(value)],
+        ));
+  } finally {
+    await client.end();
+  }
+}
+
 /** Put back exactly what {@link isolateFeatureKey} removed. */
 export async function restoreFeatureKey(
   featureKey: string,
@@ -1111,12 +1151,28 @@ export async function seedMeetupDraft(
   title: string,
 ): Promise<{ eventId: string }> {
   const token = await accessTokenFor(account);
-  const response = await fetch(`${API_BASE}/events`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ type: 'meetup', title, currency: 'GBP' }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  /*
+   * `event.create.meetup` on the consumer default plan for the one create, then
+   * back as found. `entitlements` ships empty, so on a fresh database (CI,
+   * TASK-108g) the create is refused `plan`; locally it passed only because the
+   * staging seed had granted the key on `free`. A cell on the shared default
+   * plan is every account's, hence the restore.
+   */
+  const found = await defaultPlanCell('consumer', 'event.create.meetup');
+  await setDefaultPlanCell('consumer', 'event.create.meetup', true);
+  await redisDel([`entitlement:v1:${account.userId}`]);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ type: 'meetup', title, currency: 'GBP' }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } finally {
+    await setDefaultPlanCell('consumer', 'event.create.meetup', found);
+    await redisDel([`entitlement:v1:${account.userId}`]);
+  }
   if (!response.ok) {
     throw new Error(`Could not create a Meetup Event draft: ${String(response.status)}`);
   }
@@ -1708,6 +1764,11 @@ export async function cleanUpOfficialEvents(titlePrefix: string): Promise<void> 
  * thread; getting one there through the consumer composer is P88e's spec. It
  * is filed under a supported city and an active category, whichever the local
  * database has first, so the taxonomy read names both.
+ *
+ * `db:seed` supports no city, and a fresh database may hold no active category
+ * either: the unsharded CI run passed only because an earlier spec had left
+ * both behind (TASK-108h). Whichever is missing is created under `prefix`, and
+ * `cleanUpForumThreads` removes it.
  */
 export async function seedForumThread(prefix: string): Promise<{
   readonly threadId: string;
@@ -1721,9 +1782,31 @@ export async function seedForumThread(prefix: string): Promise<{
       `SELECT (SELECT id FROM locations WHERE kind = 'city' AND supported ORDER BY name LIMIT 1) AS city,
               (SELECT id FROM categories WHERE status = 'active' ORDER BY slug LIMIT 1) AS category`,
     );
-    const { city, category } = place.rows[0] ?? {};
-    if (city === undefined || category === undefined || city === null || category === null) {
-      throw new Error('seedForumThread needs a supported city and an active category (db:seed).');
+    let { city, category } = place.rows[0] ?? {};
+    const unique = randomBytes(3).toString('hex');
+    if (city === undefined || city === null) {
+      const country = await client.query<{ id: string }>(
+        `INSERT INTO locations (kind, parent_id, name, slug, code)
+         VALUES ('country', NULL, 'Japan', $1, NULL) RETURNING id`,
+        [`${prefix}-jp-${unique}`],
+      );
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO locations (kind, parent_id, name, slug, code, supported)
+         VALUES ('city', $1, $2, $3, NULL, true) RETURNING id`,
+        [country.rows[0]?.id, `${prefix} Tokyo`, `${prefix}-tokyo-${unique}`],
+      );
+      city = created.rows[0]?.id;
+    }
+    if (category === undefined || category === null) {
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO categories (kind, parent_id, name, slug, status)
+         VALUES ('business', NULL, $1, $1, 'active') RETURNING id`,
+        [`${prefix}-talk-${unique}`],
+      );
+      category = created.rows[0]?.id;
+    }
+    if (city === undefined || category === undefined) {
+      throw new Error('seedForumThread could not find or create a supported city and a category.');
     }
     const title = `${prefix} thread ${randomBytes(3).toString('hex')}`;
     const thread = await client.query<{ id: string }>(
@@ -1787,6 +1870,12 @@ export async function cleanUpForumThreads(prefix: string): Promise<void> {
            OR removal_reason LIKE $1`,
       [`${prefix}%`],
     );
+    // What `seedForumThread` had to create on a fresh database (TASK-108h).
+    await client.query(`DELETE FROM categories WHERE slug LIKE $1`, [`${prefix}-talk-%`]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1 AND kind = 'city'`, [
+      `${prefix}-%`,
+    ]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, [`${prefix}-jp-%`]);
   } finally {
     await client.end();
   }
@@ -1972,10 +2061,12 @@ export async function seedApiCaller(prefix: string): Promise<{
       [`${prefix}_api_biz`],
     );
     const planId = plan.rows[0]?.id ?? '';
-    // A `quota` cell is `{ "limit": n }`; `api.access` is asked with `consume: false`.
+    // A `quota` cell is `{ "limit": n, "period": … }` — without the period the
+    // API ignores the row and answers `plan` (TASK-108g); `api.access` is asked
+    // with `consume: false`.
     await client.query(
       `INSERT INTO entitlements (plan_id, feature_key, value_json)
-       VALUES ($1, 'api.access', '{"limit": 5}'::jsonb)`,
+       VALUES ($1, 'api.access', '{"limit": 5, "period": "monthly"}'::jsonb)`,
       [planId],
     );
     await client.query(

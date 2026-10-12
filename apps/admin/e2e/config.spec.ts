@@ -66,7 +66,18 @@ test.afterAll(async () => {
 
 test.beforeEach(() => {
   test.skip(admin === undefined, STACK_REQUIRED);
+  // A save may take most of `SAVED` on a CI runner, which left a 30-second
+  // test no time for what follows it on WebKit (TASK-108g).
+  test.slow();
 });
+
+/**
+ * How long a save may take to announce itself. The PUT answers in tens of
+ * milliseconds, but the action then re-renders the whole catalogue, and on a
+ * two-core CI runner the browser took seven to ten seconds to apply that
+ * payload on a page's first save, past the 10-second default (TASK-108g).
+ */
+const SAVED = { timeout: 30_000 };
 
 /** The panel for one key, found by its heading. */
 function settingRow(page: import('@playwright/test').Page) {
@@ -85,12 +96,12 @@ test('editing a value writes an audit entry the viewer shows with its diff', asy
   await row.getByLabel('Scope').fill('global');
   await row.getByLabel('Value', { exact: true }).fill('5');
   await row.getByRole('button', { name: 'Save' }).click();
-  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible();
+  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
 
   // A second edit, so the entry has a real `before` rather than null.
   await row.getByLabel('Value', { exact: true }).fill('7');
   await row.getByRole('button', { name: 'Save' }).click();
-  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible();
+  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
 
   // The criterion: the audit viewer, filtered to this exact row.
   await page.goto(
@@ -136,7 +147,7 @@ test('the history link from a row lands on that row’s entries', async ({ page 
   await row.getByLabel('Scope').fill('global');
   await row.getByLabel('Value', { exact: true }).fill('3');
   await row.getByRole('button', { name: 'Save' }).click();
-  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible();
+  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
 
   await page.reload();
   await settingRow(page).getByRole('link', { name: 'history' }).first().click();

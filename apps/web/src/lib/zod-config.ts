@@ -29,7 +29,11 @@
  * why it exports nothing worth importing.
  *
  * Server and browser have separate module instances, so both halves import it:
- * the root layout for the server, `CanProvider` for the client.
+ * the root layout for the server, and `src/instrumentation-client.ts` for the
+ * browser — which runs before any application module. `CanProvider` importing
+ * it was not early enough: zod reads `jitless` when a schema is **created**, and
+ * another client chunk could evaluate `@jeiger/contracts` first (TASK-108g).
+ * `CanProvider` still imports it, harmlessly, as a second line.
  *
  * ## The cost
  *

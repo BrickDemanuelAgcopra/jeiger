@@ -32,7 +32,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Redis } from 'ioredis';
 import { Client, type ClientConfig } from 'pg';
-import type { Cookie } from '@playwright/test';
+import { test, type Cookie } from '@playwright/test';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'postgres', 'db']);
 
@@ -106,18 +106,43 @@ export function freshAccount(prefix: string): {
 }
 
 /** A registered, verified account with no role anywhere. */
+/**
+ * A `POST /auth/*` that waits out the `auth` throttle bucket instead of failing.
+ *
+ * The bucket is twenty a minute per api-core (P83d), and a whole suite run in
+ * one go — CI, one job per app (TASK-108g) — registers and signs in more than
+ * that. The API answers a 429 with how long the block lasts
+ * (`Retry-After-auth`, seconds), so this waits that long, extends the running
+ * test's or hook's timeout by the same amount, and asks again: three attempts
+ * at most, after which the 429 reaches the caller as before. The bucket itself
+ * is a security control and stays as it is.
+ */
+export async function authPost(path: string, body: unknown): Promise<Response> {
+  for (let attempt = 1; ; attempt += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- a retry waits for the one before it.
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (response.status !== 429 || attempt === 3) return response;
+
+    const seconds = Number(response.headers.get('retry-after-auth'));
+    const waitMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000 + 500;
+    test.info().setTimeout(test.info().timeout + waitMs);
+    // oxlint-disable-next-line no-await-in-loop -- the wait is the point.
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+}
+
 export async function seedAccount(prefix: string): Promise<Account> {
   const account = freshAccount(prefix);
 
-  const response = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: account.email,
-      password: account.password,
-      displayName: account.displayName,
-    }),
-    signal: AbortSignal.timeout(60_000),
+  const response = await authPost('/auth/register', {
+    email: account.email,
+    password: account.password,
+    displayName: account.displayName,
   });
   if (!response.ok) throw new Error(`Could not register ${account.email}: ${response.status}`);
 
@@ -335,11 +360,9 @@ export async function accessTokenFor(account: Account): Promise<string> {
   const cached = tokens.get(account.email);
   if (cached !== undefined) return cached;
 
-  const response = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: account.email, password: account.password }),
-    signal: AbortSignal.timeout(60_000),
+  const response = await authPost('/auth/login', {
+    email: account.email,
+    password: account.password,
   });
   if (!response.ok) throw new Error(`Could not sign ${account.email} in: ${response.status}`);
 
@@ -1838,7 +1861,7 @@ export async function allowDeveloper(options: {
     const planId = plan.rows[0]?.id ?? '';
     await client.query(
       `INSERT INTO entitlements (plan_id, feature_key, value_json)
-       VALUES ($1, 'api.access', '{"limit": 5}'::jsonb)`,
+       VALUES ($1, 'api.access', '{"limit": 5, "period": "monthly"}'::jsonb)`,
       [planId],
     );
     await client.query(

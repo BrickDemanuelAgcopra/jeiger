@@ -2,7 +2,7 @@
  * Signing in to the dashboard, and the two helpers every spec shares.
  */
 
-import { expect, type Browser, type Cookie, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Cookie, type Page } from '@playwright/test';
 
 import type { Account } from './fixtures';
 
@@ -23,13 +23,44 @@ const BASE_URL =
  * render the picker, none renders the onboarding — so the helper waits for
  * "not the sign-in page" and leaves *which* page to the spec.
  */
-export async function signIn(page: Page, account: Account): Promise<void> {
-  await page.goto('/login');
-  await page.getByLabel(/email address/iu).fill(account.email);
-  await page.getByLabel(/^password/iu).fill(account.password);
-  await page.getByRole('button', { name: /sign in/iu }).click();
+/** The browser has left the sign-in page. */
+function left(url: URL): boolean {
+  return !url.pathname.startsWith('/login');
+}
 
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 60_000 });
+export async function signIn(page: Page, account: Account): Promise<void> {
+  // The `auth` bucket is twenty a minute (P83d). A suite run in one go crosses
+  // it (TASK-108g), and the form then shows the API's own sentence: wait the
+  // window out and press again, at most twice, like `authPost` does.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one attempt after another.
+    await page.goto('/login');
+    // oxlint-disable-next-line no-await-in-loop
+    await page.getByLabel(/email address/iu).fill(account.email);
+    // oxlint-disable-next-line no-await-in-loop
+    await page.getByLabel(/^password/iu).fill(account.password);
+    // oxlint-disable-next-line no-await-in-loop
+    await page.getByRole('button', { name: /sign in/iu }).click();
+
+    // oxlint-disable-next-line no-await-in-loop
+    const outcome = await Promise.race([
+      page
+        .waitForURL(left, { timeout: 60_000 })
+        .then(() => 'in' as const)
+        .catch(() => 'timeout' as const),
+      page
+        .getByText(/too many requests/iu)
+        .waitFor({ timeout: 60_000 })
+        .then(() => 'throttled' as const)
+        .catch(() => 'timeout' as const),
+    ]);
+    if (outcome !== 'throttled' || attempt === 3) break;
+    test.info().setTimeout(test.info().timeout + 61_000);
+    // oxlint-disable-next-line no-await-in-loop
+    await page.waitForTimeout(61_000);
+  }
+
+  await page.waitForURL(left, { timeout: 60_000 });
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 60_000 });
 }
 

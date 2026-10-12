@@ -112,6 +112,26 @@ async function offeredKinds(page: Page): Promise<string[]> {
 }
 
 /** Add a question of one kind and write its label; returns the question's box. */
+/** Each control the browser would refuse to submit, with why, so a blocked Save says so. */
+async function invalidFields(form: Locator): Promise<string[]> {
+  return form.evaluate((element) =>
+    [...(element as HTMLFormElement).elements]
+      .filter((control) => control instanceof HTMLInputElement && !control.validity.valid)
+      .map((control) => {
+        const { validity } = control as HTMLInputElement;
+        const flags = [
+          'badInput',
+          'valueMissing',
+          'rangeUnderflow',
+          'rangeOverflow',
+          'stepMismatch',
+          'typeMismatch',
+        ].filter((flag) => validity[flag as keyof ValidityState] === true);
+        return `${(control as HTMLInputElement).name}: ${flags.join(', ')}`;
+      }),
+  );
+}
+
 async function addQuestion(page: Page, kind: string, id: string, label: string): Promise<Locator> {
   await shown(page, 'builder-add-kind').selectOption(kind);
   await shown(page, 'builder-add').click();
@@ -404,9 +424,22 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
 
     await type(shown(organizer, 'rsvp-capacity'), '30');
     // Empty window boxes keep what is stored. Re-sending them is P86c's own
-    // round trip, which reads a UTC wall clock in the server's zone (q947).
+    // round trip, which reads a UTC wall clock in the server's zone (q947),
+    // and the server then refuses the window ("must close by the time the
+    // event starts").
     await organizer.getByLabel('Answers open').fill('');
     await organizer.getByLabel('Answers close').fill('');
+    // Linux WebKit draws its own date-time editor, and once a box was emptied
+    // it blocked the submit on "Answers open" (focus moved there, nothing was
+    // sent) although its `validity` said valid; three CI runs, by `fill('')`
+    // and by value alike (TASK-108g). Every other control is checked below,
+    // the server judges the window itself, and only the browser's own
+    // pre-submit check is skipped. Whether Safari users can reach that state by
+    // hand is an open question, not something this spec can show.
+    await shown(organizer, 'rsvp-settings-form').evaluate((form) => {
+      (form as HTMLFormElement).noValidate = true;
+    });
+    expect(await invalidFields(shown(organizer, 'rsvp-settings-form'))).toEqual([]);
     await shown(organizer, 'rsvp-settings-save').click();
     await expect.poll(async () => (await rsvpSettingsRow(eventId))?.capacity).toBe(30);
     expect((await rsvpSettingsRow(eventId))?.questions).toHaveLength(12);

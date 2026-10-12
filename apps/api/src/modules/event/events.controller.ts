@@ -276,6 +276,10 @@ export class EventsController {
   }
 
   @Post(':eventId/publish')
+  // 200 as documented (`@ApiOkResponse`, the OpenAPI surface); without it Nest
+  // answered 201 to the POST, and the business venue spec held it to the
+  // document (TASK-108g). The admin twin has always said 200.
+  @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @Requires('events.per_month')
   @ApiOperation({

@@ -674,7 +674,7 @@ export function buildPresetCss(): string {
       ' *    request on every page view and a hole in the CSP. `next/font` self-hosts',
       ' *    them instead, with no layout shift and no external origin.',
       ' *',
-      ' * apps/{web,business,admin}: `next/font/google` → assign to `--jeiger-font-*`.',
+      ' * apps/{web,business,admin}: `next/font/local` (packages/ui/fonts) → assign to `--jeiger-font-*`.',
       ' * packages/ui Storybook: `.storybook/preview-head.html`.',
       ' * apps/mobile: `expo-font`, reading the families from @jeiger/ui tokens.',
       ' */',

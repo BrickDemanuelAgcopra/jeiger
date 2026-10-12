@@ -153,6 +153,12 @@ services:
     container_name: jeiger-local-opensearch
     environment:
       discovery.type: single-node
+      # On by default — a developer's disk deserves the same protection a real
+      # cluster has. CI's e2e jobs turn it off: a hosted runner's disk is mostly
+      # images, the flood stage then blocks every index creation, and api-core
+      # starts with no search indexes at all (TASK-108g; the integration suite's
+      # own OpenSearch does the same since TASK-108f).
+      cluster.routing.allocation.disk.threshold_enabled: ${OPENSEARCH_DISK_THRESHOLD_ENABLED:-true}
       cluster.name: jeiger-local
       node.name: jeiger-local-opensearch
       bootstrap.memory_lock: 'true'

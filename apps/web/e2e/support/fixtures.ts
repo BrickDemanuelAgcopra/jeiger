@@ -417,6 +417,15 @@ export async function plantAdPackage(options: {
 export async function cleanUpAdPackages(codePrefix: string): Promise<void> {
   const client = await connect();
   try {
+    // The rollup's rows for the run's campaigns: with api-worker running (CI
+    // starts it) a served unit is counted, and the campaign cannot go first.
+    await client.query(
+      `DELETE FROM ad_daily_stats
+        WHERE campaign_id IN (
+          SELECT id FROM ad_campaigns WHERE package_id IN (SELECT id FROM ad_packages WHERE code LIKE $1)
+        )`,
+      [`${codePrefix}%`],
+    );
     await client.query(
       `DELETE FROM ad_campaign_transitions
         WHERE campaign_id IN (
@@ -582,6 +591,13 @@ export async function allowEventCreation(
        * control, a queue or a door.
        */
       ['event.create.standard', true],
+      /*
+       * A draft from a product card carries that product's business as its
+       * venue, and binding a venue asks `venue.book` (P44). A fresh database
+       * grants it to no plan; a long-lived one had it from the business
+       * suite's fixtures, which is why only CI refused (TASK-108g).
+       */
+      ['venue.book', true],
       ['attendees.max', { limit: 500 }],
       ['rps.challenge', true],
       ['events.per_month', { limit: null, period: 'monthly' }],

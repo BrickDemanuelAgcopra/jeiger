@@ -290,6 +290,34 @@ describe('EntitlementMatrixService — the cache', () => {
     expect(cellQueries).toBe(1);
   });
 
+  it('never serves a matrix resolved for another audience (TASK-108g)', async () => {
+    // A public page render asks about the owner as `business` (P82), which
+    // holds the business Free-page plan and, here, nothing on it.
+    fixtures.defaultPlan = { id: PREMIUM };
+    fixtures.cells = [];
+    expect((await matrix.resolve(USER, 'business')).planIds).toEqual([PREMIUM]);
+
+    // The owner's own request is judged as what `users.user_type` says.
+    fixtures.defaultPlan = { id: FREE };
+    fixtures.cells = [{ planId: FREE, featureKey: 'venue.book', valueJson: true }];
+    const resolved = await matrix.resolve(USER, 'consumer');
+
+    expect(resolved.planIds).toEqual([FREE]);
+    expect(resolved.grants['venue.book']?.granted).toBe(true);
+    expect(cellQueries).toBe(2);
+    // Still one key, so `invalidate` stays a single DEL.
+    expect(cache.store.has(entitlementCacheKey(USER))).toBe(true);
+  });
+
+  it('treats an entry in the pre-audience format as a miss', async () => {
+    fixtures.cells = [{ planId: FREE, featureKey: 'gift.send', valueJson: true }];
+    cache.store.set(entitlementCacheKey(USER), JSON.stringify({ planIds: [PREMIUM], grants: {} }));
+
+    const resolved = await matrix.resolve(USER, 'consumer');
+    expect(resolved.grants['gift.send']?.granted).toBe(true);
+    expect(cellQueries).toBe(1);
+  });
+
   it('honours a shortened cache TTL from config', async () => {
     config.overrides.set('entitlement.cache_ttl_seconds', 5);
     await matrix.resolve(USER, 'consumer');

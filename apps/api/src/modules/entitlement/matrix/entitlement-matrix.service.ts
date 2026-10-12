@@ -106,11 +106,11 @@ export class EntitlementMatrixService {
   async resolve(userId: string, audience: FeatureAudience): Promise<ResolvedMatrix> {
     const cacheKey = entitlementCacheKey(userId);
 
-    const cached = decodeMatrixEntry(await this.readCache(cacheKey));
+    const cached = decodeMatrixEntry(await this.readCache(cacheKey), audience);
     if (cached !== undefined) return cached;
 
     const matrix = await this.readMatrix(userId, audience);
-    await this.fillCache(cacheKey, matrix);
+    await this.fillCache(cacheKey, audience, matrix);
     return matrix;
   }
 
@@ -328,10 +328,14 @@ export class EntitlementMatrixService {
     }
   }
 
-  private async fillCache(cacheKey: string, matrix: ResolvedMatrix): Promise<void> {
+  private async fillCache(
+    cacheKey: string,
+    audience: FeatureAudience,
+    matrix: ResolvedMatrix,
+  ): Promise<void> {
     try {
       const ttl = await this.config.get('entitlement.cache_ttl_seconds');
-      await this.cache.set(cacheKey, encodeMatrixEntry(matrix), 'EX', ttl);
+      await this.cache.set(cacheKey, encodeMatrixEntry(audience, matrix), 'EX', ttl);
     } catch (error) {
       this.logger.warn(`entitlement cache write failed: ${message(error)}`);
     }

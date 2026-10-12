@@ -20,7 +20,7 @@
 import { readFile } from 'node:fs/promises';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
@@ -41,6 +41,23 @@ import {
 } from './support/fixtures';
 
 const PREFIX = 'p88dgrp';
+
+/**
+ * Type a broadcast's title and body, and read both back.
+ *
+ * After the `?sent=` redirect the composer is drawn again, and WebKit can
+ * leave a box `fill()` set empty when React re-renders it (the web-consoles
+ * rule). An empty required title then blocks Send without a word, which read
+ * as a missing refusal on a CI runner (TASK-108h). Filled until both stick.
+ */
+async function compose(page: Page, title: string, body: string): Promise<void> {
+  await expect(async () => {
+    await page.getByTestId('broadcast-title').fill(title);
+    await page.getByTestId('broadcast-body').fill(body);
+    await expect(page.getByTestId('broadcast-title')).toHaveValue(title, { timeout: 1_000 });
+    await expect(page.getByTestId('broadcast-body')).toHaveValue(body, { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+}
 
 interface Fixtures {
   readonly organizer: Account;
@@ -190,9 +207,7 @@ test('an organizer broadcasts to the members, picks one, and meets the throttle'
   await expect(page.getByTestId('broadcast-send')).toBeDisabled();
   await page.locator(`input[name="userIds"][value="${ben.userId}"]`).check();
   await expect(page.getByTestId('broadcast-count-custom')).toHaveText('1 picked');
-  await page.getByTestId('broadcast-title').fill('Could you lead?');
-  await page.getByTestId('broadcast-body').fill('I am away on Saturday.');
-  await expect(page.getByTestId('broadcast-body')).toHaveValue('I am away on Saturday.');
+  await compose(page, 'Could you lead?', 'I am away on Saturday.');
   await page.getByTestId('broadcast-send').click();
   await page.waitForURL(/\/broadcasts\?sent=/u);
 
@@ -205,9 +220,7 @@ test('an organizer broadcasts to the members, picks one, and meets the throttle'
 
   /* ------------------------------------------------------------- throttled */
 
-  await page.getByTestId('broadcast-title').fill('And another');
-  await page.getByTestId('broadcast-body').fill('Sorry, one more.');
-  await expect(page.getByTestId('broadcast-body')).toHaveValue('Sorry, one more.');
+  await compose(page, 'And another', 'Sorry, one more.');
   await page.getByTestId('broadcast-send').click();
   const refusal = page.getByTestId('broadcast-refusal');
   await expect(refusal).toContainText(

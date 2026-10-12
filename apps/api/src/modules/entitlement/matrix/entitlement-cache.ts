@@ -18,6 +18,16 @@
  * PostgreSQL query on every gated action, which is the common case rather than
  * the rare one.
  *
+ * **The entry names the audience it was resolved for.** The matrix is the
+ * account's plans *plus its audience's default plan*, and the audience is a
+ * parameter: the guard passes `users.user_type`, while a service-side `can()`
+ * about a listing's owner passes `'business'` (`PageUpgradesService`, P82). One
+ * key per account keeps one `DEL` a complete invalidation, so an entry resolved
+ * for one audience is a **miss** for another and is overwritten — before
+ * TASK-108g it was served, and a public page render left a consumer owner judged
+ * by the business Free-page plan (`venue.book` refused `plan`) until the TTL ran
+ * out. A local database whose two default plans carried the same cells hid it.
+ *
  * The entry is re-validated on read. A cache entry written by an older
  * deployment is a wire contract between two versions of this codebase, and a
  * `value_json` shape that version no longer understands must not reach the
@@ -25,7 +35,13 @@
  * the truth and re-reading it is always correct.
  */
 
-import { ResolvedMatrixSchema, type ResolvedMatrix } from '@jeiger/contracts';
+import {
+  FEATURE_AUDIENCES,
+  ResolvedMatrixSchema,
+  type FeatureAudience,
+  type ResolvedMatrix,
+} from '@jeiger/contracts';
+import { z } from 'zod';
 
 import { ENTITLEMENT_CACHE_PREFIX } from '../entitlement.constants.js';
 
@@ -34,12 +50,24 @@ export function entitlementCacheKey(userId: string): string {
   return `${ENTITLEMENT_CACHE_PREFIX}:${userId}`;
 }
 
-export function encodeMatrixEntry(matrix: ResolvedMatrix): string {
-  return JSON.stringify(matrix);
+/** What one entry holds: the matrix and the audience it was resolved for. */
+const MatrixEntrySchema = z.object({
+  audience: z.enum(FEATURE_AUDIENCES),
+  matrix: ResolvedMatrixSchema,
+});
+
+export function encodeMatrixEntry(audience: FeatureAudience, matrix: ResolvedMatrix): string {
+  return JSON.stringify({ audience, matrix });
 }
 
-/** Decode an entry, or `undefined` for a cache miss *or* an unreadable one. */
-export function decodeMatrixEntry(raw: string | null): ResolvedMatrix | undefined {
+/**
+ * Decode an entry for `audience`, or `undefined` for a cache miss, an
+ * unreadable entry *or* one resolved for another audience.
+ */
+export function decodeMatrixEntry(
+  raw: string | null,
+  audience: FeatureAudience,
+): ResolvedMatrix | undefined {
   if (raw === null) return undefined;
 
   let parsed: unknown;
@@ -49,6 +77,7 @@ export function decodeMatrixEntry(raw: string | null): ResolvedMatrix | undefine
     return undefined;
   }
 
-  const matrix = ResolvedMatrixSchema.safeParse(parsed);
-  return matrix.success ? matrix.data : undefined;
+  const entry = MatrixEntrySchema.safeParse(parsed);
+  if (!entry.success || entry.data.audience !== audience) return undefined;
+  return entry.data.matrix;
 }
