@@ -331,8 +331,24 @@ describe('the cluster side of the pipeline', () => {
     expect(authn).toContain('claim: repository');
     // Account names are reusable; a numeric owner id is not.
     expect(authn).toContain('claim: repository_owner_id');
-    expect(authn).toContain('.github/workflows/deploy.yml@');
-    expect(authn).toContain(":environment:')");
+    // A repository re-created under the same name gets a new id (TASK-096b).
+    expect(authn).toContain('claim: repository_id');
+    expect(authn).toContain('/[.]github/workflows/deploy[.]yml@');
+    expect(authn).toContain(
+      "claims.?environment.orValue('') != '' && claims.sub.endsWith(':environment:' + claims.environment)",
+    );
+
+    // Repositories created after 2026-07-15 get immutable subjects
+    // (`repo:<owner>@<id>/<repo>@<id>:…`) and cannot opt out, so nothing may
+    // depend on `sub`'s repo segment: the first real deploy was refused because
+    // a rule did. The username is built in the classic form 40-ci-access binds.
+    expect(authn).not.toMatch(/sub\.startsWith|claim: sub\b/u);
+    expect(authn).toContain(
+      `expression: "'github:repo:' + claims.repository + ':environment:' + claims.environment"`,
+    );
+    for (const rbac of [rbacCluster, rbacNamespace]) {
+      expect(rbac).toContain("name: 'github:repo:${CI_GITHUB_REPOSITORY}:environment:");
+    }
 
     // No groups from a token: group membership would be a second, invisible
     // way to hold permissions.

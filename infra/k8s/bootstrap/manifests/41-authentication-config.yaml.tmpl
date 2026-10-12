@@ -9,7 +9,26 @@
 # Placeholders, all substituted by 07-ci-access.sh:
 #   ${CI_GITHUB_REPOSITORY}        owner/repo
 #   ${CI_GITHUB_OWNER_ID}          the owner's numeric id — see below
+#   ${CI_GITHUB_REPOSITORY_ID}     the repository's numeric id
+#   ${CI_GITHUB_OWNER}, ${CI_GITHUB_REPO}   the two halves of owner/repo
 #   ${KUBE_OIDC_AUDIENCE}          what `aud` must be
+#
+# ---------------------------------------------------------------------------
+# Immutable subjects (TASK-096b, 2026-10-12)
+# ---------------------------------------------------------------------------
+#
+# GitHub gives every repository created after 2026-07-15 "immutable subject
+# claims": `sub` becomes `repo:<owner>@<owner_id>/<repo>@<repo_id>:environment:
+# <name>` and the repository cannot opt out (the API accepts
+# `use_immutable_subject: false` and ignores it). The first real deploy was
+# refused because the rule below required `sub` to start with
+# `repo:<owner>/<repo>:environment:` and the username was taken from `sub`.
+# So nothing here depends on `sub`'s repo segment any more: the username is
+# built from `repository` and `environment` (keeping the RoleBinding names
+# 40-ci-access binds), `sub` must only END with that environment, and the
+# repository's numeric id is pinned — the protection immutable subjects were
+# for. `job_workflow_ref` is matched in either form, because GitHub's docs do
+# not say whether immutable subjects change it.
 #
 # ---------------------------------------------------------------------------
 # Why a numeric owner id and not just the name
@@ -62,22 +81,27 @@ jwt:
         requiredValue: '${CI_GITHUB_REPOSITORY}'
       - claim: repository_owner_id
         requiredValue: '${CI_GITHUB_OWNER_ID}'
-      - expression: claims.job_workflow_ref.startsWith('${CI_GITHUB_REPOSITORY}/.github/workflows/deploy.yml@')
+      # A repository deleted and re-created under the same name gets a new id.
+      - claim: repository_id
+        requiredValue: '${CI_GITHUB_REPOSITORY_ID}'
+      - expression: claims.job_workflow_ref.matches('^${CI_GITHUB_OWNER}(@${CI_GITHUB_OWNER_ID})?/${CI_GITHUB_REPO}(@${CI_GITHUB_REPOSITORY_ID})?/[.]github/workflows/deploy[.]yml@')
         message: only .github/workflows/deploy.yml may reach this cluster
       # A job that names no GitHub Environment has had no approval attached to
-      # it, and its `sub` would not carry `:environment:` at all. Requiring the
-      # shape here means the environment gate is enforced by the CLUSTER and
-      # not only by the workflow file.
-      - expression: claims.sub.startsWith('repo:${CI_GITHUB_REPOSITORY}:environment:')
+      # it, and carries no `environment` claim. Requiring one — and that `sub`
+      # ends with it, in whichever repo form GitHub mints — means the
+      # environment gate is enforced by the CLUSTER and not only by the
+      # workflow file.
+      - expression: claims.?environment.orValue('') != '' && claims.sub.endsWith(':environment:' + claims.environment)
         message: the token must come from a job that names a GitHub Environment
     claimMappings:
       username:
-        # `repo:<owner>/<repo>:environment:<name>` — which is exactly what
-        # 40-ci-access.yaml binds, one RoleBinding per environment. The prefix
-        # keeps these identities in their own space so they can never collide
-        # with a ServiceAccount or a certificate user.
-        claim: sub
-        prefix: 'github:'
+        # `github:repo:<owner>/<repo>:environment:<name>` — exactly what
+        # 40-ci-access.yaml binds, one RoleBinding per environment, in the
+        # classic form whatever form `sub` has. The `github:` prefix keeps these
+        # identities in their own space so they can never collide with a
+        # ServiceAccount or a certificate user. (An expression cannot be
+        # combined with `prefix`, so the prefix is part of it.)
+        expression: "'github:repo:' + claims.repository + ':environment:' + claims.environment"
       groups:
         # No groups. Group membership from a token is a second, invisible way
         # to hold permissions; here every grant is a RoleBinding naming a user.
