@@ -70,6 +70,42 @@ describe('seal-app-secrets.sh', () => {
     }
   });
 
+  // Review of PR #23: an unanswered STRIPE_WEBHOOK_SECRET sealed as the literal
+  // `not-configured` let anyone who read the script sign a Stripe event the API
+  // accepts. A known string is allowed for an identifier, never for a secret.
+  it('never seals an unanswered secret as a fixed string', () => {
+    const identifiers = (/^IDENTIFIERS='(.*)'$/mu.exec(script)?.[1] ?? '')
+      .split(/\s+/u)
+      .filter((key) => key.length > 0);
+    expect(identifiers.length).toBeGreaterThan(0);
+    for (const key of identifiers) {
+      expect(providerKeys()).toContain(key);
+      expect(key, `${key} is a secret, not an identifier`).not.toMatch(
+        /SECRET|TOKEN|KEY|PASSWORD/u,
+      );
+    }
+    for (const verifier of ['STRIPE_WEBHOOK_SECRET', 'TWILIO_AUTH_TOKEN']) {
+      expect(providerKeys()).toContain(verifier);
+      expect(identifiers).not.toContain(verifier);
+    }
+
+    const start = logicalLines.findIndex((line) => line.trim() === 'ask() {');
+    const end = logicalLines.findIndex((line, index) => index > start && line === '}');
+    expect(start).toBeGreaterThan(-1);
+    const body = logicalLines.slice(start + 1, end).map((line) => line.trim());
+
+    // What ask() writes: the answer, the identifier placeholder, or random bytes.
+    const writes = body.filter((line) => /^(put|hex32) /u.test(line));
+    expect(writes.toSorted()).toEqual([
+      'hex32 "${WORK}/${key}"',
+      'put "${WORK}/${key}" "$value"',
+      `put "\${WORK}/\${key}" 'not-configured'`,
+    ]);
+    const fixed = body.indexOf(`put "\${WORK}/\${key}" 'not-configured'`);
+    expect(body[fixed - 1]).toBe('if [[ $IDENTIFIERS == *" ${key} "* ]]; then');
+    expect(body.join('\n')).not.toMatch(/value=(?!'')\S/u);
+  });
+
   it('seals the key material the chart mounts', () => {
     expect(sealedSecrets().get('key-material')).toEqual(['jwt.key', 'jwt.pub', 'pii.key']);
   });

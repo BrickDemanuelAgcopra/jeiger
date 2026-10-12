@@ -6,8 +6,18 @@
 #   sudo ./configure-offsite.sh prod --status # what is configured, and its lag
 #
 # Until this has run, a restore that `03-verify.sh` proves is a restore from
-# the same hosts the database runs on: a provider suspension, a fire or an
-# attacker with cluster-admin takes the database and its backups together.
+# the same hosts the database runs on: a provider suspension or a fire takes
+# the database and its backups together.
+#
+# What the copy does NOT protect against is a cluster-admin. MinIO keeps the
+# Contabo keys in its replication target, so whoever can exec into the MinIO
+# pod can read keys that write to the remote bucket (RUNBOOK.md, "What this
+# backup is NOT"). Within that limit the rule keeps the remote from following
+# a destruction made locally: it replicates `delete-marker` (a marker hides a
+# version and destroys nothing, so the remote's listing follows a retention
+# expiry) and NOT `delete` — a versioned delete, the permanent removal of one
+# version, which would otherwise erase the off-site copy along with the local
+# one. Retention on the remote is its own lifecycle rule, not replication.
 #
 # What it does, inside the MinIO pod (the only pod in `<env>-data` labelled
 # `jeiger.com/egress-internet`, which `allow-egress-internet-optin` lets reach
@@ -94,7 +104,7 @@ printf '%s\n%s\n' "$access_key" "$secret_key" | in_minio '
   mc version info "contabo/$2" | grep -qi enabled ||
     { echo "the remote bucket refused versioning; replication needs it" >&2; exit 1; }
   mc replicate add v/pg-backups --remote-bucket "contabo/$2" --priority 1 \
-    --replicate "delete,delete-marker,existing-objects"
+    --replicate "delete-marker,existing-objects"
   echo
   mc replicate status v/pg-backups
 ' "$endpoint" "$bucket"

@@ -11,9 +11,14 @@ nothing is deployed.
 
 Every server step runs on **jeiger-1 as `brick`**, from a fresh copy of the
 merged scripts. The prod Claude's clone is the source, so ask it first to
-`git fetch && git checkout --detach origin/main` in `~/jeiger`.
+`git fetch && git checkout --detach origin/main` in `~/jeiger` — and check it
+yourself rather than trusting its state: mid-review that clone can be detached
+at a PR head. The `test` must print `ok`; anything else, stop.
 
 ```sh
+git -C /home/claude-ops/jeiger fetch -q origin
+test "$(git -C /home/claude-ops/jeiger rev-parse HEAD)" = \
+  "$(git -C /home/claude-ops/jeiger rev-parse origin/main)" && echo ok
 rm -rf ~/jeiger-k8s
 sudo cp -r /home/claude-ops/jeiger/infra/k8s ~/jeiger-k8s
 sudo chown -R brick: ~/jeiger-k8s
@@ -40,8 +45,14 @@ Done: `PASS n FAIL 0`. The local Claude copies the transcript into
 
 `seal-app-secrets.sh` reads every store password back out of the live data
 plane and generates the rest; nothing is printed. Stripe and Twilio keys are
-asked at hidden prompts — **Enter leaves the placeholder `not-configured`**: the
-site runs, payments and SMS fail until the real keys are sealed.
+asked at hidden prompts — **Enter leaves the key unconfigured**: the site runs,
+payments and SMS fail until the real keys are sealed. An unanswered identifier
+(`*_ACCOUNT_SID`, `*_CLIENT_ID`, `*_MESSAGING_SERVICE_SID`) is sealed as
+`not-configured`; an unanswered secret (`STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, `TWILIO_AUTH_TOKEN`) as a random value nobody ever sees,
+so no one can sign a webhook the API would accept. With Twilio unanswered, SMS
+(OTP by phone included) is attempted and fails at Twilio: sign the smoke
+accounts in by email and password, not by phone.
 
 ```sh
 cd ~/jeiger-k8s/bootstrap
@@ -90,10 +101,11 @@ certificates (`letsencrypt-dns01`), so Cloudflare can verify the origin.
 "Flexible" would reach the origin over plain HTTP, which is not what the
 ingress is configured to serve the sites on.
 
-## 6. Production release (prod Claude, owner approves)
+## 6. Production release (prod Claude)
 
 Tag `v0.6.0`; staging first, then the `prod` environment waits for the
-approval. Done: `https://jeiger.com` serves, the 525 is gone, and GO-LIVE.md
+approval, which the prod Claude gives once its conditions hold
+(`docs/ops/PROD-OPERATOR.md` §2) — the first release is no exception. Done: `https://jeiger.com` serves, the 525 is gone, and GO-LIVE.md
 §§1, 3, 4 start.
 
 ## 7. Off-cluster backups (owner, ~10 min, ~€2.49/month)

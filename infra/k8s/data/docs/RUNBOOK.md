@@ -29,17 +29,27 @@ Object Storage**, off-cluster. MinIO is the only pod in either data namespace
 that carries `jeiger.com/egress-internet: "true"`, precisely so it can do this
 and so the databases cannot. Configuring it needs Contabo credentials, which is
 a prerequisite this repository does not have yet (the same list as the DNS and
-the VPS access P36 deferred), so:
+the VPS access P36 deferred). `configure-offsite.sh <env>` sets it up (keys at
+hidden prompts, never an argument; `docs/ops/FIRST-RELEASE.md` §7), and
+`configure-offsite.sh <env> --status` shows the rule and its lag.
 
-```sh
-# When the credentials exist — from inside the MinIO pod, with mc:
-mc alias set contabo https://<region>.contabostorage.com "$ACCESS_KEY" "$SECRET_KEY"
-mc mb --ignore-existing contabo/jeiger-pg-backups
-mc replicate add v/pg-backups \
-    --remote-bucket "https://<ACCESS_KEY>:<SECRET_KEY>@<region>.contabostorage.com/jeiger-pg-backups" \
-    --replicate "delete,delete-marker,existing-objects"
-mc replicate status v/pg-backups
-```
+**The off-site copy does not protect against a cluster-admin.** MinIO keeps the
+Contabo access and secret key in its replication target configuration, because
+a running replication has to read them from there — so anyone who can exec into
+the MinIO pod (or read its volume) can read keys that write to, and delete from,
+the remote bucket. What the copy covers is the loss of the cluster itself: a
+fire, a provider suspension, a bad `local-path` volume. Two things narrow the
+rest, and neither closes it:
+
+- The rule replicates `delete-marker` and **not** `delete`. A marker only hides
+  a version; a versioned delete is the permanent removal of one, and replicating
+  it would let a local deletion erase the off-site copy too. Retention on the
+  remote is therefore a lifecycle rule on the Contabo bucket (expire noncurrent
+  versions after the window you want), set there, never by replication.
+- Object lock on the remote bucket, if Contabo offers it for the region, is
+  what would make the copy hold against someone holding those keys. Until then,
+  treat the Contabo keys as cluster-admin-readable and rotate them in the
+  Contabo panel if cluster-admin is ever suspected to be compromised.
 
 **Until that is configured, `03-verify.sh` proving the restore works proves the
 archive is intact, not that it is safe.** The distinction is worth keeping sharp:

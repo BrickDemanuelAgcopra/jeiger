@@ -36,10 +36,18 @@
 # notification-worker) are generated once and sealed into each from one file.
 #
 # Third-party credentials (STRIPE_*, TWILIO_*) are asked for at hidden prompts.
-# An empty answer seals the placeholder `not-configured`: the schema accepts any
-# non-empty value, so the deployables start, and every payment and SMS fails
-# until the real value is sealed with `--only`-style re-sealing by hand
-# (delete the file, re-run). The run lists which ones it left as placeholders.
+# An empty answer still seals something non-empty, so the schema accepts it and
+# the deployables start, and every payment and SMS fails until the real value is
+# sealed by hand (delete the file, re-run). What it seals depends on the key:
+#   - an account identifier (IDENTIFIERS: an SID, a client ID) seals the
+#     placeholder `not-configured` — knowing it lets nobody do anything;
+#   - every other key is a secret, and two of them VERIFY inbound webhooks
+#     (STRIPE_WEBHOOK_SECRET, TWILIO_AUTH_TOKEN): a string printed in this repo
+#     there would let anyone sign a `payment_intent.succeeded` the API accepts
+#     (the controller refuses only '' and `whsec_replace_me`). So an unanswered
+#     secret seals a random 32-byte value that is never kept or shown — nobody,
+#     the operator included, can sign with it.
+# The run lists which keys it left unanswered.
 #
 # It refuses to overwrite a SealedSecret that already exists: a second run
 # would rotate GAME_SERVICE_TOKEN in api-core and not in a colyseus that has
@@ -187,6 +195,9 @@ hex32 "${WORK}/unsubscribe"
 for app in consumer business admin; do hex32 "${WORK}/csrf-${app}"; done
 
 # Third-party credentials, at hidden prompts.
+# Only an identifier may be sealed as a known string (the header);
+# seal-app-secrets.test.ts holds every *SECRET*, *TOKEN* and *KEY* out of it.
+IDENTIFIERS=' STRIPE_CONNECT_CLIENT_ID TWILIO_ACCOUNT_SID TWILIO_MESSAGING_SERVICE_SID '
 PLACEHOLDERS=()
 ask() {
   local key="$1" value=''
@@ -194,11 +205,16 @@ ask() {
     read -rsp "${key} (${ENV_NAME}; not echoed; Enter = not configured yet): " value
     printf '\n'
   fi
-  if [[ -z $value ]]; then
-    value='not-configured'
-    PLACEHOLDERS+=("$key")
+  if [[ -n $value ]]; then
+    put "${WORK}/${key}" "$value"
+    return
   fi
-  put "${WORK}/${key}" "$value"
+  PLACEHOLDERS+=("$key")
+  if [[ $IDENTIFIERS == *" ${key} "* ]]; then
+    put "${WORK}/${key}" 'not-configured'
+  else
+    hex32 "${WORK}/${key}"
+  fi
 }
 log "third-party credentials for ${ENV_NAME} — ${ENV_NAME} values, never the other environment's"
 for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID \
@@ -273,7 +289,7 @@ if [[ $ENV_NAME == staging ]]; then
 fi
 
 if ((${#PLACEHOLDERS[@]} > 0)); then
-  warn "left as the placeholder 'not-configured': ${PLACEHOLDERS[*]} — payments/SMS fail until sealed for real"
+  warn "not answered: ${PLACEHOLDERS[*]} — identifiers sealed as 'not-configured', secrets as an unknown random value; payments/SMS fail until sealed for real"
 fi
 log "done. Next:
   --ghcr-pull (asks for the token), then apply:
