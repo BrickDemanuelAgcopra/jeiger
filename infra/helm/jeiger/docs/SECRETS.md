@@ -12,7 +12,10 @@ password inside `DATABASE_URL` here.
 
 In staging and production these are **SealedSecrets** (ADR-007): encrypted with
 the cluster's public key, safe to commit, decryptable only by the controller
-inside that cluster. `seal.sh` writes
+inside that cluster. `infra/k8s/bootstrap/seal-app-secrets.sh <env>` runs every
+step below on a server node in one go (TASK-096b), with each Secret's keys held
+to the chart's `secretKeys` by `apps/api/test/infra/seal-app-secrets.test.ts`;
+the recipe stays as the reference. `seal.sh` writes
 `infra/k8s/secrets/<namespace>/<name>.sealedsecret.yaml`, and its scope is
 `strict` — the sealed value is bound to that exact namespace **and** name, so a
 renamed or moved manifest becomes permanently unreadable rather than silently
@@ -130,12 +133,15 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}"
 
 # --- indexer ------------------------------------------------------------
-# Four values. It reads the stores, writes OpenSearch and touches no money.
+# Six values. It reads the stores, writes OpenSearch and touches no money; the
+# media credential is in the chart's `indexer.secretKeys`, and a recipe that
+# left it out would have been a CreateContainerConfigError (TASK-096b).
 ./seal.sh "$NS" jeiger-indexer \
   "DATABASE_URL=postgresql://jeiger_indexer:${PG_INDEXER}@${PG_HOST}/jeiger" \
   "CASSANDRA_PASSWORD=${CA_INDEXER}" \
   "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}" \
-  "OPENSEARCH_PASSWORD=${OS_INDEXER}"
+  "OPENSEARCH_PASSWORD=${OS_INDEXER}" \
+  "S3_ACCESS_KEY_ID=${S3_ID}" "S3_SECRET_ACCESS_KEY=${S3_KEY}"
 
 # --- colyseus -----------------------------------------------------------
 # Two values (P59). The room server reaches Redis and api-core and no database,

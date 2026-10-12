@@ -1,0 +1,76 @@
+/**
+ * `infra/k8s/bootstrap/seal-app-secrets.sh` against the chart (TASK-096b).
+ *
+ * The script seals one Secret per deployable, and the chart looks every key of
+ * a deployable's `secretKeys` up in that Secret — a key the script leaves out
+ * is a pod in `CreateContainerConfigError` on the first release, twenty
+ * minutes into it. That happened on paper before it could happen for real:
+ * SECRETS.md's recipe gave the indexer four values while the chart asked for
+ * six. So the keys each `seal "$NS" jeiger-<deployable>` call writes are held
+ * to `values.yaml` here, in both directions.
+ */
+
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const script = readFileSync(resolve(repoRoot, 'infra/k8s/bootstrap/seal-app-secrets.sh'), 'utf8');
+const values = parse(readFileSync(resolve(repoRoot, 'infra/helm/jeiger/values.yaml'), 'utf8')) as {
+  deployables: Record<string, { secretKeys?: string[] }>;
+};
+
+/** The script as the shell reads it: a line ending in `\` joined to the next. */
+const logicalLines = script.replace(/\r\n/gu, '\n').replace(/\\\n/gu, ' ').split('\n');
+
+/** The third-party keys `"${providers[@]}"` expands to: the `for key in …; do ask` list. */
+function providerKeys(): string[] {
+  const loop = logicalLines.find((line) => /^for key in .*; do$/u.test(line.trim()));
+  const keys = /^for key in (.*); do$/u.exec(loop?.trim() ?? '')?.[1] ?? '';
+  return keys.split(/\s+/u).filter((key) => key.length > 0);
+}
+
+/** Each `seal "$NS" jeiger-<name> …` call, with the keys it writes. */
+function sealedSecrets(): Map<string, string[]> {
+  const sealed = new Map<string, string[]>();
+  const calls = logicalLines.map((line) => /^seal "\$NS" jeiger-([a-z-]+)(.*)$/u.exec(line));
+  for (const [, name = '', body = ''] of calls.filter((call) => call !== null)) {
+    const keys = [...body.matchAll(/"([A-Za-z0-9_.]+)=\$\{WORK\}/gu)].map((match) => match[1]!);
+    if (body.includes('"${providers[@]}"')) keys.push(...providerKeys());
+    sealed.set(name, keys.toSorted());
+  }
+  return sealed;
+}
+
+describe('seal-app-secrets.sh', () => {
+  it('reads the six third-party keys it asks for', () => {
+    expect(providerKeys()).toEqual([
+      'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
+      'STRIPE_CONNECT_CLIENT_ID',
+      'TWILIO_ACCOUNT_SID',
+      'TWILIO_AUTH_TOKEN',
+      'TWILIO_MESSAGING_SERVICE_SID',
+    ]);
+  });
+
+  it("seals exactly the keys each deployable's secretKeys names", () => {
+    const sealed = sealedSecrets();
+    const deployables = Object.entries(values.deployables).filter(
+      ([, deployable]) => (deployable.secretKeys ?? []).length > 0,
+    );
+
+    expect(deployables.length).toBeGreaterThan(0);
+    for (const [name, deployable] of deployables) {
+      expect(sealed.get(name), `seal-app-secrets.sh seals no jeiger-${name}`).toBeDefined();
+      expect(sealed.get(name), `jeiger-${name}`).toEqual((deployable.secretKeys ?? []).toSorted());
+    }
+  });
+
+  it('seals the key material the chart mounts', () => {
+    expect(sealedSecrets().get('key-material')).toEqual(['jwt.key', 'jwt.pub', 'pii.key']);
+  });
+});
