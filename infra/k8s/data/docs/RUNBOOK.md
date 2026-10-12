@@ -46,6 +46,11 @@ archive is intact, not that it is safe.** The distinction is worth keeping sharp
 a nightly restore that passes for a year says nothing about the day the cluster
 is gone.
 
+**Production, 2026-10-12 (TASK-096c):** `03-verify.sh prod` passed 68/0 on the
+three-node cluster, the restore included (`evidence/acceptance-prod.txt`). That
+proves the archive restores — on the same hosts. Off-cluster replication is
+still not configured, so the paragraph above holds for production unchanged.
+
 **The Cassandra snapshots have the same shape, only more so.** `nodetool
 snapshot` makes hard links to the current SSTables _on the same volume_. It
 protects against a `TRUNCATE` or a dropped table and against nothing else — it

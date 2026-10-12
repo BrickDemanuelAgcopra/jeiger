@@ -1,0 +1,324 @@
+JEIGER — data stores acceptance
+===============================
+
+P37 . TASK-037 . infra/k8s/data . 2026-10-12 04:19:43Z
+environment: prod (prod-data, prod-restore)
+kubeconfig:  /etc/rancher/k3s/k3s.yaml
+context:     default
+
+==> 1. operators
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS     IMAGES                                              SELECTOR
+barman-cloud          1/1     1            1           26h   barman-cloud   ghcr.io/cloudnative-pg/plugin-barman-cloud:v0.8.0   app=barman-cloud
+cnpg-cloudnative-pg   1/1     1            1           26h   manager        ghcr.io/cloudnative-pg/cloudnative-pg:1.30.0        app.kubernetes.io/instance=cnpg,app.kubernetes.io/name=cloudnative-pg
+
+  PASS  cnpg-cloudnative-pg is available
+  PASS  barman-cloud is available
+
+==> 2. workloads
+NAME                                         READY   AGE   CONTAINERS                      IMAGES
+statefulset.apps/cassandra                   3/3     26h   cassandra,jmx-exporter          cassandra:5.0.9@sha256:da9dad3aaf67c4e5126c6aafa769460d75f27c1716951c48896ff5c4e97d2af3,ghcr.io/brickdemanuelagcopra/jmx-exporter@sha256:ab5f655d809bc17c3e5a31dbba468c1596603608014f43e6f6317be203f67286
+statefulset.apps/minio                       1/1     26h   minio                           cgr.dev/chainguard/minio:latest-dev@sha256:74ef50b64473eddd005d5c9ac89240f01b5d92adf231635d04c7d0c36675a0e7
+statefulset.apps/opensearch-cluster-master   3/3     26h   opensearch                      opensearchproject/opensearch:3.8.0
+statefulset.apps/redis                       3/3     26h   redis,sentinel,redis-exporter   redis:8.10.1@sha256:298e5b3bc566bade82f46ad5511777a4a07a294097ce16ada2f6a42be5239df5,redis:8.10.1@sha256:298e5b3bc566bade82f46ad5511777a4a07a294097ce16ada2f6a42be5239df5,oliver006/redis_exporter:v1.91.1@sha256:c67a432dba6b4ae30f471e3c77cf14a289133bbeeb89abb0bb03e6092efb2836
+
+NAME                                  READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                                                                                               SELECTOR
+deployment.apps/netpol-target         1/1     1            1           37h   whoami       traefik/whoami:v1.12.0@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44                                       app.kubernetes.io/name=netpol-target
+deployment.apps/opensearch-exporter   1/1     1            1           26h   exporter     quay.io/prometheuscommunity/elasticsearch-exporter:v1.11.0@sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6   app.kubernetes.io/name=opensearch-exporter
+deployment.apps/redis-haproxy         2/2     2            2           26h   haproxy      haproxy:3.4.4-alpine3.24@sha256:c0afc4864dca9c68694cd1290433f0ee79b5c55be80f6745a165ffe373b9a564                                     app.kubernetes.io/name=redis-haproxy
+
+NAME                                   READY   STATUS      RESTARTS       AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+cassandra-0                            2/2     Running     0              6m27s   10.42.0.23   jeiger-1   <none>           <none>
+cassandra-1                            2/2     Running     0              10m     10.42.1.42   jeiger-2   <none>           <none>
+cassandra-2                            2/2     Running     0              14m     10.42.2.40   jeiger-3   <none>           <none>
+cassandra-init-l9qn5                   0/1     Completed   1 (13m ago)    14m     10.42.2.39   jeiger-3   <none>           <none>
+minio-0                                1/1     Running     1 (18h ago)    26h     10.42.1.31   jeiger-2   <none>           <none>
+minio-provision-nz52c                  0/1     Completed   0              14m     10.42.0.18   jeiger-1   <none>           <none>
+netpol-target-6967966c57-zjk6p         1/1     Running     0              37h     10.42.2.20   jeiger-3   <none>           <none>
+opensearch-cluster-master-0            1/1     Running     0              26h     10.42.2.30   jeiger-3   <none>           <none>
+opensearch-cluster-master-1            1/1     Running     1 (18h ago)    26h     10.42.1.36   jeiger-2   <none>           <none>
+opensearch-cluster-master-2            1/1     Running     0              26h     10.42.0.12   jeiger-1   <none>           <none>
+opensearch-exporter-77858466f9-7s4v9   1/1     Running     1 (18h ago)    26h     10.42.1.29   jeiger-2   <none>           <none>
+pg-jeiger-1                            2/2     Running     2 (18h ago)    26h     10.42.1.39   jeiger-2   <none>           <none>
+pg-jeiger-2                            2/2     Running     0              26h     10.42.2.35   jeiger-3   <none>           <none>
+redis-0                                3/3     Running     0              26h     10.42.2.29   jeiger-3   <none>           <none>
+redis-1                                3/3     Running     0              26h     10.42.0.10   jeiger-1   <none>           <none>
+redis-2                                3/3     Running     67 (18h ago)   26h     10.42.1.32   jeiger-2   <none>           <none>
+redis-haproxy-778c8fd9d5-84bb5         1/1     Running     0              63m     10.42.2.38   jeiger-3   <none>           <none>
+redis-haproxy-778c8fd9d5-zlmlw         1/1     Running     0              26h     10.42.0.7    jeiger-1   <none>           <none>
+
+  PASS  statefulset/minio 1/1 Ready
+  PASS  statefulset/cassandra 3/3 Ready
+  PASS  statefulset/redis 3/3 Ready
+  PASS  statefulset/opensearch-cluster-master 3/3 Ready
+  PASS  deployment/redis-haproxy 2 Ready
+
+==> 3. hardening
+  PASS  prod-data refuses a LoadBalancer Service
+  PASS  prod-data refuses a NodePort Service
+  PASS  prod-restore refuses a LoadBalancer Service
+  PASS  prod-restore refuses a NodePort Service
+  PASS  every Service in the data namespace is ClusterIP
+  PASS  prod-data still enforces restricted
+  PASS  prod-restore still enforces restricted
+  PASS  prod-data refuses a privileged root pod
+  PASS  prod-restore refuses a privileged root pod
+
+POD                                    RUN-AS-NON-ROOT   UID      SECCOMP
+cassandra-0                            true              999      RuntimeDefault
+cassandra-1                            true              999      RuntimeDefault
+cassandra-2                            true              999      RuntimeDefault
+cassandra-init-l9qn5                   true              999      RuntimeDefault
+minio-0                                true              1000     RuntimeDefault
+minio-provision-nz52c                  true              1000     RuntimeDefault
+netpol-target-6967966c57-zjk6p         <none>            <none>   RuntimeDefault
+opensearch-cluster-master-0            true              1000     RuntimeDefault
+opensearch-cluster-master-1            true              1000     RuntimeDefault
+opensearch-cluster-master-2            true              1000     RuntimeDefault
+opensearch-exporter-77858466f9-7s4v9   true              65534    RuntimeDefault
+pg-jeiger-1                            true              26       RuntimeDefault
+pg-jeiger-2                            true              26       RuntimeDefault
+redis-0                                true              999      RuntimeDefault
+redis-1                                true              999      RuntimeDefault
+redis-2                                true              999      RuntimeDefault
+redis-haproxy-778c8fd9d5-84bb5         true              99       RuntimeDefault
+redis-haproxy-778c8fd9d5-zlmlw         true              99       RuntimeDefault
+
+  PASS  statefulset/minio has one replica — anti-affinity would spread nothing
+  PASS  statefulset/minio claims jeiger-data (jeiger-data)
+  PASS  statefulset/minio sets a memory limit on every container
+  PASS  statefulset/cassandra declares pod anti-affinity
+  PASS  statefulset/cassandra claims jeiger-data (jeiger-data)
+  PASS  statefulset/cassandra sets a memory limit on every container
+  PASS  statefulset/redis declares pod anti-affinity
+  PASS  statefulset/redis claims jeiger-data (jeiger-data)
+  PASS  statefulset/redis sets a memory limit on every container
+  PASS  statefulset/opensearch-cluster-master declares pod anti-affinity
+  PASS  statefulset/opensearch-cluster-master claims jeiger-data (jeiger-data)
+  PASS  statefulset/opensearch-cluster-master sets a memory limit on every container
+  PASS  jeiger-data retains volumes (PVC classes in use: jeiger-data )
+
+==> 4. PostgreSQL — primary, replica and streaming
+NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+pg-jeiger   26h   2           2       Cluster in healthy state   pg-jeiger-2
+
+NAME          READY   STATUS    RESTARTS      AGE   INSTANCEROLE
+pg-jeiger-1   2/2     Running   2 (18h ago)   26h   replica
+pg-jeiger-2   2/2     Running   0             26h   primary
+
+  PASS  PostgreSQL: 2/2 instances ready (primary + streaming replica)
+  PASS  primary is pg-jeiger-2
+
+ application_name |   state   | sync_state | sent_lsn  | write_lsn | flush_lsn | replay_lsn | write_lag | replay_lag 
+------------------+-----------+------------+-----------+-----------+-----------+------------+-----------+------------
+ pg-jeiger-1      | streaming | async      | 0/E000000 | 0/E000000 | 0/E000000 | 0/E000000  | -         | -
+(1 row)
+
+  PASS  1 standby streaming from the primary
+
+      extname       | extversion 
+--------------------+------------
+ citext             | 1.6
+ pg_stat_statements | 1.10
+ pg_trgm            | 1.6
+ pgcrypto           | 1.3
+ plpgsql            | 1.0
+ postgis            | 3.6.4
+(6 rows)
+
+  PASS  postgis, pgcrypto, citext and pg_trgm are installed
+
+       rolname        | rolsuper | rolcreatedb | rolcreaterole | rolreplication | rolbypassrls | rolconnlimit 
+----------------------+----------+-------------+---------------+----------------+--------------+--------------
+ jeiger_api           | f        | f           | f             | f              | f            |           -1
+ jeiger_backup_verify | f        | f           | f             | f              | f            |           -1
+ jeiger_game          | f        | f           | f             | f              | f            |           40
+ jeiger_indexer       | f        | f           | f             | f              | f            |           40
+ jeiger_worker        | f        | f           | f             | f              | f            |           40
+(5 rows)
+
+  PASS  no jeiger_* role is a superuser or can create databases, roles or replication slots
+  PASS  plaintext TCP connections are rejected (TLS is mandatory)
+
+==> 5. the replication-lag metric
+  PASS  the instance exporter publishes replication metrics:
+          cnpg_pg_replication_in_recovery 0
+          cnpg_pg_replication_is_wal_receiver_up 0
+          cnpg_pg_replication_lag 0
+          cnpg_pg_replication_slots_active{database="",slot_name="_cnpg_pg_jeiger_1",slot_type="physical"} 1
+          cnpg_pg_replication_slots_pg_wal_lsn_diff{database="",slot_name="_cnpg_pg_jeiger_1",slot_type="physical"} 0
+          cnpg_pg_replication_streaming_replicas 1
+          cnpg_pg_stat_replication_backend_start{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 1.791711517551451e+09
+          cnpg_pg_stat_replication_backend_xmin_age{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_flush_diff_bytes{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_flush_lag_seconds{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_replay_diff_bytes{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_replay_lag_seconds{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_sent_diff_bytes{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_write_diff_bytes{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+          cnpg_pg_stat_replication_write_lag_seconds{application_name="pg-jeiger-1",client_addr="10.42.1.39/32",client_port="57424",usename="streaming_replica"} 0
+  PASS  the exporter reports no failing collectors
+  PASS  cnpg_pg_replication_lag = 0 seconds
+
+==> 6. object storage
+    ├──────────────────────┬─────────┬────────┬──────┬────────────────┬─────────────────────┤
+    │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ EXPIRE DELETEMARKER │
+    ├──────────────────────┼─────────┼────────┼──────┼────────────────┼─────────────────────┤
+    │ db65p32gm78c7omb0450 │ Enabled │ -      │ -    │              0 │ true                │
+    └──────────────────────┴─────────┴────────┴──────┴────────────────┴─────────────────────┘
+    ┌─────────────────────────────────────────────────────────────────────────────────┐
+    │ Expiration for older versions (NoncurrentVersionExpiration)                     │
+    ├──────────────────────┬─────────┬────────┬──────┬────────────────┬───────────────┤
+    │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ KEEP VERSIONS │
+    ├──────────────────────┼─────────┼────────┼──────┼────────────────┼───────────────┤
+    │ db65p32gm78c7omb0450 │ Enabled │ -      │ -    │              1 │             0 │
+    └──────────────────────┴─────────┴────────┴──────┴────────────────┴───────────────┘
+      media-public   versioning=jeiger/media-public versioning is enabled  anonymous=Access permission for `jeiger/media-public` is `private` 
+    ┌───────────────────────────────────────────────────────────────────────────────────────┐
+    │ Expiration for latest version (Expiration)                                            │
+    ├──────────────────────┬─────────┬────────┬──────┬────────────────┬─────────────────────┤
+    │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ EXPIRE DELETEMARKER │
+    ├──────────────────────┼─────────┼────────┼──────┼────────────────┼─────────────────────┤
+    │ db65p3agm78c7s6t1mh0 │ Enabled │ -      │ -    │              0 │ true                │
+    └──────────────────────┴─────────┴────────┴──────┴────────────────┴─────────────────────┘
+    ┌─────────────────────────────────────────────────────────────────────────────────┐
+    │ Expiration for older versions (NoncurrentVersionExpiration)                     │
+    ├──────────────────────┬─────────┬────────┬──────┬────────────────┬───────────────┤
+    │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ KEEP VERSIONS │
+    ├──────────────────────┼─────────┼────────┼──────┼────────────────┼───────────────┤
+    │ db65p3agm78c7s6t1mh0 │ Enabled │ -      │ -    │              1 │             0 │
+    └──────────────────────┴─────────┴────────┴──────┴────────────────┴───────────────┘
+    
+    minio-provision: service accounts
+    AccessKey: jeiger_backups
+    Status: enabled
+    PolicyName: jeiger-backups
+    MemberOf: []
+    AccessKey: jeiger_media
+    Status: enabled
+    PolicyName: jeiger-media
+    MemberOf: []
+    minio-provision: backup credential can list pg-backups
+    minio-provision: backup credential is refused on media-private (correct)
+    minio-provision: done
+
+  PASS  bucket pg-backups: versioning enabled
+  PASS  bucket media-private: versioning enabled
+  PASS  bucket media-public: versioning enabled
+
+    ┌───────────────────────────────────────────────────────────────────────────────────────┐
+    │ Expiration for latest version (Expiration)                                            │
+    ├──────────────────────┬─────────┬────────┬──────┬────────────────┬─────────────────────┤
+    │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ EXPIRE DELETEMARKER │
+    ├──────────────────────┼─────────┼────────┼──────┼────────────────┼─────────────────────┤
+    │ db65p32gm78c7r2b0st0 │ Enabled │ -      │ -    │              0 │ true                │
+    └──────────────────────┴─────────┴────────┴──────┴────────────────┴─────────────────────┘
+    ┌─────────────────────────────────────────────────────────────────────────────────┐
+    │ Expiration for older versions (NoncurrentVersionExpiration)                     │
+    ├──────────────────────┬─────────┬────────┬──────┬────────────────┬───────────────┤
+    │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ KEEP VERSIONS │
+    ├──────────────────────┼─────────┼────────┼──────┼────────────────┼───────────────┤
+    │ db65p32gm78c7r2b0st0 │ Enabled │ -      │ -    │             35 │             0 │
+    └──────────────────────┴─────────┴────────┴──────┴────────────────┴───────────────┘
+
+==> 7. Cassandra
+Datacenter: dc1
+===============
+Status=Up/Down
+|/ State=Normal/Leaving/Joining/Moving
+--  Address     Load        Tokens  Owns (effective)  Host ID                               Rack 
+UN  10.42.1.42  224.81 KiB  16      100.0%            1eccb1c2-f405-4a66-a8ee-5f8112ce65a7  rack1
+UN  10.42.2.40  230.86 KiB  16      100.0%            d59a66f7-1cc9-41f1-9faf-d614575d9a2a  rack1
+UN  10.42.0.23  163.29 KiB  16      100.0%            c3f074f4-34ec-4023-a1d5-dfdf9ca532c0  rack1
+
+
+  PASS  3 nodes Up/Normal
+  PASS  unauthenticated CQL is refused
+  PASS  jeiger_api authenticates
+  PASS  jeiger_api is refused DROP on jeiger_analytics (authorizer enforcing)
+
+
+Warning: Cannot create directory at `/home/cassandra/.cassandra`. Command history will not be saved. Please check what was the environment property CQL_HISTORY set to.
+
+
+ keyspace_name    | replication
+------------------+-------------------------------------------------------------------------------
+ jeiger_analytics | {'class': 'org.apache.cassandra.locator.NetworkTopologyStrategy', 'dc1': '3'}
+      jeiger_core | {'class': 'org.apache.cassandra.locator.NetworkTopologyStrategy', 'dc1': '3'}
+      jeiger_game | {'class': 'org.apache.cassandra.locator.NetworkTopologyStrategy', 'dc1': '3'}
+    jeiger_social | {'class': 'org.apache.cassandra.locator.NetworkTopologyStrategy', 'dc1': '3'}
+      system_auth | {'class': 'org.apache.cassandra.locator.NetworkTopologyStrategy', 'dc1': '3'}
+
+(5 rows)
+  PASS  5 keyspaces at NetworkTopologyStrategy dc1:3
+  PASS  the default cassandra/cassandra credential is gone
+
+==> 8. Redis, Sentinel and the master router
+  PASS  unauthenticated commands are refused (NOAUTH Authentication required.)
+
+    name	jeiger
+    ip	redis-0.redis-headless.prod-data.svc.cluster.local
+    port	6379
+    flags	master
+    role-reported	master
+    role-reported-time	94388829
+    num-slaves	2
+    num-other-sentinels	2
+    quorum	2
+
+  PASS  Sentinel's master is redis-0.redis-headless.prod-data.svc.cluster.local
+  PASS  the quorum sees 2 other Sentinels (3 in total)
+  PASS  the `redis` Service reaches a node whose role is master
+  PASS  the `redis` Service and Sentinel agree on the same instance (ef0df5b860fb…)
+  PASS  a write through the `redis` Service succeeds
+  PASS  the master has 2 connected replicas
+
+==> 9. OpenSearch
+    {
+      "cluster_name" : "opensearch-cluster",
+      "status" : "green",
+      "timed_out" : false,
+      "number_of_nodes" : 3,
+      "number_of_data_nodes" : 3,
+      "discovered_master" : true,
+      "discovered_cluster_manager" : true,
+      "active_primary_shards" : 7,
+      "active_shards" : 19,
+      "relocating_shards" : 0,
+      "initializing_shards" : 0,
+      "unassigned_shards" : 0,
+      "delayed_unassigned_shards" : 0,
+      "number_of_pending_tasks" : 0,
+      "number_of_in_flight_fetch" : 0,
+      "task_max_waiting_in_queue_millis" : 0,
+      "active_shards_percent_as_number" : 100.0
+    }
+
+  PASS  cluster is green with 3 nodes
+  PASS  an anonymous request is refused (401)
+  PASS  the node trusts exactly the cert-manager CA from the opensearch-ca Secret
+  PASS  the demo certificates were never installed
+  PASS  jeiger_api authenticates
+
+--quick: skipping the backup and the restore.
+
+==> 12. the metrics exporters (P40 · PDD §17)
+  PASS  Cassandra JMX exporter: 3 cassandra_compaction* series on cassandra-0:9404
+          cassandra_compaction_bytes_total 6680.0
+          cassandra_compaction_completed_tasks 195.0
+          cassandra_compaction_pending_tasks 0.0
+
+  PASS  Redis exporter: authenticated (redis_up 1) on redis-0:9121
+          redis_memory_max_bytes 8.05306368e+08
+          redis_memory_used_bytes 3.0350216e+07
+
+  PASS  OpenSearch exporter: 3 elasticsearch_cluster_health_status* series on opensearch-exporter-77858466f9-7s4v9:9114
+          elasticsearch_cluster_health_status{cluster="opensearch-cluster",color="green"} 1
+          elasticsearch_cluster_health_status{cluster="opensearch-cluster",color="red"} 0
+          elasticsearch_cluster_health_status{cluster="opensearch-cluster",color="yellow"} 0
+
+  PASS  PostgreSQL declares the port the PodMonitor selects (postgresql=5432 metrics=9187 status=8000 )
+
+--------------------------------------------------------------
+PASS 63   FAIL 0
+--------------------------------------------------------------
+
