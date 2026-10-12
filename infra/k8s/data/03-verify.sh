@@ -51,6 +51,35 @@ in_pod() {
   kube -n "$DATA_NS" exec "$pod" -c "$container" -- "$@" 2>/dev/null
 }
 
+# metrics_of <pod> <port> — the body of <pod>:<port>/metrics, or nothing.
+#
+# Through the API server's pod proxy first, which needs nothing installed on
+# either side. On a multi-node cluster the namespace's `default-deny` refuses
+# it — the API server dials the pod from another node and no policy admits
+# that — so the first production run (2026-10-12) got a 502 for every exporter
+# and read it as "no metrics". Then from INSIDE the namespace, which
+# `allow-intra-namespace` admits: the PostgreSQL primary's `postgres` container
+# is the one image here known to carry bash, and bash's /dev/tcp needs no curl.
+# The HTTP headers end at the first blank line.
+metrics_of() {
+  local pod="$1" port="$2" body ip client
+  body="$(kube get --raw \
+    "/api/v1/namespaces/${DATA_NS}/pods/${pod}:${port}/proxy/metrics" 2>/dev/null || true)"
+  if [[ -n $body ]]; then
+    printf '%s\n' "$body"
+    return 0
+  fi
+  ip="$(kube -n "$DATA_NS" get pod "$pod" -o jsonpath='{.status.podIP}' 2>/dev/null || true)"
+  client="$(kube -n "$DATA_NS" get pods \
+    -l "cnpg.io/cluster=${PG_CLUSTER_NAME},cnpg.io/instanceRole=primary" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+  [[ -n $ip && -n $client ]] || return 0
+  # shellcheck disable=SC2016 # expanded by the pod's bash, not this one
+  in_pod "$client" postgres bash -c \
+    'exec 3<>"/dev/tcp/$0/$1" && printf "GET /metrics HTTP/1.0\r\nHost: %s\r\n\r\n" "$0" >&3 && cat <&3' \
+    "$ip" "$port" | tr -d '\r' | sed '1,/^$/d' || true
+}
+
 secret_value() {
   kube -n "$DATA_NS" get secret "$1" -o jsonpath="{.data.$2}" | base64 -d
 }
@@ -328,15 +357,12 @@ log '5. the replication-lag metric'
 # this build of CloudNativePG actually publishes. P40 points Prometheus at the
 # same endpoint through a PodMonitor; nothing here depends on P40 existing.
 if [[ -n $primary ]]; then
-  # Read through THE API SERVER'S POD PROXY — not with curl inside the pod, and
-  # not with a port-forward. The operand image is CloudNativePG's `standard`
-  # one, which carries neither curl nor wget (an exec fails with
-  # `exec: "curl": executable file not found in $PATH`), and a port-forward
-  # needs a background process and a sleep in a script that should be
-  # deterministic. `kubectl get --raw .../pods/<pod>:9187/proxy/metrics` needs
-  # nothing installed on either side.
-  metrics="$(kube get --raw \
-    "/api/v1/namespaces/${DATA_NS}/pods/${primary}:9187/proxy/metrics" 2>/dev/null || true)"
+  # Read with `metrics_of` — not with curl inside the pod, and not with a
+  # port-forward. The operand image is CloudNativePG's `standard` one, which
+  # carries neither curl nor wget (an exec fails with `exec: "curl": executable
+  # file not found in $PATH`), and a port-forward needs a background process
+  # and a sleep in a script that should be deterministic.
+  metrics="$(metrics_of "$primary" 9187)"
 
   lag_metrics="$(grep -E '^cnpg_pg_(replication|stat_replication)' <<<"$metrics" | head -20 || true)"
   if [[ -n $lag_metrics ]]; then
@@ -344,7 +370,9 @@ if [[ -n $primary ]]; then
     printf '%s\n' "$lag_metrics" | sed 's/^/          /'
   else
     fail 'no replication metric found on :9187/metrics'
-    grep -cE '^cnpg_' <<<"$metrics" | xargs -I{} printf '          (%s cnpg_* metrics were present)\n' {}
+    # `|| true`: with no match `grep -c` exits 1, and under pipefail that ended
+    # the whole run here, before the backup and the restore (2026-10-12).
+    printf '          (%s cnpg_* metrics were present)\n' "$(grep -cE '^cnpg_' <<<"$metrics" || true)"
   fi
 
   # The exporter's OWN error counter. A collector that cannot run its query
@@ -392,8 +420,14 @@ printf '\n'
 # lifecycle rule then bounds. Read from the server, not from the Job's log.
 root_user="$(secret_value minio-root MINIO_ROOT_USER)"
 root_password="$(secret_value minio-root MINIO_ROOT_PASSWORD)"
+# `MC_CONFIG_DIR` under /tmp: the MinIO container's root filesystem is
+# read-only, and without a writable config directory `mc` refuses every command
+# ("Unable to save new mc config. mkdir /.mc: read-only file system") — which
+# this function's `2>/dev/null` turned into "versioning is 'unknown'" on the
+# first production run (2026-10-12). The rehearsal's image had a writable $HOME.
 mc_run() {
   kube -n "$DATA_NS" exec "$minio_pod" -- env \
+    MC_CONFIG_DIR=/tmp/.mc \
     MC_HOST_v="http://${root_user}:${root_password}@127.0.0.1:9000" \
     mc "$@" 2>/dev/null
 }
@@ -660,7 +694,9 @@ else
   printf '\n'
   log '    what is in the archive'
   mc_run ls --recursive v/pg-backups | tail -20 | sed 's/^/    /' || true
-  archived="$(mc_run ls --recursive v/pg-backups | wc -l | tr -d ' ')"
+  # `|| true`: a failed `mc` under pipefail ended the whole run here, before
+  # the restore (2026-10-12); an unreadable bucket is the FAIL below instead.
+  archived="$(mc_run ls --recursive v/pg-backups | wc -l | tr -d ' ' || true)"
   if [[ ${archived:-0} -gt 0 ]]; then
     pass "${archived} objects in the backup bucket"
   else
@@ -743,16 +779,15 @@ log '12. the metrics exporters (P40 · PDD §17)'
 # so a store deployed without an observability stack still fails loudly rather
 # than silently.
 #
-# Read through THE API SERVER'S POD PROXY, for the reason section 5 gives about
-# CloudNativePG: the exporter images carry no curl and no wget, so an exec fails
-# with `executable file not found`, and a port-forward needs a background process
-# in a script that should be deterministic.
+# Read with `metrics_of`, for the reason section 5 gives about CloudNativePG: the
+# exporter images carry no curl and no wget, so an exec fails with `executable
+# file not found`, and a port-forward needs a background process in a script
+# that should be deterministic.
 
 # scrape_exporter <pod> <port> <expected-metric-prefix> <label>
 scrape_exporter() {
   local pod="$1" port="$2" prefix="$3" label="$4" body families
-  body="$(kube get --raw \
-    "/api/v1/namespaces/${DATA_NS}/pods/${pod}:${port}/proxy/metrics" 2>/dev/null || true)"
+  body="$(metrics_of "$pod" "$port")"
 
   if [[ -z $body ]]; then
     fail "${label}: nothing answered on ${pod}:${port}/metrics"
@@ -795,8 +830,7 @@ printf '\n'
 redis_pod="$(kube -n "$DATA_NS" get pods -l app.kubernetes.io/name=redis \
   -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
 if [[ -n $redis_pod ]]; then
-  redis_metrics="$(kube get --raw \
-    "/api/v1/namespaces/${DATA_NS}/pods/${redis_pod}:${REDIS_EXPORTER_PORT}/proxy/metrics" 2>/dev/null || true)"
+  redis_metrics="$(metrics_of "$redis_pod" "$REDIS_EXPORTER_PORT")"
   if [[ "$(grep -E '^redis_up ' <<<"$redis_metrics" | awk '{print $2}')" == '1' ]]; then
     pass "Redis exporter: authenticated (redis_up 1) on ${redis_pod}:${REDIS_EXPORTER_PORT}"
     grep -E '^redis_memory_(used|max)_bytes' <<<"$redis_metrics" | sed 's/^/          /'

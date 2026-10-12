@@ -1,0 +1,108 @@
+JEIGER — data stores, prod
+================================
+
+context:    default
+namespaces: prod-data, prod-restore
+
+==> 1. prerequisites
+ -- every Secret present
+
+==> 2. re-runnable Jobs are removed before the apply
+ -- removed the previous minio-provision Job
+ -- removed the previous cassandra-init Job
+
+==> 3. applying the overlay
+serviceaccount/cassandra-maintenance serverside-applied
+serviceaccount/opensearch-exporter serverside-applied
+serviceaccount/backup-verify serverside-applied
+role.rbac.authorization.k8s.io/cassandra-maintenance serverside-applied
+role.rbac.authorization.k8s.io/backup-verify serverside-applied
+rolebinding.rbac.authorization.k8s.io/cassandra-maintenance serverside-applied
+rolebinding.rbac.authorization.k8s.io/backup-verify serverside-applied
+configmap/cassandra-cql serverside-applied
+configmap/cassandra-jmx-exporter serverside-applied
+configmap/cassandra-scripts serverside-applied
+configmap/minio-provision-sh serverside-applied
+configmap/pg-bootstrap-sql serverside-applied
+configmap/redis-config serverside-applied
+configmap/redis-haproxy-config serverside-applied
+configmap/redis-scripts serverside-applied
+configmap/backup-verify-scripts serverside-applied
+service/cassandra serverside-applied
+service/cassandra-headless serverside-applied
+service/minio serverside-applied
+service/minio-headless serverside-applied
+service/opensearch-exporter serverside-applied
+service/redis serverside-applied
+service/redis-headless serverside-applied
+service/redis-sentinel serverside-applied
+deployment.apps/opensearch-exporter serverside-applied
+deployment.apps/redis-haproxy serverside-applied
+statefulset.apps/cassandra serverside-applied
+statefulset.apps/minio serverside-applied
+statefulset.apps/redis serverside-applied
+cronjob.batch/cassandra-repair serverside-applied
+cronjob.batch/cassandra-snapshot serverside-applied
+cronjob.batch/backup-verify serverside-applied
+poddisruptionbudget.policy/cassandra serverside-applied
+poddisruptionbudget.policy/redis serverside-applied
+poddisruptionbudget.policy/redis-haproxy serverside-applied
+objectstore.barmancloud.cnpg.io/pg-backups serverside-applied
+job.batch/cassandra-init serverside-applied
+job.batch/minio-provision serverside-applied
+certificate.cert-manager.io/opensearch-admin serverside-applied
+certificate.cert-manager.io/opensearch-ca serverside-applied
+certificate.cert-manager.io/opensearch-node serverside-applied
+issuer.cert-manager.io/opensearch-ca serverside-applied
+issuer.cert-manager.io/opensearch-selfsigned serverside-applied
+cluster.postgresql.cnpg.io/pg-jeiger serverside-applied
+scheduledbackup.postgresql.cnpg.io/pg-jeiger-nightly serverside-applied
+
+==> 4. rollouts the apply does not trigger by itself
+ -- redis-haproxy pinned to redis-credentials@258276
+ -- ObjectStore unchanged (generation 1); no rollout needed
+
+==> 5. OpenSearch (Helm)
+ -- three certificates issued
+Release "opensearch" has been upgraded. Happy Helming!
+NAME: opensearch
+LAST DEPLOYED: Mon Oct 12 06:05:28 2026
+NAMESPACE: prod-data
+STATUS: deployed
+REVISION: 3
+DESCRIPTION: Upgrade complete
+TEST SUITE: None
+NOTES:
+Watch all cluster members come up.
+  $ kubectl get pods --namespace=prod-data -l app.kubernetes.io/component=opensearch-cluster-master -w
+
+==> 6. waiting
+==>    MinIO
+partitioned roll out complete: 1 new pods have been updated...
+==>    PostgreSQL
+NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+pg-jeiger   25h   2           2       Cluster in healthy state   pg-jeiger-2
+==>    Cassandra
+Waiting for 1 pods to be ready...
+waiting for statefulset rolling update to complete 1 pods at revision cassandra-7c88f68c99...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+waiting for statefulset rolling update to complete 2 pods at revision cassandra-7c88f68c99...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+statefulset rolling update complete 3 pods at revision cassandra-7c88f68c99...
+==>    Redis
+partitioned roll out complete: 3 new pods have been updated...
+deployment "redis-haproxy" successfully rolled out
+==>    OpenSearch
+statefulset rolling update complete 3 pods at revision opensearch-cluster-master-546697f448...
+==>    provisioning Jobs
+job.batch/minio-provision condition met
+job.batch/cassandra-init condition met
+
+==> prod data stores are up. Verify them:
+
+  ./03-verify.sh prod
+
