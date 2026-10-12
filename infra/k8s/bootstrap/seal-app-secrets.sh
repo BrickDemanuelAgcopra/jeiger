@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# Generate and seal the application plane's Secrets for a real environment
+# (TASK-096b) — infra/helm/jeiger/docs/SECRETS.md, as one command.
+#
+#   sudo ./seal-app-secrets.sh staging                 # the Secrets SECRETS.md lists
+#   sudo ./seal-app-secrets.sh staging --ghcr-pull     # the registry credential (asks)
+#   sudo ./seal-app-secrets.sh staging --print-smoke   # the deploy gate's two passwords
+#
+# The application-plane twin of infra/k8s/data/seal-secrets.sh, and it runs
+# where that one does: on a server node, as root, AFTER the data plane is up —
+# every store password is read back out of the live `<env>-data` Secrets, which
+# is the only place they exist (SECRETS.md: "They are not recoverable from the
+# SealedSecrets").
+#
+# It writes SealedSecrets only:
+#
+#   infra/k8s/secrets/<env>/{jeiger-api-core,jeiger-api-worker,
+#     jeiger-notification-worker,jeiger-indexer,jeiger-colyseus,
+#     jeiger-web-consumer,jeiger-web-business,jeiger-web-admin,
+#     jeiger-key-material}.sealedsecret.yaml
+#   infra/k8s/secrets/keda/jeiger-redis-<env>.sealedsecret.yaml
+#   infra/k8s/secrets/staging/jeiger-staging-seed.sealedsecret.yaml   (staging only)
+#   infra/k8s/secrets/<env>/ghcr-pull.sealedsecret.yaml                (--ghcr-pull)
+#
+# Applying them is a separate step (`kubectl apply -f`), and committing them is
+# safe: they decrypt only inside this cluster, bound to namespace and name.
+#
+# Every value is written to a 0700 temporary directory and handed to seal.sh as
+# `--from-file=` — never as an argument — and the directory is removed on exit.
+# Nothing secret is printed, except by --print-smoke, which exists to print two
+# passwords to the operator's own terminal and nowhere else.
+#
+# The values that must be IDENTICAL across Secrets (GAME_SERVICE_TOKEN in
+# api-core and colyseus; CMS_REVALIDATE_SECRET in api-worker and web-consumer;
+# NOTIFICATION_UNSUBSCRIBE_SECRET in api-core, api-worker and
+# notification-worker) are generated once and sealed into each from one file.
+#
+# Third-party credentials (STRIPE_*, TWILIO_*) are asked for at hidden prompts.
+# An empty answer still seals something non-empty, so the schema accepts it and
+# the deployables start, and every payment and SMS fails until the real value is
+# sealed by hand (delete the file, re-run). What it seals depends on the key:
+#   - an account identifier (IDENTIFIERS: an SID, a client ID) seals the
+#     placeholder `not-configured` — knowing it lets nobody do anything;
+#   - every other key is a secret, and two of them VERIFY inbound webhooks
+#     (STRIPE_WEBHOOK_SECRET, TWILIO_AUTH_TOKEN): a string printed in this repo
+#     there would let anyone sign a `payment_intent.succeeded` the API accepts
+#     (the controller refuses only '' and `whsec_replace_me`). So an unanswered
+#     secret seals a random 32-byte value that is never kept or shown — nobody,
+#     the operator included, can sign with it.
+# The run lists which keys it left unanswered.
+#
+# It refuses to overwrite a SealedSecret that already exists: a second run
+# would rotate GAME_SERVICE_TOKEN in api-core and not in a colyseus that has
+# not restarted, and `pii.key` cannot be rotated at all without a migration.
+
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
+ENV_NAME="${1-}"
+MODE="${2-secrets}"
+[[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
+  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke]'
+case "$MODE" in
+  secrets | --ghcr-pull | --print-smoke) ;;
+  *) die "unknown argument: ${MODE}" ;;
+esac
+
+require_root
+require_cmd openssl kubectl kubeseal base64
+readonly NS="$ENV_NAME"
+readonly DATA_NS="${ENV_NAME}-data"
+readonly SEAL="${BOOTSTRAP_DIR}/seal.sh"
+readonly OUT_DIR="${BOOTSTRAP_DIR}/../secrets"
+
+WORK="$(mktemp -d)"
+chmod 700 "$WORK"
+trap 'rm -rf -- "$WORK"' EXIT
+
+sealed_path() { printf '%s/%s/%s.sealedsecret.yaml' "$OUT_DIR" "$1" "$2"; }
+
+# seal <namespace> <name> KEY=file ...
+seal() {
+  local ns="$1" name="$2" args=() pair
+  shift 2
+  [[ ! -e $(sealed_path "$ns" "$name") ]] ||
+    die "$(sealed_path "$ns" "$name") already exists. This script never rotates; see the header."
+  for pair in "$@"; do args+=("--from-file=${pair%%=*}=${pair#*=}"); done
+  "$SEAL" "$ns" "$name" "${args[@]}" >/dev/null
+  [[ -s $(sealed_path "$ns" "$name") ]] || die "seal.sh wrote nothing for ${ns}/${name}"
+  log "sealed ${ns}/${name}"
+}
+
+# put <file> <value> — no trailing newline. Values reach this function from
+# variables, never from the command line.
+put() { printf '%s' "$2" >"$1"; }
+hex32() { openssl rand -hex 32 | tr -d '\n' >"$1"; }
+
+# --- --print-smoke ------------------------------------------------------------
+# STAGING_ACCOUNTS' two gate accounts (packages/contracts: consumer-primary,
+# role-super_admin), derived exactly as `stagingPasswordFor` derives them:
+# `Jg1!` + base64url(HKDF-SHA256(secret, salt "", info <key>, 24 bytes)).
+# Checked against the TypeScript on 2026-10-12.
+if [[ $MODE == --print-smoke ]]; then
+  [[ $ENV_NAME == staging ]] || die 'production has no seeded accounts (PRD §12 q204).'
+  require_cmd python3
+  [[ -t 1 ]] || die '--print-smoke prints to a terminal only; do not redirect it.'
+  kube -n "$NS" get secret jeiger-staging-seed -o jsonpath='{.data.STAGING_SEED_SECRET}' |
+    base64 -d >"${WORK}/seed"
+  [[ -s ${WORK}/seed ]] || die "no jeiger-staging-seed in ${NS} yet — apply the SealedSecrets first."
+  # HKDF in python3 reading the seed from its 0700 file: `openssl kdf` would
+  # need the secret as an argument, which every account on the node can read
+  # in /proc while it runs. One HMAC block covers the 24 bytes.
+  derive() {
+    printf 'Jg1!%s' "$(python3 -I -c '
+import base64, hashlib, hmac, sys
+ikm = open(sys.argv[1], "rb").read()
+prk = hmac.new(b"\0" * 32, ikm, hashlib.sha256).digest()
+okm = hmac.new(prk, sys.argv[2].encode() + b"\x01", hashlib.sha256).digest()[:24]
+print(base64.urlsafe_b64encode(okm).decode().rstrip("="), end="")
+' "${WORK}/seed" "$1")"
+  }
+  printf '\nGitHub environment secrets for `staging` (paste each at gh'"'"'s hidden prompt):\n\n'
+  printf '  SMOKE_USER_EMAIL      staging-consumer@example.test\n'
+  printf '  SMOKE_USER_PASSWORD   %s\n' "$(derive consumer-primary)"
+  printf '  SMOKE_ADMIN_EMAIL     staging-super_admin@example.test\n'
+  printf '  SMOKE_ADMIN_PASSWORD  %s\n\n' "$(derive role-super_admin)"
+  exit 0
+fi
+
+# --- --ghcr-pull --------------------------------------------------------------
+# The same classic `read:packages` token the data plane's ghcr-pull holds, for
+# the application namespace (`global.imagePullSecrets` names it).
+if [[ $MODE == --ghcr-pull ]]; then
+  [[ -t 0 ]] || die '--ghcr-pull reads the token from a terminal: run it with ssh -t.'
+  read -rp 'GitHub user that owns the token: ' ghcr_user
+  [[ $ghcr_user =~ ^[A-Za-z0-9-]+$ ]] || die 'not a GitHub user name.'
+  read -rsp 'Token (read:packages only; not echoed): ' ghcr_token
+  printf '\n'
+  [[ $ghcr_token =~ ^ghp_[A-Za-z0-9]{30,}$ ]] ||
+    die 'that does not look like a classic token (ghp_…). Fine-grained tokens cannot pull from GHCR.'
+  auth="$(printf '%s:%s' "$ghcr_user" "$ghcr_token" | base64 -w0)"
+  printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" >"${WORK}/dockerconfigjson"
+  unset ghcr_token auth
+  seal "$NS" ghcr-pull ".dockerconfigjson=${WORK}/dockerconfigjson"
+  file="$(sealed_path "$NS" ghcr-pull)"
+  sed -i 's#^  template:$#  template:\n    type: kubernetes.io/dockerconfigjson#' "$file"
+  grep -q '^    type: kubernetes.io/dockerconfigjson$' "$file" || die "could not set the type in ${file}"
+  log "done. Apply with: kubectl apply -f ${file}"
+  exit 0
+fi
+
+# --- Everything is checked before anything is sealed ---------------------------
+readonly APP_SECRETS=(jeiger-api-core jeiger-api-worker jeiger-notification-worker
+  jeiger-indexer jeiger-colyseus jeiger-web-consumer jeiger-web-business
+  jeiger-web-admin jeiger-key-material)
+for name in "${APP_SECRETS[@]}"; do
+  [[ ! -e $(sealed_path "$NS" "$name") ]] ||
+    die "$(sealed_path "$NS" "$name") already exists. This script never rotates; see the header."
+done
+[[ ! -e $(sealed_path keda "jeiger-redis-${ENV_NAME}") ]] ||
+  die "$(sealed_path keda "jeiger-redis-${ENV_NAME}") already exists."
+
+# The store passwords, out of the live data plane (SECRETS.md, "pw").
+# pw <secret> <key> <file>
+pw() {
+  kube -n "$DATA_NS" get secret "$1" -o "jsonpath={.data['$2']}" | base64 -d >"$3"
+  [[ -s $3 ]] || die "${DATA_NS}/$1 has no $2 — is the data plane up? (infra/k8s/data/02-deploy.sh ${ENV_NAME})"
+}
+pw pg-jeiger-api password "${WORK}/pg-api"
+pw pg-jeiger-worker password "${WORK}/pg-worker"
+pw pg-jeiger-indexer password "${WORK}/pg-indexer"
+pw cassandra-credentials API_PASSWORD "${WORK}/ca-api"
+pw cassandra-credentials WORKER_PASSWORD "${WORK}/ca-worker"
+pw cassandra-credentials INDEXER_PASSWORD "${WORK}/ca-indexer"
+pw redis-credentials REDIS_PASSWORD "${WORK}/redis"
+pw opensearch-credentials API_PASSWORD "${WORK}/os-api"
+pw opensearch-credentials INDEXER_PASSWORD "${WORK}/os-indexer"
+pw media-object-credentials S3_ACCESS_KEY_ID "${WORK}/s3-id"
+pw media-object-credentials S3_SECRET_ACCESS_KEY "${WORK}/s3-key"
+
+readonly PG_HOST="pg-jeiger-rw.${DATA_NS}.svc.cluster.local:5432"
+readonly REDIS_HOST="redis.${DATA_NS}.svc.cluster.local:6379"
+# url <file> <role> <password file> — a DATABASE_URL. The generated passwords
+# are [A-Za-z0-9] (seal-secrets.sh's gen), so nothing needs percent-encoding.
+url() { put "$1" "postgresql://$2:$(cat "$3")@${PG_HOST}/jeiger"; }
+url "${WORK}/db-api" jeiger_api "${WORK}/pg-api"
+url "${WORK}/db-worker" jeiger_worker "${WORK}/pg-worker"
+url "${WORK}/db-indexer" jeiger_indexer "${WORK}/pg-indexer"
+put "${WORK}/redis-url" "redis://:$(cat "${WORK}/redis")@${REDIS_HOST}"
+
+# Generated once, sealed into every Secret that must agree (the header).
+hex32 "${WORK}/game-token"
+hex32 "${WORK}/cms-secret"
+hex32 "${WORK}/unsubscribe"
+for app in consumer business admin; do hex32 "${WORK}/csrf-${app}"; done
+
+# Third-party credentials, at hidden prompts.
+# Only an identifier may be sealed as a known string (the header);
+# seal-app-secrets.test.ts holds every *SECRET*, *TOKEN* and *KEY* out of it.
+IDENTIFIERS=' STRIPE_CONNECT_CLIENT_ID TWILIO_ACCOUNT_SID TWILIO_MESSAGING_SERVICE_SID '
+PLACEHOLDERS=()
+ask() {
+  local key="$1" value=''
+  if [[ -t 0 ]]; then
+    read -rsp "${key} (${ENV_NAME}; not echoed; Enter = not configured yet): " value
+    printf '\n'
+  fi
+  if [[ -n $value ]]; then
+    put "${WORK}/${key}" "$value"
+    return
+  fi
+  PLACEHOLDERS+=("$key")
+  if [[ $IDENTIFIERS == *" ${key} "* ]]; then
+    put "${WORK}/${key}" 'not-configured'
+  else
+    hex32 "${WORK}/${key}"
+  fi
+}
+log "third-party credentials for ${ENV_NAME} — ${ENV_NAME} values, never the other environment's"
+for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID \
+  TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_MESSAGING_SERVICE_SID; do
+  ask "$key"
+done
+providers=()
+for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID \
+  TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_MESSAGING_SERVICE_SID; do
+  providers+=("${key}=${WORK}/${key}")
+done
+
+# --- 1. Per-deployable Secrets (SECRETS.md §1) ---------------------------------
+seal "$NS" jeiger-api-core \
+  "DATABASE_URL=${WORK}/db-api" "CASSANDRA_PASSWORD=${WORK}/ca-api" \
+  "REDIS_URL=${WORK}/redis-url" "OPENSEARCH_PASSWORD=${WORK}/os-api" \
+  "S3_ACCESS_KEY_ID=${WORK}/s3-id" "S3_SECRET_ACCESS_KEY=${WORK}/s3-key" \
+  "${providers[@]}" \
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=${WORK}/unsubscribe" \
+  "GAME_SERVICE_TOKEN=${WORK}/game-token"
+
+seal "$NS" jeiger-api-worker \
+  "DATABASE_URL=${WORK}/db-worker" "CASSANDRA_PASSWORD=${WORK}/ca-worker" \
+  "REDIS_URL=${WORK}/redis-url" "OPENSEARCH_PASSWORD=${WORK}/os-api" \
+  "S3_ACCESS_KEY_ID=${WORK}/s3-id" "S3_SECRET_ACCESS_KEY=${WORK}/s3-key" \
+  "${providers[@]}" \
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=${WORK}/unsubscribe" \
+  "CMS_REVALIDATE_SECRET=${WORK}/cms-secret"
+
+seal "$NS" jeiger-notification-worker \
+  "DATABASE_URL=${WORK}/db-worker" "CASSANDRA_PASSWORD=${WORK}/ca-worker" \
+  "REDIS_URL=${WORK}/redis-url" \
+  "S3_ACCESS_KEY_ID=${WORK}/s3-id" "S3_SECRET_ACCESS_KEY=${WORK}/s3-key" \
+  "${providers[@]}" \
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=${WORK}/unsubscribe"
+
+# The media credential too: the chart's `indexer.secretKeys` names both S3 keys,
+# and SECRETS.md's four-value recipe predated that — a Secret built from the
+# document alone would have been a `CreateContainerConfigError` on the first
+# release (TASK-096b, 2026-10-12).
+seal "$NS" jeiger-indexer \
+  "DATABASE_URL=${WORK}/db-indexer" "CASSANDRA_PASSWORD=${WORK}/ca-indexer" \
+  "REDIS_URL=${WORK}/redis-url" "OPENSEARCH_PASSWORD=${WORK}/os-indexer" \
+  "S3_ACCESS_KEY_ID=${WORK}/s3-id" "S3_SECRET_ACCESS_KEY=${WORK}/s3-key"
+
+seal "$NS" jeiger-colyseus \
+  "REDIS_URL=${WORK}/redis-url" "GAME_SERVICE_TOKEN=${WORK}/game-token"
+
+seal "$NS" jeiger-web-consumer \
+  "CSRF_SECRET=${WORK}/csrf-consumer" "CMS_REVALIDATE_SECRET=${WORK}/cms-secret"
+seal "$NS" jeiger-web-business "CSRF_SECRET=${WORK}/csrf-business"
+seal "$NS" jeiger-web-admin "CSRF_SECRET=${WORK}/csrf-admin"
+
+# --- 2. Key material (SECRETS.md §2) — files, generated here, never kept -------
+openssl genpkey -algorithm ed25519 -out "${WORK}/jwt.key" 2>/dev/null
+openssl pkey -in "${WORK}/jwt.key" -pubout -out "${WORK}/jwt.pub"
+openssl rand -out "${WORK}/pii.key" 32
+seal "$NS" jeiger-key-material \
+  "jwt.key=${WORK}/jwt.key" "jwt.pub=${WORK}/jwt.pub" "pii.key=${WORK}/pii.key"
+
+# --- 3. The KEDA Redis password, in `keda` (SECRETS.md §3) ---------------------
+seal keda "jeiger-redis-${ENV_NAME}" "REDIS_PASSWORD=${WORK}/redis"
+
+# --- The staging seed secret (SECRETS.md, `jeiger-staging-seed`) ---------------
+if [[ $ENV_NAME == staging ]]; then
+  if [[ -e $(sealed_path "$NS" jeiger-staging-seed) ]]; then
+    skip "jeiger-staging-seed already sealed; kept (re-sealing would re-password nothing, see SECRETS.md)"
+  else
+    openssl rand -base64 32 | tr -d '\n' >"${WORK}/staging-seed"
+    seal "$NS" jeiger-staging-seed "STAGING_SEED_SECRET=${WORK}/staging-seed"
+  fi
+fi
+
+if ((${#PLACEHOLDERS[@]} > 0)); then
+  warn "not answered: ${PLACEHOLDERS[*]} — identifiers sealed as 'not-configured', secrets as an unknown random value; payments/SMS fail until sealed for real"
+fi
+log "done. Next:
+  --ghcr-pull (asks for the token), then apply:
+  kubectl apply -f ${OUT_DIR}/${NS}/ -f $(sealed_path keda "jeiger-redis-${ENV_NAME}")"

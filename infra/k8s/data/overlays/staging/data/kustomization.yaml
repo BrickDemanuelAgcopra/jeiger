@@ -18,6 +18,16 @@ namespace: staging-data
 resources:
   - ../../../base
 
+# The operand images from GHCR, by digest, exactly as prod pins them: staging
+# runs on the production cluster's three nodes (owner, 2026-10-12), which pull
+# from a registry like any real node — the locally imported images of the
+# single-node rehearsal do not exist there. `ghcr-pull` is sealed into this
+# namespace and `staging-restore` by `seal-secrets.sh staging --ghcr-pull`.
+images:
+  - name: jeiger/jmx-exporter
+    newName: ghcr.io/brickdemanuelagcopra/jmx-exporter
+    digest: sha256:ab5f655d809bc17c3e5a31dbba468c1596603608014f43e6f6317be203f67286
+
 patches:
   # --- PostgreSQL ----------------------------------------------------------
   - target:
@@ -30,13 +40,16 @@ patches:
       - op: replace
         path: /spec/walStorage/size
         value: 10Gi
-      # Locally built and imported rather than pulled: there is no registry in
-      # front of this image yet (P39 publishes it). `IfNotPresent` is what makes
-      # `build-postgis.sh --load-local` work; `Always` would fail on a cluster
-      # with no credentials for a registry that has never seen the image.
+      # The operand image prod runs, by digest (TASK-096c, PRD §12 q1210). The
+      # tag stays in front of the digest: the operator reads the PostgreSQL
+      # major from it.
+      - op: replace
+        path: /spec/imageName
+        value: ghcr.io/brickdemanuelagcopra/postgis:16.15-postgis-3.6@sha256:41752becc8cfa0d05da1709452079fb8d6e2bc479edf201850bee53ae4a02757
       - op: add
-        path: /spec/imagePullPolicy
-        value: IfNotPresent
+        path: /spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
 
   # --- Cassandra -----------------------------------------------------------
   - target:
@@ -46,6 +59,11 @@ patches:
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
         value: 20Gi
+      # The jmx-exporter sidecar is the private image (`images:` above).
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
 
   # --- Redis ---------------------------------------------------------------
   - target:
