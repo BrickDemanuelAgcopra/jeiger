@@ -20,7 +20,7 @@
  *
  * ## Why it builds `AppModule`
  *
- * The same reason `db:migrate:search` builds `IndexerModule`: the work needs the
+ * The same reason `db:migrate:search` builds a Nest graph: the work needs the
  * module graph, not a database client. Accounts go through `UserStore` so the
  * address is encrypted and blind-indexed by the code that owns that; passwords go
  * through `PasswordHasher` so the Argon2id parameters are the shipped ones and the

@@ -11,15 +11,22 @@
  * search index which is quietly wrong until somebody notices a filter returning
  * nothing.
  *
- * ## Why it builds `IndexerModule` rather than an OpenSearch client
+ * ## Why it builds a Nest graph rather than an OpenSearch client
  *
  * The mapping is not static. `buildIndexTemplate` reads `search.synonyms` and
  * `search.vector`, which are `config` rows — the reason
  * `infra/opensearch/index-template.runner.ts` left `INDEX_TEMPLATES` empty and
  * `modules/search` owns the definitions instead. So this needs `ConfigStore`,
- * and therefore PostgreSQL, and therefore the same module graph the indexer
- * runs. `search:reindex` makes the same argument: a CLI with its own dependency
- * list is a second implementation that drifts.
+ * and therefore PostgreSQL, and the real `SearchIndexService` — a template
+ * built by a second implementation would drift from the one the indexer writes
+ * through.
+ *
+ * **`EnsureIndexesModule`, not `IndexerModule` (TASK-108j).** It booted the
+ * whole indexer until v0.6.0-rc.4's pre-run: that root carries the indexer
+ * queue's processor and schedules, so a migration hook upserted the schedules
+ * and took a due `search.related-queries` job, which it dead-lettered as the
+ * context closed. The graph here has no queue, no worker and no consumer;
+ * `ensure-indexes.module.ts` says what is in it and why.
  *
  * It is consequently ordered **after** `db:migrate`: `ConfigStore` reads a table
  * the relational migrations create.
@@ -42,10 +49,10 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 
 import { describeOpenSearchError } from '../../../infra/opensearch/describe-error.js';
-import { IndexerModule } from '../../../indexer.module.js';
 import { SearchIndexService } from '../index/search-index.service.js';
+import { EnsureIndexesModule } from './ensure-indexes.module.js';
 
-const context = await NestFactory.createApplicationContext(IndexerModule, {
+const context = await NestFactory.createApplicationContext(EnsureIndexesModule, {
   // This script's own lines are the output; Nest's boot chatter is not.
   logger: ['warn', 'error'],
 });

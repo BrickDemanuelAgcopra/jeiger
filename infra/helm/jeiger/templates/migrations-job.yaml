@@ -27,10 +27,11 @@ The order is not arbitrary:
   2. `db:migrate:cql`     Cassandra. A different cluster, failing for different
                           reasons — which is why `apps/api` keeps it a separate
                           command rather than a step inside the first.
-  3. `db:migrate:search`  OpenSearch index templates. Last because it builds
-                          `IndexerModule` and reads `search.synonyms` and
-                          `search.vector` out of the `config` table that step 1
-                          creates.
+  3. `db:migrate:search`  OpenSearch index templates. Last because it reads
+                          `search.synonyms` and `search.vector` out of the
+                          `config` table that step 1 creates. It boots
+                          `EnsureIndexesModule` — no queue, no worker, no
+                          consumer — not the indexer's graph (TASK-108j).
 
 ## `ALLOW_REMOTE_MIGRATIONS` lives here and in no other workload
 
