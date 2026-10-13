@@ -133,8 +133,12 @@ stores:
     # Verified, not merely encrypted: the CA is synced into this namespace by
     # the pre-install hook and reaches Node through NODE_EXTRA_CA_CERTS.
     tlsRejectUnauthorized: 'true'
-    # `jeiger_<env>` unless overridden. Prefixing by environment is what lets a
-    # single cluster hold both without a name collision.
+    # `jeiger-<env>` unless overridden. Prefixing by environment is what lets a
+    # single cluster hold both without a name collision. A HYPHEN, because the
+    # OpenSearch roles grant `jeiger-*` and nothing else
+    # (infra/k8s/data/values/opensearch.values.yaml): `jeiger_staging_…` was
+    # refused `indices:admin/create` and failed v0.6.0-rc.3's migration.
+    # helm-chart.test.ts holds every rendered index name to those patterns.
     indexPrefix: ''
   objectStore:
     service: minio

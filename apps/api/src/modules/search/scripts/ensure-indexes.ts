@@ -41,6 +41,7 @@ import 'reflect-metadata';
 
 import { NestFactory } from '@nestjs/core';
 
+import { describeOpenSearchError } from '../../../infra/opensearch/describe-error.js';
 import { IndexerModule } from '../../../indexer.module.js';
 import { SearchIndexService } from '../index/search-index.service.js';
 
@@ -55,9 +56,9 @@ try {
     `db:migrate:search: ${prepared.length} index template(s) applied — ${prepared.join(', ')}.`,
   );
 } catch (error) {
-  console.error(
-    `db:migrate:search failed: ${error instanceof Error ? error.message : String(error)}`,
-  );
+  // The status, method and path, not the client's message: a refused HEAD has
+  // no body and its message is only "Response Error" (v0.6.0-rc.3).
+  console.error(`db:migrate:search failed: ${describeOpenSearchError(error)}`);
   process.exitCode = 1;
 } finally {
   await context.close();

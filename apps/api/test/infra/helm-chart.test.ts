@@ -39,9 +39,10 @@ import { fileURLToPath } from 'node:url';
 import { ENV_SCHEMAS, type Deployable } from '@jeiger/config';
 import { RPS_ROOM_ROUTING_PARAM } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
+import { parse, parseAllDocuments } from 'yaml';
 import type { ZodType } from 'zod';
 
+import { indexName, indexPattern, SEARCH_INDEXES } from '../../src/infra/opensearch/index-names.js';
 import { QUEUE_NAMES } from '../../src/infra/queue/queue.constants.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -641,5 +642,73 @@ describe('helm chart — the store-ca hook reads a key with a dot (TASK-096b)', 
     const program = /python3 -I -c '([\s\S]*?)'\s+"\/tmp\/\$PG_FILE"/u.exec(script)?.[1];
     expect(program).toBeDefined();
     expect(program).not.toContain("'");
+  });
+});
+
+// `*` matches any run of characters, as in an OpenSearch index pattern.
+const globMatches = (pattern: string, name: string): boolean => {
+  const [head = '', ...rest] = pattern.split('*');
+  if (rest.length === 0) return pattern === name;
+  const tail = rest.pop() ?? '';
+  if (!name.startsWith(head)) return false;
+  let at = head.length;
+  for (const part of rest) {
+    const found = name.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  return name.length - tail.length >= at && name.endsWith(tail);
+};
+
+describe('helm chart — index names the OpenSearch roles grant (TASK-096b)', () => {
+  // v0.6.0-rc.3's migration failed on staging: the chart named indexes
+  // `jeiger_staging_…` while both roles grant `jeiger-*` and nothing else, so
+  // `indices:admin/create` was refused 403. Every name each deployable will
+  // create, alias or write must fall under its own user's role.
+  const roles = parse(
+    (
+      parse(
+        readFileSync(resolve(repoRoot, 'infra/k8s/data/values/opensearch.values.yaml'), 'utf8'),
+      ) as {
+        securityConfig: { config: { data: Record<string, string> } };
+      }
+    ).securityConfig.config.data['roles.yml'] ?? '',
+  ) as Record<string, { index_permissions?: { index_patterns: string[] }[] }>;
+
+  it.each(['staging', 'prod'] as const)('%s', (env) => {
+    const docs = parseAllDocuments(readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'))
+      .map(
+        (doc) =>
+          doc.toJS() as {
+            kind?: string;
+            metadata?: { name?: string };
+            data?: Record<string, string>;
+          } | null,
+      )
+      .filter(
+        (doc) => doc?.kind === 'ConfigMap' && doc.data?.['OPENSEARCH_INDEX_PREFIX'] !== undefined,
+      );
+    expect(docs.length).toBeGreaterThan(0);
+
+    for (const doc of docs) {
+      const prefix = doc!.data!['OPENSEARCH_INDEX_PREFIX']!;
+      const user = doc!.data!['OPENSEARCH_USERNAME']!;
+      const patterns = (roles[user]?.index_permissions ?? []).flatMap((p) => p.index_patterns);
+      expect(patterns, `${doc!.metadata?.name}: no role named ${user}`).not.toEqual([]);
+      for (const index of SEARCH_INDEXES) {
+        const alias = indexName(prefix, index);
+        for (const name of [
+          alias,
+          `${alias}-000001`,
+          `${alias}-building`,
+          indexPattern(prefix, index),
+        ]) {
+          expect(
+            patterns.some((pattern) => globMatches(pattern, name)),
+            `${doc!.metadata?.name} (${user}) cannot reach ${name}; its role grants ${patterns.join(', ')}`,
+          ).toBe(true);
+        }
+      }
+    }
   });
 });

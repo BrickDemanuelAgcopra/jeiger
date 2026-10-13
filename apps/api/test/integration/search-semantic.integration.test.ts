@@ -402,13 +402,13 @@ describe('semantic search against OpenSearch', () => {
     it('moves the alias onto a new index and drops the old one', async () => {
       await index.bulk('business', [document({ id: 'a', name: 'Alpha' })]);
       await index.refresh('business');
-      const before = await index.indicesBehind(index.aliasOf('business'));
+      const before = await index.indicesBehind('business');
 
       const outcome = await rebuilder(
         new PausingSource([document({ id: 'a', name: 'Alpha' })]),
       ).rebuild('business', 0);
 
-      const after = await index.indicesBehind(index.aliasOf('business'));
+      const after = await index.indicesBehind('business');
       expect(after).toEqual([outcome.target]);
       expect(after).not.toEqual(before);
       // The old index is gone, so nothing is paying for two copies.
@@ -416,7 +416,7 @@ describe('semantic search against OpenSearch', () => {
         body: false,
       });
       // And the building marker is gone with it, so nothing dual-writes.
-      expect(await index.indicesBehind(index.buildingAliasOf('business'))).toEqual([]);
+      expect(await index.indicesBehind('business', index.buildingAliasOf('business'))).toEqual([]);
     });
 
     it('keeps a change-data-capture write that lands while the walk is running', async () => {
@@ -490,7 +490,7 @@ describe('semantic search against OpenSearch', () => {
       const source = new PausingSource([document({ id: 'a', name: 'Alpha' })], async () => {
         // The live alias must still resolve to exactly one index while the new
         // one is being built — two would mean every document returned twice.
-        midRun = await index.indicesBehind(index.aliasOf('business'));
+        midRun = await index.indicesBehind('business');
       });
 
       await rebuilder(source).rebuild('business', 0);

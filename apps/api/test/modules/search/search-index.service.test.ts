@@ -104,6 +104,11 @@ describe('SearchIndexService — boot', () => {
       name: 't_business_template',
       body: { index_patterns: ['t_business*'], priority: 100 },
     });
+    // Asked within the index's own pattern: a cluster-wide alias lookup is 403
+    // for a role holding only `jeiger-*` (the v0.6.0-rc.3 staging failure).
+    expect(client.of('existsAlias').map((call) => call.params)).toEqual(
+      SEARCH_ENTITY_TYPES.map((index) => ({ index: `t_${index}*`, name: `t_${index}` })),
+    );
     expect(client.of('create')).toHaveLength(SEARCH_ENTITY_TYPES.length - 1);
     expect(client.of('create')[0]?.params).toMatchObject({
       index: 't_product-000001',
@@ -160,7 +165,9 @@ describe('SearchIndexService — writes', () => {
       't_business-2025',
     ]);
     // Asked once; the second write read the cache.
-    expect(client.of('getAlias')).toHaveLength(1);
+    expect(client.of('getAlias').map((call) => call.params)).toEqual([
+      { index: 't_business*', name: 't_business-building' },
+    ]);
   });
 
   it('writes to the live index alone when the build target cannot be resolved', async () => {
@@ -336,6 +343,7 @@ describe('SearchIndexService — the rebuild’s plumbing', () => {
     const { service, client } = harness();
     client.on('getAlias', { body: { 't_group-old': {}, 't_group-new': {} } });
     expect(await service.promoteBuildTarget('group', 't_group-new')).toEqual(['t_group-old']);
+    expect(client.of('getAlias')[0]?.params).toEqual({ index: 't_group*', name: 't_group' });
     expect(client.of('updateAliases')[0]?.params).toEqual({
       body: {
         actions: [
@@ -358,8 +366,13 @@ describe('SearchIndexService — the rebuild’s plumbing', () => {
   it('lists the indices behind an alias, oldest name first; none when it does not exist', async () => {
     const { service, client } = harness();
     client.on('getAlias', { body: { b: {}, a: {} } }, httpError(404), httpError(500));
-    expect(await service.indicesBehind('alias')).toEqual(['a', 'b']);
-    expect(await service.indicesBehind('alias')).toEqual([]);
-    await expect(service.indicesBehind('alias')).rejects.toThrow('status 500');
+    expect(await service.indicesBehind('event')).toEqual(['a', 'b']);
+    expect(await service.indicesBehind('event', 't_event-building')).toEqual([]);
+    await expect(service.indicesBehind('event')).rejects.toThrow('status 500');
+    expect(client.of('getAlias').map((call) => call.params)).toEqual([
+      { index: 't_event*', name: 't_event' },
+      { index: 't_event*', name: 't_event-building' },
+      { index: 't_event*', name: 't_event' },
+    ]);
   });
 });

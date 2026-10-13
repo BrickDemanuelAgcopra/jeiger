@@ -56,15 +56,16 @@ for name in KUBE_API_SERVER KUBE_CA_CERT KUBE_OIDC_AUDIENCE; do
 — One-time setup."
 done
 
-log "requesting an OIDC token for audience ${KUBE_OIDC_AUDIENCE}"
-token="$(curl -sS --max-time 20 \
-  -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-  "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${KUBE_OIDC_AUDIENCE}" | jq -r '.value // empty')"
-[[ -n $token ]] || die 'the OIDC token endpoint returned nothing.'
-
-# Belt and braces: the token is short-lived and never printed, but a `set -x`
-# added to a step while debugging would otherwise put it in the log verbatim.
-[[ -n ${GITHUB_ACTIONS-} ]] && printf '::add-mask::%s\n' "$token"
+# The credential is NOT a token written into this file. A GitHub OIDC token
+# lives minutes and a `helm upgrade --wait` can outlive it: v0.6.0-rc.3's
+# cleanup failed "the server has asked for the client to provide credentials"
+# about 8.5 minutes in. The kubeconfig names oidc-credential.sh as an exec
+# plugin instead, and client-go asks it for a fresh token whenever the last
+# one is about to expire. Run once here so a broken endpoint fails this step.
+plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/oidc-credential.sh"
+log "checking the OIDC credential plugin for audience ${KUBE_OIDC_AUDIENCE}"
+bash "$plugin" "$KUBE_OIDC_AUDIENCE" | jq -e '.status.token | length > 0' >/dev/null ||
+  die 'oidc-credential.sh returned no token (its own message is above).'
 
 kubedir="${HOME}/.kube"
 config="${kubedir}/config-${ENVIRONMENT}"
@@ -98,7 +99,14 @@ current-context: ${ENVIRONMENT}
 users:
   - name: github-actions
     user:
-      token: ${token}
+      exec:
+        apiVersion: client.authentication.k8s.io/v1
+        command: bash
+        args:
+          - ${plugin}
+          - ${KUBE_OIDC_AUDIENCE}
+        interactiveMode: Never
+        provideClusterInfo: false
 YAML
 
 export KUBECONFIG="$config"

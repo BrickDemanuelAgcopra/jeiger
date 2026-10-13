@@ -24,8 +24,10 @@
  * nobody runs.
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -167,6 +169,9 @@ describe('deploy.yml', () => {
   });
 });
 
+/** One base64url segment of a JWT. */
+const jwtPart = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+
 describe('infra/release', () => {
   const scripts = readdirSync(resolve(repoRoot, 'infra/release'))
     .filter((name) => name.endsWith('.sh'))
@@ -189,6 +194,9 @@ describe('infra/release', () => {
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',
+      // TASK-096b. The kubeconfig's exec credential plugin: a fresh OIDC token
+      // per expiry, because v0.6.0-rc.3's one token expired mid-`helm upgrade`.
+      'oidc-credential.sh',
       // P108 · TASK-108. The engine both phase flag scripts source — order,
       // read-back, the virtual_goods refusal, the smoke gate.
       'phase-flags.sh',
@@ -215,10 +223,92 @@ describe('infra/release', () => {
       expect(source.startsWith('#!/usr/bin/env bash'), `${name} has no shebang`).toBe(true);
       // `lib.sh` sets `set -euo pipefail` for everything that sources it; it
       // sets it for itself too.
-      const guarded = name === 'lib.sh' || source.includes('source "$(dirname');
+      // `oidc-credential.sh` is the exception, and sets them itself: client-go
+      // parses its stdout, and lib.sh's `log` writes to stdout.
+      const guarded =
+        name === 'lib.sh' ||
+        source.includes('source "$(dirname') ||
+        (name === 'oidc-credential.sh' && source.includes('set -euo pipefail'));
       expect(guarded, `${name} does not source lib.sh`).toBe(true);
     }
   });
+
+  it('gives kubectl and Helm a credential plugin, never one token', () => {
+    // v0.6.0-rc.3: the OIDC token written into the kubeconfig expired about
+    // 8.5 minutes into a 15-minute `helm upgrade`, and Helm's cleanup — the
+    // step production's rollback depends on — failed for want of credentials.
+    const kubeconfig = withoutComments(read('infra/release/kubeconfig.sh'));
+    expect(kubeconfig).not.toMatch(/^\s*token:/mu);
+    expect(kubeconfig).toContain('apiVersion: client.authentication.k8s.io/v1');
+    expect(kubeconfig).toContain('interactiveMode: Never');
+    expect(kubeconfig).toContain('/oidc-credential.sh"');
+    expect(kubeconfig).toContain('- ${plugin}');
+    expect(kubeconfig).toContain('- ${KUBE_OIDC_AUDIENCE}');
+  });
+
+  const hasTools = ['bash', 'jq', 'curl'].every(
+    (tool) => spawnSync(tool, ['--version'], { encoding: 'utf8' }).status === 0,
+  );
+  it.skipIf(!hasTools)(
+    'prints an ExecCredential that expires a minute before its token',
+    async () => {
+      const exp = Math.floor(Date.now() / 1000) + 600;
+      // `~~~` in the payload's JSON makes its base64url carry `-` / `_` and no
+      // padding, which is the decoding the script has to get right.
+      const jwt = `${jwtPart({ alg: 'RS256' })}.${jwtPart({ exp, sub: 'repo:o/r:environment:staging', x: '~~~?>' })}.sig`;
+      const seen: string[] = [];
+      const server = createServer((request, response) => {
+        seen.push(`${request.headers.authorization} ${request.url}`);
+        response.end(JSON.stringify({ value: jwt }));
+      });
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+      const { port } = server.address() as AddressInfo;
+      const run = (env: Record<string, string>) =>
+        new Promise<{ code: number | null; stdout: string; stderr: string }>((done) => {
+          const child = spawn(
+            'bash',
+            [resolve(repoRoot, 'infra/release/oidc-credential.sh'), 'aud-x'],
+            {
+              env: { ...process.env, ...env },
+            },
+          );
+          let stdout = '';
+          let stderr = '';
+          child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+          child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+          child.on('close', (code) => done({ code, stdout, stderr }));
+        });
+      try {
+        const ok = await run({
+          ACTIONS_ID_TOKEN_REQUEST_URL: `http://127.0.0.1:${port}/token?api-version=2.0`,
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-secret',
+        });
+        expect(ok.stderr).toBe('');
+        expect(ok.code).toBe(0);
+        expect(JSON.parse(ok.stdout)).toEqual({
+          apiVersion: 'client.authentication.k8s.io/v1',
+          kind: 'ExecCredential',
+          status: {
+            token: jwt,
+            expirationTimestamp: new Date((exp - 60) * 1000).toISOString().replace('.000', ''),
+          },
+        });
+        expect(seen).toEqual(['bearer request-secret /token?api-version=2.0&audience=aud-x']);
+
+        // Without the runner's endpoint: a message on stderr and nothing on
+        // stdout, which client-go would otherwise try to parse.
+        const bare = await run({
+          ACTIONS_ID_TOKEN_REQUEST_URL: '',
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: '',
+        });
+        expect(bare.code).toBe(1);
+        expect(bare.stdout).toBe('');
+        expect(bare.stderr).toContain('id-token: write');
+      } finally {
+        server.close();
+      }
+    },
+  );
 
   it('always runs the smoke suite, and rolls back on its verdict', () => {
     expect(deployScript).toContain('infra/release/smoke.sh');
