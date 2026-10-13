@@ -200,12 +200,16 @@ spec:
           command: ["/bin/sh", "-eu", "-c"]
           args:
             - |
-              # Bracket notation in the JSONPath, because both keys contain a
-              # dot: `{.data.ca.crt}` would look for a nested field and return
-              # nothing at all — silently, with exit status 0.
+              # Both keys contain a dot, and kubectl's JSONPath splits on a dot
+              # EVEN INSIDE a quoted bracket: `{.data['ca.crt']}` returns
+              # nothing, with exit status 0. Only an escaped dot reaches the
+              # key — `{.data['ca\.crt']}`. Checked against this image's
+              # kubectl v1.36.4 with a client-side Secret (TASK-096b: the first
+              # staging install failed here, "has no key 'ca.crt'").
               fetch() {
+                key="$(printf '%s' "$2" | sed 's/[.]/\\./g')"
                 kubectl -n "$DATA_NAMESPACE" get secret "$1" \
-                  -o "jsonpath={.data['$2']}"
+                  -o "jsonpath={.data['$key']}"
               }
 
               pg="$(fetch "$PG_SECRET" "$PG_SECRET_KEY")"

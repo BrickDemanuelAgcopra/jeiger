@@ -31,6 +31,7 @@
  * repository.
  */
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -589,5 +590,32 @@ describe('helm chart — the CMS revalidation push (P90b · TASK-090b)', () => {
       expect(intra).toMatch(/egress:\n\s+- to:\n\s+- podSelector: \{\}/u);
       expect(intra).toMatch(/ingress:\n\s+- from:\n\s+- podSelector: \{\}/u);
     }
+  });
+});
+
+describe('helm chart — the store-ca hook reads a key with a dot (TASK-096b)', () => {
+  // kubectl's JSONPath splits on a dot even inside a quoted bracket, so
+  // `{.data['ca.crt']}` answered nothing and the first staging install failed
+  // "pg-jeiger-ca has no key 'ca.crt'". Checked in the Job's own image
+  // (alpine/k8s 1.36.4): only an escaped dot reaches the key.
+  const job = readFileSync(resolve(chartDir, 'templates/store-ca-job.yaml'), 'utf8');
+  const fetchBody = /fetch\(\) \{\n([\s\S]*?)\n\s*\}/u.exec(job)?.[1] ?? '';
+
+  it('asks JSONPath for the key with every dot escaped', () => {
+    expect(fetchBody).toContain(`-o "jsonpath={.data['$key']}"`);
+    expect(fetchBody).not.toContain(`{.data['$2']}`);
+  });
+
+  const hasSh = spawnSync('sh', ['-c', 'exit 0']).status === 0;
+  it.skipIf(!hasSh)('escapes the dots of the key it is given', () => {
+    const keyLine = fetchBody.split('\n').find((line) => line.trim().startsWith('key='));
+    expect(keyLine).toBeDefined();
+    // On stdin, not `-c`: a Windows command line loses a backslash on its way
+    // into MSYS's sh, which would test the harness rather than the line.
+    const run = spawnSync('sh', [], {
+      input: [`set -- pg-jeiger-ca ca.crt.v2`, keyLine!.trim(), `printf %s "$key"`, ''].join('\n'),
+      encoding: 'utf8',
+    });
+    expect(run.stdout).toBe(['ca', 'crt', 'v2'].join(String.fromCharCode(92) + '.'));
   });
 });
