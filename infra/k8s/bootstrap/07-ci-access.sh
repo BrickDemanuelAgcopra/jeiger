@@ -6,6 +6,9 @@
 #   CI_GITHUB_REPOSITORY=owner/repo ./07-ci-access.sh --local    # k3s-in-Docker
 #   ./07-ci-access.sh --verify                                   # the can-i matrix
 #   ./07-ci-access.sh --rbac-only                                # skip the restart
+#   CI_GITHUB_REPOSITORY=owner/repo ./07-ci-access.sh --authn-only
+#       # replace the authenticator file in place, NO restart: the API server
+#       # re-reads it while running; this node only, run it on each server
 #
 # Runs after 03 (namespaces exist) and 04 (KEDA's CRDs exist, so the ClusterRole
 # can name `clustertriggerauthentications`). Re-running it is safe and says what
@@ -57,11 +60,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 LOCAL=0
 VERIFY_ONLY=0
 RBAC_ONLY=0
+AUTHN_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --local) LOCAL=1 ;;
     --verify) VERIFY_ONLY=1 ;;
     --rbac-only) RBAC_ONLY=1 ;;
+    --authn-only) AUTHN_ONLY=1 ;;
     *) die "unknown argument: ${arg}" ;;
   esac
 done
@@ -180,6 +185,7 @@ fi
 require_env CI_GITHUB_REPOSITORY
 [[ $CI_GITHUB_REPOSITORY == */* ]] || die 'CI_GITHUB_REPOSITORY must be owner/repo.'
 readonly CI_GITHUB_OWNER="${CI_GITHUB_REPOSITORY%%/*}"
+readonly CI_GITHUB_REPO="${CI_GITHUB_REPOSITORY#*/}"
 
 # The owner's numeric id, which is what the authenticator actually pins. Looked
 # up rather than configured, because a wrong number here fails closed in a way
@@ -193,6 +199,20 @@ if [[ -z ${CI_GITHUB_OWNER_ID-} ]]; then
 fi
 [[ ${CI_GITHUB_OWNER_ID-} =~ ^[0-9]+$ ]] ||
   die "could not resolve a numeric id for ${CI_GITHUB_OWNER}. Set CI_GITHUB_OWNER_ID."
+
+# The repository's numeric id, pinned for the same reason (a repository deleted
+# and re-created under the same name gets a new one). A private repository is
+# invisible to an anonymous lookup: set CI_GITHUB_REPOSITORY_ID from
+# `gh api repos/<owner>/<repo> -q .id`.
+if [[ -z ${CI_GITHUB_REPOSITORY_ID-} ]]; then
+  require_cmd curl
+  log "looking up the numeric id of ${CI_GITHUB_REPOSITORY}"
+  CI_GITHUB_REPOSITORY_ID="$(curl -sSf --max-time 20 "https://api.github.com/repos/${CI_GITHUB_REPOSITORY}" 2>/dev/null |
+    sed -n 's/^  "id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*//p' | head -1)" || true
+fi
+[[ ${CI_GITHUB_REPOSITORY_ID-} =~ ^[0-9]+$ ]] ||
+  die "could not resolve a numeric id for ${CI_GITHUB_REPOSITORY} (a private repository is not
+visible anonymously). Set CI_GITHUB_REPOSITORY_ID from: gh api repos/${CI_GITHUB_REPOSITORY} -q .id"
 
 # What the workflow must ask for as `aud`, and what the cluster will accept.
 # Not a popular default: a token minted for this cluster must not be usable at
@@ -210,6 +230,9 @@ render() {
   body="$(cat "$template")"
   body="${body//\$\{CI_GITHUB_REPOSITORY\}/${CI_GITHUB_REPOSITORY}}"
   body="${body//\$\{CI_GITHUB_OWNER_ID\}/${CI_GITHUB_OWNER_ID}}"
+  body="${body//\$\{CI_GITHUB_REPOSITORY_ID\}/${CI_GITHUB_REPOSITORY_ID}}"
+  body="${body//\$\{CI_GITHUB_OWNER\}/${CI_GITHUB_OWNER}}"
+  body="${body//\$\{CI_GITHUB_REPO\}/${CI_GITHUB_REPO}}"
   body="${body//\$\{KUBE_OIDC_AUDIENCE\}/${KUBE_OIDC_AUDIENCE}}"
   body="${body//\$\{ENVIRONMENT\}/${environment}}"
   printf '%s\n' "$body" >"$output"
@@ -223,6 +246,45 @@ $(grep -n '\${' "$output")"
 # ---------------------------------------------------------------------------
 # Authorisation
 # ---------------------------------------------------------------------------
+
+if ((AUTHN_ONLY)); then
+  # The API server re-reads --authentication-config while running ("the API
+  # server re-reads the file afterwards", Kubernetes docs, Authenticating); the
+  # file must be replaced atomically. No restart, no RBAC change — the usernames
+  # the authenticator produces are the ones 40-ci-access already binds.
+  ((LOCAL == 0)) || die '--authn-only is for a VPS server node.'
+  require_root
+  [[ -f $K3S_CONFIG_DROPIN ]] ||
+    die "${K3S_CONFIG_DROPIN} is missing: this node never ran 07-ci-access.sh. Run it without --authn-only."
+  authn="${RENDER_DIR}/41-authentication-config.yaml"
+  render "${BOOTSTRAP_DIR}/manifests/41-authentication-config.yaml.tmpl" "$authn"
+  # Observed on rancher/k3s:v1.36.4-k3s1 (TASK-096b): a good file raises
+  # ..._automatic_reloads_total{status="success"} and changes
+  # ..._last_config_info's hash; a bad one raises {status="failure"} and the
+  # API server KEEPS the previous config and keeps serving.
+  reloads() {
+    kube get --raw /metrics 2>/dev/null |
+      awk -v s="status=\"$1\"" '/^apiserver_authentication_config_controller_automatic_reloads_total/ && index($0, s) { n += $NF } END { print n + 0 }'
+  }
+  ok_before="$(reloads success)" bad_before="$(reloads failure)"
+  # Counted BEFORE the swap, so a fast reload is not missed.
+  install -o root -g root -m 0600 "$authn" "${AUTHN_PATH}.new"
+  mv -f "${AUTHN_PATH}.new" "$AUTHN_PATH"
+  log "replaced ${AUTHN_PATH}; waiting for the API server to reload it (about a minute)"
+  for _ in $(seq 1 36); do
+    sleep 5
+    if (($(reloads failure) > bad_before)); then
+      die "the API server REFUSED the new file and kept the previous one:
+  journalctl -u k3s -n 200 | grep -i 'authentication configuration'"
+    fi
+    (($(reloads success) > ok_before)) && break
+  done
+  (($(reloads success) > ok_before)) ||
+    die 'no reload within 3 minutes; the API server is still on the previous file.'
+  log 'the API server reloaded the new authentication config'
+  log 'done. Prove it with a real token: re-run the deploy job.'
+  exit 0
+fi
 
 log 'rendering and applying the deployer RBAC'
 rbac="${RENDER_DIR}/40-ci-access.yaml"

@@ -676,7 +676,7 @@ jobs:
         run: |
           (cd apps/api && node --env-file-if-exists=.env --import ./dist/telemetry/otel.js dist/main.js > ../../api-core.log 2>&1 &)
           for _ in $(seq 1 90); do
-            if curl -fsS http://127.0.0.1:3001/api/v1/health/ready > /dev/null; then
+            if curl -fs http://127.0.0.1:3001/api/v1/health/ready > /dev/null; then
               echo "api-core is ready"
               exit 0
             fi
@@ -694,7 +694,7 @@ jobs:
           cp apps/game/.env.example apps/game/.env
           (cd apps/game && node --env-file=.env dist/main.js > ../../colyseus.log 2>&1 &)
           for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:2567/health/ready > /dev/null; then
+            if curl -fs http://127.0.0.1:2567/health/ready > /dev/null; then
               echo "colyseus is ready"
               exit 0
             fi
