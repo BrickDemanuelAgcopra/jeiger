@@ -105,8 +105,16 @@ describe('an appointment request', () => {
   it('refuses a time that is not one of the business’s slots, too soon, or off-calendar', async () => {
     const h = servicesHarness();
     const business = calendarBusiness(h);
-    const [slot] = (await h.appointments.options(business.businessId, {})).slots;
-    const misaligned = new Date(Date.parse(slot!) + 30 * 60_000).toISOString();
+    // Half-way between two consecutive offered slots: inside the window, on no
+    // slot. The first slot + 30 min was the old choice, and when the first slot
+    // is the day's last (15:00Z = 16:00 in the business's zone, as at 13:26Z)
+    // that half hour runs past closing and is refused `not_in_window` instead.
+    const { slots } = await h.appointments.options(business.businessId, {});
+    const at = slots.findIndex(
+      (slot, i) => Date.parse(slots[i + 1] ?? '') - Date.parse(slot) === 60 * 60_000,
+    );
+    expect(at).toBeGreaterThanOrEqual(0);
+    const misaligned = new Date(Date.parse(slots[at]!) + 30 * 60_000).toISOString();
     expect(
       (
         await rejection(
