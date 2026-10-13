@@ -300,3 +300,12 @@ Loaded only when Claude works with files matching the paths above.
   path's mutation alive. An entity column added for the tenant breaks every integration suite that
   **hand-lists migrations** and loads that entity: split the migration per owning table so each suite
   takes only what it has.
+- **A one-shot script boots its own narrow root, never a deployable's (`search/scripts`, TASK-108j).** A
+  migration hook or CLI that needs a few services builds a root of **exactly those services and the stores they
+  read** (`EnsureIndexesModule`), not `IndexerModule`/`ApiWorkerModule`: a deployable's root carries its
+  `@Processor()` workers (which take due jobs the moment the context inits), its job schedulers (upserted on
+  bootstrap) and its `@OnDomainEvent` consumers (which join their groups) — so the script's effect depends on
+  what the queue held. Leave out `QueueModule`/`EventBusModule` and the dynamic module that registers the queue,
+  and hold it with a `compile()` probe for `WorkerHost` instances, `DOMAIN_EVENT_DECORATOR` methods and a
+  resolvable `QueueService`, run against the old root too so the probe cannot pass vacuously; the integration
+  proof seeds a due job and asserts it is still `waiting` with `attemptsMade` 0.
