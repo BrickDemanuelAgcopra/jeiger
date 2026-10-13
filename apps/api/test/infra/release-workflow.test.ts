@@ -327,32 +327,44 @@ describe('infra/release', () => {
     (tool) => spawnSync(tool, ['--version'], { encoding: 'utf8' }).status === 0,
   );
   it.skipIf(!hasCurl)(
-    'http_code answers a status, or exactly 000 when nothing answered',
+    'http_code answers the status that arrived, or exactly 000 when none did',
     async () => {
       const helper = /^http_code\(\) \{\n[\s\S]*?\n\}$/mu.exec(smokeScript)?.[0];
       expect(helper).toBeDefined();
-      const server = createServer((_request, response) => {
+      const server = createServer((request, response) => {
+        if (request.url === '/slow') {
+          // The status and part of the body, then nothing: curl times out
+          // (exit 28) after `-w` already has a real code to print.
+          response.writeHead(200, { 'Content-Length': '1000' });
+          response.write('partial');
+          return;
+        }
         response.statusCode = 204;
         response.end();
       });
       await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
       const { port } = server.address() as AddressInfo;
       const dir = mkdtempSync(resolve(tmpdir(), 'smoke-'));
-      const run = (url: string) =>
+      const run = (url: string, seconds = 5) =>
         new Promise<string>((done) => {
           // On stdin, not `-c`, so nothing in the helper is re-quoted on its way in.
           const child = spawn('bash', [], { env: { ...process.env, TMP: dir } });
           let stdout = '';
           child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
           child.on('close', () => done(stdout));
-          child.stdin.end(`${helper}\nhttp_code --max-time 5 -o /dev/null '${url}'\n`);
+          child.stdin.end(`${helper}\nhttp_code --max-time ${seconds} -o /dev/null '${url}'\n`);
         });
       try {
         expect(await run(`http://127.0.0.1:${port}/`)).toBe('204');
         // Port 9 (discard) is closed: the connection is refused.
         expect(await run('https://127.0.0.1:9/')).toBe('000');
         expect(readFileSync(resolve(dir, 'curl.err'), 'utf8')).not.toBe('');
+        // A status that arrived is kept even though curl failed afterwards: a
+        // slow page must not fail the TLS check and roll a healthy release back.
+        expect(await run(`http://127.0.0.1:${port}/slow`, 2)).toBe('200');
+        expect(readFileSync(resolve(dir, 'curl.err'), 'utf8')).toMatch(/timed out/iu);
       } finally {
+        server.closeAllConnections();
         server.close();
         rmSync(dir, { recursive: true, force: true });
       }
