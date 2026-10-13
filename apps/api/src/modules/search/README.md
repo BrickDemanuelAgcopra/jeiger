@@ -93,6 +93,14 @@ build it.
 `@OnDomainEvent` handlers are discovered from the container, so an API replica carrying one would
 join the consumer group and start indexing — which is what the separate image exists to prevent.
 
+**`db:migrate:search` is neither.** The release's migration hook boots `EnsureIndexesModule`
+(`scripts/ensure-indexes.module.ts`): `SearchIndexService`, `DocumentEmbedder` and the stores and
+`ConfigStore` they read, with no queue, no worker and no consumer. Until TASK-108j it booted
+`IndexerModule`, whose processor took a due `search.related-queries` job off the indexer queue during
+the v0.6.0-rc.4 pre-run and dead-lettered it as the context closed — and whose twenty-odd
+`@OnDomainEvent` handlers joined their consumer groups for the length of a migration.
+`ensure-indexes.module.test.ts` holds the root to that.
+
 ## The six things worth knowing before changing anything here
 
 **Opening hours are `date_range`, not a boolean.** A search cannot evaluate a wall clock: every

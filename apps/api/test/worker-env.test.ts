@@ -94,7 +94,13 @@ describe('env module imports', () => {
     ['env/env.module.js', 'EnvModule', ['app.module.ts']],
     ['env/api-worker-env.module.js', 'ApiWorkerEnvModule', ['api-worker.module.ts']],
     ['env/worker-env.module.js', 'WorkerEnvModule', ['notification-worker.module.ts']],
-    ['env/indexer-env.module.js', 'IndexerEnvModule', ['indexer.module.ts']],
+    [
+      'env/indexer-env.module.js',
+      'IndexerEnvModule',
+      // TASK-108j: `db:migrate:search`'s own root, which runs with the indexer's
+      // environment but without the indexer's queue work.
+      ['indexer.module.ts', 'modules/search/scripts/ensure-indexes.module.ts'],
+    ],
   ])('imports %s only from its composition root', (specifier, _name, allowed) => {
     const importers = sources(srcDir)
       .filter(([path]) => !path.startsWith('env/'))
