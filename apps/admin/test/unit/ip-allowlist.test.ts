@@ -140,13 +140,34 @@ describe('clientAddress', () => {
     return { get: (name) => values[name] ?? null };
   }
 
-  it('takes the first entry of X-Forwarded-For, which is the client', () => {
+  it('takes the last entry of X-Forwarded-For, the one the ingress appended', () => {
     expect(
       clientAddress(headers({ 'x-forwarded-for': '203.0.113.5, 70.41.3.18, 150.172.238.178' })),
-    ).toBe('203.0.113.5');
+    ).toBe('150.172.238.178');
+    expect(clientAddress(headers({ 'x-forwarded-for': ' 198.51.100.7 ' }))).toBe('198.51.100.7');
   });
 
-  it('falls back to X-Real-IP', () => {
+  it('refuses a forged first entry inside the list; the real peer decides (q1213)', () => {
+    // What NGINX Ingress sends for a client at 198.51.100.7 that wrote its own
+    // `X-Forwarded-For: 203.0.113.5`: `$proxy_add_x_forwarded_for` appends the peer.
+    const forged = headers({
+      'x-forwarded-for': '203.0.113.5, 198.51.100.7',
+      'x-real-ip': '198.51.100.7',
+    });
+    expect(allows('203.0.113.0/24', clientAddress(forged))).toBe(false);
+    expect(allows('198.51.100.7', clientAddress(forged))).toBe(true);
+  });
+
+  it('refuses a malformed chain rather than falling back', () => {
+    for (const value of ['203.0.113.5,', '203.0.113.5, ', ',', '203.0.113.5, not-an-address']) {
+      const address = clientAddress(
+        headers({ 'x-forwarded-for': value, 'x-real-ip': '203.0.113.5' }),
+      );
+      expect(allows('203.0.113.0/24', address), `"${value}" must be refused`).toBe(false);
+    }
+  });
+
+  it('falls back to X-Real-IP only when X-Forwarded-For is absent', () => {
     expect(clientAddress(headers({ 'x-real-ip': ' 203.0.113.5 ' }))).toBe('203.0.113.5');
   });
 
