@@ -283,7 +283,7 @@ data:
   MAPS_PROVIDER: "google"
   NODE_ENV: "production"
   NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
-  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_INDEX_PREFIX: "jeiger-prod"
   OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
   OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
   OPENSEARCH_USERNAME: "jeiger_api"
@@ -338,7 +338,7 @@ data:
   LOG_LEVEL: "info"
   NODE_ENV: "production"
   NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
-  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_INDEX_PREFIX: "jeiger-prod"
   OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
   OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
   OPENSEARCH_USERNAME: "jeiger_api"
@@ -416,7 +416,7 @@ data:
   LOG_LEVEL: "info"
   NODE_ENV: "production"
   NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
-  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_INDEX_PREFIX: "jeiger-prod"
   OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
   OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
   OPENSEARCH_USERNAME: "jeiger_indexer"
@@ -774,7 +774,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: a829808dd330245c0c196a6b96542cfff41db18b980851a20f2cc34928dc8d08
+        checksum/config: c1b8c64b7733f261e3f85e7b7e22d8970a3426725e4c7cc1451570b796e41d6b
     spec:
       serviceAccountName: api-core
       automountServiceAccountToken: false
@@ -939,7 +939,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 92a069e4d1eb013a3c33455b8958ca60e84d2ec74f59502eb16cd658cb2b713b
+        checksum/config: 83de1da244e5c0049818d77c0ebb79a92e98dc5d008abd8500d57d478e209790
     spec:
       serviceAccountName: api-worker
       automountServiceAccountToken: false
@@ -1208,7 +1208,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: e0819e70a256123a5d3a046e606e9b4afedcadd29c211dee25e843f3b8a013b4
+        checksum/config: 672fe5cbb6744b88af361ef6e1a57a1bf837b5a0f3b24607c9bbbf240a2eb427
     spec:
       serviceAccountName: indexer
       automountServiceAccountToken: false
@@ -3323,7 +3323,7 @@ data:
   MAPS_PROVIDER: "google"
   NODE_ENV: "production"
   NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
-  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_INDEX_PREFIX: "jeiger-prod"
   OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
   OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
   OPENSEARCH_USERNAME: "jeiger_api"

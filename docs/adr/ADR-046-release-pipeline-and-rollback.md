@@ -70,6 +70,15 @@ repository can exfiltrate it by editing a workflow. An OIDC token is minted per
 run, expires in minutes, and carries a subject the cluster can be specific
 about.
 
+**Amended 2026-10-13 (TASK-096b).** "Expires in minutes" cuts both ways: the
+kubeconfig used to hold one token, and `v0.6.0-rc.3`'s token expired about
+8.5 minutes into a 15-minute `helm upgrade`, so Helm's cleanup — the step a
+production rollback depends on — failed unauthenticated. The kubeconfig now
+names `infra/release/oidc-credential.sh` as a client-go **exec credential
+plugin**: it mints a fresh token for the same run and audience whenever the
+last one is a minute from expiry. Nothing below changes — every token is still
+this run's, this job's and this environment's.
+
 That specificity is the real argument. The authenticator requires **all** of:
 
 - `iss` is GitHub's;

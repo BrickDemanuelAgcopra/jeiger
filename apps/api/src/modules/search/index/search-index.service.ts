@@ -52,6 +52,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { SEARCH_ENTITY_TYPES, type SearchEntityType } from '@jeiger/contracts';
 
+import { describeOpenSearchError } from '../../../infra/opensearch/describe-error.js';
 import { OpenSearchService } from '../../../infra/opensearch/opensearch.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import {
@@ -116,11 +117,7 @@ export class SearchIndexService implements OnApplicationBootstrap {
     try {
       await this.ensureIndexes();
     } catch (error) {
-      this.logger.error(
-        `Could not prepare the search indexes: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+      this.logger.error(`Could not prepare the search indexes: ${describeOpenSearchError(error)}`);
     }
   }
 
@@ -458,7 +455,7 @@ export class SearchIndexService implements OnApplicationBootstrap {
    */
   async promoteBuildTarget(index: SearchEntityType, name: string): Promise<readonly string[]> {
     const alias = this.opensearch.nameOf(index);
-    const previous = await this.indicesBehind(alias);
+    const previous = await this.indicesBehind(index);
 
     await this.opensearch.client.indices.updateAliases({
       body: {
@@ -492,10 +489,24 @@ export class SearchIndexService implements OnApplicationBootstrap {
     await this.dropIndex(name);
   }
 
-  /** The concrete indices one alias resolves to, oldest name first. */
-  async indicesBehind(alias: string): Promise<string[]> {
+  /**
+   * The concrete indices one of `index`'s aliases resolves to, oldest name first.
+   *
+   * **Asked within `patternOf(index)`, never cluster-wide.** `GET /_alias/<name>`
+   * is a question about every index in the cluster, and the security plugin
+   * answers it 403 for a role that holds `jeiger-*` and nothing else — which is
+   * both roles this deploys with (`infra/k8s/data/values/opensearch.values.yaml`).
+   * Every concrete index either alias can point at matches the pattern.
+   */
+  async indicesBehind(
+    index: SearchEntityType,
+    alias: string = this.opensearch.nameOf(index),
+  ): Promise<string[]> {
     try {
-      const response = await this.opensearch.client.indices.getAlias({ name: alias });
+      const response = await this.opensearch.client.indices.getAlias({
+        index: this.opensearch.patternOf(index),
+        name: alias,
+      });
       return Object.keys(response.body as Record<string, unknown>).toSorted();
     } catch (error) {
       if (statusOf(error) === 404) return [];
@@ -523,7 +534,7 @@ export class SearchIndexService implements OnApplicationBootstrap {
 
     let name: string | null = null;
     try {
-      const behind = await this.indicesBehind(this.buildingAliasOf(index));
+      const behind = await this.indicesBehind(index, this.buildingAliasOf(index));
       name = behind[0] ?? null;
     } catch (error) {
       this.logger.warn(
@@ -553,7 +564,13 @@ export class SearchIndexService implements OnApplicationBootstrap {
 
   private async createIfMissing(index: SearchEntityType): Promise<void> {
     const alias = this.opensearch.nameOf(index);
-    const exists = await this.opensearch.client.indices.existsAlias({ name: alias });
+    // Scoped to the pattern for the reason `indicesBehind` gives. Unscoped, this
+    // HEAD is refused 403 with no body, which the client reports only as
+    // "Response Error" — the v0.6.0-rc.3 staging failure.
+    const exists = await this.opensearch.client.indices.existsAlias({
+      index: this.opensearch.patternOf(index),
+      name: alias,
+    });
     if (exists.body === true) return;
 
     try {

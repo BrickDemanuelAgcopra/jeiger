@@ -229,7 +229,7 @@ declares OPENSEARCH_USERNAME without one stops the render.
 OPENSEARCH_USERNAME: {{ printf "jeiger_%s" $d.opensearchRole | quote }}
 {{- end }}
 OPENSEARCH_TLS_REJECT_UNAUTHORIZED: {{ $stores.opensearch.tlsRejectUnauthorized | quote }}
-OPENSEARCH_INDEX_PREFIX: {{ default (printf "jeiger_%s" $env) $stores.opensearch.indexPrefix | quote }}
+OPENSEARCH_INDEX_PREFIX: {{ default (printf "jeiger-%s" $env) $stores.opensearch.indexPrefix | quote }}
 NODE_EXTRA_CA_CERTS: {{ printf "%s/%s" $paths.certDir $root.Values.storeCa.opensearch.file | quote }}
 
 S3_ENDPOINT: {{ $objectStore | quote }}
