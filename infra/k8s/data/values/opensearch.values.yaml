@@ -285,9 +285,9 @@ securityConfig:
             - "jeiger_api"
           description: "apps/api — search queries and index management (PDD §11)"
 
-        # The indexer projects into OpenSearch and reads nothing back out of it
-        # that it did not write. Separate from jeiger_api so a compromised
-        # indexer cannot read a dating candidate index it never writes.
+        # The indexer projects into OpenSearch, and reads back and drops only
+        # what it projects (TASK-108k). Separate from jeiger_api, which also
+        # manages templates and cluster state the indexer never touches.
         jeiger_indexer:
           hash: "${envbc.OPENSEARCH_INDEXER_PASSWORD}"
           reserved: false
@@ -348,11 +348,23 @@ securityConfig:
             - index_patterns:
                 - "jeiger-*"
               allowed_actions:
-                # write + create_index, and NOT `read`: the indexer's job is one
-                # directional. `crud` would include search, which is how an
-                # indexer credential becomes a way to read every profile.
+                # `read` and `indices:admin/delete` since TASK-108k (PRD §12
+                # q1214). Without them, every job this deployable runs except
+                # change-data capture was refused 403: the reindex's sweep
+                # (`deleteByQuery` searches first), the daily opening-hours
+                # refresh and the related-query build (both search), and a
+                # rebuild's drop of the index it replaced.
+                #
+                # Withholding `read` protected nothing: the indexer's PostgreSQL
+                # role reads every table and its pod mounts the PII key, and
+                # every document here is a projection of those rows. What still
+                # holds is the boundary — `jeiger-*` and nothing else, which
+                # `search-indexer-role.integration.test.ts` asserts against this
+                # very file, beside the jobs.
+                - "read"
                 - "write"
                 - "create_index"
+                - "indices:admin/delete"
                 - "indices:admin/mapping/put"
                 - "indices:admin/refresh*"
                 - "indices:admin/aliases*"
