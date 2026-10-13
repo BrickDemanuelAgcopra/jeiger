@@ -224,8 +224,21 @@ service_exists() { kubectl get svc -n "$NAMESPACE" "$1" >/dev/null 2>&1; }
 http() {
   local method="$1" url="$2"
   shift 2
-  curl -sS --max-time 25 -o "${TMP}/body" -w '%{http_code}' \
-    -X "$method" "$url" "$@" 2>"${TMP}/curl.err" || printf '000'
+  http_code --max-time 25 -o "${TMP}/body" -X "$method" "$url" "$@"
+}
+
+# http_code [curl args…] — a three-digit status, or exactly `000` when nothing
+# answered; curl's message is left in $TMP/curl.err.
+#
+# A failed curl has already printed `000` through `-w`, so the old
+# fallback that printed `000` again made it `000000` — which is not `000`, and the TLS check
+# below reported five hosts that refused the handshake as PASS (v0.6.0-rc.4).
+# Anything that is not a status is normalised here, once, for every caller.
+http_code() {
+  local code
+  code="$(curl -sS -w '%{http_code}' "$@" 2>"${TMP}/curl.err")" || code='000'
+  [[ $code =~ ^[1-5][0-9]{2}$ ]] || code='000'
+  printf '%s' "$code"
 }
 
 # expect <label> <expected status> <actual status>. Records the result and sets
@@ -459,7 +472,7 @@ if ((CHECK_INGRESS)); then
     # No `-k`. A certificate that does not verify is a failed release: every
     # browser and every mobile client would refuse it, and the whole point of
     # cert-manager is that this never needs a human.
-    status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://${host}/" 2>"${TMP}/curl.err" || printf '000')"
+    status="$(http_code --max-time 20 -o /dev/null "https://${host}/")"
     if [[ $status == '000' ]]; then
       fail "https://${host}/ did not answer: $(head -c 160 "${TMP}/curl.err" | tr -d '\n')"
     else

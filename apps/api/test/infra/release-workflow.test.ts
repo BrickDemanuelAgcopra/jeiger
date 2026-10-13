@@ -25,8 +25,9 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -309,6 +310,72 @@ describe('infra/release', () => {
       }
     },
   );
+
+  it('never appends a second 000 to a curl that failed', () => {
+    // v0.6.0-rc.4: `-w '%{http_code}'` had already printed `000`, the
+    // `|| printf '000'` made it `000000`, and the TLS check — which compared
+    // with `000` — passed five hosts that refused the handshake.
+    for (const name of scripts) {
+      expect(read(`infra/release/${name}`), name).not.toMatch(/\|\|\s*printf\s+'000'/u);
+    }
+    const tls = smokeScript.slice(smokeScript.indexOf("log 'ingress and TLS'"));
+    expect(tls).toContain('status="$(http_code --max-time 20 -o /dev/null "https://${host}/")"');
+    expect(tls).toContain("if [[ $status == '000' ]]; then");
+  });
+
+  const hasCurl = ['bash', 'curl'].every(
+    (tool) => spawnSync(tool, ['--version'], { encoding: 'utf8' }).status === 0,
+  );
+  it.skipIf(!hasCurl)(
+    'http_code answers a status, or exactly 000 when nothing answered',
+    async () => {
+      const helper = /^http_code\(\) \{\n[\s\S]*?\n\}$/mu.exec(smokeScript)?.[0];
+      expect(helper).toBeDefined();
+      const server = createServer((_request, response) => {
+        response.statusCode = 204;
+        response.end();
+      });
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+      const { port } = server.address() as AddressInfo;
+      const dir = mkdtempSync(resolve(tmpdir(), 'smoke-'));
+      const run = (url: string) =>
+        new Promise<string>((done) => {
+          // On stdin, not `-c`, so nothing in the helper is re-quoted on its way in.
+          const child = spawn('bash', [], { env: { ...process.env, TMP: dir } });
+          let stdout = '';
+          child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+          child.on('close', () => done(stdout));
+          child.stdin.end(`${helper}\nhttp_code --max-time 5 -o /dev/null '${url}'\n`);
+        });
+      try {
+        expect(await run(`http://127.0.0.1:${port}/`)).toBe('204');
+        // Port 9 (discard) is closed: the connection is refused.
+        expect(await run('https://127.0.0.1:9/')).toBe('000');
+        expect(readFileSync(resolve(dir, 'curl.err'), 'utf8')).not.toBe('');
+      } finally {
+        server.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('gives each deploy job time for an upgrade, a rollback and two smoke runs', () => {
+    // v0.6.0-rc.4's first staging install finished one second inside
+    // `--timeout 15m`: Helm waits for the post-install seed (7m48s).
+    for (const job of ['deploy-staging', 'deploy-prod']) {
+      const block = jobBlock(deploy, job);
+      const helm = Number(/--timeout (\d+)m/u.exec(block)?.[1]);
+      const minutes = Number(/timeout-minutes: (\d+)/u.exec(block)?.[1]);
+      expect(helm, job).toBeGreaterThan(0);
+      expect(
+        minutes,
+        `${job}: ${minutes} min cannot hold 2 × ${helm} min + smoke`,
+      ).toBeGreaterThanOrEqual(2 * helm + 5);
+    }
+    expect(
+      Number(/--timeout (\d+)m/u.exec(jobBlock(deploy, 'deploy-staging'))?.[1]),
+    ).toBeGreaterThanOrEqual(25);
+  });
 
   it('always runs the smoke suite, and rolls back on its verdict', () => {
     expect(deployScript).toContain('infra/release/smoke.sh');

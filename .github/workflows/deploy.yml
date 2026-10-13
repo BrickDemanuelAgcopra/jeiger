@@ -269,7 +269,11 @@ jobs:
     needs: [release, images]
     if: needs.release.outputs.deploy_staging == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # 60 = Helm's 25m upgrade + a 25m rollback (deploy.sh reuses --timeout) +
+    # two smoke runs. 25m, not 15m: Helm waits for the post-install staging
+    # seed, which alone took 7m48s on v0.6.0-rc.4's first install, and that
+    # install finished one second inside 15m. Production renders no seed.
+    timeout-minutes: 60
     environment:
       name: staging
       url: https://staging.jeiger.com
@@ -312,7 +316,7 @@ jobs:
           infra/release/deploy.sh \
             --environment staging \
             --tag '${{ needs.release.outputs.tag }}' \
-            --timeout 15m \
+            --timeout 25m \
             --ingress
 
   # -------------------------------------------------------------------------

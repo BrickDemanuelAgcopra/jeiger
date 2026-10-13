@@ -30,11 +30,12 @@ Deployments are applied. A release whose reference data lands a minute late is a
 release; one whose schema is missing is a crash loop, which is why the *migration*
 is a pre-install gate and this is not.
 
-The consequence is worth stating: **`--wait` does not wait for this**, and
-`deploy.sh`'s smoke gate may run before the seed finishes on a first install.
-That is the right order anyway — the gate checks that the environment answers,
-and `SMOKE_ALLOW_ANONYMOUS` covers the one install where the accounts do not
-exist yet. From the second release onward they do.
+**Helm does wait for it, inside `--timeout`.** (This note said the opposite
+until v0.6.0-rc.4.) A hook Job must complete before Helm marks the release
+deployed, so the seed — 7m48s on rc.4's first install — is part of the upgrade's
+time budget, and staging's `--timeout` in `deploy.yml` is sized for it. Its
+failure fails the release; the smoke gate runs after it, and
+`SMOKE_ALLOW_ANONYMOUS` covers an install whose smoke accounts are not set.
 
 ## It is not rendered in production
 
