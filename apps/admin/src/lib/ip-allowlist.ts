@@ -13,8 +13,8 @@
  *    {@link parseAllowlist} reports it so `proxy.ts` can log it once — a typo
  *    in a CIDR should narrow or annoy, never open.
  * 3. **It is not an authorisation.** Network position proves nothing about who
- *    is asking, and the forwarded address it reads is a header a client can
- *    write unless an ingress overwrites it. Every route this console calls is
+ *    is asking, and the forwarded address it reads is only as good as the
+ *    ingress that appended it — see {@link clientAddress}. Every route this console calls is
  *    gated again at the API by `@AdminOnly()` and `@RequiresPermission()`. This
  *    narrows who may reach the surface at all, and nothing more — which is why
  *    it is allowed to be optional in the first place.
@@ -73,20 +73,37 @@ export function isAllowed(address: string | undefined, list: ParsedAllowlist): b
 }
 
 /**
+ * Proxies in front of this app whose `X-Forwarded-For` entry is believed: one,
+ * the ingress. The same count as the API's `trust proxy` (`apps/api/src/bootstrap.ts`).
+ */
+const TRUSTED_PROXY_HOPS = 1;
+
+/**
  * The client's address, from the headers an ingress sets.
  *
- * The **first** entry of `X-Forwarded-For`, which is the original client; the
- * entries after it are the proxies it passed through. `X-Real-IP` is the
- * fallback for an ingress that sets only that.
+ * The entry of `X-Forwarded-For` that {@link TRUSTED_PROXY_HOPS} proxies wrote,
+ * counted from the **end** — the last one, behind the one ingress. NGINX
+ * Ingress (v5.6.1, `version1/nginx.ingress.tmpl`) sends
+ * `X-Forwarded-For $proxy_add_x_forwarded_for`: whatever the client sent, with
+ * the peer it saw appended. Everything before that entry is the client's own
+ * writing, so the first entry — the "original client" by convention — is
+ * exactly the one a client chooses (PRD §12 q1213).
  *
- * Both are client-writable headers unless something in front overwrites them,
- * which is the second half of why this is not an authorisation.
+ * A header present but malformed — an empty last entry, `a,,` — answers that
+ * empty entry rather than falling back, so a list that exists refuses it. A
+ * chain shorter than the hop count cannot have passed the ingress and answers
+ * `undefined`, refused too. `X-Real-IP` (`$remote_addr` at the same ingress) is
+ * the fallback only when `X-Forwarded-For` is absent.
+ *
+ * Behind a second proxy (Cloudflare's, q1212) this answers that proxy's address,
+ * and the hop count is what changes.
  */
 export function clientAddress(headers: { get(name: string): string | null }): string | undefined {
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded !== null && forwarded.length > 0) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first !== undefined && first.length > 0) return first;
+    const entries = forwarded.split(',');
+    if (entries.length < TRUSTED_PROXY_HOPS) return undefined;
+    return entries[entries.length - TRUSTED_PROXY_HOPS]?.trim();
   }
 
   const real = headers.get('x-real-ip');
