@@ -262,5 +262,6 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 
 ## Part G — Production Hardening, DR, Store Release, Operations
 
+- [x] TASK-108j · PDD §16, §19 · SRCH-1, SRCH-2 · The release's index step no longer does the indexer's queue work. **Done 2026-10-13 — see Completed_Tasks.md.** _Left:_ PRD §12 q1215 (`search:reindex` and `db:seed:staging` still boot whole graphs — the owner's decision); the staging check, which the prod Claude makes: on the first rc that carries #40, `jeiger-migrate`'s migrate-search log shows `5 index template(s) applied` and no `Dead-lettered indexer/…` line.
 - [ ] TASK-109 · PRD §8 NFR · PDD §15, §16, §20 · CLAUDE.md (Security & infrastructure) · Production hardening: security audit, secrets rotation, DR drills, NFR verification · drills documented with timestamps/outcomes; NFR numbers meet targets or have an ADR with remediation.
 - [ ] TASK-110 · CLAUDE.md (Mobile) · PRD §8 Platforms · Mobile store release, runbooks, handover · apps live in both stores; runbooks reviewed; `Pending_Tasks.md` empty.
