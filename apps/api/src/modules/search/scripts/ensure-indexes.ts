@@ -31,9 +31,15 @@
  * It is consequently ordered **after** `db:migrate`: `ConfigStore` reads a table
  * the relational migrations create.
  *
- * ## `ensureIndexes()` is called explicitly, even though boot already calls it
+ * ## The one caller that puts templates (TASK-108n)
  *
- * `SearchIndexService.onApplicationBootstrap` runs the same method and *logs*
+ * `ensureIndexes()` puts the templates and then creates what is missing. It
+ * runs here, as the API's OpenSearch user, because the indexer's user is
+ * refused `indices:admin/index_template/put`; the boot hook and the reindex job
+ * only `createMissing`. A changed `search.synonyms` or `search.vector` reaches
+ * the stored templates at the next release (PRD §12 q1216).
+ *
+ * `SearchIndexService.onApplicationBootstrap` runs `createMissing` and *logs*
  * a failure rather than throwing, because readiness is what gates traffic and a
  * search cluster that is briefly away must not stop an API pod from starting.
  * A migration step has the opposite obligation: it has to fail the deploy. So

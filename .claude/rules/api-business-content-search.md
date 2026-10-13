@@ -367,3 +367,14 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   children's metrics are all **flows at one child** (a listing is in one organization at a time) is derived
   from the children's facts **before every bucket write** in one service, with the membership of that
   bucket; ADR-137's per-source tagging is for parents over **people**, where a sum double counts.
+- **A role test drives the entry point, and a schema put belongs to the migration (`modules/search`,
+  TASK-108n).** A least-privilege role is proved by running the **outermost caller** a deployable runs
+  (`IndexerProcessor.process` for the console's job, the boot hook) as a user holding exactly the role
+  from the values file — never an inner method after a privileged setup step, which is how TASK-108k's
+  suite passed while every console reindex and every indexer boot was refused
+  `indices:admin/index_template/put`. Build the privileged half from **its own** role in the same file
+  (`jeiger_api`), not `admin`. A write that shapes the store (an index template) is the **migration
+  job's alone**; anything a runtime pod creates carries its settings and mappings **in the create
+  request** (`createMissing`, like `createBuildTarget`), so it is mapped whether or not the template is
+  there or current. Mutation-check by putting the old call back: the boot mutation reproduced
+  staging's log line word for word.

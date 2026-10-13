@@ -85,7 +85,7 @@ build it.
 | CDC consumers            | —                                                | the `@OnDomainEvent` handlers (entity CDC, reviews, and the three account-scoped routes to `people`)           |
 | Reindex + BullMQ         | —                                                | `ReindexService`, `RebuildService`, `IndexerProcessor`, the daily schedule                                     |
 | `SRCH-2` query side      | the embedding, parse, suggest and voice services | — (the indexer runs no query)                                                                                  |
-| `SearchIndexService`     | yes (queries, index templates)                   | yes (writes)                                                                                                   |
+| `SearchIndexService`     | yes (queries; boot creates missing indexes)      | yes (writes; boot and reindex create missing indexes)                                                          |
 | `DocumentEmbedder`       | yes                                              | yes — in **both**, so a document is not embedded by which process wrote it                                     |
 | `SRCH-4` ranking         | `ViewerAffinityService` reads the registry       | — (no query, so nothing asks what a viewer likes)                                                              |
 | `ViewerAffinityRegistry` | yes                                              | yes — in **both**, because the contributors live in `EventModule` and `GroupModule`, which the indexer carries |
@@ -100,6 +100,16 @@ join the consumer group and start indexing — which is what the separate image 
 the v0.6.0-rc.4 pre-run and dead-lettered it as the context closed — and whose twenty-odd
 `@OnDomainEvent` handlers joined their consumer groups for the length of a migration.
 `ensure-indexes.module.test.ts` holds the root to that.
+
+**Only `db:migrate:search` puts index templates** (TASK-108n). `ensureIndexes` puts the five templates,
+then calls `createMissing`; boot in either deployable and the reindex job call `createMissing` alone,
+because the indexer's OpenSearch user (`jeiger_indexer`) is refused `indices:admin/index_template/put`
+and is not meant to have it. `createMissing` sends the settings and mappings in the create request, as a
+rebuild's `createBuildTarget` does, so an index it makes is mapped whether or not the template exists. A
+changed `search.synonyms` / `search.vector` reaches the stored templates at the next release (PRD §12
+q1216); a rebuild applies it to the live index straight away. `search-indexer-role.integration.test.ts`
+runs the job and the boot hook as `jeiger_indexer` and the template put as `jeiger_api`, both roles read
+from the values file.
 
 ## The six things worth knowing before changing anything here
 

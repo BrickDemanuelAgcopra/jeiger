@@ -541,6 +541,9 @@ describe('ReindexService', () => {
     const outcomes = await reindex.reindexAll(['business']);
 
     expect(index.ensured).toBe(1);
+    // And puts no template: the indexer's OpenSearch user is refused that
+    // (TASK-108n), so only the migration job may.
+    expect(index.templatesPut).toBe(0);
     expect(outcomes).toHaveLength(1);
   });
 

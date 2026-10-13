@@ -83,7 +83,9 @@ export class ReindexService {
 
   /** Rebuild several indexes, or every enabled one when none is named. */
   async reindexAll(indexes?: readonly SearchEntityType[]): Promise<ReindexOutcome[]> {
-    await this.index.ensureIndexes();
+    // `createMissing`, never `ensureIndexes`: this runs in the indexer, whose
+    // OpenSearch user may not put templates (TASK-108n).
+    await this.index.createMissing();
 
     const outcomes: ReindexOutcome[] = [];
     for (const index of indexes ?? SEARCH_ENTITY_TYPES) {
@@ -102,7 +104,7 @@ export class ReindexService {
     const rules = await this.config.get('search.index_rules');
     if (!rules[index]) {
       // Not an error, and not a reason to empty the index either — see
-      // `ensureIndexes`. An administrator turning a type off wants it to stop
+      // `createMissing`. An administrator turning a type off wants it to stop
       // appearing, and turning it back on should not require a data recovery.
       return { index, indexed: 0, removed: 0, swept: 0, runId, skipped: 'disabled' };
     }

@@ -10,8 +10,13 @@
  * This suite starts its own node with the plugin **on**, loads `jeiger_indexer`
  * **from `infra/k8s/data/values/opensearch.values.yaml`** — the file
  * `securityadmin.sh` applies, not a copy — and runs the real services as a user
- * holding that role and nothing else. The templates are put as `admin`, which
- * stands in for the migrate job's `jeiger_api`.
+ * holding that role and nothing else. The templates are put as `jeiger_api`,
+ * also loaded from that file, as the migrate job puts them.
+ *
+ * TASK-108n: the reindex job and the boot hook run as `jeiger_indexer` with no
+ * template put inside the call — `indices:admin/index_template/put` is
+ * `jeiger_api`'s alone, and the indexer used to ask for it on every boot and
+ * every console-triggered reindex.
  *
  * It also holds the other half of the decision: the role reaches `jeiger-*`
  * and nothing outside it.
@@ -24,7 +29,9 @@ import { randomBytes } from 'node:crypto';
 import { Client } from '@opensearch-project/opensearch';
 import { OpenSearchContainer, type StartedOpenSearchContainer } from '@testcontainers/opensearch';
 import { parse } from 'yaml';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Logger } from '@nestjs/common';
+import { SEARCH_ENTITY_TYPES } from '@jeiger/contracts';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CONTAINER_IMAGES } from '../setup/containers.js';
 import type { EnvService } from '../../src/env/env.service.js';
@@ -35,6 +42,8 @@ import { DocumentEmbedder } from '../../src/modules/search/index/document-embedd
 import type { SearchDocument } from '../../src/modules/search/index/search-document.types.js';
 import { ReindexService } from '../../src/modules/search/reindex/reindex.service.js';
 import { RebuildService } from '../../src/modules/search/reindex/rebuild.service.js';
+import { IndexerProcessor } from '../../src/modules/search/reindex/indexer.processor.js';
+import { INDEXER_JOBS } from '../../src/modules/search/search.constants.js';
 import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
 
 const VALUES_FILE = resolve(
@@ -48,6 +57,7 @@ const PREFIX = `jeiger-roletest-${process.pid}`;
 /** Strong enough for the security plugin's password rules; never leaves the container. */
 const ADMIN_PASSWORD = `Kv9#qT${randomBytes(12).toString('hex')}`;
 const INDEXER_PASSWORD = `Rw4%pZ${randomBytes(12).toString('hex')}`;
+const API_PASSWORD = `Hm7&xB${randomBytes(12).toString('hex')}`;
 
 interface RoleDefinition {
   cluster_permissions?: string[];
@@ -150,9 +160,12 @@ describe('the indexer, as jeiger_indexer, against a secured OpenSearch (TASK-108
   let admin: Client;
   let asAdmin: OpenSearchService;
   let asIndexer: OpenSearchService;
+  let asApi: OpenSearchService;
   let index: SearchIndexService;
   /** The same service as `admin`, for looking at what the indexer left. */
   let adminIndex: SearchIndexService;
+  /** As `jeiger_api`: the migrate job's half (`db:migrate:search`). */
+  let apiIndex: SearchIndexService;
 
   /** The indexer's documents: what its source would say exists right now. */
   let documents: SearchDocument[] = [];
@@ -190,39 +203,56 @@ describe('the indexer, as jeiger_indexer, against a secured OpenSearch (TASK-108
       ssl: { rejectUnauthorized: false },
     });
 
-    await admin.transport.request({
-      method: 'PUT',
-      path: '/_plugins/_security/api/roles/jeiger_indexer',
-      body: roleFromValues('jeiger_indexer'),
-    });
-    await admin.transport.request({
-      method: 'PUT',
-      path: '/_plugins/_security/api/internalusers/jeiger_indexer',
-      body: { password: INDEXER_PASSWORD, backend_roles: ['jeiger_indexer'] },
-    });
-    await admin.transport.request({
-      method: 'PUT',
-      path: '/_plugins/_security/api/rolesmapping/jeiger_indexer',
-      body: { backend_roles: ['jeiger_indexer'] },
-    });
+    // One at a time: the Security REST API keeps each type (`roles`,
+    // `rolesmapping`…) as one document, and a parallel version of this loop
+    // failed the setup with a bodiless refusal.
+    for (const [user, password] of [
+      ['jeiger_indexer', INDEXER_PASSWORD],
+      ['jeiger_api', API_PASSWORD],
+    ] as const) {
+      /* oxlint-disable no-await-in-loop -- sequential on purpose, see above */
+      await admin.transport.request({
+        method: 'PUT',
+        path: `/_plugins/_security/api/roles/${user}`,
+        body: roleFromValues(user),
+      });
+      await admin.transport.request({
+        method: 'PUT',
+        path: `/_plugins/_security/api/internalusers/${user}`,
+        body: { password, backend_roles: [user] },
+      });
+      await admin.transport.request({
+        method: 'PUT',
+        path: `/_plugins/_security/api/rolesmapping/${user}`,
+        body: { backend_roles: [user] },
+      });
+      /* oxlint-enable no-await-in-loop */
+    }
 
     asAdmin = new OpenSearchService(envFor(url, 'admin', ADMIN_PASSWORD));
     asIndexer = new OpenSearchService(envFor(url, 'jeiger_indexer', INDEXER_PASSWORD));
+    asApi = new OpenSearchService(envFor(url, 'jeiger_api', API_PASSWORD));
 
-    // The migrate job's half, as the API's user: templates, and the first
-    // concrete index behind each alias.
     adminIndex = new SearchIndexService(
       asAdmin,
       configStore(),
       new DocumentEmbedder(configStore() as never, asAdmin, null),
     );
-    await adminIndex.ensureIndexes();
+    // The migrate job's half, as the API's user: templates, and the first
+    // concrete index behind each alias.
+    apiIndex = new SearchIndexService(
+      asApi,
+      configStore(),
+      new DocumentEmbedder(configStore() as never, asApi, null),
+    );
+    await apiIndex.ensureIndexes();
 
     index = new SearchIndexService(asIndexer, configStore(), embedder());
   }, 300_000);
 
   afterAll(async () => {
     await asIndexer?.client.close();
+    await asApi?.client.close();
     await asAdmin?.client.close();
     await admin?.close();
     await container?.stop();
@@ -255,6 +285,71 @@ describe('the indexer, as jeiger_indexer, against a secured OpenSearch (TASK-108
     expect(outcome).toMatchObject({ indexed: 2, swept: 1 });
     const left = await adminIndex.search(['business'], { size: 10 });
     expect(left.hits.map((hit) => hit.id).toSorted()).toEqual(['a', 'b']);
+  });
+
+  it('puts all five templates as jeiger_api, the migrate job', async () => {
+    const templates = await Promise.all(
+      SEARCH_ENTITY_TYPES.map(
+        async (type) =>
+          (await admin.indices.existsIndexTemplate({ name: asAdmin.templateNameOf(type) })).body,
+      ),
+    );
+    expect(templates).toEqual(SEARCH_ENTITY_TYPES.map(() => true));
+  });
+
+  it('runs the search.reindex job, re-creating a deleted index with no template', async () => {
+    // What a console reindex has to recover from — an operator deleted the
+    // index — made harder: the template is gone too, so the index the job
+    // creates is mapped only if the create request carries the mapping.
+    const template = asAdmin.templateNameOf('business');
+    await Promise.all(
+      (await adminIndex.indicesBehind('business')).map((old) =>
+        admin.indices.delete({ index: old }),
+      ),
+    );
+    await admin.indices.deleteIndexTemplate({ name: template });
+
+    try {
+      documents = [document('a'), document('b')];
+      const reindex = new ReindexService(registry(), index, configStore(), embedder());
+      const processor = new IndexerProcessor(
+        { deadLetter: async () => undefined } as never,
+        reindex,
+        {} as never,
+        {} as never,
+      );
+
+      // Through the processor, as the console's job reaches it; before
+      // TASK-108n this was refused `indices:admin/index_template/put`.
+      const result = await processor.process({
+        name: INDEXER_JOBS.reindex,
+        data: { indexes: ['business'] },
+        attemptsMade: 0,
+        opts: { attempts: 1 },
+        id: 'role-reindex',
+      } as never);
+
+      expect(result.outcomes).toEqual([expect.objectContaining({ index: 'business', indexed: 2 })]);
+      expect((await admin.indices.existsIndexTemplate({ name: template })).body).toBe(false);
+      const [created] = await adminIndex.indicesBehind('business');
+      const mapping = await admin.indices.getMapping({ index: created ?? '' });
+      expect(Object.values(mapping.body)[0]?.mappings).toMatchObject({ dynamic: 'strict' });
+    } finally {
+      await apiIndex.ensureIndexes();
+    }
+  });
+
+  it('boots as jeiger_indexer without an error, creating what is missing', async () => {
+    await Promise.all(
+      (await adminIndex.indicesBehind('group')).map((old) => admin.indices.delete({ index: old })),
+    );
+    const booted = new SearchIndexService(asIndexer, configStore(), embedder());
+    const errors = vi.spyOn(Reflect.get(booted, 'logger') as Logger, 'error');
+
+    await booted.onApplicationBootstrap();
+
+    expect(errors).not.toHaveBeenCalled();
+    expect(await adminIndex.indicesBehind('group')).toHaveLength(1);
   });
 
   it('runs the scheduled opening-hours refresh, which starts with a search', async () => {
