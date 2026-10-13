@@ -90,10 +90,10 @@ const TRUSTED_PROXY_HOPS = 1;
  * exactly the one a client chooses (PRD §12 q1213).
  *
  * A header present but malformed — an empty last entry, `a,,` — answers that
- * empty entry rather than falling back, so a list that exists refuses it. A
- * chain shorter than the hop count cannot have passed the ingress and answers
- * `undefined`, refused too. `X-Real-IP` (`$remote_addr` at the same ingress) is
- * the fallback only when `X-Forwarded-For` is absent.
+ * empty entry rather than falling back, so a list that exists refuses it.
+ * `X-Real-IP` (`$remote_addr` at the same ingress) is the fallback only when
+ * `X-Forwarded-For` is absent, which is probably never: Next fills that header
+ * from the socket when nothing in front set it (`base-server.js`, `??=`).
  *
  * Behind a second proxy (Cloudflare's, q1212) this answers that proxy's address,
  * and the hop count is what changes.
@@ -102,7 +102,6 @@ export function clientAddress(headers: { get(name: string): string | null }): st
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded !== null && forwarded.length > 0) {
     const entries = forwarded.split(',');
-    if (entries.length < TRUSTED_PROXY_HOPS) return undefined;
     return entries[entries.length - TRUSTED_PROXY_HOPS]?.trim();
   }
 
