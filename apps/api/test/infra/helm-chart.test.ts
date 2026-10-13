@@ -618,4 +618,28 @@ describe('helm chart — the store-ca hook reads a key with a dot (TASK-096b)', 
     });
     expect(run.stdout).toBe(['ca', 'crt', 'v2'].join(String.fromCharCode(92) + '.'));
   });
+
+  // rc.2 then failed one line later: `openssl: not found` (exit 127) — the
+  // pinned alpine/k8s image has kubectl, sed, base64 and python3 (which links
+  // OpenSSL) but no `openssl` binary. The certificate check is python's
+  // public `ssl` API; the whole rendered script was run in that image with a
+  // kubectl stand-in for the two cluster calls (TASK-096b).
+  it('calls no openssl binary, and checks each file as an unexpired CA in python', () => {
+    const script = /args:\n\s*- \|\n([\s\S]*?)\n\s*resources:/u.exec(job)?.[1] ?? '';
+    expect(script).toContain('python3 -I -c');
+    const commands = script
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'));
+    expect(
+      commands.filter((line) => /^openssl\b|\|\s*openssl\b|\$\(openssl\b/u.test(line)),
+    ).toEqual([]);
+    expect(script).toContain('context.load_verify_locations(cafile=path)');
+    expect(script).toContain('context.get_ca_certs()');
+    expect(script).toContain('ssl.cert_time_to_seconds(authority["notAfter"]) < time.time()');
+    // The program sits in single quotes in the shell: it may not contain one.
+    const program = /python3 -I -c '([\s\S]*?)'\s+"\/tmp\/\$PG_FILE"/u.exec(script)?.[1];
+    expect(program).toBeDefined();
+    expect(program).not.toContain("'");
+  });
 });

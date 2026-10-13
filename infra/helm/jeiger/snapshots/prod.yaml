@@ -3808,8 +3808,29 @@ spec:
 
               # A certificate that does not parse must not be published: the
               # pods that mount it would start and fail every connection.
-              openssl x509 -in "/tmp/$PG_FILE" -noout -subject -enddate
-              openssl x509 -in "/tmp/$OS_FILE" -noout -subject -enddate
+              # This image has no `openssl` binary (the rc.2 install failed
+              # here, exit 127, TASK-096b) but its python3 links OpenSSL, and
+              # the public `ssl` API is the stricter check: each file must load
+              # as a trust anchor and hold a CA certificate that has not
+              # expired. Double quotes only inside the program — the shell
+              # wraps it in single quotes.
+              python3 -I -c '
+              import ssl, sys, time
+              for path in sys.argv[1:]:
+                  context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                  try:
+                      context.load_verify_locations(cafile=path)
+                  except (ssl.SSLError, ValueError) as error:
+                      sys.exit("store-ca: " + path + " is not a certificate: " + str(error))
+                  authorities = context.get_ca_certs()
+                  if not authorities:
+                      sys.exit("store-ca: " + path + " holds no CA certificate")
+                  for authority in authorities:
+                      subject = ", ".join("=".join(pair) for rdn in authority["subject"] for pair in rdn)
+                      if ssl.cert_time_to_seconds(authority["notAfter"]) < time.time():
+                          sys.exit("store-ca: " + path + ": " + subject + " expired " + authority["notAfter"])
+                      print(path + ": " + subject + ", notAfter=" + authority["notAfter"])
+              ' "/tmp/$PG_FILE" "/tmp/$OS_FILE"
 
               # `create --dry-run | apply` rather than `create`: this runs on
               # every release and the second one must update rather than fail.
