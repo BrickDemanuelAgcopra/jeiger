@@ -314,6 +314,64 @@ kubectl -n $NS exec -it opensearch-cluster-master-0 -c opensearch -- \
 `helm upgrade` first, so the mounted files are the new ones; the pods have to be
 restarted for a changed Secret to reach `${envbc.*}` at all.
 
+### Changing only a role's permissions
+
+A role change needs no restart and no password: copy `roles.yml` out of the
+values file into the pod and load **that one type**. `-t roles` replaces the
+roles and nothing else — users, mappings and the plugin's built-in roles are
+untouched (checked against a 3.8.0 node, TASK-108k). Run it once per data plane,
+`NS=staging-data` and then `NS=prod-data`:
+
+```sh
+awk '/^      roles\.yml: \|$/{on=1; next} on && /^      [a-z_]+\.yml: \|$/{exit}
+     on{sub(/^        /,""); print}' infra/k8s/data/values/opensearch.values.yaml \
+  | kubectl -n $NS exec -i opensearch-cluster-master-0 -c opensearch -- sh -c 'cat > /tmp/roles.yml'
+
+kubectl -n $NS exec opensearch-cluster-master-0 -c opensearch -- \
+  /usr/share/opensearch/plugins/opensearch-security/tools/securityadmin.sh \
+    -f /tmp/roles.yml -t roles \
+    -icl -nhnv \
+    -cacert /usr/share/opensearch/config/certs/ca.crt \
+    -cert   /usr/share/opensearch/config/admin-certs/tls.crt \
+    -key    /usr/share/opensearch/config/admin-certs/tls.key
+```
+
+It ends `Done with success`. Read the role back, as the cluster now holds it:
+
+```sh
+PW=$(kubectl -n $NS get secret opensearch-credentials -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
+kubectl -n $NS exec opensearch-cluster-master-0 -c opensearch -- curl -sS \
+  --cacert /usr/share/opensearch/config/certs/ca.crt -u "admin:$PW" \
+  'https://localhost:9200/_plugins/_security/api/roles/jeiger_indexer?pretty'
+```
+
+Then `helm upgrade` the data plane (`02-deploy.sh`) when it next runs, so the
+Secret matches what the cluster holds; a fresh cluster loads it from there.
+
+**On `staging-data`, do not run `securityadmin.sh` inside the pod.** It starts a
+second JVM in the OpenSearch container, and on staging's 1 GiB limit (512 MB heap)
+the container is OOMKilled — exit 137, the pod restarts (TASK-108k, 2026-10-13;
+`prod-data`'s 4 GiB ran it fine). For **one non-reserved role**, use the Security
+REST API as `admin` (mapped to `all_access`, which
+`plugins.security.restapi.roles_enabled` admits) — no JVM, no file. The body
+**replaces the whole role**, so it carries every permission the values file gives
+it:
+
+```sh
+PW=$(kubectl -n $NS get secret opensearch-credentials -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
+kubectl -n $NS exec opensearch-cluster-master-0 -c opensearch -- curl -sS \
+  --cacert /usr/share/opensearch/config/certs/ca.crt -u "admin:$PW" \
+  -X PUT -H 'Content-Type: application/json' \
+  'https://localhost:9200/_plugins/_security/api/roles/jeiger_indexer' \
+  -d '{"cluster_permissions":["cluster_composite_ops","cluster:monitor/health"],"index_permissions":[{"index_patterns":["jeiger-*"],"allowed_actions":["read","write","create_index","indices:admin/delete","indices:admin/mapping/put","indices:admin/refresh*","indices:admin/aliases*"]}]}'
+```
+
+It answers `{"status":"OK","message":"'jeiger_indexer' updated."}`; read it back as
+above. If `securityadmin.sh` must run on staging (several types at once), give
+its JVM a small heap — the script passes `$JAVA_OPTS` to `java` (security
+`3.8.0.0`, `tools/securityadmin.sh`): `kubectl exec … -- env JAVA_OPTS=-Xmx128m
+…/securityadmin.sh …` — and check the pod's memory headroom first.
+
 ### Certificates
 
 cert-manager renews the node and admin certificates every 90 days and
