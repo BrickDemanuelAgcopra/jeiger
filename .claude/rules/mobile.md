@@ -243,3 +243,16 @@ Loaded only when Claude works with files matching the paths above.
   bundle built with another `EXPO_PUBLIC_BRAND` stays `UP-TO-DATE`; force `createBundleDebugJsAndAssets
 --rerun` and grep the APK's bundle for the slug; and a brand slug is never reused once retired, so a
   spec reusing a baked-in slug **suspends** it at the end.
+- **A security switch nothing read, a pin type, and every OS link through one gate (`apps/mobile`, TASK-109a2).**
+  A setting that promises protection is enforced **where the app is mounted**, not only stored: the biometric
+  lock had a settings switch, a keychain flag and two headers describing a gate no screen ran. `BiometricLock`
+  wraps the navigator (inside the theme, outside the calls gate), covers on cold start and on **background**
+  (which is also the app-switcher snapshot), asks on `active`, keeps the tree mounted and hidden from assistive
+  technology, and a source test asserts the layout wraps the `Stack`. Keep its state in **one effect with
+  local functions** and a ref for the button — a side effect in a state updater runs twice under React, and
+  oxlint refuses `.then` chains that return nothing. **iOS pins: `NSPinnedCAIdentities` matches a CA or sub-CA
+  only, `NSPinnedLeafIdentities` the leaf** (both are SPKI digests; with both present ATS needs a match in each),
+  so pins from `openssl s_client … x509 -pubkey` are leaf pins and the backup is the **next leaf key** — a CA
+  digest satisfies Android's `<pin-set>` and never iOS. Links the OS opens reach Expo Router directly unless
+  `app/+native-intent.tsx`'s `redirectSystemPath` sends them through the same `pathFromDeepLink` a push uses;
+  it must not throw (Expo Router warns it can crash the app), so anything unrecognised opens home.

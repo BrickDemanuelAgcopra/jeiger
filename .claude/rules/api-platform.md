@@ -326,3 +326,15 @@ Loaded only when Claude works with files matching the paths above.
   a **read-only metadata grant** that makes the exact answer readable: on MinIO, with no ACLs, "no bucket policy"
   (q1217, `provision.sh`), applied to the data plane by the owner. The probe writes nothing, and an integration test
   asserts no object version or delete marker appeared.
+- **A security control that must hold across pods, and one that calls a third party (`security/`, `identity/crypto`,
+  TASK-109a2).** A limit kept in process memory is multiplied by the replica count: the throttler's counters live in
+  Redis (`RedisThrottlerStorage`, one Lua script for the count **and** the block, on the `cache` role) and a Redis
+  failure falls back **per call** to the package's in-memory storage — the old per-pod limit, neither open (a
+  stuffing window) nor closed (an outage of sign-in). Prove "shared" with **two Nest apps on one Redis** and a
+  mutation that removes the storage. A check that calls a vendor in a user's path is **off unless an env URL is
+  set** (`PWNED_PASSWORDS_URL`), so local runs, CI and tests never send anything, sends the **least** that answers
+  the question (five hex characters of a SHA-1, padded), and **fails open** with a log line; it is a port the
+  hasher takes `@Optional()`, so every hand-built hasher in a test keeps working. A response header every
+  credentialed response needs (`no-store`) is **Express middleware before the guards**, so a 401 carries it — an
+  interceptor never sees a guard's refusal. A floor raised for setting a secret is **not** raised for presenting
+  one (`LOGIN_PASSWORD_MIN_LENGTH` stays 8), or the rise locks people out of what they already have.
