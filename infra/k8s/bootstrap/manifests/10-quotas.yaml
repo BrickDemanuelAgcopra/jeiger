@@ -86,6 +86,18 @@ spec:
 # reservations, as the header of this file says. `requests.cpu` is the number
 # that reserves hardware and it is deliberately NOT raised — it is what bounds
 # the autoscalers' ceiling, which values-prod.yaml explains it is meant to do.
+#
+# TASK-108p AMENDED `limits.*` AGAIN, 32 -> 88 CPU and 48 -> 96 GiB, because the
+# "floor" above was the wrong floor. A release starts from wherever the
+# autoscalers left each deployable, not from `minReplicas`, so the peak is every
+# ceiling plus one surge pod: 83.0 CPU / 89.9 GiB of limits at today's
+# values-prod.yaml. Sized to the floor, one replica of api-core above it (2.0)
+# was enough to refuse a surge pod — the failure the arithmetic points to for
+# staging's v0.6.0-rc.6 (TASK-108p). `requests.*` is still the autoscalers'
+# cap and is not raised; what a release does when load has reached it is
+# PRD §12 q1219.
+# `helm-chart.test.ts` ("a release fits its namespace quota") recomputes the
+# peak from the chart's snapshots, so a values change that outgrows this fails CI.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -95,8 +107,8 @@ spec:
   hard:
     requests.cpu: '12'
     requests.memory: 24Gi
-    limits.cpu: '32'
-    limits.memory: 48Gi
+    limits.cpu: '88'
+    limits.memory: 96Gi
     pods: '60'
     persistentvolumeclaims: '10'
     services.loadbalancers: '0'
@@ -140,6 +152,23 @@ spec:
 #   web-admin     ×1      0.5                   0.5
 #   ---------------------------------------------------------
 #   total                 7.0                   5.0  ->  12.0
+#
+# TASK-108p: 12 was exactly that total, with no room for an autoscaler above
+# its floor. v0.6.0-rc.6's three web Deployments (surge pods of 0.5 each) hit
+# "Progress deadline exceeded" and Helm rolled staging back; one autoscaled
+# replica above its floor before the roll is enough to refuse those three.
+# Sized now to every ceiling plus one surge pod, from the chart's staging
+# snapshot:
+#
+#                       requests            limits
+#   ceilings          2.55 / 7.75 GiB     13.5 / 17.0 GiB
+#   + one surge each  3.50 / 10.7 GiB     18.5 / 23.4 GiB
+#
+# so `limits.cpu` 20, `limits.memory` 28Gi and `requests.memory` 12Gi (8Gi
+# would refuse a surge once the autoscalers were near their ceilings). Unlike
+# prod, staging's requests are not meant to cap the autoscalers — its ceilings
+# are already low in values-staging.yaml — so they get the same headroom.
+# `helm-chart.test.ts` holds both namespaces to this.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -148,9 +177,9 @@ metadata:
 spec:
   hard:
     requests.cpu: '4'
-    requests.memory: 8Gi
-    limits.cpu: '12'
-    limits.memory: 16Gi
+    requests.memory: 12Gi
+    limits.cpu: '20'
+    limits.memory: 28Gi
     pods: '40'
     persistentvolumeclaims: '10'
     services.loadbalancers: '0'

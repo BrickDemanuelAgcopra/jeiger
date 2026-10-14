@@ -10,8 +10,9 @@
 # `deploy.yml` (P39) runs this only after the same tag has been through staging
 # and after a manual approval.
 #
-# The numbers fit P36's `prod` ResourceQuota: 12 CPU / 24 GiB requested, 24 / 48
-# limits, 60 pods. The arithmetic is at the bottom of this file.
+# The numbers fit the `prod` ResourceQuota: 12 CPU / 24 GiB requested, 88 CPU /
+# 96 GiB of limits (TASK-108p: every ceiling plus a rollout's surge pods), 60
+# pods. The arithmetic is at the bottom of this file and in 10-quotas.yaml.
 # ---------------------------------------------------------------------------
 
 global:

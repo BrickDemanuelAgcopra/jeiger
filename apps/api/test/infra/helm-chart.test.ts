@@ -322,6 +322,109 @@ describe('helm chart — autoscaling', () => {
   });
 });
 
+/** Kubernetes CPU and memory quantities, as the chart writes them, in cores and MiB. */
+const cpu = (v: string): number => (v.endsWith('m') ? Number(v.slice(0, -1)) / 1000 : Number(v));
+const memoryMi = (v: string): number => {
+  const units: Record<string, number> = { Ki: 1 / 1024, Mi: 1, Gi: 1024 };
+  const unit = v.slice(-2);
+  if (!(unit in units)) throw new Error(`unexpected memory quantity ${v}`);
+  return Number(v.slice(0, -2)) * (units[unit] ?? 0);
+};
+
+describe('helm chart — a release fits its namespace quota (TASK-108p)', () => {
+  // `maxUnavailable: 0, maxSurge: 1` on all eight, rolled at once: a release
+  // needs every deployable's replicas PLUS one surge pod, and the replicas are
+  // wherever the autoscalers left them, not their floor. Staging's
+  // `limits.cpu` was exactly floor + surge, so one replica above a floor was
+  // enough to refuse surge pods — what v0.6.0-rc.6's three web Deployments
+  // ("Progress deadline exceeded") point to.
+  type Quantities = { cpu: number; memory: number };
+  interface K8sDoc {
+    kind?: string;
+    metadata?: { name?: string; namespace?: string };
+    spec?: Record<string, unknown>;
+  }
+  const docsOf = (text: string): K8sDoc[] =>
+    parseAllDocuments(text)
+      .map((doc) => doc.toJS() as K8sDoc | null)
+      .filter((doc): doc is K8sDoc => doc !== null);
+
+  /** Requests and limits of the whole release at each deployable's ceiling, plus one surge pod each. */
+  const peak = (env: string): { requests: Quantities; limits: Quantities } => {
+    const docs = docsOf(readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'));
+    const ceiling = new Map<string, number>();
+    for (const doc of docs) {
+      const spec = doc.spec as {
+        scaleTargetRef?: { name: string };
+        maxReplicas?: number;
+        maxReplicaCount?: number;
+      };
+      if (doc.kind === 'HorizontalPodAutoscaler' || doc.kind === 'ScaledObject') {
+        ceiling.set(
+          spec.scaleTargetRef?.name ?? '?',
+          spec.maxReplicas ?? spec.maxReplicaCount ?? 0,
+        );
+      }
+    }
+    const total = { requests: { cpu: 0, memory: 0 }, limits: { cpu: 0, memory: 0 } };
+    for (const doc of docs.filter((d) => d.kind === 'Deployment')) {
+      const name = doc.metadata?.name ?? '?';
+      const spec = doc.spec as {
+        replicas?: number;
+        template: {
+          spec: {
+            containers: {
+              resources: Record<'requests' | 'limits', Record<'cpu' | 'memory', string>>;
+            }[];
+          };
+        };
+      };
+      const pods = (ceiling.get(name) ?? spec.replicas ?? 0) + 1;
+      expect(pods, `${env}/${name} has a replica count`).toBeGreaterThan(1);
+      for (const { resources } of spec.template.spec.containers) {
+        for (const kind of ['requests', 'limits'] as const) {
+          total[kind].cpu += pods * cpu(resources[kind].cpu);
+          total[kind].memory += pods * memoryMi(resources[kind].memory);
+        }
+      }
+    }
+    return total;
+  };
+  const quota = (env: string): Record<string, string> => {
+    const doc = docsOf(
+      readFileSync(resolve(repoRoot, 'infra/k8s/bootstrap/manifests/10-quotas.yaml'), 'utf8'),
+    ).find(
+      (d) =>
+        d.kind === 'ResourceQuota' &&
+        d.metadata?.namespace === env &&
+        d.metadata.name === 'compute',
+    );
+    return (doc?.spec as { hard: Record<string, string> } | undefined)?.hard ?? {};
+  };
+
+  it('holds every autoscaler at its ceiling plus a surge pod each, in limits, in both environments', () => {
+    // Limits are not reservations (10-quotas.yaml's header), so nothing is
+    // gained by a `limits.*` ceiling a release can hit.
+    for (const env of ['staging', 'prod']) {
+      const { limits } = peak(env);
+      const hard = quota(env);
+      expect(limits.cpu, `${env} limits.cpu`).toBeLessThanOrEqual(cpu(hard['limits.cpu'] ?? '0'));
+      expect(limits.memory, `${env} limits.memory`).toBeLessThanOrEqual(
+        memoryMi(hard['limits.memory'] ?? '0'),
+      );
+    }
+  });
+
+  it('holds it in requests too in staging, where requests are not the autoscalers’ cap', () => {
+    // prod's `requests.*` IS the cap, deliberately (values-prod.yaml), so a prod
+    // release under a load that has reached it has no surge room — PRD §12 q1219.
+    const { requests } = peak('staging');
+    const hard = quota('staging');
+    expect(requests.cpu).toBeLessThanOrEqual(cpu(hard['requests.cpu'] ?? '0'));
+    expect(requests.memory).toBeLessThanOrEqual(memoryMi(hard['requests.memory'] ?? '0'));
+  });
+});
+
 describe('helm chart — NetworkPolicy labels', () => {
   // The two labels P36's policies select on. Getting either wrong produces a
   // failure that looks like the application: a pod without `public` is
