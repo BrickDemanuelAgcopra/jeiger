@@ -1,6 +1,7 @@
 /* oxlint-disable no-await-in-loop -- `ensureIndexes` puts five templates and
-   creates five indexes one at a time, so a cluster that is briefly overloaded
-   fails on one index rather than on all five at once. It runs once per boot. */
+   `createMissing` creates five indexes one at a time, so a cluster that is
+   briefly overloaded fails on one index rather than on all five at once. It
+   runs once per boot. */
 /* oxlint-disable no-underscore-dangle -- `_id`, `_index`, `_score` and `_source`
    are OpenSearch's own field names in a response body. Renaming them at this
    seam is exactly what `SearchHit` below does; this is the one file that has to
@@ -26,16 +27,30 @@
  * operation OpenSearch has. One extra suffix now buys the option later, and the
  * option is not hypothetical — every synonym change already needs a rebuild.
  *
+ * ## Templates are the migration job's; indexes are anyone's (TASK-108n)
+ *
+ * A template put needs `indices:admin/index_template/put`, which only the
+ * API's OpenSearch user holds — the indexer's role (`jeiger_indexer`, q1214)
+ * does not, and is not meant to. So only `db:migrate:search` (the release's
+ * `jeiger-migrate` hook, as `jeiger_api`) puts them, through `ensureIndexes`.
+ * Everything else — boot in every deployable, the reindex job — calls
+ * `createMissing`, which needs only `create_index` and the alias reads.
+ *
+ * `createMissing` sends the settings and mappings **in the create request**,
+ * from the `config` rows as they are now, exactly as a rebuild's
+ * `createBuildTarget` does. So an index it creates is mapped whether or not the
+ * template is there or current: the template is the fallback for an index
+ * created any other way, not something the app's own creates depend on.
+ *
  * ## Boot never depends on the cluster being reachable
  *
- * `onApplicationBootstrap` puts the templates and creates any missing index,
- * and a failure is logged and swallowed. That is the infra rule CLAUDE.md
- * states — "connect, log, carry on; `/health/ready` gates traffic" — and it
- * matters more here than for a store the API cannot work without: a pod that
- * crash-looped because OpenSearch was briefly yellow would turn a search outage
- * into a total one.
+ * `onApplicationBootstrap` creates any missing index, and a failure is logged
+ * and swallowed. That is the infra rule CLAUDE.md states — "connect, log, carry
+ * on; `/health/ready` gates traffic" — and it matters more here than for a
+ * store the API cannot work without: a pod that crash-looped because
+ * OpenSearch was briefly yellow would turn a search outage into a total one.
  *
- * Which is also why `ensureIndexes` is idempotent and public: the reindex path
+ * Which is also why `createMissing` is idempotent and public: the reindex path
  * calls it before writing, so an index deleted by an operator comes back
  * without a restart.
  *
@@ -61,7 +76,7 @@ import {
   FIRST_CONCRETE_INDEX_SUFFIX,
 } from '../search.constants.js';
 import { DocumentEmbedder } from './document-embedder.service.js';
-import { buildIndexTemplate } from './index-settings.js';
+import { buildIndexTemplate, type IndexTemplateBody } from './index-settings.js';
 import type { SearchDocument } from './search-document.types.js';
 
 /** One `_bulk` outcome, so a caller can report what actually landed. */
@@ -115,40 +130,58 @@ export class SearchIndexService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     try {
-      await this.ensureIndexes();
+      await this.createMissing();
     } catch (error) {
       this.logger.error(`Could not prepare the search indexes: ${describeOpenSearchError(error)}`);
     }
   }
 
   /**
-   * Put every index template and create any index that does not exist yet.
+   * Put every index template, then create any index that does not exist yet.
    *
-   * Idempotent — `putIndexTemplate` overwrites and index creation is skipped
-   * when the alias resolves — so it is safe on every boot and before every
-   * reindex.
+   * **The migration job's call, as `jeiger_api`** — see the file header. Any
+   * other caller would be refused the template put under the indexer's role.
+   */
+  async ensureIndexes(): Promise<readonly SearchEntityType[]> {
+    const template = await this.currentTemplate();
+    for (const index of SEARCH_ENTITY_TYPES) {
+      await this.putTemplate(index, template);
+    }
+    return this.createMissing(template);
+  }
+
+  /**
+   * Create any index that does not exist yet, mapped from the `config` rows as
+   * they are now. Puts no template.
+   *
+   * Idempotent — creation is skipped when the alias resolves — so it is safe on
+   * every boot and before every reindex.
    *
    * **It ignores `search.index_rules`.** That setting decides what is
    * *maintained and returned*, not what exists: an administrator who turns
    * `product` off and on again should find the index still there rather than
    * discover that a toggle silently deleted it.
    */
-  async ensureIndexes(): Promise<readonly SearchEntityType[]> {
-    const [synonyms, vector] = await Promise.all([
-      this.config.get('search.synonyms'),
-      this.config.get('search.vector'),
-    ]);
-    const template = buildIndexTemplate({ synonyms, vector });
+  async createMissing(template?: IndexTemplateBody): Promise<readonly SearchEntityType[]> {
+    const body = template ?? (await this.currentTemplate());
     const prepared: SearchEntityType[] = [];
 
     for (const index of SEARCH_ENTITY_TYPES) {
-      await this.putTemplate(index, template);
-      await this.createIfMissing(index);
+      await this.createIfMissing(index, body);
       prepared.push(index);
     }
 
     this.logger.log(`Search indexes ready: ${prepared.join(', ')}`);
     return prepared;
+  }
+
+  /** The settings and mappings `search.synonyms` and `search.vector` give now. */
+  private async currentTemplate(): Promise<IndexTemplateBody> {
+    const [synonyms, vector] = await Promise.all([
+      this.config.get('search.synonyms'),
+      this.config.get('search.vector'),
+    ]);
+    return buildIndexTemplate({ synonyms, vector });
   }
 
   /**
@@ -420,17 +453,14 @@ export class SearchIndexService implements OnApplicationBootstrap {
    * @returns the concrete index name.
    */
   async createBuildTarget(index: SearchEntityType): Promise<string> {
-    const [synonyms, vector] = await Promise.all([
-      this.config.get('search.synonyms'),
-      this.config.get('search.vector'),
-    ]);
+    const template = await this.currentTemplate();
     const alias = this.opensearch.nameOf(index);
     const name = `${alias}-${new Date().toISOString().replaceAll(/[:.]/gu, '-').toLowerCase()}`;
 
     await this.opensearch.client.indices.create({
       index: name,
       body: {
-        ...buildIndexTemplate({ synonyms, vector }),
+        ...template,
         aliases: { [this.buildingAliasOf(index)]: {} },
       },
     });
@@ -548,10 +578,7 @@ export class SearchIndexService implements OnApplicationBootstrap {
     return name;
   }
 
-  private async putTemplate(
-    index: SearchEntityType,
-    template: { settings: Record<string, unknown>; mappings: Record<string, unknown> },
-  ): Promise<void> {
+  private async putTemplate(index: SearchEntityType, template: IndexTemplateBody): Promise<void> {
     await this.opensearch.client.indices.putIndexTemplate({
       name: this.opensearch.templateNameOf(index),
       body: {
@@ -562,7 +589,10 @@ export class SearchIndexService implements OnApplicationBootstrap {
     });
   }
 
-  private async createIfMissing(index: SearchEntityType): Promise<void> {
+  private async createIfMissing(
+    index: SearchEntityType,
+    template: IndexTemplateBody,
+  ): Promise<void> {
     const alias = this.opensearch.nameOf(index);
     // Scoped to the pattern for the reason `indicesBehind` gives. Unscoped, this
     // HEAD is refused 403 with no body, which the client reports only as
@@ -576,7 +606,9 @@ export class SearchIndexService implements OnApplicationBootstrap {
     try {
       await this.opensearch.client.indices.create({
         index: `${alias}${FIRST_CONCRETE_INDEX_SUFFIX}`,
-        body: { aliases: { [alias]: {} } },
+        // The mapping travels with the request (file header): an index made
+        // here must not depend on whether the migration job's template exists.
+        body: { ...template, aliases: { [alias]: {} } },
       });
     } catch (error) {
       // Two replicas booting together both see "no alias" and both create. The

@@ -269,10 +269,13 @@ export function buildMappings(input: IndexSettingsInput): Record<string, unknown
   };
 }
 
-/** Settings and mappings together — the body of an index template. */
-export function buildIndexTemplate(input: IndexSettingsInput): {
+/** What an index template carries, and what a create request carries in its place. */
+export interface IndexTemplateBody {
   settings: Record<string, unknown>;
   mappings: Record<string, unknown>;
-} {
+}
+
+/** Settings and mappings together — the body of an index template. */
+export function buildIndexTemplate(input: IndexSettingsInput): IndexTemplateBody {
   return { settings: buildSettings(input), mappings: buildMappings(input) };
 }

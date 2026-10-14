@@ -124,8 +124,8 @@ export class IndexerProcessor extends JeigerWorkerHost<ReindexJob, IndexerJobRes
 
     assertKnownIndexes(job.data.indexes);
 
-    // `reindexAll` rather than a loop over `reindex`, because it also puts the
-    // templates and re-creates an index an operator deleted — which is the one
+    // `reindexAll` rather than a loop over `reindex`, because it also
+    // re-creates an index an operator deleted — which is the one
     // thing a rebuild triggered from a console has to be able to recover from.
     return { outcomes: await this.reindex.reindexAll(job.data.indexes) };
   }
