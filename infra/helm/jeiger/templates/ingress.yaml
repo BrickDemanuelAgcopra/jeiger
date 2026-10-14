@@ -51,6 +51,18 @@ metadata:
   annotations:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: {{ $.Values.global.clusterIssuer }}
+    # A stable key (TASK-109a3): the mobile app pins the leaf certificate's SPKI
+    # for `jeiger.com` and every subdomain (`with-tls-pinning.js`), and
+    # cert-manager >= v1.18 regenerates the key at every renewal by default
+    # (`rotationPolicy: Always`) — which would break every pinned build at the
+    # first renewal. `Never` reuses the key in the Secret; a key change is the
+    # planned swap `apps/mobile/README.md` describes. The algorithm and size are
+    # cert-manager's defaults, stated so the documented next-key command and the
+    # spec cannot drift: with `Never`, a stored key that does not match them is
+    # replaced anyway.
+    cert-manager.io/private-key-rotation-policy: Never
+    cert-manager.io/private-key-algorithm: RSA
+    cert-manager.io/private-key-size: "2048"
     {{- if $d.ingress.websocket }}
     nginx.org/websocket-services: {{ $name }}
     {{- if $d.ingress.routeByGame }}
