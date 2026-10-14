@@ -152,7 +152,19 @@ log "helm upgrade --install ${RELEASE_NAME} → ${NAMESPACE} at ${TAG}"
 if ! helm "${helm_args[@]}"; then
   printf '\n%serror:%s the rollout did not become healthy.%s\n' "$C_RED" "$C_OFF" \
     "$([[ -n $PREVIOUS_REVISION ]] && printf ' Helm has put revision %s back.' "$PREVIOUS_REVISION")" >&2
-  printf 'Diagnose with:\n  kubectl -n %s get pods\n  helm history %s -n %s\n' \
+  # By the time Helm returns, the rollback has scaled the failed ReplicaSets to
+  # zero, so their pods are gone; the namespace's Warning events are the only
+  # record left of WHY ("exceeded quota", a failing probe, a pull refused), and
+  # they expire within the hour. v0.6.0-rc.6 lost its cause to exactly that
+  # (TASK-108p), so print them into the job log while they still exist. The
+  # deployer Role reads events, ReplicaSets and HPAs but not ResourceQuotas —
+  # a quota refusal arrives here as a `FailedCreate` event's message.
+  printf '\n==> Warning events in %s, newest last\n' "$NAMESPACE" >&2
+  kubectl -n "$NAMESPACE" get events --field-selector type=Warning \
+    --sort-by=.lastTimestamp >&2 || true
+  printf '\n==> ReplicaSets and autoscalers in %s\n' "$NAMESPACE" >&2
+  kubectl -n "$NAMESPACE" get replicasets,horizontalpodautoscalers -o wide >&2 || true
+  printf '\nDiagnose further with:\n  kubectl -n %s get pods\n  helm history %s -n %s\n' \
     "$NAMESPACE" "$RELEASE_NAME" "$NAMESPACE" >&2
   exit 1
 fi
