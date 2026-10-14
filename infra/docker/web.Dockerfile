@@ -35,7 +35,7 @@
 # which is why `webEnvSchema` in @jeiger/config separates the two.
 # ---------------------------------------------------------------------------
 
-ARG NODE_IMAGE=node:24.20.0-bookworm-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e
+ARG NODE_IMAGE=node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
 
 # Which workspace under apps/ to build: web | business | admin.
 ARG APP=web
@@ -135,6 +135,20 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     NODE_OPTIONS=--enable-source-maps \
     SERVER_ENTRY=/app/apps/${APP}/server.js
+
+# TASK-109a: what the base image ships that this process never runs, gone;
+# what Debian has fixed since the base was built, taken. Trivy (`ci.yml`,
+# image-scan) fails a build on a fixable HIGH or CRITICAL, and every one it
+# found in the 24.20.0 images was here: perl-base and pcre2 behind their
+# security updates, and npm's own bundled dependencies (brace-expansion,
+# undici, tar, ip-address). The process is `node`; npm, npx, corepack and
+# yarn are package managers for a build that already happened.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
 
 WORKDIR /app
 
