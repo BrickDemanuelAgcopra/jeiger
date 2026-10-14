@@ -30,9 +30,12 @@
  * A pin-set with one key is an app that bricks itself the day the certificate
  * is rotated: every TLS handshake fails, and the fix is a store release that
  * takes days to reach users. So this plugin **refuses to build** a pinned
- * profile with fewer than two pins. The second should be the SPKI hash of the
- * next key or of the issuing CA — never a second hash of the same key, which
- * looks like a backup and is not one.
+ * profile with fewer than two pins. The second must be the SPKI hash of the
+ * **next leaf key** — generated ahead of the rotation and kept offline — and
+ * never a second hash of the same key, which looks like a backup and is not
+ * one. Not the issuing CA's key: iOS matches these pins against the **leaf**
+ * certificate only (below), so a CA digest would satisfy Android and never
+ * iOS, and the iOS build would brick at the first rotation (TASK-109a2).
  *
  * ## Where the pins come from
  *
@@ -110,9 +113,14 @@ function pinsFor(props, environment) {
  * The `NSPinnedDomains` value for `Info.plist`.
  *
  * `NSIncludesSubdomains` is on so `api.jeiger.com` covers a regional
- * subdomain, and `NSPinnedCAIdentities` — rather than `NSPinnedLeafIdentities`
- * — because the digests are of the *key*, and a certificate reissued for the
- * same key must keep working.
+ * subdomain, and the pins are `NSPinnedLeafIdentities`. Both ATS keys hold SPKI
+ * digests — a certificate reissued for the same key matches either way — and
+ * what differs is **which certificate** must match: `NSPinnedCAIdentities`
+ * matches only a CA or sub-CA in the chain, `NSPinnedLeafIdentities` the leaf
+ * ("If you specify both, ATS requires a match in each category", Apple's
+ * `NSPinnedDomains`). The recipe above hashes the server's **leaf** key, so
+ * until TASK-109a2's MASVS run these pins sat under the CA key and would have
+ * failed every pinned request on iOS.
  *
  * @param {string[]} pins
  * @param {string[]} hosts
@@ -123,7 +131,7 @@ function pinnedDomains(pins, hosts = PINNED_HOSTS) {
   for (const host of hosts) {
     domains[host] = {
       NSIncludesSubdomains: true,
-      NSPinnedCAIdentities: pins.map((pin) => ({ 'SPKI-SHA256-BASE64': pin })),
+      NSPinnedLeafIdentities: pins.map((pin) => ({ 'SPKI-SHA256-BASE64': pin })),
     };
   }
   return domains;

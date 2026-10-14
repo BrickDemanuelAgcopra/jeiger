@@ -119,6 +119,23 @@ describe('apps/api global configuration', () => {
     });
   });
 
+  describe('caching (TASK-109a2, ASVS 8.1.1)', () => {
+    it('marks a response to a credentialed request no-store, before any guard', async () => {
+      const response = await request(server)
+        .get('/api/v1/probe/protected')
+        .set('Authorization', 'Bearer not-a-real-token');
+
+      expect(response.status).toBe(401);
+      expect(response.headers['cache-control']).toBe('no-store, private');
+    });
+
+    it('leaves an anonymous response alone', async () => {
+      const response = await request(server).get('/api/v1/health/live');
+
+      expect(response.headers['cache-control']).toBeUndefined();
+    });
+  });
+
   describe('error envelope', () => {
     it('never discloses an unmapped error', async () => {
       const response = await request(server).get('/api/v1/probe/boom');

@@ -80,6 +80,7 @@ import {
   RpsLeaderboardResponse,
   RpsPlayerStatsResponse,
 } from './dto/standings.dto.js';
+import { GameThrottle } from '../../security/throttle-buckets.js';
 import { GameService } from './game.service.js';
 import { RpsStandingsService } from './standings/rps-standings.service.js';
 import { translateGameError } from './game-errors.js';
@@ -87,6 +88,9 @@ import { RpsGameStore } from './rps-game.store.js';
 
 @ApiTags('games')
 @ApiBearerAuth()
+// CLAUDE.md: stricter on `/games` — the bucket was defined and applied nowhere
+// until the TASK-109a audit (ASVS 13.x); every route here is a player's.
+@GameThrottle()
 @Controller({ path: 'games', version: '1' })
 export class GamesController {
   constructor(

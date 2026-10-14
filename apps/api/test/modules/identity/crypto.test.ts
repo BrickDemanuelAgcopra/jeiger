@@ -413,7 +413,7 @@ describe('PasswordHasher', () => {
     expect(parsed.version as number).toBe(ARGON2_VERSION_ID);
   });
 
-  it('enforces the configured minimum length and never goes below the NIST floor', async () => {
+  it('enforces the configured minimum length and never goes below the ASVS floor', async () => {
     const subject = hasher(new FakeConfig({ 'security.password_min_length': 20 }));
     expect(await subject.minimumLength()).toBe(20);
     await expect(subject.assertPolicy('a'.repeat(19))).rejects.toThrow(/20/u);
@@ -421,7 +421,8 @@ describe('PasswordHasher', () => {
 
     // A row written before the schema tightened must not weaken the platform.
     const weak = hasher(new FakeConfig({ 'security.password_min_length': 4 }));
-    expect(await weak.minimumLength()).toBe(8);
+    // 12 since TASK-109a2 (ASVS 2.1.1); it was NIST's 8.
+    expect(await weak.minimumLength()).toBe(12);
   });
 
   it('refuses a password past the Argon2 input bound', async () => {

@@ -4,11 +4,12 @@
  * P28's policy with **one widening and one narrowing**, and both are argued
  * below because a CSP that nobody can explain is a CSP nobody dares tighten.
  *
- * ## Enforcing, with a rollback that needs no rebuild
+ * ## Enforcing, with a rollback that needs no code change
  *
  * Shipped Report-Only at P31, as the other two apps did, and promoted at
  * TASK-109a (PRD §12 q118). Violations still land on `/api/csp-report`, and
- * `CSP_REPORT_ONLY=true` on the pod puts the browser back on observation.
+ * the chart value `cspReportOnly`, released through deploy.yml, puts the
+ * browser back on observation.
  *
  * ## The widening: Stripe (`PAY-1`)
  *
@@ -55,7 +56,9 @@ export const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only' as c
 /**
  * Whether this deployment observes rather than enforces: `CSP_REPORT_ONLY` set
  * to exactly `true`. The rollback, should an enforced policy break a screen in
- * production, is that one variable on the pod — no rebuild. Violations reach
+ * production, is no code change: `cspReportOnly: true` on this deployable in
+ * the chart's values (`infra/helm/jeiger`), released through deploy.yml, which
+ * writes the variable into its ConfigMap (TASK-109a2). Violations reach
  * `report-uri` in both modes.
  */
 export function cspReportOnly(value: string | undefined): boolean {

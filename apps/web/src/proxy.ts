@@ -74,7 +74,7 @@ export default function proxy(request: NextRequest): NextResponse {
 
   const nonce = createNonce();
   const jitsiOrigin = originOf(process.env['CALLS_JITSI_ORIGIN']);
-  // Enforcing unless the pod says otherwise (TASK-109a, PRD §12 q118).
+  // Enforcing unless the chart's `cspReportOnly` says otherwise (TASK-109a2, q118).
   const reportOnly = cspReportOnly(process.env['CSP_REPORT_ONLY']);
   const csp = buildCsp(nonce, {
     dev,

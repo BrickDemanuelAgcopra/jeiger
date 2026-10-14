@@ -8,13 +8,14 @@
  * is `'none'`, `frame-ancestors` is `'none'`, `script-src` never contains
  * `'unsafe-inline'` in production — without booting Next.
  *
- * ## Enforcing, with a rollback that needs no rebuild
+ * ## Enforcing, with a rollback that needs no code change
  *
  * P28's criterion was "CSP report-only clean on all pages": the policy shipped
  * as `Content-Security-Policy-Report-Only` so a strict policy could be rolled
  * out without an outage. TASK-109a promoted it (PRD §12 q118). Violations
  * still arrive at `/api/csp-report`, and {@link cspReportOnly} is the one place
- * the mode is decided — `CSP_REPORT_ONLY=true` on the pod puts it back.
+ * the mode is decided — the chart value `cspReportOnly`, released through
+ * deploy.yml, puts it back.
  *
  * ## The nonce forces dynamic rendering, and that is a trade this app makes
  *
@@ -40,7 +41,9 @@ export const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only' as c
 /**
  * Whether this deployment observes rather than enforces: `CSP_REPORT_ONLY` set
  * to exactly `true`. The rollback, should an enforced policy break a screen in
- * production, is that one variable on the pod — no rebuild. Violations reach
+ * production, is no code change: `cspReportOnly: true` on this deployable in
+ * the chart's values (`infra/helm/jeiger`), released through deploy.yml, which
+ * writes the variable into its ConfigMap (TASK-109a2). Violations reach
  * `report-uri` in both modes.
  */
 export function cspReportOnly(value: string | undefined): boolean {

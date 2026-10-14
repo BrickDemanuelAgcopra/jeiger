@@ -1195,9 +1195,11 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   CDN origin `img-src` admits. Locally, `*.localhost` names reach the standalone server with no hosts
   file; plant verified `brand_domains` rows and `DEL brands:directory:v2`, and give each run its own slug,
   because the look is cached per host for minutes.
-- **An enforced CSP, a rollback that needs no rebuild, and a report that is the harness (`apps/*/lib/security/csp.ts`,
+- **An enforced CSP, a rollback that is a values change, and a report that is the harness (`apps/*/lib/security/csp.ts`,
   TASK-109a).** The browser gets `Content-Security-Policy` from `cspResponseHeader(cspReportOnly(env))`;
-  `CSP_REPORT_ONLY=true` on the pod is the rollback, read at request time in `proxy.ts`. `upgrade-insecure-requests`
+  the rollback is `cspReportOnly: true` on the web deployable in the chart's values, released through deploy.yml
+  (the chart writes `CSP_REPORT_ONLY` only then; the prod operator has no cluster write), read per request in
+  `proxy.ts`. `upgrade-insecure-requests`
   rides only an enforcing policy over an `https:` site URL (`servedOverHttps`), or a local or Playwright run rewrites
   its own API calls to an `https` nobody serves. A new origin a console draws images from goes into that app's
   `buildCsp` **and** its Helm `configKeys` (web-admin had no `NEXT_PUBLIC_CDN_URL`). **In WebKit, every

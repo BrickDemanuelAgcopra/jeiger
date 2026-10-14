@@ -22,6 +22,7 @@ import {
   OtpCodeSchema,
   OtpPurposeSchema,
   PASSWORD_MAX_LENGTH,
+  LOGIN_PASSWORD_MIN_LENGTH,
   PASSWORD_MIN_LENGTH_FLOOR,
   PasswordSchema,
   PhoneNumberSchema,
@@ -66,8 +67,8 @@ describe('account vocabulary', () => {
 });
 
 describe('password bounds', () => {
-  it('floors at the NIST minimum and caps the Argon2id input', () => {
-    expect(PASSWORD_MIN_LENGTH_FLOOR).toBe(8);
+  it('floors a new password at ASVS 2.1.1 and caps the Argon2id input', () => {
+    expect(PASSWORD_MIN_LENGTH_FLOOR).toBe(12);
     expect(PasswordSchema.safeParse('a'.repeat(PASSWORD_MIN_LENGTH_FLOOR)).success).toBe(true);
     expect(PasswordSchema.safeParse('a'.repeat(PASSWORD_MIN_LENGTH_FLOOR - 1)).success).toBe(false);
     expect(PasswordSchema.safeParse('a'.repeat(PASSWORD_MAX_LENGTH)).success).toBe(true);
@@ -80,6 +81,24 @@ describe('password bounds', () => {
     expect(parseConfigValue('security.password_min_length', 16).success).toBe(true);
     expect(
       parseConfigValue('security.password_min_length', PASSWORD_MIN_LENGTH_FLOOR - 1).success,
+    ).toBe(false);
+  });
+});
+
+describe('the sign-in password', () => {
+  it('accepts one set under an earlier, shorter policy (TASK-109a2)', () => {
+    // Raising the floor for new passwords must not lock anybody out of the one
+    // they already have: sign-in checks NIST's 8, not the policy floor.
+    expect(LOGIN_PASSWORD_MIN_LENGTH).toBe(8);
+    for (const length of [8, 11]) {
+      expect(
+        LoginRequestSchema.safeParse({ email: 'a@b.com', password: 'a'.repeat(length) }).success,
+        String(length),
+      ).toBe(true);
+      expect(PasswordSchema.safeParse('a'.repeat(length)).success, String(length)).toBe(false);
+    }
+    expect(
+      LoginRequestSchema.safeParse({ email: 'a@b.com', password: 'a'.repeat(7) }).success,
     ).toBe(false);
   });
 });

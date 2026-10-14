@@ -99,6 +99,9 @@ export const REDACT_PATHS: readonly string[] = [
   // P101d · a Conversion API key's id (`ConversionsController`). Not the secret,
   // which never travels, but which key an organization signs with is still its own.
   'req.headers["x-jeiger-conversion-key"]',
+  // P11 · a CAPTCHA token (`CaptchaGuard`), single-use but a credential while it
+  // lives. Missing until TASK-109a2's ASVS re-run (7.1.1).
+  'req.headers["x-captcha-token"]',
   'res.headers["set-cookie"]',
   ...CONTAINERS.flatMap((container) => SENSITIVE_KEYS.map((key) => `${container}.${key}`)),
 ];

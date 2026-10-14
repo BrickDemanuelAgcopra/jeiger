@@ -25,6 +25,7 @@ import {
   THROTTLE_BUCKETS,
   type ThrottleBucket,
 } from '../src/security/throttle-buckets.js';
+import { GamesController } from '../src/modules/game/games.controller.js';
 
 /** Every metadata key/value a decorator wrote onto `target`. */
 function metadataOf(target: object): Record<string, unknown> {
@@ -78,6 +79,19 @@ describe('throttle buckets', () => {
       .map(([, bucket]) => rate(bucket));
 
     expect(Math.min(...others)).toBeGreaterThan(rate(THROTTLE_BUCKETS.otp));
+  });
+
+  describe('the surfaces CLAUDE.md names carry their bucket', () => {
+    it('puts `/games` on the game bucket (TASK-109a2: it was applied nowhere)', () => {
+      @Throttle({ default: { ...THROTTLE_BUCKETS.game } })
+      @Controller()
+      class Canonical {}
+
+      const own = metadataOf(GamesController);
+      for (const [key, value] of Object.entries(metadataOf(Canonical))) {
+        if (key.startsWith('THROTTLER')) expect(own[key], key).toEqual(value);
+      }
+    });
   });
 
   describe.each(STRICT_DECORATORS)('%s decorator', (name, decorate) => {

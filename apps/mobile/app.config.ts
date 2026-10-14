@@ -112,6 +112,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
   android: {
     package: BUNDLE_ID,
+    // TASK-109a2 · MASVS-STORAGE-2: no Google Drive backup of app data. The
+    // default (`true`) excluded only SecureStore's own preferences, so the
+    // rest of the app's storage was backed up off the device.
+    allowBackup: false,
     adaptiveIcon: { backgroundColor: '#0B0B0F' },
     // Universal links. `autoVerify` is what stops the chooser dialog from
     // appearing; it needs `.well-known/assetlinks.json` on the host.

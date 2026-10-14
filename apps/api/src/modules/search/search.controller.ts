@@ -62,6 +62,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { SEARCH_VOICE_MAX_BYTES_CEILING } from '@jeiger/contracts';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -102,6 +103,18 @@ import {
 import { SearchQueryRejectedError, SearchService } from './query/search.service.js';
 import { SuggestService } from './query/suggest.service.js';
 import { VoiceSearchRejectedError, VoiceSearchService } from './query/voice-search.service.js';
+
+/**
+ * Multer's limits for `POST /search/voice` (TASK-109a2, ASVS 12.1.1).
+ *
+ * `SearchModule` registers no `MulterModule`, so without these the upload was
+ * memory storage with no size bound — the configured `search.voice.maxBytes`
+ * was checked only after the whole body was already in memory. One file, no
+ * larger than the ceiling the config itself cannot exceed.
+ */
+export const VOICE_UPLOAD_OPTIONS = {
+  limits: { fileSize: SEARCH_VOICE_MAX_BYTES_CEILING, files: 1 },
+} as const;
 
 /**
  * The slice of the request this reads.
@@ -275,7 +288,9 @@ export class SearchController {
   @ApiBearerAuth()
   @AiThrottle()
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('audio'))
+  // Bounded before buffering: multer refuses (413) past the ceiling the config
+  // can never exceed, so memory never holds more than one allowed recording.
+  @UseInterceptors(FileInterceptor('audio', VOICE_UPLOAD_OPTIONS))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
     summary: 'Transcribe a recording, and read it as a search phrase.',

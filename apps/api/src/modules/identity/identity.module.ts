@@ -104,6 +104,7 @@ import { RoomTokenService } from './tokens/room-token.service.js';
 import { CredentialVaultService } from './crypto/credential-vault.service.js';
 import { ContactVaultService } from './crypto/contact-vault.service.js';
 import { KeyMaterial } from './crypto/key-material.js';
+import { BREACHED_PASSWORD_CHECK, PwnedPasswordsChecker } from './crypto/breached-passwords.js';
 import { PasswordHasher } from './crypto/password-hasher.js';
 import { PiiCipher } from './crypto/pii-cipher.js';
 import { RequestFingerprint } from './crypto/request-fingerprint.js';
@@ -247,6 +248,8 @@ export class IdentityModule {
         HomeBrandsProvider,
         { provide: HOME_BRANDS, useExisting: HomeBrandsProvider },
         RequestFingerprint,
+        // TASK-109a2 · ASVS 2.1.7 (q180): HIBP k-anonymity, off unless PWNED_PASSWORDS_URL is set.
+        { provide: BREACHED_PASSWORD_CHECK, useClass: PwnedPasswordsChecker },
         PasswordHasher,
         AccessTokenService,
         SingleUseTokenService,

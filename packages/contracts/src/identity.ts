@@ -216,14 +216,26 @@ export type SessionRevocationResponse = z.infer<typeof SessionRevocationResponse
  */
 
 /**
- * The absolute shortest password the platform will ever accept.
+ * The shortest password the platform will let anybody **set**.
  *
- * NIST SP 800-63B §5.1.1.2. The *effective* minimum is the config row
- * `security.password_min_length` (default 12), which may only tighten this —
- * the floor is here so a client can validate before a round-trip and so a
- * mis-set config row cannot weaken the platform below the standard.
+ * OWASP ASVS 4.0.3 2.1.1: "at least 12 characters". The *effective* minimum is
+ * the config row `security.password_min_length` (default 12), which may only
+ * tighten this — the floor is here so a client can validate before a
+ * round-trip and so a mis-set config row cannot weaken the platform below the
+ * standard. It was NIST's 8 until TASK-109a's ASVS re-run found an operator
+ * could configure the minimum down to it (TASK-109a2).
  */
-export const PASSWORD_MIN_LENGTH_FLOOR = 8;
+export const PASSWORD_MIN_LENGTH_FLOOR = 12;
+
+/**
+ * The shortest password a **sign-in** form checks before the round trip.
+ *
+ * NIST SP 800-63B §5.1.1.2's 8, deliberately below
+ * {@link PASSWORD_MIN_LENGTH_FLOOR}: a sign-in must accept whatever the
+ * account's password is, including one set under an earlier policy. The API's
+ * `LoginDto` floors nothing at all, for the timing reason it states.
+ */
+export const LOGIN_PASSWORD_MIN_LENGTH = 8;
 
 /**
  * The longest password accepted, and the one number in this file that is a
@@ -315,7 +327,7 @@ export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 export const LoginRequestSchema = z
   .object({
     email: z.email().max(320),
-    password: PasswordSchema,
+    password: z.string().min(LOGIN_PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
     device: DeviceHintSchema.optional(),
   })
   .strict();

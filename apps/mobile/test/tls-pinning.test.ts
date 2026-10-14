@@ -82,19 +82,20 @@ describe('the refusals', () => {
 });
 
 describe('the iOS declaration', () => {
-  it('pins the key, not the leaf certificate', () => {
+  it('pins the leaf key, which is what the recipe hashes (TASK-109a2)', () => {
     const domains = plugin.pinnedDomains(PINS, ['api.jeiger.com']);
     const entry = domains['api.jeiger.com'] as Record<string, unknown>;
 
-    // `NSPinnedCAIdentities`, not `NSPinnedLeafIdentities`: the digests are of
-    // the *public key*, so a certificate reissued for the same key keeps
-    // working.
-    expect(entry['NSPinnedCAIdentities']).toEqual([
+    // `NSPinnedLeafIdentities`: ATS matches it against the leaf certificate's
+    // SPKI, and `openssl s_client … x509 -pubkey` hashes the leaf. Under
+    // `NSPinnedCAIdentities` (a CA or sub-CA only) these digests never match,
+    // and with both keys present ATS demands a match in each.
+    expect(entry['NSPinnedLeafIdentities']).toEqual([
       { 'SPKI-SHA256-BASE64': PINS[0] },
       { 'SPKI-SHA256-BASE64': PINS[1] },
     ]);
     expect(entry['NSIncludesSubdomains']).toBe(true);
-    expect(entry['NSPinnedLeafIdentities']).toBeUndefined();
+    expect(entry['NSPinnedCAIdentities']).toBeUndefined();
   });
 
   it('covers every pinned host', () => {

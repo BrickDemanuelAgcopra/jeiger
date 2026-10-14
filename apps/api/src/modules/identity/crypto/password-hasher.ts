@@ -21,10 +21,11 @@
  */
 
 import { hash, parseOptions, verify } from '@node-rs/argon2';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH_FLOOR } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { BREACHED_PASSWORD_CHECK, type BreachedPasswordCheck } from './breached-passwords.js';
 import {
   ARGON2_ALGORITHM_ID,
   ARGON2_PARAMETERS,
@@ -41,6 +42,18 @@ export class PasswordPolicyError extends Error {
   }
 }
 
+/**
+ * The password is long enough and has appeared in a known breach (ASVS 2.1.7,
+ * PRD §12 q180). A 400, like the length rule: the body is a password nobody
+ * should use, and the person can choose another.
+ */
+export class BreachedPasswordError extends Error {
+  constructor() {
+    super('This password has appeared in a data breach. Please choose a different one.');
+    this.name = 'BreachedPasswordError';
+  }
+}
+
 @Injectable()
 export class PasswordHasher {
   private readonly logger = new Logger(PasswordHasher.name);
@@ -52,7 +65,14 @@ export class PasswordHasher {
    */
   private dummyHash?: Promise<string>;
 
-  constructor(private readonly config: ConfigStore) {}
+  constructor(
+    private readonly config: ConfigStore,
+    // Optional so a root without the identity module's provider — and every
+    // unit test that builds a hasher by hand — keeps the length rule alone.
+    @Optional()
+    @Inject(BREACHED_PASSWORD_CHECK)
+    private readonly breached: BreachedPasswordCheck | null = null,
+  ) {}
 
   /**
    * The effective minimum length: the configured value, but never below the
@@ -71,6 +91,11 @@ export class PasswordHasher {
     const minLength = await this.minimumLength();
     if (password.length < minLength || password.length > PASSWORD_MAX_LENGTH) {
       throw new PasswordPolicyError(minLength);
+    }
+    // Only `true` refuses: `null` (the lookup could not answer) is accepted —
+    // the owner's fail-open decision, q180.
+    if ((await this.breached?.isBreached(password)) === true) {
+      throw new BreachedPasswordError();
     }
   }
 
