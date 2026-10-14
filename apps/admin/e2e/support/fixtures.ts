@@ -54,6 +54,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { Redis } from 'ioredis';
 import { Client, type ClientConfig } from 'pg';
+import { test } from '@playwright/test';
 
 /** Hosts that are unambiguously a developer's own machine. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'postgres', 'db']);
@@ -184,6 +185,38 @@ export function freshAccount(prefix: string): {
 }
 
 /**
+ * A `POST /auth/*` that waits out the `auth` throttle bucket instead of failing.
+ *
+ * The bucket is twenty a minute per api-core, and a CI shard that registers
+ * and signs in more than that got a 429 back as "Could not register" (PR #44's
+ * run 38506336463, admin 3/4). The API answers a 429 with how long the block
+ * lasts (`Retry-After`, seconds: unsuffixed, because the one registered
+ * throttler is `default`), so this waits that long, extends the running test's
+ * or hook's timeout by the same amount, and asks again: three
+ * attempts at most, after which the 429 reaches the caller as before. The same
+ * helper as `apps/business/e2e/support/fixtures.ts`; the bucket itself is a
+ * security control and stays as it is.
+ */
+export async function authPost(path: string, body: unknown): Promise<Response> {
+  for (let attempt = 1; ; attempt += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- a retry waits for the one before it.
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (response.status !== 429 || attempt === 3) return response;
+
+    const seconds = Number(response.headers.get('retry-after'));
+    const waitMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000 + 500;
+    test.info().setTimeout(test.info().timeout + waitMs);
+    // oxlint-disable-next-line no-await-in-loop -- the wait is the point.
+    await wait(waitMs);
+  }
+}
+
+/**
  * Register an account through the API, then make it staff by SQL.
  *
  * Registration goes through the real endpoint because an account is a users
@@ -198,15 +231,10 @@ export async function seedStaff(options: {
 }): Promise<StaffAccount> {
   const account = freshAccount(options.prefix);
 
-  const response = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: account.email,
-      password: account.password,
-      displayName: account.displayName,
-    }),
-    signal: AbortSignal.timeout(60_000),
+  const response = await authPost('/auth/register', {
+    email: account.email,
+    password: account.password,
+    displayName: account.displayName,
   });
 
   if (!response.ok) {
@@ -472,15 +500,10 @@ export async function cleanUpAccounts(prefix: string): Promise<void> {
 export async function seedConsumer(prefix: string): Promise<StaffAccount> {
   const account = freshAccount(prefix);
 
-  const response = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: account.email,
-      password: account.password,
-      displayName: account.displayName,
-    }),
-    signal: AbortSignal.timeout(60_000),
+  const response = await authPost('/auth/register', {
+    email: account.email,
+    password: account.password,
+    displayName: account.displayName,
   });
   if (!response.ok) throw new Error(`Could not register ${account.email}: ${response.status}`);
 
@@ -516,11 +539,9 @@ export async function accessTokenFor(account: StaffAccount): Promise<string> {
   const cached = tokens.get(account.email);
   if (cached !== undefined) return cached;
 
-  const response = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: account.email, password: account.password }),
-    signal: AbortSignal.timeout(60_000),
+  const response = await authPost('/auth/login', {
+    email: account.email,
+    password: account.password,
   });
   if (!response.ok) throw new Error(`Could not sign ${account.email} in: ${response.status}`);
 
