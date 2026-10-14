@@ -41,7 +41,9 @@ database is cached per day. `apps/api/test/infra/workflows.test.ts` holds the st
 - **Debian packages behind their security updates** (perl-base → `5.36.0-7+deb12u4`, three of them CRITICAL;
   libpcre2-8-0 → `10.42-1+deb12u2`). The base moved to `node:24.21.0-bookworm-slim@sha256:d6aa754f…` and the
   shipped stage runs `apt-get upgrade`, so a Debian fix lands at the next build rather than at the next
-  upstream image.
+  upstream image. The cost: an image's Debian patch level depends on **when** it was built, not only on the
+  digest-pinned base — so two builds of one commit can differ, including the per-environment web builds of a
+  single release (staging's and prod's `web-*` images are built separately, ADR-046).
 - **npm's own bundled dependencies** (brace-expansion, undici, tar, ip-address) under
   `/usr/local/lib/node_modules/npm`. The process is `node`; npm, npx, corepack and yarn are removed from the
   shipped stage.
@@ -63,8 +65,11 @@ done here.
 storage origin), q161 (investigate, then decide — see below).
 
 - All three apps send `Content-Security-Policy` (`lib/security/csp.ts` → `cspResponseHeader`).
-  **Rollback without a rebuild:** set `CSP_REPORT_ONLY=true` in the deployable's environment
-  (e.g. `kubectl -n <env> set env deploy/<web-…> CSP_REPORT_ONLY=true`); the next Helm upgrade resets it.
+  **Rollback without a code change (TASK-109a2):** set `cspReportOnly: true` on the affected web
+  deployable in `infra/helm/jeiger/values-<env>.yaml` (`deployables.<web-…>.cspReportOnly`) and release it
+  through `deploy.yml` like any values change — the chart then writes `CSP_REPORT_ONLY: "true"` into that
+  deployable's ConfigMap, and the key is absent otherwise (`helm-chart.test.ts`). Not `kubectl set env`: the
+  prod operator has no cluster write, and a hand-set variable would be reset by the next release anyway.
   Violations reach `/api/csp-report` in both modes.
 - `upgrade-insecure-requests` is added only when enforcing **and** `NEXT_PUBLIC_SITE_URL` is `https:`.
 - Admin `img-src` admits `NEXT_PUBLIC_CDN_URL`'s origin (q447: the moderation queue and verification evidence

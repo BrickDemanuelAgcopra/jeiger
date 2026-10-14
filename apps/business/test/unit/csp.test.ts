@@ -38,9 +38,9 @@ const production = buildCsp('NONCE', { dev: false });
 const development = buildCsp('NONCE', { dev: true });
 
 describe('the header names', () => {
-  it('enforces by default, and observes only when the pod says exactly `true`', () => {
-    // TASK-109a promoted the policy (PRD §12 q118); `CSP_REPORT_ONLY` on the
-    // pod is the rollback that needs no rebuild.
+  it('enforces by default, and observes only when told exactly `true`', () => {
+    // TASK-109a promoted the policy (PRD §12 q118); the chart's
+    // `cspReportOnly` writes `CSP_REPORT_ONLY=true`, the rollback (TASK-109a2).
     expect(cspResponseHeader(cspReportOnly(undefined))).toBe('Content-Security-Policy');
     expect(cspResponseHeader(cspReportOnly('false'))).toBe(CSP_ENFORCE_HEADER);
     expect(cspResponseHeader(cspReportOnly('1'))).toBe(CSP_ENFORCE_HEADER);

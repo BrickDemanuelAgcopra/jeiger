@@ -957,6 +957,10 @@ deployables:
   web-consumer:
     enabled: true
     kind: web
+    # TASK-109a2: `true` sends this app's CSP as Report-Only again — the rollback if
+    # the enforced policy breaks a screen. Released through deploy.yml; off is
+    # the shipped posture (PRD §12 q118).
+    cspReportOnly: false
     role: none
     port: 3000
     replicas: 2
@@ -1024,6 +1028,10 @@ deployables:
   web-business:
     enabled: true
     kind: web
+    # TASK-109a2: `true` sends this app's CSP as Report-Only again — the rollback if
+    # the enforced policy breaks a screen. Released through deploy.yml; off is
+    # the shipped posture (PRD §12 q118).
+    cspReportOnly: false
     role: none
     port: 3002
     replicas: 1
@@ -1070,6 +1078,10 @@ deployables:
   web-admin:
     enabled: true
     kind: web
+    # TASK-109a2: `true` sends this app's CSP as Report-Only again — the rollback if
+    # the enforced policy breaks a screen. Released through deploy.yml; off is
+    # the shipped posture (PRD §12 q118).
+    cspReportOnly: false
     role: none
     port: 3003
     replicas: 1

@@ -65,7 +65,7 @@ export default function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
 
   const nonce = createNonce();
-  // Enforcing unless the pod says otherwise (TASK-109a, PRD §12 q118).
+  // Enforcing unless the chart's `cspReportOnly` says otherwise (TASK-109a2, q118).
   const reportOnly = cspReportOnly(process.env['CSP_REPORT_ONLY']);
   const csp = buildCsp(nonce, {
     dev,

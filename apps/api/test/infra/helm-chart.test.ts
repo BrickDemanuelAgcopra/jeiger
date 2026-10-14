@@ -56,6 +56,7 @@ interface ChartDeployable {
   readonly port: number;
   readonly labels: { readonly public: boolean; readonly dataClient: boolean };
   readonly autoscaling: { readonly mode: 'hpa' | 'keda' | 'none' };
+  readonly cspReportOnly?: boolean;
   readonly queues: readonly string[];
   readonly configKeys?: readonly string[];
   readonly runtimeKeys?: readonly string[];
@@ -202,6 +203,34 @@ describe('helm chart — environment contract', () => {
     // And the extraction worked at all — an empty set would make the sweep
     // above vacuously true if `secret()` were ever renamed.
     expect(secretDeclaredKeys.size).toBeGreaterThan(8);
+  });
+});
+
+describe('helm chart — the CSP rollback (TASK-109a2)', () => {
+  const helpers = chartFiles.find(([name]) => name === 'templates/_helpers.tpl')?.[1] ?? '';
+
+  it('gives every web deployable the switch, off, and no other deployable one', () => {
+    // The enforced CSP's rollback is a values change released through
+    // deploy.yml (PRD §12 q118): the prod operator has no cluster write.
+    for (const [name, d] of deployables) {
+      if (d.kind === 'web') {
+        expect(d.cspReportOnly, `${name} ships enforcing`).toBe(false);
+      } else {
+        expect(d.cspReportOnly, `${name} sends no CSP`).toBeUndefined();
+      }
+    }
+  });
+
+  it('writes the key only when the value is set, and only for a web deployable', () => {
+    expect(helpers).toMatch(/\{\{- if \$d\.cspReportOnly \}\}\s*\{\{- if ne \$d\.kind "web" \}\}/u);
+    expect(helpers).toContain('CSP_REPORT_ONLY: "true"');
+  });
+
+  it('renders no rollback in either environment by default', () => {
+    for (const env of ['staging', 'prod']) {
+      const snapshot = readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8');
+      expect(snapshot, env).not.toContain('CSP_REPORT_ONLY');
+    }
   });
 });
 

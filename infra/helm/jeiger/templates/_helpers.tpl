@@ -343,6 +343,18 @@ default values file.
 {{- range $key, $value := default (dict) $d.extraEnv }}
 {{ $key }}: {{ $value | quote }}
 {{- end }}
+{{- /*
+The enforced CSP's rollback (TASK-109a2, PRD §12 q118): `cspReportOnly: true` on a
+web deployable puts its browser policy back on Report-Only, released through
+deploy.yml like any other values change. The key is absent unless the value is
+set, so nothing about the enforced default depends on a string a ConfigMap holds.
+*/ -}}
+{{- if $d.cspReportOnly }}
+{{- if ne $d.kind "web" }}
+{{- fail (printf "deployable %s sets cspReportOnly, but only a `kind: web` deployable sends a CSP" $name) }}
+{{- end }}
+CSP_REPORT_ONLY: "true"
+{{- end }}
 {{- end -}}
 
 {{/*
