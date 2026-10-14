@@ -20,11 +20,12 @@
  *  4. An anonymous read of a key that does not exist — the bucket's own answer
  *     to the world. `404 NoSuchKey` (or a 2xx) means the world got past
  *     authorization: public. `403 AccessDenied` proves much less than it looks:
- *     S3 and MinIO answer a missing key with 404 only to a caller that also
- *     holds `s3:ListBucket`, and with 403 to one holding `s3:GetObject` alone —
- *     the ordinary public-read misconfiguration. So a 403 proves anonymous
- *     *listing* is refused, not anonymous *reads*, and stays `indeterminate`.
- *     It reads nothing that exists and writes nothing.
+ *     S3 answers a missing key with 404 only to a caller that also holds
+ *     `s3:ListBucket`, and with 403 to one holding `s3:GetObject` alone — the
+ *     ordinary public-read misconfiguration. The pinned MinIO answers that
+ *     GetObject-only bucket 404 (PRD §12 q1217); the check relies on neither.
+ *     So a 403 proves anonymous *listing* is refused, not anonymous *reads*,
+ *     and stays `indeterminate`. It reads nothing that exists and writes nothing.
  *
  * On MinIO, which has no ACLs, public access exists only through a bucket
  * policy, so (2) is exact; provision.sh grants the app `s3:GetBucketPolicy` on
