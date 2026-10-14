@@ -50,6 +50,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import { Redis } from 'ioredis';
 import { Client, type ClientConfig } from 'pg';
@@ -81,16 +82,37 @@ export interface StaffAccount {
   readonly role: string;
 }
 
-/** True when the API answers its readiness probe. */
+/**
+ * True when the API answers its readiness probe.
+ *
+ * Asks up to five times, a second apart, while the API is listening but not
+ * ready: on a busy CI runner one Cassandra ping can run past Terminus's 2 s
+ * budget and fail a single probe, and a spec whose `beforeAll` read that one
+ * `false` skipped itself (CI run 38455155756, business 3/3). Nothing listening
+ * is an answer at once, so a local run without the stack still skips quickly.
+ */
 export async function apiIsUp(): Promise<boolean> {
+  return probeReady(5);
+}
+
+async function probeReady(attemptsLeft: number): Promise<boolean> {
   try {
     const response = await fetch(`${API_BASE}/health/ready`, {
       signal: AbortSignal.timeout(3_000),
     });
-    return response.ok;
-  } catch {
-    return false;
+    if (response.ok || attemptsLeft <= 1) return response.ok;
+  } catch (error) {
+    if (attemptsLeft <= 1 || isRefused(error)) return false;
   }
+  await wait(1_000);
+  return probeReady(attemptsLeft - 1);
+}
+
+function isRefused(error: unknown): boolean {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  return (
+    typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ECONNREFUSED'
+  );
 }
 
 /**
