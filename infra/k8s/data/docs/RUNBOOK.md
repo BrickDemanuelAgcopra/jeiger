@@ -247,16 +247,19 @@ a `partition` set by `kubectl patch`, rolls nothing, and
 `rollout status` returns at once. Each lower partition then rolls exactly one
 pod, highest ordinal first.
 
-On `jeiger-1`, as `brick`. There is no clone of your own; export the files from
-the prod operator's clone, which only reads:
+On `jeiger-1`, as `brick`. There is no clone of your own, so export the files from
+the prod operator's clone, which is only read. Export **the merge commit the PR
+names**, not whatever `main` is when you run it, so what you apply is what was
+reviewed:
 
 ```sh
 k() { sudo k3s kubectl "$@"; }
 NS=staging-data
+SHA=<the merge commit the PR comment names>
 sudo -u claude-ops git -C /home/claude-ops/jeiger fetch -q origin main
+sudo -u claude-ops git -C /home/claude-ops/jeiger merge-base --is-ancestor "$SHA" origin/main && echo "on main: $SHA"
 rm -rf ~/jeiger-data && mkdir ~/jeiger-data
-sudo -u claude-ops git -C /home/claude-ops/jeiger archive origin/main infra/k8s | tar -x -C ~/jeiger-data
-sudo -u claude-ops git -C /home/claude-ops/jeiger log -1 --oneline origin/main   # the commit you are applying
+sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
 
 # 1. Hold the roll before anything changes the pod template.
 k -n $NS patch sts cassandra --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
@@ -330,6 +333,48 @@ PW=$(kubectl -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSW
 kubectl -n $NS exec redis-0 -c redis -- env REDISCLI_AUTH="$PW" \
   redis-cli -h redis -p 6379 info replication | grep role
 ```
+
+### Rolling a change through the nodes, one at a time (TASK-108r)
+
+A change to the pod template, sentinel's limit for example, restarts **both**
+containers of each pod, the data node included. The StatefulSet is `RollingUpdate`
+with `OrderedReady`, so a plain apply would roll all three back to back, gated
+only on Ready. Hold it with a `partition` as for Cassandra (above; the k3s proof
+there applies unchanged), and release one ordinal at a time:
+
+- **The master goes last, as a replica.** Before releasing the pod that is
+  currently master, `sentinel failover jeiger` moves the role off it.
+  HAProxy follows `role:master`, so clients don't notice.
+- **Between pods, quorum is whole again.** `sentinel ckquorum jeiger` has to
+  answer `OK 3 usable Sentinels` before the next ordinal is released.
+
+```sh
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+# Files: the merge commit, exported as in § Cassandra "Rolling a change…" (SHA=…).
+sentinel() { k -n $NS exec "redis-$1" -c sentinel -- redis-cli -p 26379 "${@:2}"; }
+master_pod() { sentinel 0 sentinel get-master-addr-by-name jeiger | head -1 | cut -d. -f1; }
+
+sentinel 0 sentinel ckquorum jeiger           # expect: OK 3 usable Sentinels
+k -n $NS patch sts redis --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging
+
+for o in 2 1 0; do
+  if [ "$(master_pod)" = "redis-$o" ]; then
+    sentinel "$o" sentinel failover jeiger
+    until [ "$(master_pod)" != "redis-$o" ]; do sleep 5; done
+    echo "master moved to $(master_pod)"
+  fi
+  k -n $NS patch sts redis --type merge -p "$(printf '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":%d}}}}' "$o")"
+  k -n $NS rollout status sts/redis --timeout=15m
+  until sentinel "$o" sentinel ckquorum jeiger 2>/dev/null | grep -q '^OK 3 usable'; do sleep 10; done
+  echo "redis-$o rolled; quorum OK with 3 Sentinels; master is $(master_pod)"
+done
+```
+
+If the cluster has already run its Cassandra roll from the same commit, its
+template is unchanged and the Cassandra partition step can be skipped. If not,
+hold both before the one `02-deploy.sh`.
 
 ### The proxies' view
 
