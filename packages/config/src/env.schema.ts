@@ -854,14 +854,16 @@ export const businessEnvSchema = webEnvSchema.extend({
  */
 export const adminEnvSchema = webEnvSchema
   /*
-   * Three values the console genuinely has no use for.
+   * Values the console has no use for, or no need of.
    *
-   * It renders no user media (`next.config.ts` declares no `remotePatterns` on
-   * purpose — a support dossier is a list of facts, not an embedded CDN URL
-   * that would leak an object key into an operator's browser history), opens no
-   * game socket, and draws no map. Requiring them would make a deployment
-   * supply three URLs nobody reads, and an unused-but-required value is how a
-   * wrong one survives to production unnoticed.
+   * It opens no game socket and draws no map. Requiring those would make a
+   * deployment supply URLs nobody reads, and an unused-but-required value is
+   * how a wrong one survives to production unnoticed. The CDN is **optional**
+   * rather than required: `next.config.ts` still declares no `remotePatterns`
+   * (no `next/image` of user media), but the moderation queue and the
+   * verification compare view draw signed storage URLs with `<img>`, so an
+   * enforced CSP's `img-src` needs the origin (PRD §12 q447, TASK-109a).
+   * Unset, the console loads no remote image at all.
    *
    * The CAPTCHA pair stays: `security.captcha_required_on` is a config row, so
    * whether staff sign-in needs a widget is an administrator's decision rather
@@ -873,6 +875,7 @@ export const adminEnvSchema = webEnvSchema
     NEXT_PUBLIC_MAPS_PUBLIC_KEY: true,
   })
   .extend({
+    NEXT_PUBLIC_CDN_URL: z.url().optional(),
     ADMIN_IP_ALLOWLIST: z
       .string()
       .optional()

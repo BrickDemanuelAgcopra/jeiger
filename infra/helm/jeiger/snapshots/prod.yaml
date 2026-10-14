@@ -492,6 +492,7 @@ metadata:
 data:
   API_INTERNAL_URL: "http://api-core.prod.svc.cluster.local:3001"
   NEXT_PUBLIC_API_URL: "https://api.jeiger.com"
+  NEXT_PUBLIC_CDN_URL: "https://cdn.jeiger.com"
   NEXT_PUBLIC_SITE_URL: "https://admin.jeiger.com"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
@@ -1459,7 +1460,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: b853da71b3970436542e9ae11dbd39aeb4d582f1892910a8050cf1accbc55421
+        checksum/config: 201f1bcdb86272ddb72ec0ca7f30e3fc8cdc6c3472ba3755887c0aa59c765b81
     spec:
       serviceAccountName: web-admin
       automountServiceAccountToken: false

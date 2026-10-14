@@ -409,7 +409,7 @@ test.describe('calls', () => {
     }
     expect(policy).toContain(`camera=(self "${JITSI_ORIGIN}")`);
     expect(policy).toContain(`microphone=(self "${JITSI_ORIGIN}")`);
-    const csp = response?.headers()['content-security-policy-report-only'] ?? '';
+    const csp = response?.headers()['content-security-policy'] ?? '';
     expect(csp).toMatch(new RegExp(`frame-src[^;]*${JITSI_ORIGIN.replaceAll('.', '\\.')}`, 'u'));
     const violations = collected.flat();
     expect(violations, JSON.stringify(violations)).toEqual([]);

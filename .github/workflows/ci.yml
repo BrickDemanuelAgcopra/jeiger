@@ -915,7 +915,12 @@ jobs:
         run: infra/helm/jeiger/verify.sh
 
   # -------------------------------------------------------------------------
-  # images — build every deployable. Nothing is pushed.
+  # images — build every deployable and scan it. Nothing is pushed.
+  #
+  # The scan (TASK-109a) fails the image on a HIGH or CRITICAL vulnerability
+  # that has a fix (`--ignore-unfixed`): one this repository can act on by a
+  # base bump, an upgrade or a removal. What Debian has not fixed is recorded
+  # in docs/security/prod-hardening.md rather than waived here.
   #
   # The matrix comes from infra/docker/images.json rather than being written out
   # here, so adding a deployable, or unblocking one of the three Next.js images
@@ -987,14 +992,55 @@ jobs:
           # input takes, so the manifest stays the only list.
           build-args: ${{ matrix.image.buildArgs }}
           # CI proves the image builds. Publishing is `deploy.yml`'s job
-          # (P39 · TASK-039), which runs on a tag and pushes to GHCR.
+          # (P39 · TASK-039), which runs on a tag and pushes to GHCR. Loaded
+          # into the runner's daemon so the scan below reads what was built.
           push: false
-          load: false
+          load: true
           tags: jeiger/${{ matrix.image.name }}:${{ github.sha }}
           # Scoped per image, or the four API targets and the Colyseus build
           # would overwrite one another's cache entry.
           cache-from: type=gha,scope=${{ matrix.image.name }}
           cache-to: type=gha,scope=${{ matrix.image.name }},mode=max
+
+      # The release tarball, held to a checksum, rather than an action:
+      # trivy-action's tags were all re-published on 2026-03-20, and a tag is
+      # what a pinned SHA would have been taken from. The checksum is the one
+      # the v0.75.0 release lists, and that release's cosign bundle verified
+      # this tarball against Trivy's own release workflow (TASK-109a). A bump
+      # changes both values.
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.75.0
+          TRIVY_SHA256: c6e65abddb348e25f10549df887045629cf28cc72453cd1c63acb717316b3f3f
+        run: |
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          release="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "$release/$archive"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
+
+      - name: Date the vulnerability database
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # One download a day rather than eight a run; Trivy refreshes a restored
+      # database itself once it is past its next-update time.
+      - name: Cache the vulnerability database
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/trivy-cache
+          key: trivy-db-${{ steps.day.outputs.day }}
+          restore-keys: trivy-db-
+
+      - name: Scan ${{ matrix.image.name }}
+        env:
+          IMAGE: jeiger/${{ matrix.image.name }}:${{ github.sha }}
+        run: >-
+          trivy image --cache-dir "$RUNNER_TEMP/trivy-cache" --no-progress
+          --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          "$IMAGE"
 
   # -------------------------------------------------------------------------
   # A single required check for branch protection: one status to gate a merge on

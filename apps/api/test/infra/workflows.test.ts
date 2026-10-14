@@ -148,6 +148,10 @@ describe('the workflows', () => {
       '{ part: integration 4/4, args: --project integration --shard=4/4 }',
       'run: pnpm --filter @jeiger/api test:cov:merge',
       'run: pnpm audit --audit-level=high',
+      // TASK-109a: every image is scanned, and fails on a fixable HIGH or
+      // CRITICAL, by a Trivy binary held to its release checksum.
+      '--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1',
+      'echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -',
     ]) {
       expect(ci, `ci.yml no longer runs \`${step}\``).toContain(step);
     }

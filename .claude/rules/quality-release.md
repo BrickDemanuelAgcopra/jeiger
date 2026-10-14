@@ -71,3 +71,13 @@ Loaded only when Claude works with files matching the paths above.
   `docs/security/dependency-exceptions.md` (reachability said). The migration audit since the previous tag
   checks every re-created CHECK only **widens** and every narrowed key keeps the unique index the previous
   release's `ON CONFLICT` names.
+- **An image gate scans what ships, fails only on what has a fix, and trusts no action tag (`ci.yml` images,
+  `infra/docker`, TASK-109a).** Scan every built image with `trivy image --scanners vuln --severity HIGH,CRITICAL
+--ignore-unfixed --exit-code 1`: the fixable set is the one a commit can act on, and the rest is written down in
+  `docs/security/prod-hardening.md` rather than waived inline. Install the scanner as **a release tarball held to its
+  checksum**, the checksum taken after a `cosign verify-blob` against the vendor's release workflow — an action's
+  tags can be re-published. Before blaming upstream, look at **where** a finding lives: every fixable one was base
+  debris the process never runs (npm's bundled deps, corepack, yarn, an optional peer's native `tsc`) or a Debian
+  update the pinned base predates, so the shipped stage runs `apt-get upgrade` and deletes the package managers,
+  and `dockerfiles.test.ts` holds both. Scan locally from `docker save` tarballs in a container with a CA bundle
+  (`node:*-slim` has none — the DB download fails on x509).

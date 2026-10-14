@@ -4,13 +4,11 @@
  * P28's policy with **one widening and one narrowing**, and both are argued
  * below because a CSP that nobody can explain is a CSP nobody dares tighten.
  *
- * ## Report-only, still
+ * ## Enforcing, with a rollback that needs no rebuild
  *
- * The header name is `Content-Security-Policy-Report-Only` and the violations
- * land on `/api/csp-report`. The same posture the other two apps take: a policy
- * that breaks a page in production is worse than one that reports for a
- * release, and `e2e/csp.spec.ts` is what makes the reports get read. Flipping
- * to enforcing is a one-line change here plus `upgrade-insecure-requests`.
+ * Shipped Report-Only at P31, as the other two apps did, and promoted at
+ * TASK-109a (PRD §12 q118). Violations still land on `/api/csp-report`, and
+ * `CSP_REPORT_ONLY=true` on the pod puts the browser back on observation.
  *
  * ## The widening: Stripe (`PAY-1`)
  *
@@ -45,17 +43,52 @@
  * `blob:`. A dashboard has no need to play an object URL.
  */
 
-/** The header the response carries. Report-only until the policy has burned in. */
-export const CSP_RESPONSE_HEADER = 'Content-Security-Policy-Report-Only' as const;
+/**
+ * The header the **browser** is given: the enforcing one, since TASK-109a
+ * (PRD §12 q118), as in the other two apps.
+ */
+export const CSP_ENFORCE_HEADER = 'Content-Security-Policy' as const;
+
+/** The observe-only header, for {@link cspReportOnly}'s rollback. */
+export const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only' as const;
+
+/**
+ * Whether this deployment observes rather than enforces: `CSP_REPORT_ONLY` set
+ * to exactly `true`. The rollback, should an enforced policy break a screen in
+ * production, is that one variable on the pod — no rebuild. Violations reach
+ * `report-uri` in both modes.
+ */
+export function cspReportOnly(value: string | undefined): boolean {
+  return value === 'true';
+}
+
+/** The response header the policy goes out under. */
+export function cspResponseHeader(
+  reportOnly: boolean,
+): typeof CSP_ENFORCE_HEADER | typeof CSP_REPORT_ONLY_HEADER {
+  return reportOnly ? CSP_REPORT_ONLY_HEADER : CSP_ENFORCE_HEADER;
+}
+
+/**
+ * Whether the site is served over HTTPS, which is when the policy may carry
+ * `upgrade-insecure-requests`: on a plain-HTTP origin (a local run, the
+ * Playwright suites) it would rewrite this origin's own requests to an `https`
+ * nobody serves. An unset or unparseable URL is not HTTPS.
+ */
+export function servedOverHttps(siteUrl: string | undefined): boolean {
+  if (siteUrl === undefined || siteUrl.length === 0) return false;
+  try {
+    return new URL(siteUrl).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The header name `proxy.ts` puts the policy on the *request* under, so a
  * Server Component can read the nonce Next generated for this render.
  */
 export const CSP_REQUEST_HEADER = 'Content-Security-Policy' as const;
-
-/** Kept for symmetry with the other two apps; both names are used above. */
-export const CSP_HEADER = CSP_RESPONSE_HEADER;
 
 export const CSP_REPORT_PATH = '/api/csp-report';
 
@@ -82,6 +115,11 @@ export interface CspOptions {
    * has no card form to serve.
    */
   readonly stripe?: boolean | undefined;
+  /**
+   * `upgrade-insecure-requests`, on only when the policy enforces and the site
+   * is served over HTTPS ({@link servedOverHttps}).
+   */
+  readonly upgradeInsecureRequests?: boolean | undefined;
 }
 
 /** A fresh nonce per request. 16 bytes is what the CSP spec's examples use. */
@@ -146,20 +184,13 @@ export function buildCsp(nonce: string, options: CspOptions): string {
     'report-uri': [CSP_REPORT_PATH],
   };
 
-  return Object.entries(directives)
+  const policy = Object.entries(directives)
     .map(([name, values]) => `${name} ${values.join(' ')}`)
     .join('; ');
 
-  /*
-   * `upgrade-insecure-requests` is deliberately **absent while the policy is
-   * Report-Only**, because a browser ignores it there and says so in the
-   * console. Emitting a directive that cannot take effect is noise in every
-   * developer's console and, worse, reads as protection that is not there. It
-   * belongs with the switch to the enforcing header name.
-   *
-   * Nothing is lost meanwhile — HSTS already forces HTTPS at the transport
-   * level in production, which is the stronger of the two mechanisms.
-   */
+  // HSTS already forces HTTPS at the transport level; this catches a stray
+  // `http://` reference in markup before it is ever requested.
+  return options.upgradeInsecureRequests === true ? `${policy}; upgrade-insecure-requests` : policy;
 }
 
 function isPresent(value: string | undefined): value is string {

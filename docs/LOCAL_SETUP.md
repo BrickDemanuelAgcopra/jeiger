@@ -8,7 +8,7 @@ is a template for it.
 
 | Tool    | Version                    | Notes                               |
 | ------- | -------------------------- | ----------------------------------- |
-| Node.js | 24.20.0 (`.nvmrc`)         | `nvm use` / `fnm use`               |
+| Node.js | 24.21.0 (`.nvmrc`)         | `nvm use` / `fnm use`               |
 | pnpm    | 10.30.3                    | `corepack enable`                   |
 | Docker  | Engine 28+ with Compose v2 | Docker Desktop on Windows and macOS |
 

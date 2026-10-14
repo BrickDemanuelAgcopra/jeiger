@@ -1,10 +1,10 @@
 /**
  * `POST /api/csp-report` — where a Content-Security-Policy violation lands.
  *
- * The policy ships as `Content-Security-Policy-Report-Only` (see
- * `lib/security/csp.ts`), which means a violation is reported rather than
- * blocked. This endpoint is what makes that rollout mean something: without a
- * collector, report-only is a policy nobody ever reads the results of.
+ * The policy enforces (see `lib/security/csp.ts`, TASK-109a), and every
+ * violation is reported here as well as blocked — in Report-Only, the rollback,
+ * reported instead. Without a collector, a refused resource in production is a
+ * broken screen nobody hears about.
  *
  * ## Same-origin, so no third party sees what the app loads
  *

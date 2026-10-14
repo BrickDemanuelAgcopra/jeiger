@@ -11,8 +11,8 @@
 #
 # These four are not values. `_helpers.tpl` DERIVES them — `NEXT_PUBLIC_API_URL`
 # is `https://` plus `hosts.api`, `NEXT_PUBLIC_SITE_URL` is the deployable's
-# *own* host and so differs per image, and `web-admin` declares only two of the
-# four. Reading `values-<env>.yaml` here would be a second derivation of the
+# *own* host and so differs per image, and `web-admin` declares only three of
+# the four (no game socket; the CDN since TASK-109a, for its CSP). Reading `values-<env>.yaml` here would be a second derivation of the
 # same thing, and the day the chart's changes it would quietly build a browser
 # bundle that disagrees with the server beside it — which is the exact failure
 # PRD §12 question 196 is about.

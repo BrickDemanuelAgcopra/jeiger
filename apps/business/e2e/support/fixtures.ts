@@ -135,7 +135,9 @@ export function freshAccount(prefix: string): {
  * The bucket is twenty a minute per api-core (P83d), and a whole suite run in
  * one go — CI, one job per app (TASK-108g) — registers and signs in more than
  * that. The API answers a 429 with how long the block lasts
- * (`Retry-After-auth`, seconds), so this waits that long, extends the running
+ * (`Retry-After`, seconds — unsuffixed, because the one registered throttler
+ * is `default` and the `auth` bucket only overrides its numbers), so this waits
+ * that long, extends the running
  * test's or hook's timeout by the same amount, and asks again: three attempts
  * at most, after which the 429 reaches the caller as before. The bucket itself
  * is a security control and stays as it is.
@@ -151,7 +153,7 @@ export async function authPost(path: string, body: unknown): Promise<Response> {
     });
     if (response.status !== 429 || attempt === 3) return response;
 
-    const seconds = Number(response.headers.get('retry-after-auth'));
+    const seconds = Number(response.headers.get('retry-after'));
     const waitMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000 + 500;
     test.info().setTimeout(test.info().timeout + waitMs);
     // oxlint-disable-next-line no-await-in-loop -- the wait is the point.

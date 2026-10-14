@@ -8,14 +8,13 @@
  * is `'none'`, `frame-ancestors` is `'none'`, `script-src` never contains
  * `'unsafe-inline'` in production — without booting Next.
  *
- * ## Report-Only, deliberately, and it is the acceptance criterion
+ * ## Enforcing, with a rollback that needs no rebuild
  *
- * P28's criterion is "CSP report-only clean on all pages". Shipping
- * `Content-Security-Policy-Report-Only` first is how a strict policy is rolled
- * out without an outage: violations arrive at `/api/csp-report` and nothing
- * breaks. {@link CSP_HEADER} is the one place the mode is decided, so promoting
- * the policy to enforcing is a single edit with a test that already covers it.
- * Recorded as a PRD §12 open question.
+ * P28's criterion was "CSP report-only clean on all pages": the policy shipped
+ * as `Content-Security-Policy-Report-Only` so a strict policy could be rolled
+ * out without an outage. TASK-109a promoted it (PRD §12 q118). Violations
+ * still arrive at `/api/csp-report`, and {@link cspReportOnly} is the one place
+ * the mode is decided — `CSP_REPORT_ONLY=true` on the pod puts it back.
  *
  * ## The nonce forces dynamic rendering, and that is a trade this app makes
  *
@@ -29,19 +28,52 @@
  */
 
 /**
- * The header the **browser** is given.
- *
- * Report-Only, which is P28's acceptance criterion and the way a strict policy
- * is rolled out without an outage. Change this one constant to enforce rather
- * than observe.
+ * The header the **browser** is given: the enforcing one, since TASK-109a
+ * (PRD §12 q118). P28 shipped Report-Only so the policy could burn in; it did,
+ * and the CSP sweeps (`e2e/csp.spec.ts`) are clean in both browsers.
  */
-export const CSP_RESPONSE_HEADER = 'Content-Security-Policy-Report-Only' as const;
+export const CSP_ENFORCE_HEADER = 'Content-Security-Policy' as const;
+
+/** The observe-only header, for {@link cspReportOnly}'s rollback. */
+export const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only' as const;
+
+/**
+ * Whether this deployment observes rather than enforces: `CSP_REPORT_ONLY` set
+ * to exactly `true`. The rollback, should an enforced policy break a screen in
+ * production, is that one variable on the pod — no rebuild. Violations reach
+ * `report-uri` in both modes.
+ */
+export function cspReportOnly(value: string | undefined): boolean {
+  return value === 'true';
+}
+
+/** The response header the policy goes out under. */
+export function cspResponseHeader(
+  reportOnly: boolean,
+): typeof CSP_ENFORCE_HEADER | typeof CSP_REPORT_ONLY_HEADER {
+  return reportOnly ? CSP_REPORT_ONLY_HEADER : CSP_ENFORCE_HEADER;
+}
+
+/**
+ * Whether the site is served over HTTPS, which is when the policy may carry
+ * `upgrade-insecure-requests`: on a plain-HTTP origin (a local run, the
+ * Playwright suites) it would rewrite the page's own API calls to an `https`
+ * nobody serves. An unset or unparseable URL is not HTTPS.
+ */
+export function servedOverHttps(siteUrl: string | undefined): boolean {
+  if (siteUrl === undefined || siteUrl.length === 0) return false;
+  try {
+    return new URL(siteUrl).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The header the **renderer** is given, on the request.
  *
- * It must be the canonical, enforcing name even though the browser receives
- * Report-Only: Next extracts the nonce by parsing `Content-Security-Policy` off
+ * It must be the canonical, enforcing name whichever header the browser
+ * receives: Next extracts the nonce by parsing `Content-Security-Policy` off
  * the incoming request and stamping the value onto its own script and style
  * tags. Given only the Report-Only name it finds nothing, emits unnonced tags,
  * and every page reports a `script-src-elem` violation for Next's own chunks —
@@ -51,9 +83,6 @@ export const CSP_RESPONSE_HEADER = 'Content-Security-Policy-Report-Only' as cons
  * knowing about nonce-based CSP in Next.
  */
 export const CSP_REQUEST_HEADER = 'Content-Security-Policy' as const;
-
-/** @deprecated Use {@link CSP_RESPONSE_HEADER}. Kept so a stale import fails loudly. */
-export const CSP_HEADER = CSP_RESPONSE_HEADER;
 
 /** Where a violation is posted. Same-origin, so no third party sees the report. */
 export const CSP_REPORT_PATH = '/api/csp-report';
@@ -86,6 +115,13 @@ export interface CspOptions {
    * entry: a nonced bundle inserts it, which `'strict-dynamic'` admits.
    */
   readonly jitsiOrigin?: string | undefined;
+  /**
+   * `upgrade-insecure-requests`, on only when the policy enforces and the site
+   * is served over HTTPS ({@link servedOverHttps}): a browser ignores it in a
+   * Report-Only policy and says so in the console, and on a plain-HTTP origin
+   * it would rewrite the page's own requests to an `https` nobody serves.
+   */
+  readonly upgradeInsecureRequests?: boolean | undefined;
 }
 
 /** Stripe.js itself; its card iframe and the 3-D Secure one; where the iframe tokenises. */
@@ -202,23 +238,9 @@ export function buildCsp(nonce: string, options: CspOptions): string {
     .map(([name, values]) => `${name} ${values.join(' ')}`)
     .join('; ');
 
-  /*
-   * `upgrade-insecure-requests` is deliberately **absent while the policy is
-   * Report-Only**, because a browser ignores it there and says so in the
-   * console:
-   *
-   * > The Content Security Policy directive 'upgrade-insecure-requests' is
-   * > ignored when delivered in a report-only policy.
-   *
-   * Emitting a directive that cannot take effect is noise in every developer's
-   * console and, worse, reads as protection that is not there. It belongs with
-   * the switch: when {@link CSP_RESPONSE_HEADER} becomes the enforcing name,
-   * add it back here.
-   *
-   * Nothing is lost meanwhile — HSTS already forces HTTPS at the transport
-   * level in production, which is the stronger of the two mechanisms.
-   */
-  return policy;
+  // HSTS already forces HTTPS at the transport level; this catches a stray
+  // `http://` reference in markup before it is ever requested.
+  return options.upgradeInsecureRequests === true ? `${policy}; upgrade-insecure-requests` : policy;
 }
 
 /** Every origin the app frames, or `'none'` when it frames nothing. */

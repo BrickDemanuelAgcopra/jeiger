@@ -16,7 +16,12 @@ import {
   createNonce,
   CSP_REPORT_PATH,
   CSP_REQUEST_HEADER,
-  CSP_RESPONSE_HEADER,
+  CSP_ENFORCE_HEADER,
+  CSP_REPORT_ONLY_HEADER,
+  cspReportOnly,
+  cspResponseHeader,
+  originOf,
+  servedOverHttps,
 } from '../../src/lib/security/csp';
 import { securityHeaders } from '../../src/lib/security/headers';
 
@@ -34,10 +39,14 @@ const production = buildCsp('NONCE', { dev: false });
 const development = buildCsp('NONCE', { dev: true });
 
 describe('the header names', () => {
-  it('sends Report-Only to the browser', () => {
-    // P31 ships the policy in observation mode, as P28 did. Promoting it is a
-    // one-constant change with this test already covering it.
-    expect(CSP_RESPONSE_HEADER).toBe('Content-Security-Policy-Report-Only');
+  it('enforces by default, and observes only when the pod says exactly `true`', () => {
+    // TASK-109a promoted the policy (PRD §12 q118); `CSP_REPORT_ONLY` on the
+    // pod is the rollback that needs no rebuild.
+    expect(cspResponseHeader(cspReportOnly(undefined))).toBe('Content-Security-Policy');
+    expect(cspResponseHeader(cspReportOnly('false'))).toBe(CSP_ENFORCE_HEADER);
+    expect(cspResponseHeader(cspReportOnly('1'))).toBe(CSP_ENFORCE_HEADER);
+    expect(cspResponseHeader(cspReportOnly('true'))).toBe('Content-Security-Policy-Report-Only');
+    expect(CSP_REPORT_ONLY_HEADER).toBe('Content-Security-Policy-Report-Only');
   });
 
   it('gives the renderer the canonical name, which is the subtle part', () => {
@@ -48,7 +57,7 @@ describe('the header names', () => {
      * which is what `apps/web`'s CSP spec caught in P28.
      */
     expect(CSP_REQUEST_HEADER).toBe('Content-Security-Policy');
-    expect(CSP_REQUEST_HEADER).not.toBe(CSP_RESPONSE_HEADER);
+    expect(CSP_REQUEST_HEADER).not.toBe(CSP_REPORT_ONLY_HEADER);
   });
 
   it('collects violations same-origin, so no third party sees them', () => {
@@ -88,10 +97,22 @@ describe('the production policy', () => {
     expect(directives(production).get('connect-src')).toEqual(["'self'"]);
   });
 
-  it('loads no remote image, font or media', () => {
+  it('loads no remote image, font or media when no storage origin is configured', () => {
     expect(directives(production).get('img-src')).toEqual(["'self'", 'data:']);
     expect(directives(production).get('font-src')).toEqual(["'self'"]);
     expect(directives(production).get('media-src')).toBeUndefined();
+  });
+
+  it('admits the storage origin for images only (PRD §12 q447)', () => {
+    // The moderation queue and the verification compare view draw signed
+    // storage URLs the API chose; an enforced policy would blank them.
+    const withCdn = directives(
+      buildCsp('n', { dev: false, cdnOrigin: originOf('https://cdn.jeiger.com/media-public') }),
+    );
+    expect(withCdn.get('img-src')).toEqual(["'self'", 'data:', 'https://cdn.jeiger.com']);
+    expect(withCdn.get('connect-src')).toEqual(["'self'"]);
+    expect(withCdn.get('media-src')).toBeUndefined();
+    expect(originOf('not a url')).toBeUndefined();
   });
 
   it('refuses plugins, framing and off-origin form posts', () => {
@@ -104,10 +125,18 @@ describe('the production policy', () => {
     expect(map.get('base-uri')).toEqual(["'self'"]);
   });
 
-  it('omits upgrade-insecure-requests while the policy is report-only', () => {
-    // A browser ignores it there and says so in the console. Emitting it would
-    // be noise that reads as protection which is not there.
+  it('adds upgrade-insecure-requests only for an enforcing policy on an HTTPS site', () => {
+    // A browser ignores it in a Report-Only policy, and on a plain-HTTP origin
+    // (a local run, the Playwright suites) it would send the page's own
+    // requests to an `https` nobody serves. The proxy decides; this holds both.
     expect(production).not.toContain('upgrade-insecure-requests');
+    expect(buildCsp('n', { dev: false, upgradeInsecureRequests: true })).toMatch(
+      /; upgrade-insecure-requests$/u,
+    );
+    expect(servedOverHttps('https://jeiger.com')).toBe(true);
+    for (const url of [undefined, '', 'http://localhost:3000', 'not a url']) {
+      expect(servedOverHttps(url)).toBe(false);
+    }
   });
 });
 

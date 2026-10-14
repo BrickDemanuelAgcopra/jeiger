@@ -258,6 +258,40 @@ describe.each(dockerfileNames)('%s', (name) => {
       );
     }
   });
+
+  it('ships no package manager, and takes what Debian has fixed since the base was built', () => {
+    /*
+     * TASK-109a. Trivy's every fixable HIGH and CRITICAL in the 24.20.0 images
+     * was in the base: perl-base and pcre2 behind their security updates, and
+     * npm's own bundled dependencies. The stage that ships is the one built
+     * `FROM ${NODE_IMAGE}` that no later stage builds from again.
+     */
+    const stages = dockerfile.split(/^(?=FROM\s)/mu);
+    const shipped = stages.filter((stage) =>
+      /^FROM\s+\$\{NODE_IMAGE\}\s+AS\s+(?!base\b)/u.test(stage),
+    );
+    expect(shipped.length, 'a runtime stage built from the base image').toBeGreaterThan(0);
+    for (const stage of shipped) {
+      expect(stage).toContain('apt-get upgrade -y');
+      for (const path of [
+        '/usr/local/lib/node_modules/npm',
+        '/usr/local/lib/node_modules/corepack',
+        '/usr/local/bin/npx',
+        '/usr/local/bin/corepack',
+        '/usr/local/bin/yarn',
+        '/opt/yarn-v*',
+      ]) {
+        expect(stage, `the shipped stage still carries ${path}`).toContain(path);
+      }
+    }
+  });
+
+  it("drops TypeScript's native compiler from a deployed dependency tree", () => {
+    // An optional peer resolves `typescript` into production dependencies, and
+    // with it a Go binary nothing at runtime spawns (TASK-109a).
+    if (!dockerfile.includes('deploy --prod')) return;
+    expect(dockerfile).toContain('RUN rm -rf /deploy/node_modules/.pnpm/@typescript+typescript-*');
+  });
 });
 
 describe('api.Dockerfile dependency install', () => {
