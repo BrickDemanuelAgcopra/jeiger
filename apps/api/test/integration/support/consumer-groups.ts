@@ -6,7 +6,7 @@ async function streamKeys(redis: Redis): Promise<string[]> {
   let cursor = '0';
   do {
     // oxlint-disable-next-line no-await-in-loop -- a SCAN cursor is sequential: each call needs the last one's cursor.
-    const [next, batch] = await redis.scan(cursor, 'TYPE', 'stream', 'COUNT', 1000);
+    const [next, batch] = await redis.scan(cursor, 'COUNT', 1000, 'TYPE', 'stream');
     cursor = next;
     keys.push(...batch);
   } while (cursor !== '0');
