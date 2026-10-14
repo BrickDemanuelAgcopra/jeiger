@@ -15,34 +15,72 @@
  * and the CDN, because its browser code calls all three. Nothing in this app
  * does: every read is a Server Component and every write is a Server Action or
  * a BFF route handler on this same origin, which is what the BFF pattern buys.
- * So `connect-src` is `'self'` and there is no `media-src`, no external
- * `img-src` and no `frame-src` at all.
+ * So `connect-src` is `'self'` and there is no `media-src` and no `frame-src`
+ * at all. `img-src` names one origin beyond this one: the storage origin the
+ * moderation queue's media and the verification evidence load from, as
+ * short-lived signed URLs the API chose (PRD §12 q447, TASK-109a) — the same
+ * `NEXT_PUBLIC_CDN_URL` origin the other two apps admit.
  *
  * That is worth stating rather than leaving implicit: if a future console page
  * needs to fetch the API from the browser, widening this is the visible change
  * that says so — and the right answer will almost always be a route handler
  * instead, because the access token must stay in an `HttpOnly` cookie.
  *
- * ## Report-Only, deliberately, and it is an acceptance criterion
+ * ## Enforcing, with a rollback that needs no rebuild
  *
- * Shipping `Content-Security-Policy-Report-Only` first is how a strict policy
- * is rolled out without an outage: violations arrive at `/api/csp-report` and
- * nothing breaks. {@link CSP_RESPONSE_HEADER} is the one place the mode is
- * decided, so promoting the policy to enforcing is a single edit with a test
- * that already covers it. PRD §12 carries when.
+ * Shipped as `Content-Security-Policy-Report-Only` so a strict policy could be
+ * rolled out without an outage, and promoted at TASK-109a (PRD §12 q118).
+ * Violations still arrive at `/api/csp-report`, and {@link cspReportOnly} is
+ * the one place the mode is decided — `CSP_REPORT_ONLY=true` on the pod puts
+ * it back.
  */
 
 /**
- * The header the **browser** is given. Report-Only; change this one constant to
- * enforce rather than observe.
+ * The header the **browser** is given: the enforcing one, since TASK-109a
+ * (PRD §12 q118), as in the other two apps.
  */
-export const CSP_RESPONSE_HEADER = 'Content-Security-Policy-Report-Only' as const;
+export const CSP_ENFORCE_HEADER = 'Content-Security-Policy' as const;
+
+/** The observe-only header, for {@link cspReportOnly}'s rollback. */
+export const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only' as const;
+
+/**
+ * Whether this deployment observes rather than enforces: `CSP_REPORT_ONLY` set
+ * to exactly `true`. The rollback, should an enforced policy break a screen in
+ * production, is that one variable on the pod — no rebuild. Violations reach
+ * `report-uri` in both modes.
+ */
+export function cspReportOnly(value: string | undefined): boolean {
+  return value === 'true';
+}
+
+/** The response header the policy goes out under. */
+export function cspResponseHeader(
+  reportOnly: boolean,
+): typeof CSP_ENFORCE_HEADER | typeof CSP_REPORT_ONLY_HEADER {
+  return reportOnly ? CSP_REPORT_ONLY_HEADER : CSP_ENFORCE_HEADER;
+}
+
+/**
+ * Whether the site is served over HTTPS, which is when the policy may carry
+ * `upgrade-insecure-requests`: on a plain-HTTP origin (a local run, the
+ * Playwright suites) it would rewrite this origin's own requests to an `https`
+ * nobody serves. An unset or unparseable URL is not HTTPS.
+ */
+export function servedOverHttps(siteUrl: string | undefined): boolean {
+  if (siteUrl === undefined || siteUrl.length === 0) return false;
+  try {
+    return new URL(siteUrl).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The header the **renderer** is given, on the request.
  *
- * It must be the canonical, enforcing name even though the browser receives
- * Report-Only: Next extracts the nonce by parsing `Content-Security-Policy` off
+ * It must be the canonical, enforcing name whichever header the browser
+ * receives: Next extracts the nonce by parsing `Content-Security-Policy` off
  * the incoming request and stamping the value onto its own script and style
  * tags. Given only the Report-Only name it finds nothing, emits unnonced tags,
  * and every page reports a `script-src-elem` violation for Next's own chunks —
@@ -63,6 +101,17 @@ export interface CspOptions {
    * React nor Next uses `eval` in a production build.
    */
   readonly dev: boolean;
+  /**
+   * The storage origin signed media URLs point at (q447): the moderation
+   * queue's media and the verification compare view. Absent, the console
+   * loads no remote image at all.
+   */
+  readonly cdnOrigin?: string | undefined;
+  /**
+   * `upgrade-insecure-requests`, on only when the policy enforces and the site
+   * is served over HTTPS ({@link servedOverHttps}).
+   */
+  readonly upgradeInsecureRequests?: boolean | undefined;
 }
 
 /** A 128-bit nonce, base64. Fresh per request — a reused nonce is no nonce. */
@@ -81,7 +130,7 @@ export function createNonce(): string {
  * domain to a list somebody forgot to review.
  */
 export function buildCsp(nonce: string, options: CspOptions): string {
-  const { dev } = options;
+  const { dev, cdnOrigin } = options;
 
   const directives: Record<string, readonly string[]> = {
     'default-src': ["'self'"],
@@ -113,10 +162,9 @@ export function buildCsp(nonce: string, options: CspOptions): string {
      * diff as escaped text, never as markup.
      */
     'style-src-attr': ["'unsafe-inline'"],
-    // `data:` for the inline SVG icons the component library emits. No CDN,
-    // because this console deliberately renders no user media — see
-    // `next.config.ts`.
-    'img-src': ["'self'", 'data:'],
+    // `data:` for the inline SVG icons the component library emits; the
+    // storage origin for media under review and verification evidence (q447).
+    'img-src': ["'self'", 'data:', ...(cdnOrigin === undefined ? [] : [cdnOrigin])],
     // `next/font` self-hosts every face, so no external font origin is needed.
     'font-src': ["'self'"],
     // See the header: the browser talks to this origin and nothing else.
@@ -133,20 +181,21 @@ export function buildCsp(nonce: string, options: CspOptions): string {
     'report-uri': [CSP_REPORT_PATH],
   };
 
-  /*
-   * `upgrade-insecure-requests` is deliberately **absent while the policy is
-   * Report-Only**, because a browser ignores it there and says so:
-   *
-   * > The Content Security Policy directive 'upgrade-insecure-requests' is
-   * > ignored when delivered in a report-only policy.
-   *
-   * Emitting a directive that cannot take effect is noise in every developer's
-   * console and, worse, reads as protection that is not there. It belongs with
-   * the switch: when {@link CSP_RESPONSE_HEADER} becomes the enforcing name,
-   * add it back here. HSTS already forces HTTPS in production meanwhile, which
-   * is the stronger of the two mechanisms.
-   */
-  return Object.entries(directives)
+  const policy = Object.entries(directives)
     .map(([name, values]) => `${name} ${values.join(' ')}`)
     .join('; ');
+
+  // HSTS already forces HTTPS at the transport level; this catches a stray
+  // `http://` reference in markup before it is ever requested.
+  return options.upgradeInsecureRequests === true ? `${policy}; upgrade-insecure-requests` : policy;
+}
+
+/** The origin of a URL, or `undefined` when it is unset or malformed. */
+export function originOf(url: string | undefined): string | undefined {
+  if (url === undefined || url.length === 0) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
 }

@@ -19,10 +19,14 @@ import {
   createNonce,
   CSP_REQUEST_HEADER,
   CSP_REPORT_PATH,
-  CSP_RESPONSE_HEADER,
+  CSP_ENFORCE_HEADER,
+  CSP_REPORT_ONLY_HEADER,
+  cspReportOnly,
+  cspResponseHeader,
   GIPHY_MEDIA,
   httpTwinOf,
   originOf,
+  servedOverHttps,
 } from '@/lib/security/csp';
 import { securityHeaders } from '@/lib/security/headers';
 
@@ -40,8 +44,14 @@ function directive(policy: string, name: string): string[] {
 }
 
 describe('buildCsp', () => {
-  it('ships Report-Only to the browser, which is the rollout posture P28 commits to', () => {
-    expect(CSP_RESPONSE_HEADER).toBe('Content-Security-Policy-Report-Only');
+  it('enforces by default, and observes only when the pod says exactly `true`', () => {
+    // TASK-109a promoted the policy (PRD §12 q118); `CSP_REPORT_ONLY` on the
+    // pod is the rollback that needs no rebuild.
+    expect(cspResponseHeader(cspReportOnly(undefined))).toBe('Content-Security-Policy');
+    expect(cspResponseHeader(cspReportOnly('false'))).toBe(CSP_ENFORCE_HEADER);
+    expect(cspResponseHeader(cspReportOnly('1'))).toBe(CSP_ENFORCE_HEADER);
+    expect(cspResponseHeader(cspReportOnly('true'))).toBe('Content-Security-Policy-Report-Only');
+    expect(CSP_REPORT_ONLY_HEADER).toBe('Content-Security-Policy-Report-Only');
   });
 
   it('gives the renderer the canonical header name, so Next can find the nonce', () => {
@@ -52,7 +62,7 @@ describe('buildCsp', () => {
      * reports a violation for Next's own chunks.
      */
     expect(CSP_REQUEST_HEADER).toBe('Content-Security-Policy');
-    expect(CSP_REQUEST_HEADER).not.toBe(CSP_RESPONSE_HEADER);
+    expect(CSP_REQUEST_HEADER).not.toBe(CSP_REPORT_ONLY_HEADER);
   });
 
   it('carries the nonce and `strict-dynamic` on scripts', () => {
@@ -173,15 +183,18 @@ describe('buildCsp', () => {
     expect(directive(buildCsp('n', PROD), 'font-src')).toEqual(["'self'"]);
   });
 
-  it('omits `upgrade-insecure-requests`, which a report-only policy ignores', () => {
-    /*
-     * Browsers warn in the console that the directive has no effect in a
-     * report-only policy. Emitting it anyway is noise that reads as protection
-     * which is not there; HSTS does the real work in production. It comes back
-     * when the policy is promoted to enforcing.
-     */
+  it('adds upgrade-insecure-requests only for an enforcing policy on an HTTPS site', () => {
+    // A browser ignores it in a Report-Only policy, and on a plain-HTTP origin
+    // (a local run, the Playwright suites) it would send the page's own
+    // requests to an `https` nobody serves. The proxy decides; this holds both.
     expect(buildCsp('n', PROD)).not.toContain('upgrade-insecure-requests');
-    expect(buildCsp('n', { dev: true })).not.toContain('upgrade-insecure-requests');
+    expect(buildCsp('n', { dev: false, upgradeInsecureRequests: true })).toMatch(
+      /; upgrade-insecure-requests$/u,
+    );
+    expect(servedOverHttps('https://jeiger.com')).toBe(true);
+    for (const url of [undefined, '', 'http://localhost:3000', 'not a url']) {
+      expect(servedOverHttps(url)).toBe(false);
+    }
   });
 });
 

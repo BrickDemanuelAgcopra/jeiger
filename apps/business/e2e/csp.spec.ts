@@ -3,8 +3,8 @@
  *
  * The unit test asserts what `buildCsp` *emits*; this asserts that nothing the
  * dashboard actually renders is refused by it. Those are different questions,
- * and the second is the one that decides whether the policy can be promoted
- * from Report-Only to enforcing.
+ * and the second is the one that decided the policy could be promoted from
+ * Report-Only to enforcing (TASK-109a).
  *
  * ## Why the whole tree rather than one page
  *
@@ -100,7 +100,9 @@ test('the response carries the policy and the hardening headers', async ({ page 
   const response = await page.goto('/login');
   const headers = response?.headers() ?? {};
 
-  const policy = headers['content-security-policy-report-only'] ?? '';
+  // Enforcing since TASK-109a (PRD §12 q118).
+  expect(headers['content-security-policy-report-only']).toBeUndefined();
+  const policy = headers['content-security-policy'] ?? '';
   expect(policy).toContain("object-src 'none'");
   expect(policy).toContain("frame-ancestors 'none'");
   expect(policy).toContain("connect-src 'self'");
@@ -175,10 +177,14 @@ test.describe('signed in', () => {
      * catch-all that answered "planned in TASK-???" for every path would make a
      * genuinely missing route impossible to spot.
      */
+    // And the 404 is clean under the enforced policy: q161 saw Next's error
+    // boundary inject an un-nonced `<style>` here in WebKit (TASK-109a).
+    const violations = await collectCspViolations(page);
     await useSession(page, session);
-    await page.goto(`/b/${businessId}/not-a-section`);
+    await page.goto(`/b/${businessId}/not-a-section`, { waitUntil: 'networkidle' });
 
     await expect(page.getByRole('heading', { name: /no such screen/iu })).toBeVisible();
+    expect(violations, describeViolations('a section 404', violations)).toEqual([]);
   });
 
   test('the last planned section is a real screen, not a "planned" page', async ({ page }) => {
@@ -204,10 +210,12 @@ test.describe('signed in', () => {
      * business" would confirm that the id names a real listing, which is a
      * probe. A made-up uuid gets the same answer.
      */
+    const violations = await collectCspViolations(page);
     await useSession(page, session);
-    await page.goto('/b/11111111-1111-4111-8111-111111111111');
+    await page.goto('/b/11111111-1111-4111-8111-111111111111', { waitUntil: 'networkidle' });
 
     await expect(page.getByRole('heading', { name: /no such screen/iu })).toBeVisible();
+    expect(violations, describeViolations('a listing 404', violations)).toEqual([]);
     // And nothing that says "forbidden" or names a permission.
     await expect(page.getByText(/permission\./u)).toHaveCount(0);
   });

@@ -58,8 +58,10 @@ import {
   buildCsp,
   createNonce,
   CSP_REQUEST_HEADER,
-  CSP_RESPONSE_HEADER,
+  cspReportOnly,
+  cspResponseHeader,
   originOf,
+  servedOverHttps,
 } from '@/lib/security/csp';
 import { securityHeaders } from '@/lib/security/headers';
 
@@ -72,6 +74,8 @@ export default function proxy(request: NextRequest): NextResponse {
 
   const nonce = createNonce();
   const jitsiOrigin = originOf(process.env['CALLS_JITSI_ORIGIN']);
+  // Enforcing unless the pod says otherwise (TASK-109a, PRD §12 q118).
+  const reportOnly = cspReportOnly(process.env['CSP_REPORT_ONLY']);
   const csp = buildCsp(nonce, {
     dev,
     apiOrigin: originOf(process.env['NEXT_PUBLIC_API_URL']),
@@ -81,6 +85,7 @@ export default function proxy(request: NextRequest): NextResponse {
     stripe: (process.env['NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY'] ?? '').length > 0,
     // TASK-104b: the Jitsi Meet origin the call screen frames, when configured.
     jitsiOrigin,
+    upgradeInsecureRequests: !reportOnly && servedOverHttps(process.env['NEXT_PUBLIC_SITE_URL']),
   });
 
   /*
@@ -103,7 +108,7 @@ export default function proxy(request: NextRequest): NextResponse {
   // Applied to a redirect as well as to a render: a 307 with no CSP is still a
   // response a browser renders something for, and an audit that finds one page
   // without the headers has found the whole set unreliable.
-  response.headers.set(CSP_RESPONSE_HEADER, csp);
+  response.headers.set(cspResponseHeader(reportOnly), csp);
   for (const [name, value] of Object.entries(securityHeaders({ dev, jitsiOrigin }))) {
     response.headers.set(name, value);
   }
@@ -136,7 +141,7 @@ export default function proxy(request: NextRequest): NextResponse {
 function passThrough(request: NextRequest, nonce: string, csp: string, csrf: string): NextResponse {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(NONCE_HEADER, nonce);
-  // The canonical name, not the Report-Only one: this copy is what Next parses
+  // The canonical name, whichever the browser gets: this copy is what Next parses
   // to extract the nonce and stamp it onto its own tags. See `csp.ts`.
   requestHeaders.set(CSP_REQUEST_HEADER, csp);
   // So this render can put the token in a hidden field without waiting for the

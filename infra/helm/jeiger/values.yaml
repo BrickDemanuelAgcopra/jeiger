@@ -1102,6 +1102,7 @@ deployables:
     configKeys:
       - API_INTERNAL_URL
       - NEXT_PUBLIC_API_URL
+      - NEXT_PUBLIC_CDN_URL
       - NEXT_PUBLIC_SITE_URL
       - NODE_ENV
       - OTEL_EXPORTER_OTLP_ENDPOINT

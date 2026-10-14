@@ -1,5 +1,6 @@
 /**
- * P28 acceptance criterion: **CSP report-only clean on all pages.**
+ * P28 acceptance criterion: **CSP report-only clean on all pages** — and,
+ * since TASK-109a, the evidence that the enforced policy breaks none of them.
  *
  * Loads every route this app serves and fails if the browser reports a single
  * Content-Security-Policy violation.
@@ -82,13 +83,15 @@ test.describe('Content Security Policy', () => {
     });
   }
 
-  test('sends the policy as Report-Only with a nonce', async ({ page }) => {
+  test('enforces the policy, with a nonce', async ({ page }) => {
     const response = await page.goto('/login');
-    const policy = response?.headers()['content-security-policy-report-only'];
+    const headers = response?.headers() ?? {};
+    const policy = headers['content-security-policy'];
 
-    // Report-Only is the rollout posture; an enforcing header here would mean
-    // somebody promoted the policy without updating this test.
-    expect(policy, 'no Content-Security-Policy-Report-Only header').toBeDefined();
+    // Enforcing since TASK-109a (PRD §12 q118); Report-Only now means somebody
+    // set CSP_REPORT_ONLY on the server, which this run never does.
+    expect(policy, 'no Content-Security-Policy header').toBeDefined();
+    expect(headers['content-security-policy-report-only']).toBeUndefined();
     expect(policy).toMatch(/'nonce-[A-Za-z0-9+/=]+'/u);
     expect(policy).toContain("'strict-dynamic'");
     expect(policy).toContain("object-src 'none'");
@@ -100,8 +103,8 @@ test.describe('Content Security Policy', () => {
     const first = await page.goto('/login');
     const second = await page.goto('/register');
 
-    expect(nonceOf(first?.headers()['content-security-policy-report-only'])).not.toBe(
-      nonceOf(second?.headers()['content-security-policy-report-only']),
+    expect(nonceOf(first?.headers()['content-security-policy'])).not.toBe(
+      nonceOf(second?.headers()['content-security-policy']),
     );
   });
 

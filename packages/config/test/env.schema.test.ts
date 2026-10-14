@@ -214,27 +214,28 @@ describe('adminEnvSchema', () => {
     expect(requiredKeysOf(adminEnvSchema)).not.toContain('ADMIN_IP_ALLOWLIST');
   });
 
-  it('drops the three public values the console has no use for', () => {
-    // It renders no user media, opens no game socket and draws no map.
-    // Requiring them would make a deployment supply three URLs nobody reads.
-    for (const key of [
-      'NEXT_PUBLIC_CDN_URL',
-      'NEXT_PUBLIC_COLYSEUS_URL',
-      'NEXT_PUBLIC_MAPS_PUBLIC_KEY',
-    ]) {
+  it('drops the two public values the console has no use for', () => {
+    // It opens no game socket and draws no map. Requiring them would make a
+    // deployment supply URLs nobody reads.
+    for (const key of ['NEXT_PUBLIC_COLYSEUS_URL', 'NEXT_PUBLIC_MAPS_PUBLIC_KEY']) {
       expect(keysOf(webEnvSchema), `${key} should still be in the consumer schema`).toContain(key);
       expect(keysOf(adminEnvSchema)).not.toContain(key);
     }
   });
 
+  it('takes the CDN as optional, for the image origin its CSP admits (q447)', () => {
+    // Required in the consumer schema; optional here, because unset means the
+    // console loads no remote image rather than a deployment that cannot boot.
+    const shape = adminEnvSchema.shape.NEXT_PUBLIC_CDN_URL;
+    expect(shape.safeParse(undefined).success).toBe(true);
+    expect(shape.safeParse('https://cdn.jeiger.com').success).toBe(true);
+    expect(shape.safeParse('not a url').success).toBe(false);
+  });
+
   it('keeps everything else the consumer schema has', () => {
     const admin = new Set(keysOf(adminEnvSchema));
     const dropped = keysOf(webEnvSchema).filter((key) => !admin.has(key));
-    expect(dropped.toSorted()).toEqual([
-      'NEXT_PUBLIC_CDN_URL',
-      'NEXT_PUBLIC_COLYSEUS_URL',
-      'NEXT_PUBLIC_MAPS_PUBLIC_KEY',
-    ]);
+    expect(dropped.toSorted()).toEqual(['NEXT_PUBLIC_COLYSEUS_URL', 'NEXT_PUBLIC_MAPS_PUBLIC_KEY']);
   });
 });
 

@@ -1,13 +1,12 @@
 /**
  * The CSP is clean across the console, and the guards behave.
  *
- * ## A report-only policy that nobody checks is not a rollout
+ * ## A policy is promoted on evidence, not on hope
  *
- * `lib/security/csp.ts` ships `Content-Security-Policy-Report-Only`, which
- * means a violation is reported rather than blocked. This is what makes that
- * mode mean something: every screen is walked and every `securitypolicyviolation`
- * event is collected, so the policy can be promoted to enforcing with evidence
- * rather than with hope.
+ * `lib/security/csp.ts` shipped `Content-Security-Policy-Report-Only` until
+ * TASK-109a promoted it. This is the evidence: every screen is walked and every
+ * `securitypolicyviolation` event is collected — the event fires for a blocked
+ * resource as it did for a reported one, so the sweep still means the same.
  *
  * The structured DOM event, never the console — a console-scraping check picks
  * up *warnings* too, which is how an `upgrade-insecure-requests` notice was
@@ -127,7 +126,9 @@ test('the response carries the policy and the hardening headers', async ({ page 
   const response = await page.goto('/login');
   const headers = response?.headers() ?? {};
 
-  const policy = headers['content-security-policy-report-only'] ?? '';
+  // Enforcing since TASK-109a (PRD §12 q118).
+  expect(headers['content-security-policy-report-only']).toBeUndefined();
+  const policy = headers['content-security-policy'] ?? '';
   expect(policy).toContain("object-src 'none'");
   expect(policy).toContain("frame-ancestors 'none'");
   expect(policy).toContain("connect-src 'self'");
@@ -181,8 +182,12 @@ test('a path the catalogue does not know renders the not-found page', async ({ p
   // The catch-all renders "planned in TASK-###" only for a node feature map §40
   // actually lists. Anything else must be the not-found page, or every typo
   // becomes a page and a genuinely missing route becomes impossible to spot.
-  const response = await page.goto('/system/not-a-section');
+  // And clean under the enforced policy: PRD §12 q161 saw Next's not-found
+  // boundary inject an un-nonced `<style>` in WebKit (TASK-109a).
+  const violations = await collectCspViolations(page);
+  const response = await page.goto('/system/not-a-section', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: /no such screen/iu })).toBeVisible();
+  expect(violations, describeViolations('/system/not-a-section', violations)).toEqual([]);
 
   /*
    * **200, not 404**, and that is a Next limitation rather than a choice.

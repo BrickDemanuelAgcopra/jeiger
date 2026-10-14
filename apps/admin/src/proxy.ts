@@ -56,7 +56,15 @@ import {
   RETURN_TO_PARAM,
   SIGN_IN_PATH,
 } from '@/lib/routes';
-import { buildCsp, createNonce, CSP_REQUEST_HEADER, CSP_RESPONSE_HEADER } from '@/lib/security/csp';
+import {
+  buildCsp,
+  createNonce,
+  CSP_REQUEST_HEADER,
+  cspReportOnly,
+  cspResponseHeader,
+  originOf,
+  servedOverHttps,
+} from '@/lib/security/csp';
 import { CSRF_TTL_SECONDS, mintCsrfToken, verifyCsrfSignature } from '@/lib/security/csrf-token';
 import { securityHeaders } from '@/lib/security/headers';
 
@@ -102,7 +110,13 @@ export default function proxy(request: NextRequest): NextResponse {
   }
 
   const nonce = createNonce();
-  const csp = buildCsp(nonce, { dev });
+  // Enforcing unless the pod says otherwise (TASK-109a, PRD §12 q118).
+  const reportOnly = cspReportOnly(process.env['CSP_REPORT_ONLY']);
+  const csp = buildCsp(nonce, {
+    dev,
+    cdnOrigin: originOf(process.env['NEXT_PUBLIC_CDN_URL']),
+    upgradeInsecureRequests: !reportOnly && servedOverHttps(process.env['NEXT_PUBLIC_SITE_URL']),
+  });
 
   /*
    * The CSRF token. Reused when the browser already holds a valid one, so two
@@ -124,7 +138,7 @@ export default function proxy(request: NextRequest): NextResponse {
   // Applied to a redirect as well as to a render: a 307 with no CSP is still a
   // response a browser renders something for, and an audit that finds one page
   // without the headers has found the whole set unreliable.
-  response.headers.set(CSP_RESPONSE_HEADER, csp);
+  response.headers.set(cspResponseHeader(reportOnly), csp);
   for (const [name, value] of Object.entries(securityHeaders({ dev }))) {
     response.headers.set(name, value);
   }
