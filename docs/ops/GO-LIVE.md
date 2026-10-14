@@ -69,14 +69,15 @@ every TASK-096b line here is TASK-108b's too. `v0.5.0` is local and unpushed, li
 
 ## 4. After it is live
 
-| Status             | Item                                                                                                       | Evidence / owner            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------- |
-| **Done (staging)** | Every staging pod on the new image, zero restarts after the rollout                                        | evidence file § Rollout     |
-| **TASK-096b**      | Grafana: the SLO panels have **series** (a zero over no series looks healthy)                              | `CHECKLIST-release.md`; P40 |
-| **TASK-096b**      | **Dashboards green for 24 hours**: the acceptance line of TASK-096, moved here because it needs production | —                           |
-| **TASK-096b**      | No new alerts; queue depth falling, not growing                                                            | `RUNBOOK-incident.md`       |
-| **TASK-109**       | Security audit, secrets rotation, DR drills with timestamps, NFR numbers measured                          | `Pending_Tasks.md` TASK-109 |
-| **TASK-110**       | Store releases of the phone app                                                                            | `Pending_Tasks.md` TASK-110 |
+| Status             | Item                                                                                                                                                                                                              | Evidence / owner                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| **Done (staging)** | Every staging pod on the new image, zero restarts after the rollout                                                                                                                                               | evidence file § Rollout                |
+| **TASK-096b**      | Grafana: the SLO panels have **series** (a zero over no series looks healthy)                                                                                                                                     | `CHECKLIST-release.md`; P40            |
+| **TASK-096b**      | **Dashboards green for 24 hours**: the acceptance line of TASK-096, moved here because it needs production                                                                                                        | —                                      |
+| **TASK-096b**      | No new alerts; queue depth falling, not growing                                                                                                                                                                   | `RUNBOOK-incident.md`                  |
+| **TASK-109**       | Security audit, secrets rotation, DR drills with timestamps, NFR numbers measured                                                                                                                                 | `Pending_Tasks.md` TASK-109            |
+| **TASK-110**       | Store releases of the phone app                                                                                                                                                                                   | `Pending_Tasks.md` TASK-110            |
+| **TASK-110**       | Before any pinned staging or prod mobile build: the next leaf key generated and stored, its digest the second `JEIGER_TLS_PINS` value, the ingress keys stable (`private-key-rotation-policy: Never`, TASK-109a3) | `apps/mobile/README.md` § The next key |
 
 ## What this checklist cannot do
 

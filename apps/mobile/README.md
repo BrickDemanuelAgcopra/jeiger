@@ -356,8 +356,47 @@ openssl s_client -connect api.jeiger.com:443 -servername api.jeiger.com < /dev/n
   | openssl dgst -sha256 -binary | openssl enc -base64
 ```
 
-Pin the **CA or intermediate** key, and always ship a backup. Pinning a leaf means a reissue bricks
-the app.
+That digest is the **leaf** key, and the pins are leaf pins (`NSPinnedLeafIdentities` on iOS, which
+matches the leaf only; Android's `<pin-set>` matches any certificate in the chain). A reissue does not
+brick the app, because the key does not change on renewal: every ingress certificate carries
+`cert-manager.io/private-key-rotation-policy: Never` (`infra/helm/jeiger/templates/ingress.yaml`,
+TASK-109a3). cert-manager >= v1.18 — the cluster runs v1.21.2 — otherwise generates a new key at
+every renewal, roughly every 60 days. A key change is a planned event, below.
+
+### The next key: generate, store, swap
+
+The second pin is the key the certificate will move to next. It exists before any build that pins it.
+
+1. **Generate it** on a trusted machine, never in the cluster, matching the spec the ingress states
+   (RSA 2048). With `Never`, a key in the Secret that does not match the spec is replaced by
+   cert-manager, which would be a surprise rotation:
+
+   ```bash
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jeiger-next.key
+   openssl rsa -in jeiger-next.key -traditional -out jeiger-next.pkcs1.key   # cert-manager's PKCS#1
+   openssl pkey -in jeiger-next.key -pubout -outform der | openssl dgst -sha256 -binary | openssl enc -base64
+   ```
+
+2. **Store it** offline in the owner's secret store (not git, not EAS, not the cluster). The digest
+   from step 1 is public: it becomes the second value of `JEIGER_TLS_PINS`, after the live key's.
+3. **Build** only with both pins, and before each store build check the first still matches the live
+   host (the `s_client` command above) and the second matches the stored key.
+4. **Swap** (owner; the prod operator has no cluster write) only once builds carrying the next pin have
+   reached users, and **on staging first**:
+   - put the PKCS#1 key into the certificate's Secret as `tls.key` (the Secret named in the
+     ingress's `spec.tls[].secretName`) and trigger a reissue (`cmctl renew <certificate>`);
+     cert-manager reuses the stored key under `Never`;
+   - confirm the served leaf's digest (the `s_client` command) equals the stored key's — a cluster
+     read the prod operator can do;
+   - generate the following next key (step 1), ship a build with the new pair, and only then drop
+     the old pin.
+   - **Not yet rehearsed.** cert-manager's documentation says `Never` reuses the existing key on each
+     issuance. That it picks up a key written into the Secret by hand, and which encoding it accepts,
+     has not been tried: do the first swap on staging and record what it did here before relying on
+     it for prod (TASK-109a3).
+
+5. **On a suspected key compromise** the swap is the same, done at once: the backup pin is what lets
+   the apps already installed keep working while the compromised key is retired.
 
 ---
 

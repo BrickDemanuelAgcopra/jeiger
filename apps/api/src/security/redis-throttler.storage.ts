@@ -24,6 +24,14 @@
  * open would make a Redis outage a window for a credential-stuffing run;
  * failing closed would make it an outage of sign-in, OTP and every other
  * throttled route at once. The fallback is logged once per outage.
+ *
+ * ## …and stops asking Redis for a moment after it fails
+ *
+ * A failed call costs ioredis's own retry and connect delay. Without a pause,
+ * every `/auth`, OTP and `/games` request during an outage would pay it before
+ * falling back. So after a failure the storage answers from the fallback for
+ * {@link REDIS_RETRY_COOLDOWN_MS} without calling Redis, then tries again
+ * (TASK-109a3, the prod operator's review of #46).
  */
 
 import { Logger } from '@nestjs/common';
@@ -44,6 +52,9 @@ export interface ThrottleRecord {
 }
 
 export const THROTTLE_KEY_PREFIX = 'throttle:v1';
+
+/** How long a failure keeps the storage off Redis before it tries again. */
+export const REDIS_RETRY_COOLDOWN_MS = 5_000;
 
 /**
  * KEYS[1] the hit counter, KEYS[2] the block marker.
@@ -75,8 +86,13 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
   private readonly logger = new Logger(RedisThrottlerStorage.name);
   private readonly fallback = new ThrottlerStorageService();
   private degraded = false;
+  /** Until this instant (ms) the fallback answers without calling Redis. */
+  private skipRedisUntil = 0;
 
-  constructor(private readonly redis: RedisScriptRunner) {}
+  constructor(
+    private readonly redis: RedisScriptRunner,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   async increment(
     key: string,
@@ -85,6 +101,9 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     blockDuration: number,
     throttlerName: string,
   ): Promise<ThrottleRecord> {
+    if (this.now() < this.skipRedisUntil) {
+      return this.fallback.increment(key, ttl, limit, blockDuration, throttlerName);
+    }
     const base = `${THROTTLE_KEY_PREFIX}:${throttlerName}:${key}`;
     try {
       const answer = await this.redis.eval(
@@ -113,6 +132,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
         timeToBlockExpire: isBlocked ? seconds(blockPttl) : 0,
       };
     } catch (error) {
+      this.skipRedisUntil = this.now() + REDIS_RETRY_COOLDOWN_MS;
       if (!this.degraded) {
         this.degraded = true;
         this.logger.warn(

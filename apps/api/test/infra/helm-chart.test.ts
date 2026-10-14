@@ -234,6 +234,35 @@ describe('helm chart — the CSP rollback (TASK-109a2)', () => {
   });
 });
 
+describe('helm chart — a TLS key the mobile pins survive (TASK-109a3)', () => {
+  it('keeps every ingress certificate on one key across renewals', () => {
+    // The app pins the leaf SPKI for `jeiger.com` and its subdomains, and
+    // cert-manager >= v1.18 defaults to `rotationPolicy: Always` — a new key at
+    // every renewal, and every pinned build broken at the first one.
+    for (const env of ['staging', 'prod']) {
+      const ingresses = parseAllDocuments(
+        readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'),
+      )
+        .map(
+          (doc) =>
+            doc.toJS() as {
+              kind?: string;
+              metadata?: { name?: string; annotations?: Record<string, string> };
+            } | null,
+        )
+        .filter((doc) => doc?.kind === 'Ingress');
+      expect(ingresses.length, env).toBeGreaterThan(0);
+      for (const ingress of ingresses) {
+        const annotations = ingress?.metadata?.annotations ?? {};
+        const name = `${env}/${ingress?.metadata?.name ?? '?'}`;
+        expect(annotations['cert-manager.io/private-key-rotation-policy'], name).toBe('Never');
+        expect(annotations['cert-manager.io/private-key-algorithm'], name).toBe('RSA');
+        expect(annotations['cert-manager.io/private-key-size'], name).toBe('2048');
+      }
+    }
+  });
+});
+
 describe('helm chart — autoscaling', () => {
   it('claims every BullMQ queue exactly once, or names the prompt that will', () => {
     const claims = new Map<string, string[]>();
