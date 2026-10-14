@@ -26,6 +26,16 @@ export interface S3Sender {
 }
 
 /**
+ * One unsigned `GET` of `key` in `bucket`, as the world would send it: the
+ * status and the body, nothing parsed. The visibility check's last resort
+ * (TASK-108m) — it only ever asks for a key that does not exist.
+ */
+export type AnonymousReader = (
+  bucket: string,
+  key: string,
+) => Promise<{ readonly status: number; readonly body: string }>;
+
+/**
  * One object as a listing reports it (P12, `AUTH-6`).
  *
  * The three fields the two callers need and no more: the export manifest names

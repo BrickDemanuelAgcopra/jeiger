@@ -50,6 +50,11 @@ export const CONTAINER_IMAGES = {
   // asserts this and infra/local/docker-compose.yml still agree.
   minio:
     'cgr.dev/chainguard/minio:latest-dev@sha256:74ef50b64473eddd005d5c9ac89240f01b5d92adf231635d04c7d0c36675a0e7',
+  // The `mc` the data plane's provision job and infra/local's minio-init run.
+  // Only the bucket-visibility suite starts it, to provision a user the way
+  // staging's is provisioned (TASK-108m).
+  minioClient:
+    'cgr.dev/chainguard/minio-client:latest-dev@sha256:b32dc636c2b3cc2a4c15fd8f690d5826a255ace61e18a7652296b158895169ca',
 } as const;
 
 /** The four keyspaces `CassandraService` opens a client for (ADR-002). */

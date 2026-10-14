@@ -1,0 +1,465 @@
+{
+  "_source": "TASK-108m: cgr.dev/chainguard/minio:latest-dev@sha256:74ef50b64473eddd005d5c9ac89240f01b5d92adf231635d04c7d0c36675a0e7 (minio version RELEASE.2026-09-22T19-25-18Z (commit-id=df34868a88cc8c396807e04a7e220810b321bdaa)), buckets and both app users provisioned as infra/k8s/data/base/minio/provision.sh does (appUser: jeiger-media before q1217's metadata grant, staging today; appUserGranted: provision.sh's jeiger-media now); captured 2026-10-14T03:09:00.112Z with @aws-sdk/client-s3 (SigV4) and an unsigned fetch. publicGetOnly is media-public after `mc anonymous set-json` of an anonymous s3:GetObject on media-public/* and nothing else.",
+  "appUser": {
+    "policyStatus": {
+      "status": 403,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "0",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C93A20329",
+        "x-content-type-options": "nosniff",
+        "x-minio-error-code": "AccessDenied",
+        "x-minio-error-desc": "\"Access Denied.\"",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": ""
+    },
+    "policy": {
+      "status": 403,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "306",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C9451E1D6",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied.</Message><BucketName>media-private</BucketName><Resource>/media-private/</Resource><RequestId>18DE469C9451E1D6</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    },
+    "publicAccessBlock": {
+      "status": 501,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "323",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C94B110BB",
+        "x-content-type-options": "nosniff",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-private/</Resource><RequestId>18DE469C94B110BB</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    }
+  },
+  "appUserGranted": {
+    "private": {
+      "policyStatus": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "142",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin, Accept-Encoding",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469C951422B5",
+          "x-content-type-options": "nosniff",
+          "x-ratelimit-limit": "2906",
+          "x-ratelimit-remaining": "2906",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PolicyStatus xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><IsPublic>FALSE</IsPublic></PolicyStatus>"
+      },
+      "policy": {
+        "status": 404,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "330",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin, Accept-Encoding",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469C956C9EB3",
+          "x-content-type-options": "nosniff",
+          "x-ratelimit-limit": "2906",
+          "x-ratelimit-remaining": "2906",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchBucketPolicy</Code><Message>The bucket policy does not exist</Message><BucketName>media-private</BucketName><Resource>/media-private/</Resource><RequestId>18DE469C956C9EB3</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+      },
+      "publicAccessBlock": {
+        "status": 501,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "323",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469C95A5A714",
+          "x-content-type-options": "nosniff",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-private/</Resource><RequestId>18DE469C95A5A714</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+      }
+    },
+    "publicDownload": {
+      "policyStatus": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "142",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin, Accept-Encoding",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469C95E7A50B",
+          "x-content-type-options": "nosniff",
+          "x-ratelimit-limit": "2906",
+          "x-ratelimit-remaining": "2906",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PolicyStatus xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><IsPublic>FALSE</IsPublic></PolicyStatus>"
+      },
+      "policy": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "288",
+          "content-type": "application/json",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin, Accept-Encoding",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469C96323182",
+          "x-content-type-options": "nosniff",
+          "x-ratelimit-limit": "2906",
+          "x-ratelimit-remaining": "2906",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetBucketLocation\",\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::media-public\"]},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::media-public/*\"]}]}"
+      },
+      "publicAccessBlock": {
+        "status": 501,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "322",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469C9685EFE5",
+          "x-content-type-options": "nosniff",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-public/</Resource><RequestId>18DE469C9685EFE5</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+      }
+    },
+    "publicGetOnly": {
+      "policyStatus": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "142",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin, Accept-Encoding",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469CC4902F98",
+          "x-content-type-options": "nosniff",
+          "x-ratelimit-limit": "2906",
+          "x-ratelimit-remaining": "2906",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PolicyStatus xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><IsPublic>FALSE</IsPublic></PolicyStatus>"
+      },
+      "policy": {
+        "status": 200,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "152",
+          "content-type": "application/json",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin, Accept-Encoding",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469CC4C48E91",
+          "x-content-type-options": "nosniff",
+          "x-ratelimit-limit": "2906",
+          "x-ratelimit-remaining": "2906",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::media-public/*\"]}]}"
+      },
+      "publicAccessBlock": {
+        "status": 501,
+        "headers": {
+          "accept-ranges": "bytes",
+          "content-length": "322",
+          "content-type": "application/xml",
+          "server": "MinIO",
+          "strict-transport-security": "max-age=31536000; includeSubDomains",
+          "vary": "Origin",
+          "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+          "x-amz-request-id": "18DE469CC4F00DDD",
+          "x-content-type-options": "nosniff",
+          "x-xss-protection": "1; mode=block",
+          "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+        },
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-public/</Resource><RequestId>18DE469CC4F00DDD</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+      }
+    }
+  },
+  "rootPrivate": {
+    "policyStatus": {
+      "status": 200,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "142",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C96EAC923",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PolicyStatus xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><IsPublic>FALSE</IsPublic></PolicyStatus>"
+    },
+    "policy": {
+      "status": 404,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "330",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C9735454F",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchBucketPolicy</Code><Message>The bucket policy does not exist</Message><BucketName>media-private</BucketName><Resource>/media-private/</Resource><RequestId>18DE469C9735454F</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    },
+    "publicAccessBlock": {
+      "status": 501,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "323",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C97764200",
+        "x-content-type-options": "nosniff",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-private/</Resource><RequestId>18DE469C97764200</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    }
+  },
+  "rootPublic": {
+    "policyStatus": {
+      "status": 200,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "142",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C97AD2E4B",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PolicyStatus xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><IsPublic>FALSE</IsPublic></PolicyStatus>"
+    },
+    "policy": {
+      "status": 200,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "288",
+        "content-type": "application/json",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C97DDA51F",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetBucketLocation\",\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::media-public\"]},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::media-public/*\"]}]}"
+    },
+    "publicAccessBlock": {
+      "status": 501,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "322",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C980E5463",
+        "x-content-type-options": "nosniff",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-public/</Resource><RequestId>18DE469C980E5463</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    }
+  },
+  "anonymous": {
+    "private": {
+      "status": 403,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "437",
+        "content-type": "application/xml",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C99B3600F",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied.</Message><Key>jeiger-visibility-probe/00000000-0000-4000-8000-000000000000</Key><BucketName>media-private</BucketName><Resource>/media-private/jeiger-visibility-probe/00000000-0000-4000-8000-000000000000</Resource><RequestId>18DE469C99B3600F</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    },
+    "public": {
+      "status": 404,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "451",
+        "content-type": "application/xml",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469C9A4BD5E6",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message><Key>jeiger-visibility-probe/00000000-0000-4000-8000-000000000000</Key><BucketName>media-public</BucketName><Resource>/media-public/jeiger-visibility-probe/00000000-0000-4000-8000-000000000000</Resource><RequestId>18DE469C9A4BD5E6</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    },
+    "publicGetOnly": {
+      "status": 404,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "451",
+        "content-type": "application/xml",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469CC59885FF",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message><Key>jeiger-visibility-probe/00000000-0000-4000-8000-000000000000</Key><BucketName>media-public</BucketName><Resource>/media-public/jeiger-visibility-probe/00000000-0000-4000-8000-000000000000</Resource><RequestId>18DE469CC59885FF</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    }
+  },
+  "appUserPublicGetOnly": {
+    "policyStatus": {
+      "status": 403,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "0",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469CC51D97E6",
+        "x-content-type-options": "nosniff",
+        "x-minio-error-code": "AccessDenied",
+        "x-minio-error-desc": "\"Access Denied.\"",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": ""
+    },
+    "policy": {
+      "status": 403,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "304",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin, Accept-Encoding",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469CC5499417",
+        "x-content-type-options": "nosniff",
+        "x-ratelimit-limit": "2906",
+        "x-ratelimit-remaining": "2906",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>AccessDenied</Code><Message>Access Denied.</Message><BucketName>media-public</BucketName><Resource>/media-public/</Resource><RequestId>18DE469CC5499417</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    },
+    "publicAccessBlock": {
+      "status": 501,
+      "headers": {
+        "accept-ranges": "bytes",
+        "content-length": "322",
+        "content-type": "application/xml",
+        "server": "MinIO",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "vary": "Origin",
+        "x-amz-id-2": "dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8",
+        "x-amz-request-id": "18DE469CC57092C3",
+        "x-content-type-options": "nosniff",
+        "x-xss-protection": "1; mode=block",
+        "date": "Wed, 14 Oct 2026 03:09:00 GMT"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/media-public/</Resource><RequestId>18DE469CC57092C3</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+    }
+  }
+}

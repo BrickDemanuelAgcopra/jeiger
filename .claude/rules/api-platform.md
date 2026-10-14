@@ -309,3 +309,20 @@ Loaded only when Claude works with files matching the paths above.
   and hold it with a `compile()` probe for `WorkerHost` instances, `DOMAIN_EVENT_DECORATOR` methods and a
   resolvable `QueueService`, run against the old root too so the probe cannot pass vacuously; the integration
   proof seeds a due job and asserts it is still `waiting` with `attemptsMade` 0.
+- **A store that half-implements an API: capture it, replay it, and ask the world (`infra/storage`, TASK-108m).**
+  Before deciding how to read a vendor's answer, **run the pinned image, provisioned the way the data plane
+  provisions it, and capture the raw status, headers and body with the deployable's own credential**. Staging's
+  `Unknown` was a body-less 403 that root never sees. Keep the capture beside the test and **replay it byte for byte
+  through the real SDK client** (a `requestHandler` answering from the file), so the SDK's own naming is under test.
+  **A negative from a half-implementation is not evidence**: MinIO says `IsPublic FALSE` of a public bucket. Believe
+  its "public", and prove "private" another way. Widen the refusals that move a check on **by named code or HTTP
+  status, never to "anything unparsed"**. **Ask the world only for what the world's answer can prove**: an
+  unsigned `GET` of a fresh key nobody wrote returns `404 NoSuchKey` or 2xx → public, but its `403 AccessDenied` proves
+  anonymous _listing_ refused, not reads. S3 answers a missing key with 403 to a caller holding `s3:GetObject` without
+  `s3:ListBucket`, the ordinary public-read misconfiguration, so the 403 is `indeterminate`. The prod review caught
+  this. The pinned MinIO happens to answer that bucket 404, so a GetObject-only fixture passes on the old code too:
+  **check that a test fails on the old code before calling it the guard**. Here the guard is media-private read with
+  the pre-grant credential, where the old code logs `is private`. A sound "private" comes from
+  a **read-only metadata grant** that makes the exact answer readable: on MinIO, with no ACLs, "no bucket policy"
+  (q1217, `provision.sh`), applied to the data plane by the owner. The probe writes nothing, and an integration test
+  asserts no object version or delete marker appeared.

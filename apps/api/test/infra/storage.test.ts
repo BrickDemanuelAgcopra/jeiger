@@ -74,10 +74,95 @@ describe('checkBucketVisibility', () => {
     expect(report).toMatchObject({ bucket: 'media-private', visibility: 'public' });
   });
 
-  it('reports private when S3 says the policy is not public', async () => {
-    const report = await checkBucketVisibility(sender({ PolicyStatus: { IsPublic: false } }), 'b');
+  it('reports private when the status is not public and the policy grants nobody', async () => {
+    const policy = JSON.stringify({
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { AWS: 'arn:aws:iam::123456789012:root' },
+          Action: 's3:GetObject',
+          Resource: 'arn:aws:s3:::b/*',
+        },
+      ],
+    });
+    const report = await checkBucketVisibility(
+      sender({ PolicyStatus: { IsPublic: false } }, { Policy: policy }),
+      'b',
+    );
 
-    expect(report.visibility).toBe('private');
+    expect(report).toMatchObject({
+      visibility: 'private',
+      reason: 'The bucket policy grants nothing to anyone',
+    });
+  });
+
+  it('does not take "not public" from the status alone (MinIO says it of public buckets)', async () => {
+    const report = await checkBucketVisibility(
+      sender(
+        { PolicyStatus: { IsPublic: false } },
+        s3Error('AccessDenied'),
+        s3Error('NotImplemented'),
+      ),
+      'b',
+    );
+
+    expect(report.visibility).toBe('indeterminate');
+  });
+
+  it.each([
+    ['"*"', '*'],
+    ['{ AWS: "*" }', { AWS: '*' }],
+    ['{ AWS: ["*"] }', { AWS: ['*'] }],
+  ])('reports public for an unconditional Allow to %s', async (_label, principal) => {
+    const policy = JSON.stringify({
+      Statement: { Effect: 'Allow', Principal: principal, Action: 's3:GetObject' },
+    });
+    const report = await checkBucketVisibility(
+      sender({ PolicyStatus: { IsPublic: false } }, { Policy: policy }),
+      'b',
+    );
+
+    expect(report.visibility).toBe('public');
+  });
+
+  it('leaves a conditional grant to anyone to the later checks', async () => {
+    const policy = JSON.stringify({
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Condition: { StringEquals: { 'aws:SourceVpce': 'vpce-1' } },
+        },
+      ],
+    });
+    const read = vi.fn().mockResolvedValue({ status: 403, body: '<Code>AccessDenied</Code>' });
+    const report = await checkBucketVisibility(
+      sender(s3Error('NotImplemented'), { Policy: policy }, s3Error('NotImplemented')),
+      'b',
+      read,
+    );
+
+    // A 403 on a missing key proves only that anonymous listing is refused.
+    expect(report).toEqual({
+      bucket: 'b',
+      visibility: 'indeterminate',
+      reason:
+        'GetBucketPolicyStatus: NotImplemented; GetBucketPolicy: a conditional grant to anyone; ' +
+        'GetPublicAccessBlock: NotImplemented; Anonymous read: anonymous listing refused; ' +
+        'object reads unproven (HTTP 403 AccessDenied)',
+    });
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it('is indeterminate on a policy it cannot read', async () => {
+    const report = await checkBucketVisibility(
+      sender(s3Error('NotImplemented'), { Policy: 'not json' }, s3Error('NotImplemented')),
+      'b',
+    );
+
+    expect(report.visibility).toBe('indeterminate');
+    expect(report.reason).toContain('GetBucketPolicy: unreadable');
   });
 
   it('treats "no bucket policy" as private', async () => {
@@ -88,7 +173,7 @@ describe('checkBucketVisibility', () => {
 
   it('falls back to the public-access block when the policy API is not implemented', async () => {
     const report = await checkBucketVisibility(
-      sender(s3Error('NotImplemented'), {
+      sender(s3Error('NotImplemented'), s3Error('NotImplemented'), {
         PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true },
       }),
       'b',
@@ -99,7 +184,7 @@ describe('checkBucketVisibility', () => {
 
   it('is indeterminate when public access is only partly blocked', async () => {
     const report = await checkBucketVisibility(
-      sender(s3Error('NotImplemented'), {
+      sender(s3Error('NotImplemented'), s3Error('NotImplemented'), {
         PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: false },
       }),
       'b',
@@ -108,11 +193,11 @@ describe('checkBucketVisibility', () => {
     expect(report.visibility).toBe('indeterminate');
   });
 
-  it('is indeterminate when neither call can answer — never "private" by default', async () => {
-    // This is the case MinIO hits. Reporting it honestly is the whole point:
-    // a silent pass here would mean nobody ever learns the check is inert.
+  it('is indeterminate when no call can answer — never "private" by default', async () => {
+    // Reporting it honestly is the whole point: a silent pass here would mean
+    // nobody ever learns the check is inert.
     const report = await checkBucketVisibility(
-      sender(s3Error('NotImplemented'), s3Error('NotImplemented')),
+      sender(s3Error('NotImplemented'), s3Error('NotImplemented'), s3Error('NotImplemented')),
       'media-private',
     );
 
@@ -134,6 +219,50 @@ describe('checkBucketVisibility', () => {
     const report = await checkBucketVisibility(sender({}, s3Error('AccessDenied')), 'b');
 
     expect(report.visibility).toBe('indeterminate');
+  });
+
+  it('does not move on from an error the store did not refuse, by HTTP status either', async () => {
+    const error = Object.assign(s3Error('Unknown'), { $metadata: { httpStatusCode: 500 } });
+    const send = vi.fn().mockRejectedValue(error);
+    const read = vi.fn();
+
+    const report = await checkBucketVisibility({ send }, 'b', read);
+
+    expect(report).toMatchObject({
+      visibility: 'indeterminate',
+      reason: 'GetBucketPolicyStatus: Unknown (HTTP 500)',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ status: 301, body: '<Code>PermanentRedirect</Code>' }, 'indeterminate'],
+    [{ status: 404, body: '<Code>NoSuchBucket</Code>' }, 'indeterminate'],
+    [{ status: 403, body: '' }, 'indeterminate'],
+    // What a GetObject-only public bucket answers for a missing key (TASK-108m).
+    [{ status: 403, body: '<Code>AccessDenied</Code>' }, 'indeterminate'],
+    [{ status: 404, body: '<Code>NoSuchKey</Code>' }, 'public'],
+    [{ status: 200, body: '' }, 'public'],
+  ] as const)('reads an anonymous answer of %o as %s', async (answer, visibility) => {
+    const report = await checkBucketVisibility(
+      sender(s3Error('NotImplemented'), s3Error('NotImplemented'), s3Error('NotImplemented')),
+      'b',
+      vi.fn().mockResolvedValue(answer),
+    );
+
+    expect(report.visibility).toBe(visibility);
+  });
+
+  it('is indeterminate when the anonymous read itself fails', async () => {
+    const report = await checkBucketVisibility(
+      sender(s3Error('NotImplemented'), s3Error('NotImplemented'), s3Error('NotImplemented')),
+      'b',
+      vi.fn().mockRejectedValue(s3Error('TimeoutError')),
+    );
+
+    expect(report).toMatchObject({ visibility: 'indeterminate' });
+    expect(report.reason).toContain('Anonymous read: TimeoutError');
   });
 });
 

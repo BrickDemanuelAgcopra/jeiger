@@ -402,7 +402,7 @@ expired one takes the whole cluster apart at once.
 ```sh
 RU=$(kubectl -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_USER}' | base64 -d)
 RP=$(kubectl -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_PASSWORD}' | base64 -d)
-mc() { kubectl -n $NS exec minio-0 -- env MC_HOST_v="http://$RU:$RP@127.0.0.1:9000" mc "$@"; }
+mc() { kubectl -n $NS exec -i minio-0 -- env MC_CONFIG_DIR=/tmp/mc MC_HOST_v="http://$RU:$RP@127.0.0.1:9000" mc "$@"; }
 
 mc ls v                              # the three buckets
 mc ls --recursive v/pg-backups | tail
@@ -417,6 +417,52 @@ it is not worth having. `mc` through `kubectl exec` is the operator path.
 **A full `pg-backups` stops WAL archiving**, and then `pg_wal` on the primary
 starts growing toward a database that will not accept writes. It is the single
 disk-usage number most worth an alert.
+
+`MC_CONFIG_DIR=/tmp/mc` because the container's root filesystem is read-only and
+`mc` refuses to run without writing its config (`mkdir /home/nonroot/.mc:
+read-only file system`, the pinned image, TASK-108m); `/tmp` is the pod's emptyDir.
+
+### Applying the media account's bucket-metadata grant (PRD §12 q1217) — owner
+
+TASK-108m gave the `jeiger-media` policy a third statement:
+`s3:GetBucketPolicy` and `s3:GetBucketPolicyStatus` on `media-private` and
+`media-public`. It reads bucket metadata only; it adds no object access. It is
+what lets every storage pod's boot check prove `media-private` private: MinIO
+has no ACLs, so "the bucket has no policy" is exact. Until the grant is applied,
+the boot line honestly reads `Could not confirm bucket "media-private" is
+private (… Anonymous read: anonymous listing refused; object reads unproven …)`.
+
+It is a data-plane write, so **the owner applies it**, once on `staging-data`
+and once on `prod-data`, from a checkout carrying it. Either:
+
+**(a) Re-run provisioning:** `./02-deploy.sh staging` (then `prod`). It deletes
+and recreates the `minio-provision` Job with the new script, which recreates
+the policy (`policy create` replaces it in place).
+
+**(b) Only the policy**, with the helper above (a POSIX shell, from the repo
+root). This copies the policy exactly as `provision.sh` writes it:
+
+```sh
+awk "/^cat > \/tmp\/policy-media.json <<'JSON'\$/{on=1; next} on && /^JSON\$/{exit} on" \
+    infra/k8s/data/base/minio/provision.sh \
+  | kubectl -n $NS exec -i minio-0 -- sh -c 'cat > /tmp/policy-media.json'
+mc admin policy create v jeiger-media /tmp/policy-media.json
+kubectl -n $NS exec minio-0 -- rm -f /tmp/policy-media.json
+```
+
+Read it back either way:
+
+```sh
+mc admin policy info v jeiger-media
+```
+
+Three statements, the last
+`{"Effect":"Allow","Action":["s3:GetBucketPolicy","s3:GetBucketPolicyStatus"],"Resource":["arn:aws:s3:::media-private","arn:aws:s3:::media-public"]}`
+(MinIO may print the actions and resources in another order). Path (b) was
+pre-run against the pinned image with a read-only root (TASK-108m). The grant
+takes effect at once. Pods read it at their next boot (a restart or the next
+release), and the prod operator then reads `Bucket "media-private" is private
+(The bucket has no policy)` on the boot line.
 
 ---
 
