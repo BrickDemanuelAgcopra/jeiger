@@ -400,9 +400,10 @@ expired one takes the whole cluster apart at once.
 ## MinIO
 
 ```sh
-RU=$(kubectl -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_USER}' | base64 -d)
-RP=$(kubectl -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_PASSWORD}' | base64 -d)
-mc() { kubectl -n $NS exec -i minio-0 -- env MC_CONFIG_DIR=/tmp/mc MC_HOST_v="http://$RU:$RP@127.0.0.1:9000" mc "$@"; }
+k() { sudo k3s kubectl "$@"; }       # brick on jeiger-1: k3s's own kubectl, no repo clone
+RU=$(k -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_USER}' | base64 -d)
+RP=$(k -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_PASSWORD}' | base64 -d)
+mc() { k -n $NS exec -i minio-0 -- env MC_CONFIG_DIR=/tmp/mc MC_HOST_v="http://$RU:$RP@127.0.0.1:9000" mc "$@"; }
 
 mc ls v                              # the three buckets
 mc ls --recursive v/pg-backups | tail
@@ -413,6 +414,10 @@ mc admin info v                      # disk usage — WATCH THIS
 There is no browser console: `MINIO_BROWSER=off`, because nothing reaches this
 Service from outside the cluster and an unauthenticated-by-default surface inside
 it is not worth having. `mc` through `kubectl exec` is the operator path.
+
+The owner runs these as `brick` on `jeiger-1`, which has no clone of this
+repository and reaches the cluster as `sudo k3s kubectl`; that is all `k` is,
+so on a machine with its own kubeconfig `k() { kubectl "$@"; }` works the same.
 
 **A full `pg-backups` stops WAL archiving**, and then `pg_wal` on the primary
 starts growing toward a database that will not accept writes. It is the single
@@ -433,21 +438,42 @@ the boot line honestly reads `Could not confirm bucket "media-private" is
 private (… Anonymous read: anonymous listing refused; object reads unproven …)`.
 
 It is a data-plane write, so **the owner applies it**, once on `staging-data`
-and once on `prod-data`, from a checkout carrying it. Either:
+and once on `prod-data`. Either:
 
-**(a) Re-run provisioning:** `./02-deploy.sh staging` (then `prod`). It deletes
-and recreates the `minio-provision` Job with the new script, which recreates
-the policy (`policy create` replaces it in place).
+**(a) Re-run provisioning**, from a checkout carrying it: `./02-deploy.sh
+staging` (then `prod`). It deletes and recreates the `minio-provision` Job with
+the new script, which recreates the policy (`policy create` replaces it in
+place).
 
-**(b) Only the policy**, with the helper above (a POSIX shell, from the repo
-root). This copies the policy exactly as `provision.sh` writes it:
+**(b) Only the policy**, with the helpers above (`k`, `mc`), on `jeiger-1` and
+with no checkout. The document is the one `provision.sh` writes, and
+`data-runbook.test.ts` fails CI if the two ever differ:
 
 ```sh
-awk "/^cat > \/tmp\/policy-media.json <<'JSON'\$/{on=1; next} on && /^JSON\$/{exit} on" \
-    infra/k8s/data/base/minio/provision.sh \
-  | kubectl -n $NS exec -i minio-0 -- sh -c 'cat > /tmp/policy-media.json'
+k -n $NS exec -i minio-0 -- sh -c 'cat > /tmp/policy-media.json' <<'JSON'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+      "Resource": ["arn:aws:s3:::media-private", "arn:aws:s3:::media-public"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+      "Resource": ["arn:aws:s3:::media-private/*", "arn:aws:s3:::media-public/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketPolicy", "s3:GetBucketPolicyStatus"],
+      "Resource": ["arn:aws:s3:::media-private", "arn:aws:s3:::media-public"]
+    }
+  ]
+}
+JSON
 mc admin policy create v jeiger-media /tmp/policy-media.json
-kubectl -n $NS exec minio-0 -- rm -f /tmp/policy-media.json
+k -n $NS exec minio-0 -- rm -f /tmp/policy-media.json
 ```
 
 Read it back either way:
@@ -459,8 +485,11 @@ mc admin policy info v jeiger-media
 Three statements, the last
 `{"Effect":"Allow","Action":["s3:GetBucketPolicy","s3:GetBucketPolicyStatus"],"Resource":["arn:aws:s3:::media-private","arn:aws:s3:::media-public"]}`
 (MinIO may print the actions and resources in another order). Path (b) was
-pre-run against the pinned image with a read-only root (TASK-108m). The grant
-takes effect at once. Pods read it at their next boot (a restart or the next
+pre-run against the pinned image with a read-only root (TASK-108m), with the
+document piped from `provision.sh` by `awk`; the heredoc above sends the same
+bytes into the same `sh -c 'cat > …'`. The owner applied path (b) on both data
+planes on 2026-10-14 (staging-data 18:12:43Z, prod-data 18:15:51Z) and the prod
+operator read back the three statements. The grant takes effect at once. Pods read it at their next boot (a restart or the next
 release), and the prod operator then reads `Bucket "media-private" is private
 (The bucket has no policy)` on the boot line.
 
