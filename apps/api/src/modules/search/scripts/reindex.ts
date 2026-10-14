@@ -14,6 +14,11 @@
  * environment contract. A CLI with its own hand-rolled dependency list would be
  * a second implementation that drifts.
  *
+ * It builds it in **script mode** (`infra/script-mode`, PRD §12 q1215): no
+ * `IndexerProcessor` worker, no upserted schedule and no CDC consumer group, so
+ * a rebuild run beside the indexer pods takes none of their queue or stream
+ * work. Without it, it took due `indexer` jobs for as long as it ran.
+ *
  * Safe at any time. A run upserts every document and deletes only what it did
  * not write and that predates it, so the index stays serving throughout and a
  * concurrent change-data-capture write survives. Running it twice leaves the
@@ -25,6 +30,8 @@
  */
 
 import 'reflect-metadata';
+// First, before anything that can load `QueueModule` (TASK-108o).
+import '../../../infra/script-mode/enter-script-mode.js';
 
 import { NestFactory } from '@nestjs/core';
 import { SEARCH_ENTITY_TYPES, type SearchEntityType } from '@jeiger/contracts';

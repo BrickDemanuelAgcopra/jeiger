@@ -15,6 +15,7 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { Queue, type Job } from 'bullmq';
 
 import { InjectRedis } from '../redis/redis.decorators.js';
+import { isScriptMode } from '../script-mode/script-mode.js';
 import type { RedisConnection } from '../redis/redis.types.js';
 import { deadLetterQueueName, QUEUE_KEY_PREFIX, type QueueName } from './queue.constants.js';
 import {
@@ -22,6 +23,7 @@ import {
   standardJobOptions,
   type StandardJobOptionsInput,
 } from './job-options.js';
+import { REGISTERS_WORKERS } from './worker-registration.js';
 
 /** What a dead-lettered job records. Read by the ops console, never re-run automatically. */
 export interface DeadLetterPayload {
@@ -34,12 +36,40 @@ export interface DeadLetterPayload {
   readonly data: unknown;
 }
 
+/**
+ * The queue a script-mode process gets (`../script-mode/script-mode.ts`): it
+ * enqueues like any other, and writes no job schedule. Every scheduler in
+ * `src/modules` upserts through `QueueService.queueFor(…)`, so this covers them
+ * all — `IndexerScheduler` included — without any of them knowing. No caller
+ * reads the returned job, which is why resolving with none is safe here.
+ */
+class ScriptModeQueue extends Queue {
+  private readonly scriptLogger = new Logger('ScriptMode');
+
+  override async upsertJobScheduler(
+    ...[jobSchedulerId]: Parameters<Queue['upsertJobScheduler']>
+  ): ReturnType<Queue['upsertJobScheduler']> {
+    this.scriptLogger.log(`not scheduling ${this.name}/${jobSchedulerId} (script mode)`);
+    return undefined as unknown as Awaited<ReturnType<Queue['upsertJobScheduler']>>;
+  }
+}
+
 @Injectable()
 export class QueueService implements OnApplicationShutdown {
   private readonly logger = new Logger(QueueService.name);
   private readonly queues = new Map<string, Queue>();
 
-  constructor(@InjectRedis('queue') private readonly connection: RedisConnection) {}
+  constructor(@InjectRedis('queue') private readonly connection: RedisConnection) {
+    // Constructors all run before any `onModuleInit`, so this refuses a
+    // misordered script before `BullRegistrar` registers a single worker.
+    if (isScriptMode() === REGISTERS_WORKERS) {
+      throw new Error(
+        'Script mode was entered after QueueModule was loaded, so BullMQ would still ' +
+          "register workers: make `import '…/infra/script-mode/enter-script-mode.js'` the " +
+          "script's first import after reflect-metadata.",
+      );
+    }
+  }
 
   /**
    * @param options `idempotencyKey` becomes the BullMQ job id, so enqueuing the
@@ -71,10 +101,8 @@ export class QueueService implements OnApplicationShutdown {
     const existing = this.queues.get(name);
     if (existing) return existing;
 
-    const created = new Queue(name, {
-      connection: this.connection,
-      prefix: QUEUE_KEY_PREFIX,
-    });
+    const options = { connection: this.connection, prefix: QUEUE_KEY_PREFIX };
+    const created = isScriptMode() ? new ScriptModeQueue(name, options) : new Queue(name, options);
     this.queues.set(name, created);
     return created;
   }

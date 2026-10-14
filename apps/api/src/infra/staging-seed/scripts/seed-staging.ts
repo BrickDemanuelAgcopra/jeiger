@@ -34,6 +34,11 @@
  * already serves traffic makes that failure impossible here rather than
  * detectable.
  *
+ * It boots that graph in **script mode** (`infra/script-mode`, PRD §12 q1215):
+ * no BullMQ worker, no job schedule, no event-stream consumer group. Without it
+ * the seed's `@OnDomainEvent` handlers joined `api-core`'s consumer groups for
+ * the length of the run and took entries meant for the live pods.
+ *
  * ## Output
  *
  * The per-contributor insert counts, anything deferred and why, and the account
@@ -44,6 +49,8 @@
  */
 
 import 'reflect-metadata';
+// First, before anything that can load `QueueModule` (TASK-108o).
+import '../../script-mode/enter-script-mode.js';
 
 import { NestFactory } from '@nestjs/core';
 import {
