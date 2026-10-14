@@ -85,7 +85,7 @@ function harness(options: { embedded?: number; configFails?: boolean } = {}) {
 }
 
 describe('SearchIndexService — boot', () => {
-  it('puts every template and creates only the indexes whose alias is missing', async () => {
+  it('ensureIndexes puts every template and creates only the indexes whose alias is missing', async () => {
     const { service, client } = harness();
     client.on(
       'existsAlias',
@@ -116,6 +116,25 @@ describe('SearchIndexService — boot', () => {
     });
   });
 
+  it('boot and createMissing put no template, and create with the mapping in the request', async () => {
+    // TASK-108n: the indexer's OpenSearch user is refused a template put, so
+    // only the migration job's `ensureIndexes` may make one — and an index
+    // created here must be mapped whether or not that template exists.
+    const { service, client } = harness();
+    client.on('existsAlias', { body: true }, { body: false });
+    await service.onApplicationBootstrap();
+    expect(await service.createMissing()).toEqual([...SEARCH_ENTITY_TYPES]);
+
+    expect(client.of('putIndexTemplate')).toHaveLength(0);
+    // Boot created four (the first alias existed); the second pass all five.
+    expect(client.of('create')).toHaveLength(2 * SEARCH_ENTITY_TYPES.length - 1);
+    for (const call of client.of('create')) {
+      const body = call.params['body'] as Record<string, unknown>;
+      expect(body).toHaveProperty('settings.analysis');
+      expect(body).toHaveProperty('mappings.dynamic', 'strict');
+    }
+  });
+
   it('raises any other creation failure, and boot swallows it', async () => {
     const { service, client } = harness();
     client.on('existsAlias', { body: false });
@@ -130,7 +149,7 @@ describe('SearchIndexService — boot', () => {
     await expect(failing.service.onApplicationBootstrap()).resolves.toBeUndefined();
     const throwsString = harness();
     Object.assign(throwsString.client.indices, {
-      putIndexTemplate: () => Promise.reject('not an error'),
+      existsAlias: () => Promise.reject('not an error'),
     });
     await expect(throwsString.service.onApplicationBootstrap()).resolves.toBeUndefined();
   });

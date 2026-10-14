@@ -89,6 +89,9 @@ export class FakeSearchIndex {
   readonly bulks: RecordedBulk[] = [];
   readonly sweeps: { index: SearchEntityType; runId: string; before: Date }[] = [];
   readonly refreshes: SearchEntityType[] = [];
+  /** `ensureIndexes` calls — the migration job's, which put templates. */
+  templatesPut = 0;
+  /** `createMissing` calls, plus the one inside each `ensureIndexes`. */
   ensured = 0;
 
   /** What `search()` answers with. Set per test; defaults to nothing found. */
@@ -114,6 +117,11 @@ export class FakeSearchIndex {
   }
 
   async ensureIndexes(): Promise<readonly SearchEntityType[]> {
+    this.templatesPut += 1;
+    return this.createMissing();
+  }
+
+  async createMissing(): Promise<readonly SearchEntityType[]> {
     this.ensured += 1;
     return [];
   }

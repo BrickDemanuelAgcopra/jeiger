@@ -50,7 +50,8 @@ this hostname, which is the one fact somebody scanning for one is trying to lear
 deliberately optional and empty by default: a deployment that has not configured one must not lock
 itself out, and an allow-list that silently matched nothing would do exactly that. It is not an
 authorisation — network position proves nothing about who is asking, and `X-Forwarded-For` is a
-client-writable header unless an ingress overwrites it.
+client-writable header: only the entry the ingress appended is believed — the last one, one trusted
+hop, the API's `trust proxy` (PRD §12 q1213, TASK-108l).
 
 **Step 4 reads one endpoint rather than re-deriving a rule.** `MfaService.policyFor` already asks
 whether the account holds an internal role and, if it does, reads
