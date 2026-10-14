@@ -85,47 +85,62 @@ describe('Cassandra manifests', () => {
   });
 });
 
-describe('cassandra-snapshot', () => {
+describe('maintenance CronJobs keep going past a node they cannot reach', () => {
   const hasSh = spawnSync('sh', ['-c', 'exit 0']).status === 0;
-  const script = (
-    parseAllDocuments(maintenance)
-      .map((doc) => doc.toJS() as Doc | null)
-      .find((doc) => doc?.kind === 'CronJob' && doc.metadata?.name === 'cassandra-snapshot')
-      ?.spec as
-      | { jobTemplate: { spec: { template: { spec: { containers: { args: string[] }[] } } } } }
-      | undefined
-  )?.jobTemplate.spec.template.spec.containers[0]?.args[0];
+  const scriptOf = (name: string): string | undefined =>
+    (
+      parseAllDocuments(maintenance)
+        .map((doc) => doc.toJS() as Doc | null)
+        .find((doc) => doc?.kind === 'CronJob' && doc.metadata?.name === name)?.spec as
+        | { jobTemplate: { spec: { template: { spec: { containers: { args: string[] }[] } } } } }
+        | undefined
+    )?.jobTemplate.spec.template.spec.containers[0]?.args[0];
 
   // A stand-in for kubectl: three nodes, cassandra-0 unreachable the way a
   // restarting node is ("Failed to connect to '127.0.0.1:7199'").
   const kubectl = [
     'kubectl() {',
-    '  if [ "$1" = get ]; then printf "cassandra-0\ncassandra-1\ncassandra-2\n"; return 0; fi',
+    '  if [ "$1" = get ]; then printf "cassandra-0\\ncassandra-1\\ncassandra-2\\n"; return 0; fi',
     '  echo "kubectl $*" >> "$CALLS"',
     '  case "$2" in cassandra-0) echo "nodetool: Failed to connect" >&2; return 1 ;; esac',
     '  return 0',
     '}',
   ].join('\n');
 
-  it.skipIf(!hasSh)('snapshots every reachable node, then fails for the one it could not', () => {
-    expect(script).toBeDefined();
-    const calls = resolve(mkdtempSync(join(tmpdir(), 'snapshot-')), 'calls');
+  /** Runs the CronJob's script under sh; returns the nodes `verb` was run on, and the result. */
+  function run(name: string, verb: string) {
+    const script = scriptOf(name);
+    expect(script, name).toBeDefined();
+    const calls = resolve(mkdtempSync(join(tmpdir(), `${name}-`)), 'calls');
     writeFileSync(calls, '');
     // On stdin, not `-c`: see helm-chart.test.ts — a Windows command line loses
     // backslashes on its way into MSYS's sh.
-    const run = spawnSync('sh', [], {
+    const result = spawnSync('sh', [], {
       input: `${kubectl}\n${script ?? ''}`,
       encoding: 'utf8',
       env: { ...process.env, CALLS: calls, SNAPSHOT_KEEP_DAYS: '7' },
     });
-    const made = readFileSync(calls, 'utf8')
+    const nodes = readFileSync(calls, 'utf8')
       .split('\n')
-      .filter((line) => / nodetool snapshot /u.test(line))
+      .filter((line) => line.includes(` nodetool ${verb} `))
       .map((line) => line.split(' ')[2]);
+    return { nodes, result };
+  }
 
-    expect(made).toEqual(['cassandra-0', 'cassandra-1', 'cassandra-2']);
-    expect(run.status).toBe(1);
-    expect(run.stderr).toContain('no snapshot on: cassandra-0');
-    expect(run.stdout).not.toContain('cassandra-snapshot: done');
+  it.skipIf(!hasSh)('cassandra-snapshot snapshots every reachable node, then fails', () => {
+    const { nodes, result } = run('cassandra-snapshot', 'snapshot');
+    expect(nodes).toEqual(['cassandra-0', 'cassandra-1', 'cassandra-2']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('no snapshot on: cassandra-0');
+    expect(result.stdout).not.toContain('cassandra-snapshot: done');
+  });
+
+  it.skipIf(!hasSh)('cassandra-repair repairs every reachable node, then fails', () => {
+    const { nodes, result } = run('cassandra-repair', 'repair');
+    expect(nodes).toEqual(['cassandra-0', 'cassandra-1', 'cassandra-2']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not repaired: cassandra-0');
+    expect(result.stdout).toContain('cassandra-repair: cassandra-2 done');
+    expect(result.stdout).not.toContain('ring repaired');
   });
 });

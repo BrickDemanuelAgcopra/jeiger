@@ -213,6 +213,19 @@ kubectl -n $NS exec cassandra-0 -c cassandra -- nodetool listsnapshots
 kubectl -n $NS create job "snap-$(date +%H%M%S)" --from=cronjob/cassandra-snapshot
 ```
 
+The CronJob snapshots every node it can reach and exits 1 at the end, naming the
+nodes it missed (TASK-108q). One node mid-restart (`Failed to connect to
+'127.0.0.1:7199'`) no longer costs the other two their snapshot. Until TASK-108q
+its pod lookup also matched the maintenance Job pods, so every run snapshotted
+all three nodes and then failed on its own pod. Prod-data's log, 2026-10-14:
+`error: cannot exec into a container in a completed pod; current phase is Failed`.
+`cassandra-repair` behaves the same way.
+
+**`There are no snapshots` is not a failure** on a node whose keyspaces hold no
+data. `nodetool snapshot` of an empty keyspace writes nothing to list, which is
+what prod-data shows before launch. A failure is a non-zero exit, or `no
+snapshot on: …` in the Job's log.
+
 Restoring one: stop the node, replace the table's data directory with the
 snapshot's hard links, start it, and `nodetool refresh`. Do it on one node at a
 time — with RF=3 the ring stays available — and read the Apache documentation
@@ -261,6 +274,23 @@ for o in 2 1 0; do
   echo "cassandra-$o rolled; ring is 3x UN"
 done
 ```
+
+Then prove the backups land, with a run by hand:
+
+```sh
+job="snap-$(date +%H%M%S)"
+k -n $NS create job "$job" --from=cronjob/cassandra-snapshot
+k -n $NS wait --for=condition=complete "job/$job" --timeout=15m || echo "not complete — read the log below"
+k -n $NS logs "job/$job" | tail -5          # ends: cassandra-snapshot: done
+for o in 0 1 2; do k -n $NS exec "cassandra-$o" -c cassandra -- nodetool listsnapshots | grep "jeiger-$(date -u +%Y%m%d)"; done
+```
+
+**Prod-data** is the same sequence with `NS=prod-data` and `./02-deploy.sh prod`.
+Run it after staging is healthy. There TASK-108q changes only the selectors (PDB,
+Services, the two CronJobs' lookups), the probes (TCP liveness, readiness every
+30 s) and the two scripts, not resources, so the roll restarts each node once on
+an unchanged footprint. On prod, `listsnapshots` may print `There are no
+snapshots` while the keyspaces are empty; see Snapshots above.
 
 `partition` is left at 0, which is the same as no partition. If a node does not
 come back, stop there. The partition still protects the ordinals below it, and

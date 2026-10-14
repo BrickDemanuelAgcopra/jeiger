@@ -102,12 +102,21 @@ spec:
                 - |
                   set -eu
                   echo "cassandra-repair: starting $(date -u +%FT%TZ)"
-                  # The nodes only. `name: cassandra` alone also lists this
-                  # Job's own pod and every other maintenance pod, and
-                  # `kubectl exec <job-pod> -c cassandra` then fails under
-                  # `set -eu` after the real nodes were done.
-                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database \
-                        -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort); do
+                  # The nodes only. `name: cassandra` alone also lists the
+                  # maintenance Job pods, and `kubectl exec` into one fails
+                  # ("cannot exec into a container in a completed pod" — the
+                  # snapshot's log on prod-data, 2026-10-14).
+                  pods="$(kubectl get pods \
+                    -l app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database \
+                    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)"
+                  [ -n "${pods}" ] || { echo 'cassandra-repair: no Cassandra pods found' >&2; exit 1; }
+
+                  # Every reachable node is repaired even when an earlier one is
+                  # not, and the Job fails at the end naming the ones it missed:
+                  # one restarting node must not leave the other two unrepaired
+                  # for another week against a 10-day gc_grace_seconds.
+                  failed=''
+                  for pod in ${pods}; do
                     echo "----- ${pod} -----"
                     # -pr: primary range only. Without it every node repairs
                     # every range it holds, so a three-node RF=3 cluster does
@@ -122,10 +131,17 @@ spec:
                     #
                     # No -j: parallel repair jobs on a node with a 2-core limit
                     # would starve the request path.
-                    kubectl exec "${pod}" -c cassandra -- \
-                      nodetool repair -pr -full
-                    echo "cassandra-repair: ${pod} done $(date -u +%FT%TZ)"
+                    if kubectl exec "${pod}" -c cassandra -- nodetool repair -pr -full; then
+                      echo "cassandra-repair: ${pod} done $(date -u +%FT%TZ)"
+                    else
+                      echo "cassandra-repair: FAILED on ${pod}; continuing with the rest" >&2
+                      failed="${failed} ${pod}"
+                    fi
                   done
+                  if [ -n "${failed}" ]; then
+                    echo "cassandra-repair: not repaired:${failed}" >&2
+                    exit 1
+                  fi
                   echo 'cassandra-repair: ring repaired'
               securityContext:
                 allowPrivilegeEscalation: false
