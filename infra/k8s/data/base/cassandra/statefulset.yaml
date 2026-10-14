@@ -304,10 +304,15 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 5
             failureThreshold: 4
+          # Every 30 s rather than 15: each check is still a nodetool JVM, and
+          # readiness only gates the `cassandra` Service — the bootstrap contact
+          # point; the driver tracks node health itself once connected. So a
+          # node leaves the Service up to 90 s after it stops answering CQL
+          # instead of 45, for half the JVM starts.
           readinessProbe:
             exec:
               command: [/bin/sh, -c, 'nodetool statusbinary | grep -q "^running$"']
-            periodSeconds: 15
+            periodSeconds: 30
             timeoutSeconds: 15
             failureThreshold: 3
           resources:

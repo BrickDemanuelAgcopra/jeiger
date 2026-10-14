@@ -14,8 +14,10 @@
  * limit timed out under load and restarted healthy nodes (staging-data,
  * 2026-10-14).
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 import { parseAllDocuments } from 'yaml';
@@ -56,7 +58,9 @@ describe('Cassandra manifests', () => {
   });
 
   it('runs maintenance against the nodes only', () => {
-    const lookups = [...maintenance.matchAll(/kubectl get pods -l (\S+)/gu)].map((m) => m[1]);
+    const lookups = [...maintenance.matchAll(/kubectl get pods\s+(?:\\\s+)?-l (\S+)/gu)].map(
+      (m) => m[1],
+    );
     expect(lookups).toHaveLength(2);
     for (const selector of lookups) {
       expect(selector).toBe(
@@ -78,5 +82,50 @@ describe('Cassandra manifests', () => {
     }
     const ports = cassandra['ports'] as { name: string; containerPort: number }[];
     expect(ports.find((port) => port.name === 'intra-node')?.containerPort).toBe(7000);
+  });
+});
+
+describe('cassandra-snapshot', () => {
+  const hasSh = spawnSync('sh', ['-c', 'exit 0']).status === 0;
+  const script = (
+    parseAllDocuments(maintenance)
+      .map((doc) => doc.toJS() as Doc | null)
+      .find((doc) => doc?.kind === 'CronJob' && doc.metadata?.name === 'cassandra-snapshot')
+      ?.spec as
+      | { jobTemplate: { spec: { template: { spec: { containers: { args: string[] }[] } } } } }
+      | undefined
+  )?.jobTemplate.spec.template.spec.containers[0]?.args[0];
+
+  // A stand-in for kubectl: three nodes, cassandra-0 unreachable the way a
+  // restarting node is ("Failed to connect to '127.0.0.1:7199'").
+  const kubectl = [
+    'kubectl() {',
+    '  if [ "$1" = get ]; then printf "cassandra-0\ncassandra-1\ncassandra-2\n"; return 0; fi',
+    '  echo "kubectl $*" >> "$CALLS"',
+    '  case "$2" in cassandra-0) echo "nodetool: Failed to connect" >&2; return 1 ;; esac',
+    '  return 0',
+    '}',
+  ].join('\n');
+
+  it.skipIf(!hasSh)('snapshots every reachable node, then fails for the one it could not', () => {
+    expect(script).toBeDefined();
+    const calls = resolve(mkdtempSync(join(tmpdir(), 'snapshot-')), 'calls');
+    writeFileSync(calls, '');
+    // On stdin, not `-c`: see helm-chart.test.ts — a Windows command line loses
+    // backslashes on its way into MSYS's sh.
+    const run = spawnSync('sh', [], {
+      input: `${kubectl}\n${script ?? ''}`,
+      encoding: 'utf8',
+      env: { ...process.env, CALLS: calls, SNAPSHOT_KEEP_DAYS: '7' },
+    });
+    const made = readFileSync(calls, 'utf8')
+      .split('\n')
+      .filter((line) => / nodetool snapshot /u.test(line))
+      .map((line) => line.split(' ')[2]);
+
+    expect(made).toEqual(['cassandra-0', 'cassandra-1', 'cassandra-2']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('no snapshot on: cassandra-0');
+    expect(run.stdout).not.toContain('cassandra-snapshot: done');
   });
 });

@@ -306,6 +306,20 @@ spec:
 # here as in prod-data — the sidecars are sized identically in both, because an
 # exporter's working set is a function of the MBean tree and the INFO output rather
 # than of how much data the store holds. Both ceilings absorb it.
+#
+# TASK-108q GAVE STAGING'S CASSANDRA TWO CPUs (prod's figure; one starved it
+# into a liveness-restart loop), +1.0 limit per node. From the rendered overlay
+# plus the OpenSearch values, every pod at once:
+#
+#                                        requests          limits
+#   stores, sidecars and exporters       2.29 / 13.8 Gi    15.8 / 14.4 Gi
+#   + init, provision, repair, snapshot  0.14 / 0.3 Gi     1.4 / 1.25 Gi
+#   + one surge pod per Deployment       0.05 / 0.1 Gi     0.4 / 0.3 Gi
+#   -----------------------------------------------------------------------
+#   peak                                 2.47 / 14.3 Gi    17.6 / 15.9 Gi   21 pods
+#
+# so `limits.cpu` 16 -> 20; everything else still fits. data-plane-quota.test.ts
+# recomputes this from `kubectl kustomize` and fails when a change outgrows it.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -315,7 +329,7 @@ spec:
   hard:
     requests.cpu: '4'
     requests.memory: 16Gi
-    limits.cpu: '16'
+    limits.cpu: '20'
     limits.memory: 24Gi
     pods: '24'
     persistentvolumeclaims: '24'

@@ -198,39 +198,62 @@ spec:
                   CUTOFF="$(date -u -d "@$(( $(date -u +%s) - KEEP_DAYS * 86400 ))" +%Y%m%d)"
                   echo "cassandra-snapshot: tag ${TAG}, keeping ${KEEP_DAYS} days (cutoff ${CUTOFF})"
 
-                  # The nodes only. `name: cassandra` alone also lists this
-                  # Job's own pod and every other maintenance pod, and
-                  # `kubectl exec <job-pod> -c cassandra` then fails under
-                  # `set -eu` after the real nodes were done.
-                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database \
-                        -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort); do
-                    echo "----- ${pod} -----"
+                  # One node's snapshot and rotation. Every step returns its own
+                  # failure: inside `if ! snapshot_node`, `set -e` is suspended
+                  # for the whole function, so nothing here may rely on it.
+                  snapshot_node() {
                     # A snapshot is hard links to the current SSTables, so it is
                     # near-instant and costs nothing until compaction rewrites
                     # the files it points at — which is exactly why old ones
                     # must be cleared: a snapshot nobody removes pins every
                     # SSTable it ever referenced and the data volume fills with
                     # files `nodetool status` will not mention.
-                    kubectl exec "${pod}" -c cassandra -- \
+                    kubectl exec "$1" -c cassandra -- \
                       nodetool snapshot -t "${TAG}" \
-                        jeiger_core jeiger_social jeiger_game jeiger_analytics
+                        jeiger_core jeiger_social jeiger_game jeiger_analytics || return 1
 
                     # Rotation, by tag date rather than by count: a run that was
                     # skipped for three days must not delete three good
                     # snapshots to get back to N.
-                    for old in $(kubectl exec "${pod}" -c cassandra -- \
-                          nodetool listsnapshots \
-                          | awk '/^jeiger-/ {print $1}' | sort -u); do
+                    listed="$(kubectl exec "$1" -c cassandra -- nodetool listsnapshots)" || return 1
+                    for old in $(printf '%s\n' "${listed}" | awk '/^jeiger-/ {print $1}' | sort -u); do
                       day="${old#jeiger-}"
                       if [ "${day}" -lt "${CUTOFF}" ] 2>/dev/null; then
-                        echo "cassandra-snapshot: clearing ${old} on ${pod}"
-                        kubectl exec "${pod}" -c cassandra -- \
-                          nodetool clearsnapshot -t "${old}"
+                        echo "cassandra-snapshot: clearing ${old} on $1"
+                        kubectl exec "$1" -c cassandra -- \
+                          nodetool clearsnapshot -t "${old}" || return 1
                       fi
                     done
 
-                    kubectl exec "${pod}" -c cassandra -- nodetool listsnapshots
+                    kubectl exec "$1" -c cassandra -- nodetool listsnapshots || return 1
+                  }
+
+                  # The nodes only. `name: cassandra` alone also lists this
+                  # Job's own pod and every other maintenance pod, and
+                  # `kubectl exec <job-pod> -c cassandra` then fails.
+                  pods="$(kubectl get pods \
+                    -l app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database \
+                    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)"
+                  [ -n "${pods}" ] || { echo 'cassandra-snapshot: no Cassandra pods found' >&2; exit 1; }
+
+                  # Every reachable node is snapshotted even when an earlier one
+                  # is not: a node that is restarting must not cost the other
+                  # two their backup (staging-data, 2026-10-14: `Failed to
+                  # connect to '127.0.0.1:7199'` on cassandra-0 stopped the run,
+                  # and nodes 1 and 2 went without). The Job still fails at the
+                  # end, so the missing snapshot is visible.
+                  failed=''
+                  for pod in ${pods}; do
+                    echo "----- ${pod} -----"
+                    if ! snapshot_node "${pod}"; then
+                      echo "cassandra-snapshot: FAILED on ${pod}; continuing with the rest" >&2
+                      failed="${failed} ${pod}"
+                    fi
                   done
+                  if [ -n "${failed}" ]; then
+                    echo "cassandra-snapshot: no snapshot on:${failed}" >&2
+                    exit 1
+                  fi
                   echo 'cassandra-snapshot: done'
               env:
                 - name: SNAPSHOT_KEEP_DAYS
