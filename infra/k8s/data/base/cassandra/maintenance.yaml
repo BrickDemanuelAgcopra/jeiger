@@ -102,7 +102,11 @@ spec:
                 - |
                   set -eu
                   echo "cassandra-repair: starting $(date -u +%FT%TZ)"
-                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra \
+                  # The nodes only. `name: cassandra` alone also lists this
+                  # Job's own pod and every other maintenance pod, and
+                  # `kubectl exec <job-pod> -c cassandra` then fails under
+                  # `set -eu` after the real nodes were done.
+                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database \
                         -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort); do
                     echo "----- ${pod} -----"
                     # -pr: primary range only. Without it every node repairs
@@ -194,7 +198,11 @@ spec:
                   CUTOFF="$(date -u -d "@$(( $(date -u +%s) - KEEP_DAYS * 86400 ))" +%Y%m%d)"
                   echo "cassandra-snapshot: tag ${TAG}, keeping ${KEEP_DAYS} days (cutoff ${CUTOFF})"
 
-                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra \
+                  # The nodes only. `name: cassandra` alone also lists this
+                  # Job's own pod and every other maintenance pod, and
+                  # `kubectl exec <job-pod> -c cassandra` then fails under
+                  # `set -eu` after the real nodes were done.
+                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database \
                         -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort); do
                     echo "----- ${pod} -----"
                     # A snapshot is hard links to the current SSTables, so it is

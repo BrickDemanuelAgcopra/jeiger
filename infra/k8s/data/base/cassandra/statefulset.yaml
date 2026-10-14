@@ -27,8 +27,11 @@ spec:
   # name that will never resolve, and the symptom is three pods in
   # CrashLoopBackOff complaining about "Unable to gossip with any peers".
   publishNotReadyAddresses: true
+  # The nodes only. `name: cassandra` alone also matches the init, repair and
+  # snapshot Job pods, which would put them in this Service's endpoints.
   selector:
     app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: database
   ports:
     - name: intra-node
       port: 7000
@@ -57,8 +60,11 @@ metadata:
     app.kubernetes.io/component: database
 spec:
   type: ClusterIP
+  # The nodes only. `name: cassandra` alone also matches the init, repair and
+  # snapshot Job pods, which would put them in this Service's endpoints.
   selector:
     app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: database
   ports:
     - name: cql
       port: 9042
@@ -75,9 +81,15 @@ spec:
   # cluster and losing two is an outage — so a node drain that would take the
   # second one waits instead.
   maxUnavailable: 1
+  # The nodes only (`component: database`). With `name: cassandra` alone the
+  # budget also matched the snapshot and repair Job pods, and the disruption
+  # controller refused to compute it at all ("CalculateExpectedPodCountFailed:
+  # jobs.batch does not implement the scale subresource", staging-data
+  # 2026-10-14), so it protected nothing.
   selector:
     matchLabels:
       app.kubernetes.io/name: cassandra
+      app.kubernetes.io/component: database
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -271,11 +283,26 @@ spec:
             periodSeconds: 15
             timeoutSeconds: 15
             failureThreshold: 80
+          # Liveness asks one question — is the process alive and listening —
+          # and asks it cheaply: a TCP connect to the intra-node port (7000,
+          # plaintext; `internode_encryption: none` in the pinned image's
+          # cassandra.yaml). It used to run `nodetool info`, a fresh JVM per
+          # probe: ~2 s of CPU-bound startup each time against the node's own
+          # 1-CPU limit (measured on cassandra:5.0.9 at these limits), on top of
+          # readiness's every 15 s. Under load they timed out at 15 s and the
+          # kubelet restarted healthy nodes (staging-data, 2026-10-14: 96, 40
+          # and 152 restarts in 2d3h) — Kubernetes' own docs warn that exec
+          # probes add CPU overhead and that a liveness probe which is not a
+          # true "unrecoverable failure" check causes cascading failures.
+          # Not 9042: `nodetool disablebinary` closes it on a healthy node
+          # (measured), and liveness would then restart a node an operator
+          # took off CQL on purpose. Readiness keeps `statusbinary`, which is
+          # exactly that question.
           livenessProbe:
-            exec:
-              command: [/bin/sh, -c, 'nodetool info > /dev/null']
+            tcpSocket:
+              port: intra-node
             periodSeconds: 30
-            timeoutSeconds: 15
+            timeoutSeconds: 5
             failureThreshold: 4
           readinessProbe:
             exec:
