@@ -322,7 +322,7 @@ configured reads as a sentence.
 ## Certificate pinning
 
 `plugins/with-tls-pinning.js` is a local config plugin. It writes iOS
-`NSAppTransportSecurity.NSPinnedDomains` (`NSPinnedCAIdentities`, SPKI SHA-256) and Android
+`NSAppTransportSecurity.NSPinnedDomains` (`NSPinnedLeafIdentities`, SPKI SHA-256) and Android
 `res/xml/network_security_config.xml` with a `<pin-set>`, plus the manifest attribute.
 
 ```bash
@@ -337,6 +337,10 @@ JEIGER_PROFILE=staging JEIGER_TLS_PINS="<spki-1>,<spki-2>" npx expo config --typ
 - **The plugin refuses fewer than two pins, and refuses a duplicate.** One pin is an app that bricks
   itself on the next certificate rotation: every handshake fails, and the fix is a store release that
   takes days to reach users. A duplicate satisfies a count and is not a backup.
+- **Both pins are leaf keys: the server's current key and the next one, generated ahead of the
+  rotation.** iOS matches `NSPinnedLeafIdentities` against the leaf certificate only, so a CA digest
+  as the "backup" would satisfy Android and never iOS (TASK-109a2; until then the plugin wrote these
+  leaf digests under `NSPinnedCAIdentities`, which matches CAs only).
 - **No `expiration`.** Android stops enforcing an expired pin-set — its own escape hatch against
   bricking, and also a security control that silently lapses. The backup pin is the answer used
   instead.

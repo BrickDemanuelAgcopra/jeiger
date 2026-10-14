@@ -39,6 +39,7 @@ import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BiometricLock } from '@/components/BiometricLock';
 import { StorefrontProvider } from '@/components/brand/Storefront';
 import { CallGate } from '@/components/calls/CallGate';
 import { installAnalyticsFlush } from '@/lib/analytics';
@@ -142,17 +143,24 @@ export default function RootLayout() {
           screen and moving between screens never drops a call. `CallGate`
           mounts the provider only where calling is open for this person.
         */}
-          <CallGate>
-            <Stack
-              screenOptions={{
-                // Every screen draws its own header through `ScreenHeader`, which
-                // is what keeps a title styled by the design system rather than by
-                // the navigator's defaults.
-                headerShown: false,
-                animation: 'slide_from_right',
-              }}
-            />
-          </CallGate>
+          {/*
+          TASK-109a2 · `AUTH-4`: the biometric lock the settings switch turns on,
+          enforced on launch and on every return from the background. Outside
+          the calls gate so a ring cannot draw over a locked app.
+        */}
+          <BiometricLock>
+            <CallGate>
+              <Stack
+                screenOptions={{
+                  // Every screen draws its own header through `ScreenHeader`, which
+                  // is what keeps a title styled by the design system rather than by
+                  // the navigator's defaults.
+                  headerShown: false,
+                  animation: 'slide_from_right',
+                }}
+              />
+            </CallGate>
+          </BiometricLock>
         </StorefrontProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
