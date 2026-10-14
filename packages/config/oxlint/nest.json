@@ -18,8 +18,10 @@
         // `import 'reflect-metadata'` is a polyfill: it has to be evaluated for
         // its side effect and there is nothing to bind. Listed by name rather
         // than turning the rule off, so any *other* unassigned import is still
-        // an error.
-        "allow": ["reflect-metadata"]
+        // an error. `enter-script-mode.js` is the same kind of import: a
+        // script's first line turns script mode on before `QueueModule` loads
+        // (apps/api/src/infra/script-mode, TASK-108o).
+        "allow": ["reflect-metadata", "**/script-mode/enter-script-mode.js"]
       }
     ]
   }

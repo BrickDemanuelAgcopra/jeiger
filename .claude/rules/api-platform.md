@@ -309,6 +309,18 @@ Loaded only when Claude works with files matching the paths above.
   and hold it with a `compile()` probe for `WorkerHost` instances, `DOMAIN_EVENT_DECORATOR` methods and a
   resolvable `QueueService`, run against the old root too so the probe cannot pass vacuously; the integration
   proof seeds a due job and asserts it is still `waiting` with `attemptsMade` 0.
+- **A script that needs a deployable's whole registry boots that root in script mode (`infra/script-mode`,
+  TASK-108o).** When the work needs what a root's modules _register_ (every search document source, every seed
+  contributor), a narrow root is a second list. The sources alone pulled in ten feature modules full of consumers
+  and queue users. Boot the deployable's own root instead, with `import '…/infra/script-mode/enter-script-mode.js'`
+  as the **first import after `reflect-metadata`**. It is one process-wide switch, read where every module already
+  goes, so nothing opts in: `QueueModule`'s `manualRegistration` (no `@Processor()` becomes a `Worker`; it is copied
+  when the module file loads, which is why the import must come first, and `QueueService` throws if it did not),
+  `QueueService.queueFor` (no `upsertJobScheduler`, `add` still enqueues), and `EventBusRegistry` (no group, no
+  loop). Prove it by **importing the real script in an integration test** (its top-level code is the run). Assert
+  its own output line so an empty boot cannot pass, then delete the switch import and watch it fail. Clear every
+  consumer group first, or groups another file left make "none joined" vacuous. `test/infra/script-mode.test.ts`
+  holds which files may import the switch.
 - **A store that half-implements an API: capture it, replay it, and ask the world (`infra/storage`, TASK-108m).**
   Before deciding how to read a vendor's answer, **run the pinned image, provisioned the way the data plane
   provisions it, and capture the raw status, headers and body with the deployable's own credential**. Staging's

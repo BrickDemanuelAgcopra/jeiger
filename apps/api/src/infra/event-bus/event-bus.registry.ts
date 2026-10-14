@@ -54,6 +54,7 @@ import {
   consumerName,
   PENDING_RECLAIM_INTERVAL_MS,
 } from './event-bus.constants.js';
+import { isScriptMode } from '../script-mode/script-mode.js';
 import { DOMAIN_EVENT_DECORATOR } from './on-domain-event.decorator.js';
 
 /** One discovered subscription, before consumers are built. */
@@ -167,6 +168,12 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
   }
 
   async onApplicationBootstrap(): Promise<void> {
+    // A script booting a deployable's root joins no consumer group and reads
+    // nothing (`infra/script-mode`, TASK-108o). Publishing is unaffected.
+    if (isScriptMode()) {
+      this.logger.log('Script mode: the event bus is publish-only.');
+      return;
+    }
     const handlers = this.discoverHandlers();
     if (handlers.length === 0) {
       // Expected until the first module subscribes (P09 onward). Said out loud
