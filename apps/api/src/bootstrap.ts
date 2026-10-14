@@ -20,6 +20,7 @@ import type { Request, Response } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
+import { authenticatedNoStore } from './security/no-store.js';
 import { AppModule } from './app.module.js';
 import { JeigerIoAdapter } from './ws/socket-io.adapter.js';
 import { AllExceptionsFilter, toErrorResponse } from './common/filters/all-exceptions.filter.js';
@@ -124,6 +125,10 @@ export async function createApp(rootModule: Type = AppModule): Promise<INestAppl
       crossOriginEmbedderPolicy: false,
     }),
   );
+
+  // TASK-109a2 (ASVS 8.1.1): a response to somebody is never cached. See
+  // `security/no-store.ts` for why this is middleware.
+  app.use(authenticatedNoStore);
 
   // Explicit allow-list, never `*` (CLAUDE.md, Absolute prohibitions).
   app.enableCors({

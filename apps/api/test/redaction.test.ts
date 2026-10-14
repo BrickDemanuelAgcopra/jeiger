@@ -68,7 +68,9 @@ describe('log redaction', () => {
    * contracts or the game server names, whose name says it carries a
    * credential, must be masked. The service token was the one nobody added.
    */
-  it('masks every x-jeiger credential header the code names', () => {
+  it('masks every x- credential header the code names', () => {
+    // Widened from `x-jeiger-*` at TASK-109a2: `x-captcha-token` was read by
+    // `CaptchaGuard` and logged in clear (ASVS 7.1.1).
     const roots = ['src', '../../packages/contracts/src', '../game/src'];
     const names = new Set<string>();
     const walk = (dir: string): void => {
@@ -76,7 +78,7 @@ describe('log redaction', () => {
         const path = join(dir, entry);
         if (statSync(path).isDirectory()) walk(path);
         else if (path.endsWith('.ts')) {
-          for (const match of readFileSync(path, 'utf8').matchAll(/'(x-jeiger-[a-z-]+)'/gu)) {
+          for (const match of readFileSync(path, 'utf8').matchAll(/'(x-[a-z][a-z-]*)'/gu)) {
             if (match[1] !== undefined) names.add(match[1]);
           }
         }

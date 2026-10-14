@@ -425,13 +425,17 @@ export type SearchNaturalLanguage = z.infer<typeof SearchNaturalLanguageSchema>;
  * stating it, which is why the default is `null` rather than a guess at the
  * market.
  */
+/**
+ * The largest recording `search.voice.maxBytes` may allow, and so the most the
+ * route ever reads into memory: multer stops the upload at this size before the
+ * configured limit is consulted (TASK-109a2, ASVS 12.1.1).
+ */
+export const SEARCH_VOICE_MAX_BYTES_CEILING = 25 * 1_024 * 1_024;
+
 export const SearchVoiceSchema = z
   .object({
     enabled: z.boolean(),
-    maxBytes: z
-      .int()
-      .min(1_024)
-      .max(25 * 1_024 * 1_024),
+    maxBytes: z.int().min(1_024).max(SEARCH_VOICE_MAX_BYTES_CEILING),
     timeoutMs: z.int().min(1_000).max(60_000),
     language: z
       .string()
