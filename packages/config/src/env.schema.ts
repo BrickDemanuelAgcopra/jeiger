@@ -239,6 +239,17 @@ export const authEnv = {
    * and belongs to the web/mobile bundles as a `NEXT_PUBLIC_*` value.
    */
   CAPTCHA_SECRET_KEY: secret().optional(),
+
+  /**
+   * The Have I Been Pwned range API's base URL (`https://api.pwnedpasswords.com`),
+   * for ASVS 2.1.7's breached-password check (PRD §12 q180, TASK-109a2).
+   *
+   * Unset means the check is skipped — which is what a local run, CI and every
+   * test want, since only a deployment should send even a five-character hash
+   * prefix off the machine. The chart sets it for staging and prod. A lookup
+   * that fails is a password accepted and a warning logged (fail open).
+   */
+  PWNED_PASSWORDS_URL: z.url().optional(),
 } as const;
 
 /** Money. No card data ever touches JEIGER (CLAUDE.md, Money). */

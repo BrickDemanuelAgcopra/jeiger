@@ -291,6 +291,7 @@ data:
   OTEL_SERVICE_NAME: "jeiger-api-core"
   PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
   PORT: "3001"
+  PWNED_PASSWORDS_URL: "https://api.pwnedpasswords.com"
   S3_BUCKET_PRIVATE: "media-private"
   S3_BUCKET_PUBLIC: "media-public"
   S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"
@@ -775,7 +776,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: c1b8c64b7733f261e3f85e7b7e22d8970a3426725e4c7cc1451570b796e41d6b
+        checksum/config: 871823f012e591952f0f5f7138c48b7d74929e0cb994c1c045a4ab6ecfda631a
     spec:
       serviceAccountName: api-core
       automountServiceAccountToken: false
@@ -3332,6 +3333,7 @@ data:
   OTEL_SERVICE_NAME: "jeiger-api-core"
   PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
   PORT: "3001"
+  PWNED_PASSWORDS_URL: "https://api.pwnedpasswords.com"
   S3_BUCKET_PRIVATE: "media-private"
   S3_BUCKET_PUBLIC: "media-public"
   S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"

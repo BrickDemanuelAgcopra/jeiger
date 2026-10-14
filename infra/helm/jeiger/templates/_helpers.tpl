@@ -264,6 +264,8 @@ APPLE_APP_ID: {{ $root.Values.platform.mobile.appleAppId | quote }}
 ANDROID_PACKAGE_NAME: {{ $root.Values.platform.mobile.androidPackageName | quote }}
 ANDROID_CERT_FINGERPRINTS: {{ $root.Values.platform.mobile.androidCertFingerprints | quote }}
 CALLS_JITSI_ORIGIN: {{ $root.Values.platform.calls.jitsiOrigin | quote }}
+{{/* TASK-109a2 · ASVS 2.1.7: the breached-password range API (q180). */}}
+PWNED_PASSWORDS_URL: {{ $root.Values.platform.security.pwnedPasswordsUrl | quote }}
 
 {{/*
 P90b · `CMS-1` (ADR-116 §4, PRD §12 q732): where `api-worker` pushes a

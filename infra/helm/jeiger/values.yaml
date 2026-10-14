@@ -189,6 +189,12 @@ platform:
   # joins with no camera or microphone, which is the truth while `calls` is off.
   calls:
     jitsiOrigin: ''
+  # TASK-109a2 · ASVS 2.1.7 (PRD §12 q180): the breached-password range API.
+  # Only five hex characters of a password's SHA-1 leave the cluster; a failed
+  # lookup accepts the password (fail open). Never blank here: blank would fail
+  # the schema's URL check — leave the key off api-core instead to disable it.
+  security:
+    pwnedPasswordsUrl: https://api.pwnedpasswords.com
   game:
     # PDD §9.2: `allowReconnection(client, 300s)`.
     reconnectSeconds: '300'
@@ -480,6 +486,7 @@ deployables:
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_SERVICE_NAME
       - PII_ENCRYPTION_KEY_PATH
+      - PWNED_PASSWORDS_URL
       - PORT
       - S3_BUCKET_PRIVATE
       - S3_BUCKET_PUBLIC

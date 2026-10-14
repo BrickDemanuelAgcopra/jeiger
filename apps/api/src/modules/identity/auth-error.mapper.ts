@@ -15,6 +15,7 @@
  * | `RegistrationClosedError`    | 403    | The request is well-formed and refused by policy.       |
  * | `EmailAlreadyRegisteredError`| 409    | A conflict with existing state. See the note below.     |
  * | `PasswordPolicyError`        | 400    | The body is invalid; the message names the minimum.     |
+ * | `BreachedPasswordError`      | 400    | A known-breached password (ASVS 2.1.7); choose another. |
  * | `InvalidCredentialsError`    | 401    | One status and one message for both halves of a login.  |
  * | `AccountNotUsableError`      | 403    | Authenticated, then refused — not an authentication failure. |
  * | `RefreshRejectedError`       | 401    | Every reason, including reuse. Never says which.        |
@@ -73,7 +74,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { PasswordPolicyError } from './crypto/password-hasher.js';
+import { BreachedPasswordError, PasswordPolicyError } from './crypto/password-hasher.js';
 import {
   AccountLifecycleError,
   AccountNotUsableError,
@@ -129,6 +130,10 @@ export function toHttpException(error: unknown): HttpException | undefined {
   if (error instanceof PhoneAlreadyRegisteredError) return new ConflictException(error.message);
 
   if (error instanceof PasswordPolicyError) return new BadRequestException(error.message);
+
+  if (error instanceof BreachedPasswordError) {
+    return new BadRequestException({ message: error.message, reason: 'breached_password' });
+  }
 
   if (error instanceof InvalidCredentialsError) return new UnauthorizedException(error.message);
 

@@ -9,23 +9,31 @@
  * rather than the ingress — done in `main.ts`; without it every user in the
  * cluster would share one bucket.
  *
- * Storage is in-memory, so limits are per-pod. The shared Redis storage lands
- * with `RedisModule` in P05 (TASK-005); until then a limit is effectively
- * multiplied by the replica count, which is noted rather than papered over.
+ * **Storage is Redis** (`RedisThrottlerStorage`, TASK-109a2), so a limit holds
+ * across every api-core pod rather than being multiplied by the replica count,
+ * as it was until the TASK-109a audit. A root with no Redis connection (a
+ * probe app) keeps the package's in-memory storage, and a Redis outage falls
+ * back to it per call — see the storage for why neither open nor closed.
  */
 
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 
+import { REDIS_TOKENS } from '../infra/redis/redis.constants.js';
+import { RedisThrottlerStorage, type RedisScriptRunner } from './redis-throttler.storage.js';
 import { THROTTLE_BUCKETS } from './throttle-buckets.js';
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot({
-      throttlers: [{ name: 'default', ...THROTTLE_BUCKETS.default }],
-      // Tells the client how much budget is left; also what makes a 429
-      // debuggable from a browser network tab.
-      setHeaders: true,
+    ThrottlerModule.forRootAsync({
+      inject: [{ token: REDIS_TOKENS.cache, optional: true }],
+      useFactory: (redis: RedisScriptRunner | undefined) => ({
+        throttlers: [{ name: 'default', ...THROTTLE_BUCKETS.default }],
+        // Tells the client how much budget is left; also what makes a 429
+        // debuggable from a browser network tab.
+        setHeaders: true,
+        ...(redis === undefined ? {} : { storage: new RedisThrottlerStorage(redis) }),
+      }),
     }),
   ],
 })
