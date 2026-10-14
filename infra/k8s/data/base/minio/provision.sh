@@ -161,11 +161,23 @@ cat > /tmp/policy-media.json <<'JSON'
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
       "Resource": ["arn:aws:s3:::media-private/*", "arn:aws:s3:::media-public/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketPolicy", "s3:GetBucketPolicyStatus"],
+      "Resource": ["arn:aws:s3:::media-private", "arn:aws:s3:::media-public"]
     }
   ]
 }
 JSON
 
+# The media account's third statement reads bucket metadata and no object:
+# it is what lets the API's boot check prove a bucket private. MinIO has no
+# ACLs, so the world reaches an object only through a bucket policy, and "no
+# policy" is exact; without the read, the only other evidence is an anonymous
+# GET of a missing key, whose 403 proves listing refused, not reads (TASK-108m,
+# PRD §12 q1217).
+#
 # `policy create` replaces an existing policy of the same name, so a change to
 # either document above converges on the next deploy rather than needing the
 # old one removed first.

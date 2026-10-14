@@ -18,9 +18,17 @@
  *  3. `GetPublicAccessBlock` — a bucket that blocks public ACLs and policies
  *     cannot be public, which is a sound conclusion even where (1) is missing.
  *  4. An anonymous read of a key that does not exist — the bucket's own answer
- *     to the world: `403 AccessDenied` is private, `404 NoSuchKey` means the
- *     world got past authorization. It reads nothing that exists and writes
- *     nothing.
+ *     to the world. `404 NoSuchKey` (or a 2xx) means the world got past
+ *     authorization: public. `403 AccessDenied` proves much less than it looks:
+ *     S3 and MinIO answer a missing key with 404 only to a caller that also
+ *     holds `s3:ListBucket`, and with 403 to one holding `s3:GetObject` alone —
+ *     the ordinary public-read misconfiguration. So a 403 proves anonymous
+ *     *listing* is refused, not anonymous *reads*, and stays `indeterminate`.
+ *     It reads nothing that exists and writes nothing.
+ *
+ * On MinIO, which has no ACLs, public access exists only through a bucket
+ * policy, so (2) is exact; provision.sh grants the app `s3:GetBucketPolicy` on
+ * its buckets for that reason (PRD §12 q1217).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -135,7 +143,12 @@ export function anonymousVerdict(
   const code = /<Code>([^<]+)<\/Code>/u.exec(answer.body)?.[1];
   const seen = code === undefined ? `HTTP ${answer.status}` : `HTTP ${answer.status} ${code}`;
   if (answer.status === 403 && code === 'AccessDenied') {
-    return { bucket, visibility: 'private', reason: `An anonymous read was refused (${seen})` };
+    // A GetObject-only public grant answers a missing key with this too.
+    return {
+      bucket,
+      visibility: 'indeterminate',
+      reason: `Anonymous read: anonymous listing refused; object reads unproven (${seen})`,
+    };
   }
   if (
     (answer.status === 404 && code === 'NoSuchKey') ||

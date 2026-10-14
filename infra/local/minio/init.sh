@@ -51,10 +51,17 @@ cat > "$policy_file" <<'JSON'
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
       "Resource": ["arn:aws:s3:::media-private/*", "arn:aws:s3:::media-public/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketPolicy", "s3:GetBucketPolicyStatus"],
+      "Resource": ["arn:aws:s3:::media-private", "arn:aws:s3:::media-public"]
     }
   ]
 }
 JSON
+# The third statement reads bucket metadata, no object: it lets the API's boot
+# check prove media-private private, as provision.sh does (PRD §12 q1217).
 
 # Every mc admin call below is re-runnable: the object may already exist from a
 # previous `pnpm infra:up`, which is not a failure.

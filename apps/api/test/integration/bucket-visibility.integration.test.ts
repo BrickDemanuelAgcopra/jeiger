@@ -7,9 +7,15 @@
  * way `infra/k8s/data/base/minio/provision.sh` does — `mc anonymous set none`,
  * the `jeiger-media` policy read out of that script, a user holding only it —
  * then boots the real `StorageService` with that user's credentials and reads
- * the line it logs. A bucket made public with `mc anonymous set download` must
- * read `public`, from the app's credential and from root's (whose
- * `?policyStatus` says FALSE for it).
+ * the line it logs. Two app users: one holding provision.sh's policy now (with
+ * the q1217 bucket-metadata grant), one holding it without that statement, as
+ * staging-data and prod-data do until the owner applies it.
+ *
+ * Without the grant, an anonymous 403 on a missing key must not read "is
+ * private": it proves anonymous listing refused, not anonymous reads. With it,
+ * the bucket policy decides. A bucket made public either way — `mc anonymous
+ * set download`, or an anonymous `s3:GetObject`-only policy — must read
+ * `public` from both users and from root (whose `?policyStatus` says FALSE).
  */
 
 import { readFileSync } from 'node:fs';
@@ -41,8 +47,40 @@ const mediaPolicy = /cat > \/tmp\/policy-media\.json <<'JSON'\n([\s\S]*?)\nJSON/
   provisionScript,
 )?.[1];
 
+interface PolicyDocument {
+  Statement: { Action: string[] }[];
+}
+
+/** `jeiger-media` as staging-data holds it until the owner applies q1217's grant. */
+function withoutMetadataGrant(policy: string): string {
+  const parsed = JSON.parse(policy) as PolicyDocument;
+  return JSON.stringify({
+    ...parsed,
+    Statement: parsed.Statement.filter(
+      (statement) => !statement.Action.includes('s3:GetBucketPolicy'),
+    ),
+  });
+}
+
+/** The ordinary public-read misconfiguration: anyone may GET an object, nobody may list. */
+const GET_ONLY_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    {
+      Effect: 'Allow',
+      Principal: { AWS: ['*'] },
+      Action: ['s3:GetObject'],
+      Resource: ['arn:aws:s3:::media-public/*'],
+    },
+  ],
+});
+
 const ROOT = { accessKeyId: 'visibility-root', secretAccessKey: 'visibility-root-secret' };
 const APP = { accessKeyId: 'visibility-media', secretAccessKey: 'visibility-media-secret' };
+const APP_BEFORE_GRANT = {
+  accessKeyId: 'visibility-media-before',
+  secretAccessKey: 'visibility-media-before-secret',
+};
 
 let network: StartedNetwork;
 let minio: StartedTestContainer;
@@ -106,32 +144,48 @@ beforeAll(async () => {
     .start();
   endpoint = `http://${minio.getHost()}:${String(minio.getMappedPort(9000))}`;
 
-  // provision.sh's commands for these two buckets and the media user, with the
+  // provision.sh's commands for these two buckets and the media users, with the
   // public bucket made public the way an operator mistake would make it.
+  await mc(
+    [
+      'mc mb --ignore-existing j/media-private',
+      'mc anonymous set none j/media-private',
+      'mc version enable j/media-private',
+      'mc mb --ignore-existing j/media-public',
+      'mc anonymous set download j/media-public',
+      'mc admin policy create j jeiger-media /work/policy-media.json',
+      'mc admin policy create j jeiger-media-before-grant /work/policy-before.json',
+      `mc admin user add j ${APP.accessKeyId} ${APP.secretAccessKey}`,
+      `mc admin policy attach j jeiger-media --user ${APP.accessKeyId}`,
+      `mc admin user add j ${APP_BEFORE_GRANT.accessKeyId} ${APP_BEFORE_GRANT.secretAccessKey}`,
+      `mc admin policy attach j jeiger-media-before-grant --user ${APP_BEFORE_GRANT.accessKeyId}`,
+    ],
+    [
+      { content: mediaPolicy ?? '', target: '/work/policy-media.json' },
+      { content: withoutMetadataGrant(mediaPolicy ?? '{}'), target: '/work/policy-before.json' },
+    ],
+  );
+});
+
+/** Runs `mc` as root against the suite's MinIO, as the provision Job does. */
+async function mc(
+  commands: string[],
+  files: { content: string; target: string }[] = [],
+): Promise<void> {
   const script = [
     'set -eu',
     `mc alias set j http://minio:9000 ${ROOT.accessKeyId} ${ROOT.secretAccessKey}`,
-    'mc mb --ignore-existing j/media-private',
-    'mc anonymous set none j/media-private',
-    'mc version enable j/media-private',
-    'mc mb --ignore-existing j/media-public',
-    'mc anonymous set download j/media-public',
-    'mc admin policy create j jeiger-media /work/policy-media.json',
-    `mc admin user add j ${APP.accessKeyId} ${APP.secretAccessKey}`,
-    `mc admin policy attach j jeiger-media --user ${APP.accessKeyId}`,
+    ...commands,
   ].join('\n');
   await new GenericContainer(CONTAINER_IMAGES.minioClient)
     .withNetwork(network)
     .withEnvironment({ MC_CONFIG_DIR: '/tmp/mc' })
-    .withCopyContentToContainer([
-      { content: mediaPolicy ?? '', target: '/work/policy-media.json' },
-      { content: script, target: '/work/provision.sh' },
-    ])
-    .withEntrypoint(['sh', '/work/provision.sh'])
+    .withCopyContentToContainer([...files, { content: script, target: '/work/run.sh' }])
+    .withEntrypoint(['sh', '/work/run.sh'])
     .withWaitStrategy(Wait.forOneShotStartup())
     .withStartupTimeout(120_000)
     .start();
-});
+}
 
 afterAll(async () => {
   await minio.stop();
@@ -143,34 +197,63 @@ afterEach(() => {
 });
 
 describe('the boot check on the pinned MinIO, provisioned like staging', () => {
-  it('reads "is private" for media-private with the app credential', async () => {
-    const lines = await bootLines(APP, 'media-private');
+  it('does not read "is private" for media-private with the credential staging holds today', async () => {
+    const lines = await bootLines(APP_BEFORE_GRANT, 'media-private');
 
     expect(lines).toEqual([
-      'Bucket "media-private" is private (An anonymous read was refused (HTTP 403 AccessDenied))',
+      'Could not confirm bucket "media-private" is private (GetBucketPolicyStatus: Unknown (HTTP 403); ' +
+        'GetBucketPolicy: AccessDenied (HTTP 403); GetPublicAccessBlock: NotImplemented (HTTP 501); ' +
+        'Anonymous read: anonymous listing refused; object reads unproven (HTTP 403 AccessDenied)).',
     ]);
   });
 
-  it('reads "public" for a bucket made public, with the app credential', async () => {
-    const lines = await bootLines(APP, 'media-public');
+  it('reads "is private (The bucket has no policy)" for media-private with the q1217 grant', async () => {
+    const lines = await bootLines(APP, 'media-private');
 
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('SECURITY: bucket "media-public" is publicly readable');
-    expect(lines[0]).toContain('An anonymous read was let in (HTTP 404 NoSuchKey)');
-  });
-
-  it('reads "public" from root too, although ?policyStatus tells root FALSE', async () => {
-    const lines = await bootLines(ROOT, 'media-public');
-
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('SECURITY: bucket "media-public" is publicly readable');
-    expect(lines[0]).toContain('The bucket policy allows anyone to read');
+    expect(lines).toEqual(['Bucket "media-private" is private (The bucket has no policy)']);
   });
 
   it('reads "is private" from root for media-private (no bucket policy)', async () => {
     const lines = await bootLines(ROOT, 'media-private');
 
     expect(lines).toEqual(['Bucket "media-private" is private (The bucket has no policy)']);
+  });
+
+  describe.each([
+    ['made public with `mc anonymous set download`', null],
+    ['made public with an anonymous GetObject-only policy', GET_ONLY_POLICY],
+  ] as const)('a bucket %s', (_, policy) => {
+    beforeAll(async () => {
+      if (policy !== null) {
+        await mc(
+          ['mc anonymous set-json /work/get-only.json j/media-public'],
+          [{ content: policy, target: '/work/get-only.json' }],
+        );
+      }
+    });
+
+    it.each([
+      // Without the grant only the world can answer, and this MinIO lets it
+      // reach "no such key" for both variants (TASK-108m capture).
+      [
+        'the credential staging holds today',
+        APP_BEFORE_GRANT,
+        'An anonymous read was let in (HTTP 404 NoSuchKey)',
+      ],
+      ['the q1217 grant', APP, 'The bucket policy allows anyone to read'],
+      [
+        'root, although ?policyStatus tells it FALSE',
+        ROOT,
+        'The bucket policy allows anyone to read',
+      ],
+    ] as const)('reads "public" with %s', async (__, credentials, reason) => {
+      const lines = await bootLines(credentials, 'media-public');
+
+      expect(lines).toEqual([
+        `SECURITY: bucket "media-public" is publicly readable (${reason}). ` +
+          'It holds private media and must be made private immediately.',
+      ]);
+    });
   });
 
   it('wrote nothing: both buckets hold no object and no delete marker', async () => {

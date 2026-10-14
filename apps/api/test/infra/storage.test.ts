@@ -143,7 +143,15 @@ describe('checkBucketVisibility', () => {
       read,
     );
 
-    expect(report.visibility).toBe('private');
+    // A 403 on a missing key proves only that anonymous listing is refused.
+    expect(report).toEqual({
+      bucket: 'b',
+      visibility: 'indeterminate',
+      reason:
+        'GetBucketPolicyStatus: NotImplemented; GetBucketPolicy: a conditional grant to anyone; ' +
+        'GetPublicAccessBlock: NotImplemented; Anonymous read: anonymous listing refused; ' +
+        'object reads unproven (HTTP 403 AccessDenied)',
+    });
     expect(read).toHaveBeenCalledOnce();
   });
 
@@ -232,6 +240,9 @@ describe('checkBucketVisibility', () => {
     [{ status: 301, body: '<Code>PermanentRedirect</Code>' }, 'indeterminate'],
     [{ status: 404, body: '<Code>NoSuchBucket</Code>' }, 'indeterminate'],
     [{ status: 403, body: '' }, 'indeterminate'],
+    // What a GetObject-only public bucket answers for a missing key (TASK-108m).
+    [{ status: 403, body: '<Code>AccessDenied</Code>' }, 'indeterminate'],
+    [{ status: 404, body: '<Code>NoSuchKey</Code>' }, 'public'],
     [{ status: 200, body: '' }, 'public'],
   ] as const)('reads an anonymous answer of %o as %s', async (answer, visibility) => {
     const report = await checkBucketVisibility(

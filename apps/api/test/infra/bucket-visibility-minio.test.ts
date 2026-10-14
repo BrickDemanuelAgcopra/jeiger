@@ -5,15 +5,21 @@
  * (GetBucketPolicyStatus: Unknown)`. The capture beside this file is what the
  * pinned MinIO actually answers, byte for byte, replayed here through a real
  * `S3Client` so the SDK's own parsing is under test too — it is the SDK that
- * names a body-less 403 `Unknown`. Two facts in it decide the design:
+ * names a body-less 403 `Unknown`. Four facts in it decide the design:
  *
- *  - the app's own credential (provision.sh's `jeiger-media`) is refused
- *    `?policyStatus` (403, empty body) and `?policy` (403 AccessDenied), and
- *    `?publicAccessBlock` is not implemented (501), so no policy API can prove
- *    the bucket private — only the world's own answer can;
- *  - with a credential that may read them, `?policyStatus` says
- *    `<IsPublic>FALSE</IsPublic>` even for a bucket whose policy lets anyone
- *    read, so "not public" from it is never believed on its own.
+ *  - the app's credential as staging holds it today (`appUser`: list and object
+ *    actions only) is refused `?policyStatus` (403, empty body) and `?policy`
+ *    (403 AccessDenied), and `?publicAccessBlock` is not implemented (501);
+ *  - an anonymous GET of a missing key in media-private is 403 AccessDenied,
+ *    which proves anonymous *listing* refused and nothing about reads — on S3 a
+ *    GetObject-only public bucket answers the same. (This MinIO happens to
+ *    answer that bucket 404 NoSuchKey, `anonymous.publicGetOnly`; the check
+ *    does not lean on a vendor's leniency.)
+ *  - with provision.sh's metadata grant (`appUserGranted`, PRD §12 q1217),
+ *    `?policy` decides exactly: NoSuchBucketPolicy for media-private, the
+ *    policy itself for both public variants;
+ *  - `?policyStatus` says `<IsPublic>FALSE</IsPublic>` even for a bucket whose
+ *    policy lets anyone read, so "not public" from it is never believed.
  */
 
 import { readFileSync } from 'node:fs';
@@ -35,9 +41,11 @@ type PolicyCalls = Record<'policyStatus' | 'policy' | 'publicAccessBlock', Captu
 
 interface Capture {
   readonly appUser: PolicyCalls;
+  readonly appUserPublicGetOnly: PolicyCalls;
+  readonly appUserGranted: Record<'private' | 'publicDownload' | 'publicGetOnly', PolicyCalls>;
   readonly rootPrivate: PolicyCalls;
   readonly rootPublic: PolicyCalls;
-  readonly anonymous: Record<'private' | 'public', CapturedResponse>;
+  readonly anonymous: Record<'private' | 'public' | 'publicGetOnly', CapturedResponse>;
 }
 
 const capture = JSON.parse(
@@ -76,15 +84,18 @@ function anonymously(answer: CapturedResponse): AnonymousReader {
 }
 
 describe('checkBucketVisibility on the pinned MinIO (TASK-108m capture)', () => {
-  it('reports a private bucket as private with the app credential, from the anonymous read', async () => {
+  it('does not call media-private private from an anonymous 403 with the credential staging holds today', async () => {
     const reader = anonymously(capture.anonymous.private);
 
     const report = await checkBucketVisibility(replaying(capture.appUser), 'media-private', reader);
 
     expect(report).toEqual({
       bucket: 'media-private',
-      visibility: 'private',
-      reason: 'An anonymous read was refused (HTTP 403 AccessDenied)',
+      visibility: 'indeterminate',
+      reason:
+        'GetBucketPolicyStatus: Unknown (HTTP 403); GetBucketPolicy: AccessDenied (HTTP 403); ' +
+        'GetPublicAccessBlock: NotImplemented (HTTP 501); Anonymous read: anonymous listing ' +
+        'refused; object reads unproven (HTTP 403 AccessDenied)',
     });
     // The probe asks for a key nobody wrote, under its own prefix.
     expect(reader).toHaveBeenCalledWith(
@@ -93,18 +104,24 @@ describe('checkBucketVisibility on the pinned MinIO (TASK-108m capture)', () => 
     );
   });
 
-  it('reports a public bucket as public with the app credential', async () => {
-    const report = await checkBucketVisibility(
-      replaying(capture.appUser),
-      'media-private',
-      anonymously(capture.anonymous.public),
-    );
+  it.each([
+    ['download', 'public'],
+    ['GetObject-only', 'publicGetOnly'],
+  ] as const)(
+    'reports a %s public bucket as public with the credential staging holds today',
+    async (_, variant) => {
+      const report = await checkBucketVisibility(
+        replaying(variant === 'public' ? capture.appUser : capture.appUserPublicGetOnly),
+        'media-public',
+        anonymously(capture.anonymous[variant]),
+      );
 
-    expect(report).toMatchObject({
-      visibility: 'public',
-      reason: 'An anonymous read was let in (HTTP 404 NoSuchKey)',
-    });
-  });
+      expect(report).toMatchObject({
+        visibility: 'public',
+        reason: 'An anonymous read was let in (HTTP 404 NoSuchKey)',
+      });
+    },
+  );
 
   it('names every refusal when no anonymous read is possible — never "private" by default', async () => {
     const report = await checkBucketVisibility(replaying(capture.appUser), 'media-private');
@@ -116,7 +133,43 @@ describe('checkBucketVisibility on the pinned MinIO (TASK-108m capture)', () => 
     );
   });
 
-  it('reports private from "no bucket policy" when the credential may read policies', async () => {
+  it('proves media-private private from "no bucket policy" with the q1217 grant', async () => {
+    const reader = anonymously(capture.anonymous.public);
+
+    const report = await checkBucketVisibility(
+      replaying(capture.appUserGranted.private),
+      'media-private',
+      reader,
+    );
+
+    expect(report).toEqual({
+      bucket: 'media-private',
+      visibility: 'private',
+      reason: 'The bucket has no policy',
+    });
+    expect(reader).not.toHaveBeenCalled();
+  });
+
+  it.each(['publicDownload', 'publicGetOnly'] as const)(
+    'reads %s as public from its policy with the q1217 grant, whatever the world says',
+    async (variant) => {
+      const reader = anonymously(capture.anonymous.private);
+
+      const report = await checkBucketVisibility(
+        replaying(capture.appUserGranted[variant]),
+        'media-public',
+        reader,
+      );
+
+      expect(report).toMatchObject({
+        visibility: 'public',
+        reason: 'The bucket policy allows anyone to read',
+      });
+      expect(reader).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reports private from "no bucket policy" when root may read policies', async () => {
     const reader = anonymously(capture.anonymous.public);
 
     const report = await checkBucketVisibility(
@@ -130,8 +183,11 @@ describe('checkBucketVisibility on the pinned MinIO (TASK-108m capture)', () => 
   });
 
   it('does not believe IsPublic FALSE: a public policy is public', async () => {
-    // The capture's whole point: MinIO said FALSE for this bucket.
+    // The capture's whole point: MinIO said FALSE for these buckets.
     expect(capture.rootPublic.policyStatus.body).toContain('<IsPublic>FALSE</IsPublic>');
+    expect(capture.appUserGranted.publicGetOnly.policyStatus.body).toContain(
+      '<IsPublic>FALSE</IsPublic>',
+    );
 
     const report = await checkBucketVisibility(
       replaying(capture.rootPublic),
