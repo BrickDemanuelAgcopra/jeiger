@@ -387,7 +387,34 @@ export class StorageService implements OnApplicationBootstrap {
   }
 
   checkBucketVisibility(kind: BucketKind): Promise<BucketVisibilityReport> {
-    return checkBucketVisibility(this.client, this.bucketFor(kind));
+    return checkBucketVisibility(this.client, this.bucketFor(kind), (bucket, key) =>
+      this.readAnonymously(bucket, key),
+    );
+  }
+
+  /**
+   * An unsigned `GET`, as anyone on the network could send it (TASK-108m).
+   *
+   * The URL is the SDK's own — presigned, then stripped of its query — so path
+   * style and virtual-hosted buckets are addressed exactly as every other call
+   * addresses them. Without the query nothing is signed. Redirects are not
+   * followed: a store that redirects has not answered the question.
+   */
+  async readAnonymously(bucket: string, key: string): Promise<{ status: number; body: string }> {
+    const url = new URL(
+      await getSignedUrl(
+        this.client,
+        new GetObjectCommand({ Bucket: bucket, Key: assertValidObjectKey(key) }),
+        { expiresIn: 60 },
+      ),
+    );
+    url.search = '';
+    const response = await fetch(url, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5_000),
+    });
+    return { status: response.status, body: await response.text() };
   }
 
   /**
