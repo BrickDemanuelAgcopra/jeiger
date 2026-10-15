@@ -345,8 +345,10 @@ there applies unchanged), and release one ordinal at a time:
 - **The master goes last, as a replica.** Before releasing the pod that is
   currently master, `sentinel failover jeiger` moves the role off it.
   HAProxy follows `role:master`, so clients don't notice.
-- **Between pods, quorum is whole again.** `sentinel ckquorum jeiger` has to
-  answer `OK 3 usable Sentinels` before the next ordinal is released.
+- **Between pods, quorum is whole again and clients can still write.**
+  `sentinel ckquorum jeiger` has to answer `OK 3 usable Sentinels`, and the
+  `redis` Service (HAProxy) has to reach a node answering `role:master`, before
+  the next ordinal is released.
 
 ```sh
 k() { sudo k3s kubectl "$@"; }
@@ -368,7 +370,29 @@ for o in 2 1 0; do
   k -n $NS patch sts redis --type merge -p "$(printf '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":%d}}}}' "$o")"
   k -n $NS rollout status sts/redis --timeout=15m
   until sentinel "$o" sentinel ckquorum jeiger 2>/dev/null | grep -q '^OK 3 usable'; do sleep 10; done
-  echo "redis-$o rolled; quorum OK with 3 Sentinels; master is $(master_pod)"
+  until k -n $NS exec "redis-$o" -c redis -- env REDISCLI_AUTH="$PW" redis-cli -h redis -p 6379 info replication 2>/dev/null | grep -q '^role:master'; do sleep 5; done
+  echo "redis-$o rolled; quorum OK with 3 Sentinels; HAProxy reaches the master ($(master_pod))"
+done
+```
+
+`PW` is the password from § Forcing a failover above
+(`PW=$(k -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)`);
+set it before the loop.
+
+**After the roll, prove the throttling is gone** (TASK-108r). Read each
+sentinel's own `cpu.stat` twice, 60 s apart. `nr_throttled` should grow by under
+1% of the periods that passed:
+
+```sh
+for o in 0 1 2; do
+  a=$(k -n $NS exec "redis-$o" -c sentinel -- cat /sys/fs/cgroup/cpu.stat)
+  sleep 60
+  b=$(k -n $NS exec "redis-$o" -c sentinel -- cat /sys/fs/cgroup/cpu.stat)
+  printf '%s\n%s\n' "$a" "$b" | awk -v pod="redis-$o" '
+    $1=="nr_periods"   { p[++np]=$2 }
+    $1=="nr_throttled" { t[++nt]=$2 }
+    END { dp=p[2]-p[1]; dt=t[2]-t[1]
+          printf "%s: %d of %d periods throttled (%.2f%%) %s\n", pod, dt, dp, (dp ? 100*dt/dp : 0), (dp && 100*dt/dp < 1 ? "OK" : "CHECK") }'
 done
 ```
 
