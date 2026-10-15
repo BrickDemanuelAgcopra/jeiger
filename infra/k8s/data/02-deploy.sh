@@ -4,6 +4,7 @@
 #   ./02-deploy.sh staging
 #   ./02-deploy.sh prod
 #   ./02-deploy.sh staging --no-wait     # apply and return
+#   ./02-deploy.sh staging --skip-opensearch   # leave the OpenSearch release alone
 #
 # Order matters here in a way it does not in most of infra/k8s, and each step
 # says why. Idempotent throughout.
@@ -14,10 +15,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_cmd kubectl helm
 
 WAIT=1
+SKIP_OPENSEARCH=0
 ENV_ARG=''
 for arg in "$@"; do
   case "$arg" in
     --no-wait) WAIT=0 ;;
+    --skip-opensearch) SKIP_OPENSEARCH=1 ;;
     staging | prod) ENV_ARG="$arg" ;;
     *) die "unknown argument: $arg" ;;
   esac
@@ -27,7 +30,32 @@ require_env_arg "$ENV_ARG"
 printf 'JEIGER — data stores, %s\n' "$JEIGER_ENV"
 printf '================================\n\n'
 printf 'context:    %s\n' "$(kube config current-context 2>/dev/null || printf '(in-cluster)')"
-printf 'namespaces: %s, %s\n\n' "$DATA_NS" "$RESTORE_NS"
+printf 'namespaces: %s, %s\n' "$DATA_NS" "$RESTORE_NS"
+
+# What this run applies, against what the namespace says was applied last, and
+# — wherever git can answer — every file under infra/k8s/data that differs.
+# Read it BEFORE going on: on 2026-10-14 a Cassandra-only change also rolled
+# OpenSearch, for a values.yaml change nobody had diffed (TASK-108t).
+SOURCE="$(source_commit)"
+LAST_DATA="$(applied_commit "$DATA_APPLIED_ANNOTATION")"
+LAST_OPENSEARCH="$(applied_commit "$OPENSEARCH_APPLIED_ANNOTATION")"
+printf 'applying:   %s\n' "$SOURCE"
+printf 'last:       overlay %s, OpenSearch %s\n\n' \
+  "${LAST_DATA:-(never stamped)}" "${LAST_OPENSEARCH:-(never stamped)}"
+case "$SOURCE" in
+  unknown) warn 'no commit is known for these files: export them with `git archive <sha>`, or run from a clone' ;;
+  *+dirty) warn 'these files have uncommitted changes; the stamp will say so' ;;
+esac
+for last in $(printf '%s\n' "$LAST_DATA" "$LAST_OPENSEARCH" | sort -u); do
+  if git -C "$DATA_DIR" rev-parse --verify -q "${last}^{commit}" >/dev/null 2>&1; then
+    printf 'changed under infra/k8s/data since %s:\n' "$last"
+    git -C "$DATA_DIR" diff --stat "$last" -- . | sed 's/^/  /'
+  else
+    printf 'to see what changed since %s, in a clone:\n  git diff --stat %s %s -- infra/k8s/data\n' \
+      "$last" "$last" "${SOURCE%+dirty}"
+  fi
+done
+printf '\n'
 
 # ---------------------------------------------------------------------------
 log '1. prerequisites'
@@ -158,31 +186,41 @@ if [[ $object_store_generation != "$applied_generation" ]]; then
 else
   skip "ObjectStore unchanged (generation ${object_store_generation}); no rollout needed"
 fi
+stamp_applied "$DATA_APPLIED_ANNOTATION" "$SOURCE"
+skip "${DATA_NS}: ${DATA_APPLIED_ANNOTATION}=${SOURCE}"
 printf '\n'
 
 # ---------------------------------------------------------------------------
 log '5. OpenSearch (Helm)'
 # ---------------------------------------------------------------------------
-# After the kustomize apply, because the chart mounts `opensearch-node-tls` and
-# `opensearch-admin-tls`, which cert-manager issues from the Certificates the
-# overlay just created. A pod whose Secret does not exist yet stays in
-# `ContainerCreating` rather than failing, so this waits for the certificates
-# instead of racing them.
-for certificate in opensearch-ca opensearch-node opensearch-admin; do
-  retry 60 5 -- kube -n "$DATA_NS" wait --for=condition=Ready \
-    "certificate/${certificate}" --timeout=10s >/dev/null ||
-    die "certificate ${certificate} was not issued. cert-manager's log says why:
-  kubectl -n ${CERT_MANAGER_NAMESPACE} logs deploy/cert-manager --tail=50"
-done
-skip 'three certificates issued'
+# `--skip-opensearch` leaves the release exactly as it is, so a change to the
+# other stores does not also roll the search cluster.
+if ((SKIP_OPENSEARCH)); then
+  skip '--skip-opensearch: the OpenSearch release is left as it is'
+else
+  # After the kustomize apply, because the chart mounts `opensearch-node-tls` and
+  # `opensearch-admin-tls`, which cert-manager issues from the Certificates the
+  # overlay just created. A pod whose Secret does not exist yet stays in
+  # `ContainerCreating` rather than failing, so this waits for the certificates
+  # instead of racing them.
+  for certificate in opensearch-ca opensearch-node opensearch-admin; do
+    retry 60 5 -- kube -n "$DATA_NS" wait --for=condition=Ready \
+      "certificate/${certificate}" --timeout=10s >/dev/null ||
+      die "certificate ${certificate} was not issued. cert-manager's log says why:
+    kubectl -n ${CERT_MANAGER_NAMESPACE} logs deploy/cert-manager --tail=50"
+  done
+  skip 'three certificates issued'
 
-helm repo add opensearch "$OPENSEARCH_CHART_REPO" --force-update >/dev/null
-helm repo update opensearch >/dev/null
+  helm repo add opensearch "$OPENSEARCH_CHART_REPO" --force-update >/dev/null
+  helm repo update opensearch >/dev/null
 
-helm_install "$OPENSEARCH_RELEASE" "opensearch/${OPENSEARCH_CHART_NAME}" \
-  "$OPENSEARCH_CHART_VERSION" "$DATA_NS" \
-  --values "$(hostpath "${DATA_DIR}/values/opensearch.values.yaml")" \
-  --values "$(hostpath "${DATA_DIR}/values/opensearch.${JEIGER_ENV}.values.yaml")"
+  helm_install "$OPENSEARCH_RELEASE" "opensearch/${OPENSEARCH_CHART_NAME}" \
+    "$OPENSEARCH_CHART_VERSION" "$DATA_NS" \
+    --values "$(hostpath "${DATA_DIR}/values/opensearch.values.yaml")" \
+    --values "$(hostpath "${DATA_DIR}/values/opensearch.${JEIGER_ENV}.values.yaml")"
+  stamp_applied "$OPENSEARCH_APPLIED_ANNOTATION" "$SOURCE"
+  skip "${DATA_NS}: ${OPENSEARCH_APPLIED_ANNOTATION}=${SOURCE}"
+fi
 printf '\n'
 
 if ((!WAIT)); then
@@ -216,8 +254,10 @@ log '   Redis'
 kube -n "$DATA_NS" rollout status "statefulset/${REDIS_STS}" --timeout=600s
 kube -n "$DATA_NS" rollout status deployment/redis-haproxy --timeout=300s
 
-log '   OpenSearch'
-kube -n "$DATA_NS" rollout status "statefulset/${OPENSEARCH_STS}" --timeout=1200s
+if ((!SKIP_OPENSEARCH)); then
+  log '   OpenSearch'
+  kube -n "$DATA_NS" rollout status "statefulset/${OPENSEARCH_STS}" --timeout=1200s
+fi
 
 log '   provisioning Jobs'
 for job in minio-provision cassandra-init; do

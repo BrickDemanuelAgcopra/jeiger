@@ -261,7 +261,10 @@ sudo -u claude-ops git -C /home/claude-ops/jeiger merge-base --is-ancestor "$SHA
 rm -rf ~/jeiger-data && mkdir ~/jeiger-data
 sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
 
-# 0. If the change also moves the namespace's ResourceQuota (10-quotas.yaml),
+# 0. Read what this apply will change across ALL of infra/k8s/data, against
+#    the namespace's stamp (§ "Before any 02-deploy.sh"). Add --skip-opensearch
+#    below unless the change is meant to reach OpenSearch.
+#    If the change also moves the namespace's ResourceQuota (10-quotas.yaml),
 #    apply that object first; the PR names it.
 
 # 1. Hold the roll before anything changes the pod template.
@@ -371,6 +374,8 @@ there applies unchanged), and release one ordinal at a time:
 k() { sudo k3s kubectl "$@"; }
 NS=staging-data
 # Files: the merge commit, exported as in § Cassandra "Rolling a change…" (SHA=…).
+# First read what the apply will change (§ "Before any 02-deploy.sh"); a
+# Redis-only change runs 02-deploy.sh with --skip-opensearch.
 sentinel() { k -n $NS exec "redis-$1" -c sentinel -- redis-cli -p 26379 "${@:2}"; }
 master_pod() { sentinel 0 sentinel get-master-addr-by-name jeiger | head -1 | cut -d. -f1; }
 
@@ -671,6 +676,45 @@ Every script in this directory is idempotent:
 ./03-verify.sh staging           # the acceptance checks, with a backup and a restore
 ./03-verify.sh staging --quick   # ...without them
 ```
+
+### Before any `02-deploy.sh`: what will it change? (TASK-108t)
+
+`02-deploy.sh` applies **everything** under `infra/k8s/data`: base, overlays,
+`values/` (the OpenSearch release) and `versions.env`. Reviewing a PR's own
+files is not enough. On 2026-10-14 a Cassandra-only apply also rolled
+OpenSearch, because `values/opensearch.values.yaml` had changed since the last
+apply and nobody had diffed `values/`. So before any run:
+
+1. **What was applied last.** `02-deploy.sh` stamps the data namespace on every
+   successful run: `jeiger.com/data-applied-sha` once the overlay is applied,
+   and `jeiger.com/opensearch-applied-sha` once the OpenSearch release is.
+   Each has an `…-applied-at` beside it.
+
+   ```sh
+   k get ns staging-data -o go-template='{{range $k, $v := .metadata.annotations}}{{$k}}={{$v}}{{"\n"}}{{end}}' | grep applied
+   ```
+
+   No stamp means the namespace predates TASK-108t. Ask the prod operator for
+   the last commit applied there and write it once, by hand:
+   `k annotate ns staging-data --overwrite jeiger.com/data-applied-sha=<sha> jeiger.com/opensearch-applied-sha=<sha>`.
+
+2. **Everything that differs**, in the prod operator's clone:
+
+   ```sh
+   sudo -u claude-ops git -C /home/claude-ops/jeiger diff --stat <last-applied> <sha> -- infra/k8s/data
+   ```
+
+   `02-deploy.sh` prints the same list itself when it runs from a clone, and the
+   command to run when it runs from an export. Any file there that the change
+   did not mean to touch is a decision to make **before** the apply.
+
+3. **Leave OpenSearch alone when the change is not about it:**
+   `./02-deploy.sh staging --skip-opensearch` applies the overlay and skips the
+   Helm release entirely (no certificate wait, no upgrade, no stamp).
+
+An export made with `git archive <sha>` knows its own commit: `SOURCE_COMMIT`
+is filled in by `export-subst` (`.gitattributes`), so the stamp names the commit
+you exported. From a clone with local edits, the stamp carries `+dirty`.
 
 `02-deploy.sh` deletes and recreates the two provisioning Jobs on every run —
 that is what makes a changed grant, bucket policy or rotated credential actually
