@@ -109,8 +109,10 @@ wait_for() {
 # the next operator can diff ALL of infra/k8s/data against it before applying
 # — the 2026-10-14 staging apply rolled OpenSearch for a values.yaml change
 # nobody had diffed, because the review read base/ and overlays/ only.
-readonly DATA_APPLIED_ANNOTATION='jeiger.com/data-applied-sha'
-readonly OPENSEARCH_APPLIED_ANNOTATION='jeiger.com/opensearch-applied-sha'
+# Used by 02-deploy.sh, which sources this file; shellcheck reads one file at a
+# time and cannot see that. One directive, one statement, as above.
+# shellcheck disable=SC2034
+readonly DATA_APPLIED_ANNOTATION='jeiger.com/data-applied-sha' OPENSEARCH_APPLIED_ANNOTATION='jeiger.com/opensearch-applied-sha'
 
 # source_commit — the commit these files came from. An export made with
 # `git archive <sha>` carries it in SOURCE_COMMIT (export-subst, .gitattributes);
