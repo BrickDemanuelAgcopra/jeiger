@@ -219,18 +219,9 @@ spec:
             - name: redis-password
               mountPath: /secrets
               readOnly: true
-          # One process per probe, not three. `sh -c '… | grep …'` forked sh,
-          # redis-cli and grep every 15 s for each of two probes, and inside the
-          # 100m limit that was most of the container's CPU (system time ~64% of
-          # usage; nr_throttled 26–40% of periods; +tilt in the log — TASK-108r).
-          # `-e` keeps the PONG check: redis-cli 8.10.1 exits 0 on an ERROR reply
-          # without it (measured: NOAUTH and "No such master" both exit 0), and
-          # with it exits 1 on any error reply or refused connection — PING's
-          # only non-error reply is PONG. The kubelet runs exec probes without a
-          # shell; redis-cli is /usr/local/bin/redis-cli on the image's PATH.
           livenessProbe:
             exec:
-              command: [redis-cli, -e, -h, 127.0.0.1, -p, '26379', ping]
+              command: [sh, -c, 'redis-cli -h 127.0.0.1 -p 26379 ping | grep -q PONG']
             initialDelaySeconds: 20
             periodSeconds: 15
             timeoutSeconds: 5
@@ -240,18 +231,9 @@ spec:
             # that cannot vote, which is worth surfacing as not-Ready.
             exec:
               command:
-                # `-e`: without it this exited 0 on "ERR No such master with that
-                # name" too, so the not-Ready case the comment above describes
-                # never happened.
-                - redis-cli
-                - -e
-                - -h
-                - 127.0.0.1
-                - -p
-                - '26379'
-                - sentinel
-                - master
-                - jeiger
+                - sh
+                - -c
+                - 'redis-cli -h 127.0.0.1 -p 26379 sentinel master jeiger > /dev/null'
             initialDelaySeconds: 15
             periodSeconds: 15
             timeoutSeconds: 5

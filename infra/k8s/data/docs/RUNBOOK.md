@@ -261,11 +261,17 @@ sudo -u claude-ops git -C /home/claude-ops/jeiger merge-base --is-ancestor "$SHA
 rm -rf ~/jeiger-data && mkdir ~/jeiger-data
 sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
 
+# 0. If the change also moves the namespace's ResourceQuota (10-quotas.yaml),
+#    apply that object first; the PR names it.
+
 # 1. Hold the roll before anything changes the pod template.
 k -n $NS patch sts cassandra --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
 
-# 2. Apply. 02-deploy.sh finds the cluster through /etc/rancher/k3s/k3s.yaml as root.
-cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging
+# 2. Apply WITHOUT waiting. 02-deploy.sh finds the cluster through
+#    /etc/rancher/k3s/k3s.yaml as root. Without --no-wait it blocks on
+#    cassandra-init, which needs a whole ring — up to 40 minutes against one
+#    that is flapping, which is the ring this procedure exists to fix.
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait
 
 # 3. Release one node at a time; wait for 3x UN before the next.
 for o in 2 1 0; do
@@ -276,6 +282,13 @@ for o in 2 1 0; do
   done
   echo "cassandra-$o rolled; ring is 3x UN"
 done
+```
+
+Then run the full deploy once more, now that the ring is whole, so that it
+waits for every store and provisioning Job and reports what it saw:
+
+```sh
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging
 ```
 
 Then prove the backups land, with a run by hand:
@@ -336,6 +349,10 @@ kubectl -n $NS exec redis-0 -c redis -- env REDISCLI_AUTH="$PW" \
 
 ### Rolling a change through the nodes, one at a time (TASK-108r)
 
+**Never during a Cassandra roll.** Roll one data store at a time, and start
+Redis only once the Cassandra ring is confirmed whole and its restarts are flat.
+Two stores restarting together turn one degraded dependency into two.
+
 A change to the pod template, sentinel's limit for example, restarts **both**
 containers of each pod, the data node included. The StatefulSet is `RollingUpdate`
 with `OrderedReady`, so a plain apply would roll all three back to back, gated
@@ -359,7 +376,7 @@ master_pod() { sentinel 0 sentinel get-master-addr-by-name jeiger | head -1 | cu
 
 sentinel 0 sentinel ckquorum jeiger           # expect: OK 3 usable Sentinels
 k -n $NS patch sts redis --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
-cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait
 
 for o in 2 1 0; do
   if [ "$(master_pod)" = "redis-$o" ]; then
@@ -378,6 +395,8 @@ done
 `PW` is the password from § Forcing a failover above
 (`PW=$(k -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)`);
 set it before the loop.
+When the loop is done, run `sudo ./02-deploy.sh staging` once more, without
+`--no-wait`, so that it waits for every store.
 
 **After the roll, prove the throttling is gone** (TASK-108r). Read each
 sentinel's own `cpu.stat` twice, 60 s apart. `nr_throttled` should grow by under
