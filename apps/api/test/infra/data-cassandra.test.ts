@@ -96,19 +96,25 @@ describe('maintenance CronJobs keep going past a node they cannot reach', () => 
         | undefined
     )?.jobTemplate.spec.template.spec.containers[0]?.args[0];
 
-  // A stand-in for kubectl: three nodes, cassandra-0 unreachable the way a
-  // restarting node is ("Failed to connect to '127.0.0.1:7199'").
+  // A stand-in for kubectl: three nodes. $FAIL_NODE is unreachable the way a
+  // restarting node is ("Failed to connect to '127.0.0.1:7199'"), and
+  // `listsnapshots` lists today's tag for each keyspace in $LISTED, in the
+  // format cassandra 5.0.9 prints (measured).
   const kubectl = [
     'kubectl() {',
     '  if [ "$1" = get ]; then printf "cassandra-0\\ncassandra-1\\ncassandra-2\\n"; return 0; fi',
     '  echo "kubectl $*" >> "$CALLS"',
-    '  case "$2" in cassandra-0) echo "nodetool: Failed to connect" >&2; return 1 ;; esac',
+    '  if [ "$2" = "$FAIL_NODE" ]; then echo "nodetool: Failed to connect" >&2; return 1; fi',
+    '  case "$*" in *listsnapshots*)',
+    '    printf "Snapshot Details: \\nSnapshot name   Keyspace name Column family name True size\\n"',
+    '    for k in $LISTED; do printf "jeiger-%s %s t 1.05 KiB\\n" "$(date -u +%Y%m%d)" "$k"; done ;;',
+    '  esac',
     '  return 0',
     '}',
   ].join('\n');
 
-  /** Runs the CronJob's script under sh; returns the nodes `verb` was run on, and the result. */
-  function run(name: string, verb: string) {
+  /** Runs the CronJob's script under sh; returns its nodetool calls, and the result. */
+  function run(name: string, env: { FAIL_NODE?: string; LISTED?: string } = {}) {
     const script = scriptOf(name);
     expect(script, name).toBeDefined();
     const calls = resolve(mkdtempSync(join(tmpdir(), `${name}-`)), 'calls');
@@ -118,26 +124,68 @@ describe('maintenance CronJobs keep going past a node they cannot reach', () => 
     const result = spawnSync('sh', [], {
       input: `${kubectl}\n${script ?? ''}`,
       encoding: 'utf8',
-      env: { ...process.env, CALLS: calls, SNAPSHOT_KEEP_DAYS: '7' },
+      env: {
+        ...process.env,
+        CALLS: calls,
+        SNAPSHOT_KEEP_DAYS: '7',
+        FAIL_NODE: env.FAIL_NODE ?? 'cassandra-0',
+        LISTED: env.LISTED ?? '',
+      },
     });
-    const nodes = readFileSync(calls, 'utf8')
-      .split('\n')
-      .filter((line) => line.includes(` nodetool ${verb} `))
-      .map((line) => line.split(' ')[2]);
-    return { nodes, result };
+    const lines = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
+    /** The nodes `nodetool <verb>` ran on, and with what arguments after the verb. */
+    const ran = (verb: string): string[] =>
+      lines
+        .filter((line) => line.includes(` nodetool ${verb}`))
+        .map((line) => `${line.split(' ')[2]}:${line.split(` nodetool ${verb}`)[1]?.trim() ?? ''}`);
+    return { ran, result };
   }
 
+  const ALL = 'jeiger_core jeiger_social jeiger_game jeiger_analytics';
+
   it.skipIf(!hasSh)('cassandra-snapshot snapshots every reachable node, then fails', () => {
-    const { nodes, result } = run('cassandra-snapshot', 'snapshot');
-    expect(nodes).toEqual(['cassandra-0', 'cassandra-1', 'cassandra-2']);
+    const { ran, result } = run('cassandra-snapshot');
+    const tag = `jeiger-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`;
+    expect(ran('snapshot')).toEqual([
+      `cassandra-1:-t ${tag} ${ALL}`,
+      `cassandra-2:-t ${tag} ${ALL}`,
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('no snapshot on: cassandra-0');
     expect(result.stdout).not.toContain('cassandra-snapshot: done');
   });
 
+  it.skipIf(!hasSh)('a same-day re-run counts what the nightly run took as done', () => {
+    // staging-data, 2026-10-15: the nightly run had taken jeiger-20261015, and a
+    // manual run then failed on all three nodes ("already exists", exit 2).
+    const { ran, result } = run('cassandra-snapshot', { FAIL_NODE: '', LISTED: ALL });
+    expect(ran('snapshot')).toEqual([]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('already on cassandra-0; counting it as done');
+    expect(result.stdout).toContain('cassandra-snapshot: done');
+  });
+
+  it.skipIf(!hasSh)('a same-day re-run snapshots only the keyspaces still missing', () => {
+    const { ran, result } = run('cassandra-snapshot', {
+      FAIL_NODE: '',
+      LISTED: 'jeiger_core jeiger_social',
+    });
+    const tag = `jeiger-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`;
+    expect(ran('snapshot')).toEqual(
+      ['cassandra-0', 'cassandra-1', 'cassandra-2'].map(
+        (node) => `${node}:-t ${tag} jeiger_game jeiger_analytics`,
+      ),
+    );
+    expect(result.status).toBe(0);
+  });
+
   it.skipIf(!hasSh)('cassandra-repair repairs every reachable node, then fails', () => {
-    const { nodes, result } = run('cassandra-repair', 'repair');
-    expect(nodes).toEqual(['cassandra-0', 'cassandra-1', 'cassandra-2']);
+    const { ran, result } = run('cassandra-repair');
+    expect(ran('repair')).toEqual([
+      'cassandra-0:-pr -full',
+      'cassandra-1:-pr -full',
+      'cassandra-2:-pr -full',
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('not repaired: cassandra-0');
     expect(result.stdout).toContain('cassandra-repair: cassandra-2 done');

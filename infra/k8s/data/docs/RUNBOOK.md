@@ -717,6 +717,15 @@ apply and nobody had diffed `values/`. So before any run:
    `./02-deploy.sh staging --skip-opensearch` applies the overlay and skips the
    Helm release entirely (no certificate wait, no upgrade, no stamp).
 
+4. **A quorum store rolls only under a hold.** Before it changes anything,
+   `02-deploy.sh` refuses when the apply would change the pod template of the
+   Cassandra or Redis StatefulSet while that StatefulSet is not held
+   (`partition` below its replica count). It prints the exact `kubectl patch`
+   to hold it. It compares a server-side dry-run of the same apply with the
+   live template, so an unchanged store is never stopped. `--allow-unheld-roll`
+   is the deliberate way past it. On 2026-10-15 the hold step was missed and
+   Cassandra rolled unheld (TASK-108q).
+
 An export made with `git archive <sha>` knows its own commit: `SOURCE_COMMIT`
 is filled in by `export-subst` (`.gitattributes`), so the stamp names the commit
 you exported. From a clone with local edits, the stamp carries `+dirty`.
