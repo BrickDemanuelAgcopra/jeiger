@@ -221,6 +221,55 @@ describe('require_held_roll (TASK-108u)', () => {
   });
 });
 
+describe('02-deploy.sh --opensearch-only (TASK-108v)', () => {
+  // An OpenSearch window must not move another store, and a change waiting for a
+  // Cassandra or Redis window must not ride along in it.
+  const between = (from: string, to: string): string =>
+    deploy.slice(deploy.indexOf(from), deploy.indexOf(to, deploy.indexOf(from)));
+
+  it('parses the flag and refuses it beside --skip-opensearch', () => {
+    expect(deploy).toContain('--opensearch-only) OPENSEARCH_ONLY=1 ;;');
+    expect(deploy).toContain(
+      "((OPENSEARCH_ONLY && SKIP_OPENSEARCH)) && die '--opensearch-only and --skip-opensearch contradict each other.'",
+    );
+  });
+
+  it('skips the hold check, the Jobs, the overlay and the overlay stamp', () => {
+    const gate = deploy.indexOf('if ((OPENSEARCH_ONLY)); then');
+    const elseAt = deploy.indexOf('else', gate);
+    const fiAt = deploy.indexOf('\nfi\n', elseAt);
+    const skipped = deploy.slice(elseAt, fiAt);
+    for (const step of [
+      'require_held_roll "$CASSANDRA_STS"',
+      "log '2. re-runnable Jobs are removed before the apply'",
+      'kube apply --server-side',
+      'stamp_applied "$DATA_APPLIED_ANNOTATION"',
+    ]) {
+      expect(skipped, step).toContain(step);
+    }
+    // ...and the OpenSearch release still runs after it, with its stamp.
+    expect(deploy.indexOf('helm_install "$OPENSEARCH_RELEASE"')).toBeGreaterThan(fiAt);
+    expect(deploy.indexOf('stamp_applied "$OPENSEARCH_APPLIED_ANNOTATION"')).toBeGreaterThan(fiAt);
+  });
+
+  it('waits only for OpenSearch', () => {
+    const waits = between("log '6. waiting'", 'data stores are up');
+    for (const other of [
+      "log '   MinIO'",
+      "log '   Cassandra'",
+      "log '   Redis'",
+      "log '   provisioning Jobs'",
+    ]) {
+      const at = waits.indexOf(other);
+      expect(at, other).toBeGreaterThan(0);
+      expect(waits.lastIndexOf('if ((!OPENSEARCH_ONLY)); then', at), other).toBeGreaterThanOrEqual(
+        0,
+      );
+    }
+    expect(waits).toContain("log '   OpenSearch'");
+  });
+});
+
 describe('helm_install (TASK-108t)', () => {
   /** The failure and timeout flags `helm_install` hands helm, one argument per line. */
   const flags = (env: string): string => {

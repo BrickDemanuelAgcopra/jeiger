@@ -6,6 +6,7 @@
 #   ./02-deploy.sh staging --no-wait     # apply and return
 #   ./02-deploy.sh staging --skip-opensearch   # leave the OpenSearch release alone
 #   ./02-deploy.sh staging --allow-unheld-roll # roll Cassandra/Redis without a partition hold
+#   ./02-deploy.sh staging --opensearch-only   # the OpenSearch release alone (its own window)
 #
 # Order matters here in a way it does not in most of infra/k8s, and each step
 # says why. Idempotent throughout.
@@ -18,17 +19,20 @@ require_cmd kubectl helm
 WAIT=1
 SKIP_OPENSEARCH=0
 ALLOW_UNHELD_ROLL=0
+OPENSEARCH_ONLY=0
 ENV_ARG=''
 for arg in "$@"; do
   case "$arg" in
     --no-wait) WAIT=0 ;;
     --skip-opensearch) SKIP_OPENSEARCH=1 ;;
     --allow-unheld-roll) ALLOW_UNHELD_ROLL=1 ;;
+    --opensearch-only) OPENSEARCH_ONLY=1 ;;
     staging | prod) ENV_ARG="$arg" ;;
     *) die "unknown argument: $arg" ;;
   esac
 done
 require_env_arg "$ENV_ARG"
+((OPENSEARCH_ONLY && SKIP_OPENSEARCH)) && die '--opensearch-only and --skip-opensearch contradict each other.'
 
 printf 'JEIGER — data stores, %s\n' "$JEIGER_ENV"
 printf '================================\n\n'
@@ -124,83 +128,92 @@ if [[ $JEIGER_ENV == 'staging' ]]; then
 fi
 printf '\n'
 
-# ---------------------------------------------------------------------------
-log '1b. a quorum store rolls only under a partition hold'
-# ---------------------------------------------------------------------------
-# Before anything changes: refuse a pod-template change to Cassandra or Redis
-# whose StatefulSet is not held (TASK-108u; lib.sh, require_held_roll).
-ALLOW_UNHELD_ROLL="$ALLOW_UNHELD_ROLL" require_held_roll "$CASSANDRA_STS" 'app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database'
-ALLOW_UNHELD_ROLL="$ALLOW_UNHELD_ROLL" require_held_roll "$REDIS_STS" 'app.kubernetes.io/name=redis,app.kubernetes.io/component=cache'
-printf '\n'
-
-# ---------------------------------------------------------------------------
-log '2. re-runnable Jobs are removed before the apply'
-# ---------------------------------------------------------------------------
-# A Job's pod template is immutable, so `kubectl apply` over a changed one
-# fails, and over an unchanged one does nothing — which means a rotated
-# credential or an edited grant would never reach the store. Deleting them first
-# is what makes "apply the directory" actually converge. Both scripts are
-# written to converge rather than to create, so re-running them is cheap.
-for job in minio-provision cassandra-init; do
-  if kube -n "$DATA_NS" get job "$job" >/dev/null 2>&1; then
-    kube -n "$DATA_NS" delete job "$job" --wait=true --timeout=120s >/dev/null
-    skip "removed the previous ${job} Job"
-  fi
-done
-printf '\n'
-
-# ---------------------------------------------------------------------------
-log '3. applying the overlay'
-# ---------------------------------------------------------------------------
-kube apply --server-side --force-conflicts --field-manager=jeiger-data \
-  -k "$(hostpath "$OVERLAY_DIR")"
-printf '\n'
-
-# ---------------------------------------------------------------------------
-log '4. rollouts the apply does not trigger by itself'
-# ---------------------------------------------------------------------------
-# The proxies render their configuration — including the Redis password — at
-# startup, from the Secret. Updating a Secret does not restart a pod, so without
-# this a rotated password leaves both proxies authenticating their health checks
-# with the old one, marking every backend down, and taking Redis away from the
-# platform at the exact moment somebody believes they have improved its
-# security. Stamping the Secret's resourceVersion onto the pod template makes
-# the rotation a rollout.
-redis_secret_version="$(kube -n "$DATA_NS" get secret redis-credentials \
-  -o jsonpath='{.metadata.resourceVersion}')"
-kube -n "$DATA_NS" patch deployment redis-haproxy --type=merge -p "$(
-  printf '{"spec":{"template":{"metadata":{"annotations":{"jeiger.com/redis-credentials-version":"%s"}}}}}' \
-    "$redis_secret_version"
-)" >/dev/null
-skip "redis-haproxy pinned to redis-credentials@${redis_secret_version}"
-
-# The ObjectStore's `instanceSidecarConfiguration` is the other one. It is read
-# by the barman sidecar INSIDE each PostgreSQL pod, so a change to it — a
-# resource limit, an environment value — reaches nothing until the instances
-# are recreated. CloudNativePG's own documentation says it "could generate a
-# rollout"; in practice it does not always, and the failure mode is a cluster
-# still running the old limits while the manifest says otherwise.
-#
-# `cnpg.io/restartedAt` is what `kubectl cnpg restart` sets, and the operator
-# handles it properly: replicas first, then a switchover, so the rollout costs a
-# few seconds of primary downtime rather than a restart of the database serving
-# traffic. Stamped only when the ObjectStore's generation has moved.
-object_store_generation="$(kube -n "$DATA_NS" get objectstore "$PG_OBJECT_STORE" \
-  -o jsonpath='{.metadata.generation}' 2>/dev/null || printf '0')"
-applied_generation="$(kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME" \
-  -o jsonpath='{.metadata.annotations.jeiger\.com/object-store-generation}' 2>/dev/null || printf '')"
-if [[ $object_store_generation != "$applied_generation" ]]; then
-  kube -n "$DATA_NS" annotate cluster "$PG_CLUSTER_NAME" \
-    "cnpg.io/restartedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    "jeiger.com/object-store-generation=${object_store_generation}" \
-    --overwrite >/dev/null
-  log "   ObjectStore generation ${object_store_generation}: rolling the PostgreSQL instances"
+# --opensearch-only (TASK-108v) applies the OpenSearch release and nothing else:
+# no hold check, no Job deletion, no overlay apply, no overlay stamp — so an
+# OpenSearch window cannot also move another store, and a change waiting for a
+# Cassandra or Redis window cannot ride along in it.
+if ((OPENSEARCH_ONLY)); then
+  log '1b-4. --opensearch-only: the guard, the Jobs, the overlay and its stamp are skipped'
+  printf '\n'
 else
-  skip "ObjectStore unchanged (generation ${object_store_generation}); no rollout needed"
+  # ---------------------------------------------------------------------------
+  log '1b. a quorum store rolls only under a partition hold'
+  # ---------------------------------------------------------------------------
+  # Before anything changes: refuse a pod-template change to Cassandra or Redis
+  # whose StatefulSet is not held (TASK-108u; lib.sh, require_held_roll).
+  ALLOW_UNHELD_ROLL="$ALLOW_UNHELD_ROLL" require_held_roll "$CASSANDRA_STS" 'app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database'
+  ALLOW_UNHELD_ROLL="$ALLOW_UNHELD_ROLL" require_held_roll "$REDIS_STS" 'app.kubernetes.io/name=redis,app.kubernetes.io/component=cache'
+  printf '\n'
+
+  # ---------------------------------------------------------------------------
+  log '2. re-runnable Jobs are removed before the apply'
+  # ---------------------------------------------------------------------------
+  # A Job's pod template is immutable, so `kubectl apply` over a changed one
+  # fails, and over an unchanged one does nothing — which means a rotated
+  # credential or an edited grant would never reach the store. Deleting them first
+  # is what makes "apply the directory" actually converge. Both scripts are
+  # written to converge rather than to create, so re-running them is cheap.
+  for job in minio-provision cassandra-init; do
+    if kube -n "$DATA_NS" get job "$job" >/dev/null 2>&1; then
+      kube -n "$DATA_NS" delete job "$job" --wait=true --timeout=120s >/dev/null
+      skip "removed the previous ${job} Job"
+    fi
+  done
+  printf '\n'
+
+  # ---------------------------------------------------------------------------
+  log '3. applying the overlay'
+  # ---------------------------------------------------------------------------
+  kube apply --server-side --force-conflicts --field-manager=jeiger-data \
+    -k "$(hostpath "$OVERLAY_DIR")"
+  printf '\n'
+
+  # ---------------------------------------------------------------------------
+  log '4. rollouts the apply does not trigger by itself'
+  # ---------------------------------------------------------------------------
+  # The proxies render their configuration — including the Redis password — at
+  # startup, from the Secret. Updating a Secret does not restart a pod, so without
+  # this a rotated password leaves both proxies authenticating their health checks
+  # with the old one, marking every backend down, and taking Redis away from the
+  # platform at the exact moment somebody believes they have improved its
+  # security. Stamping the Secret's resourceVersion onto the pod template makes
+  # the rotation a rollout.
+  redis_secret_version="$(kube -n "$DATA_NS" get secret redis-credentials \
+    -o jsonpath='{.metadata.resourceVersion}')"
+  kube -n "$DATA_NS" patch deployment redis-haproxy --type=merge -p "$(
+    printf '{"spec":{"template":{"metadata":{"annotations":{"jeiger.com/redis-credentials-version":"%s"}}}}}' \
+      "$redis_secret_version"
+  )" >/dev/null
+  skip "redis-haproxy pinned to redis-credentials@${redis_secret_version}"
+
+  # The ObjectStore's `instanceSidecarConfiguration` is the other one. It is read
+  # by the barman sidecar INSIDE each PostgreSQL pod, so a change to it — a
+  # resource limit, an environment value — reaches nothing until the instances
+  # are recreated. CloudNativePG's own documentation says it "could generate a
+  # rollout"; in practice it does not always, and the failure mode is a cluster
+  # still running the old limits while the manifest says otherwise.
+  #
+  # `cnpg.io/restartedAt` is what `kubectl cnpg restart` sets, and the operator
+  # handles it properly: replicas first, then a switchover, so the rollout costs a
+  # few seconds of primary downtime rather than a restart of the database serving
+  # traffic. Stamped only when the ObjectStore's generation has moved.
+  object_store_generation="$(kube -n "$DATA_NS" get objectstore "$PG_OBJECT_STORE" \
+    -o jsonpath='{.metadata.generation}' 2>/dev/null || printf '0')"
+  applied_generation="$(kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME" \
+    -o jsonpath='{.metadata.annotations.jeiger\.com/object-store-generation}' 2>/dev/null || printf '')"
+  if [[ $object_store_generation != "$applied_generation" ]]; then
+    kube -n "$DATA_NS" annotate cluster "$PG_CLUSTER_NAME" \
+      "cnpg.io/restartedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      "jeiger.com/object-store-generation=${object_store_generation}" \
+      --overwrite >/dev/null
+    log "   ObjectStore generation ${object_store_generation}: rolling the PostgreSQL instances"
+  else
+    skip "ObjectStore unchanged (generation ${object_store_generation}); no rollout needed"
+  fi
+  stamp_applied "$DATA_APPLIED_ANNOTATION" "$SOURCE"
+  skip "${DATA_NS}: ${DATA_APPLIED_ANNOTATION}=${SOURCE}"
+  printf '\n'
 fi
-stamp_applied "$DATA_APPLIED_ANNOTATION" "$SOURCE"
-skip "${DATA_NS}: ${DATA_APPLIED_ANNOTATION}=${SOURCE}"
-printf '\n'
 
 # ---------------------------------------------------------------------------
 log '5. OpenSearch (Helm)'
@@ -254,40 +267,44 @@ log '6. waiting'
 # Longest first, in parallel with nothing: these come up in their own time and
 # the waits are sequential only so the output is readable. Cassandra is the slow
 # one — three nodes bootstrapping in sequence.
-log '   MinIO'
-kube -n "$DATA_NS" rollout status statefulset/minio --timeout=300s
+if ((!OPENSEARCH_ONLY)); then
+  log '   MinIO'
+  kube -n "$DATA_NS" rollout status statefulset/minio --timeout=300s
 
-log '   PostgreSQL'
-# `kubectl wait` on a CNPG Cluster: the operator sets a `Ready` condition once
-# the cluster is healthy, which is later than "the pods are Running" — a primary
-# that is still restoring or still running postInitApplicationSQL is neither.
-retry 120 10 -- kube -n "$DATA_NS" wait --for=condition=Ready \
-  "cluster/${PG_CLUSTER_NAME}" --timeout=20s >/dev/null ||
-  die "the PostgreSQL cluster did not become ready. What the operator thinks:
-  kubectl -n ${DATA_NS} describe cluster ${PG_CLUSTER_NAME}"
-kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME"
+  log '   PostgreSQL'
+  # `kubectl wait` on a CNPG Cluster: the operator sets a `Ready` condition once
+  # the cluster is healthy, which is later than "the pods are Running" — a primary
+  # that is still restoring or still running postInitApplicationSQL is neither.
+  retry 120 10 -- kube -n "$DATA_NS" wait --for=condition=Ready \
+    "cluster/${PG_CLUSTER_NAME}" --timeout=20s >/dev/null ||
+    die "the PostgreSQL cluster did not become ready. What the operator thinks:
+    kubectl -n ${DATA_NS} describe cluster ${PG_CLUSTER_NAME}"
+  kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME"
 
-log '   Cassandra'
-kube -n "$DATA_NS" rollout status "statefulset/${CASSANDRA_STS}" --timeout=1800s
+  log '   Cassandra'
+  kube -n "$DATA_NS" rollout status "statefulset/${CASSANDRA_STS}" --timeout=1800s
 
-log '   Redis'
-kube -n "$DATA_NS" rollout status "statefulset/${REDIS_STS}" --timeout=600s
-kube -n "$DATA_NS" rollout status deployment/redis-haproxy --timeout=300s
+  log '   Redis'
+  kube -n "$DATA_NS" rollout status "statefulset/${REDIS_STS}" --timeout=600s
+  kube -n "$DATA_NS" rollout status deployment/redis-haproxy --timeout=300s
+fi
 
 if ((!SKIP_OPENSEARCH)); then
   log '   OpenSearch'
   kube -n "$DATA_NS" rollout status "statefulset/${OPENSEARCH_STS}" --timeout=1200s
 fi
 
-log '   provisioning Jobs'
-for job in minio-provision cassandra-init; do
-  if ! kube -n "$DATA_NS" wait --for=condition=Complete "job/${job}" --timeout=2400s; then
-    printf '\n'
-    warn "the ${job} Job did not complete. Its log:"
-    kube -n "$DATA_NS" logs "job/${job}" --tail=60 2>&1 | sed 's/^/    /' >&2 || true
-    die "${job} failed."
-  fi
-done
+if ((!OPENSEARCH_ONLY)); then
+  log '   provisioning Jobs'
+  for job in minio-provision cassandra-init; do
+    if ! kube -n "$DATA_NS" wait --for=condition=Complete "job/${job}" --timeout=2400s; then
+      printf '\n'
+      warn "the ${job} Job did not complete. Its log:"
+      kube -n "$DATA_NS" logs "job/${job}" --tail=60 2>&1 | sed 's/^/    /' >&2 || true
+      die "${job} failed."
+    fi
+  done
+fi
 printf '\n'
 
 log "${JEIGER_ENV} data stores are up. Verify them:"

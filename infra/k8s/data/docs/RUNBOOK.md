@@ -570,6 +570,54 @@ A `Certificate` that is not `Ready` is the thing to fix before it expires, not
 after: every node presents that certificate on the transport layer, so an
 expired one takes the whole cluster apart at once.
 
+### Applying an OpenSearch change in its own window (TASK-108v)
+
+The OpenSearch release is a rolling restart of all three search nodes. It gets a
+window of its own, never shared with a Cassandra or Redis roll, and it runs with
+`--opensearch-only`. That skips the hold check, the provisioning Jobs, the
+overlay and its stamp, then runs the Helm upgrade with a 30-minute wait and **no
+automatic rollback**: a rollback of a degraded 3-node StatefulSet is a second
+rolling restart (2026-10-15, Helm revision 3).
+
+**What a values change does and doesn't do.** The `securityConfig` in the
+values file is mounted into the pods and loaded into `.opendistro_security`
+only on a fresh cluster (above). Rolling the release brings the **mounted**
+files in line, which is what a fresh cluster or a later `securityadmin.sh` run
+from the pod would load. It does **not** change a role that is already in the
+security index. Read the live role before and after, so the window's effect is
+known rather than assumed.
+
+```sh
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+PW=$(k -n $NS get secret opensearch-credentials -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
+os() { printf 'user = "admin:%s"\n' "$PW" | k -n $NS exec -i opensearch-cluster-master-0 -c opensearch -- curl -sS -K - --cacert /usr/share/opensearch/config/certs/ca.crt "https://localhost:9200/$1"; }
+
+# Before. All read-only.
+#  - The stamp and the diff (§ "Before any 02-deploy.sh"): only values/opensearch*.yaml
+#    (or OpenSearch's lines in versions.env) may have moved. Anything else: STOP.
+#  - The cluster, the release and the live role:
+os '_cluster/health?pretty'                            # green, or a known yellow
+helm -n $NS history opensearch                         # the revision you are leaving
+os '_plugins/_security/api/roles/jeiger_indexer?pretty'
+
+# Apply: the release alone.
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --opensearch-only
+
+# After.
+k -n $NS get pods -l app.kubernetes.io/component=opensearch-cluster-master   # 3/3 Ready
+os '_cluster/health?pretty'
+helm -n $NS history opensearch                         # a new revision, status deployed
+k get ns $NS -o go-template='{{index .metadata.annotations "jeiger.com/opensearch-applied-sha"}}{{"\n"}}'
+os '_plugins/_security/api/roles/jeiger_indexer?pretty'   # compare with Before
+```
+
+**If the upgrade fails** (Helm exits non-zero after up to 30 minutes), nothing
+rolls back by itself. Read the pods, `_cluster/health` and `helm history`
+first. Then either fix forward, or roll back deliberately with
+`helm -n $NS rollback opensearch <revision>`, knowing that is another rolling
+restart. Record what you saw on the task either way.
+
 ---
 
 ## MinIO
