@@ -698,9 +698,23 @@ apply and nobody had diffed `values/`. So before any run:
    k get ns staging-data -o go-template='{{range $k, $v := .metadata.annotations}}{{$k}}={{$v}}{{"\n"}}{{end}}' | grep applied
    ```
 
-   No stamp means the namespace predates TASK-108t. Ask the prod operator for
-   the last commit applied there and write it once, by hand:
-   `k annotate ns staging-data --overwrite jeiger.com/data-applied-sha=<sha> jeiger.com/opensearch-applied-sha=<sha>`.
+   No stamp means the namespace predates TASK-108t. Write the first stamps once,
+   by hand, from what is known to have been applied there:
+
+   - **staging-data** (prod operator, 2026-10-15). The overlay was applied at
+     `4b34c9b1` (around 02:45 UTC). OpenSearch is at `e9807a2b`, because Helm
+     revision 3 is a rollback to revision 1, and its values did not change
+     until `cd5ca66d`.
+
+     ```sh
+     k annotate ns staging-data --overwrite jeiger.com/data-applied-sha=4b34c9b156b08f2d77d6d8f95b715f4aaf4a60a2 jeiger.com/opensearch-applied-sha=e9807a2bc156b160a0ea681118b1a02479dfd67b
+     ```
+
+   - **prod-data: unknown. Read it before stamping.**
+     `helm -n prod-data history opensearch` gives the OpenSearch revision and
+     when it was applied. The overlay's commit has to come from whoever ran the
+     last `02-deploy.sh prod`; start with the 2026-10-12 evidence file,
+     `deploy-prod.txt`. Don't guess: a wrong stamp makes the next diff lie.
 
 2. **Everything that differs**, in the prod operator's clone:
 
