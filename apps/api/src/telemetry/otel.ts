@@ -22,8 +22,6 @@
  * cannot feed an OTLP collector. See `docs/adr/ADR-010.md`.
  */
 
-import { register } from 'node:module';
-
 import { serviceEnv, parseEnv } from '@jeiger/config';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
@@ -40,70 +38,14 @@ import {
 import { z } from 'zod';
 
 import { SENSITIVE_QUERY_PARAMS } from '../logging/redaction.js';
+import { registerEsmHook } from './esm-hook.js';
 
 /**
- * Packages the ESM loader hook must not rewrite.
- *
- * `import-in-the-middle` re-exports every binding of a module it wraps, which
- * turns a *circular* ESM package into an access before initialisation.
- * `@getbrevo/brevo` 6.0.3 is exactly that shape — `errors/index.mjs` and
- * `errors/BrevoTimeoutError.mjs` import each other, and under the hook the
- * subclass evaluates before its base class exists:
- *
- * ```
- * ReferenceError: Cannot access 'BrevoError' before initialization
- * ```
- *
- * That crashed `api-core` and `notification-worker` at boot — both run with
- * `--import ./dist/telemetry/otel.js`, in the Dockerfile as well as in
- * `pnpm start` — while `node dist/main.js` without the preload started fine.
- * Found in P10 while verifying against `infra/local`; the package arrived with
- * P09.
- *
- * A RegExp rather than the bare specifier, because it is the package's *inner*
- * modules that must be skipped and those resolve to file URLs. The cost is that
- * outbound HTTP from the Brevo SDK is not auto-instrumented; the adapter's own
- * spans and the `notification.delivery` counters are unaffected, and losing a
- * span for the secondary email provider is a great deal better than a service
- * that will not start.
+ * The ESM loader hook, limited to the instrumented modules and in-thread where
+ * Node allows it. `esm-hook.ts` says why both matter (TASK-108x: half of
+ * api-core's boot went to the hook).
  */
-const HOOK_EXCLUSIONS = [
-  /[\\/]@getbrevo[\\/]brevo[\\/]/u,
-  /*
-   * `temporal-polyfill` 1.0.5 is the same shape, and it cost the v0.2.0
-   * release (P57). Its `chunks/options.js` and its siblings import each
-   * other, so under the hook an array literal at module scope reaches a
-   * binding the cycle has not initialised yet:
-   *
-   * ```
-   * ReferenceError: Cannot access 'roundHalfFloor' before initialization
-   * ```
-   *
-   * `api-core`, `api-worker` and `indexer` all crash-looped on it in staging
-   * while every local check passed. `node dist/main.js` without the preload
-   * starts fine, and so does importing the package on its own inside the very
-   * same image - it needs the hook *and* the application module graph
-   * together, which is why nothing short of running the image found it.
-   *
-   * It arrived with P49 (`rrule-temporal` expands an RRULE in the event IANA
-   * zone) and nothing instruments it - it is arithmetic, not I/O - so the
-   * exclusion costs no span at all.
-   */
-  /[\\/]temporal-polyfill[\\/]/u,
-];
-
-/**
- * Instrumentation patches CommonJS through `require`; an ESM application never
- * calls it. This loader hook (`import-in-the-middle`, re-exported by
- * `@opentelemetry/instrumentation`) is what makes `import express from 'express'`
- * patchable, so without it an ESM service produces no spans at all.
- *
- * `data` is forwarded to the hook's `initialize`, which is IITM's — see
- * `HOOK_EXCLUSIONS` above for what is skipped and why.
- */
-register('@opentelemetry/instrumentation/hook.mjs', import.meta.url, {
-  data: { exclude: HOOK_EXCLUSIONS },
-});
+registerEsmHook(import.meta.url);
 
 /** Only the telemetry slice of the service environment — reusing its definitions. */
 const telemetryEnvSchema = z.object({

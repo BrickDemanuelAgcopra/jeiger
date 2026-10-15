@@ -477,6 +477,14 @@ readinessProbe:
 # Boot opens four store connections and applies index templates. A startup
 # probe is what lets the liveness probe stay impatient afterwards without
 # killing a pod that is merely still starting.
+#
+# The budget is 24 x 5 s = 120 s (TASK-108x), set from a measurement. On a
+# busy node a pod gets its CPU request, not its limit, so boot was measured
+# on the api-core image at --cpus=0.2 (staging's 200m request): about 48 s
+# to /health/live. Before TASK-108x narrowed the OpenTelemetry ESM hook it
+# was 96 s, and staging rc.7 pods took 92-116 s and were killed by this
+# probe. 120 s is 2.5x the measured figure; helm-chart.test.ts holds the
+# budget to at least twice it.
 startupProbe:
   httpGet:
     path: /api/v1/health/live

@@ -364,3 +364,13 @@ Loaded only when Claude works with files matching the paths above.
   failover test needs a forwarder that **routes new connections only and switches late**; one that
   switched instantly let the parked consumer recover with no fix at all. Send each consumer's
   post-failover message on a fresh connection, so a producer's failure cannot hide the consumer's.
+- **Measure boot at the CPU request, and keep the ESM hook narrow (`telemetry/esm-hook.ts`, TASK-108x).** A pod on
+  a busy node gets its CPU **request**, not its limit, so a startup budget is set from a boot measured on the real
+  image under `--cpus=<request>` (0.2 for api-core's 200m), timed to the first 200 from `/health/live` and polled
+  from the host (a `docker exec node` poll spends the container's own CPU). The OpenTelemetry ESM loader hook,
+  registered off-thread with no `include`, parsed every module the app imports and was half of api-core's boot
+  (96 s at 0.2 CPU against 36 s with no preload). It now intercepts only `INSTRUMENTED_MODULES` and runs in-thread
+  (`import-in-the-middle/register-hooks.mjs`, Node ≥ 24.11.1): 48 s, same spans. **A new instrumentation means its
+  module in that list**, which `esm-hook.test.ts` enforces from each instrumentation's own module list. Prove a
+  telemetry change by comparing the span names Jaeger records for the same requests before and after. Registering
+  no hook at all also boots fast, but it silently drops every express span.
