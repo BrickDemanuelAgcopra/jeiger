@@ -873,3 +873,49 @@ describe('helm chart — index names the OpenSearch roles grant (TASK-096b)', ()
     }
   });
 });
+
+describe('helm chart — the api startup budget (TASK-108x)', () => {
+  /**
+   * Seconds from container start to the first 200 from `/health/live`, measured
+   * on the api-core image under `--cpus=0.2`: staging's 200m request, which is
+   * what a pod is guaranteed on a busy node. 47.8 s with the OpenTelemetry ESM
+   * hook narrowed to the instrumented modules; 96 s before (TASK-108x,
+   * Completed_Tasks.md). Re-measure and update this when boot changes shape.
+   */
+  const MEASURED_BOOT_AT_REQUEST_S = 48;
+
+  interface Probe {
+    periodSeconds?: number;
+    failureThreshold?: number;
+  }
+  interface RenderedDeployment {
+    kind?: string;
+    metadata?: { name?: string };
+    spec?: { template?: { spec?: { containers?: { startupProbe?: Probe }[] } } };
+  }
+
+  const apiNames = deployables.filter(([, d]) => d.kind === 'api').map(([name]) => name);
+
+  it.each(['staging', 'prod'])(
+    'gives every api deployable a startup budget of at least twice the measured boot (%s)',
+    (environment) => {
+      const rendered = parseAllDocuments(
+        readFileSync(resolve(chartDir, `snapshots/${environment}.yaml`), 'utf8'),
+      ).map((doc) => doc.toJS() as RenderedDeployment | null);
+
+      expect(apiNames.length).toBeGreaterThan(0);
+      for (const name of apiNames) {
+        const deployment = rendered.find(
+          (doc) => doc?.kind === 'Deployment' && doc.metadata?.name === name,
+        );
+        const probe = deployment?.spec?.template?.spec?.containers?.[0]?.startupProbe;
+        const budget = (probe?.periodSeconds ?? 0) * (probe?.failureThreshold ?? 0);
+
+        expect(budget, `${name} startupProbe budget`).toBe(120);
+        expect(budget, `${name}: 2x the measured boot`).toBeGreaterThanOrEqual(
+          2 * MEASURED_BOOT_AT_REQUEST_S,
+        );
+      }
+    },
+  );
+});
