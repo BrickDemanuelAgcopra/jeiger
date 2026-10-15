@@ -508,8 +508,8 @@ done
 k -n $NS exec deploy/redis-haproxy -c haproxy -- wget -qO- 'http://127.0.0.1:8404/stats;csv' | grep '^redis,redis-' | cut -d, -f18 | grep -c '^UP'   # 1
 ```
 
-**The failover drill (owner, staging-data, after the apply and once rc.8 is on
-staging).** It proves both halves together: the proxies cut the sessions, and
+**The failover drill (as brick on jeiger-1, read back by the prod operator;
+staging-data, after the apply and once rc.8 is on staging).** It proves both halves together: the proxies cut the sessions, and
 the applications reconnect by themselves. Run it in a quiet minute, and not in
 the same window as any roll.
 
