@@ -14,8 +14,9 @@
  *    every other `helm_install` caller keeps the old behaviour.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -98,6 +99,125 @@ describe('data-plane deploy provenance (TASK-108t)', () => {
     expect(deploy.lastIndexOf('if ((!SKIP_OPENSEARCH)); then', wait)).toBeGreaterThan(
       deploy.indexOf("log '6. waiting'"),
     );
+  });
+});
+
+describe('require_held_roll (TASK-108u)', () => {
+  // The guard 02-deploy.sh runs before it changes anything. kubectl is a stub:
+  // $LIVE / $PLANNED are the live and dry-run pod templates, $REPLICAS and
+  // $PARTITION the StatefulSet's, and every apply's arguments go to $CALLS.
+  // The mechanism itself (a server-side dry-run filtered by labels, compared
+  // with the live template) was proven on k3s v1.36.4.
+  const guard = (
+    env: Record<string, string>,
+  ): { status: number | null; out: string; calls: string } => {
+    const run = spawnSync('bash', [], {
+      input: [
+        'set -euo pipefail',
+        'die() { printf "die: %s\\n" "$*" >&2; exit 1; }',
+        'skip() { printf "skip: %s\\n" "$*"; }',
+        'warn() { printf "warn: %s\\n" "$*" >&2; }',
+        'hostpath() { printf "%s" "$1"; }',
+        'DATA_NS=staging-data; OVERLAY_DIR=/overlay',
+        'kube() {',
+        '  case "$*" in',
+        '    *"get statefulset"*"{.spec.template}"*) printf "%s" "$LIVE" ;;',
+        '    *"get statefulset"*"{.spec.replicas}"*) printf "%s" "$REPLICAS" ;;',
+        '    *"get statefulset"*"partition}"*) printf "%s" "$PARTITION" ;;',
+        '    apply*) printf "%s\\n" "$*" >> "$CALLS"; printf "%s" "$PLANNED" ;;',
+        '  esac',
+        '}',
+        fn(lib, 'require_held_roll'),
+        "require_held_roll cassandra 'app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database'",
+        'echo PASSED',
+      ].join('\n'),
+      encoding: 'utf8',
+      cwd: repo,
+      env: {
+        ...process.env,
+        LIVE: '{"rev":"1"}',
+        PLANNED: '{"rev":"1"}',
+        REPLICAS: '3',
+        PARTITION: '',
+        ALLOW_UNHELD_ROLL: '0',
+        CALLS: resolve(mkdtempSync(join(tmpdir(), 'guard-')), 'calls'),
+        ...env,
+      },
+    });
+    let calls = '';
+    try {
+      calls = readFileSync(String(env['CALLS'] ?? ''), 'utf8');
+    } catch {
+      calls = '';
+    }
+    return { status: run.status, out: `${run.stdout}${run.stderr}`, calls };
+  };
+
+  it.skipIf(!hasBash)('lets a first install through: nothing is deployed to roll', () => {
+    const run = guard({ LIVE: '' });
+    expect(run.out).toContain('not deployed yet');
+    expect(run.out).toContain('PASSED');
+  });
+
+  it.skipIf(!hasBash)(
+    'lets an unchanged pod template through, and asks with a server-side dry-run',
+    () => {
+      const calls = resolve(mkdtempSync(join(tmpdir(), 'guard-')), 'calls');
+      const run = guard({ CALLS: calls });
+      expect(run.out).toContain('pod template unchanged');
+      expect(run.out).toContain('PASSED');
+      const apply = readFileSync(calls, 'utf8');
+      for (const flag of [
+        '--server-side',
+        '--dry-run=server',
+        '--field-manager=jeiger-data',
+        '-k /overlay',
+      ]) {
+        expect(apply, flag).toContain(flag);
+      }
+    },
+  );
+
+  it.skipIf(!hasBash)('lets a changed template through when the roll is held', () => {
+    const run = guard({ PLANNED: '{"rev":"2"}', PARTITION: '3' });
+    expect(run.out).toContain('held at partition 3 of 3');
+    expect(run.out).toContain('PASSED');
+  });
+
+  it.skipIf(!hasBash)(
+    'refuses a changed template that is not held, and prints the hold to set',
+    () => {
+      for (const partition of ['', '0', '2']) {
+        const run = guard({ PLANNED: '{"rev":"2"}', PARTITION: partition });
+        expect(run.status, `partition ${partition}`).toBe(1);
+        expect(run.out).not.toContain('PASSED');
+        expect(run.out).toContain('Nothing has been applied');
+        expect(run.out).toContain(
+          `kubectl -n staging-data patch statefulset cassandra --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'`,
+        );
+      }
+    },
+  );
+
+  it.skipIf(!hasBash)('rolls unheld only when told to, and says so', () => {
+    const run = guard({ PLANNED: '{"rev":"2"}', PARTITION: '0', ALLOW_UNHELD_ROLL: '1' });
+    expect(run.out).toContain('NOT held');
+    expect(run.out).toContain('PASSED');
+  });
+
+  it('runs before 02-deploy.sh changes anything, for Cassandra and Redis', () => {
+    const guarded = deploy.indexOf("log '1b. a quorum store rolls only under a partition hold'");
+    expect(guarded).toBeGreaterThan(0);
+    expect(guarded).toBeLessThan(
+      deploy.indexOf("log '2. re-runnable Jobs are removed before the apply'"),
+    );
+    expect(deploy).toContain(
+      'require_held_roll "$CASSANDRA_STS" \'app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database\'',
+    );
+    expect(deploy).toContain(
+      'require_held_roll "$REDIS_STS" \'app.kubernetes.io/name=redis,app.kubernetes.io/component=cache\'',
+    );
+    expect(deploy).toContain('--allow-unheld-roll) ALLOW_UNHELD_ROLL=1 ;;');
   });
 });
 

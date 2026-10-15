@@ -213,6 +213,7 @@ spec:
                   # form works on busybox and on GNU coreutils alike.
                   CUTOFF="$(date -u -d "@$(( $(date -u +%s) - KEEP_DAYS * 86400 ))" +%Y%m%d)"
                   echo "cassandra-snapshot: tag ${TAG}, keeping ${KEEP_DAYS} days (cutoff ${CUTOFF})"
+                  KEYSPACES='jeiger_core jeiger_social jeiger_game jeiger_analytics'
 
                   # One node's snapshot and rotation. Every step returns its own
                   # failure: inside `if ! snapshot_node`, `set -e` is suspended
@@ -224,14 +225,34 @@ spec:
                     # must be cleared: a snapshot nobody removes pins every
                     # SSTable it ever referenced and the data volume fills with
                     # files `nodetool status` will not mention.
-                    kubectl exec "$1" -c cassandra -- \
-                      nodetool snapshot -t "${TAG}" \
-                        jeiger_core jeiger_social jeiger_game jeiger_analytics || return 1
+                    #
+                    # Idempotent within a day. The tag is the date alone
+                    # (rotation parses it), and `nodetool snapshot -t <tag>` on a
+                    # keyspace that already holds that tag exits 2 with
+                    # "Snapshot <tag> already exists" (cassandra 5.0.9, measured)
+                    # — so a manual run after the nightly one failed every node
+                    # (staging-data, 2026-10-15). A keyspace already listed under
+                    # today's tag counts as done; only the rest are snapshotted.
+                    # An empty keyspace is never listed and snapshots cleanly
+                    # again, which writes nothing.
+                    listed="$(kubectl exec "$1" -c cassandra -- nodetool listsnapshots)" || return 1
+                    todo=''
+                    for ks in ${KEYSPACES}; do
+                      if printf '%s\n' "${listed}" |
+                        awk -v t="${TAG}" -v k="${ks}" '$1 == t && $2 == k { found = 1 } END { exit !found }'; then
+                        echo "cassandra-snapshot: ${TAG} of ${ks} already on $1; counting it as done"
+                      else
+                        todo="${todo} ${ks}"
+                      fi
+                    done
+                    if [ -n "${todo}" ]; then
+                      # shellcheck disable=SC2086 # one argument per keyspace
+                      kubectl exec "$1" -c cassandra -- nodetool snapshot -t "${TAG}" ${todo} || return 1
+                    fi
 
                     # Rotation, by tag date rather than by count: a run that was
                     # skipped for three days must not delete three good
                     # snapshots to get back to N.
-                    listed="$(kubectl exec "$1" -c cassandra -- nodetool listsnapshots)" || return 1
                     for old in $(printf '%s\n' "${listed}" | awk '/^jeiger-/ {print $1}' | sort -u); do
                       day="${old#jeiger-}"
                       if [ "${day}" -lt "${CUTOFF}" ] 2>/dev/null; then

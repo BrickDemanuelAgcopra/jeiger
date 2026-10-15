@@ -151,3 +151,53 @@ stamp_applied() {
   kube annotate namespace "$DATA_NS" --overwrite \
     "$1=$2" "${1%-sha}-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null
 }
+
+# ---------------------------------------------------------------------------
+# A pod-template change to a quorum store rolls only under a hold (TASK-108u)
+# ---------------------------------------------------------------------------
+# On 2026-10-15 the staging apply for TASK-108q was run without the RUNBOOK's
+# `partition` step, and Cassandra rolled unheld: OrderedReady gates each pod on
+# Ready, not on the ring being whole, which is the 3x UN wait the procedure adds.
+# So the apply now refuses, before it changes anything, when it would change the
+# pod template of a StatefulSet that is not held.
+#
+# require_held_roll <statefulset> <label selector>
+#   "Would change" is a server-side dry-run of the same apply 02-deploy.sh runs,
+#   filtered to the StatefulSet's labels, compared with the live template (both
+#   defaulted by the API server, so an unchanged template compares equal; proven
+#   on k3s v1.36.4). "Held" is partition >= replicas. ALLOW_UNHELD_ROLL=1
+#   (--allow-unheld-roll) is the deliberate way past it.
+require_held_roll() {
+  local sts="$1" selector="$2" live planned replicas partition hold
+  live="$(kube -n "$DATA_NS" get statefulset "$sts" -o jsonpath='{.spec.template}' 2>/dev/null || true)"
+  if [[ -z $live ]]; then
+    skip "${sts}: not deployed yet, so nothing to roll"
+    return 0
+  fi
+  planned="$(kube apply -k "$(hostpath "$OVERLAY_DIR")" --server-side --dry-run=server \
+    --force-conflicts --field-manager=jeiger-data -l "$selector" \
+    -o 'jsonpath={range .items[?(@.kind=="StatefulSet")]}{.spec.template}{end}')" ||
+    die "${sts}: the server-side dry-run failed; nothing was applied."
+  [[ -n $planned ]] || die "${sts}: the overlay renders no StatefulSet for ${selector}; nothing was applied."
+  if [[ $planned == "$live" ]]; then
+    skip "${sts}: pod template unchanged"
+    return 0
+  fi
+  replicas="$(kube -n "$DATA_NS" get statefulset "$sts" -o jsonpath='{.spec.replicas}')"
+  partition="$(kube -n "$DATA_NS" get statefulset "$sts" -o jsonpath='{.spec.updateStrategy.rollingUpdate.partition}')"
+  if (( ${partition:-0} >= ${replicas:-1} )); then
+    skip "${sts}: pod template changes; held at partition ${partition} of ${replicas}, release it one ordinal at a time (RUNBOOK)"
+    return 0
+  fi
+  if [[ ${ALLOW_UNHELD_ROLL-0} == 1 ]]; then
+    warn "${sts}: pod template changes and the roll is NOT held (partition ${partition:-0} of ${replicas}); --allow-unheld-roll"
+    return 0
+  fi
+  hold="$(printf '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":%s}}}}' "$replicas")"
+  die "${sts}: this apply changes its pod template, and the roll is not held (partition ${partition:-0} of ${replicas}).
+  Nothing has been applied. Hold it first, then release it one ordinal at a time (RUNBOOK.md, Rolling a change):
+
+    kubectl -n ${DATA_NS} patch statefulset ${sts} --type merge -p '${hold}'
+
+  On jeiger-1 that is \`sudo k3s kubectl\`. To roll it unheld on purpose: --allow-unheld-roll"
+}

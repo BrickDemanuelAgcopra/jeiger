@@ -5,6 +5,7 @@
 #   ./02-deploy.sh prod
 #   ./02-deploy.sh staging --no-wait     # apply and return
 #   ./02-deploy.sh staging --skip-opensearch   # leave the OpenSearch release alone
+#   ./02-deploy.sh staging --allow-unheld-roll # roll Cassandra/Redis without a partition hold
 #
 # Order matters here in a way it does not in most of infra/k8s, and each step
 # says why. Idempotent throughout.
@@ -16,11 +17,13 @@ require_cmd kubectl helm
 
 WAIT=1
 SKIP_OPENSEARCH=0
+ALLOW_UNHELD_ROLL=0
 ENV_ARG=''
 for arg in "$@"; do
   case "$arg" in
     --no-wait) WAIT=0 ;;
     --skip-opensearch) SKIP_OPENSEARCH=1 ;;
+    --allow-unheld-roll) ALLOW_UNHELD_ROLL=1 ;;
     staging | prod) ENV_ARG="$arg" ;;
     *) die "unknown argument: $arg" ;;
   esac
@@ -119,6 +122,15 @@ if [[ $JEIGER_ENV == 'staging' ]]; then
   skip "operand image ${POSTGIS_IMAGE_NAME}:${POSTGIS_IMAGE_TAG} — build it with
     ./images/build-postgis.sh --load-local   (or --push <registry>)"
 fi
+printf '\n'
+
+# ---------------------------------------------------------------------------
+log '1b. a quorum store rolls only under a partition hold'
+# ---------------------------------------------------------------------------
+# Before anything changes: refuse a pod-template change to Cassandra or Redis
+# whose StatefulSet is not held (TASK-108u; lib.sh, require_held_roll).
+ALLOW_UNHELD_ROLL="$ALLOW_UNHELD_ROLL" require_held_roll "$CASSANDRA_STS" 'app.kubernetes.io/name=cassandra,app.kubernetes.io/component=database'
+ALLOW_UNHELD_ROLL="$ALLOW_UNHELD_ROLL" require_held_roll "$REDIS_STS" 'app.kubernetes.io/name=redis,app.kubernetes.io/component=cache'
 printf '\n'
 
 # ---------------------------------------------------------------------------
