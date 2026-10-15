@@ -320,6 +320,11 @@ spec:
 #
 # so `limits.cpu` 16 -> 20; everything else still fits. data-plane-quota.test.ts
 # recomputes this from `kubectl kustomize` and fails when a change outgrows it.
+#
+# TASK-108r then raised each Redis Sentinel's CPU limit 100m -> 500m (it was
+# throttled into TILT and liveness restarts), +1.2 of limits here and in
+# prod-data, requests unchanged: staging-data peaks at 18.8 of 20, prod-data at
+# 25.8 of 28. No ceiling moves.
 apiVersion: v1
 kind: ResourceQuota
 metadata:

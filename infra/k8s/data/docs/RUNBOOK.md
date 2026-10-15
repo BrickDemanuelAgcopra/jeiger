@@ -247,22 +247,37 @@ a `partition` set by `kubectl patch`, rolls nothing, and
 `rollout status` returns at once. Each lower partition then rolls exactly one
 pod, highest ordinal first.
 
-On `jeiger-1`, as `brick`. There is no clone of your own; export the files from
-the prod operator's clone, which only reads:
+On `jeiger-1`, as `brick`. There is no clone of your own, so export the files from
+the prod operator's clone, which is only read. Export **the merge commit the PR
+names**, not whatever `main` is when you run it, so what you apply is what was
+reviewed:
 
 ```sh
 k() { sudo k3s kubectl "$@"; }
 NS=staging-data
+SHA=<the merge commit the PR comment names>
 sudo -u claude-ops git -C /home/claude-ops/jeiger fetch -q origin main
+sudo -u claude-ops git -C /home/claude-ops/jeiger merge-base --is-ancestor "$SHA" origin/main && echo "on main: $SHA"
 rm -rf ~/jeiger-data && mkdir ~/jeiger-data
-sudo -u claude-ops git -C /home/claude-ops/jeiger archive origin/main infra/k8s | tar -x -C ~/jeiger-data
-sudo -u claude-ops git -C /home/claude-ops/jeiger log -1 --oneline origin/main   # the commit you are applying
+sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
+
+# 0. Read what this apply will change across ALL of infra/k8s/data, against
+#    the namespace's stamp (§ "Before any 02-deploy.sh"). STOP if anything
+#    outside this store moved (other stores' manifests, values/, versions.env):
+#    that is a separate, reviewed apply. Every 02-deploy.sh below carries
+#    --skip-opensearch, because step 5 (the OpenSearch Helm upgrade) runs
+#    BEFORE --no-wait returns — on 2026-10-15 it rolled OpenSearch mid-roll.
+#    If the change also moves the namespace's ResourceQuota (10-quotas.yaml),
+#    apply that object first; the PR names it.
 
 # 1. Hold the roll before anything changes the pod template.
 k -n $NS patch sts cassandra --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
 
-# 2. Apply. 02-deploy.sh finds the cluster through /etc/rancher/k3s/k3s.yaml as root.
-cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging
+# 2. Apply WITHOUT waiting. 02-deploy.sh finds the cluster through
+#    /etc/rancher/k3s/k3s.yaml as root. Without --no-wait it blocks on
+#    cassandra-init, which needs a whole ring — up to 40 minutes against one
+#    that is flapping, which is the ring this procedure exists to fix.
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait --skip-opensearch
 
 # 3. Release one node at a time; wait for 3x UN before the next.
 for o in 2 1 0; do
@@ -275,6 +290,13 @@ for o in 2 1 0; do
 done
 ```
 
+Then run the full deploy once more, now that the ring is whole, so that it
+waits for every store and provisioning Job and reports what it saw:
+
+```sh
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --skip-opensearch
+```
+
 Then prove the backups land, with a run by hand:
 
 ```sh
@@ -285,7 +307,7 @@ k -n $NS logs "job/$job" | tail -5          # ends: cassandra-snapshot: done
 for o in 0 1 2; do k -n $NS exec "cassandra-$o" -c cassandra -- nodetool listsnapshots | grep "jeiger-$(date -u +%Y%m%d)"; done
 ```
 
-**Prod-data** is the same sequence with `NS=prod-data` and `./02-deploy.sh prod`.
+**Prod-data** is the same sequence with `NS=prod-data` and `./02-deploy.sh prod --skip-opensearch`.
 Run it after staging is healthy. There TASK-108q changes only the selectors (PDB,
 Services, the two CronJobs' lookups), the probes (TCP liveness, readiness every
 30 s) and the two scripts, not resources, so the roll restarts each node once on
@@ -330,6 +352,81 @@ PW=$(kubectl -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSW
 kubectl -n $NS exec redis-0 -c redis -- env REDISCLI_AUTH="$PW" \
   redis-cli -h redis -p 6379 info replication | grep role
 ```
+
+### Rolling a change through the nodes, one at a time (TASK-108r)
+
+**Never during a Cassandra roll.** Roll one data store at a time, and start
+Redis only once the Cassandra ring is confirmed whole and its restarts are flat.
+Two stores restarting together turn one degraded dependency into two.
+
+A change to the pod template, sentinel's limit for example, restarts **both**
+containers of each pod, the data node included. The StatefulSet is `RollingUpdate`
+with `OrderedReady`, so a plain apply would roll all three back to back, gated
+only on Ready. Hold it with a `partition` as for Cassandra (above; the k3s proof
+there applies unchanged), and release one ordinal at a time:
+
+- **The master goes last, as a replica.** Before releasing the pod that is
+  currently master, `sentinel failover jeiger` moves the role off it.
+  HAProxy follows `role:master`, so clients don't notice.
+- **Between pods, quorum is whole again and clients can still write.**
+  `sentinel ckquorum jeiger` has to answer `OK 3 usable Sentinels`, and the
+  `redis` Service (HAProxy) has to reach a node answering `role:master`, before
+  the next ordinal is released.
+
+```sh
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+# Files: the merge commit, exported as in § Cassandra "Rolling a change…" (SHA=…).
+# First read what the apply will change (§ "Before any 02-deploy.sh") and STOP
+# if anything outside Redis moved. Every 02-deploy.sh here carries
+# --skip-opensearch: the OpenSearch upgrade runs before --no-wait returns.
+sentinel() { k -n $NS exec "redis-$1" -c sentinel -- redis-cli -p 26379 "${@:2}"; }
+master_pod() { sentinel 0 sentinel get-master-addr-by-name jeiger | head -1 | cut -d. -f1; }
+
+sentinel 0 sentinel ckquorum jeiger           # expect: OK 3 usable Sentinels
+k -n $NS patch sts redis --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait --skip-opensearch
+
+for o in 2 1 0; do
+  if [ "$(master_pod)" = "redis-$o" ]; then
+    sentinel "$o" sentinel failover jeiger
+    until [ "$(master_pod)" != "redis-$o" ]; do sleep 5; done
+    echo "master moved to $(master_pod)"
+  fi
+  k -n $NS patch sts redis --type merge -p "$(printf '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":%d}}}}' "$o")"
+  k -n $NS rollout status sts/redis --timeout=15m
+  until sentinel "$o" sentinel ckquorum jeiger 2>/dev/null | grep -q '^OK 3 usable'; do sleep 10; done
+  until k -n $NS exec "redis-$o" -c redis -- env REDISCLI_AUTH="$PW" redis-cli -h redis -p 6379 info replication 2>/dev/null | grep -q '^role:master'; do sleep 5; done
+  echo "redis-$o rolled; quorum OK with 3 Sentinels; HAProxy reaches the master ($(master_pod))"
+done
+```
+
+`PW` is the password from § Forcing a failover above
+(`PW=$(k -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)`);
+set it before the loop.
+When the loop is done, run `sudo ./02-deploy.sh staging --skip-opensearch` once
+more, without `--no-wait`, so that it waits for every store.
+
+**After the roll, prove the throttling is gone** (TASK-108r). Read each
+sentinel's own `cpu.stat` twice, 60 s apart. `nr_throttled` should grow by under
+1% of the periods that passed:
+
+```sh
+for o in 0 1 2; do
+  a=$(k -n $NS exec "redis-$o" -c sentinel -- cat /sys/fs/cgroup/cpu.stat)
+  sleep 60
+  b=$(k -n $NS exec "redis-$o" -c sentinel -- cat /sys/fs/cgroup/cpu.stat)
+  printf '%s\n%s\n' "$a" "$b" | awk -v pod="redis-$o" '
+    $1=="nr_periods"   { p[++np]=$2 }
+    $1=="nr_throttled" { t[++nt]=$2 }
+    END { dp=p[2]-p[1]; dt=t[2]-t[1]
+          printf "%s: %d of %d periods throttled (%.2f%%) %s\n", pod, dt, dp, (dp ? 100*dt/dp : 0), (dp && 100*dt/dp < 1 ? "OK" : "CHECK") }'
+done
+```
+
+If the cluster has already run its Cassandra roll from the same commit, its
+template is unchanged and the Cassandra partition step can be skipped. If not,
+hold both before the one `02-deploy.sh`.
 
 ### The proxies' view
 
@@ -583,6 +680,54 @@ Every script in this directory is idempotent:
 ./03-verify.sh staging           # the acceptance checks, with a backup and a restore
 ./03-verify.sh staging --quick   # ...without them
 ```
+
+### Before any `02-deploy.sh`: what will it change? (TASK-108t)
+
+`02-deploy.sh` applies **everything** under `infra/k8s/data`: base, overlays,
+`values/` (the OpenSearch release) and `versions.env`. Reviewing a PR's own
+files is not enough. On 2026-10-14 a Cassandra-only apply also rolled
+OpenSearch, because `values/opensearch.values.yaml` had changed since the last
+apply and nobody had diffed `values/`. So before any run:
+
+1. **What was applied last.** `02-deploy.sh` stamps the data namespace on every
+   successful run: `jeiger.com/data-applied-sha` once the overlay is applied,
+   and `jeiger.com/opensearch-applied-sha` once the OpenSearch release is.
+   Each has an `…-applied-at` beside it.
+
+   ```sh
+   k get ns staging-data -o go-template='{{range $k, $v := .metadata.annotations}}{{$k}}={{$v}}{{"\n"}}{{end}}' | grep applied
+   ```
+
+   No stamp means the namespace predates TASK-108t. Ask the prod operator for
+   the last commit applied there and write it once, by hand:
+   `k annotate ns staging-data --overwrite jeiger.com/data-applied-sha=<sha> jeiger.com/opensearch-applied-sha=<sha>`.
+
+2. **Everything that differs**, in the prod operator's clone:
+
+   ```sh
+   sudo -u claude-ops git -C /home/claude-ops/jeiger diff --stat <last-applied> <sha> -- infra/k8s/data
+   ```
+
+   `02-deploy.sh` prints the same list itself when it runs from a clone, and the
+   command to run when it runs from an export. **Stop if anything outside the
+   store you are changing moved.** That includes another store's manifests,
+   `values/` and `versions.env`. Apply it separately, reviewed for what it rolls.
+
+3. **Leave OpenSearch alone when the change is not about it:**
+   `./02-deploy.sh staging --skip-opensearch` applies the overlay and skips the
+   Helm release entirely (no certificate wait, no upgrade, no stamp).
+
+An export made with `git archive <sha>` knows its own commit: `SOURCE_COMMIT`
+is filled in by `export-subst` (`.gitattributes`), so the stamp names the commit
+you exported. From a clone with local edits, the stamp carries `+dirty`.
+
+**OpenSearch's Helm upgrade does not roll back by itself any more.** It waits up
+to 30 minutes, and on failure it stops with the cluster as the roll left it,
+because an automatic rollback of a 3-node StatefulSet is a second rolling
+restart of an already-degraded cluster. Read the state first
+(`k -n $NS get pods -l app.kubernetes.io/component=opensearch-cluster-master`,
+`helm -n $NS history opensearch`), then choose `helm -n $NS rollback opensearch <rev>`
+or a fix forward.
 
 `02-deploy.sh` deletes and recreates the two provisioning Jobs on every run —
 that is what makes a changed grant, bucket policy or rotated credential actually

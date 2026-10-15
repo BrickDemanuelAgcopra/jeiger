@@ -17,3 +17,7 @@ pnpm-lock.yaml -diff linguist-generated
 *.woff binary
 *.woff2 binary
 *.mp4 binary
+
+# git archive writes the archived commit into this file, so a data-plane deploy
+# run from an export (no .git, e.g. brick on jeiger-1) knows what it applies.
+infra/k8s/data/SOURCE_COMMIT export-subst

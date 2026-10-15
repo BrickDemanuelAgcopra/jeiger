@@ -242,8 +242,13 @@ spec:
             requests:
               cpu: 20m
               memory: 96Mi
+            # 500m, not 100m (TASK-108r): at 100m a third to two fifths of all
+            # CFS periods were throttled, the event loop stalled past Sentinel's
+            # 2 s TILT threshold, and liveness restarted it (prod redis-0 136,
+            # staging redis-2 130). A limit is not a reservation; the request
+            # stays 20m. Both data quotas hold it (data-plane-quota.test.ts).
             limits:
-              cpu: 100m
+              cpu: 500m
               memory: 96Mi
         # -------------------------------------------------------------------
         # redis_exporter — PDD §17's "Redis memory" (P40)

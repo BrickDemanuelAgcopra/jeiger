@@ -101,3 +101,53 @@ wait_for() {
     die "${resource} never appeared in ${ns}"
   kube -n "$ns" wait --for="$condition" "$resource" --timeout="$timeout"
 }
+
+# ---------------------------------------------------------------------------
+# What is being applied, and what was applied last (TASK-108t)
+# ---------------------------------------------------------------------------
+# The namespace carries the last commit each half of 02-deploy.sh applied, so
+# the next operator can diff ALL of infra/k8s/data against it before applying
+# — the 2026-10-14 staging apply rolled OpenSearch for a values.yaml change
+# nobody had diffed, because the review read base/ and overlays/ only.
+# Used by 02-deploy.sh, which sources this file; shellcheck reads one file at a
+# time and cannot see that. One directive, one statement, as above.
+# shellcheck disable=SC2034
+readonly DATA_APPLIED_ANNOTATION='jeiger.com/data-applied-sha' OPENSEARCH_APPLIED_ANNOTATION='jeiger.com/opensearch-applied-sha'
+
+# source_commit — the commit these files came from. An export made with
+# `git archive <sha>` carries it in SOURCE_COMMIT (export-subst, .gitattributes);
+# a clone answers from git, marked +dirty when infra/k8s/data has local changes;
+# anything else is `unknown`.
+source_commit() {
+  local recorded head
+  recorded="$(tr -d '[:space:]' <"${DATA_DIR}/SOURCE_COMMIT" 2>/dev/null || true)"
+  if [[ $recorded =~ ^[0-9a-f]{40}$ ]]; then
+    printf '%s' "$recorded"
+  elif head="$(git -C "$DATA_DIR" rev-parse --verify -q HEAD 2>/dev/null)"; then
+    if [[ -n "$(git -C "$DATA_DIR" status --porcelain -- . 2>/dev/null)" ]]; then
+      printf '%s+dirty' "$head"
+    else
+      printf '%s' "$head"
+    fi
+  else
+    printf 'unknown'
+  fi
+}
+
+# applied_commit <annotation> — what the namespace says was applied last, or
+# nothing. A go-template's `index` takes the key as a string, dots and all (a
+# jsonpath key would need its dots escaped, and bash 5.2's pattern replacement
+# eats the backslash); a key that is absent from a map that exists prints
+# `<no value>` (k3s v1.36.4, tested), which is read as "never stamped".
+applied_commit() {
+  local value
+  value="$(kube get namespace "$DATA_NS" -o go-template="{{with .metadata.annotations}}{{index . \"$1\"}}{{end}}" 2>/dev/null || true)"
+  [[ $value == '<no value>' ]] && value=''
+  printf '%s' "$value"
+}
+
+# stamp_applied <annotation> <commit> — record a successful apply.
+stamp_applied() {
+  kube annotate namespace "$DATA_NS" --overwrite \
+    "$1=$2" "${1%-sha}-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null
+}
