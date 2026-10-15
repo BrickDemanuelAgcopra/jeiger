@@ -262,8 +262,11 @@ rm -rf ~/jeiger-data && mkdir ~/jeiger-data
 sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
 
 # 0. Read what this apply will change across ALL of infra/k8s/data, against
-#    the namespace's stamp (§ "Before any 02-deploy.sh"). Add --skip-opensearch
-#    below unless the change is meant to reach OpenSearch.
+#    the namespace's stamp (§ "Before any 02-deploy.sh"). STOP if anything
+#    outside this store moved (other stores' manifests, values/, versions.env):
+#    that is a separate, reviewed apply. Every 02-deploy.sh below carries
+#    --skip-opensearch, because step 5 (the OpenSearch Helm upgrade) runs
+#    BEFORE --no-wait returns — on 2026-10-15 it rolled OpenSearch mid-roll.
 #    If the change also moves the namespace's ResourceQuota (10-quotas.yaml),
 #    apply that object first; the PR names it.
 
@@ -274,7 +277,7 @@ k -n $NS patch sts cassandra --type merge -p '{"spec":{"updateStrategy":{"rollin
 #    /etc/rancher/k3s/k3s.yaml as root. Without --no-wait it blocks on
 #    cassandra-init, which needs a whole ring — up to 40 minutes against one
 #    that is flapping, which is the ring this procedure exists to fix.
-cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait --skip-opensearch
 
 # 3. Release one node at a time; wait for 3x UN before the next.
 for o in 2 1 0; do
@@ -291,7 +294,7 @@ Then run the full deploy once more, now that the ring is whole, so that it
 waits for every store and provisioning Job and reports what it saw:
 
 ```sh
-cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --skip-opensearch
 ```
 
 Then prove the backups land, with a run by hand:
@@ -304,7 +307,7 @@ k -n $NS logs "job/$job" | tail -5          # ends: cassandra-snapshot: done
 for o in 0 1 2; do k -n $NS exec "cassandra-$o" -c cassandra -- nodetool listsnapshots | grep "jeiger-$(date -u +%Y%m%d)"; done
 ```
 
-**Prod-data** is the same sequence with `NS=prod-data` and `./02-deploy.sh prod`.
+**Prod-data** is the same sequence with `NS=prod-data` and `./02-deploy.sh prod --skip-opensearch`.
 Run it after staging is healthy. There TASK-108q changes only the selectors (PDB,
 Services, the two CronJobs' lookups), the probes (TCP liveness, readiness every
 30 s) and the two scripts, not resources, so the roll restarts each node once on
@@ -374,14 +377,15 @@ there applies unchanged), and release one ordinal at a time:
 k() { sudo k3s kubectl "$@"; }
 NS=staging-data
 # Files: the merge commit, exported as in § Cassandra "Rolling a change…" (SHA=…).
-# First read what the apply will change (§ "Before any 02-deploy.sh"); a
-# Redis-only change runs 02-deploy.sh with --skip-opensearch.
+# First read what the apply will change (§ "Before any 02-deploy.sh") and STOP
+# if anything outside Redis moved. Every 02-deploy.sh here carries
+# --skip-opensearch: the OpenSearch upgrade runs before --no-wait returns.
 sentinel() { k -n $NS exec "redis-$1" -c sentinel -- redis-cli -p 26379 "${@:2}"; }
 master_pod() { sentinel 0 sentinel get-master-addr-by-name jeiger | head -1 | cut -d. -f1; }
 
 sentinel 0 sentinel ckquorum jeiger           # expect: OK 3 usable Sentinels
 k -n $NS patch sts redis --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
-cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait --skip-opensearch
 
 for o in 2 1 0; do
   if [ "$(master_pod)" = "redis-$o" ]; then
@@ -400,8 +404,8 @@ done
 `PW` is the password from § Forcing a failover above
 (`PW=$(k -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)`);
 set it before the loop.
-When the loop is done, run `sudo ./02-deploy.sh staging` once more, without
-`--no-wait`, so that it waits for every store.
+When the loop is done, run `sudo ./02-deploy.sh staging --skip-opensearch` once
+more, without `--no-wait`, so that it waits for every store.
 
 **After the roll, prove the throttling is gone** (TASK-108r). Read each
 sentinel's own `cpu.stat` twice, 60 s apart. `nr_throttled` should grow by under
@@ -705,8 +709,9 @@ apply and nobody had diffed `values/`. So before any run:
    ```
 
    `02-deploy.sh` prints the same list itself when it runs from a clone, and the
-   command to run when it runs from an export. Any file there that the change
-   did not mean to touch is a decision to make **before** the apply.
+   command to run when it runs from an export. **Stop if anything outside the
+   store you are changing moved.** That includes another store's manifests,
+   `values/` and `versions.env`. Apply it separately, reviewed for what it rolls.
 
 3. **Leave OpenSearch alone when the change is not about it:**
    `./02-deploy.sh staging --skip-opensearch` applies the overlay and skips the

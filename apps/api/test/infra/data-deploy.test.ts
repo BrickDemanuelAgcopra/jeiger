@@ -76,6 +76,22 @@ describe('data-plane deploy provenance (TASK-108t)', () => {
     expect(openSearchStamp).toBeLessThan(noWait);
   });
 
+  it('runs every 02-deploy.sh in the rolling procedures with --skip-opensearch', () => {
+    // Step 5, the OpenSearch Helm upgrade, runs before --no-wait returns: on
+    // 2026-10-15 a Cassandra roll's `--no-wait` apply rolled OpenSearch too, then
+    // rolled it back (#53 review). A store's roll must not touch another store.
+    const runbook = read('infra/k8s/data/docs/RUNBOOK.md');
+    const sections = runbook.split('### ').filter((part) => part.startsWith('Rolling a change'));
+    expect(sections).toHaveLength(2);
+    const runs = sections
+      .flatMap((section) => section.split('## ')[0]?.split('\n') ?? [])
+      .filter(
+        (line) => line.includes('02-deploy.sh staging') || line.includes('02-deploy.sh prod'),
+      );
+    expect(runs.length).toBeGreaterThanOrEqual(5);
+    for (const line of runs) expect(line, line).toContain('--skip-opensearch');
+  });
+
   it('skips the OpenSearch release and its wait with --skip-opensearch', () => {
     expect(deploy).toContain('--skip-opensearch) SKIP_OPENSEARCH=1 ;;');
     const wait = deploy.indexOf("log '   OpenSearch'");
