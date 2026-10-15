@@ -64,6 +64,40 @@ patches:
         path: /spec/template/spec/imagePullSecrets
         value:
           - name: ghcr-pull
+  # TASK-108q: two CPUs, as in prod. At the base's one, a node at steady state
+  # used 1120m of it (cassandra-2, 2026-10-14), so every `nodetool` probe — a
+  # fresh JVM in the same throttled cgroup — overran its timeout, the liveness
+  # probe killed a healthy node (exit 143, not OOM), and it came back with more
+  # to catch up on: 96 / 40 / 152 restarts in 2d3h, against prod's 0 / 0 / 3 at
+  # two CPUs.
+  #
+  # Memory stays at the base's 1536Mi with a 768M heap. The pinned image keeps
+  # memtables on heap (`memtable_allocation_type: heap_buffers`), and the
+  # off-heap pools default to fractions of the heap: the chunk cache to
+  # min(512MiB, heap/4) = 192MiB and the networking cache to min(128MiB,
+  # heap/16) = 48MiB. With roughly 250MiB of JVM overhead (metaspace, code
+  # cache, about 150 thread stacks at 256k, GC structures — an estimate), that
+  # comes to about 1.26GiB against a measured 1.17Gi working set. The headroom is
+  # 1536 - 1198 = 338Mi (22%), and the last terminations were SIGTERM (143), not
+  # OOMKilled (137). A 1G heap would move all three heap-relative pools up with
+  # it (256 + 64MiB) and need a 2Gi limit, which is a second variable in a fix
+  # whose cause is CPU. Revisit if the working set passes about 1.3Gi (85%).
+  - target:
+      kind: StatefulSet
+      name: cassandra
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: cassandra
+      spec:
+        template:
+          spec:
+            containers:
+              - name: cassandra
+                resources:
+                  limits:
+                    cpu: '2'
 
   # --- Redis ---------------------------------------------------------------
   - target:
