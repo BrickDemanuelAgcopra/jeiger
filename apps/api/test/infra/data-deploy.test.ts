@@ -270,6 +270,37 @@ describe('02-deploy.sh --opensearch-only (TASK-108v)', () => {
   });
 });
 
+describe('RUNBOOK commands brick can run (TASK-108v review)', () => {
+  // brick on jeiger-1 has no kubeconfig: kubectl is `sudo k3s kubectl`, and helm
+  // needs the k3s kubeconfig passed in. A bare `helm -n …` in a brick block
+  // reaches no cluster (prod operator, #55 review).
+  const runbook = read('infra/k8s/data/docs/RUNBOOK.md');
+  const H = 'h() { sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm "$@"; }';
+
+  it('never runs a bare helm -n', () => {
+    expect(runbook).not.toContain('helm -n');
+  });
+
+  it('defines h() wherever a section calls it', () => {
+    const sections = runbook
+      .split('\n### ')
+      .filter((section) => section.includes('h -n $NS') || section.includes('h -n prod-data'));
+    expect(sections.length).toBeGreaterThanOrEqual(2);
+    for (const section of sections) expect(section.includes(H), section.slice(0, 60)).toBe(true);
+  });
+
+  it('judges the Redis after-check on restarts, +tilt and stall, not the percentage alone', () => {
+    for (const piece of [
+      '$1=="throttled_usec"',
+      "grep -c '+tilt'",
+      'restartCount',
+      '(pct<1 || ms<200)',
+    ]) {
+      expect(runbook, piece).toContain(piece);
+    }
+  });
+});
+
 describe('helm_install (TASK-108t)', () => {
   /** The failure and timeout flags `helm_install` hands helm, one argument per line. */
   const flags = (env: string): string => {

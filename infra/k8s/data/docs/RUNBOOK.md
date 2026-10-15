@@ -407,20 +407,34 @@ set it before the loop.
 When the loop is done, run `sudo ./02-deploy.sh staging --skip-opensearch` once
 more, without `--no-wait`, so that it waits for every store.
 
-**After the roll, prove the throttling is gone** (TASK-108r). Read each
-sentinel's own `cpu.stat` twice, 60 s apart. `nr_throttled` should grow by under
-1% of the periods that passed:
+**After the roll, prove the throttling is gone** (TASK-108r). For each sentinel,
+it passes on all three of:
+
+- **0 restarts** of the `sentinel` container;
+- **0 `+tilt` events** in its log since the roll (the roll restarted every pod,
+  so the current container's log is exactly that span);
+- under 1% of CFS periods throttled **or** under 200 ms stalled
+  (`throttled_usec`), over 60 s.
+
+The percentage alone is not enough. A sentinel read minutes after its own
+restart showed 1.2–3.2% of periods throttled (staging-data, 2026-10-15), while
+what hurts Sentinel is the stall: a stall over 2 s is a TILT. Read it again an
+hour later too.
 
 ```sh
 for o in 0 1 2; do
+  restarts=$(k -n $NS get pod "redis-$o" -o jsonpath='{.status.containerStatuses[?(@.name=="sentinel")].restartCount}')
+  tilts=$(k -n $NS logs "redis-$o" -c sentinel | grep -c '+tilt' || true)
   a=$(k -n $NS exec "redis-$o" -c sentinel -- cat /sys/fs/cgroup/cpu.stat)
   sleep 60
   b=$(k -n $NS exec "redis-$o" -c sentinel -- cat /sys/fs/cgroup/cpu.stat)
-  printf '%s\n%s\n' "$a" "$b" | awk -v pod="redis-$o" '
-    $1=="nr_periods"   { p[++np]=$2 }
-    $1=="nr_throttled" { t[++nt]=$2 }
-    END { dp=p[2]-p[1]; dt=t[2]-t[1]
-          printf "%s: %d of %d periods throttled (%.2f%%) %s\n", pod, dt, dp, (dp ? 100*dt/dp : 0), (dp && 100*dt/dp < 1 ? "OK" : "CHECK") }'
+  printf '%s\n%s\n' "$a" "$b" | awk -v pod="redis-$o" -v restarts="$restarts" -v tilts="$tilts" '
+    $1=="nr_periods"     { p[++np]=$2 }
+    $1=="nr_throttled"   { t[++nt]=$2 }
+    $1=="throttled_usec" { u[++nu]=$2 }
+    END { dp=p[2]-p[1]; dt=t[2]-t[1]; ms=(u[2]-u[1])/1000; pct=(dp ? 100*dt/dp : 0)
+          ok=(restarts==0 && tilts==0 && (pct<1 || ms<200))
+          printf "%s: restarts %d, +tilt %d, %d of %d periods throttled (%.2f%%), stalled %.0f ms in 60 s  %s\n", pod, restarts, tilts, dt, dp, pct, ms, (ok ? "OK" : "CHECK") }'
 done
 ```
 
@@ -589,6 +603,7 @@ known rather than assumed.
 
 ```sh
 k() { sudo k3s kubectl "$@"; }
+h() { sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm "$@"; }   # brick has no kubeconfig of its own
 NS=staging-data
 PW=$(k -n $NS get secret opensearch-credentials -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
 os() { printf 'user = "admin:%s"\n' "$PW" | k -n $NS exec -i opensearch-cluster-master-0 -c opensearch -- curl -sS -K - --cacert /usr/share/opensearch/config/certs/ca.crt "https://localhost:9200/$1"; }
@@ -598,7 +613,7 @@ os() { printf 'user = "admin:%s"\n' "$PW" | k -n $NS exec -i opensearch-cluster-
 #    (or OpenSearch's lines in versions.env) may have moved. Anything else: STOP.
 #  - The cluster, the release and the live role:
 os '_cluster/health?pretty'                            # green, or a known yellow
-helm -n $NS history opensearch                         # the revision you are leaving
+h -n $NS history opensearch                            # the revision you are leaving
 os '_plugins/_security/api/roles/jeiger_indexer?pretty'
 
 # Apply: the release alone.
@@ -607,15 +622,25 @@ cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --opensearch-only
 # After.
 k -n $NS get pods -l app.kubernetes.io/component=opensearch-cluster-master   # 3/3 Ready
 os '_cluster/health?pretty'
-helm -n $NS history opensearch                         # a new revision, status deployed
+h -n $NS history opensearch                            # a new revision, status deployed
 k get ns $NS -o go-template='{{index .metadata.annotations "jeiger.com/opensearch-applied-sha"}}{{"\n"}}'
 os '_plugins/_security/api/roles/jeiger_indexer?pretty'   # compare with Before
+
+# If a node is not Ready, capture it BEFORE doing anything else. Revision 2
+# stalled at 2/3 on 2026-10-15 and nobody yet knows why.
+for p in $(k -n $NS get pods -l app.kubernetes.io/component=opensearch-cluster-master \
+    -o jsonpath='{range .items[?(@.status.containerStatuses[0].ready==false)]}{.metadata.name}{"\n"}{end}'); do
+  echo "===== $p"
+  k -n $NS describe pod "$p" | tail -30
+  k -n $NS logs "$p" -c opensearch --tail=80
+done
+os '_cat/recovery?active_only=true&v'                  # shard recoveries still running
 ```
 
 **If the upgrade fails** (Helm exits non-zero after up to 30 minutes), nothing
 rolls back by itself. Read the pods, `_cluster/health` and `helm history`
 first. Then either fix forward, or roll back deliberately with
-`helm -n $NS rollback opensearch <revision>`, knowing that is another rolling
+`h -n $NS rollback opensearch <revision>`, knowing that is another rolling
 restart. Record what you saw on the task either way.
 
 ---
@@ -737,6 +762,14 @@ files is not enough. On 2026-10-14 a Cassandra-only apply also rolled
 OpenSearch, because `values/opensearch.values.yaml` had changed since the last
 apply and nobody had diffed `values/`. So before any run:
 
+As `brick` on jeiger-1, `k` and `h` below are k3s's own kubectl and a `helm`
+that can reach the cluster (brick has no kubeconfig of its own):
+
+```sh
+k() { sudo k3s kubectl "$@"; }
+h() { sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm "$@"; }
+```
+
 1. **What was applied last.** `02-deploy.sh` stamps the data namespace on every
    successful run: `jeiger.com/data-applied-sha` once the overlay is applied,
    and `jeiger.com/opensearch-applied-sha` once the OpenSearch release is.
@@ -759,7 +792,7 @@ apply and nobody had diffed `values/`. So before any run:
      ```
 
    - **prod-data: unknown. Read it before stamping.**
-     `helm -n prod-data history opensearch` gives the OpenSearch revision and
+     `h -n prod-data history opensearch` gives the OpenSearch revision and
      when it was applied. The overlay's commit has to come from whoever ran the
      last `02-deploy.sh prod`; start with the 2026-10-12 evidence file,
      `deploy-prod.txt`. Don't guess: a wrong stamp makes the next diff lie.
@@ -797,7 +830,7 @@ to 30 minutes, and on failure it stops with the cluster as the roll left it,
 because an automatic rollback of a 3-node StatefulSet is a second rolling
 restart of an already-degraded cluster. Read the state first
 (`k -n $NS get pods -l app.kubernetes.io/component=opensearch-cluster-master`,
-`helm -n $NS history opensearch`), then choose `helm -n $NS rollback opensearch <rev>`
+`h -n $NS history opensearch`), then choose `h -n $NS rollback opensearch <rev>`
 or a fix forward.
 
 `02-deploy.sh` deletes and recreates the two provisioning Jobs on every run —
