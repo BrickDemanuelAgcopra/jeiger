@@ -307,5 +307,11 @@ if ((!OPENSEARCH_ONLY)); then
 fi
 printf '\n'
 
-log "${JEIGER_ENV} data stores are up. Verify them:"
+if ((OPENSEARCH_ONLY)); then
+  # Only OpenSearch was applied and waited for; the other stores were not
+  # looked at, so saying they are up would be a claim this run never checked.
+  log "${JEIGER_ENV} OpenSearch is up. Verify it:"
+else
+  log "${JEIGER_ENV} data stores are up. Verify them:"
+fi
 printf '\n  ./03-verify.sh %s\n\n' "$JEIGER_ENV"

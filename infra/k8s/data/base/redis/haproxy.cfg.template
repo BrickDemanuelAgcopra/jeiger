@@ -100,6 +100,16 @@ listen redis
     #
     # `expect string role:master` matches anywhere in the response, which is
     # what makes it work against the multi-line INFO payload.
+    #
+    # THE CHECK DECIDES NEW CONNECTIONS ONLY, unless the server line says
+    # otherwise. A node that stops answering `role:master` is taken out of
+    # rotation, but by default every session already open to it stays open.
+    # The application's connections are long-lived (see `timeout client 0`
+    # above), so after a Sentinel failover they would all still be on the
+    # demoted node and answering READONLY. That is staging rc.7 (TASK-108w).
+    # Each server line therefore carries `on-marked-down shutdown-sessions`
+    # (render-haproxy.sh), which cuts those sessions the moment the check
+    # fails, and the clients reconnect to whichever node passes it.
     tcp-check send AUTH\ __REDIS_PASSWORD__\r\n
     tcp-check expect string +OK
     tcp-check send PING\r\n
