@@ -72,14 +72,11 @@ validate_cidr() {
 #
 # The provider's image shipped /etc/cron.hourly/free (`echo 1 >
 # /proc/sys/vm/drop_caches`) and /etc/cron.hourly/fstrim (`fstrim /`) on all
-# three production nodes. Every hour at :17 they emptied the page cache under
-# PostgreSQL, Cassandra, OpenSearch, MinIO and etcd and trimmed the root
-# filesystem, and in those windows (2026-10-15):
-#   - k3s logged etcd "took too long" slow requests and leader lines on every
-#     node, with timeouts on jeiger-3;
-#   - two of the three Redis Sentinels entered TILT at once, so for about 30 s
-#     there was no Sentinel quorum to fail the master over;
-#   - every store came back to a cold cache and read from disk again.
+# three production nodes. This is hygiene: an hourly drop_caches empties the
+# page cache under PostgreSQL, Cassandra, OpenSearch, MinIO and etcd every hour,
+# so every store reads from disk again, and an hourly fstrim adds I/O the weekly
+# timer already covers. Removed on 2026-10-15 while investigating the :17
+# etcd/Sentinel stalls (TASK-108z); the stalls persisted without them.
 # A weekly trim is what discard-capable disks need, and systemd's fstrim.timer
 # already does it; it is not a cron job, so this step never touches it.
 #

@@ -2,8 +2,11 @@
  * TASK-108z · PDD §16 · `01-harden-vps.sh` step 4c.
  *
  * The provider's image shipped hourly cron jobs that drop the page cache and
- * trim the root filesystem; at every :17 they stalled etcd and put two Redis
- * Sentinels into TILT at once. A rebuilt node must not regain them, so the
+ * trim the root filesystem. That is hygiene: an hourly cache drop empties the
+ * page cache under every store, and an hourly trim adds I/O the weekly timer
+ * already covers. Removed on 2026-10-15 while investigating the :17
+ * etcd/Sentinel stalls (TASK-108z); the stalls persisted without them. A
+ * rebuilt node must not regain them, so the
  * hardening script moves any such job out of cron.hourly / cron.daily, and
  * stops — moving nothing — on one whose schedule it cannot judge.
  *
