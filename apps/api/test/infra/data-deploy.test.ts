@@ -84,3 +84,44 @@ describe('data-plane deploy provenance (TASK-108t)', () => {
     );
   });
 });
+
+describe('helm_install (TASK-108t)', () => {
+  /** The failure and timeout flags `helm_install` hands helm, one argument per line. */
+  const flags = (env: string): string => {
+    const args = bash(
+      `helm() { printf '%s\\n' "$@"; }\nsource infra/k8s/bootstrap/lib/common.sh >/dev/null 2>&1\n` +
+        `${env} helm_install rel chart 1.0 ns`,
+    ).split('\n');
+    const timeout = args.indexOf('--timeout');
+    return [
+      ...args.filter((arg) => arg === '--rollback-on-failure' || arg.startsWith('--wait')),
+      `--timeout ${args[timeout + 1] ?? '?'}`,
+    ].join(' ');
+  };
+
+  it.skipIf(!hasBash)(
+    'keeps --rollback-on-failure and 10m for every caller that does not opt out',
+    () => {
+      expect(flags('')).toBe('--rollback-on-failure --timeout 10m');
+    },
+  );
+
+  it.skipIf(!hasBash)('waits with the watcher and never rolls back when a caller opts out', () => {
+    expect(flags('HELM_TIMEOUT=30m HELM_ROLLBACK_ON_FAILURE=0')).toBe(
+      '--wait=watcher --timeout 30m',
+    );
+  });
+
+  it('opts out for OpenSearch, and for nothing else', () => {
+    const optOuts = [
+      'infra/k8s/data/02-deploy.sh',
+      'infra/k8s/data/01-install-operators.sh',
+      'infra/k8s/bootstrap/04-install-addons.sh',
+      'infra/observability/01-install.sh',
+    ]
+      .map((path) => [path, read(path).split('HELM_ROLLBACK_ON_FAILURE=0').length - 1] as const)
+      .filter(([, count]) => count > 0);
+    expect(optOuts).toEqual([['infra/k8s/data/02-deploy.sh', 1]]);
+    expect(deploy).toContain('HELM_TIMEOUT=30m HELM_ROLLBACK_ON_FAILURE=0');
+  });
+});

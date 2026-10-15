@@ -214,7 +214,15 @@ else
   helm repo add opensearch "$OPENSEARCH_CHART_REPO" --force-update >/dev/null
   helm repo update opensearch >/dev/null
 
-  helm_install "$OPENSEARCH_RELEASE" "opensearch/${OPENSEARCH_CHART_NAME}" \
+  # 30 minutes and no automatic rollback (TASK-108t). A 3-node roll has each
+  # node rejoin and its shards recover before the next goes. On staging-data
+  # (2026-10-14) the roll had not finished at 10 minutes (`Ready: 2/3, context
+  # deadline exceeded`; why is not yet established), and --rollback-on-failure
+  # then rolled all three AGAIN. If it fails now, it stops with the cluster as
+  # the roll left it, and the operator chooses:
+  #   helm -n <ns> history opensearch;  helm -n <ns> rollback opensearch <rev>
+  HELM_TIMEOUT=30m HELM_ROLLBACK_ON_FAILURE=0 \
+    helm_install "$OPENSEARCH_RELEASE" "opensearch/${OPENSEARCH_CHART_NAME}" \
     "$OPENSEARCH_CHART_VERSION" "$DATA_NS" \
     --values "$(hostpath "${DATA_DIR}/values/opensearch.values.yaml")" \
     --values "$(hostpath "${DATA_DIR}/values/opensearch.${JEIGER_ENV}.values.yaml")"

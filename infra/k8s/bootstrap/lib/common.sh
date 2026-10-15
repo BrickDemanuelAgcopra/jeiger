@@ -172,20 +172,31 @@ wait_rollout() {
 # `upgrade --install` is the idempotent form; --rollback-on-failure means a
 # failed install leaves no half-applied release for the next run to trip over.
 # (Helm 4 renamed this from --atomic, which still works but warns.)
+#
+# Two knobs, defaults unchanged for every caller (TASK-108t):
+#   HELM_TIMEOUT=10m             how long Helm waits for the release
+#   HELM_ROLLBACK_ON_FAILURE=1   0 = wait (`--wait=watcher`) but never roll back
+# A rollback of a StatefulSet release is a second rolling restart. For a
+# clustered store already degraded by the failed roll, that doubles the
+# disruption instead of ending it, so such a caller fails loudly and leaves the
+# decision to an operator. In Helm 4.3 `--wait` defaults to `hookOnly` unless
+# --rollback-on-failure is set, so the no-rollback form must name `watcher`, or
+# Helm reports success before a pod is Ready.
 helm_install() {
   local release="$1" chart="$2" version="$3" namespace="$4"
   shift 4
-  local -a kubeconfig_args=()
+  local -a kubeconfig_args=() failure_args=(--rollback-on-failure)
   if [[ -z ${KUBECONFIG-} && -r /etc/rancher/k3s/k3s.yaml ]]; then
     kubeconfig_args=(--kubeconfig /etc/rancher/k3s/k3s.yaml)
   fi
+  [[ ${HELM_ROLLBACK_ON_FAILURE-1} == 0 ]] && failure_args=(--wait=watcher)
   helm upgrade --install "$release" "$chart" \
     "${kubeconfig_args[@]}" \
     --version "$version" \
     --namespace "$namespace" \
     --create-namespace \
-    --rollback-on-failure \
-    --timeout 10m \
+    "${failure_args[@]}" \
+    --timeout "${HELM_TIMEOUT-10m}" \
     "$@"
 }
 

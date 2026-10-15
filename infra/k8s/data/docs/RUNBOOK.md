@@ -716,6 +716,14 @@ An export made with `git archive <sha>` knows its own commit: `SOURCE_COMMIT`
 is filled in by `export-subst` (`.gitattributes`), so the stamp names the commit
 you exported. From a clone with local edits, the stamp carries `+dirty`.
 
+**OpenSearch's Helm upgrade does not roll back by itself any more.** It waits up
+to 30 minutes, and on failure it stops with the cluster as the roll left it,
+because an automatic rollback of a 3-node StatefulSet is a second rolling
+restart of an already-degraded cluster. Read the state first
+(`k -n $NS get pods -l app.kubernetes.io/component=opensearch-cluster-master`,
+`helm -n $NS history opensearch`), then choose `helm -n $NS rollback opensearch <rev>`
+or a fix forward.
+
 `02-deploy.sh` deletes and recreates the two provisioning Jobs on every run —
 that is what makes a changed grant, bucket policy or rotated credential actually
 converge, since a Job's pod template is immutable and an apply over an unchanged
