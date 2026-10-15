@@ -340,8 +340,12 @@ kubectl -n $NS exec redis-0 -c sentinel -- redis-cli -p 26379 sentinel get-maste
 ```
 
 Applications never ask this. They connect to the `redis` Service, which is
-HAProxy, which routes to whichever node answers `role:master` — so a failover
-needs no client change and no restart.
+HAProxy, which routes to whichever node answers `role:master`. A failover
+needs no client change and no restart **only with both halves of TASK-108w in
+place**: HAProxy's `on-marked-down shutdown-sessions` cuts the sessions still
+open to the demoted node, and `apps/api` reconnects on `READONLY`. Without
+them, staging rc.7 (2026-10-15) kept every long-lived connection on the
+demoted node and logged READONLY until the pods were restarted.
 
 ### Forcing a failover
 
@@ -453,6 +457,95 @@ An HAProxy with no backend UP means no node is answering `role:master`: either
 Sentinel has not finished a failover, or the password the proxy renders its
 health check with no longer matches. The second is what the
 `jeiger.com/redis-credentials-version` annotation exists to prevent.
+
+### Applying the proxies' session cut, then the failover drill (TASK-108w)
+
+**What changed.** Each `server` line that `render-haproxy.sh` writes now carries
+`on-marked-down shutdown-sessions`. When a node fails the `role:master` check,
+HAProxy closes every session it holds to that node, and the client reconnects
+to the new master. Measured against the pinned haproxy 3.4.4 and redis 8.10.1
+images, the cut comes about 6 s after the failover. Each failing check waits out
+`timeout check 2s` (`Layer7 timeout … expect string 'role:master'`), and
+`fall 2` needs two of them. The cut session is logged with termination code
+`DC`.
+
+**This is a data-plane apply under TASK-108u's rules, in its own window.** Never
+run it during a Cassandra, Redis or OpenSearch roll. `redis-haproxy` is a
+Deployment (2 replicas, PDB `minAvailable: 1`), not a quorum store, so it needs
+no `partition` hold. The guard in step 1b should print `pod template unchanged`
+for both StatefulSets, because only the `redis-scripts` ConfigMap changes. That
+ConfigMap is not hash-suffixed (`disableNameSuffixHash`), so **the apply does
+not restart the proxies**: the explicit `rollout restart` below does. A proxy
+restart closes the sessions on that proxy, and the clients reconnect through
+the other one. That is safe on rc.7 too, because a socket that is _closed_ is
+reconnected. Only a socket left open on a replica is stuck.
+
+```sh
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+# Files: the merge commit, exported as in § Cassandra "Rolling a change…" (SHA=…).
+
+# Before. All read-only.
+#  - The stamp and the diff (§ "Before any 02-deploy.sh"): the only applied files
+#    that may have moved are base/redis/render-haproxy.sh and
+#    base/redis/haproxy.cfg.template (02-deploy.sh, docs/ and tests are not
+#    applied). Anything else: STOP.
+#  - The proxies, as they are now:
+k -n $NS get deploy redis-haproxy                       # 2/2
+k -n $NS exec deploy/redis-haproxy -c haproxy -- grep -c 'on-marked-down shutdown-sessions' /config/haproxy.cfg   # 0 before
+k -n $NS exec deploy/redis-haproxy -c haproxy -- wget -qO- 'http://127.0.0.1:8404/stats;csv' | grep '^redis,redis-' | cut -d, -f2,18
+
+# Apply. The overlay without OpenSearch, then the proxies one at a time.
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --skip-opensearch
+k -n $NS rollout restart deployment/redis-haproxy
+k -n $NS rollout status deployment/redis-haproxy --timeout=300s
+
+# After.
+for p in $(k -n $NS get pods -l app.kubernetes.io/name=redis-haproxy -o name); do
+  printf '%s: ' "$p"
+  k -n $NS exec "$p" -c haproxy -- grep -c 'on-marked-down shutdown-sessions' /config/haproxy.cfg   # 3 on each
+done
+k -n $NS exec deploy/redis-haproxy -c haproxy -- wget -qO- 'http://127.0.0.1:8404/stats;csv' | grep '^redis,redis-' | cut -d, -f18 | grep -c '^UP'   # 1
+```
+
+**The failover drill (owner, staging-data, after the apply and once rc.8 is on
+staging).** It proves both halves together: the proxies cut the sessions, and
+the applications reconnect by themselves. Run it in a quiet minute, and not in
+the same window as any roll.
+
+```sh
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+APP_NS=staging
+sentinel() { k -n $NS exec "redis-$1" -c sentinel -- redis-cli -p 26379 "${@:2}"; }
+master_pod() { sentinel 0 sentinel get-master-addr-by-name jeiger | head -1 | cut -d. -f1; }
+readonly_lines() {   # READONLY lines per app deployable, every pod, over $1
+  for d in api-core api-worker notification-worker indexer; do
+    printf '%s %s ' "$d" "$1"
+    k -n $APP_NS logs -l app.kubernetes.io/name=$d --all-containers --since="$1" --max-log-requests=10 | grep -c READONLY
+  done
+}
+
+sentinel 0 sentinel ckquorum jeiger                      # OK 3 usable Sentinels
+before=$(master_pod); echo "master: $before"
+k -n $APP_NS get pods                                    # note the RESTARTS column
+sentinel 0 sentinel failover jeiger
+until [ "$(master_pod)" != "$before" ]; do sleep 2; done
+echo "master moved: $before -> $(master_pod)"; date -u
+
+sleep 120
+readonly_lines 60s       # PASS: 0 for every deployable
+readonly_lines 3m        # recorded: a handful in the first seconds is the window; thousands is rc.7
+k -n $NS exec deploy/redis-haproxy -c haproxy -- wget -qO- 'http://127.0.0.1:8404/stats;csv' | grep '^redis,redis-' | cut -d, -f18 | grep -c '^UP'   # PASS: 1
+k -n $NS logs -l app.kubernetes.io/name=redis-haproxy --since=5m | grep -E 'is DOWN|is UP| DC '   # the old master DOWN, sessions cut with DC
+k -n $APP_NS get pods                                    # PASS: no RESTARTS added
+```
+
+Record the four `readonly_lines` results, the UP count, the haproxy lines and
+the restart counts on TASK-108w. If READONLY is still climbing after two
+minutes, restart the affected deployables (`k -n $APP_NS rollout restart
+deploy/<name>`), which is what rc.7 needed, and record it as a failed drill.
+Prod-data gets the same apply and drill in its own later window.
 
 ### Memory
 

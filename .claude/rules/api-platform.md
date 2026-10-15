@@ -350,3 +350,17 @@ Loaded only when Claude works with files matching the paths above.
   credentialed response needs (`no-store`) is **Express middleware before the guards**, so a 401 carries it — an
   interceptor never sees a guard's refusal. A floor raised for setting a secret is **not** raised for presenting
   one (`LOGIN_PASSWORD_MIN_LENGTH` stays 8), or the rise locks people out of what they already have.
+- **A store behind a failover proxy: both sides reconnect, and the test models the proxy's delay
+  (`infra/redis`, `redis-haproxy`, TASK-108w).** A proxy that picks the primary by health check moves
+  only **new** connections; a long-lived socket (BullMQ, a parked `XREADGROUP`) stays on the demoted node,
+  and every write answers `READONLY` until the pod restarts (staging rc.7). Fix both halves: the proxy
+  cuts sessions when a server is marked down (`on-marked-down shutdown-sessions`), and the client
+  reconnects on the error itself (`redisOptionsFor`'s `reconnectOnError` returns `2` on a message
+  starting `READONLY`, which `duplicate()` carries to every derived connection). Each half recovered a
+  client on its own in the TASK-108w probes; both ship so that neither a proxy not yet rolled nor a client
+  not yet released leaves the platform stuck. Redis 8 **closes** a client parked on a blocking read when
+  its node is demoted, and ioredis reconnects in ~200 ms, inside the proxy's ~6 s detection window, back to
+  the demoted node. So a
+  failover test needs a forwarder that **routes new connections only and switches late**; one that
+  switched instantly let the parked consumer recover with no fix at all. Send each consumer's
+  post-failover message on a fresh connection, so a producer's failure cannot hide the consumer's.

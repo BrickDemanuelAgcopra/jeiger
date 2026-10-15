@@ -8,6 +8,7 @@
  * outage into requests that hang instead of failing.
  */
 
+import { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -15,7 +16,11 @@ import {
   REDIS_ROLES,
   REDIS_TOKENS,
 } from '../../src/infra/redis/redis.constants.js';
-import { redisOptionsFor, redisRetryStrategy } from '../../src/infra/redis/redis.factory.js';
+import {
+  redisOptionsFor,
+  redisReconnectOnError,
+  redisRetryStrategy,
+} from '../../src/infra/redis/redis.factory.js';
 import { RedisHealthIndicator } from '../../src/infra/redis/redis.health.js';
 import type { RedisPinger } from '../../src/infra/redis/redis.types.js';
 import { healthIndicatorService } from './support/health.js';
@@ -49,6 +54,37 @@ describe('redisOptionsFor', () => {
     for (const role of REDIS_ROLES) {
       expect(redisOptionsFor(role, 'svc').enableOfflineQueue).toBe(true);
     }
+  });
+});
+
+describe('redisReconnectOnError', () => {
+  it('reconnects and resends on READONLY, so a socket left on a demoted master recovers', () => {
+    expect(
+      redisReconnectOnError(new Error("READONLY You can't write against a read only replica.")),
+    ).toBe(2);
+  });
+
+  it.each([
+    'WRONGTYPE Operation against a key holding the wrong kind of value',
+    'NOGROUP No such key or consumer group',
+    'ERR something READONLY-looking further in',
+    'readonly lower case is not the server reply',
+    'UNBLOCKED force unblock from blocking operation',
+  ])('leaves the connection alone on %j', (message) => {
+    expect(redisReconnectOnError(new Error(message))).toBe(false);
+  });
+
+  it.each(REDIS_ROLES)('is set on the %s connection', (role) => {
+    expect(redisOptionsFor(role, 'svc').reconnectOnError).toBe(redisReconnectOnError);
+  });
+
+  it('survives duplicate(), which the event bus and BullMQ use for their blocking clients', () => {
+    const shared = new Redis({ ...redisOptionsFor('streams', 'svc'), lazyConnect: true });
+    const duplicate = shared.duplicate();
+
+    expect(duplicate.options.reconnectOnError).toBe(redisReconnectOnError);
+    duplicate.disconnect();
+    shared.disconnect();
   });
 });
 

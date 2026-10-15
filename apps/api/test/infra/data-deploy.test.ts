@@ -268,6 +268,16 @@ describe('02-deploy.sh --opensearch-only (TASK-108v)', () => {
     }
     expect(waits).toContain("log '   OpenSearch'");
   });
+
+  it('says only OpenSearch is up at the end of an --opensearch-only run', () => {
+    // Prod operator's nit on #55: the other stores were not waited for.
+    const end = deploy.slice(deploy.lastIndexOf('if ((OPENSEARCH_ONLY)); then'));
+    expect(end).toContain('if ((OPENSEARCH_ONLY)); then');
+    const [onlyBranch = '', otherBranch = ''] = end.split('\nelse\n');
+    expect(onlyBranch).toContain('log "${JEIGER_ENV} OpenSearch is up.');
+    expect(onlyBranch).not.toContain('data stores are up');
+    expect(otherBranch).toContain('log "${JEIGER_ENV} data stores are up.');
+  });
 });
 
 describe('RUNBOOK commands brick can run (TASK-108v review)', () => {

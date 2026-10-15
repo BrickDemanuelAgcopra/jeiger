@@ -40,10 +40,26 @@ domain="${REDIS_HEADLESS_SERVICE}.${POD_NAMESPACE}.svc.cluster.local"
 #   resolvers cluster          re-resolve continuously: a rescheduled Redis pod
 #                              has a new IP, and a proxy that resolved once at
 #                              boot would hold the old one for ever.
+#   on-marked-down shutdown-sessions
+#                              when a node fails the role:master check, cut
+#                              every session HAProxy holds to it (logged with
+#                              termination code 'D'). Without it a Sentinel
+#                              failover moves only *new* connections: the
+#                              long-lived BullMQ and XREADGROUP sockets stay
+#                              on the demoted node and every write answers
+#                              READONLY until the pods restart (staging rc.7,
+#                              TASK-108w). Cut, they reconnect through here
+#                              to the new master. `apps/api` also reconnects
+#                              on READONLY (`redisReconnectOnError`). Each
+#                              recovers a client on its own; both ship so a
+#                              proxy or client not yet rolled out does not
+#                              leave the platform stuck. The keyword is in the
+#                              HAProxy 3.4 manual (doc/configuration.txt at
+#                              v3.4.4, the pinned image).
 servers=''
 i=0
 while [ "$i" -lt "$REDIS_REPLICAS" ]; do
-  servers="${servers}    server redis-${i} redis-${i}.${domain}:6379 check inter 1s fall 2 rise 2 resolvers cluster init-addr last,libc,none
+  servers="${servers}    server redis-${i} redis-${i}.${domain}:6379 check inter 1s fall 2 rise 2 on-marked-down shutdown-sessions resolvers cluster init-addr last,libc,none
 "
   i=$((i + 1))
 done
