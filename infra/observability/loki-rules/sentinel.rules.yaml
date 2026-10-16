@@ -1,0 +1,90 @@
+# Redis Sentinel's TILT and subjective-down events, as LogQL alerts (TASK-108z).
+#
+# Sentinel announces both only as log lines (`# +tilt #tilt mode entered`,
+# `# +sdown sentinel <id> <host> 26379 @ jeiger …`): redis_exporter reads the
+# redis-server beside it, not the Sentinel, and nothing else turns these into a
+# metric. So they are evaluated by Loki's ruler (values/loki.values.yaml, the
+# ruler block) over the lines Alloy already ships from `prod-data` and
+# `staging-data`, and sent to the same Alertmanager as every PrometheusRule.
+#
+# Not in `alerts/`: that directory is PrometheusRules only, held so by
+# apps/api/test/infra/observability.test.ts. This is a ConfigMap the chart's rules
+# sidecar picks up by its `loki_rule` label; 01-install.sh applies this directory
+# after Loki, and `--rules-only` re-applies it with the PrometheusRules.
+#
+# Why these three:
+#   · A Sentinel in TILT stops acting for 30 s: it neither votes nor fails over.
+#     On 2026-10-15/16 two of prod's three tilted in the same second, hourly, which
+#     leaves no quorum — a master lost then is not replaced.
+#   · Two at once is that quorum loss, so it is its own alert rather than a count
+#     somebody has to notice.
+#   · `+sdown` against a Sentinel is how its peers see a TILT or a stall; staging
+#     logged 42 such pairs in two hours on one pod (TASK-108z), far above the
+#     hourly rhythm. More than four in fifteen minutes is flapping, not a blip.
+#
+# All three are `ticket` while TASK-108z is open: prod has no clients, and paging
+# hourly for a known, investigated cause would teach everyone to ignore the pager.
+# Raising the quorum alert to `page` is a GO-LIVE decision (docs/ops/GO-LIVE.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-rules-sentinel
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    loki_rule: 'true'
+    jeiger.com/observability: 'true'
+data:
+  sentinel.yaml: |
+    groups:
+      - name: jeiger-sentinel
+        interval: 1m
+        rules:
+          - alert: JeigerSentinelTilt
+            expr: |
+              sum by (env, pod) (
+                count_over_time({namespace=~"prod-data|staging-data", container="sentinel"} |= "+tilt" [5m])
+              ) > 0
+            for: 1m
+            labels:
+              severity: ticket
+            annotations:
+              summary: 'Sentinel {{ $labels.pod }} ({{ $labels.env }}) entered TILT mode'
+              description: >-
+                Sentinel {{ $labels.pod }} in {{ $labels.env }} logged `+tilt` in the last
+                five minutes. Sentinel enters TILT when its own timer jumps by more than
+                two seconds (the process was not scheduled, or the clock moved), and for
+                30 s it neither votes nor fails over.
+              runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentineltilt
+          - alert: JeigerSentinelQuorumLost
+            expr: |
+              count by (env) (
+                sum by (env, pod) (
+                  count_over_time({namespace=~"prod-data|staging-data", container="sentinel"} |= "+tilt" [2m])
+                ) > 0
+              ) >= 2
+            for: 1m
+            labels:
+              severity: ticket
+            annotations:
+              summary: 'Two or more Sentinels in {{ $labels.env }} tilted within two minutes'
+              description: >-
+                At least two of the three Sentinels in {{ $labels.env }} entered TILT within
+                the same two minutes. Failover needs two votes (quorum 2), so while they are
+                tilted a lost Redis master would not be replaced.
+              runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentinelquorumlost
+          - alert: JeigerSentinelSdownFlapping
+            expr: |
+              sum by (env, pod) (
+                count_over_time({namespace=~"prod-data|staging-data", container="sentinel"} |= "+sdown" [15m])
+              ) > 4
+            for: 5m
+            labels:
+              severity: ticket
+            annotations:
+              summary: 'Sentinel {{ $labels.pod }} ({{ $labels.env }}) is flapping +sdown'
+              description: >-
+                Sentinel {{ $labels.pod }} in {{ $labels.env }} marked a peer subjectively
+                down more than four times in fifteen minutes. Against a Sentinel that is
+                usually the peer tilting or stalling; against a redis-server it is a real
+                outage and JeigerRedisDown should be firing too.
+              runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentinelsdownflapping

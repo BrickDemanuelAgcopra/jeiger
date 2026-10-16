@@ -45,6 +45,7 @@ import {
 const OBS_DIR = join(import.meta.dirname, '../../../../infra/observability');
 const DASHBOARD_DIR = join(OBS_DIR, 'dashboards');
 const ALERT_DIR = join(OBS_DIR, 'alerts');
+const LOKI_RULE_DIR = join(OBS_DIR, 'loki-rules');
 
 /**
  * PDD §17's table, one dashboard per row, plus the Notification dashboard the
@@ -94,6 +95,23 @@ const REQUIRED_ALERTS = [
   'JeigerPostgresReplicationLag',
   // "disk"
   'JeigerVolumeAlmostFull',
+  /*
+   * TASK-108z: the prod operator's rule list for the node-wide stalls — etcd slow
+   * requests and leader changes per node, node steal, iowait and PSI. Sentinel's
+   * TILT and `+sdown` are LogQL and held below, in REQUIRED_LOKI_ALERTS.
+   */
+  'JeigerEtcdSlowApplies',
+  'JeigerEtcdLeaderChanges',
+  'JeigerNodeCpuSteal',
+  'JeigerNodeIowait',
+  'JeigerNodeIoPressure',
+] as const;
+
+/** TASK-108z: Sentinel's TILT and `+sdown`, which exist only as log lines. */
+const REQUIRED_LOKI_ALERTS = [
+  'JeigerSentinelTilt',
+  'JeigerSentinelQuorumLost',
+  'JeigerSentinelSdownFlapping',
 ] as const;
 
 /** The four datasource uids Grafana is provisioned with. */
@@ -169,6 +187,34 @@ const allRules = ruleFiles.flatMap(([file, doc]) =>
   ),
 );
 const alertRules = allRules.filter((r) => r.rule.alert !== undefined);
+
+interface LokiRuleConfigMap {
+  readonly kind?: string;
+  readonly metadata?: { readonly labels?: Record<string, string> };
+  readonly data?: Record<string, string>;
+}
+
+/**
+ * `loki-rules/*.rules.yaml`: ConfigMaps whose data are Loki ruler files (LogQL).
+ * Not PrometheusRules, which is why they live outside `alerts/`; held to the same
+ * notification contract below, because they reach the same Alertmanager.
+ */
+const lokiRuleFiles = readdirSync(LOKI_RULE_DIR)
+  .filter((f) => f.endsWith('.rules.yaml'))
+  .map((file) => {
+    const raw = readFileSync(join(LOKI_RULE_DIR, file), 'utf8').replaceAll(
+      '${OBS_NAMESPACE}',
+      'observability',
+    );
+    return [file, parse(raw) as LokiRuleConfigMap] as const;
+  });
+const lokiAlertRules = lokiRuleFiles.flatMap(([file, doc]) =>
+  Object.values(doc.data ?? {}).flatMap((body) =>
+    ((parse(body) as { groups?: { rules?: AlertRule[] }[] }).groups ?? []).flatMap((group) =>
+      (group.rules ?? []).map((rule) => ({ file, rule })),
+    ),
+  ),
+);
 const recordedNames = new Set(allRules.flatMap((r) => (r.rule.record ? [r.rule.record] : [])));
 
 /**
@@ -206,6 +252,23 @@ const EXTERNAL_METRICS = [
    */
   'node_filesystem_avail_bytes',
   'node_filesystem_size_bytes',
+  /*
+   * TASK-108z's node-stall rules. Names checked against node_exporter's
+   * collector source (`cpu_linux.go`, `pressure_linux.go`, `uname.go`).
+   */
+  'node_cpu_seconds_total',
+  'node_uname_info',
+  'node_pressure_io_stalled_seconds_total',
+  'node_pressure_cpu_waiting_seconds_total',
+  /*
+   * Embedded etcd v3.6.14 (k3s v1.36.4), scraped by kubeEtcd in the prod sizing.
+   * Read off a live k3s v1.36.4 member's :2381/metrics at TASK-108z, and
+   * `etcd_server_slow_apply_total` is the counter etcd increments where it logs
+   * "apply request took too long" (server/etcdserver/txn/util.go).
+   */
+  'etcd_server_slow_apply_total',
+  'etcd_server_leader_changes_seen_total',
+  'etcd_server_has_leader',
   // CloudNativePG's instance exporter.
   'cnpg_pg_replication_lag',
   'cnpg_backends_total',
@@ -624,6 +687,56 @@ describe('alert rules', () => {
       .join('\n');
     expect(absentGuards).toContain('cnpg_pg_replication_lag');
     expect(absentGuards).toContain('cassandra_compaction_pending_tasks');
+  });
+});
+
+describe('Loki alert rules (loki-rules/, TASK-108z)', () => {
+  it.each(lokiRuleFiles)('%s is a ConfigMap the rules sidecar picks up', (_file, doc) => {
+    // The Loki chart's sidecar watches ConfigMaps carrying `loki_rule`
+    // (values/loki.values.yaml). Without the label the file is applied, accepted
+    // and never loaded — the same silent failure as a PrometheusRule without its
+    // selector label.
+    expect(doc.kind).toBe('ConfigMap');
+    expect(doc.metadata?.labels?.['loki_rule']).toBeDefined();
+  });
+
+  it.each(REQUIRED_LOKI_ALERTS)('%s is defined', (name) => {
+    expect(lokiAlertRules.map((r) => r.rule.alert)).toContain(name);
+  });
+
+  it('shares no alert name with a PrometheusRule', () => {
+    // One Alertmanager receives both sets, and it groups and silences by name.
+    const names = [...alertRules, ...lokiAlertRules].map((r) => r.rule.alert);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it.each(lokiAlertRules.map((r) => [r.rule.alert ?? '', r.rule] as const))(
+    '%s has a routed severity, a `for` window and a runbook section that exists',
+    (_name, rule) => {
+      expect(['page', 'ticket']).toContain(rule.labels?.['severity']);
+      expect(rule.for).toMatch(/^\d+[smh]$/u);
+      expect(rule.annotations?.['summary'] ?? '').not.toBe('');
+      expect((rule.annotations?.['description'] ?? '').length).toBeGreaterThan(40);
+      const url = rule.annotations?.['runbook_url'] ?? '';
+      expect(url).toMatch(
+        /^https:\/\/github\.com\/jeiger\/jeiger\/blob\/main\/infra\/observability\/docs\/ALERTS\.md#[a-z]+$/u,
+      );
+      const runbook = readFileSync(join(OBS_DIR, 'docs/ALERTS.md'), 'utf8');
+      const anchor = url.split('#')[1] ?? '';
+      const headings = [...runbook.matchAll(/^#{2,3} (.+)$/gmu)].map((m) =>
+        (m[1] ?? '').toLowerCase().replaceAll(/[^a-z0-9]/gu, ''),
+      );
+      expect(headings).toContain(anchor);
+    },
+  );
+
+  it('reads only the Sentinel containers of the data namespaces', () => {
+    // Alloy labels streams with `namespace` and `container` (config/alloy.alloy);
+    // a selector naming a label Alloy does not set matches nothing, silently.
+    for (const { rule } of lokiAlertRules) {
+      expect(rule.expr).toContain('namespace=~"prod-data|staging-data"');
+      expect(rule.expr).toContain('container="sentinel"');
+    }
   });
 });
 

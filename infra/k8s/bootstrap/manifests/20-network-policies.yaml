@@ -1396,6 +1396,12 @@ spec:
         # about an hour before `02-verify.sh --disk` caught it.
         - protocol: TCP
           port: 9100
+        # etcd's metrics listener, inside the k3s server process on each node's
+        # private address once `etcd-expose-metrics` is on (TASK-108z,
+        # 08-etcd-metrics.sh). Plain HTTP on the node, like node-exporter, so the
+        # same rule about addresses; the kubeEtcd scrape in the prod sizing reads it.
+        - protocol: TCP
+          port: 2381
 ---
 # Outbound to the internet, for Alertmanager and nothing else.
 #

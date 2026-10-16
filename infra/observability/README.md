@@ -85,7 +85,8 @@ values/               one file per chart; every line is a correction to a defaul
 config/alloy.alloy    the log pipeline. A file, not a Helm value — see its header
 config/alertmanager.yaml.tmpl   routing. No credential; see docs/ALERTS.md
 manifests/            the ServiceMonitors, PodMonitors and the verify probe
-alerts/               four PrometheusRule files
+alerts/               five PrometheusRule files (node-stalls: TASK-108z's node and etcd rules)
+loki-rules/           LogQL alerts as ConfigMaps for Loki's ruler (Sentinel TILT and +sdown)
 dashboards/           seven dashboards, one per PDD §17 row
 docs/OBSERVABILITY.md how to use it, and how to add to it
 docs/ALERTS.md        the runbook every alert's runbook_url points at
