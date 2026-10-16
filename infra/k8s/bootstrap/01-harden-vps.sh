@@ -13,7 +13,9 @@
 #   1. A non-root sudo user with your key in authorized_keys.
 #   2. SSH: keys only, no root login, no keyboard-interactive.
 #   3. fail2ban, with an sshd jail.
-#   4. unattended-upgrades, without automatic reboots.
+#   4. unattended-upgrades, without automatic reboots; the kernel settings the
+#      workloads need; and no cron job that drops the page cache or trims the
+#      disk more often than weekly (4c).
 #   5. UFW: 80 and 443 from anywhere, SSH from ADMIN_SSH_CIDR only, and the k3s
 #      ports between nodes on the private network. Nothing else.
 #
@@ -64,6 +66,67 @@ validate_cidr() {
   [[ $value =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] ||
     die "\$$name must be a CIDR such as 203.0.113.4/32, not ${value}"
 }
+# ---------------------------------------------------------------------------
+# 4c. No cron job that drops the page cache or trims the disk (PDD §16,
+#     TASK-108z)
+#
+# The provider's image shipped /etc/cron.hourly/free (`echo 1 >
+# /proc/sys/vm/drop_caches`) and /etc/cron.hourly/fstrim (`fstrim /`) on all
+# three production nodes. This is hygiene: an hourly drop_caches empties the
+# page cache under PostgreSQL, Cassandra, OpenSearch, MinIO and etcd every hour,
+# so every store reads from disk again, and an hourly fstrim adds I/O the weekly
+# timer already covers. Removed on 2026-10-15 while investigating the :17
+# etcd/Sentinel stalls (TASK-108z); the stalls persisted without them.
+# A weekly trim is what discard-capable disks need, and systemd's fstrim.timer
+# already does it; it is not a cron job, so this step never touches it.
+#
+# Scope: a file in /etc/cron.hourly or /etc/cron.daily (both more often than
+# weekly) that writes drop_caches or runs fstrim is MOVED, never deleted, into
+# /root/cron-<hourly|daily>-disabled-<date>, so the change can be read back and
+# undone. A match anywhere this step cannot judge the schedule of (/etc/cron.d,
+# /etc/crontab, a user crontab) stops the script before anything is moved:
+# deciding whether that line runs weekly is a person's call, not a regex's.
+#
+# Top level rather than inside harden_host so that its test can run it against
+# a fixture directory: $1 is /etc, $2 the root of the per-user crontabs, $3 the
+# directory the moves land under, $4 the date stamp.
+# ---------------------------------------------------------------------------
+disable_cache_churn_jobs() {
+  local etc="$1" spool="$2" dest_root="$3" stamp="$4"
+  local pattern='drop_caches|(^|[^[:alnum:]_.-])fstrim([^[:alnum:]_.-]|$)'
+  local file period dest name found=0
+
+  # 1. Read only: everything this step will not move.
+  local unjudged=()
+  for file in "$etc/crontab" "$etc"/cron.d/* "$spool"/*; do
+    [[ -f $file ]] || continue
+    if grep -Eqs "$pattern" "$file"; then unjudged+=("$file"); fi
+  done
+  if ((${#unjudged[@]})); then
+    die "a drop_caches or fstrim job whose schedule this step cannot judge:
+$(printf '  %s\n' "${unjudged[@]}")
+Read it, move it out by hand if it runs more often than weekly, then re-run.
+Nothing was moved."
+  fi
+
+  # 2. The moves.
+  for period in hourly daily; do
+    for file in "$etc/cron.$period"/*; do
+      [[ -f $file ]] || continue
+      grep -Eqs "$pattern" "$file" || continue
+      dest="$dest_root/cron-$period-disabled-$stamp"
+      (umask 077 && mkdir -p "$dest") # 0700: root-only, like /root itself
+      name="$(basename "$file")"
+      # A job the provider put back after an earlier move keeps both copies.
+      [[ -e $dest/$name ]] && name="$name.$(date -u +%H%M%S).$$"
+      mv "$file" "$dest/$name"
+      log "moved $file -> $dest/$name"
+      found=1
+    done
+  done
+  ((found)) || skip 'no cron job drops the page cache or trims the disk'
+}
+
 validate_cidr ADMIN_SSH_CIDR "$ADMIN_SSH_CIDR"
 validate_cidr PRIVATE_CIDR "$PRIVATE_CIDR"
 validate_cidr POD_CIDR "$POD_CIDR"
@@ -308,6 +371,9 @@ EOF
     sysctl --system >/dev/null
     log "vm.max_map_count = $(sysctl -n vm.max_map_count)"
   fi
+
+  log 'cron jobs that drop the page cache or trim the disk (4c)'
+  disable_cache_churn_jobs /etc /var/spool/cron/crontabs /root "$(date -u +%Y%m%d)"
 }
 
 # ---------------------------------------------------------------------------
