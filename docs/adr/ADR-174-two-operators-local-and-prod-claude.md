@@ -98,20 +98,30 @@ Claude's review, and nothing is applied from a head the prod Claude has not appr
 
 **It is read-only.** get/list/watch on pods, pod logs, events and workload status in `prod`, `staging`,
 `prod-data`, `staging-data`, `observability`, `observability-node` and `kube-system`; nodes, namespaces, and
-CronJobs and Jobs cluster-wide; port-forward to the Prometheus and Tempo pods only, by `resourceNames`. The
+CronJobs and Jobs cluster-wide; port-forward to the Prometheus pod only, by `resourceNames` (see below for
+why not Tempo, and the condition on Prometheus). The
 script's `--verify` runs the can-i matrix **with the written kubeconfig itself** and must end
 `OK — every check matched`.
 
 **What it cannot read, and why.**
 
-| Left out                                          | Why                                                                                                                           |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Secrets, in every namespace                       | the boundary §3 drew for the observer, unchanged                                                                              |
-| ConfigMaps                                        | a value that ought to be a Secret sometimes is not                                                                            |
-| `pods/exec`, `pods/attach`                        | a shell in a pod is every Secret it mounts; `redis-cli`, `nodetool` and `psql` reads stay the owner's                         |
-| pods outside the seven namespaces                 | a pod spec carries literal `env` values, and nothing in `nginx-ingress`, `cert-manager` or another system namespace is needed |
-| port-forward to anything but Prometheus and Tempo | their query APIs are reads; a forward to a data store would be a connection with the app's network reach                      |
-| any write verb                                    | none is granted except the two named port-forwards                                                                            |
+| Left out                                | Why                                                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Secrets, in every namespace             | the boundary §3 drew for the observer, unchanged                                                                                                       |
+| ConfigMaps                              | a value that ought to be a Secret sometimes is not                                                                                                     |
+| `pods/exec`, `pods/attach`              | a shell in a pod is every Secret it mounts; `redis-cli`, `nodetool` and `psql` reads stay the owner's                                                  |
+| pods outside the seven namespaces       | a pod spec carries literal `env` values, and nothing in `nginx-ingress`, `cert-manager` or another system namespace is needed                          |
+| port-forward to anything but Prometheus | a forward reaches every port and path of the pod, not only its query API; a forward to a data store would be a connection with the app's network reach |
+| port-forward to Tempo                   | its OTLP receivers (4317/4318) accept writes, and evidence the investigator can write to is weak evidence (prod operator, #65 review)                  |
+| any write verb                          | none is granted except the one named port-forward                                                                                                      |
+
+**"Query APIs are reads" was wrong** (corrected after the #65 review, before any observability pod existed).
+A port-forward grants the pod's whole network surface. Tempo's includes trace ingestion, so `tempo-0` was
+dropped. Prometheus's includes `POST /-/quit` and `/-/reload` when it runs with `--web.enable-lifecycle`,
+which prometheus-operator normally sets for its config-reloader. That flag is read from the container args after
+the install. If it is there, the Prometheus grant goes as well. Either way, the way back is a small GET-only
+query proxy pod in `observability` (the Prometheus query/series/labels paths and the Tempo search/trace
+paths only), with the port-forward naming that pod alone.
 
 **Where the token lives, and for how long.** The kubeconfig is written to `~brick/jeiger-local-reader.config`
 on `jeiger-1`, copied to the owner's PC (`%USERPROFILE%\.kube\jeiger-local-reader.config`) and deleted from

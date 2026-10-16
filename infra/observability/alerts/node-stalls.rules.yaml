@@ -25,9 +25,11 @@
 # ## Thresholds
 #
 # The prod operator's TASK-108z plan named three of them: steal above 5 %, iowait
-# above 10 %, and PSI stalls. Every rule is `ticket`: a stalling node is a reason
-# to look, and TASK-108z is open; JeigerEtcdNoLeader alone pages, because the API
-# server cannot write while it lasts.
+# above 10 %, and PSI stalls. PSI cpu some starts at 40 %, above the 12–38 % the
+# capture measured on a healthy jeiger-1 (ALERTS.md#jeigernodecpupressure).
+# Every rule is `ticket`: a stalling node is a reason to look, and TASK-108z is
+# open; JeigerEtcdNoLeader alone pages, because the API server cannot write
+# while it lasts.
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -104,12 +106,15 @@ spec:
 
         - alert: JeigerNodeCpuPressure
           # PSI `some` for CPU: the share of time at least one runnable task was
-          # waiting for a CPU. On 16 mostly idle cores this should be near zero.
+          # waiting for a CPU. Not near zero here: the TASK-108z capture put
+          # jeiger-1 at 7–23 s/min (12–38 %) with no steal and no stall, so 0.40
+          # sits above the worst minute seen. Re-set it from a day of
+          # node-exporter data (ALERTS.md#jeigernodecpupressure).
           expr: |
             (
               rate(node_pressure_cpu_waiting_seconds_total[2m])
               * on (instance) group_left (nodename) node_uname_info
-            ) > 0.20
+            ) > 0.40
           for: 2m
           labels:
             severity: ticket
@@ -117,8 +122,9 @@ spec:
           annotations:
             summary: '{{ $labels.nodename }}: tasks waiting for CPU {{ $value | humanizePercentage }} of the time'
             description: >-
-              For more than 20 % of the last two minutes some task on
-              {{ $labels.nodename }} was runnable and not running. With low CPU usage
+              For more than 40 % of the last two minutes some task on
+              {{ $labels.nodename }} was runnable and not running, above the 12–38 %
+              the TASK-108z capture measured on a healthy node. With low CPU usage
               this is steal or a CPU limit, not load; check JeigerNodeCpuSteal and
               container throttling.
             runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpupressure

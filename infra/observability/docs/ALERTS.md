@@ -529,11 +529,19 @@ the ticket.
 
 ### JeigerNodeCpuPressure
 
-**What fired.** Some task on a node was runnable and not running for more than 20 %
+**What fired.** Some task on a node was runnable and not running for more than 40 %
 of two minutes (PSI `cpu some`).
 
-**What it means.** On sixteen mostly idle cores this is steal or a CPU limit, not
-load.
+**Why 40 %.** The first draft said 20 %, on the theory that sixteen mostly idle cores
+keep this near zero. The TASK-108z capture disproved it: jeiger-1 sat at 7–23 s of
+every minute (12–38 %) with no steal and no stall, so 20 % would have fired from the
+first scrape and been ignored from then on (prod operator, #65 review). 40 % is above
+the worst minute seen. It is a starting point: once node-exporter has a day of data,
+set it from the per-node p99 of `rate(node_pressure_cpu_waiting_seconds_total[2m])`
+and record the numbers here.
+
+**What it means.** Above that baseline, with low CPU usage, this is steal or a CPU
+limit, not load.
 
 **First thing.** Check JeigerNodeCpuSteal for the same node, then container
 throttling (`container_cpu_cfs_throttled_periods_total`) for the pods on it.
