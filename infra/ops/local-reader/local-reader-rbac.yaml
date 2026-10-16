@@ -1,0 +1,125 @@
+# What the local Claude may read in the cluster (ADR-174, TASK-108z).
+#
+# Applied by `local-reader-access.sh`, which also mints the token and writes the
+# kubeconfig the owner copies to the local machine. The local Claude reads
+# state, logs and metrics so that the owner no longer relays read-only blocks;
+# every change still goes through the owner and the prod operator's review.
+# It writes nothing, and it reads no Secret.
+#
+# Wider than `infra/ops/prod-operator/observer-rbac.yaml`, on purpose and only
+# for reading: the investigations it serves (TASK-108r/108w/108z) are in the
+# data namespaces, in kube-system (CoreDNS) and in node-exporter's history.
+#
+# What is left out, and why each omission matters:
+#
+#   secrets                 never readable, in any namespace.
+#   configmaps              a value that ought to be a Secret sometimes is not.
+#   pods/exec, attach       a shell in a pod is every Secret it mounts. So no
+#                           redis-cli or nodetool: those reads stay the owner's.
+#   pods/portforward        only to the two observability pods named in
+#                           local-reader-portforward.yaml
+#                           (Prometheus, Tempo), whose query APIs are reads;
+#                           Prometheus's admin API is off (the chart's default).
+#                           A port-forward is used rather than the API server's
+#                           service proxy because `observability` is
+#                           default-deny, and a port-forward enters the pod's
+#                           network namespace through the kubelet.
+#   any write verb          create/update/patch/delete appear nowhere except
+#                           the two named port-forwards.
+#
+# The ServiceAccount lives in kube-system, like the observer's: a deployer that
+# can write ServiceAccounts in `prod` should not be able to delete it.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-local-reader
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-local-reader
+automountServiceAccountToken: false
+---
+# Read-only, granted per namespace by the RoleBindings below (a ClusterRole
+# bound with a RoleBinding reaches only that namespace).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: jeiger-local-reader-namespaced
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-local-reader
+rules:
+  - apiGroups: ['']
+    resources:
+      [pods, pods/log, events, services, endpoints, serviceaccounts, persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets, controllerrevisions]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [keda.sh]
+    resources: [scaledobjects]
+    verbs: [get, list, watch]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters, backups, scheduledbackups]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods]
+    verbs: [get, list]
+---
+# Cluster-scoped reads: node status, namespaces, cluster-wide CronJob and pod
+# lists (`kubectl get cronjobs -A` is how TASK-108z looks for a :17 schedule).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: jeiger-local-reader-cluster
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-local-reader
+rules:
+  - apiGroups: ['']
+    resources: [nodes, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: jeiger-local-reader-cluster
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-local-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: jeiger-local-reader-cluster
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-local-reader
+    namespace: kube-system
