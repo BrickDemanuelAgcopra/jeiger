@@ -85,8 +85,11 @@ rules:
     resources: [pods]
     verbs: [get, list]
 ---
-# Cluster-scoped reads: node status, namespaces, cluster-wide CronJob and pod
+# Cluster-scoped reads: node status, namespaces and cluster-wide CronJob and Job
 # lists (`kubectl get cronjobs -A` is how TASK-108z looks for a :17 schedule).
+# Pods are NOT here: a pod spec carries literal `env` values, and outside the
+# seven namespaces bound below (nginx-ingress, cert-manager, …) no task needs
+# them. Pods are read only through jeiger-local-reader-namespaced.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -103,9 +106,6 @@ rules:
     verbs: [get, list]
   - apiGroups: [batch]
     resources: [cronjobs, jobs]
-    verbs: [get, list, watch]
-  - apiGroups: ['']
-    resources: [pods]
     verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

@@ -9,8 +9,11 @@
 #
 # Modelled on infra/ops/prod-operator/observer-access.sh: a bound token for a
 # ServiceAccount (revoked by deleting the account, which --rotate does), minted
-# for READER_TOKEN_DURATION (90 days by default), written by kubectl field by
-# field so the token never appears on a command line.
+# for READER_TOKEN_DURATION (30 days by default: shorter than the observer's 90,
+# because this file lives on a workstation and reaches the internet-facing API
+# server; ADR-174 amendment 1), written by kubectl field by field so the token
+# never appears on a command line. --verify prints the expiry; renew with
+# --rotate by the 28th day.
 #
 # What it leaves:
 #   local-reader-rbac.yaml applied, plus one RoleBinding of the read-only
@@ -28,7 +31,7 @@ umask 077
 readonly SA_NAMESPACE='kube-system'
 readonly SA_NAME='jeiger-local-reader'
 readonly NAMESPACES=(prod staging prod-data staging-data observability observability-node kube-system)
-readonly TOKEN_DURATION="${READER_TOKEN_DURATION:-2160h}"
+readonly TOKEN_DURATION="${READER_TOKEN_DURATION:-720h}"
 readonly SERVER_CA="${READER_SERVER_CA:-/var/lib/rancher/k3s/server/tls/server-ca.crt}"
 readonly API_SERVER="${READER_API_SERVER:-https://k8s.jeiger.com:6443}"
 readonly ADMIN_KUBECONFIG="${READER_ADMIN_KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
@@ -52,6 +55,7 @@ esac
 
 [[ $EUID -eq 0 ]] || die 'run with sudo: it reads the k3s admin kubeconfig.'
 command -v kubectl >/dev/null || die 'kubectl is not on PATH: this must run on a k3s server node.'
+command -v jq >/dev/null || die 'jq is not on PATH: --verify reads the token expiry with it.'
 OWNER="${SUDO_USER:-root}"
 OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
 readonly OWNER OWNER_HOME
@@ -59,6 +63,16 @@ readonly OUT="${OWNER_HOME}/jeiger-local-reader.config"
 
 admin() { kubectl --kubeconfig "$ADMIN_KUBECONFIG" "$@"; }
 reader() { kubectl --kubeconfig "$OUT" --server "$LOCAL_SERVER" "$@"; }
+
+# token_exp <kubeconfig> — the token's `exp` claim, or empty (as observer-access.sh).
+token_exp() {
+  local token payload
+  token="$(kubectl --kubeconfig "$1" config view --raw -o 'jsonpath={.users[0].user.token}' 2>/dev/null)" || return 0
+  [[ -n $token ]] || return 0
+  payload="$(cut -d. -f2 <<<"$token" | tr '_-' '/+')"
+  while ((${#payload} % 4)); do payload+='='; done
+  base64 -d <<<"$payload" 2>/dev/null | jq -r '.exp // empty'
+}
 
 verify() {
   local failures=0
@@ -81,6 +95,16 @@ verify() {
     printf '  PASS  whoami %s\n' "$who"
   else
     printf '  FAIL  whoami %s\n' "${who:-?}"
+    failures=$((failures + 1))
+  fi
+
+  local exp
+  exp="$(token_exp "$OUT")"
+  if [[ -n $exp ]] && ((exp > $(date +%s))); then
+    printf '  PASS  token expires %s (renew with --rotate by %s)\n' \
+      "$(date -u -d "@${exp}" '+%Y-%m-%dT%H:%MZ')" "$(date -u -d "@$((exp - 2 * 86400))" '+%Y-%m-%d')"
+  else
+    printf '  FAIL  token expiry unreadable or past\n'
     failures=$((failures + 1))
   fi
 
@@ -122,7 +146,15 @@ verify() {
   check no prod create pods --subresource=portforward
   check no prod-data create pods/redis-0 --subresource=portforward
 
-  log 'cluster scope'
+  log 'cluster scope: CronJobs and Jobs everywhere, pods only in the namespaces above'
+  local other
+  for other in nginx-ingress cert-manager; do
+    check yes "$other" list cronjobs.batch
+    check yes "$other" list jobs.batch
+    check no "$other" list pods
+    check no "$other" get pods
+    check no "$other" get pods --subresource=log
+  done
   check yes default list nodes
   check yes default list namespaces
   check no default patch nodes
