@@ -36,10 +36,41 @@ infra/observability/02-verify.sh staging      # asserts both receivers exist
 
 The two credentials become the Secret `alertmanager-credentials`, read by
 Alertmanager as **files** (`smtp_auth_password_file`, `slack_api_url_file`) rather
-than as config values. On a real cluster, seal that Secret rather than letting
-`01-install.sh` create it from your shell — `infra/k8s/bootstrap/docs/SEALED-SECRETS.md`
-is the procedure. **A Slack webhook URL is a credential**: anyone holding it can post
-to the channel.
+than as config values. **A Slack webhook URL is a credential**: anyone holding it can
+post to the channel.
+
+**On a real cluster, nothing comes from your shell** (TASK-108z, the `v0.6.0` gate):
+
+- **The routing is committed** as `config/alerting.<env>.env`: the five non-secret
+  `ALERT_*` lines, one `KEY='value'` each. `01-install.sh` reads it for any variable
+  not already in the environment, and refuses the file if it names either credential.
+- **The credentials are sealed** as
+  `infra/k8s/secrets/observability/alertmanager-credentials.sealedsecret.yaml` (strict
+  scope). The owner seals it as `brick` on `jeiger-1`, where `seal.sh` reaches the
+  controller, from two files that are deleted afterwards. The values never appear on a
+  command line, in this repository or in chat:
+
+  ```sh
+  umask 077
+  printf '%s' '<the Gmail app password>'   > ~/am-smtp      # or: read -rs v; printf '%s' "$v" > ~/am-smtp
+  printf '%s' '<the Slack webhook URL>'    > ~/am-slack
+  sudo ./infra/k8s/bootstrap/seal.sh observability alertmanager-credentials \
+    --from-file=smtp-password="$HOME/am-smtp" --from-file=slack-webhook-url="$HOME/am-slack"
+  shred -u ~/am-smtp ~/am-slack
+  ```
+
+  A sealed-manifest PR carries the file. After it merges, `01-install.sh prod` applies
+  it: it annotates the plain Secret an earlier install created with
+  `sealedsecrets.bitnami.com/managed=true` so that the controller may overwrite it, and
+  waits until the SealedSecret owns the Secret and both files are non-empty. A
+  degraded install never overwrites a sealed Secret.
+
+- **Credentials in the environment still win**, so a local or rehearsal install works
+  as before.
+
+**Proving it reaches a human:** `02-verify.sh prod` must pass the notification check.
+Then send one `severity=page` test alert to Alertmanager's v2 API. A page goes to email
+**and** Slack; a ticket goes to Slack only. Check that it arrives on both.
 
 ### Silencing
 
