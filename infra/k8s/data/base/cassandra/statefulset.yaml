@@ -120,6 +120,17 @@ spec:
       # stops accepting writes, and a SIGTERM that is followed by SIGKILL 30
       # seconds later leaves a commit log to replay on the next start.
       terminationGracePeriodSeconds: 300
+      # One PID namespace for the pod, so the pause container is PID 1 and
+      # reaps orphans (pause.c's SIGCHLD handler loops on waitpid). Without it,
+      # each timed-out readiness probe on the jmx-exporter sidecar left its
+      # `wget` and `grep` as zombies under the exporter's `java`, which is that
+      # container's PID 1 and reaps nothing: about two per timeout, 1,120 on
+      # jeiger-1 after a day (TASK-108z). What sharing exposes: each container
+      # sees the other's /proc. Both run as 999, so the sidecar could read
+      # Cassandra's environment and files. That adds nothing: Cassandra's
+      # environment holds no secret, and the sidecar already has loopback JMX
+      # with no authentication, which is full control of the node.
+      shareProcessNamespace: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 999

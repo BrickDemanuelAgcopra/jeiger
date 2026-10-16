@@ -83,6 +83,19 @@ describe('Cassandra manifests', () => {
     const ports = cassandra['ports'] as { name: string; containerPort: number }[];
     expect(ports.find((port) => port.name === 'intra-node')?.containerPort).toBe(7000);
   });
+
+  it('shares one PID namespace, so pause reaps what a timed-out exec probe orphans (TASK-108z)', () => {
+    const set = statefulset.find((doc) => doc.kind === 'StatefulSet');
+    const template = set?.spec?.['template'] as
+      | { spec: { shareProcessNamespace?: boolean; containers: Record<string, unknown>[] } }
+      | undefined;
+    // The sidecar's probe is a pipeline run under `sh -c`: a timeout kills sh
+    // alone, and its children land on the container's PID 1 (java), which
+    // never reaps them. 1,120 zombies on jeiger-1 in a day.
+    const exporter = template?.spec.containers.find((c) => c['name'] === 'jmx-exporter') ?? {};
+    expect(JSON.stringify(exporter['readinessProbe'])).toContain('wget');
+    expect(template?.spec.shareProcessNamespace).toBe(true);
+  });
 });
 
 describe('maintenance CronJobs keep going past a node they cannot reach', () => {
