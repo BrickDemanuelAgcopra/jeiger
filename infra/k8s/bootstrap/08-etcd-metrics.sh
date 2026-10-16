@@ -12,10 +12,14 @@
 # kubeEtcd scrape in `infra/observability/values/kube-prometheus-stack.prod.values.yaml`
 # reads, so the alerts in `alerts/node-stalls.rules.yaml` have series.
 #
-# What reaches :2381 on the private address: UFW already admits the pod CIDR and
-# the private network (01-harden-vps.sh), and the public interface is not bound.
-# The listener is plain HTTP and serves metrics and /health only; no key, no
-# write.
+# What reaches :2381 on the private address: only what UFW's (c2) rule in
+# 01-harden-vps.sh admits, `from PRIVATE_CIDR to any port 2381`. The pod-CIDR
+# rule is not enough, because flannel masquerades a pod's packet to another
+# node's IP, so Prometheus's scrape arrives from its node's private address. The
+# first prod install lacked the rule and the scrape timed out on every remote
+# member. So this refuses to restart k3s without the rule, and --verify checks
+# it. The public interface is not bound. The listener is plain HTTP and serves
+# metrics and /health only; no key, no write.
 #
 # ## Why one node at a time, and the checks before each
 #
@@ -46,7 +50,7 @@ readonly DROPIN='/etc/rancher/k3s/config.yaml.d/20-etcd-metrics.yaml'
 readonly EXPECTED_SERVERS=3
 
 require_root
-require_cmd kubectl curl systemctl
+require_cmd kubectl curl systemctl ufw
 
 NODE="$(hostname)"
 readonly NODE
@@ -63,6 +67,15 @@ has_leader() {
   body="$(curl -fsS --max-time 5 "http://$1:2381/metrics" 2>/dev/null)" || return 1
   grep -qx 'etcd_server_has_leader 1' <<<"$body"
 }
+
+# ufw_admits_metrics — UFW has an ALLOW for 2381/tcp (01-harden-vps.sh (c2)).
+# Read into a variable first, for the same SIGPIPE reason as has_leader.
+ufw_admits_metrics() {
+  local status
+  status="$(ufw status 2>/dev/null)" || return 1
+  grep -qE '^2381/tcp +ALLOW( IN)? +[0-9]' <<<"$status"
+}
+readonly UFW_FIX="ufw allow from <PRIVATE_CIDR> to any port 2381 proto tcp comment 'etcd metrics (prometheus, masqueraded)'"
 
 node_ready() {
   [[ "$(kube get node "$NODE" -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" == True ]]
@@ -86,6 +99,12 @@ verify() {
     log "metrics served on ${PRIVATE_IP}:2381"
   else
     warn "no etcd metrics on ${PRIVATE_IP}:2381"
+    failures=$((failures + 1))
+  fi
+  if ufw_admits_metrics; then
+    log 'UFW admits 2381/tcp from the private network (Prometheus on another node)'
+  else
+    warn "UFW has no ALLOW for 2381/tcp: Prometheus on another node times out. ${UFW_FIX}"
     failures=$((failures + 1))
   fi
   local ready
@@ -124,7 +143,9 @@ ready="$(ready_servers)"
   die "${ready}/${EXPECTED_SERVERS} etcd servers are Ready. Restarting one more could cost quorum: wait until all are Ready."
 has_leader 127.0.0.1 ||
   die "etcd on ${NODE} reports no leader. Do not restart it now; find out why first (journalctl -u k3s)."
-log "${ready}/${EXPECTED_SERVERS} servers Ready, and this member has a leader"
+ufw_admits_metrics ||
+  die "UFW has no ALLOW for 2381/tcp, so a restart would serve metrics no other node can scrape. First: ${UFW_FIX}"
+log "${ready}/${EXPECTED_SERVERS} servers Ready, this member has a leader, and UFW admits 2381/tcp"
 
 mkdir -p "$(dirname "$DROPIN")"
 cat >"$DROPIN" <<'YAML'
