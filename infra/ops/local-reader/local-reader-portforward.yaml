@@ -1,7 +1,15 @@
-# The local Claude's two port-forwards (ADR-174, TASK-108z), and nothing else
+# The local Claude's one port-forward (ADR-174, TASK-108z), and nothing else
 # that creates. Applied by `local-reader-access.sh` only when the
 # `observability` namespace exists; see local-reader-rbac.yaml for why a
 # port-forward and not the service proxy.
+#
+# A port-forward reaches every port and path of the pod, not only its query
+# API. Tempo is not here: its OTLP receivers (4317/4318) accept writes, and a
+# reader that can inject traces is not a reader (prod operator, #65 review).
+# Prometheus stays only while its container runs without
+# `--web.enable-lifecycle` (which enables POST /-/quit and /-/reload); that is
+# read after the install. If the flag is there, this grant goes too, and both
+# come back through a GET-only query proxy pod instead.
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -14,7 +22,7 @@ metadata:
 rules:
   - apiGroups: ['']
     resources: [pods/portforward]
-    resourceNames: [prometheus-kube-prometheus-stack-prometheus-0, tempo-0]
+    resourceNames: [prometheus-kube-prometheus-stack-prometheus-0]
     verbs: [get, create]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

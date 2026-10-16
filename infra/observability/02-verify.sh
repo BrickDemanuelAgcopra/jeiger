@@ -353,8 +353,8 @@ for alert in \
   JeigerApiErrorBudgetBurnSlow JeigerApiErrorBudgetBurnVerySlow \
   JeigerQueueBacklogAge JeigerGameTimerJobsFailing \
   JeigerWebhookHandlerFailing JeigerPostgresReplicationLag JeigerVolumeAlmostFull \
-  JeigerEtcdSlowApplies JeigerEtcdLeaderChanges JeigerNodeCpuSteal JeigerNodeIowait \
-  JeigerNodeIoPressure; do
+  JeigerEtcdSlowApplies JeigerEtcdLeaderChanges JeigerEtcdNoLeader \
+  JeigerNodeCpuSteal JeigerNodeIowait JeigerNodeIoPressure JeigerNodeCpuPressure; do
   if grep -q "\"name\":\"${alert}\"" <<<"$rules"; then
     pass "rule loaded: ${alert}"
   else

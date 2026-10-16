@@ -102,9 +102,11 @@ const REQUIRED_ALERTS = [
    */
   'JeigerEtcdSlowApplies',
   'JeigerEtcdLeaderChanges',
+  'JeigerEtcdNoLeader',
   'JeigerNodeCpuSteal',
   'JeigerNodeIowait',
   'JeigerNodeIoPressure',
+  'JeigerNodeCpuPressure',
 ] as const;
 
 /** TASK-108z: Sentinel's TILT and `+sdown`, which exist only as log lines. */
@@ -531,6 +533,19 @@ describe('alert rules', () => {
 
   it.each(REQUIRED_ALERTS)('%s is defined', (name) => {
     expect(alertRules.map((r) => r.rule.alert)).toContain(name);
+  });
+
+  it('02-verify.sh proves exactly these loaded on the cluster', () => {
+    // Its "rule loaded" loop said it was this list and had drifted to 5 of the 7
+    // TASK-108z rules, missing the one that pages (prod operator, #65 review).
+    const verify = readFileSync(join(OBS_DIR, '02-verify.sh'), 'utf8');
+    const section = verify.indexOf("log '4. the alert rules'");
+    const from = verify.indexOf('for alert in', section);
+    const to = verify.indexOf('; do', from);
+    expect(section).toBeGreaterThan(-1);
+    expect(verify.slice(to, verify.indexOf('done', to))).toContain('pass "rule loaded: ${alert}"');
+    const listed = verify.slice(from, to).match(/Jeiger[A-Za-z]+/g) ?? [];
+    expect(listed.toSorted()).toEqual([...REQUIRED_ALERTS].toSorted());
   });
 
   it('names every alert exactly once', () => {

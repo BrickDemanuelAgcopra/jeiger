@@ -134,13 +134,13 @@ verify() {
     check no "$ns" create serviceaccounts --subresource=token
   done
 
-  log 'port-forwards: the two named observability pods only'
+  log 'port-forwards: the one named observability pod only (no Tempo: OTLP writes)'
   if reader get namespace observability >/dev/null 2>&1; then
     check yes observability create pods/prometheus-kube-prometheus-stack-prometheus-0 --subresource=portforward
-    check yes observability create pods/tempo-0 --subresource=portforward
   else
     log 'namespace observability does not exist: no port-forward granted'
   fi
+  check no observability create pods/tempo-0 --subresource=portforward
   check no observability create pods/grafana-0 --subresource=portforward
   check no observability create pods --subresource=portforward
   check no prod create pods --subresource=portforward

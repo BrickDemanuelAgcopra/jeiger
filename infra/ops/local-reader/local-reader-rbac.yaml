@@ -16,16 +16,20 @@
 #   configmaps              a value that ought to be a Secret sometimes is not.
 #   pods/exec, attach       a shell in a pod is every Secret it mounts. So no
 #                           redis-cli or nodetool: those reads stay the owner's.
-#   pods/portforward        only to the two observability pods named in
-#                           local-reader-portforward.yaml
-#                           (Prometheus, Tempo), whose query APIs are reads;
-#                           Prometheus's admin API is off (the chart's default).
-#                           A port-forward is used rather than the API server's
-#                           service proxy because `observability` is
-#                           default-deny, and a port-forward enters the pod's
-#                           network namespace through the kubelet.
+#   pods/portforward        only to the one observability pod named in
+#                           local-reader-portforward.yaml (Prometheus). A
+#                           forward reaches every port and path of the pod, so
+#                           "its query API is a read" is not enough: Tempo is
+#                           out because OTLP (4317/4318) takes writes, and
+#                           Prometheus stays only if it runs without
+#                           --web.enable-lifecycle (POST /-/quit), read after
+#                           the install. Its admin API is off (the chart's
+#                           default). A port-forward is used rather than the
+#                           API server's service proxy because `observability`
+#                           is default-deny, and a port-forward enters the
+#                           pod's network namespace through the kubelet.
 #   any write verb          create/update/patch/delete appear nowhere except
-#                           the two named port-forwards.
+#                           the one named port-forward.
 #
 # The ServiceAccount lives in kube-system, like the observer's: a deployer that
 # can write ServiceAccounts in `prod` should not be able to delete it.
