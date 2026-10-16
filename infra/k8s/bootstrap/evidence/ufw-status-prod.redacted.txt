@@ -1,12 +1,23 @@
 JEIGER — VPS firewall on the production fleet, as applied
 ==========================================================
 
-TASK-096b . infra/k8s/bootstrap/01-harden-vps.sh, then 07-ci-access.sh (TASK-108e)
-. captured 2026-10-10 with `sudo ufw status verbose` on each node. Redacted: the
-admin SSH source address (the owner's home IP) is <admin-ip>. Public node addresses are in docs/DNS.md's
-records anyway and are not redacted. 6443 is open to anywhere since 07-ci-access.sh (ADR-046 §3): GitHub's
-runners have no stable egress, and the API admits only the OIDC identity of one repository's deploy.yml
-(anonymous auth off: an anonymous GET /version from outside answers 401).
+TASK-096b . infra/k8s/bootstrap/01-harden-vps.sh, then 07-ci-access.sh (TASK-108e), then the
+hand-added SSH-from-anywhere rule (2026-10-14, codified as SSH_FROM_ANYWHERE=1 on 2026-10-16) and
+the TASK-108z metrics rules (9100, 2381; applied 2026-10-16, #67). Captured 2026-10-16 with
+`sudo ufw status verbose` on each node. Redacted: the owner's two admin SSH source addresses are
+<admin-ip> and <admin-ip-2>. Public node addresses are in docs/DNS.md's records anyway and are not
+redacted. 6443 is open to anywhere since 07-ci-access.sh (ADR-046 §3): GitHub's runners have no stable
+egress, and the API admits only the OIDC identity of one repository's deploy.yml (anonymous auth off: an
+anonymous GET /version from outside answers 401). 22 is open to anywhere by the owner's decision
+(keys only, no root, no passwords, fail2ban's sshd jail): see the bootstrap README's firewall section.
+
+Drift this capture shows, left as found (the bootstrap README lists it):
+  - jeiger-1's 22/tcp-from-anywhere rule has no comment (hand-added before the comment existed).
+  - <admin-ip-2> has an SSH rule on jeiger-1 and jeiger-3 but not on jeiger-2. With 22 open to
+    anywhere, the per-address rules admit nothing more.
+  - the rule order differs per node (rules added in different orders); UFW's order matters only
+    between ALLOW and DENY rules, and there is no DENY rule.
+
 ### jeiger-1
 Status: active
 Logging: on (low)
@@ -17,7 +28,7 @@ To                         Action      From
 --                         ------      ----
 80/tcp                     ALLOW IN    Anywhere                   # ingress http
 443/tcp                    ALLOW IN    Anywhere                   # ingress https
-22/tcp                     ALLOW IN    <admin-ip>               # ssh (admin cidr only)
+22/tcp                     ALLOW IN    <admin-ip-2>               # ssh (admin cidr only)
 6443/tcp                   ALLOW IN    10.0.0.0/22                # k3s apiserver (nodes)
 10250/tcp                  ALLOW IN    10.0.0.0/22                # kubelet metrics (nodes)
 8472/udp                   ALLOW IN    10.0.0.0/22                # flannel vxlan (nodes)
@@ -25,9 +36,14 @@ To                         Action      From
 Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
 Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
 6443/tcp                   ALLOW IN    Anywhere                   # kubernetes api (github actions, OIDC only)
+22/tcp                     ALLOW IN    <admin-ip>            # ssh (admin cidr only)
+22/tcp                     ALLOW IN    Anywhere                  
+9100/tcp                   ALLOW IN    10.0.0.0/22                # node-exporter (prometheus, masqueraded)
+2381/tcp                   ALLOW IN    10.0.0.0/22                # etcd metrics (prometheus, masqueraded)
 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
 6443/tcp (v6)              ALLOW IN    Anywhere (v6)              # kubernetes api (github actions, OIDC only)
+22/tcp (v6)                ALLOW IN    Anywhere (v6)             
 
 
 ### jeiger-2
@@ -38,9 +54,7 @@ New profiles: skip
 
 To                         Action      From
 --                         ------      ----
-80/tcp                     ALLOW IN    Anywhere                   # ingress http
 443/tcp                    ALLOW IN    Anywhere                   # ingress https
-22/tcp                     ALLOW IN    <admin-ip>               # ssh (admin cidr only)
 6443/tcp                   ALLOW IN    10.0.0.0/22                # k3s apiserver (nodes)
 10250/tcp                  ALLOW IN    10.0.0.0/22                # kubelet metrics (nodes)
 8472/udp                   ALLOW IN    10.0.0.0/22                # flannel vxlan (nodes)
@@ -48,9 +62,15 @@ To                         Action      From
 Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
 Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
 6443/tcp                   ALLOW IN    Anywhere                   # kubernetes api (github actions, OIDC only)
+22/tcp                     ALLOW IN    <admin-ip>            # ssh (admin cidr only)
+80/tcp                     ALLOW IN    Anywhere                   # ingress http
+22/tcp                     ALLOW IN    Anywhere                   # ssh (anywhere, keys only)
+9100/tcp                   ALLOW IN    10.0.0.0/22                # node-exporter (prometheus, masqueraded)
+2381/tcp                   ALLOW IN    10.0.0.0/22                # etcd metrics (prometheus, masqueraded)
 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
 6443/tcp (v6)              ALLOW IN    Anywhere (v6)              # kubernetes api (github actions, OIDC only)
+22/tcp (v6)                ALLOW IN    Anywhere (v6)              # ssh (anywhere, keys only)
 
 
 ### jeiger-3
@@ -63,7 +83,7 @@ To                         Action      From
 --                         ------      ----
 80/tcp                     ALLOW IN    Anywhere                   # ingress http
 443/tcp                    ALLOW IN    Anywhere                   # ingress https
-22/tcp                     ALLOW IN    <admin-ip>               # ssh (admin cidr only)
+22/tcp                     ALLOW IN    <admin-ip-2>               # ssh (admin cidr only)
 6443/tcp                   ALLOW IN    10.0.0.0/22                # k3s apiserver (nodes)
 10250/tcp                  ALLOW IN    10.0.0.0/22                # kubelet metrics (nodes)
 8472/udp                   ALLOW IN    10.0.0.0/22                # flannel vxlan (nodes)
@@ -71,6 +91,13 @@ To                         Action      From
 Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
 Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
 6443/tcp                   ALLOW IN    Anywhere                   # kubernetes api (github actions, OIDC only)
+22/tcp                     ALLOW IN    <admin-ip>            # ssh (admin cidr only)
+22/tcp                     ALLOW IN    Anywhere                   # ssh (anywhere, keys only)
+9100/tcp                   ALLOW IN    10.0.0.0/22                # node-exporter (prometheus, masqueraded)
+2381/tcp                   ALLOW IN    10.0.0.0/22                # etcd metrics (prometheus, masqueraded)
 80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
 443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
 6443/tcp (v6)              ALLOW IN    Anywhere (v6)              # kubernetes api (github actions, OIDC only)
+22/tcp (v6)                ALLOW IN    Anywhere (v6)              # ssh (anywhere, keys only)
+
+

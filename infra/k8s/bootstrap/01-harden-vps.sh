@@ -32,6 +32,13 @@
 #
 # Contabo hosts reachable only through the provider's web console can pass
 # ADMIN_SSH_CIDR=0.0.0.0/0 deliberately, and the script says what that costs.
+#
+# SSH_FROM_ANYWHERE=1 is the production fleet's setting (owner's decision,
+# 2026-10-16; hand-added on 2026-10-14): the admin CIDR rule stays, and 22 is
+# also opened to anywhere, because the owner reaches the nodes from more than
+# one network and a home address changes. What holds it: keys only, no root,
+# no passwords, no keyboard-interactive (section 2), fail2ban's sshd jail
+# (section 3). The README's firewall section records the decision.
 # ------------------------------------------------------------------------------
 
 set -euo pipefail
@@ -131,6 +138,15 @@ validate_cidr ADMIN_SSH_CIDR "$ADMIN_SSH_CIDR"
 validate_cidr PRIVATE_CIDR "$PRIVATE_CIDR"
 validate_cidr POD_CIDR "$POD_CIDR"
 validate_cidr SERVICE_CIDR "$SERVICE_CIDR"
+
+readonly SSH_FROM_ANYWHERE="${SSH_FROM_ANYWHERE:-0}"
+[[ $SSH_FROM_ANYWHERE == 0 || $SSH_FROM_ANYWHERE == 1 ]] ||
+  die "SSH_FROM_ANYWHERE must be 0 or 1, not '${SSH_FROM_ANYWHERE}'."
+if [[ $SSH_FROM_ANYWHERE == 1 ]]; then
+  confirm_destructive "SSH_FROM_ANYWHERE=1 opens SSH (${SSH_PORT}/tcp) to the whole internet, beside the
+ADMIN_SSH_CIDR rule. Keys only and fail2ban still hold; this is the owner's recorded exception
+to CLAUDE.md's \"only 80/443 open\" (bootstrap README, firewall section)."
+fi
 
 if [[ $ADMIN_SSH_CIDR == '0.0.0.0/0' ]]; then
   confirm_destructive "ADMIN_SSH_CIDR=0.0.0.0/0 opens SSH to the whole internet.
@@ -403,6 +419,10 @@ configure_ufw() {
   # (b) SSH, from the administrator's network only. See the header.
   ufw allow from "$ADMIN_SSH_CIDR" to any port "$SSH_PORT" proto tcp \
     comment 'ssh (admin cidr only)' >/dev/null
+  #     And from anywhere, on the production fleet (SSH_FROM_ANYWHERE=1, header).
+  if [[ $SSH_FROM_ANYWHERE == 1 ]]; then
+    ufw allow "${SSH_PORT}/tcp" comment 'ssh (anywhere, keys only)' >/dev/null
+  fi
 
   # (c) The k3s control plane and node-to-node traffic, on the private network
   #     only. Each of these is a port that must NOT be reachable from the internet:
