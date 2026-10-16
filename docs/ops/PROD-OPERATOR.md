@@ -139,13 +139,14 @@ through the pipeline; anything that needs a write to the cluster goes to the own
 
 Order matters: the node is hardened and running k3s before you exist, so you start inside the boundaries.
 
-| Step                                                       | Who                               | When             |
-| ---------------------------------------------------------- | --------------------------------- | ---------------- |
-| `infra/k8s/bootstrap/01`–`06` on all three nodes           | local Claude, over SSH as `brick` | first            |
-| `sudo infra/ops/prod-operator/setup-host.sh` on `jeiger-1` | local Claude, over SSH as `brick` | after `02`       |
-| Install Claude Code and sign in as `claude-ops`            | **owner**                         | after the script |
-| Fine-grained token and the clone                           | **owner**                         | after the script |
-| `sudo infra/ops/prod-operator/observer-access.sh`          | owner, over SSH as `brick`        | after `03`       |
+| Step                                                                                                                         | Who                                               | When                              |
+| ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------- |
+| `infra/k8s/bootstrap/01`–`06` on all three nodes                                                                             | local Claude, over SSH as `brick`                 | first                             |
+| `sudo infra/ops/prod-operator/setup-host.sh` on `jeiger-1`                                                                   | local Claude, over SSH as `brick`                 | after `02`                        |
+| Install Claude Code and sign in as `claude-ops`                                                                              | **owner**                                         | after the script                  |
+| Fine-grained token and the clone                                                                                             | **owner**                                         | after the script                  |
+| `sudo infra/ops/prod-operator/observer-access.sh`                                                                            | owner, over SSH as `brick`                        | after `03`                        |
+| `sudo infra/ops/local-reader/local-reader-access.sh --rotate` (the local Claude's read-only kubeconfig, ADR-174 amendment 1) | owner, over SSH as `brick`, from an approved head | after `03`; again by the 28th day |
 
 **The script** (`infra/ops/prod-operator/setup-host.sh`, idempotent) creates `claude-ops` with no password,
 no sudo and no SSH (sshd's `AllowUsers` names only `brick`), installs `git`, `gh`, `jq` and `ripgrep`, and

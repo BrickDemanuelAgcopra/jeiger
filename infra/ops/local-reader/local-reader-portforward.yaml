@@ -1,0 +1,35 @@
+# The local Claude's two port-forwards (ADR-174, TASK-108z), and nothing else
+# that creates. Applied by `local-reader-access.sh` only when the
+# `observability` namespace exists; see local-reader-rbac.yaml for why a
+# port-forward and not the service proxy.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-local-reader-portforward
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-local-reader
+rules:
+  - apiGroups: ['']
+    resources: [pods/portforward]
+    resourceNames: [prometheus-kube-prometheus-stack-prometheus-0, tempo-0]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-local-reader-portforward
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-local-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-local-reader-portforward
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-local-reader
+    namespace: kube-system

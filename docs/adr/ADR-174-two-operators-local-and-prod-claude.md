@@ -1,6 +1,6 @@
 # ADR-174 — Two operators: the local Claude writes and merges, a Claude on a production node reviews and releases
 
-- **Status:** Accepted
+- **Status:** Accepted; amended 2026-10-16 (amendment 1, the local Claude's read-only cluster identity)
 - **Date:** 2026-10-09
 - **Task:** TASK-108d
 - **Refs:** CLAUDE.md (Workflow; GitHub Actions) · PDD §16, §19 · ADR-046 (release pipeline and rollback),
@@ -87,8 +87,47 @@ RBAC, which is the actual boundary.
   boundaries it runs inside. The observer Role and its kubeconfig are TASK-108e, written against the real
   cluster.
 
+## Amendment 1 (2026-10-16, TASK-108z): the local Claude reads the cluster
+
+**What changed.** §1 and §3 left every cluster read with the prod Claude; the local Claude reached the
+cluster only through paste blocks the owner ran. The investigations of TASK-108r, 108w and 108z made the
+owner a relay for read-only commands, so the local Claude now holds **a second read identity**: the
+ServiceAccount `kube-system/jeiger-local-reader`, applied by `infra/ops/local-reader/local-reader-access.sh`
+(owner, as `brick`, on `jeiger-1`). Every change to the cluster still goes through the owner and the prod
+Claude's review, and nothing is applied from a head the prod Claude has not approved.
+
+**It is read-only.** get/list/watch on pods, pod logs, events and workload status in `prod`, `staging`,
+`prod-data`, `staging-data`, `observability`, `observability-node` and `kube-system`; nodes, namespaces, and
+CronJobs and Jobs cluster-wide; port-forward to the Prometheus and Tempo pods only, by `resourceNames`. The
+script's `--verify` runs the can-i matrix **with the written kubeconfig itself** and must end
+`OK — every check matched`.
+
+**What it cannot read, and why.**
+
+| Left out                                          | Why                                                                                                                           |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Secrets, in every namespace                       | the boundary §3 drew for the observer, unchanged                                                                              |
+| ConfigMaps                                        | a value that ought to be a Secret sometimes is not                                                                            |
+| `pods/exec`, `pods/attach`                        | a shell in a pod is every Secret it mounts; `redis-cli`, `nodetool` and `psql` reads stay the owner's                         |
+| pods outside the seven namespaces                 | a pod spec carries literal `env` values, and nothing in `nginx-ingress`, `cert-manager` or another system namespace is needed |
+| port-forward to anything but Prometheus and Tempo | their query APIs are reads; a forward to a data store would be a connection with the app's network reach                      |
+| any write verb                                    | none is granted except the two named port-forwards                                                                            |
+
+**Where the token lives, and for how long.** The kubeconfig is written to `~brick/jeiger-local-reader.config`
+on `jeiger-1`, copied to the owner's PC (`%USERPROFILE%\.kube\jeiger-local-reader.config`) and deleted from
+the node. Unlike the observer's, which stays on `jeiger-1` and talks to `127.0.0.1`, this one sits on a
+workstation and reaches the internet-facing API server (`k8s.jeiger.com:6443`, ADR-046 §3), so its token
+lives **720 hours (30 days)**, not 90. `--verify` prints the expiry and the renewal day, **the 28th day after
+each `--rotate`**, which leaves two days of margin; the date of each rotation is recorded in the task that
+ran it.
+
+**Revocation.** `kubectl -n kube-system delete serviceaccount jeiger-local-reader` revokes every token minted
+for it at once (bound tokens die with their account); `--rotate` does exactly that before it re-mints. A lost
+or exposed PC is answered by that one command, run by the owner as `brick`.
+
 ## References
 
 - `docs/ops/PROD-OPERATOR.md` — the prod Claude's role, checklists and host setup.
 - `docs/RELEASE.md` — the pipeline both operators drive.
 - `infra/release/environments.sh` — `--allow-self-review`.
+- `infra/ops/local-reader/` — amendment 1's ServiceAccount, RBAC and `local-reader-access.sh`.
