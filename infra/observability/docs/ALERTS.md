@@ -79,7 +79,7 @@ account, or Gmail rewrites the sender.
 
   ```sh
   umask 077
-  printf '%s' '<the Gmail app password>'   > ~/am-smtp      # or: read -rs v; printf '%s' "$v" > ~/am-smtp
+  read -rs v; printf '%s' "$v" > ~/am-smtp; unset v   # paste the Gmail app password, Enter
   # ~/am-tg already holds the bot token, from the getUpdates step above
   sudo ./infra/k8s/bootstrap/seal.sh observability alertmanager-credentials \
     --from-file=smtp-password="$HOME/am-smtp" --from-file=telegram-bot-token="$HOME/am-tg"
