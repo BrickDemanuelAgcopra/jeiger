@@ -1406,7 +1406,7 @@ spec:
 # Outbound to the internet, for Alertmanager and nothing else.
 #
 # An alert that cannot be delivered is not an alert. Alertmanager has to reach an
-# SMTP relay and Slack's webhook host, both outside the cluster — so this is the
+# SMTP relay and Telegram's Bot API (api.telegram.org:443), both outside the cluster — so this is the
 # same shape as the app namespaces' `allow-egress-internet`, minus every private
 # range, which keeps a compromised pod in here from sweeping the Contabo network
 # it shares with the data stores.

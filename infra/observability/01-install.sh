@@ -40,7 +40,7 @@
 #                                                    its quota and its NetworkPolicies
 #   infra/k8s/bootstrap/04-install-addons.sh         helm
 #
-# For email and Slack notifications, see `docs/ALERTS.md`: without the credentials
+# For email and Telegram notifications, see `docs/ALERTS.md`: without the credentials
 # this installs a degraded Alertmanager whose routes go nowhere, says so loudly,
 # and `02-verify.sh` fails the notification check until they are supplied.
 
@@ -183,7 +183,7 @@ ensure_grafana_secret() {
 #                              config/alertmanager.yaml.tmpl. Carries addresses,
 #                              not credentials, and is what
 #                              `alertmanagerSpec.configSecret` reads.
-#   alertmanager-credentials   the SMTP password and the Slack webhook URL, as
+#   alertmanager-credentials   the SMTP password and the Telegram bot token, as
 #                              FILES, mounted by `alertmanagerSpec.secrets`.
 #
 # If the credentials are not supplied, a DEGRADED routing is installed: every
@@ -193,15 +193,89 @@ ensure_grafana_secret() {
 # refuse to load its configuration and look broken for a reason nothing explains.
 ALERT_VARS=(
   ALERT_EMAIL_TO ALERT_EMAIL_FROM ALERT_SMTP_SMARTHOST ALERT_SMTP_USERNAME
-  ALERT_SLACK_CHANNEL
+  ALERT_TELEGRAM_CHAT_ID
 )
+
+# Where each half comes from on a real cluster (TASK-108z, the v0.6.0 gate):
+#   the ROUTING (addresses, relay, chat; no credential) from the committed
+#   config/alerting.<env>.env, for any ALERT_* not already in the environment;
+#   the CREDENTIALS from the committed SealedSecret below (strict scope,
+#   seal.sh), unless ALERT_SMTP_PASSWORD and ALERT_TELEGRAM_BOT_TOKEN are in
+#   the environment, which is how a local or rehearsal install supplies them.
+readonly ALERTING_ENV_FILE="${OBS_DIR}/config/alerting.${JEIGER_ENV}.env"
+readonly SEALED_CREDENTIALS="${OBS_DIR}/../k8s/secrets/${OBS_NAMESPACE}/alertmanager-credentials.sealedsecret.yaml"
+
+# load_alerting_env — the routing file's ALERT_* values, each only if unset.
+# It may never carry a credential: those are sealed, not committed.
+load_alerting_env() {
+  [[ -f $ALERTING_ENV_FILE ]] || return 0
+  local line key value
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ $line =~ ^(ALERT_[A-Z_]+)=(.*)$ ]] || die "${ALERTING_ENV_FILE}: not KEY=VALUE: ${line}"
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    case "$key" in
+      ALERT_SMTP_PASSWORD | ALERT_TELEGRAM_BOT_TOKEN)
+        die "${ALERTING_ENV_FILE} names ${key}: a credential is sealed, never committed." ;;
+    esac
+    value="${value#\'}" && value="${value%\'}"
+    [[ -n ${!key-} ]] || export "${key}=${value}"
+  done <"$ALERTING_ENV_FILE"
+}
+
+# check_telegram_chat_id — the chat ID is rendered into the template unquoted
+# (Alertmanager's `chat_id` is an int; a group's is negative), so anything but
+# an integer is refused here rather than spliced into the YAML.
+check_telegram_chat_id() {
+  [[ -z ${ALERT_TELEGRAM_CHAT_ID-} || $ALERT_TELEGRAM_CHAT_ID =~ ^-?[0-9]+$ ]] ||
+    die "ALERT_TELEGRAM_CHAT_ID must be an integer (a group's is negative), not: ${ALERT_TELEGRAM_CHAT_ID}"
+}
+
+# credentials_source — `env`, `sealed` or nothing.
+credentials_source() {
+  if [[ -n ${ALERT_SMTP_PASSWORD-} && -n ${ALERT_TELEGRAM_BOT_TOKEN-} ]]; then
+    printf env
+  elif [[ -f $SEALED_CREDENTIALS ]]; then
+    printf sealed
+  fi
+}
 
 alerting_configured() {
   local name
   for name in "${ALERT_VARS[@]}"; do
     [[ -n ${!name-} ]] || return 1
   done
-  [[ -n ${ALERT_SMTP_PASSWORD-} && -n ${ALERT_SLACK_WEBHOOK_URL-} ]]
+  [[ -n "$(credentials_source)" ]]
+}
+
+# sealed_credentials_ready — the controller has unsealed it: the Secret is
+# owned by the SealedSecret and both files are non-empty. Values never printed.
+sealed_credentials_ready() {
+  local owner key
+  owner="$(kube -n "$OBS_NAMESPACE" get secret alertmanager-credentials \
+    -o 'jsonpath={.metadata.ownerReferences[?(@.kind=="SealedSecret")].name}' 2>/dev/null)" || return 1
+  [[ $owner == alertmanager-credentials ]] || return 1
+  for key in smtp-password telegram-bot-token; do
+    [[ -n "$(kube -n "$OBS_NAMESPACE" get secret alertmanager-credentials \
+      -o "jsonpath={.data.${key}}" 2>/dev/null)" ]] || return 1
+  done
+}
+
+# apply_sealed_credentials — the committed SealedSecret, taking over the plain
+# Secret an earlier (degraded) install created: the controller overwrites an
+# existing Secret only when it carries sealedsecrets.bitnami.com/managed=true
+# (sealed-secrets README, "Managing existing secrets").
+apply_sealed_credentials() {
+  if kube -n "$OBS_NAMESPACE" get secret alertmanager-credentials >/dev/null 2>&1; then
+    kube -n "$OBS_NAMESPACE" annotate secret alertmanager-credentials \
+      sealedsecrets.bitnami.com/managed=true --overwrite >/dev/null
+  fi
+  kube apply -f "$(hostpath "$SEALED_CREDENTIALS")"
+  retry 30 2 -- sealed_credentials_ready ||
+    die "alertmanager-credentials did not unseal from ${SEALED_CREDENTIALS}.
+The controller's log says why (\`kubectl -n kube-system logs deploy/sealed-secrets-controller\`);
+a seal made against another cluster, name or namespace is the usual cause."
 }
 
 ensure_alertmanager_config() {
@@ -211,19 +285,26 @@ ensure_alertmanager_config() {
   # trap set here would be replaced by the next function's.
   trap 'rm -rf "$tmp"' RETURN
 
+  load_alerting_env
+  check_telegram_chat_id
   if alerting_configured; then
-    log 'rendering the Alertmanager routing with email and Slack'
+    log 'rendering the Alertmanager routing with email and Telegram'
     render "${OBS_DIR}/config/alertmanager.yaml.tmpl" "${ALERT_VARS[@]}" \
       >"${tmp}/alertmanager.yaml"
 
-    # The credentials, as files. `--from-literal` with a trailing newline would
-    # put one inside the password Alertmanager reads, so `printf` without `\n`.
-    printf '%s' "$ALERT_SMTP_PASSWORD" >"${tmp}/smtp-password"
-    printf '%s' "$ALERT_SLACK_WEBHOOK_URL" >"${tmp}/slack-webhook-url"
-    kube -n "$OBS_NAMESPACE" create secret generic alertmanager-credentials \
-      --from-file="smtp-password=$(hostpath "${tmp}/smtp-password")" \
-      --from-file="slack-webhook-url=$(hostpath "${tmp}/slack-webhook-url")" \
-      --dry-run=client -o yaml | kube apply -f -
+    if [[ "$(credentials_source)" == sealed ]]; then
+      log "credentials: the SealedSecret ${SEALED_CREDENTIALS#"${OBS_DIR}/../"}"
+      apply_sealed_credentials
+    else
+      # The credentials, as files. `--from-literal` with a trailing newline would
+      # put one inside the password Alertmanager reads, so `printf` without `\n`.
+      printf '%s' "$ALERT_SMTP_PASSWORD" >"${tmp}/smtp-password"
+      printf '%s' "$ALERT_TELEGRAM_BOT_TOKEN" >"${tmp}/telegram-bot-token"
+      kube -n "$OBS_NAMESPACE" create secret generic alertmanager-credentials \
+        --from-file="smtp-password=$(hostpath "${tmp}/smtp-password")" \
+        --from-file="telegram-bot-token=$(hostpath "${tmp}/telegram-bot-token")" \
+        --dry-run=client -o yaml | kube apply -f -
+    fi
   else
     warn 'ALERT_* are not all set — installing a DEGRADED Alertmanager.'
     warn 'Every route will go nowhere. See docs/ALERTS.md. 02-verify.sh will fail.'
@@ -247,11 +328,16 @@ receivers:
 DEGRADED
     # The mounted Secret still has to exist — `alertmanagerSpec.secrets` names it,
     # and a missing Secret leaves the pod stuck in `ContainerCreating` for ever
-    # with no message that says why.
-    kube -n "$OBS_NAMESPACE" create secret generic alertmanager-credentials \
-      --from-literal=smtp-password= \
-      --from-literal=slack-webhook-url= \
-      --dry-run=client -o yaml | kube apply -f -
+    # with no message that says why. Never over a sealed one: that is the real
+    # credential, and only the routing is missing.
+    if sealed_credentials_ready; then
+      warn 'alertmanager-credentials is sealed and unsealed, but the routing ALERT_* are not all set.'
+    else
+      kube -n "$OBS_NAMESPACE" create secret generic alertmanager-credentials \
+        --from-literal=smtp-password= \
+        --from-literal=telegram-bot-token= \
+        --dry-run=client -o yaml | kube apply -f -
+    fi
   fi
 
   kube -n "$OBS_NAMESPACE" create secret generic alertmanager-jeiger \

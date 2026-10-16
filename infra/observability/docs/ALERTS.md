@@ -11,9 +11,9 @@ P40 · TASK-040 · PDD §17 · ADR-047.
 
 ## Setting up notifications
 
-Alertmanager routes by `severity`: **`page`** goes to email _and_ Slack, **`ticket`**
-to Slack only. Nothing else routes — a rule with any other severity reaches the
-catch-all, which pages.
+Alertmanager routes by `severity`: **`page`** goes to email _and_ Telegram,
+**`ticket`** to Telegram only, delivered silently (no sound or buzz). Nothing else
+routes — a rule with any other severity reaches the catch-all, which pages.
 
 `01-install.sh` renders `config/alertmanager.yaml.tmpl` into a Secret. **Without the
 seven variables below it installs a DEGRADED config whose every route goes
@@ -27,19 +27,78 @@ export ALERT_EMAIL_FROM='alerts@jeiger.com'
 export ALERT_SMTP_SMARTHOST='smtp.example.com:587'
 export ALERT_SMTP_USERNAME='alerts@jeiger.com'
 export ALERT_SMTP_PASSWORD='…'            # a credential
-export ALERT_SLACK_CHANNEL='#jeiger-alerts'
-export ALERT_SLACK_WEBHOOK_URL='https://hooks.slack.com/services/…'   # a credential
+export ALERT_TELEGRAM_CHAT_ID='-1234567890'    # the group's ID; negative
+export ALERT_TELEGRAM_BOT_TOKEN='…'             # a credential
 
 infra/observability/01-install.sh staging
 infra/observability/02-verify.sh staging      # asserts both receivers exist
 ```
 
 The two credentials become the Secret `alertmanager-credentials`, read by
-Alertmanager as **files** (`smtp_auth_password_file`, `slack_api_url_file`) rather
-than as config values. On a real cluster, seal that Secret rather than letting
-`01-install.sh` create it from your shell — `infra/k8s/bootstrap/docs/SEALED-SECRETS.md`
-is the procedure. **A Slack webhook URL is a credential**: anyone holding it can post
-to the channel.
+Alertmanager as **files** (`smtp_auth_password_file`, `telegram_bot_token_file`)
+rather than as config values. **A Telegram bot token is a credential**: anyone holding
+it can post as the bot to every chat it is in.
+
+**The Telegram side** (PRD §12 q1223), done once in the Telegram app:
+
+1. **@BotFather** → `/newbot` → a name and a username ending in `bot`. Its reply
+   holds the token; it goes straight into a file on `jeiger-1` (below), never chat.
+2. A **private group** with the people who should be paged, plus the bot. Send
+   `/start@<bot_username>` in it: a bot in a group sees only commands addressed to
+   it, and `getUpdates` has nothing to show until it has seen one.
+3. The group's **chat ID**, read back by the bot itself, the token staying out of
+   `argv`:
+
+   ```sh
+   umask 077
+   read -rs t; printf '%s' "$t" > ~/am-tg; unset t     # paste the token, Enter
+   u="https://api.telegram.org/bot$(cat ~/am-tg)/getUpdates"
+   printf 'url = "%s"\n' "$u" | curl -s -K - | grep -oE '"chat":\{"id":-?[0-9]+,"(title|first_name)":"[^"]*"' | sort -u
+   unset u
+   ```
+
+   The **negative** ID beside the group's title is `ALERT_TELEGRAM_CHAT_ID`; a
+   positive one is somebody's private chat with the bot. Keep the group private
+   and without topics: Telegram upgrades it to a supergroup otherwise, and its ID
+   changes to `-100…`.
+
+**The email side:** a Gmail account with 2-Step Verification and an app password
+(https://myaccount.google.com/apppasswords). `ALERT_EMAIL_FROM` must be that same
+account, or Gmail rewrites the sender.
+
+**On a real cluster, nothing comes from your shell** (TASK-108z, the `v0.6.0` gate):
+
+- **The routing is committed** as `config/alerting.<env>.env`: the five non-secret
+  `ALERT_*` lines, one `KEY='value'` each. `01-install.sh` reads it for any variable
+  not already in the environment, and refuses the file if it names either credential.
+- **The credentials are sealed** as
+  `infra/k8s/secrets/observability/alertmanager-credentials.sealedsecret.yaml` (strict
+  scope). The owner seals it as `brick` on `jeiger-1`, where `seal.sh` reaches the
+  controller, from two files that are deleted afterwards. The values never appear on a
+  command line, in this repository or in chat:
+
+  ```sh
+  umask 077
+  printf '%s' '<the Gmail app password>'   > ~/am-smtp      # or: read -rs v; printf '%s' "$v" > ~/am-smtp
+  # ~/am-tg already holds the bot token, from the getUpdates step above
+  sudo ./infra/k8s/bootstrap/seal.sh observability alertmanager-credentials \
+    --from-file=smtp-password="$HOME/am-smtp" --from-file=telegram-bot-token="$HOME/am-tg"
+  shred -u ~/am-smtp ~/am-tg
+  ```
+
+  A sealed-manifest PR carries the file. After it merges, `01-install.sh prod` applies
+  it: it annotates the plain Secret an earlier install created with
+  `sealedsecrets.bitnami.com/managed=true` so that the controller may overwrite it, and
+  waits until the SealedSecret owns the Secret and both files are non-empty. A
+  degraded install never overwrites a sealed Secret.
+
+- **Credentials in the environment still win**, so a local or rehearsal install works
+  as before.
+
+**Proving it reaches a human:** `02-verify.sh prod` must pass the notification check.
+Then send one `severity=page` test alert to Alertmanager's v2 API. A page goes to email
+**and** Telegram; a ticket goes to Telegram only, silently. Check that it arrives on
+both.
 
 ### Silencing
 
