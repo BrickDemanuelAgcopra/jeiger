@@ -187,7 +187,10 @@ receivers:
         # the second question of every incident.
         send_resolved: true
         headers:
-          Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.cluster }}/{{ .CommonLabels.namespace }})'
+          # Only what tells groups apart: `cluster` is the same on every series
+          # here (one cluster, or none), and a group spanning namespaces has no
+          # common one, which printed "(jeiger/)" and "(/)" on the first install.
+          Subject: '[{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}{{ with .CommonLabels.namespace }} ({{ . }}){{ end }}{{ if gt (len .Alerts) 1 }} · {{ len .Alerts }} alerts{{ end }}'
         html: |
           <h2>{{ .CommonLabels.alertname }} — {{ .Status | toUpper }}</h2>
           <p><b>{{ .Alerts | len }}</b> alert(s) in this group.</p>
@@ -210,16 +213,27 @@ receivers:
         # when a summary or label holds a `<` or `&` (a PromQL comparison, a URL
         # query string) — and a rejected page is a page nobody sees.
         parse_mode: ''
+        # Telegram refuses a message over 4096 characters, and Alertmanager then
+        # sends "message length exceeds Telegram limits" instead of the alert —
+        # which one KubeJobFailed group of a dozen jobs did on the first live
+        # install. So: at most eight alerts, one line each (its summary and only
+        # the labels that tell it apart from the rest of the group), then the
+        # description and runbook ONCE, since a group shares an alertname. A
+        # page's email carries the full list.
+        #
         # The runbook link is in the message rather than left for somebody to
         # look up. `test/infra/observability.test.ts` asserts every rule has a
         # `runbook_url` annotation, so this is never empty.
-        message: |
-          [{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.cluster }}/{{ .CommonLabels.namespace }})
-          {{ range .Alerts }}
-          {{ .Annotations.summary }}
-          {{ .Annotations.description }}
-          Runbook: {{ .Annotations.runbook_url }}
-          {{ end }}
+        #
+        # A YAML anchor, so jeiger-ticket sends the same shape without a second
+        # copy to drift (Alertmanager's YAML parser resolves anchors).
+        message: &telegram_message |-
+          [{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}{{ with .CommonLabels.namespace }} · {{ . }}{{ end }}{{ if gt (len .Alerts) 1 }} · {{ len .Alerts }} alerts{{ end }}{{ range $i, $a := .Alerts }}{{ if lt $i 8 }}
+          • {{ $a.Annotations.summary }}{{ range ($a.Labels.Remove $.CommonLabels.Names).SortedPairs }} {{ .Name }}={{ .Value }}{{ end }}{{ end }}{{ end }}{{ if gt (len .Alerts) 8 }}
+          • … the first 8 of {{ len .Alerts }}; Alertmanager has them all{{ end }}
+
+          {{ (index .Alerts 0).Annotations.description }}
+          Runbook: {{ (index .Alerts 0).Annotations.runbook_url }}
 
   # -------------------------------------------------------------------------
   - name: jeiger-ticket
@@ -229,13 +243,7 @@ receivers:
         parse_mode: ''
         # In the chat when somebody looks; no sound, no buzz. See the header.
         disable_notifications: true
-        message: |
-          [{{ .Status }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.cluster }}/{{ .CommonLabels.namespace }})
-          {{ range .Alerts }}
-          {{ .Annotations.summary }}
-          {{ .Annotations.description }}
-          Runbook: {{ .Annotations.runbook_url }}
-          {{ end }}
+        message: *telegram_message
 
   # -------------------------------------------------------------------------
   # Deliberately empty. An Alertmanager receiver with no notifier configured

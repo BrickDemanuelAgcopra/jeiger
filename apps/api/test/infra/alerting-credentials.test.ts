@@ -230,10 +230,11 @@ interface TelegramConfig {
   parse_mode?: string;
   disable_notifications?: boolean;
   bot_token?: string;
+  message?: string;
 }
 interface Receiver {
   name: string;
-  email_configs?: unknown[];
+  email_configs?: { headers?: Record<string, string> }[];
   telegram_configs?: TelegramConfig[];
   slack_configs?: unknown[];
 }
@@ -302,6 +303,37 @@ describe('config/alertmanager.yaml.tmpl: page → email + Telegram, ticket → T
     expect(config.global['telegram_bot_token']).toBeUndefined();
     for (const r of config.receivers) {
       for (const tg of r.telegram_configs ?? []) expect(tg.bot_token, r.name).toBeUndefined();
+    }
+  });
+
+  // Telegram refuses more than 4096 characters, and Alertmanager then sends
+  // "message length exceeds Telegram limits" instead of the alert: a dozen
+  // KubeJobFailed jobs did that on the first live install (TASK-108z).
+  it('a Telegram message lists at most eight alerts and says how many there were', () => {
+    const message = receiver('jeiger-page').telegram_configs?.[0]?.message ?? '';
+    expect(message).toContain('{{ range $i, $a := .Alerts }}{{ if lt $i 8 }}');
+    expect(message).toContain('{{ if gt (len .Alerts) 8 }}');
+    expect(message).toContain('the first 8 of {{ len .Alerts }}');
+    // The description and runbook once per group, never once per alert.
+    expect(message.match(/Annotations\.description/g)).toHaveLength(1);
+    expect(message).toContain('{{ (index .Alerts 0).Annotations.description }}');
+  });
+
+  it('a ticket sends the same message shape as a page (one anchor, no second copy)', () => {
+    const page = receiver('jeiger-page').telegram_configs?.[0]?.message;
+    expect(page).toBeTruthy();
+    expect(receiver('jeiger-ticket').telegram_configs?.[0]?.message).toBe(page);
+    expect(template).toContain('message: &telegram_message');
+    expect(template).toContain('message: *telegram_message');
+  });
+
+  it('no title prints a label the group may not share', () => {
+    const subject = receiver('jeiger-page').email_configs?.[0]?.headers?.['Subject'] ?? '';
+    const telegram = receiver('jeiger-page').telegram_configs?.[0]?.message ?? '';
+    for (const title of [subject, telegram.split('\n')[0] ?? '']) {
+      expect(title).toContain('.GroupLabels.alertname');
+      expect(title).toContain('{{ with .CommonLabels.namespace }}');
+      expect(title).not.toContain('.CommonLabels.cluster');
     }
   });
 });
