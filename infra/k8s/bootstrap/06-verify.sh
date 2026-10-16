@@ -179,6 +179,28 @@ else
   fail 'metrics.k8s.io is not serving'
 fi
 
+# CoreDNS, one per node (TASK-108z, manifests/25-coredns.yaml). k3s keeps
+# managing CoreDNS, so these catch a k3s upgrade that starts setting one of the
+# three fields back.
+nodes="$(kube get nodes --no-headers 2>/dev/null | grep -c ' Ready ' || true)"
+dns_nodes="$(kube -n kube-system get pods -l k8s-app=kube-dns --field-selector=status.phase=Running \
+  --no-headers -o custom-columns=NODE:.spec.nodeName 2>/dev/null | sort -u | grep -c . || true)"
+if [[ $nodes -gt 0 && $dns_nodes == "$nodes" ]]; then
+  pass "CoreDNS runs on all ${nodes} Ready nodes"
+else
+  fail "CoreDNS runs on ${dns_nodes} of ${nodes} Ready nodes (25-coredns.yaml: replicas, hostname spread)"
+fi
+if [[ "$(kube -n kube-system get svc kube-dns -o 'jsonpath={.spec.trafficDistribution}' 2>/dev/null)" == PreferSameNode ]]; then
+  pass 'kube-dns routes each lookup to its own node (trafficDistribution PreferSameNode)'
+else
+  fail 'kube-dns has no trafficDistribution PreferSameNode (25-coredns.yaml)'
+fi
+if [[ "$(kube -n kube-system get pdb coredns -o 'jsonpath={.spec.minAvailable}' 2>/dev/null)" == 2 ]]; then
+  pass 'CoreDNS PodDisruptionBudget keeps 2 available'
+else
+  fail 'CoreDNS PodDisruptionBudget minAvailable 2 is missing (25-coredns.yaml)'
+fi
+
 # KEDA (P38 . ADR-045). Two things, and the second is the one worth asserting.
 #
 # The CRDs, because `infra/helm/jeiger` renders a ScaledObject and a

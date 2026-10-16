@@ -25,6 +25,12 @@ apply_manifest "${BOOTSTRAP_DIR}/manifests/10-quotas.yaml"
 log 'default-deny NetworkPolicies and their named exceptions'
 apply_manifest "${BOOTSTRAP_DIR}/manifests/20-network-policies.yaml"
 
+# Gapless: k3s's pod template already spreads by hostname, so this only adds
+# replicas and keeps the running one (see the manifest).
+log 'CoreDNS: one per node, PDB, and kube-dns PreferSameNode'
+apply_manifest "${BOOTSTRAP_DIR}/manifests/25-coredns.yaml"
+wait_rollout kube-system deployment/coredns
+
 log 'applied. Current state:'
 kube get namespaces \
   -L jeiger.com/env,jeiger.com/tier,pod-security.kubernetes.io/enforce
