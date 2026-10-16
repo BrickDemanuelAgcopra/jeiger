@@ -322,6 +322,23 @@ check_target 'apiserver' 'the Kubernetes API server'
 # that Prometheus can actually reach the exporter across the namespace boundary,
 # which is a different failure with a different fix.
 check_target 'prometheus-node-exporter' 'node-exporter (the disk alert s only source)'
+
+# etcd (TASK-108z), prod sizing only: the kubeEtcd scrape names the three server
+# addresses, so ALL THREE must be up — two of three is a node whose k3s never got
+# `etcd-expose-metrics` (infra/k8s/bootstrap/08-etcd-metrics.sh), and its etcd
+# alerts would be silent for exactly the node that needs them.
+if [[ $JEIGER_ENV == prod ]]; then
+  etcd_up="$(probe --get --data-urlencode 'query=sum(up{job="kube-etcd"})' \
+    "${PROM}/api/v1/query" || true)"
+  if grep -q '"value":\[[0-9.]*,"3"\]' <<<"$etcd_up"; then
+    pass 'etcd: 3/3 members scraped (kube-etcd)'
+  else
+    fail "etcd: not 3/3 members scraped (kube-etcd). Run
+        sudo infra/k8s/bootstrap/08-etcd-metrics.sh --verify on each server; a member
+        missing here has no etcd alerting. Prometheus answered:
+        $(head -c 300 <<<"$etcd_up")"
+  fi
+fi
 printf '\n'
 
 # ===========================================================================
@@ -335,7 +352,9 @@ for alert in \
   JeigerApiErrorBudgetBurnFast JeigerApiErrorBudgetBurnMedium \
   JeigerApiErrorBudgetBurnSlow JeigerApiErrorBudgetBurnVerySlow \
   JeigerQueueBacklogAge JeigerGameTimerJobsFailing \
-  JeigerWebhookHandlerFailing JeigerPostgresReplicationLag JeigerVolumeAlmostFull; do
+  JeigerWebhookHandlerFailing JeigerPostgresReplicationLag JeigerVolumeAlmostFull \
+  JeigerEtcdSlowApplies JeigerEtcdLeaderChanges JeigerNodeCpuSteal JeigerNodeIowait \
+  JeigerNodeIoPressure; do
   if grep -q "\"name\":\"${alert}\"" <<<"$rules"; then
     pass "rule loaded: ${alert}"
   else
@@ -540,6 +559,20 @@ else
   fail "Loki has no namespace/app labels: Alloy is not shipping. Its ServiceAccount
         needs pods and pods/log — see values/alloy.values.yaml."
 fi
+
+# The ruler (TASK-108z). Loki validates LogQL when it LOADS a rule file, not when
+# the ConfigMap is applied, so the only proof the Sentinel alerts exist is the
+# ruler's own list: a missing `loki_rule` label, a wrong sidecar folder or a parse
+# error all look the same from kubectl — an empty list here.
+loki_rules="$(probe "${LOKI}/loki/api/v1/rules" || true)"
+for alert in JeigerSentinelTilt JeigerSentinelQuorumLost JeigerSentinelSdownFlapping; do
+  if grep -q "alert: ${alert}$" <<<"$loki_rules"; then
+    pass "Loki rule loaded: ${alert}"
+  else
+    fail "Loki rule NOT loaded: ${alert}. Check the loki-rules-sentinel ConfigMap
+        carries loki_rule, and the sidecar folder is /rules/fake (values/loki.values.yaml)."
+  fi
+done
 printf '\n'
 
 # ===========================================================================

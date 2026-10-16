@@ -50,6 +50,27 @@ backend:
   replicas: 0
 
 loki:
+  # ---- The ruler (TASK-108z) ------------------------------------------------
+  # Sentinel's `+tilt` and `+sdown` exist only as log lines: no exporter turns
+  # them into a metric. So their alerts are LogQL, evaluated here, and sent to the
+  # same Alertmanager as every PrometheusRule (one routing tree, docs/ALERTS.md).
+  #
+  # Without these keys the chart renders `ruler: {storage: {type: local}}` and
+  # nothing else: a ruler with no directory to read and nobody to tell. The rules
+  # arrive as ConfigMaps labelled `loki_rule` (infra/observability/loki-rules/),
+  # which the chart's sidecar writes under `/rules`, mounted in the Loki container
+  # too. Local storage reads `<directory>/<tenant>/`, and with `auth_enabled:
+  # false` the tenant is `fake` — hence the sidecar's folder below.
+  # `enable_api` serves `GET /loki/api/v1/rules`, which is how 02-verify.sh checks
+  # the rules actually loaded.
+  rulerConfig:
+    storage:
+      type: local
+      local:
+        directory: /rules
+    alertmanager_url: http://kube-prometheus-stack-alertmanager.observability.svc.cluster.local:9093
+    enable_api: true
+
   # Single tenant. Multi-tenancy would mean every reader and every writer carrying
   # an `X-Scope-OrgID`, and the thing that would separate tenants here is
   # `staging` versus `prod` — which is a LABEL on the stream, queryable and
@@ -168,3 +189,9 @@ monitoring:
     enabled: true
     labels:
       jeiger.com/observability: 'true'
+
+# The rules sidecar is on by default; only its folder is JEIGER's (see the ruler
+# comment under `loki:`): the tenant directory local storage reads.
+sidecar:
+  rules:
+    folder: /rules/fake

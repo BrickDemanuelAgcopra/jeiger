@@ -1,0 +1,176 @@
+# Node stalls and the control plane they stall (TASK-108z).
+#
+# TASK-108z found etcd slow requests and leader changes on all three nodes in the
+# same minutes as Sentinel TILTs, hourly at :17 and on a 5-minute rhythm, and had
+# to attribute them from journals and an 11-minute capture because nothing here
+# watched the nodes. These rules are the standing version of that capture: the
+# hypervisor taking the CPU (steal), the disk holding up the CPU (iowait), tasks
+# waiting on I/O or CPU (PSI), and etcd's own count of what it logged.
+#
+# Sentinel's TILT and `+sdown` have no metric; their alerts are LogQL, in
+# `loki-rules/sentinel.rules.yaml`.
+#
+# ## Where the series come from
+#
+#   node_*  node-exporter in `observability-node` (ADR-047 §4). Its ServiceMonitor
+#           leaves `instance` as `<node address>:9100`, so each node rule joins
+#           `node_uname_info` for `nodename`: an alert says jeiger-2, not 10.0.0.3.
+#   etcd_*  the kubeEtcd scrape, PROD SIZING ONLY
+#           (`values/kube-prometheus-stack.prod.values.yaml`), which needs
+#           `etcd-expose-metrics` on every server (`infra/k8s/bootstrap/
+#           08-etcd-metrics.sh`). `instance` is relabelled to the node name there.
+#           On a cluster without that scrape the etcd rules have no series and stay
+#           silent; `02-verify.sh` checks the three etcd targets on prod.
+#
+# ## Thresholds
+#
+# The prod operator's TASK-108z plan named three of them: steal above 5 %, iowait
+# above 10 %, and PSI stalls. Every rule is `ticket`: a stalling node is a reason
+# to look, and TASK-108z is open; JeigerEtcdNoLeader alone pages, because the API
+# server cannot write while it lasts.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jeiger-node-stalls
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.com/observability: 'true'
+spec:
+  groups:
+    # =======================================================================
+    - name: jeiger-node-stalls
+      interval: 30s
+      rules:
+        - alert: JeigerNodeCpuSteal
+          # The share of each CPU's time the hypervisor gave to someone else.
+          # Contabo VPS share hosts; a steal spike on all three nodes at once is the
+          # provider, on one node it is that node's host.
+          expr: |
+            (
+              avg by (instance) (rate(node_cpu_seconds_total{mode="steal"}[2m]))
+              * on (instance) group_left (nodename) node_uname_info
+            ) > 0.05
+          for: 2m
+          labels:
+            severity: ticket
+            service: node
+          annotations:
+            summary: '{{ $labels.nodename }}: CPU steal {{ $value | humanizePercentage }}'
+            description: >-
+              The hypervisor has taken more than 5 % of {{ $labels.nodename }}'s CPU time
+              for two minutes. Processes on the node run late without being busy, which
+              is what makes etcd log slow requests and Sentinel enter TILT. Compare the
+              other two nodes: all three at once points at the provider.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpusteal
+
+        - alert: JeigerNodeIowait
+          expr: |
+            (
+              avg by (instance) (rate(node_cpu_seconds_total{mode="iowait"}[2m]))
+              * on (instance) group_left (nodename) node_uname_info
+            ) > 0.10
+          for: 2m
+          labels:
+            severity: ticket
+            service: node
+          annotations:
+            summary: '{{ $labels.nodename }}: iowait {{ $value | humanizePercentage }}'
+            description: >-
+              {{ $labels.nodename }}'s CPUs have spent more than 10 % of the last two
+              minutes idle with I/O outstanding. etcd fsyncs its WAL on every write, so a
+              slow disk shows up here before it shows up as slow requests.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodeiowait
+
+        - alert: JeigerNodeIoPressure
+          # PSI `full` for I/O: the share of time in which EVERY non-idle task was
+          # stalled on I/O at once — the node was doing nothing but waiting.
+          expr: |
+            (
+              rate(node_pressure_io_stalled_seconds_total[2m])
+              * on (instance) group_left (nodename) node_uname_info
+            ) > 0.10
+          for: 2m
+          labels:
+            severity: ticket
+            service: node
+          annotations:
+            summary: '{{ $labels.nodename }}: all tasks stalled on I/O {{ $value | humanizePercentage }} of the time'
+            description: >-
+              For more than 10 % of the last two minutes, every runnable task on
+              {{ $labels.nodename }} was waiting on I/O at once (PSI io full). Look for
+              the writer: `pidstat -d 1` on the node, or the TASK-108z capture.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodeiopressure
+
+        - alert: JeigerNodeCpuPressure
+          # PSI `some` for CPU: the share of time at least one runnable task was
+          # waiting for a CPU. On 16 mostly idle cores this should be near zero.
+          expr: |
+            (
+              rate(node_pressure_cpu_waiting_seconds_total[2m])
+              * on (instance) group_left (nodename) node_uname_info
+            ) > 0.20
+          for: 2m
+          labels:
+            severity: ticket
+            service: node
+          annotations:
+            summary: '{{ $labels.nodename }}: tasks waiting for CPU {{ $value | humanizePercentage }} of the time'
+            description: >-
+              For more than 20 % of the last two minutes some task on
+              {{ $labels.nodename }} was runnable and not running. With low CPU usage
+              this is steal or a CPU limit, not load; check JeigerNodeCpuSteal and
+              container throttling.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpupressure
+
+    # =======================================================================
+    - name: jeiger-etcd
+      interval: 30s
+      rules:
+        - alert: JeigerEtcdSlowApplies
+          # etcd increments this in the function that logs "apply request took too
+          # long" (etcd v3.6, server/etcdserver/txn/util.go), so it is the k3s
+          # journal count TASK-108z made by hand. The :17 bursts were 12–36 lines in
+          # ±40 s.
+          expr: sum by (instance) (increase(etcd_server_slow_apply_total[5m])) > 10
+          for: 1m
+          labels:
+            severity: ticket
+            service: etcd
+          annotations:
+            summary: '{{ $labels.instance }}: {{ $value | humanize }} slow etcd applies in 5 minutes'
+            description: >-
+              etcd on {{ $labels.instance }} took longer than its 100 ms budget to apply
+              more than ten requests in five minutes. The API server, and every
+              controller behind it, waits on these. Check the node's iowait and steal at
+              the same minute.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdslowapplies
+
+        - alert: JeigerEtcdLeaderChanges
+          expr: sum by (instance) (increase(etcd_server_leader_changes_seen_total[15m])) >= 2
+          for: 1m
+          labels:
+            severity: ticket
+            service: etcd
+          annotations:
+            summary: '{{ $labels.instance }} saw {{ $value | humanize }} etcd leader changes in 15 minutes'
+            description: >-
+              The etcd member on {{ $labels.instance }} saw the leader change at least
+              twice in fifteen minutes. An election happens when the leader's heartbeats
+              stop arriving in time, which a stalled leader node causes as surely as a
+              network fault. Writes pause for each election.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdleaderchanges
+
+        - alert: JeigerEtcdNoLeader
+          expr: etcd_server_has_leader == 0
+          for: 1m
+          labels:
+            severity: page
+            service: etcd
+          annotations:
+            summary: '{{ $labels.instance }}: etcd member has no leader'
+            description: >-
+              The etcd member on {{ $labels.instance }} has had no leader for a minute.
+              If two of the three report it, the cluster has lost quorum and the API
+              server refuses every write: no deploy, no rollback, no scaling.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdnoleader

@@ -60,3 +60,57 @@ grafana:
       memory: 1Gi
   persistence:
     size: 8Gi
+
+# ---------------------------------------------------------------------------
+# etcd: scraped on the production fleet only (TASK-108z)
+# ---------------------------------------------------------------------------
+# The base file turns kubeEtcd off because k3s runs etcd inside the server process.
+# k3s v1.36.4 embeds etcd v3.6.14, which always serves its metrics on
+# http://127.0.0.1:2381; with `etcd-expose-metrics: true` it serves them on the
+# node's advertised (private) address too (k3s `pkg/etcd/etcd.go`,
+# `listenMetricsURLs`). `infra/k8s/bootstrap/08-etcd-metrics.sh` sets that flag on
+# a running server; 02-install-k3s.sh sets it on a new one.
+#
+# Only in the prod sizing because only the production fleet's addresses are known
+# here: a developer's k3s has other ones, and an endpoint that is never up is the
+# permanently-DOWN target the base file's comment warns about. UFW already admits
+# the pod CIDR (01-harden-vps.sh), and `allow-egress-apiserver` admits :2381 on
+# the private ranges (20-network-policies.yaml).
+#
+# The node name replaces the address in `instance`, so an alert says jeiger-2
+# rather than 10.0.0.3. etcd_server_slow_apply_total counts exactly the
+# "apply request took too long" lines TASK-108z counted in the k3s journal: etcd
+# increments it in the same function that logs the line
+# (`server/etcdserver/txn/util.go`, warnOfExpensiveGenericRequest).
+kubeEtcd:
+  enabled: true
+  endpoints:
+    - 10.0.0.2 # jeiger-1
+    - 10.0.0.3 # jeiger-2
+    - 10.0.0.1 # jeiger-3
+  service:
+    enabled: true
+    port: 2381
+    targetPort: 2381
+  serviceMonitor:
+    enabled: true
+    scheme: http
+    # etcd's metrics listener is plain HTTP and asks for nothing. The chart's
+    # default attaches Prometheus's ServiceAccount token to every control-plane
+    # scrape, which here would send that token in clear across the private
+    # network to an endpoint that ignores it. `null` is the chart's documented
+    # way to scrape without it.
+    authorization: null
+    relabelings:
+      - sourceLabels: [__address__]
+        regex: '10\.0\.0\.2:2381'
+        targetLabel: instance
+        replacement: jeiger-1
+      - sourceLabels: [__address__]
+        regex: '10\.0\.0\.3:2381'
+        targetLabel: instance
+        replacement: jeiger-2
+      - sourceLabels: [__address__]
+        regex: '10\.0\.0\.1:2381'
+        targetLabel: instance
+        replacement: jeiger-3

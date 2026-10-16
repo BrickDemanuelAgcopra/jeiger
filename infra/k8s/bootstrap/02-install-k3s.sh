@@ -128,6 +128,10 @@ case "$K3S_ROLE" in
     if ((K3S_SERVER_COUNT >= 3)); then
       log "first server of ${K3S_SERVER_COUNT} — embedded etcd (--cluster-init)"
       server_args+=('--cluster-init')
+      # Embedded etcd's metrics on the private address as well as 127.0.0.1, for
+      # the kubeEtcd scrape (TASK-108z). 08-etcd-metrics.sh sets the same thing on
+      # a server installed before this line existed.
+      server_args+=('--etcd-expose-metrics')
     else
       warn "K3S_SERVER_COUNT=${K3S_SERVER_COUNT}: no --cluster-init, so this is a
 single-server cluster on SQLite. Two etcd members lose quorum when either one
@@ -141,7 +145,8 @@ K3S_SERVER_COUNT=3 once there are three servers to join."
     ((K3S_SERVER_COUNT >= 3)) ||
       die "joining a server needs K3S_SERVER_COUNT>=3; the first server was
 installed without --cluster-init and has no etcd for this one to join."
-    export INSTALL_K3S_EXEC="server --server=${K3S_URL} ${server_args[*]} ${args[*]}"
+    # A joining server runs an etcd member too, so it serves the metrics as well.
+    export INSTALL_K3S_EXEC="server --server=${K3S_URL} --etcd-expose-metrics ${server_args[*]} ${args[*]}"
     export K3S_TOKEN
     ;;
   agent)

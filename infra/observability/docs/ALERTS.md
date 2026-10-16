@@ -479,6 +479,140 @@ kubectl -n <env>-data exec cassandra-0 -- nodetool tablestats <keyspace>
 
 ---
 
+## Nodes, etcd and Sentinel
+
+TASK-108z: etcd slow requests, leader changes and Sentinel TILT on all three nodes in
+the same minutes. `alerts/node-stalls.rules.yaml` holds the node and etcd rules and
+`loki-rules/sentinel.rules.yaml` the Sentinel ones (LogQL, evaluated by Loki's ruler).
+The etcd series exist only once `infra/k8s/bootstrap/08-etcd-metrics.sh` has run on
+every server and the prod sizing's kubeEtcd scrape is installed.
+
+**The first question for every alert here is whether the other two nodes show it in
+the same minute.** All three at once with no write burst of ours is the provider (a
+Contabo ticket, PDD §16); one node, driven by one of our processes, is ours to fix.
+
+### JeigerNodeCpuSteal
+
+**What fired.** The hypervisor took more than 5 % of a node's CPU time for two
+minutes.
+
+**What it means.** The node's processes ran late without being busy. etcd misses its
+heartbeat and apply budgets, and a Sentinel whose timer jumps by two seconds enters
+TILT.
+
+**First thing.** Compare the three nodes on the same panel
+(`rate(node_cpu_seconds_total{mode="steal"}[2m])`). All three together goes to the
+provider with the timestamps; one node is that node's host.
+
+### JeigerNodeIowait
+
+**What fired.** A node's CPUs spent more than 10 % of two minutes idle with I/O
+outstanding.
+
+**What it means.** The disk is holding the CPU up. etcd fsyncs its WAL on every
+write, so this precedes JeigerEtcdSlowApplies.
+
+**First thing.** Find the writer: `sudo pidstat -d 1 10` on the node, or the
+TASK-108z capture (`iostat -x 1` shows whether it is throughput or latency).
+
+### JeigerNodeIoPressure
+
+**What fired.** For more than 10 % of two minutes every runnable task on a node was
+stalled on I/O at once (PSI `io full`).
+
+**What it means.** Worse than iowait: nothing on the node made progress. etcd,
+PostgreSQL and Cassandra on that node all waited together.
+
+**First thing.** As for JeigerNodeIowait. If the node's disk is the slow one
+(jeiger-2's synced writes measured about seven times slower in TASK-096c), say so in
+the ticket.
+
+### JeigerNodeCpuPressure
+
+**What fired.** Some task on a node was runnable and not running for more than 20 %
+of two minutes (PSI `cpu some`).
+
+**What it means.** On sixteen mostly idle cores this is steal or a CPU limit, not
+load.
+
+**First thing.** Check JeigerNodeCpuSteal for the same node, then container
+throttling (`container_cpu_cfs_throttled_periods_total`) for the pods on it.
+
+### JeigerEtcdSlowApplies
+
+**What fired.** etcd on a node took longer than its 100 ms budget to apply more than
+ten requests in five minutes.
+
+**What it means.** `etcd_server_slow_apply_total` is incremented where etcd logs
+`apply request took too long`, so this is the k3s journal count TASK-108z made by
+hand. The API server waits on every one, and so does every controller.
+
+**First thing.** The same minute on JeigerNodeIowait, JeigerNodeIoPressure and
+JeigerNodeCpuSteal for that node. Slow applies with none of them is etcd itself
+(database size, compaction): `journalctl -u k3s` on the node.
+
+### JeigerEtcdLeaderChanges
+
+**What fired.** An etcd member saw the leader change at least twice in fifteen
+minutes.
+
+**What it means.** An election starts when a follower stops hearing the leader's
+heartbeat in time. A stalled leader node causes that as surely as a network fault,
+and writes pause for each election.
+
+**First thing.** Which node was leader before each change
+(`etcd_server_is_leader`), and whether that node stalled in the same minute.
+
+### JeigerEtcdNoLeader
+
+**What fired.** An etcd member has had no leader for a minute.
+
+**What it means.** If two of three members report it, quorum is lost and the API
+server refuses every write: no deploy, no rollback, no scaling, no controller
+progress. Running pods keep running.
+
+**First thing.** `kubectl get nodes` and `sudo ./08-etcd-metrics.sh --verify` on each
+server. Do not restart a second server while one is down; that is how two of three
+become none.
+
+### JeigerSentinelTilt
+
+**What fired.** A Sentinel logged `+tilt`.
+
+**What it means.** Sentinel enters TILT when its own timer jumps by more than two
+seconds, meaning the process was not scheduled or the clock moved. For 30 s it
+neither votes nor fails over.
+
+**First thing.** The node the pod runs on (`kubectl -n <env>-data get pod <pod> -o
+wide`), then that node's steal and PSI in the same minute.
+
+### JeigerSentinelQuorumLost
+
+**What fired.** Two or more Sentinels in one environment tilted within two minutes.
+
+**What it means.** Failover needs two votes. While two of three are tilted, a lost
+Redis master is not replaced: HAProxy marks it down and has no writable backend to
+offer until a vote succeeds.
+
+**First thing.** As for JeigerSentinelTilt, for both pods. Two nodes stalling in the
+same second is the strongest single sign of a provider-level cause.
+
+### JeigerSentinelSdownFlapping
+
+**What fired.** A Sentinel marked a peer subjectively down more than four times in
+fifteen minutes.
+
+**What it means.** Against a Sentinel, the peer is usually tilting or stalling. Against
+a redis-server it is a real outage, and JeigerRedisDown should be firing too.
+
+**First thing.** Read the lines:
+
+```logql
+{namespace="<env>-data", container="sentinel", pod="<pod>"} |= "sdown"
+```
+
+The third field says whether the peer was a `sentinel`, a `slave` or the `master`.
+
 ## The two alerts that must never be silenced
 
 **`Watchdog`** always fires, by design. It is a dead-man's switch: its _absence_ is

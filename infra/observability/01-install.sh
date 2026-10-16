@@ -11,7 +11,8 @@
 #                                 # how a cluster running both environments gets
 #                                 # both sets without resizing the shared stack.
 #   ./01-install.sh staging --rules-only
-#                                 # ONLY alerts/*.rules.yaml, re-applied. The
+#                                 # ONLY alerts/*.rules.yaml and loki-rules/*.yaml,
+#                                 # re-applied. The
 #                                 # symmetric partner of `03-dashboards.sh`: editing
 #                                 # a threshold should not mean five helm upgrades.
 #
@@ -397,6 +398,21 @@ apply_rules() {
   done
 }
 
+# The LogQL alerts (loki-rules/, TASK-108z): ConfigMaps the Loki chart's rules
+# sidecar writes into the ruler's directory. No webhook validates LogQL on apply;
+# 02-verify.sh asks Loki's /loki/api/v1/rules whether each group loaded.
+apply_loki_rules() {
+  local file rendered
+  for file in "${OBS_DIR}"/loki-rules/*.rules.yaml; do
+    rendered="$(mktemp)"
+    render "$file" OBS_NAMESPACE >"$rendered"
+    log "loki rules: $(basename "$file")"
+    kube apply --server-side --force-conflicts --field-manager=jeiger-observability \
+      -f "$(hostpath "$rendered")"
+    rm -f "$rendered"
+  done
+}
+
 apply_collector_scrape() {
   local rendered
   rendered="$(mktemp)"
@@ -442,6 +458,7 @@ fi
 # it would be in a full run — the only thing skipped is the five helm upgrades.
 if ((RULES_ONLY)); then
   apply_rules
+  apply_loki_rules
   log 'alert rules re-applied; the charts were not touched.'
   log 'Prometheus reloads within a minute. ./02-verify.sh checks they loaded.'
   exit 0
@@ -471,6 +488,7 @@ install_collector
 apply_collector_scrape
 apply_store_scrapes
 apply_rules
+apply_loki_rules
 "${OBS_DIR}/03-dashboards.sh"
 
 # Record what this cluster is sized for, so a later run cannot quietly shrink it.
