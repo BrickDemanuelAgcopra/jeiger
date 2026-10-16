@@ -331,7 +331,7 @@ alertmanager:
   # THE ROUTING IS NOT HERE. It is a Secret the operator reads, created by
   # `01-install.sh` from `manifests/20-alertmanager-config.yaml.tmpl` and sealed
   # per infra/k8s/bootstrap/docs/SEALED-SECRETS.md — because it carries an SMTP
-  # password and a Slack webhook URL, and CLAUDE.md forbids either in this
+  # password and a Telegram bot token, and CLAUDE.md forbids either in this
   # repository. `docs/ALERTS.md` is the procedure.
   #
   # `configSecret` makes the operator use that Secret verbatim instead of
@@ -341,9 +341,9 @@ alertmanager:
     configSecret: alertmanager-jeiger
     # Mounted at /etc/alertmanager/secrets/alertmanager-credentials/, which is
     # where `config/alertmanager.yaml.tmpl`'s `smtp_auth_password_file` and
-    # `slack_api_url_file` point. A webhook URL is a credential — anybody holding
-    # it can post to the channel — so it gets the same treatment as the database
-    # password: a Secret, sealed, never a value in this repository.
+    # `telegram_bot_token_file` point. A bot token is a credential — anybody
+    # holding it can post as the bot — so it gets the same treatment as the
+    # database password: a Secret, sealed, never a value in this repository.
     #
     # The Secret must EXIST even when notifications are not configured, which is
     # why `01-install.sh` creates an empty one in that case: a missing Secret named

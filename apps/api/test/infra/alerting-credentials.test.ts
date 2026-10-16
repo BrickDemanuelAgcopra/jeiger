@@ -1,7 +1,7 @@
 /**
  * TASK-108z · PDD §17 · the v0.6.0 gate: Alertmanager's credentials are sealed.
  *
- * 01-install.sh takes the ROUTING (addresses, relay, channel) from the
+ * 01-install.sh takes the ROUTING (addresses, relay, Telegram chat) from the
  * committed config/alerting.<env>.env and the CREDENTIALS from the committed
  * SealedSecret, unless both are in the environment. The functions run here, the
  * way harden-vps.test.ts runs its own, against a temp tree and a stub `kube`
@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const install = readFileSync(resolve(repo, 'infra/observability/01-install.sh'), 'utf8').replaceAll(
@@ -41,7 +42,7 @@ const ROUTING = [
   "ALERT_EMAIL_FROM='alerts@example.com'",
   "ALERT_SMTP_SMARTHOST='smtp.gmail.com:587'",
   "ALERT_SMTP_USERNAME='alerts@example.com'",
-  "ALERT_SLACK_CHANNEL='#jeiger-alerts'",
+  "ALERT_TELEGRAM_CHAT_ID='-5430869167'",
 ];
 
 interface Tree {
@@ -79,10 +80,11 @@ function run(
       // The stub cluster: an unsealed SealedSecret-owned Secret once applied.
       'kube() { printf "kube %s\\n" "$*" >&2; case "$*" in *ownerReferences*) [[ -f "$OBS_DIR/applied" ]] && printf alertmanager-credentials ;; *jsonpath={.data.*) [[ -f "$OBS_DIR/applied" || -n ${PLAIN_DATA-} ]] && printf eA== ;; "apply -f "*sealedsecret.yaml) touch "$OBS_DIR/applied" ;; esac; return 0; }',
       `OBS_DIR='${t.obs}' JEIGER_ENV=prod OBS_NAMESPACE=observability`,
-      'ALERT_VARS=(ALERT_EMAIL_TO ALERT_EMAIL_FROM ALERT_SMTP_SMARTHOST ALERT_SMTP_USERNAME ALERT_SLACK_CHANNEL)',
+      'ALERT_VARS=(ALERT_EMAIL_TO ALERT_EMAIL_FROM ALERT_SMTP_SMARTHOST ALERT_SMTP_USERNAME ALERT_TELEGRAM_CHAT_ID)',
       pathLines(),
       ...[
         'load_alerting_env',
+        'check_telegram_chat_id',
         'credentials_source',
         'alerting_configured',
         'sealed_credentials_ready',
@@ -116,18 +118,18 @@ describe('01-install.sh: where Alertmanager’s routing and credentials come fro
   it.skipIf(!hasBash)('the environment wins over the file, value by value', () => {
     const r = run(
       tree(ROUTING, true),
-      'load_alerting_env; printf "%s" "$ALERT_EMAIL_TO $ALERT_SLACK_CHANNEL"',
+      'load_alerting_env; printf "%s" "$ALERT_EMAIL_TO $ALERT_TELEGRAM_CHAT_ID"',
       {
         ALERT_EMAIL_TO: 'me@example.org',
       },
     );
-    expect(r.out).toBe('me@example.org #jeiger-alerts');
+    expect(r.out).toBe('me@example.org -5430869167');
   });
 
   it.skipIf(!hasBash)('credentials in the environment are used before the SealedSecret', () => {
     const r = run(tree(ROUTING, true), 'load_alerting_env; credentials_source', {
       ALERT_SMTP_PASSWORD: 'x',
-      ALERT_SLACK_WEBHOOK_URL: 'https://hooks.slack.invalid/x',
+      ALERT_TELEGRAM_BOT_TOKEN: '1:not-a-real-token',
     });
     expect(r.out).toBe('env');
   });
@@ -137,6 +139,41 @@ describe('01-install.sh: where Alertmanager’s routing and credentials come fro
     expect(r.status).toBe(1);
     expect(r.out).toContain('a credential is sealed, never committed');
     expect(r.out).not.toContain('hunter2');
+  });
+
+  it.skipIf(!hasBash)('refuses a routing file that carries the bot token', () => {
+    const r = run(
+      tree([...ROUTING, "ALERT_TELEGRAM_BOT_TOKEN='1:not-a-real-token'"], true),
+      'load_alerting_env',
+    );
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('a credential is sealed, never committed');
+    expect(r.out).not.toContain('not-a-real-token');
+  });
+
+  it.skipIf(!hasBash)('accepts a group chat ID, which is negative', () => {
+    const r = run(tree(ROUTING, true), 'load_alerting_env; check_telegram_chat_id && echo ok');
+    expect(r.status).toBe(0);
+    expect(r.out.trim()).toBe('ok');
+  });
+
+  it.skipIf(!hasBash)(
+    'refuses a chat ID that is not an integer, before it reaches the unquoted template',
+    () => {
+      for (const id of ['#jeiger-alerts', '-1 }', '12a', '-']) {
+        const r = run(tree(ROUTING, true), 'check_telegram_chat_id', {
+          ALERT_TELEGRAM_CHAT_ID: id,
+        });
+        expect(r.status, id).toBe(1);
+        expect(r.out, id).toContain('ALERT_TELEGRAM_CHAT_ID must be an integer');
+      }
+    },
+  );
+
+  it('the chat ID is checked before the routing is rendered', () => {
+    const body = fn('ensure_alertmanager_config');
+    expect(body.indexOf('check_telegram_chat_id')).toBeGreaterThan(0);
+    expect(body.indexOf('check_telegram_chat_id')).toBeLessThan(body.indexOf('render '));
   });
 
   it.skipIf(!hasBash)(
@@ -185,5 +222,86 @@ describe('01-install.sh: where Alertmanager’s routing and credentials come fro
     const guard = degraded.indexOf('if sealed_credentials_ready; then');
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(degraded.indexOf('--from-literal=smtp-password='));
+  });
+});
+
+interface TelegramConfig {
+  chat_id: number;
+  parse_mode?: string;
+  disable_notifications?: boolean;
+  bot_token?: string;
+}
+interface Receiver {
+  name: string;
+  email_configs?: unknown[];
+  telegram_configs?: TelegramConfig[];
+  slack_configs?: unknown[];
+}
+
+describe('config/alertmanager.yaml.tmpl: page → email + Telegram, ticket → Telegram, silently (PDD §17, q1223)', () => {
+  const template = readFileSync(
+    resolve(repo, 'infra/observability/config/alertmanager.yaml.tmpl'),
+    'utf8',
+  );
+  // What render() does, with the values a real install would substitute.
+  const values: Record<string, string> = {
+    ALERT_EMAIL_TO: 'oncall@example.com',
+    ALERT_EMAIL_FROM: 'alerts@example.com',
+    ALERT_SMTP_SMARTHOST: 'smtp.gmail.com:587',
+    ALERT_SMTP_USERNAME: 'alerts@example.com',
+    ALERT_TELEGRAM_CHAT_ID: '-5430869167',
+  };
+  const rendered = template.replaceAll(/\$\{([A-Z_]+)\}/g, (_, name: string) => {
+    const value = values[name];
+    expect(value, name).toBeDefined();
+    return value ?? '';
+  });
+  const config = parse(rendered) as {
+    global: Record<string, unknown>;
+    receivers: Receiver[];
+  };
+  const receiver = (name: string): Receiver => {
+    const found = config.receivers.find((r) => r.name === name);
+    expect(found, name).toBeDefined();
+    return found as Receiver;
+  };
+
+  it('names exactly the ALERT_* variables 01-install.sh renders it with', () => {
+    const names = new Set([...template.matchAll(/\$\{([A-Z_]+)\}/g)].map((m) => m[1]));
+    const declared = /ALERT_VARS=\(([^)]*)\)/.exec(install)?.[1]?.split(/\s+/).filter(Boolean);
+    expect([...names].toSorted()).toEqual((declared ?? []).toSorted());
+  });
+
+  it('page goes to email and Telegram; ticket to Telegram only, with no sound', () => {
+    const page = receiver('jeiger-page');
+    expect(page.email_configs).toHaveLength(1);
+    expect(page.telegram_configs).toHaveLength(1);
+    expect(page.telegram_configs?.[0]?.disable_notifications).not.toBe(true);
+
+    const ticket = receiver('jeiger-ticket');
+    expect(ticket.email_configs).toBeUndefined();
+    expect(ticket.telegram_configs).toHaveLength(1);
+    expect(ticket.telegram_configs?.[0]?.disable_notifications).toBe(true);
+
+    expect(config.receivers.some((r) => r.slack_configs)).toBe(false);
+  });
+
+  it('the chat ID renders as an integer, and messages are plain text', () => {
+    for (const name of ['jeiger-page', 'jeiger-ticket']) {
+      for (const tg of receiver(name).telegram_configs ?? []) {
+        expect(tg.chat_id, name).toBe(-5430869167);
+        expect(tg.parse_mode, name).toBe('');
+      }
+    }
+  });
+
+  it('the bot token is read from the mounted Secret, never inlined', () => {
+    expect(config.global['telegram_bot_token_file']).toBe(
+      '/etc/alertmanager/secrets/alertmanager-credentials/telegram-bot-token',
+    );
+    expect(config.global['telegram_bot_token']).toBeUndefined();
+    for (const r of config.receivers) {
+      for (const tg of r.telegram_configs ?? []) expect(tg.bot_token, r.name).toBeUndefined();
+    }
   });
 });

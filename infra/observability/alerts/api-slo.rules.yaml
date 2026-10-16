@@ -37,7 +37,7 @@
 #   1     3d   / 6h      30 days          ticket     a slow bleed
 #
 # Two page and two do not, and that split is the point: `page` means look now and
-# goes to email and Slack; `ticket` means look this week and goes to Slack only
+# goes to email and Telegram; `ticket` means look this week and goes to Telegram only
 # (`config/alertmanager.yaml.tmpl`). Four pages for one incident would be three
 # too many, which is what the inhibition rules over there are for.
 #

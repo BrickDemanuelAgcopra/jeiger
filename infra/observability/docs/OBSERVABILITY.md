@@ -217,8 +217,8 @@ Put it in the `alerts/*.yaml` file whose subject matches, and give it all of:
     runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersomethingspecific
 ```
 
-`severity` decides who hears about it: `page` goes to email **and** Slack, `ticket`
-to Slack only. Anything else falls through to the catch-all, which pages — so the
+`severity` decides who hears about it: `page` goes to email **and** Telegram,
+`ticket` to Telegram only, silently. Anything else falls through to the catch-all, which pages — so the
 test asserts the value is one of the two.
 
 The `runbook_url` is put in the notification body, so an empty one is a page with

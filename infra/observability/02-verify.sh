@@ -426,18 +426,18 @@ fi
 am_status="$(probe "${ALERTMANAGER}/api/v2/status" || true)"
 if grep -q 'jeiger-page' <<<"$am_status"; then
   pass 'the JEIGER routing is loaded (receiver jeiger-page present)'
-  if grep -q 'email_configs' <<<"$am_status" && grep -q 'slack_configs' <<<"$am_status"; then
-    pass 'page alerts route to BOTH email and Slack (PDD §17)'
+  if grep -q 'email_configs' <<<"$am_status" && grep -q 'telegram_configs' <<<"$am_status"; then
+    pass 'page alerts route to BOTH email and Telegram (PDD §17)'
   else
-    fail 'the JEIGER routing is loaded but has no email and/or Slack receiver.
+    fail 'the JEIGER routing is loaded but has no email and/or Telegram receiver.
         01-install.sh installs a DEGRADED config when the ALERT_* variables are
         unset — see docs/ALERTS.md. Alerts fire and notify nobody.'
   fi
 else
   fail 'Alertmanager is running the DEGRADED routing: every route goes nowhere.
         Set ALERT_EMAIL_TO, ALERT_EMAIL_FROM, ALERT_SMTP_SMARTHOST,
-        ALERT_SMTP_USERNAME, ALERT_SMTP_PASSWORD, ALERT_SLACK_CHANNEL and
-        ALERT_SLACK_WEBHOOK_URL and re-run 01-install.sh. docs/ALERTS.md.'
+        ALERT_SMTP_USERNAME, ALERT_SMTP_PASSWORD, ALERT_TELEGRAM_CHAT_ID and
+        ALERT_TELEGRAM_BOT_TOKEN and re-run 01-install.sh. docs/ALERTS.md.'
 fi
 printf '\n'
 

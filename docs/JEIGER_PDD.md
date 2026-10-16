@@ -1857,7 +1857,7 @@ threshold derived from the 0.1% budget rather than chosen), queue age, game time
 jobs and webhook failures — plus replication lag, disk, and the `absent()` guards
 that fire when a metric an alert depends on stops existing. Every rule carries a
 `runbook_url` into `docs/ALERTS.md`, and Alertmanager routes `page` to email and
-Slack, `ticket` to Slack only.
+Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 
 ## 18. Testing Strategy
 
