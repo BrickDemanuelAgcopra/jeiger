@@ -201,3 +201,16 @@ in_cluster_curl() {
     --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"probe","image":"'"$OBS_PROBE_IMAGE"'","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"command":["curl","--silent","--show-error","--fail","--max-time","20"'"$(printf ',"%s"' "$@" "$url")"']}]}}' \
     2>/dev/null
 }
+
+# down_targets — one line per DOWN target in a Prometheus /api/v1/targets body on
+# stdin: `<scrapeUrl>  <lastError>`. Prometheus writes each target's fields in a
+# fixed order (… scrapeUrl, globalUrl, lastError, lastScrape, …, health …), so
+# `lastError` comes BEFORE `health`; the first version of this matched them the
+# other way round and printed nothing on every run. A lastError holds escaped
+# quotes (`Get \"http://…\": context deadline exceeded`), so it is matched as a
+# JSON string, not as `[^"]*`. No jq: 02-verify.sh runs on a server that may not
+# have it.
+down_targets() {
+  grep -oE '"scrapeUrl":"[^"]*"[^}]*"health":"down"' |
+    sed -E 's/^"scrapeUrl":"([^"]*)".*"lastError":"(([^"\\]|\\.)*)".*$/\1  \2/; s/\\"/"/g' || true
+}

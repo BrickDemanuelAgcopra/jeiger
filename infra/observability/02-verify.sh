@@ -280,9 +280,8 @@ else
     # Which ones, and why. A permanently-down target is how "are all targets up?"
     # stops being a question with a useful answer, which is why
     # values/kube-prometheus-stack.values.yaml disables the four k3s does not
-    # expose.
-    grep -o '"scrapeUrl":"[^"]*"[^}]*"health":"down"[^}]*"lastError":"[^"]*"' <<<"$targets" |
-      head -5 | sed 's/^/          /' >&2 || true
+    # expose. `down_targets` (lib.sh) names each one with its scrape error.
+    down_targets <<<"$targets" | head -10 | sed 's/^/          /' >&2 || true
   fi
 fi
 

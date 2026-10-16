@@ -1,0 +1,683 @@
+{
+  "_source": "TASK-108z: GET /api/v1/targets?state=active from prometheus-kube-prometheus-stack-prometheus-0 (kube-prometheus-stack 90.2.0), prod, 2026-10-16, read from jeiger-1. Trimmed to one target per (scrapePool, health) plus every DOWN one; discoveredLabels emptied. Prometheus serves it minified: the test re-minifies.",
+  "status": "success",
+  "data": {
+    "activeTargets": [
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "cassandra_node": "cassandra-1",
+          "container": "jmx-exporter",
+          "endpoint": "metrics",
+          "env": "prod",
+          "instance": "10.42.1.17:9404",
+          "job": "observability/cassandra-prod",
+          "namespace": "prod-data",
+          "pod": "cassandra-1"
+        },
+        "scrapePool": "podMonitor/observability/cassandra-prod/0",
+        "scrapeUrl": "http://10.42.1.17:9404/metrics",
+        "globalUrl": "http://10.42.1.17:9404/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:33.306845917Z",
+        "lastScrapeDuration": 9.787765531,
+        "health": "up",
+        "scrapeInterval": "1m",
+        "scrapeTimeout": "30s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "cassandra_node": "cassandra-1",
+          "container": "jmx-exporter",
+          "endpoint": "metrics",
+          "env": "staging",
+          "instance": "10.42.1.218:9404",
+          "job": "observability/cassandra-staging",
+          "namespace": "staging-data",
+          "pod": "cassandra-1"
+        },
+        "scrapePool": "podMonitor/observability/cassandra-staging/0",
+        "scrapeUrl": "http://10.42.1.218:9404/metrics",
+        "globalUrl": "http://10.42.1.218:9404/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:38.298359867Z",
+        "lastScrapeDuration": 8.453187643,
+        "health": "up",
+        "scrapeInterval": "1m",
+        "scrapeTimeout": "30s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "postgres",
+          "endpoint": "metrics",
+          "env": "prod",
+          "instance": "10.42.1.39:9187",
+          "job": "observability/postgres-prod",
+          "namespace": "prod-data",
+          "pg_role": "replica",
+          "pod": "pg-jeiger-1"
+        },
+        "scrapePool": "podMonitor/observability/postgres-prod/0",
+        "scrapeUrl": "http://10.42.1.39:9187/metrics",
+        "globalUrl": "http://10.42.1.39:9187/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:15.80122245Z",
+        "lastScrapeDuration": 0.755622271,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "postgres",
+          "endpoint": "metrics",
+          "env": "staging",
+          "instance": "10.42.2.51:9187",
+          "job": "observability/postgres-staging",
+          "namespace": "staging-data",
+          "pg_role": "replica",
+          "pod": "pg-jeiger-2"
+        },
+        "scrapePool": "podMonitor/observability/postgres-staging/0",
+        "scrapeUrl": "http://10.42.2.51:9187/metrics",
+        "globalUrl": "http://10.42.2.51:9187/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:01.271089841Z",
+        "lastScrapeDuration": 0.726507697,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "redis-exporter",
+          "endpoint": "metrics",
+          "env": "prod",
+          "instance": "10.42.1.14:9121",
+          "job": "observability/redis-prod",
+          "namespace": "prod-data",
+          "pod": "redis-2",
+          "redis_node": "redis-2"
+        },
+        "scrapePool": "podMonitor/observability/redis-prod/0",
+        "scrapeUrl": "http://10.42.1.14:9121/metrics",
+        "globalUrl": "http://10.42.1.14:9121/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:09.74348451Z",
+        "lastScrapeDuration": 0.51948809,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "redis-exporter",
+          "endpoint": "metrics",
+          "env": "staging",
+          "instance": "10.42.1.226:9121",
+          "job": "observability/redis-staging",
+          "namespace": "staging-data",
+          "pod": "redis-1",
+          "redis_node": "redis-1"
+        },
+        "scrapePool": "podMonitor/observability/redis-staging/0",
+        "scrapeUrl": "http://10.42.1.226:9121/metrics",
+        "globalUrl": "http://10.42.1.226:9121/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:14.261534395Z",
+        "lastScrapeDuration": 1.20700558,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "node-exporter",
+          "endpoint": "http-metrics",
+          "instance": "10.0.0.1:9100",
+          "job": "node-exporter",
+          "namespace": "observability-node",
+          "pod": "kube-prometheus-stack-prometheus-node-exporter-dxn55",
+          "service": "kube-prometheus-stack-prometheus-node-exporter"
+        },
+        "scrapePool": "serviceMonitor/observability-node/kube-prometheus-stack-prometheus-node-exporter/0",
+        "scrapeUrl": "http://10.0.0.1:9100/metrics",
+        "globalUrl": "http://10.0.0.1:9100/metrics",
+        "lastError": "Get \"http://10.0.0.1:9100/metrics\": context deadline exceeded",
+        "lastScrape": "2026-10-16T12:19:49.078852596Z",
+        "lastScrapeDuration": 10.00089529,
+        "health": "down",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "node-exporter",
+          "endpoint": "http-metrics",
+          "instance": "10.0.0.2:9100",
+          "job": "node-exporter",
+          "namespace": "observability-node",
+          "pod": "kube-prometheus-stack-prometheus-node-exporter-vfhrc",
+          "service": "kube-prometheus-stack-prometheus-node-exporter"
+        },
+        "scrapePool": "serviceMonitor/observability-node/kube-prometheus-stack-prometheus-node-exporter/0",
+        "scrapeUrl": "http://10.0.0.2:9100/metrics",
+        "globalUrl": "http://10.0.0.2:9100/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:11.293086501Z",
+        "lastScrapeDuration": 0.705831159,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "node-exporter",
+          "endpoint": "http-metrics",
+          "instance": "10.0.0.3:9100",
+          "job": "node-exporter",
+          "namespace": "observability-node",
+          "pod": "kube-prometheus-stack-prometheus-node-exporter-7vbm5",
+          "service": "kube-prometheus-stack-prometheus-node-exporter"
+        },
+        "scrapePool": "serviceMonitor/observability-node/kube-prometheus-stack-prometheus-node-exporter/0",
+        "scrapeUrl": "http://10.0.0.3:9100/metrics",
+        "globalUrl": "http://10.0.0.3:9100/metrics",
+        "lastError": "Get \"http://10.0.0.3:9100/metrics\": context deadline exceeded",
+        "lastScrape": "2026-10-16T12:20:04.550964096Z",
+        "lastScrapeDuration": 10.019433881,
+        "health": "down",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "alloy",
+          "endpoint": "http-metrics",
+          "instance": "10.42.2.232:12345",
+          "job": "alloy",
+          "namespace": "observability",
+          "pod": "alloy-68d9f9d55b-65tzz",
+          "service": "alloy"
+        },
+        "scrapePool": "serviceMonitor/observability/alloy/0",
+        "scrapeUrl": "http://10.42.2.232:12345/metrics",
+        "globalUrl": "http://10.42.2.232:12345/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:17.841938232Z",
+        "lastScrapeDuration": 0.119522984,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "alertmanager",
+          "endpoint": "http-web",
+          "instance": "10.42.0.139:9093",
+          "job": "kube-prometheus-stack-alertmanager",
+          "namespace": "observability",
+          "pod": "alertmanager-kube-prometheus-stack-alertmanager-0",
+          "service": "kube-prometheus-stack-alertmanager"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-alertmanager/0",
+        "scrapeUrl": "http://10.42.0.139:9093/metrics",
+        "globalUrl": "http://10.42.0.139:9093/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:12.108378689Z",
+        "lastScrapeDuration": 0.010906786,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "config-reloader",
+          "endpoint": "reloader-web",
+          "instance": "10.42.0.139:8080",
+          "job": "kube-prometheus-stack-alertmanager",
+          "namespace": "observability",
+          "pod": "alertmanager-kube-prometheus-stack-alertmanager-0",
+          "service": "kube-prometheus-stack-alertmanager"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-alertmanager/1",
+        "scrapeUrl": "http://10.42.0.139:8080/metrics",
+        "globalUrl": "http://10.42.0.139:8080/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:12.257798223Z",
+        "lastScrapeDuration": 0.008539353,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "https",
+          "instance": "10.0.0.1:6443",
+          "job": "apiserver",
+          "namespace": "default",
+          "service": "kubernetes"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-apiserver/0",
+        "scrapeUrl": "https://10.0.0.1:6443/metrics",
+        "globalUrl": "https://10.0.0.1:6443/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:02.828343792Z",
+        "lastScrapeDuration": 0.519578644,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "coredns",
+          "endpoint": "http-metrics",
+          "instance": "10.42.0.3:9153",
+          "job": "coredns",
+          "namespace": "kube-system",
+          "pod": "coredns-54996dc9b4-9gk56",
+          "service": "kube-prometheus-stack-coredns"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-coredns/0",
+        "scrapeUrl": "http://10.42.0.3:9153/metrics",
+        "globalUrl": "http://10.42.0.3:9153/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:58.240377199Z",
+        "lastScrapeDuration": 0.007908096,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "grafana",
+          "endpoint": "http-web",
+          "instance": "10.42.0.136:3000",
+          "job": "kube-prometheus-stack-grafana",
+          "namespace": "observability",
+          "pod": "kube-prometheus-stack-grafana-858fdfb598-t2z8r",
+          "service": "kube-prometheus-stack-grafana"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-grafana/0",
+        "scrapeUrl": "http://10.42.0.136:3000/metrics",
+        "globalUrl": "http://10.42.0.136:3000/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:50.741942418Z",
+        "lastScrapeDuration": 0.045976408,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "http-metrics",
+          "instance": "jeiger-1",
+          "job": "kube-etcd",
+          "namespace": "kube-system",
+          "service": "kube-prometheus-stack-kube-etcd"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kube-etcd/0",
+        "scrapeUrl": "http://10.0.0.2:2381/metrics",
+        "globalUrl": "http://10.0.0.2:2381/metrics",
+        "lastError": "Get \"http://10.0.0.2:2381/metrics\": dial tcp 10.0.0.2:2381: connect: connection refused",
+        "lastScrape": "2026-10-16T12:20:00.498660208Z",
+        "lastScrapeDuration": 0.000811011,
+        "health": "down",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "http-metrics",
+          "instance": "jeiger-2",
+          "job": "kube-etcd",
+          "namespace": "kube-system",
+          "service": "kube-prometheus-stack-kube-etcd"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kube-etcd/0",
+        "scrapeUrl": "http://10.0.0.3:2381/metrics",
+        "globalUrl": "http://10.0.0.3:2381/metrics",
+        "lastError": "Get \"http://10.0.0.3:2381/metrics\": context deadline exceeded",
+        "lastScrape": "2026-10-16T12:19:41.27282534Z",
+        "lastScrapeDuration": 10.000613256,
+        "health": "down",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "http-metrics",
+          "instance": "jeiger-3",
+          "job": "kube-etcd",
+          "namespace": "kube-system",
+          "service": "kube-prometheus-stack-kube-etcd"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kube-etcd/0",
+        "scrapeUrl": "http://10.0.0.1:2381/metrics",
+        "globalUrl": "http://10.0.0.1:2381/metrics",
+        "lastError": "Get \"http://10.0.0.1:2381/metrics\": context deadline exceeded",
+        "lastScrape": "2026-10-16T12:19:46.510467875Z",
+        "lastScrapeDuration": 10.000210797,
+        "health": "down",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "kube-state-metrics",
+          "endpoint": "http",
+          "instance": "10.42.0.134:8080",
+          "job": "kube-state-metrics",
+          "namespace": "observability",
+          "pod": "kube-prometheus-stack-kube-state-metrics-5d75cb8b49-qhphp",
+          "service": "kube-prometheus-stack-kube-state-metrics"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kube-state-metrics/0",
+        "scrapeUrl": "http://10.42.0.134:8080/metrics",
+        "globalUrl": "http://10.42.0.134:8080/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:02.827942158Z",
+        "lastScrapeDuration": 0.054256092,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "https-metrics",
+          "instance": "10.0.0.3:10250",
+          "job": "kubelet",
+          "metrics_path": "/metrics",
+          "namespace": "kube-system",
+          "node": "jeiger-2",
+          "service": "kube-prometheus-stack-kubelet"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kubelet/0",
+        "scrapeUrl": "https://10.0.0.3:10250/metrics",
+        "globalUrl": "https://10.0.0.3:10250/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:03.271437976Z",
+        "lastScrapeDuration": 0.7324794,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "https-metrics",
+          "instance": "10.0.0.2:10250",
+          "job": "kubelet",
+          "metrics_path": "/metrics/cadvisor",
+          "namespace": "kube-system",
+          "node": "jeiger-1",
+          "service": "kube-prometheus-stack-kubelet"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kubelet/1",
+        "scrapeUrl": "https://10.0.0.2:10250/metrics/cadvisor",
+        "globalUrl": "https://10.0.0.2:10250/metrics/cadvisor",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:12.917339132Z",
+        "lastScrapeDuration": 0.21045953,
+        "health": "up",
+        "scrapeInterval": "10s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "https-metrics",
+          "instance": "10.0.0.2:10250",
+          "job": "kubelet",
+          "metrics_path": "/metrics/probes",
+          "namespace": "kube-system",
+          "node": "jeiger-1",
+          "service": "kube-prometheus-stack-kubelet"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kubelet/2",
+        "scrapeUrl": "https://10.0.0.2:10250/metrics/probes",
+        "globalUrl": "https://10.0.0.2:10250/metrics/probes",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:51.086661036Z",
+        "lastScrapeDuration": 0.025287129,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "endpoint": "https-metrics",
+          "instance": "10.0.0.1:10250",
+          "job": "kubelet",
+          "metrics_path": "/metrics/resource",
+          "namespace": "kube-system",
+          "node": "jeiger-3",
+          "service": "kube-prometheus-stack-kubelet"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-kubelet/3",
+        "scrapeUrl": "https://10.0.0.1:10250/metrics/resource",
+        "globalUrl": "https://10.0.0.1:10250/metrics/resource",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:16.935682568Z",
+        "lastScrapeDuration": 0.124041665,
+        "health": "up",
+        "scrapeInterval": "10s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "kube-prometheus-stack",
+          "endpoint": "https",
+          "instance": "10.42.0.133:10250",
+          "job": "kube-prometheus-stack-operator",
+          "namespace": "observability",
+          "pod": "kube-prometheus-stack-operator-58df6c6859-hzq9z",
+          "service": "kube-prometheus-stack-operator"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-operator/0",
+        "scrapeUrl": "https://10.42.0.133:10250/metrics",
+        "globalUrl": "https://10.42.0.133:10250/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:55.953182737Z",
+        "lastScrapeDuration": 0.047909756,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "prometheus",
+          "endpoint": "http-web",
+          "instance": "10.42.0.140:9090",
+          "job": "kube-prometheus-stack-prometheus",
+          "namespace": "observability",
+          "pod": "prometheus-kube-prometheus-stack-prometheus-0",
+          "service": "kube-prometheus-stack-prometheus"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-prometheus/0",
+        "scrapeUrl": "http://10.42.0.140:9090/metrics",
+        "globalUrl": "http://10.42.0.140:9090/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:06.713546736Z",
+        "lastScrapeDuration": 0.02378,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "config-reloader",
+          "endpoint": "reloader-web",
+          "instance": "10.42.0.140:8080",
+          "job": "kube-prometheus-stack-prometheus",
+          "namespace": "observability",
+          "pod": "prometheus-kube-prometheus-stack-prometheus-0",
+          "service": "kube-prometheus-stack-prometheus"
+        },
+        "scrapePool": "serviceMonitor/observability/kube-prometheus-stack-prometheus/1",
+        "scrapeUrl": "http://10.42.0.140:8080/metrics",
+        "globalUrl": "http://10.42.0.140:8080/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:14.666864227Z",
+        "lastScrapeDuration": 0.007887717,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "app_instance": "loki",
+          "container": "loki",
+          "endpoint": "http-metrics",
+          "instance": "10.42.0.143:3100",
+          "job": "observability/loki",
+          "namespace": "observability",
+          "pod": "loki-0",
+          "service": "loki"
+        },
+        "scrapePool": "serviceMonitor/observability/loki/0",
+        "scrapeUrl": "http://10.42.0.143:3100/metrics",
+        "globalUrl": "http://10.42.0.143:3100/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:17.678112044Z",
+        "lastScrapeDuration": 0.311364006,
+        "health": "up",
+        "scrapeInterval": "15s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "exporter",
+          "endpoint": "metrics",
+          "env": "prod",
+          "instance": "10.42.1.29:9114",
+          "job": "opensearch-exporter",
+          "namespace": "prod-data",
+          "pod": "opensearch-exporter-77858466f9-7s4v9",
+          "service": "opensearch-exporter"
+        },
+        "scrapePool": "serviceMonitor/observability/opensearch-prod/0",
+        "scrapeUrl": "http://10.42.1.29:9114/metrics",
+        "globalUrl": "http://10.42.1.29:9114/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:43.329932816Z",
+        "lastScrapeDuration": 0.227396148,
+        "health": "up",
+        "scrapeInterval": "1m",
+        "scrapeTimeout": "30s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "exporter",
+          "endpoint": "metrics",
+          "env": "staging",
+          "instance": "10.42.0.32:9114",
+          "job": "opensearch-exporter",
+          "namespace": "staging-data",
+          "pod": "opensearch-exporter-77858466f9-2tvvj",
+          "service": "opensearch-exporter"
+        },
+        "scrapePool": "serviceMonitor/observability/opensearch-staging/0",
+        "scrapeUrl": "http://10.42.0.32:9114/metrics",
+        "globalUrl": "http://10.42.0.32:9114/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:44.800438032Z",
+        "lastScrapeDuration": 0.475774599,
+        "health": "up",
+        "scrapeInterval": "1m",
+        "scrapeTimeout": "30s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "opentelemetry-collector",
+          "endpoint": "prometheus",
+          "instance": "10.42.2.233:8889",
+          "job": "otel-collector",
+          "namespace": "observability",
+          "pod": "otel-collector-5dd7f886c8-nmhhk",
+          "service": "otel-collector"
+        },
+        "scrapePool": "serviceMonitor/observability/otel-collector-bridge/0",
+        "scrapeUrl": "http://10.42.2.233:8889/metrics",
+        "globalUrl": "http://10.42.2.233:8889/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:06.303573942Z",
+        "lastScrapeDuration": 0.076348278,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "20s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "opentelemetry-collector",
+          "endpoint": "metrics",
+          "instance": "10.42.2.233:8888",
+          "job": "otel-collector",
+          "namespace": "observability",
+          "pod": "otel-collector-5dd7f886c8-nmhhk",
+          "service": "otel-collector"
+        },
+        "scrapePool": "serviceMonitor/observability/otel-collector/0",
+        "scrapeUrl": "http://10.42.2.233:8888/metrics",
+        "globalUrl": "http://10.42.2.233:8888/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:19:50.858786652Z",
+        "lastScrapeDuration": 0.006150573,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      },
+      {
+        "discoveredLabels": {},
+        "labels": {
+          "container": "tempo",
+          "endpoint": "tempo-prom-metrics",
+          "instance": "10.42.2.231:3200",
+          "job": "tempo",
+          "namespace": "observability",
+          "pod": "tempo-0",
+          "service": "tempo"
+        },
+        "scrapePool": "serviceMonitor/observability/tempo/0",
+        "scrapeUrl": "http://10.42.2.231:3200/metrics",
+        "globalUrl": "http://10.42.2.231:3200/metrics",
+        "lastError": "",
+        "lastScrape": "2026-10-16T12:20:08.617499239Z",
+        "lastScrapeDuration": 0.036723455,
+        "health": "up",
+        "scrapeInterval": "30s",
+        "scrapeTimeout": "10s"
+      }
+    ],
+    "droppedTargets": [],
+    "droppedTargetCounts": {}
+  }
+}

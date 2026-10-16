@@ -418,6 +418,19 @@ configure_ufw() {
   ufw allow from "$PRIVATE_CIDR" to any port 2379:2380 proto tcp \
     comment 'embedded etcd (servers)' >/dev/null
 
+  # (c2) The two metrics endpoints Prometheus scrapes on the node's private
+  #      address (TASK-108z): node-exporter (hostNetwork, :9100) and embedded
+  #      etcd's metrics listener (08-etcd-metrics.sh, :2381, plain HTTP, metrics
+  #      and /health only). (d)'s pod-CIDR rule does NOT cover them: a pod's
+  #      packet to another node's IP leaves through flannel's
+  #      `-s 10.42.0.0/16 ! -d 224.0.0.0/4 -j MASQUERADE`, so it arrives from the
+  #      scraping node's PRIVATE address. Without these, Prometheus reaches only
+  #      its own node, and the UFW log says so: `[UFW BLOCK] SRC=<node> DPT=9100`.
+  ufw allow from "$PRIVATE_CIDR" to any port 9100 proto tcp \
+    comment 'node-exporter (prometheus, masqueraded)' >/dev/null
+  ufw allow from "$PRIVATE_CIDR" to any port 2381 proto tcp \
+    comment 'etcd metrics (prometheus, masqueraded)' >/dev/null
+
   # (d) Pod and Service CIDRs. Flannel encapsulates pod traffic into (c)'s VXLAN,
   #     but the node's own path to a Service IP and the host-network components
   #     talk to these ranges directly, and without these rules a node answers its

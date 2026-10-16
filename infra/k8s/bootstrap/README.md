@@ -137,18 +137,28 @@ PRD §12 carries the wording question.
 
 The resulting rule set, and why each line is scoped the way it is:
 
-| Port       | Proto | From             | Why                                                     |
-| ---------- | ----- | ---------------- | ------------------------------------------------------- |
-| 80         | tcp   | anywhere         | The ingress controller. ACME HTTP-01 needs it too.      |
-| 443        | tcp   | anywhere         | The ingress controller.                                 |
-| `SSH_PORT` | tcp   | `ADMIN_SSH_CIDR` | Operators. Not the internet.                            |
-| 6443       | tcp   | `PRIVATE_CIDR`   | The Kubernetes API, between nodes.                      |
-| 6443       | tcp   | anywhere         | **Added by `07-ci-access.sh`** — see below.             |
-| 10250      | tcp   | `PRIVATE_CIDR`   | The kubelet, which can exec into any pod on the node.   |
-| 8472       | udp   | `PRIVATE_CIDR`   | Flannel VXLAN — all pod-to-pod traffic between nodes.   |
-| 2379–2380  | tcp   | `PRIVATE_CIDR`   | Embedded etcd, which holds every Secret in the cluster. |
-| any        | any   | `10.42.0.0/16`   | Pod CIDR.                                               |
-| any        | any   | `10.43.0.0/16`   | Service CIDR.                                           |
+| Port       | Proto | From             | Why                                                       |
+| ---------- | ----- | ---------------- | --------------------------------------------------------- |
+| 80         | tcp   | anywhere         | The ingress controller. ACME HTTP-01 needs it too.        |
+| 443        | tcp   | anywhere         | The ingress controller.                                   |
+| `SSH_PORT` | tcp   | `ADMIN_SSH_CIDR` | Operators. Not the internet.                              |
+| 6443       | tcp   | `PRIVATE_CIDR`   | The Kubernetes API, between nodes.                        |
+| 6443       | tcp   | anywhere         | **Added by `07-ci-access.sh`** — see below.               |
+| 10250      | tcp   | `PRIVATE_CIDR`   | The kubelet, which can exec into any pod on the node.     |
+| 8472       | udp   | `PRIVATE_CIDR`   | Flannel VXLAN — all pod-to-pod traffic between nodes.     |
+| 2379–2380  | tcp   | `PRIVATE_CIDR`   | Embedded etcd, which holds every Secret in the cluster.   |
+| 9100       | tcp   | `PRIVATE_CIDR`   | node-exporter, for Prometheus on another node (below).    |
+| 2381       | tcp   | `PRIVATE_CIDR`   | etcd's metrics listener (`08-etcd-metrics.sh`), likewise. |
+| any        | any   | `10.42.0.0/16`   | Pod CIDR.                                                 |
+| any        | any   | `10.43.0.0/16`   | Service CIDR.                                             |
+
+**9100 and 2381 are separate from the pod CIDR rule** even though Prometheus is
+a pod. A pod's packet to another node's IP is masqueraded by flannel
+(`-s 10.42.0.0/16 ! -d 224.0.0.0/4 -j MASQUERADE`), so it arrives from the
+scraping node's private address, and the pod-CIDR rule never sees it. Their
+absence showed up at the first prod install (TASK-108z) as node-exporter and
+etcd DOWN on every node except Prometheus's own, with `[UFW BLOCK] SRC=10.0.0.2
+DPT=9100` / `DPT=2381` in `journalctl -k`.
 
 Default `deny incoming`, `deny routed`, `allow outgoing`. The captured output is
 [`evidence/ufw-status.redacted.txt`](evidence/ufw-status.redacted.txt) — taken
