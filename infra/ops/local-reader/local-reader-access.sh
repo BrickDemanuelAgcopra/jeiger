@@ -17,8 +17,9 @@
 #
 # What it leaves:
 #   local-reader-rbac.yaml applied, plus one RoleBinding of the read-only
-#   ClusterRole in each namespace in NAMESPACES that exists, and
-#   local-reader-portforward.yaml when `observability` exists.
+#   ClusterRole in each namespace in NAMESPACES that exists. No port-forward:
+#   the one to Prometheus was removed after the first install showed it runs
+#   with --web.enable-lifecycle (POST /-/quit); a re-run deletes it if present.
 #   ~<owner>/jeiger-local-reader.config   0600, owned by the sudo user: the
 #   public API server (READER_API_SERVER), the cluster CA, the token.
 #
@@ -134,12 +135,8 @@ verify() {
     check no "$ns" create serviceaccounts --subresource=token
   done
 
-  log 'port-forwards: the one named observability pod only (no Tempo: OTLP writes)'
-  if reader get namespace observability >/dev/null 2>&1; then
-    check yes observability create pods/prometheus-kube-prometheus-stack-prometheus-0 --subresource=portforward
-  else
-    log 'namespace observability does not exist: no port-forward granted'
-  fi
+  log 'port-forwards: none (Prometheus runs with --web.enable-lifecycle, Tempo takes OTLP writes)'
+  check no observability create pods/prometheus-kube-prometheus-stack-prometheus-0 --subresource=portforward
   check no observability create pods/tempo-0 --subresource=portforward
   check no observability create pods/grafana-0 --subresource=portforward
   check no observability create pods --subresource=portforward
@@ -174,9 +171,7 @@ if [[ $MODE == verify ]]; then
   exit 0
 fi
 
-for f in local-reader-rbac.yaml local-reader-portforward.yaml; do
-  [[ -f $HERE/$f ]] || die "${f} must sit beside this script (${HERE})."
-done
+[[ -f $HERE/local-reader-rbac.yaml ]] || die "local-reader-rbac.yaml must sit beside this script (${HERE})."
 [[ -r $SERVER_CA ]] || die "${SERVER_CA} is not readable: this must run on a k3s SERVER node."
 
 if [[ $MODE == rotate ]]; then
@@ -199,10 +194,10 @@ for ns in "${NAMESPACES[@]}"; do
     --dry-run=client -o yaml | admin apply -f -
 done
 if admin get namespace observability >/dev/null 2>&1; then
-  log 'applying local-reader-portforward.yaml'
-  admin apply -f "$HERE/local-reader-portforward.yaml"
-else
-  log 'namespace observability does not exist: no port-forward granted'
+  # The Prometheus port-forward granted before the first install (TASK-108z):
+  # the pod runs with --web.enable-lifecycle, so a forward could POST /-/quit.
+  log 'removing the old observability port-forward grant, if present'
+  admin -n observability delete role,rolebinding jeiger-local-reader-portforward --ignore-not-found
 fi
 
 log "minting a ${TOKEN_DURATION} token into ${OUT}"
