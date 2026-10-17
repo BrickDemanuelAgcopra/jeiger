@@ -1,0 +1,91 @@
+# CoreDNS: one replica per node, and each node's pods resolve through their own
+# (TASK-108z, prod operator ruling 3 step 4 on #65).
+#
+# Why: k3s ships one CoreDNS replica. On the prod fleet it ran on jeiger-1, so
+# every lookup from jeiger-2 and jeiger-3 crossed the private network, whose
+# round trip measured 0.4 ms minimum but over 10 ms on 14–30 % of probes and up
+# to 174 ms (#65 issuecomment-6207627666). Sentinel resolves its peers by name,
+# and a slow lookup is a slow Sentinel.
+#
+# How k3s owns CoreDNS: from /var/lib/rancher/k3s/server/manifests/coredns.yaml,
+# rewritten on every k3s start. Editing that file does not persist, and
+# `--disable=coredns` would UNINSTALL CoreDNS first (docs.k3s.io, "Packaged
+# Components": disabled add-ons "are actively uninstalled"), a cluster with no
+# DNS. A `.skip` file would freeze CoreDNS at today's image. None is needed:
+# k3s's manifest never sets `replicas`, `trafficDistribution` or a PDB, and its
+# apply is three-way, re-asserting only fields its own manifest changed. On
+# k3s v1.36.4 (1 server + 2 agents in Docker, 2026-10-16) these fields survived
+# a k3s restart and a changed coredns.yaml that k3s re-applied ("Applied
+# manifest" event), so k3s keeps upgrading CoreDNS and these three stay ours.
+# 06-verify.sh fails if a later k3s starts setting them back.
+#
+# What changes, and why it is gapless:
+#   - Deployment `coredns`: replicas 1 -> 3. The pod template is NOT changed:
+#     k3s's own template already carries a required hostname spread (maxSkew 1,
+#     DoNotSchedule), which this file restates so it is owned here too, with
+#     identical values. So the running pod is kept, two more are added, and
+#     the spread puts one on each node.
+#   - PodDisruptionBudget `coredns`: minAvailable 2, so a drain never takes two.
+#   - Service `kube-dns`: trafficDistribution PreferSameNode (stable since
+#     Kubernetes 1.35, the PreferSameTrafficDistribution gate; this cluster is
+#     v1.36.4+k3s1). The EndpointSlice controller writes per-node hints, and
+#     kube-proxy sends a pod's lookup to its own node's CoreDNS. With no ready
+#     endpoint on that node it falls back to the zone, then the whole cluster
+#     (kubernetes.io, "Virtual IPs and Service Proxies"), so one CoreDNS being
+#     down never makes a node lose DNS. internalTrafficPolicy stays Cluster:
+#     Local would have no such fallback.
+#
+# Applied with server-side apply, field manager jeiger-bootstrap, by
+# 03-apply-cluster-config.sh. The same proof: the running pod kept its name,
+# two pods were added, one per node; each EndpointSlice endpoint hinted for its
+# own node; kube-proxy's kube-dns:dns chain on each agent held one endpoint,
+# that node's; lookups on every node failed 0 times through the apply, a k3s
+# restart and a CoreDNS pod deleted under load.
+#
+# What this does NOT fix: the DNAT conntrack race on a parallel A+AAAA pair
+# (PreferSameNode still DNATs the ClusterIP). That is the Redis pods'
+# `single-request` (infra/k8s/data/base/redis/statefulset.yaml).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coredns
+  namespace: kube-system
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      k8s-app: kube-dns
+  template:
+    metadata:
+      labels:
+        k8s-app: kube-dns
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              k8s-app: kube-dns
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: coredns
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: jeiger
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      k8s-app: kube-dns
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kube-dns
+  namespace: kube-system
+spec:
+  trafficDistribution: PreferSameNode

@@ -91,6 +91,23 @@ spec:
         app.kubernetes.io/component: cache
     spec:
       terminationGracePeriodSeconds: 60
+      # Sentinel resolves its peers by name through glibc (redis:8.10.1 is
+      # Debian 13, libc6 2.41), which sends the A and AAAA queries in parallel
+      # from one socket. Both go through kube-proxy's ClusterIP DNAT with the
+      # same tuple, and when they race to insert the conntrack entry the kernel
+      # drops one (`insert_failed`, 50–90 per node by 2026-10-16, still growing).
+      # glibc then waits its 5 s timeout: the 5,441 ms lookup. `single-request`
+      # makes glibc send A and AAAA one after the other (resolv.conf(5)), so
+      # they never race for one conntrack entry. It costs one more round trip
+      # to the node's own CoreDNS, which is sub-millisecond. Not
+      # `single-request-reopen`: that one reacts only after a reply was lost,
+      # by reopening the socket "before sending the second request", so a
+      # lost first reply still costs the timeout. PreferSameNode on kube-dns
+      # (bootstrap/manifests/25-coredns.yaml) shortens the path, but it still
+      # DNATs, so it does not remove the race (TASK-108z).
+      dnsConfig:
+        options:
+          - name: single-request
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
